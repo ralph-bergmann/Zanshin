@@ -63,6 +63,9 @@ class GraphMetrics {
   /// The line router's metrics: W, H, gapX, gapY and pad.
   RouteMetrics get routeMetrics => RouteMetrics(width: cardWidth, height: cardHeight, gapX: gapX, gapY: gapY, pad: pad);
 
+  @override
+  int get hashCode => Object.hash(cardWidth, cardHeight, gapX, gapY, pad, radius);
+
   /// The left edge of column [col] in plane coordinates.
   double x(int col) => pad + col * (cardWidth + gapX);
 
@@ -79,7 +82,4 @@ class GraphMetrics {
           other.gapY == gapY &&
           other.pad == pad &&
           other.radius == radius;
-
-  @override
-  int get hashCode => Object.hash(cardWidth, cardHeight, gapX, gapY, pad, radius);
 }

@@ -32,6 +32,18 @@ class FakeGraphSearchSource implements GraphSearchSource {
   /// Every find call: its operation and expression.
   final findCalls = <({String operationId, String expression})>[];
 
+  /// How many times `bookmarks()` was read.
+  var bookmarkReads = 0;
+
+  /// The tags.
+  var tagList = <Tag>[];
+
+  /// How many times `tags()` was read.
+  var tagReads = 0;
+
+  /// Every content call's commit ids.
+  final contentCalls = <List<String>>[];
+
   @override
   Future<RevsetCounts> revsetCounts(String operationId, List<String> expressions, {required int cap}) async {
     countCalls.add((operationId: operationId, expressions: expressions));
@@ -57,15 +69,6 @@ class FakeGraphSearchSource implements GraphSearchSource {
     return bookmarkList;
   }
 
-  /// How many times `bookmarks()` was read.
-  var bookmarkReads = 0;
-
-  /// The tags.
-  var tagList = <Tag>[];
-
-  /// How many times `tags()` was read.
-  var tagReads = 0;
-
   @override
   Future<List<Tag>> tags() async {
     tagReads++;
@@ -77,9 +80,6 @@ class FakeGraphSearchSource implements GraphSearchSource {
 
   @override
   Future<String?> userEmail() async => email;
-
-  /// Every content call's commit ids.
-  final contentCalls = <List<String>>[];
 
   @override
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) async {

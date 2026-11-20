@@ -86,14 +86,14 @@ class _ZsSpinnerState extends State<ZsSpinner> with SingleTickerProviderStateMix
 class _SpinnerPainter extends CustomPainter {
   _SpinnerPainter({required this.turn, required this.color}) : super(repaint: turn);
 
-  final Animation<double> turn;
-  final Color color;
-
   /// The DS draws the spinner on a 16-unit grid: ring r 6, stroke 2, ring opacity .22 (DS Spinner.jsx:9-10).
   static const double _grid = 16;
   static const double _r = 6;
   static const double _stroke = 2;
   static const _ringAlpha = .22;
+
+  final Animation<double> turn;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {

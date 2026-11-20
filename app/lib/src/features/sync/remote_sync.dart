@@ -127,22 +127,6 @@ class PushRequest {
   /// This request run for real.
   PushRequest get asPush => _copy(dryRun: false);
 
-  /// This request in [mode] with nothing named (a mode's plan).
-  PushRequest inMode(PushMode mode) => PushRequest(remotes: remotes, mode: mode, dryRun: true);
-
-  PushRequest _copy({required bool dryRun}) => PushRequest(
-    remotes: remotes,
-    mode: mode,
-    bookmarks: bookmarks,
-    tags: tags,
-    changes: changes,
-    named: named,
-    allowEmptyDescription: allowEmptyDescription,
-    allowPrivate: allowPrivate,
-    allowConflicts: allowConflicts,
-    dryRun: dryRun,
-  );
-
   /// The command, shell-quoted, without `--dry-run`.
   String get command => jjCommand(<String>[
     'git', 'push', // l10n-ignore: jj command
@@ -163,10 +147,26 @@ class PushRequest {
   ]);
 
   @override
-  bool operator ==(Object other) => other is PushRequest && other.dryRun == dryRun && other.command == command;
+  int get hashCode => Object.hash(command, dryRun);
+
+  /// This request in [mode] with nothing named (a mode's plan).
+  PushRequest inMode(PushMode mode) => PushRequest(remotes: remotes, mode: mode, dryRun: true);
+
+  PushRequest _copy({required bool dryRun}) => PushRequest(
+    remotes: remotes,
+    mode: mode,
+    bookmarks: bookmarks,
+    tags: tags,
+    changes: changes,
+    named: named,
+    allowEmptyDescription: allowEmptyDescription,
+    allowPrivate: allowPrivate,
+    allowConflicts: allowConflicts,
+    dryRun: dryRun,
+  );
 
   @override
-  int get hashCode => Object.hash(command, dryRun);
+  bool operator ==(Object other) => other is PushRequest && other.dryRun == dryRun && other.command == command;
 
   @override
   String toString() => dryRun ? '$command --dry-run' : command; // l10n-ignore: jj flag

@@ -101,7 +101,11 @@ class _Rig {
   /// Where the content registers its search.
   final searchFocus = ProjectsSearchFocus();
 
+  late Widget _content;
+
   String get home => env.home;
+
+  String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
 
   /// Pumps the content; with [callbacks] it reports its opens and sits in an [AppWindowActionsScope] over [actions].
   Future<void> pump({
@@ -150,8 +154,6 @@ class _Rig {
     await tester.pump();
     await tester.pump();
   }
-
-  late Widget _content;
 
   /// Shows the same content under [appearance], as the window's key status changing does.
   Future<void> showIn(ZsAppearance appearance) async {
@@ -223,8 +225,6 @@ class _Rig {
 
   /// The visible row named [name].
   Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byType(ZsControlCore)).first;
-
-  String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
 
   Future<void> key(LogicalKeyboardKey key) async {
     await tester.sendKeyEvent(key);

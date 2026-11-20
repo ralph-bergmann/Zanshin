@@ -97,6 +97,22 @@ RecordedGraphLayout _layout(String op, {List<String>? changeIds}) {
 
 /// The inspector's reads: an entry per commit id from [descriptions] and [files]; [hold] parks each `show`.
 class _Details implements GraphDetails {
+  static const _available = ActionOutcome(
+    status: ActionStatus.available,
+    refusal: null,
+    combinedDescriptionNeeded: false,
+    allowBackwardsNeeded: false,
+  );
+
+  static const _parents = <String, List<String>>{
+    _at: <String>[_mutable],
+    _mutable: <String>[_merge],
+    _merge: <String>[_left, _right],
+    _left: <String>[_root],
+    _right: <String>[_root],
+    _root: <String>[],
+  };
+
   final shows = <String>[];
   final previews = <String>[];
   final descriptions = <String, String>{
@@ -161,9 +177,6 @@ class _Details implements GraphDetails {
   var holdDiff = false;
   final heldDiffs = <(String, List<String>, Completer<Diff>)>[];
 
-  /// The focused-file reads, in call order.
-  List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
-
   /// The keys whose entry is conflicted.
   final conflicted = <String>{};
   final held = <(String, Completer<ShowEntry>)>[];
@@ -172,24 +185,44 @@ class _Details implements GraphDetails {
   ActionOutcome absorb = _available;
   void Function()? onShow;
 
-  static const _available = ActionOutcome(
-    status: ActionStatus.available,
-    refusal: null,
-    combinedDescriptionNeeded: false,
-    allowBackwardsNeeded: false,
-  );
-
-  static const _parents = <String, List<String>>{
-    _at: <String>[_mutable],
-    _mutable: <String>[_merge],
-    _merge: <String>[_left, _right],
-    _left: <String>[_root],
-    _right: <String>[_root],
-    _root: <String>[],
-  };
-
   /// Per-key overrides of the parents `show` answers.
   final parents = <String, List<String>>{};
+
+  /// Every `diff` call's whitespace mode, in call order.
+  final modes = <DiffWhitespace>[];
+
+  /// The reads at `-b` / `-w` per key; a key without an entry answers its exact files.
+  final ignoredDiffs = <String, List<FileDiff>>{};
+
+  /// The refusal of the reads at `-b` / `-w`.
+  ZanshinFfiException? refuseIgnored;
+
+  /// What `diffContext` answers; [refuseContextWrite] refuses `setDiffContext`, which records in [contextWrites] and
+  /// then runs [afterContextWrite] (the environment's config write).
+  int? context = 3;
+  var contextFromRepo = false;
+  ZanshinFfiException? refuseContextWrite;
+  final contextWrites = <int>[];
+  void Function()? afterContextWrite;
+
+  /// What `splitLegacyBookmarks` answers; [refuseLegacy] refuses it. [legacyReads] counts the reads.
+  bool? legacy = true;
+  ZanshinFfiException? refuseLegacy;
+  var legacyReads = 0;
+
+  /// Every `diffLines` call: the commit id, the path, the range and the whitespace mode; [lines] answers it,
+  /// [refuseLines] refuses it.
+  final lineReads = <(String, String, int, int, DiffWhitespace)>[];
+  var lines = const <HunkLine>[];
+  ZanshinFfiException? refuseLines;
+
+  /// Every `squashPlan` call's change id; [combined] is its answer, [refusePlan] its refusal.
+  final plans = <String>[];
+  String? combined;
+  ZanshinFfiException? refusePlan;
+
+  /// The focused-file reads, in call order.
+  List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
 
   ShowEntry entryOf(String key) {
     const author = Signature(name: 'Ada Lovelace', email: 'ada@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
@@ -243,30 +276,8 @@ class _Details implements GraphDetails {
     );
   }
 
-  /// Every `diff` call's whitespace mode, in call order.
-  final modes = <DiffWhitespace>[];
-
-  /// The reads at `-b` / `-w` per key; a key without an entry answers its exact files.
-  final ignoredDiffs = <String, List<FileDiff>>{};
-
-  /// The refusal of the reads at `-b` / `-w`.
-  ZanshinFfiException? refuseIgnored;
-
-  /// What `diffContext` answers; [refuseContextWrite] refuses `setDiffContext`, which records in [contextWrites] and
-  /// then runs [afterContextWrite] (the environment's config write).
-  int? context = 3;
-  var contextFromRepo = false;
-  ZanshinFfiException? refuseContextWrite;
-  final contextWrites = <int>[];
-  void Function()? afterContextWrite;
-
   @override
   Future<DiffContext> diffContext() async => (lines: context, fromRepo: contextFromRepo);
-
-  /// What `splitLegacyBookmarks` answers; [refuseLegacy] refuses it. [legacyReads] counts the reads.
-  bool? legacy = true;
-  ZanshinFfiException? refuseLegacy;
-  var legacyReads = 0;
 
   @override
   Future<bool?> splitLegacyBookmarks() async {
@@ -326,12 +337,6 @@ class _Details implements GraphDetails {
     return diffOf(changeId, paths: paths, summary: summary);
   }
 
-  /// Every `diffLines` call: the commit id, the path, the range and the whitespace mode; [lines] answers it,
-  /// [refuseLines] refuses it.
-  final lineReads = <(String, String, int, int, DiffWhitespace)>[];
-  var lines = const <HunkLine>[];
-  ZanshinFfiException? refuseLines;
-
   @override
   Future<List<HunkLine>> diffLines(
     String commitId, {
@@ -346,11 +351,6 @@ class _Details implements GraphDetails {
     }
     return lines;
   }
-
-  /// Every `squashPlan` call's change id; [combined] is its answer, [refusePlan] its refusal.
-  final plans = <String>[];
-  String? combined;
-  ZanshinFfiException? refusePlan;
 
   @override
   Future<SquashPlan> squashPlan(String changeId) async {

@@ -374,9 +374,6 @@ class SettingsViewModel extends ChangeNotifier {
   /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]).
   var remoteList = const <Remote>[];
 
-  /// The remotes' names.
-  List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
-
   /// What the last remote verb left under a row, by remote name; cleared by the next verb.
   final remoteNotes = <String, RemoteOutcome>{};
 
@@ -415,11 +412,29 @@ class SettingsViewModel extends ChangeNotifier {
 
   final _flushes = <Object, Future<void> Function()>{};
 
+  /// The current load; a superseded load's results are dropped.
+  var _generation = 0;
+
+  /// The remotes' names.
+  List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
+
   /// The open project's root, or null.
   String? get root => session.current?.path;
 
   /// The open project's name, or null.
   String? get projectName => session.current?.name;
+
+  /// The Immutable commits page's controls, from the effective alias.
+  ImmutableHeads get immutableHeads =>
+      ImmutableHeads.parse(stringValue(immutableHeadsKey, project: true), bookmarks: bookmarks);
+
+  // ---- app preferences ----
+
+  /// Settings › General's preferences.
+  AppSettings get preferences => store.value;
+
+  /// The open project's "Check for remote changes".
+  RemotePollSetting get remotePoll => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes;
 
   /// Starts reading and follows the open project.
   void init() {
@@ -473,13 +488,6 @@ class SettingsViewModel extends ChangeNotifier {
   /// Whether [name] has a value in the repo config file.
   bool hasRepoValue(String name) =>
       (projectConfig[name] ?? const <ConfigEntry>[]).any((entry) => entry.source == ConfigValueSource.repo);
-
-  /// The Immutable commits page's controls, from the effective alias.
-  ImmutableHeads get immutableHeads =>
-      ImmutableHeads.parse(stringValue(immutableHeadsKey, project: true), bookmarks: bookmarks);
-
-  /// The current load; a superseded load's results are dropped.
-  var _generation = 0;
 
   Future<void> _load() async {
     final int generation = ++_generation;
@@ -865,11 +873,6 @@ class SettingsViewModel extends ChangeNotifier {
     }
   }
 
-  // ---- app preferences ----
-
-  /// Settings › General's preferences.
-  AppSettings get preferences => store.value;
-
   /// Writes [change] to the store; a failed write keeps the value for the session (the store logs it).
   void updatePreferences(AppSettings Function(AppSettings settings) change) =>
       unawaited(store.update(change).onError<Object>((_, _) {}));
@@ -877,9 +880,6 @@ class SettingsViewModel extends ChangeNotifier {
   /// Persists the theme [mode]; every window's root follows the store, the native window chrome through
   /// `WindowAppearanceSync`.
   void setThemeMode(ThemeMode mode) => updatePreferences((s) => s.copyWith.appearance(themeMode: mode));
-
-  /// The open project's "Check for remote changes".
-  RemotePollSetting get remotePoll => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes;
 
   /// Sets the open project's "Check for remote changes".
   void setRemotePoll(RemotePollSetting poll) {

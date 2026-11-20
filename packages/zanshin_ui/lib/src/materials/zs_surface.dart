@@ -237,9 +237,12 @@ class _SurfaceShadow extends SingleChildRenderObjectWidget {
 
 class _RenderSurfaceShadow extends RenderProxyBox {
   _RenderSurfaceShadow({required this._shadow, required this._radius, required this._arrow, required this._fade});
+  ZsShadowStack _shadow;
+  double _radius;
+  bool _arrow;
+  double _fade;
 
   ZsShadowStack get shadow => _shadow;
-  ZsShadowStack _shadow;
   set shadow(ZsShadowStack value) {
     if (value != _shadow) {
       _shadow = value;
@@ -248,7 +251,6 @@ class _RenderSurfaceShadow extends RenderProxyBox {
   }
 
   double get radius => _radius;
-  double _radius;
   set radius(double value) {
     if (value != _radius) {
       _radius = value;
@@ -257,7 +259,6 @@ class _RenderSurfaceShadow extends RenderProxyBox {
   }
 
   bool get arrow => _arrow;
-  bool _arrow;
   set arrow(bool value) {
     if (value != _arrow) {
       _arrow = value;
@@ -266,7 +267,6 @@ class _RenderSurfaceShadow extends RenderProxyBox {
   }
 
   double get fade => _fade;
-  double _fade;
   set fade(double value) {
     if (value != _fade) {
       _fade = value;
@@ -384,9 +384,15 @@ class _RenderSurfaceBox extends RenderPadding {
   });
 
   final _clipLayer = LayerHandle<ClipRRectLayer>();
+  Color _fill;
+  ZsLinearGradient? _sheen;
+  Color? _border;
+  ZsShadowStack _shadow;
+  double _radius;
+  bool _clip;
+  bool _arrow;
 
   Color get fill => _fill;
-  Color _fill;
   set fill(Color value) {
     if (value != _fill) {
       _fill = value;
@@ -395,7 +401,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   ZsLinearGradient? get sheen => _sheen;
-  ZsLinearGradient? _sheen;
   set sheen(ZsLinearGradient? value) {
     if (value != _sheen) {
       _sheen = value;
@@ -404,7 +409,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   Color? get border => _border;
-  Color? _border;
   set border(Color? value) {
     if (value != _border) {
       _border = value;
@@ -413,7 +417,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   ZsShadowStack get shadow => _shadow;
-  ZsShadowStack _shadow;
   set shadow(ZsShadowStack value) {
     if (value != _shadow) {
       _shadow = value;
@@ -422,7 +425,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   double get radius => _radius;
-  double _radius;
   set radius(double value) {
     if (value != _radius) {
       _radius = value;
@@ -431,7 +433,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   bool get clip => _clip;
-  bool _clip;
   set clip(bool value) {
     if (value != _clip) {
       _clip = value;
@@ -440,7 +441,6 @@ class _RenderSurfaceBox extends RenderPadding {
   }
 
   bool get arrow => _arrow;
-  bool _arrow;
   set arrow(bool value) {
     if (value != _arrow) {
       _arrow = value;

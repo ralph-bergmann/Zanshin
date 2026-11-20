@@ -129,6 +129,24 @@ class GraphDayAxis {
   /// How far above its day's label centre a year's label centre sits (DS graph.css `.zs-year-label`).
   static const double yearRaise = 22;
 
+  static ({int start, int end}) _between(Float64List ys, double top, double bottom) =>
+      (start: _first(ys, (y) => y <= bottom), end: _first(ys, (y) => y < top));
+
+  /// The first index of descending [ys] that satisfies the monotone [test].
+  static int _first(Float64List ys, bool Function(double y) test) {
+    var lo = 0;
+    int hi = ys.length;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (test(ys[mid])) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return lo;
+  }
+
   /// Each shown day's bucket value, oldest first.
   final Int64List values;
 
@@ -152,24 +170,6 @@ class GraphDayAxis {
 
   /// The dividers in [top]–[bottom]: [guideYs] indices `start` until `end`.
   ({int start, int end}) guidesBetween(double top, double bottom) => _between(guideYs, top, bottom);
-
-  static ({int start, int end}) _between(Float64List ys, double top, double bottom) =>
-      (start: _first(ys, (y) => y <= bottom), end: _first(ys, (y) => y < top));
-
-  /// The first index of descending [ys] that satisfies the monotone [test].
-  static int _first(Float64List ys, bool Function(double y) test) {
-    var lo = 0;
-    int hi = ys.length;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (test(ys[mid])) {
-        hi = mid;
-      } else {
-        lo = mid + 1;
-      }
-    }
-    return lo;
-  }
 }
 
 /// Paints a [GraphDayAxis] through the viewport's hooks (Story 10.2): [paintGuides] as the background hook (behind
@@ -186,6 +186,19 @@ class GraphDayAxisPainter {
     required this.utcOffsetMinutes,
     this.colors = ZsColors.night,
   });
+
+  // The dash (DS graph.css:101 `stroke-dasharray: 2 6`).
+  static const double _dash = 2;
+  static const double _period = 8;
+
+  // The pill (graph.css:103-104): padding 2 × 7, a 1 px border, the column's left edge at inset − 6 plus 2.
+  static const double _padX = 7;
+  static const double _padY = 2;
+  static const double _border = 1;
+  static const double _labelLeft = -4;
+
+  // How far a label's pill reaches past its centre, generously: the paint query takes the labels that may show.
+  static const double _labelReach = 24;
 
   /// The axis painted.
   final GraphDayAxis axis;
@@ -204,19 +217,6 @@ class GraphDayAxisPainter {
 
   /// The layout's fixed offset, in minutes.
   final int utcOffsetMinutes;
-
-  // The dash (DS graph.css:101 `stroke-dasharray: 2 6`).
-  static const double _dash = 2;
-  static const double _period = 8;
-
-  // The pill (graph.css:103-104): padding 2 × 7, a 1 px border, the column's left edge at inset − 6 plus 2.
-  static const double _padX = 7;
-  static const double _padY = 2;
-  static const double _border = 1;
-  static const double _labelLeft = -4;
-
-  // How far a label's pill reaches past its centre, generously: the paint query takes the labels that may show.
-  static const double _labelReach = 24;
 
   final _labels = <int, TextPainter>{};
   final _years = <int, TextPainter>{};

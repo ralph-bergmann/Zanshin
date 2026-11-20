@@ -142,6 +142,9 @@ class ShellLayout {
   final double inspectorMax;
 
   @override
+  int get hashCode => Object.hash(panelWidth, inspectorWidth, collapsed, insets, panelMax, inspectorMax);
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ShellLayout &&
@@ -151,9 +154,6 @@ class ShellLayout {
           other.insets == insets &&
           other.panelMax == panelMax &&
           other.inspectorMax == inspectorMax;
-
-  @override
-  int get hashCode => Object.hash(panelWidth, inspectorWidth, collapsed, insets, panelMax, inspectorMax);
 
   @override
   String toString() =>

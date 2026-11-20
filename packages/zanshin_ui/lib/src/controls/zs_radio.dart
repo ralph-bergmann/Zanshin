@@ -60,6 +60,11 @@ class ZsRadio<T> extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// The circle's side, its edge and the dot (DS components/controls/controls.css:25, :31).
+  static const double _side = 15;
+  static const _edge = 1.5;
+  static const double _dot = 6;
+
   /// The value this radio chooses.
   final T value;
 
@@ -75,11 +80,6 @@ class ZsRadio<T> extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// The circle's side, its edge and the dot (DS components/controls/controls.css:25, :31).
-  static const double _side = 15;
-  static const _edge = 1.5;
-  static const double _dot = 6;
 
   @override
   State<ZsRadio<T>> createState() => _ZsRadioState<T>();
@@ -108,26 +108,6 @@ class _ZsRadioState<T> extends State<ZsRadio<T>> {
     widget.statesController?.removeListener(_changed);
     _focus.dispose();
     super.dispose();
-  }
-
-  void _changed() => setState(() {});
-
-  _RadioLook _look(ZsColors c, {required bool on, required bool hover, required bool press}) {
-    const clear = Color(0x00000000);
-    if (on) {
-      return (
-        fill: c.accent,
-        edge: c.accentLine,
-        veil: press ? c.fillOnPress : (hover ? c.fillOnHover : clear),
-        dot: c.accentInk,
-      );
-    }
-    return (
-      fill: press ? c.flOn : clear,
-      edge: hover || press ? c.textMuted : c.textFaint,
-      veil: clear,
-      dot: c.accentInk,
-    );
   }
 
   @override
@@ -171,6 +151,26 @@ class _ZsRadioState<T> extends State<ZsRadio<T>> {
       },
     );
     return widget.identifier == null ? radio : Semantics(identifier: widget.identifier, child: radio);
+  }
+
+  void _changed() => setState(() {});
+
+  _RadioLook _look(ZsColors c, {required bool on, required bool hover, required bool press}) {
+    const clear = Color(0x00000000);
+    if (on) {
+      return (
+        fill: c.accent,
+        edge: c.accentLine,
+        veil: press ? c.fillOnPress : (hover ? c.fillOnHover : clear),
+        dot: c.accentInk,
+      );
+    }
+    return (
+      fill: press ? c.flOn : clear,
+      edge: hover || press ? c.textMuted : c.textFaint,
+      veil: clear,
+      dot: c.accentInk,
+    );
   }
 }
 

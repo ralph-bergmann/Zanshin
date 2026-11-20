@@ -49,6 +49,15 @@ class _ZsPresenceState extends State<ZsPresence> {
     }
   }
 
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _mounted ? widget.builder(context, _closing) : const SizedBox.shrink();
+
   void _unmount() {
     if (!mounted) {
       return;
@@ -59,13 +68,4 @@ class _ZsPresenceState extends State<ZsPresence> {
       _timer = null;
     });
   }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _mounted ? widget.builder(context, _closing) : const SizedBox.shrink();
 }

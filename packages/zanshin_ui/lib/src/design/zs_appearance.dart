@@ -196,6 +196,10 @@ class ZsAppearance {
     reduceTransparency: shell?.reduceTransparency ?? false,
   );
 
+  /// The nearest installed appearance, or null outside any window root.
+  static ZsAppearance? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ZsAppearanceScope>()?.appearance;
+
   /// Night or paper.
   final ZsTheme theme;
 
@@ -230,9 +234,18 @@ class ZsAppearance {
   /// The Settings density (DS tokens/spacing.css, `data-density`): the row step, card heights and graph gaps.
   final ZsDensity density;
 
-  /// The nearest installed appearance, or null outside any window root.
-  static ZsAppearance? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ZsAppearanceScope>()?.appearance;
+  @override
+  int get hashCode => Object.hash(
+    theme,
+    family,
+    increasedContrast,
+    reduceMotion,
+    reduceTransparency,
+    inactive,
+    fullScreen,
+    trafficLights,
+    density,
+  );
 
   /// Returns a copy with the given values replaced.
   ZsAppearance copyWith({
@@ -272,19 +285,6 @@ class ZsAppearance {
           other.density == density;
 
   @override
-  int get hashCode => Object.hash(
-    theme,
-    family,
-    increasedContrast,
-    reduceMotion,
-    reduceTransparency,
-    inactive,
-    fullScreen,
-    trafficLights,
-    density,
-  );
-
-  @override
   String toString() =>
       'ZsAppearance(${theme.name}, ${family.name}, increasedContrast: $increasedContrast, reduceMotion: '
       '$reduceMotion, reduceTransparency: $reduceTransparency, inactive: $inactive, fullScreen: $fullScreen, '
@@ -319,6 +319,10 @@ class ZsAppearanceOverride extends InheritedWidget {
     super.key,
   });
 
+  /// The nearest override, or null.
+  static ZsAppearanceOverride? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ZsAppearanceOverride>();
+
   /// Replaces [ZsAppearance.theme] when set.
   final ZsTheme? theme;
 
@@ -339,10 +343,6 @@ class ZsAppearanceOverride extends InheritedWidget {
 
   /// Replaces [ZsAppearance.fullScreen] when set.
   final bool? fullScreen;
-
-  /// The nearest override, or null.
-  static ZsAppearanceOverride? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ZsAppearanceOverride>();
 
   /// [base] with every value this override sets replaced.
   ZsAppearance applyTo(ZsAppearance base) => base.copyWith(

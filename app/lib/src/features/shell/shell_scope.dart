@@ -17,12 +17,6 @@ class ShellScope extends InheritedWidget {
   /// Provides [layout] and [controller] to [child].
   const ShellScope({required this.controller, required this.layout, required super.child, super.key});
 
-  /// The shell's controller.
-  final ShellController controller;
-
-  /// The shell's current layout.
-  final ShellLayout layout;
-
   /// The insets of the nearest shell; the caller rebuilds when they change.
   static GraphInsets insetsOf(BuildContext context) => layoutOf(context).insets;
 
@@ -45,6 +39,12 @@ class ShellScope extends InheritedWidget {
   /// catalogue). Like [of], it does not register a dependency.
   static ShellController? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<ShellScope>()?.controller;
+
+  /// The shell's controller.
+  final ShellController controller;
+
+  /// The shell's current layout.
+  final ShellLayout layout;
 
   @override
   bool updateShouldNotify(ShellScope oldWidget) => layout != oldWidget.layout || controller != oldWidget.controller;

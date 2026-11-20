@@ -53,6 +53,15 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// A key or page step's margin and an arrow key's step (DS components/controls/ScrollArea.jsx:9, :47, :56).
+  static const double _keyStep = 40;
+
+  /// The gutter's inset from the ends of the area (DS components/controls/controls.css:115).
+  static const double _inset = 2;
+
+  /// The thumb's smallest length (DS components/controls/ScrollArea.jsx:22).
+  static const double _minThumb = 24;
+
   /// The vertical scroll position of [child].
   final ScrollController controller;
 
@@ -74,20 +83,17 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// A key or page step's margin and an arrow key's step (DS components/controls/ScrollArea.jsx:9, :47, :56).
-  static const double _keyStep = 40;
-
-  /// The gutter's inset from the ends of the area (DS components/controls/controls.css:115).
-  static const double _inset = 2;
-
-  /// The thumb's smallest length (DS components/controls/ScrollArea.jsx:22).
-  static const double _minThumb = 24;
-
   @override
   State<ZsScrollArea> createState() => _ZsScrollAreaState();
 }
 
 class _ZsScrollAreaState extends State<ZsScrollArea> {
+  static bool _scrolls(ScrollController? controller) =>
+      controller != null &&
+      controller.hasClients &&
+      controller.position.hasContentDimensions &&
+      controller.position.maxScrollExtent > controller.position.minScrollExtent;
+
   final _viewport = FocusNode(debugLabel: 'ZsScrollArea');
   var _tabStop = false;
   var _focused = false;
@@ -100,6 +106,10 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
   var _shellAlwaysShows = false;
   var _shellJumps = false;
   var _evaluating = false;
+
+  bool get _alwaysShow => widget.alwaysShowScrollBars ?? _shellAlwaysShows;
+
+  bool get _jumpToSpot => widget.jumpToClickedSpot ?? _shellJumps;
 
   @override
   void initState() {
@@ -131,113 +141,6 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
       ..removeListener(_focusChanged)
       ..dispose();
     super.dispose();
-  }
-
-  void _focusChanged() {
-    final bool focused = _viewport.hasPrimaryFocus;
-    if (focused != _focused) {
-      setState(() => _focused = focused);
-    }
-  }
-
-  void _scrolled() {
-    if (!mounted) {
-      return;
-    }
-    _hide?.cancel();
-    _hide = Timer(ZsMotion.of(context).delayScrollHide, () {
-      if (mounted) {
-        setState(() => _scrolling = false);
-      }
-    });
-    setState(() => _scrolling = true);
-  }
-
-  /// Whether the viewport is a Tab stop: it scrolls and nothing below it takes focus (r4out a11y KVS-1).
-  void _scheduleTabStop() {
-    if (_evaluating) {
-      return;
-    }
-    _evaluating = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _evaluating = false;
-      if (!mounted) {
-        return;
-      }
-      final bool scrolls = _scrolls(widget.controller) || _scrolls(widget.horizontalController);
-      final bool holdsFocusable = _viewport.descendants.any((node) => node.canRequestFocus && !node.skipTraversal);
-      final bool stop = scrolls && !holdsFocusable;
-      if (stop != _tabStop) {
-        setState(() => _tabStop = stop);
-      }
-    });
-  }
-
-  static bool _scrolls(ScrollController? controller) =>
-      controller != null &&
-      controller.hasClients &&
-      controller.position.hasContentDimensions &&
-      controller.position.maxScrollExtent > controller.position.minScrollExtent;
-
-  bool get _alwaysShow => widget.alwaysShowScrollBars ?? _shellAlwaysShows;
-
-  bool get _jumpToSpot => widget.jumpToClickedSpot ?? _shellJumps;
-
-  /// Whether [controller] had a scrollable to move; without one the key is left to the areas around.
-  bool _jump(ScrollController? controller, double delta) {
-    if (controller == null || !controller.hasClients) {
-      return false;
-    }
-    final ScrollPosition position = controller.position;
-    controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
-    return true;
-  }
-
-  /// Whether [controller] had a scrollable to move, as [_jump].
-  bool _jumpTo(ScrollController? controller, {required bool end}) {
-    if (controller == null || !controller.hasClients) {
-      return false;
-    }
-    final ScrollPosition position = controller.position;
-    controller.jumpTo(end ? position.maxScrollExtent : position.minScrollExtent);
-    return true;
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || !_viewport.hasPrimaryFocus) {
-      return KeyEventResult.ignored;
-    }
-    final ScrollController vertical = widget.controller;
-    final ScrollController? horizontal = widget.horizontalController;
-    final double page = vertical.hasClients
-        ? math.max(0, vertical.position.viewportDimension - ZsScrollArea._keyStep)
-        : 0;
-    final LogicalKeyboardKey key = event.logicalKey;
-    final bool moved = switch (key) {
-      LogicalKeyboardKey.arrowDown => _jump(vertical, ZsScrollArea._keyStep),
-      LogicalKeyboardKey.arrowUp => _jump(vertical, -ZsScrollArea._keyStep),
-      LogicalKeyboardKey.arrowRight => _jump(horizontal, ZsScrollArea._keyStep),
-      LogicalKeyboardKey.arrowLeft => _jump(horizontal, -ZsScrollArea._keyStep),
-      LogicalKeyboardKey.pageDown => _jump(vertical, page),
-      LogicalKeyboardKey.pageUp => _jump(vertical, -page),
-      LogicalKeyboardKey.space => _jump(vertical, HardwareKeyboard.instance.isShiftPressed ? -page : page),
-      LogicalKeyboardKey.home => _jumpTo(vertical, end: false),
-      LogicalKeyboardKey.end => _jumpTo(vertical, end: true),
-      _ => false,
-    };
-    return moved ? KeyEventResult.handled : KeyEventResult.ignored;
-  }
-
-  void _pointerHover(Offset local, Size size, double gutter) {
-    Axis? hover;
-    if (size.width - local.dx <= gutter && _scrolls(widget.controller)) {
-      hover = Axis.vertical;
-    } else if (size.height - local.dy <= gutter && _scrolls(widget.horizontalController)) {
-      hover = Axis.horizontal;
-    }
-    if (hover != _hover) {
-      setState(() => _hover = hover);
-    }
   }
 
   @override
@@ -330,6 +233,103 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
       ),
     );
   }
+
+  void _focusChanged() {
+    final bool focused = _viewport.hasPrimaryFocus;
+    if (focused != _focused) {
+      setState(() => _focused = focused);
+    }
+  }
+
+  void _scrolled() {
+    if (!mounted) {
+      return;
+    }
+    _hide?.cancel();
+    _hide = Timer(ZsMotion.of(context).delayScrollHide, () {
+      if (mounted) {
+        setState(() => _scrolling = false);
+      }
+    });
+    setState(() => _scrolling = true);
+  }
+
+  /// Whether the viewport is a Tab stop: it scrolls and nothing below it takes focus (r4out a11y KVS-1).
+  void _scheduleTabStop() {
+    if (_evaluating) {
+      return;
+    }
+    _evaluating = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _evaluating = false;
+      if (!mounted) {
+        return;
+      }
+      final bool scrolls = _scrolls(widget.controller) || _scrolls(widget.horizontalController);
+      final bool holdsFocusable = _viewport.descendants.any((node) => node.canRequestFocus && !node.skipTraversal);
+      final bool stop = scrolls && !holdsFocusable;
+      if (stop != _tabStop) {
+        setState(() => _tabStop = stop);
+      }
+    });
+  }
+
+  /// Whether [controller] had a scrollable to move; without one the key is left to the areas around.
+  bool _jump(ScrollController? controller, double delta) {
+    if (controller == null || !controller.hasClients) {
+      return false;
+    }
+    final ScrollPosition position = controller.position;
+    controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
+    return true;
+  }
+
+  /// Whether [controller] had a scrollable to move, as [_jump].
+  bool _jumpTo(ScrollController? controller, {required bool end}) {
+    if (controller == null || !controller.hasClients) {
+      return false;
+    }
+    final ScrollPosition position = controller.position;
+    controller.jumpTo(end ? position.maxScrollExtent : position.minScrollExtent);
+    return true;
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !_viewport.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
+    final ScrollController vertical = widget.controller;
+    final ScrollController? horizontal = widget.horizontalController;
+    final double page = vertical.hasClients
+        ? math.max(0, vertical.position.viewportDimension - ZsScrollArea._keyStep)
+        : 0;
+    final LogicalKeyboardKey key = event.logicalKey;
+    final bool moved = switch (key) {
+      LogicalKeyboardKey.arrowDown => _jump(vertical, ZsScrollArea._keyStep),
+      LogicalKeyboardKey.arrowUp => _jump(vertical, -ZsScrollArea._keyStep),
+      LogicalKeyboardKey.arrowRight => _jump(horizontal, ZsScrollArea._keyStep),
+      LogicalKeyboardKey.arrowLeft => _jump(horizontal, -ZsScrollArea._keyStep),
+      LogicalKeyboardKey.pageDown => _jump(vertical, page),
+      LogicalKeyboardKey.pageUp => _jump(vertical, -page),
+      LogicalKeyboardKey.space => _jump(vertical, HardwareKeyboard.instance.isShiftPressed ? -page : page),
+      LogicalKeyboardKey.home => _jumpTo(vertical, end: false),
+      LogicalKeyboardKey.end => _jumpTo(vertical, end: true),
+      _ => false,
+    };
+    return moved ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  void _pointerHover(Offset local, Size size, double gutter) {
+    Axis? hover;
+    if (size.width - local.dx <= gutter && _scrolls(widget.controller)) {
+      hover = Axis.vertical;
+    } else if (size.height - local.dy <= gutter && _scrolls(widget.horizontalController)) {
+      hover = Axis.horizontal;
+    }
+    if (hover != _hover) {
+      setState(() => _hover = hover);
+    }
+  }
 }
 
 /// Takes the pointer only while [active] says so, asked at hit-test time: a bar whose axis does not scroll leaves
@@ -407,6 +407,55 @@ class _BarState extends State<_Bar> {
     return position.hasContentDimensions && position.hasViewportDimension ? position : null;
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final bool wide = widget.hovered || widget.dragging;
+    final _BarLook look = (
+      opacity: widget.visible ? 1 : 0,
+      track: wide ? colors.scrollTrack : const Color(0x00000000),
+      thumb: widget.dragging ? colors.scrollThumbDrag : (widget.hovered ? colors.scrollThumbHover : colors.scrollThumb),
+    );
+    return ExcludeSemantics(
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        child: ZsLerpBuilder<double>(
+          value: wide ? metrics.scrollWHover : metrics.scrollW,
+          lerp: (a, b, t) => a + (b - a) * t,
+          duration: motion.durNudge,
+          curve: motion.easeGlide,
+          builder: (context, width, _) => ZsLerpBuilder<_BarLook>(
+            value: look,
+            lerp: _lerpBar,
+            duration: widget.visible ? motion.durHover : motion.durExitLg,
+            curve: motion.easeState,
+            builder: (context, look, _) => ListenableBuilder(
+              listenable: widget.controller,
+              builder: (context, _) => CustomPaint(
+                size: Size.infinite,
+                painter: _BarPainter(
+                  axis: widget.axis,
+                  position: _position,
+                  look: look,
+                  thumbWidth: width,
+                  gutter: metrics.scrollGutter,
+                  radius: metrics.radiusChip,
+                  thumbOf: _thumb,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The thumb's start and length along a track [track] long.
   (double, double) _thumb(ScrollPosition position, double track) {
     final double content = position.maxScrollExtent - position.minScrollExtent + position.viewportDimension;
@@ -478,55 +527,6 @@ class _BarState extends State<_Bar> {
       _dragFrom = null;
       widget.onDrag(false);
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-    final ZsMotion motion = ZsMotion.of(context);
-    final bool wide = widget.hovered || widget.dragging;
-    final _BarLook look = (
-      opacity: widget.visible ? 1 : 0,
-      track: wide ? colors.scrollTrack : const Color(0x00000000),
-      thumb: widget.dragging ? colors.scrollThumbDrag : (widget.hovered ? colors.scrollThumbHover : colors.scrollThumb),
-    );
-    return ExcludeSemantics(
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: _down,
-        onPointerMove: _move,
-        onPointerUp: _up,
-        onPointerCancel: _up,
-        child: ZsLerpBuilder<double>(
-          value: wide ? metrics.scrollWHover : metrics.scrollW,
-          lerp: (a, b, t) => a + (b - a) * t,
-          duration: motion.durNudge,
-          curve: motion.easeGlide,
-          builder: (context, width, _) => ZsLerpBuilder<_BarLook>(
-            value: look,
-            lerp: _lerpBar,
-            duration: widget.visible ? motion.durHover : motion.durExitLg,
-            curve: motion.easeState,
-            builder: (context, look, _) => ListenableBuilder(
-              listenable: widget.controller,
-              builder: (context, _) => CustomPaint(
-                size: Size.infinite,
-                painter: _BarPainter(
-                  axis: widget.axis,
-                  position: _position,
-                  look: look,
-                  thumbWidth: width,
-                  gutter: metrics.scrollGutter,
-                  radius: metrics.radiusChip,
-                  thumbOf: _thumb,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

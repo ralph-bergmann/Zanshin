@@ -29,33 +29,6 @@ class FileMaskMatcher {
   FileMaskMatcher(this.masks)
     : _entries = <List<({RegExp pattern, bool byPath})>>[for (final FileMask mask in masks) _compile(mask.mask)];
 
-  /// The entries, in the settings' order.
-  final List<FileMask> masks;
-
-  final List<List<({RegExp pattern, bool byPath})>> _entries;
-
-  /// How many entries are ticked.
-  int get activeCount => masks.where((mask) => mask.active).length;
-
-  /// Whether entry [index] matches [path].
-  bool entryMatches(int index, String path) {
-    final String name = path.substring(path.lastIndexOf('/') + 1);
-    return _entries[index].any((mask) => mask.pattern.hasMatch(mask.byPath ? path : name));
-  }
-
-  /// Whether a ticked entry matches [path].
-  bool hides(String path) {
-    for (var i = 0; i < masks.length; i++) {
-      if (masks[i].active && entryMatches(i, path)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// How many of [paths] entry [index] matches.
-  int count(int index, Iterable<String> paths) => paths.where((path) => entryMatches(index, path)).length;
-
   /// Whether [entry] holds at least one usable mask (`,` or `/` alone holds none).
   static bool usable(String entry) => _compile(entry).isNotEmpty;
 
@@ -92,6 +65,33 @@ class FileMaskMatcher {
     out.write(r'$');
     return RegExp(out.toString());
   }
+
+  /// The entries, in the settings' order.
+  final List<FileMask> masks;
+
+  final List<List<({RegExp pattern, bool byPath})>> _entries;
+
+  /// How many entries are ticked.
+  int get activeCount => masks.where((mask) => mask.active).length;
+
+  /// Whether entry [index] matches [path].
+  bool entryMatches(int index, String path) {
+    final String name = path.substring(path.lastIndexOf('/') + 1);
+    return _entries[index].any((mask) => mask.pattern.hasMatch(mask.byPath ? path : name));
+  }
+
+  /// Whether a ticked entry matches [path].
+  bool hides(String path) {
+    for (var i = 0; i < masks.length; i++) {
+      if (masks[i].active && entryMatches(i, path)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// How many of [paths] entry [index] matches.
+  int count(int index, Iterable<String> paths) => paths.where((path) => entryMatches(index, path)).length;
 }
 
 /// The mask edits both views share; a failed write is swallowed (the store keeps the value).
@@ -215,6 +215,9 @@ class FileMasksHint extends StatelessWidget {
     super.key,
   });
 
+  /// The check column's width (the inspector's `inspectorCheckGutter`).
+  static const double _gutter = 22;
+
   /// How many files the ticked masks hide.
   final int count;
 
@@ -235,9 +238,6 @@ class FileMasksHint extends StatelessWidget {
 
   /// Picks or unpicks every hidden file.
   final VoidCallback? onPick;
-
-  /// The check column's width (the inspector's `inspectorCheckGutter`).
-  static const double _gutter = 22;
 
   @override
   Widget build(BuildContext context) {
@@ -353,37 +353,6 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
     super.dispose();
   }
 
-  void _close({required bool refocus}) {
-    if (widget.controller.isOpen) {
-      _refocus = refocus;
-      widget.controller.close();
-    }
-  }
-
-  void _opened() {
-    _hold?.release();
-    _hold = ShellScope.maybeOf(context)?.openSurface();
-  }
-
-  void _closed() {
-    _hold?.release();
-    _hold = null;
-    final FocusNode? opener = _opener;
-    if (_refocus && opener != null && opener.context != null) {
-      opener.requestFocus();
-    }
-    _refocus = false;
-    _opener = null;
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      _close(refocus: true);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
   @override
   Widget build(BuildContext context) => RawMenuAnchor(
     controller: widget.controller,
@@ -437,16 +406,47 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
     ),
     builder: (context, controller, child) => widget.builder(context, _open),
   );
+
+  void _close({required bool refocus}) {
+    if (widget.controller.isOpen) {
+      _refocus = refocus;
+      widget.controller.close();
+    }
+  }
+
+  void _opened() {
+    _hold?.release();
+    _hold = ShellScope.maybeOf(context)?.openSurface();
+  }
+
+  void _closed() {
+    _hold?.release();
+    _hold = null;
+    final FocusNode? opener = _opener;
+    if (_refocus && opener != null && opener.context != null) {
+      opener.requestFocus();
+    }
+    _refocus = false;
+    _opener = null;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      _close(refocus: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 }
 
 /// Places the popover 6 below its anchor with the left edges aligned, kept 8 inside the window.
 class _MasksLayout extends SingleChildLayoutDelegate {
   _MasksLayout(this.anchor);
 
-  final Rect anchor;
-
   static const double _gap = 6;
   static const double _margin = 8;
+
+  final Rect anchor;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(
@@ -512,12 +512,6 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
     _text.dispose();
     _field.dispose();
     super.dispose();
-  }
-
-  void _add(String text) {
-    widget.settings.addFileMask(text);
-    _text.clear();
-    _field.requestFocus();
   }
 
   @override
@@ -602,6 +596,12 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
         ),
       ),
     );
+  }
+
+  void _add(String text) {
+    widget.settings.addFileMask(text);
+    _text.clear();
+    _field.requestFocus();
   }
 }
 

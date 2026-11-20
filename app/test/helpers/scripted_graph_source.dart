@@ -80,6 +80,17 @@ class ScriptedGraphSource implements GraphSource {
   /// Every content page, oldest first.
   final contentRequests = <({String? operationId, List<String> commitIds})>[];
 
+  final _events = StreamController<RepoEvent>.broadcast(sync: true);
+
+  /// The real parents (change ids) `show` answers per commit id; an id without an entry throws `jj.not_found`.
+  var parentsOf = <String, List<String>>{};
+
+  /// Every `show`, oldest first.
+  final shows = <String>[];
+
+  @override
+  Stream<RepoEvent> get events => _events.stream;
+
   @override
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) {
     contentRequests.add((operationId: operationId, commitIds: commitIds));
@@ -90,8 +101,6 @@ class ScriptedGraphSource implements GraphSource {
     }
     return Future<Map<String, GraphCommitContent>>.sync(() => contentRespond(operationId, commitIds));
   }
-
-  final _events = StreamController<RepoEvent>.broadcast(sync: true);
 
   /// Emits [event] on [events].
   void emit(RepoEvent event) => _events.add(event);
@@ -109,9 +118,6 @@ class ScriptedGraphSource implements GraphSource {
   }
 
   @override
-  Stream<RepoEvent> get events => _events.stream;
-
-  @override
   Future<LogDefaults> logDefaults() async {
     defaultsReads++;
     return defaultsGate?.future ?? defaults;
@@ -122,12 +128,6 @@ class ScriptedGraphSource implements GraphSource {
     updates++;
     return update();
   }
-
-  /// The real parents (change ids) `show` answers per commit id; an id without an entry throws `jj.not_found`.
-  var parentsOf = <String, List<String>>{};
-
-  /// Every `show`, oldest first.
-  final shows = <String>[];
 
   @override
   Future<ShowEntry> show(String commitId) async {

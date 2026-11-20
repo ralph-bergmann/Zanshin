@@ -51,6 +51,8 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
   var _focused = false;
   var _hover = false;
 
+  bool get _wanted => _hovered > 0 || _focused;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -67,13 +69,99 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.model,
+    builder: (context, _) {
+      final GraphLayout? layout = widget.model.layout;
+      final ({int dashed, int ends}) counts = layout == null
+          ? (dashed: 0, ends: 0)
+          : (_counts[layout] ??= graphGapCounts(layout));
+      final int n = counts.dashed + counts.ends;
+      if (n == 0) {
+        if (_timer != null || _portal.isShowing || _hovered > 0 || _focused) {
+          _reset();
+        }
+        return const SizedBox.shrink();
+      }
+      final ZsColors colors = ZsColors.of(context);
+      final String label = context.l10n.gapCount(n);
+      final Color ink = _hover || _focused ? colors.textMuted : colors.textFaint;
+      return OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (overlay) => Positioned(
+          left: 0,
+          top: 0,
+          child: CompositedTransformFollower(
+            link: _link,
+            targetAnchor: Alignment.bottomLeft,
+            offset: Offset(_shift(overlay), 6),
+            child: MouseRegion(
+              onEnter: (_) => _enter(),
+              onExit: (_) => _leave(),
+              child: FadeTransition(
+                opacity: _fade,
+                child: _LegendPopover(counts: counts, onShowAll: _showAll),
+              ),
+            ),
+          ),
+        ),
+        child: CompositedTransformTarget(
+          link: _link,
+          child: Focus(
+            onKeyEvent: _onKey,
+            onFocusChange: (focused) {
+              setState(() => _focused = focused);
+              _sync();
+            },
+            child: MouseRegion(
+              onEnter: (_) {
+                setState(() => _hover = true);
+                _enter();
+              },
+              onExit: (_) {
+                setState(() => _hover = false);
+                _leave();
+              },
+              child: Semantics(
+                button: true,
+                label: label,
+                identifier: 'graph-gap-legend',
+                onTap: _activate,
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
+                  child: SizedBox(
+                    height: 28,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 6,
+                      children: <Widget>[
+                        CustomPaint(
+                          size: const Size(12, 18),
+                          painter: _LegendGlyph(_LegendKind.dashed, line: colors.edge, cut: ink),
+                        ),
+                        Text(
+                          label,
+                          style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   void _fadeStatus(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && _portal.isShowing) {
       _portal.hide();
     }
   }
-
-  bool get _wanted => _hovered > 0 || _focused;
 
   void _sync() {
     _timer?.cancel();
@@ -169,94 +257,6 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
       widget.model.setRevset('all()'); // l10n-ignore: jj revset
     }
   }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.model,
-    builder: (context, _) {
-      final GraphLayout? layout = widget.model.layout;
-      final ({int dashed, int ends}) counts = layout == null
-          ? (dashed: 0, ends: 0)
-          : (_counts[layout] ??= graphGapCounts(layout));
-      final int n = counts.dashed + counts.ends;
-      if (n == 0) {
-        if (_timer != null || _portal.isShowing || _hovered > 0 || _focused) {
-          _reset();
-        }
-        return const SizedBox.shrink();
-      }
-      final ZsColors colors = ZsColors.of(context);
-      final String label = context.l10n.gapCount(n);
-      final Color ink = _hover || _focused ? colors.textMuted : colors.textFaint;
-      return OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (overlay) => Positioned(
-          left: 0,
-          top: 0,
-          child: CompositedTransformFollower(
-            link: _link,
-            targetAnchor: Alignment.bottomLeft,
-            offset: Offset(_shift(overlay), 6),
-            child: MouseRegion(
-              onEnter: (_) => _enter(),
-              onExit: (_) => _leave(),
-              child: FadeTransition(
-                opacity: _fade,
-                child: _LegendPopover(counts: counts, onShowAll: _showAll),
-              ),
-            ),
-          ),
-        ),
-        child: CompositedTransformTarget(
-          link: _link,
-          child: Focus(
-            onKeyEvent: _onKey,
-            onFocusChange: (focused) {
-              setState(() => _focused = focused);
-              _sync();
-            },
-            child: MouseRegion(
-              onEnter: (_) {
-                setState(() => _hover = true);
-                _enter();
-              },
-              onExit: (_) {
-                setState(() => _hover = false);
-                _leave();
-              },
-              child: Semantics(
-                button: true,
-                label: label,
-                identifier: 'graph-gap-legend',
-                onTap: _activate,
-                excludeSemantics: true,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
-                  child: SizedBox(
-                    height: 28,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: <Widget>[
-                        CustomPaint(
-                          size: const Size(12, 18),
-                          painter: _LegendGlyph(_LegendKind.dashed, line: colors.edge, cut: ink),
-                        ),
-                        Text(
-                          label,
-                          style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }
 
 class _LegendPopover extends StatelessWidget {

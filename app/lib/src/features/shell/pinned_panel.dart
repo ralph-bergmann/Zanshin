@@ -59,15 +59,6 @@ class _ShellPanelsState extends State<ShellPanels> {
   /// The item the flyout showed last, kept for its exit.
   ShellRailItem? _flyout;
 
-  ShellRailItem? _item(String? id) {
-    for (final ShellRailItem item in widget.items) {
-      if (item.id == id) {
-        return item;
-      }
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
@@ -162,6 +153,15 @@ class _ShellPanelsState extends State<ShellPanels> {
       ),
     );
   }
+
+  ShellRailItem? _item(String? id) {
+    for (final ShellRailItem item in widget.items) {
+      if (item.id == id) {
+        return item;
+      }
+    }
+    return null;
+  }
 }
 
 /// A rail item's panel: the panel island (strong glass, clipped) with the header — the icon at lg in
@@ -174,6 +174,12 @@ class PinnedPanel extends StatefulWidget {
   /// The panel of [item]; [onClose] unpins it.
   const PinnedPanel({required this.item, required this.onClose, this.identifier = 'panel', super.key});
 
+  /// `padding:14px 12px 12px 16px` (DS ui_kits/desktop/kit.css:84).
+  static const _header = EdgeInsets.fromLTRB(16, 14, 12, 12);
+
+  /// `padding-bottom:10px` (DS ui_kits/desktop/kit.css:87).
+  static const _body = EdgeInsets.only(bottom: 10);
+
   /// The item.
   final ShellRailItem item;
 
@@ -182,12 +188,6 @@ class PinnedPanel extends StatefulWidget {
 
   /// The prefix of the panel's identifiers: `<identifier>-close`, `<identifier>-body`.
   final String identifier;
-
-  /// `padding:14px 12px 12px 16px` (DS ui_kits/desktop/kit.css:84).
-  static const _header = EdgeInsets.fromLTRB(16, 14, 12, 12);
-
-  /// `padding-bottom:10px` (DS ui_kits/desktop/kit.css:87).
-  static const _body = EdgeInsets.only(bottom: 10);
 
   @override
   State<PinnedPanel> createState() => _PinnedPanelState();
@@ -304,19 +304,6 @@ class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerPr
     }
   }
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _controller
-        ..reverseDuration = motion.durExitLg
-        ..reverse(from: 1);
-    } else {
-      _controller
-        ..duration = motion.durPanel
-        ..forward(from: 0);
-    }
-  }
-
   @override
   void dispose() {
     _controller.dispose();
@@ -349,5 +336,18 @@ class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerPr
         ),
       ),
     );
+  }
+
+  void _run() {
+    final ZsMotion motion = ZsMotion.of(context);
+    if (widget.closing) {
+      _controller
+        ..reverseDuration = motion.durExitLg
+        ..reverse(from: 1);
+    } else {
+      _controller
+        ..duration = motion.durPanel
+        ..forward(from: 0);
+    }
   }
 }

@@ -43,6 +43,18 @@ class ZsSwitch extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// `width:30px;height:18px` (DS components/forms/forms.css:26).
+  static const _size = Size(30, 18);
+
+  /// The knob's side, its inset (`top:2px;left:2px` inside the 1 px edge) and its travel (DS
+  /// components/forms/forms.css:27, :32).
+  static const double _knob = 12;
+  static const double _inset = 3;
+  static const double _travel = 12;
+
+  /// The pressed knob's extra width, 12 → 15 (DS components/forms/forms.css:30, :35).
+  static const double _stretch = 3;
+
   /// Whether it is on.
   final bool value;
 
@@ -63,18 +75,6 @@ class ZsSwitch extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// `width:30px;height:18px` (DS components/forms/forms.css:26).
-  static const _size = Size(30, 18);
-
-  /// The knob's side, its inset (`top:2px;left:2px` inside the 1 px edge) and its travel (DS
-  /// components/forms/forms.css:27, :32).
-  static const double _knob = 12;
-  static const double _inset = 3;
-  static const double _travel = 12;
-
-  /// The pressed knob's extra width, 12 → 15 (DS components/forms/forms.css:30, :35).
-  static const double _stretch = 3;
 
   @override
   State<ZsSwitch> createState() => _ZsSwitchState();
@@ -122,19 +122,6 @@ class _ZsSwitchState extends State<ZsSwitch> with TickerProviderStateMixin, Togg
     super.dispose();
   }
 
-  _SwitchLook _look(ZsColors c, ZsControlStatus s) {
-    const clear = Color(0x00000000);
-    if (widget.value) {
-      return (track: c.accent, edge: c.accentLine, knob: c.accentInk, veil: s.hovered ? c.fillOnHover : clear);
-    }
-    return (
-      track: c.bgCard2,
-      edge: s.hovered ? c.edgeHov : c.borderStrong,
-      knob: s.hovered ? c.textMuted : c.textDim,
-      veil: clear,
-    );
-  }
-
   @override
   Widget build(BuildContext context) => ZsControlCore(
     identifier: widget.identifier,
@@ -167,6 +154,19 @@ class _ZsSwitchState extends State<ZsSwitch> with TickerProviderStateMixin, Togg
       );
     },
   );
+
+  _SwitchLook _look(ZsColors c, ZsControlStatus s) {
+    const clear = Color(0x00000000);
+    if (widget.value) {
+      return (track: c.accent, edge: c.accentLine, knob: c.accentInk, veil: s.hovered ? c.fillOnHover : clear);
+    }
+    return (
+      track: c.bgCard2,
+      edge: s.hovered ? c.edgeHov : c.borderStrong,
+      knob: s.hovered ? c.textMuted : c.textDim,
+      veil: clear,
+    );
+  }
 }
 
 class _SwitchPainter extends CustomPainter {

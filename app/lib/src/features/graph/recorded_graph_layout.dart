@@ -309,6 +309,72 @@ class RecordedGraphLayout extends GraphLayout {
   // stack nodes' synthetic keys left out), from its sorted neighbours, computed once on first use.
   late final Int32List _prefixLengths = _givenPrefixLengths ?? _shortestPrefixes();
 
+  @override
+  final GraphMode mode;
+
+  @override
+  final int unit;
+
+  @override
+  final int rows;
+
+  @override
+  final int colCount;
+
+  @override
+  final int utcOffsetMinutes;
+
+  @override
+  final int? rootIndex;
+
+  @override
+  final int? workingCopyIndex;
+
+  @override
+  final int? totalCount;
+
+  @override
+  final String? operationId;
+
+  @override
+  final int version;
+
+  final List<String> _keys;
+  final Int32List _cols;
+  final Int32List _rows;
+  final Int32List _parentCounts;
+  final Uint8List _elided;
+  final List<int?>? _timestamps;
+  final Int32List _edgeChildren;
+  final Int32List _edgeParents;
+  final List<GraphEdgeKind> _edgeKinds;
+  final List<GraphEdgeShape> _edgeShapes;
+  final List<int> _bucketValues;
+  final Int32List _bucketFirstRows;
+  final Int32List _bucketLastRows;
+  final _indexOfKey = <String, int>{};
+  late final GraphEdgeIndex _edges;
+
+  final List<List<int>> _runMembers;
+  final List<int?> _runStackNodes;
+  late final Int32List _runOf;
+  var _stackCount = 0;
+
+  @override
+  int get runCount => _runMembers.length;
+
+  @override
+  int get nodeCount => _keys.length;
+
+  @override
+  int get shownCount => _keys.length - _stackCount;
+
+  @override
+  int get edgeCount => _edgeChildren.length;
+
+  @override
+  int get bucketCount => _bucketValues.length;
+
   Int32List _shortestPrefixes() {
     final order = <int>[
       for (var i = 0; i < _keys.length; i++)
@@ -370,60 +436,6 @@ class RecordedGraphLayout extends GraphLayout {
   GraphCommitContent? contentOf(int node) => _contents?[node];
 
   @override
-  final GraphMode mode;
-
-  @override
-  final int unit;
-
-  @override
-  final int rows;
-
-  @override
-  final int colCount;
-
-  @override
-  final int utcOffsetMinutes;
-
-  @override
-  final int? rootIndex;
-
-  @override
-  final int? workingCopyIndex;
-
-  @override
-  final int? totalCount;
-
-  @override
-  final String? operationId;
-
-  @override
-  final int version;
-
-  final List<String> _keys;
-  final Int32List _cols;
-  final Int32List _rows;
-  final Int32List _parentCounts;
-  final Uint8List _elided;
-  final List<int?>? _timestamps;
-  final Int32List _edgeChildren;
-  final Int32List _edgeParents;
-  final List<GraphEdgeKind> _edgeKinds;
-  final List<GraphEdgeShape> _edgeShapes;
-  final List<int> _bucketValues;
-  final Int32List _bucketFirstRows;
-  final Int32List _bucketLastRows;
-  final _indexOfKey = <String, int>{};
-  late final GraphEdgeIndex _edges;
-
-  final List<List<int>> _runMembers;
-  final List<int?> _runStackNodes;
-  late final Int32List _runOf;
-  var _stackCount = 0;
-
-  @override
-  int get runCount => _runMembers.length;
-
-  @override
   List<int> runMembersOf(int run) => _runMembers[run];
 
   @override
@@ -431,12 +443,6 @@ class RecordedGraphLayout extends GraphLayout {
 
   @override
   int? runOf(int node) => _runOf[node] < 0 ? null : _runOf[node];
-
-  @override
-  int get nodeCount => _keys.length;
-
-  @override
-  int get shownCount => _keys.length - _stackCount;
 
   @override
   String keyOf(int node) => _keys[node];
@@ -465,9 +471,6 @@ class RecordedGraphLayout extends GraphLayout {
       isStackNode(node) ? _elided[runMembersOf(runOf(node)!).first] : _elided[node];
 
   @override
-  int get edgeCount => _edgeChildren.length;
-
-  @override
   int childOf(int edge) => _edgeChildren[edge];
 
   @override
@@ -487,9 +490,6 @@ class RecordedGraphLayout extends GraphLayout {
 
   @override
   int childEdgeAt(int slot) => _edges.childEdges[slot];
-
-  @override
-  int get bucketCount => _bucketValues.length;
 
   @override
   GraphBucketKind bucketKindOf(int bucket) => GraphBucketKind.day;

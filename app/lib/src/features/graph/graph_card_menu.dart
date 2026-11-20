@@ -792,6 +792,53 @@ class _MenuHostState extends State<_MenuHost> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final String? key = _key;
+    final Rect? box = _box;
+    return Stack(
+      children: <Widget>[
+        if (key != null && box != null)
+          Positioned.fromRect(
+            rect: box,
+            child: ListenableBuilder(
+              listenable: widget.model,
+              builder: (context, _) {
+                final GraphLayout? layout = widget.model.layout;
+                final int? node = layout?.indexOfKey(key);
+                if (node == null) {
+                  // The change left the layout: nothing to act on.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (widget.open.value == key) {
+                      widget.open.value = null;
+                    }
+                  });
+                }
+                return ListenableBuilder(
+                  listenable: widget.model.content,
+                  builder: (context, _) => ZsMenuAnchor(
+                    controller: _menu,
+                    entries: node == null ? const <ZsMenuEntry>[] : widget.build(context, layout!, node),
+                    subject: node == null ? null : widget.subject?.call(context, layout!, node),
+                    headLeading: node == null
+                        ? null
+                        : GraphMenuId(changeId: layout!.changeIdOf(node), prefix: layout.changeIdPrefixLengthOf(node)),
+                    semanticLabel: widget.semanticLabel,
+                    identifier: widget.identifier,
+                    // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
+                    cmdMaxWidth: _cmdMaxWidth,
+                    maxWidth: _menuMaxWidth,
+                    onClose: _closed,
+                    builder: (context, controller) => const SizedBox.expand(),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
   void _changed() {
     final String? key = widget.open.value;
     if (key == null) {
@@ -844,53 +891,6 @@ class _MenuHostState extends State<_MenuHost> {
       setState(() => _key = null);
     }
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final String? key = _key;
-    final Rect? box = _box;
-    return Stack(
-      children: <Widget>[
-        if (key != null && box != null)
-          Positioned.fromRect(
-            rect: box,
-            child: ListenableBuilder(
-              listenable: widget.model,
-              builder: (context, _) {
-                final GraphLayout? layout = widget.model.layout;
-                final int? node = layout?.indexOfKey(key);
-                if (node == null) {
-                  // The change left the layout: nothing to act on.
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (widget.open.value == key) {
-                      widget.open.value = null;
-                    }
-                  });
-                }
-                return ListenableBuilder(
-                  listenable: widget.model.content,
-                  builder: (context, _) => ZsMenuAnchor(
-                    controller: _menu,
-                    entries: node == null ? const <ZsMenuEntry>[] : widget.build(context, layout!, node),
-                    subject: node == null ? null : widget.subject?.call(context, layout!, node),
-                    headLeading: node == null
-                        ? null
-                        : GraphMenuId(changeId: layout!.changeIdOf(node), prefix: layout.changeIdPrefixLengthOf(node)),
-                    semanticLabel: widget.semanticLabel,
-                    identifier: widget.identifier,
-                    // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
-                    cmdMaxWidth: _cmdMaxWidth,
-                    maxWidth: _menuMaxWidth,
-                    onClose: _closed,
-                    builder: (context, controller) => const SizedBox.expand(),
-                  ),
-                );
-              },
-            ),
-          ),
-      ],
-    );
-  }
 }
 
 /// Asks for a name or a pick for the change [key] (its [short] id shown) in a sheet.
@@ -916,21 +916,6 @@ class _NameSheetHostState extends State<_NameSheetHost> {
   /// The sheet's request and the change it acts on, while it shows.
   ({GraphSheetRequest request, String key, String short})? _ask;
   var _closing = false;
-
-  void _askFor(String key, String short, GraphSheetRequest request) {
-    setState(() {
-      _ask = (request: request, key: key, short: short);
-      _closing = false;
-    });
-    _portal.show();
-  }
-
-  void _close() => setState(() => _closing = true);
-
-  void _closed() {
-    _portal.hide();
-    setState(() => _ask = null);
-  }
 
   @override
   Widget build(BuildContext context) => OverlayPortal(
@@ -976,6 +961,21 @@ class _NameSheetHostState extends State<_NameSheetHost> {
     },
     child: widget.builder(context, _askFor),
   );
+
+  void _askFor(String key, String short, GraphSheetRequest request) {
+    setState(() {
+      _ask = (request: request, key: key, short: short);
+      _closing = false;
+    });
+    _portal.show();
+  }
+
+  void _close() => setState(() => _closing = true);
+
+  void _closed() {
+    _portal.hide();
+    setState(() => _ask = null);
+  }
 }
 
 /// The card menu (Story 10.15): `GraphCardController.menuOpen` and its anchor as a [ZsMenuAnchor] with
@@ -1182,6 +1182,26 @@ class _RefMenuHostState extends State<_RefMenuHost> {
   var _readFailed = false;
   var _serial = 0;
 
+  @override
+  Widget build(BuildContext context) => _NameSheetHost(
+    model: widget.model,
+    read: widget.read,
+    builder: (context, ask) => _MenuHost(
+      open: widget.open,
+      anchor: widget.anchor,
+      model: widget.model,
+      identifier: widget.identifier,
+      semanticLabel: widget.semanticLabel,
+      onOpened: (key) => unawaited(_load(key)),
+      build: (context, layout, node) => widget.entries(layout, node, (
+        rows: _read,
+        readFailed: _readFailed,
+        ask: (request) => ask(layout.keyOf(node), graphShortId(layout, node), request),
+        delete: widget.delete == null ? null : (name) => unawaited(_delete(name)),
+      )),
+    ),
+  );
+
   Future<void> _load(String _) async {
     final int serial = ++_serial;
     setState(() {
@@ -1230,26 +1250,6 @@ class _RefMenuHostState extends State<_RefMenuHost> {
     }
     delete(name, rows ?? const <Bookmark>[]);
   }
-
-  @override
-  Widget build(BuildContext context) => _NameSheetHost(
-    model: widget.model,
-    read: widget.read,
-    builder: (context, ask) => _MenuHost(
-      open: widget.open,
-      anchor: widget.anchor,
-      model: widget.model,
-      identifier: widget.identifier,
-      semanticLabel: widget.semanticLabel,
-      onOpened: (key) => unawaited(_load(key)),
-      build: (context, layout, node) => widget.entries(layout, node, (
-        rows: _read,
-        readFailed: _readFailed,
-        ask: (request) => ask(layout.keyOf(node), graphShortId(layout, node), request),
-        delete: widget.delete == null ? null : (name) => unawaited(_delete(name)),
-      )),
-    ),
-  );
 }
 
 /// The name sheet (Story 10.15): a [ZsSheet] with the [request]'s title, one mono field focused at open, the live jj
@@ -1321,16 +1321,6 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
     _text.dispose();
     _focus.dispose();
     super.dispose();
-  }
-
-  String? _error(AppLocalizations strings, String text) =>
-      widget.request.refName ? graphRefNameError(strings, text) : null;
-
-  void _confirm() {
-    final String text = _text.text.trim();
-    if (text.isNotEmpty && !widget.closing && _error(context.l10n, text) == null) {
-      widget.onConfirm(text);
-    }
   }
 
   @override
@@ -1418,5 +1408,15 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
         ),
       ),
     );
+  }
+
+  String? _error(AppLocalizations strings, String text) =>
+      widget.request.refName ? graphRefNameError(strings, text) : null;
+
+  void _confirm() {
+    final String text = _text.text.trim();
+    if (text.isNotEmpty && !widget.closing && _error(context.l10n, text) == null) {
+      widget.onConfirm(text);
+    }
   }
 }

@@ -47,11 +47,11 @@ class InspectorPathLabel extends MultiChildRenderObjectWidget {
          ],
        );
 
-  /// The space between the name and a folder.
-  final double gap;
-
   static Widget _part(String text, TextStyle style) =>
       Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style);
+
+  /// The space between the name and a folder.
+  final double gap;
 
   @override
   RenderInspectorPathLabel createRenderObject(BuildContext context) => RenderInspectorPathLabel(gap: gap);
@@ -83,14 +83,14 @@ class RenderInspectorPathLabel extends RenderBox
     }
   }
 
+  List<RenderBox> get _parts => getChildrenAsList();
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! InspectorPathLabelParentData) {
       child.parentData = InspectorPathLabelParentData();
     }
   }
-
-  List<RenderBox> get _parts => getChildrenAsList();
 
   /// The gap when a folder follows.
   double _gapFor(List<double> widths) => widths.length == 3 && widths[1] + widths[2] > 0 ? _gap : 0;

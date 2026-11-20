@@ -27,10 +27,10 @@ class ZsCanvas extends LeafRenderObjectWidget {
 class RenderZsCanvas extends RenderBox {
   /// Paints [gradient].
   RenderZsCanvas(this._gradient);
+  ZsCanvasGradient _gradient;
 
   /// The canvas painted; a new value repaints.
   ZsCanvasGradient get gradient => _gradient;
-  ZsCanvasGradient _gradient;
   set gradient(ZsCanvasGradient value) {
     if (value == _gradient) {
       return;

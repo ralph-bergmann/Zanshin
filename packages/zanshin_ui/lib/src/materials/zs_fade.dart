@@ -16,9 +16,6 @@ class ZsFade extends InheritedWidget {
   const ZsFade({required this.opacity, required super.child, super.key})
     : assert(opacity >= 0 && opacity <= 1, 'An opacity lies between 0 and 1.');
 
-  /// This fade's own opacity.
-  final double opacity;
-
   /// The product of every enclosing [ZsFade]'s opacity, 1 without one; [context] depends on each of them.
   static double of(BuildContext context) {
     var product = 1.0;
@@ -35,6 +32,9 @@ class ZsFade extends InheritedWidget {
     }
     return product;
   }
+
+  /// This fade's own opacity.
+  final double opacity;
 
   @override
   bool updateShouldNotify(ZsFade oldWidget) => opacity != oldWidget.opacity;

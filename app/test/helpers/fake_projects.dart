@@ -54,6 +54,9 @@ class FakeProjectRepos implements ProjectRepos {
   /// The repositories opened, in order.
   final opened = <FakeProjectRepo>[];
 
+  /// A running clone's progress, which the test drives ([CloneTicket.attach] listens to it).
+  StreamController<ProgressEvent>? cloneProgress;
+
   /// The latest repository opened at [path].
   FakeProjectRepo repoAt(String path) => opened.lastWhere((repo) => repo.path == path);
 
@@ -91,9 +94,6 @@ class FakeProjectRepos implements ProjectRepos {
     log.add('init $path');
     return _created(path);
   }
-
-  /// A running clone's progress, which the test drives ([CloneTicket.attach] listens to it).
-  StreamController<ProgressEvent>? cloneProgress;
 
   @override
   Future<ProjectCreation> clone({required String url, required String destination, CloneTicket? ticket}) async {
@@ -164,12 +164,12 @@ class FakeProjectRepo implements ProjectRepo {
   /// Whether it was closed.
   var closed = false;
 
-  /// Reports a jj operation in this repository.
-  void emitChange() => _changes.add(null);
-
   /// How often its [handle] was asked for (the Undo Timeline reads its op log through it, the graph its
   /// `logDefaults` once per layout request).
   var handleReads = 0;
+
+  /// While set, [trackBookmarks] fails with it.
+  ZanshinFfiException? trackError;
 
   /// Throws `ffi.invalid_handle`, as a closed handle's call does: the readers keep their error state and stay alive.
   @override
@@ -184,6 +184,12 @@ class FakeProjectRepo implements ProjectRepo {
   @override
   Stream<RepoEvent> get events => const Stream<RepoEvent>.empty();
 
+  /// Whether anyone listens to [changes].
+  bool get listened => _changes.hasListener;
+
+  /// Reports a jj operation in this repository.
+  void emitChange() => _changes.add(null);
+
   @override
   Future<ProjectReading> read() async {
     _repos.log.add('read $path');
@@ -195,9 +201,6 @@ class FakeProjectRepo implements ProjectRepo {
     }
     return _repos.readings[path] ?? const ProjectReading(status: ProjectStatus.clean);
   }
-
-  /// While set, [trackBookmarks] fails with it.
-  ZanshinFfiException? trackError;
 
   @override
   Future<void> trackBookmarks(List<String> symbols) async {
@@ -213,7 +216,4 @@ class FakeProjectRepo implements ProjectRepo {
     _repos.log.add('close $path');
     closed = true;
   }
-
-  /// Whether anyone listens to [changes].
-  bool get listened => _changes.hasListener;
 }

@@ -77,11 +77,14 @@ class FakeTimelineSource implements UndoTimelineSource {
 
   final _events = StreamController<RepoEvent>.broadcast(sync: true);
 
-  /// Emits [event].
-  void emit(RepoEvent event) => _events.add(event);
-
   /// Whether anyone listens to [events].
   bool get listened => _events.hasListener;
+
+  @override
+  Stream<RepoEvent> get events => _events.stream;
+
+  /// Emits [event].
+  void emit(RepoEvent event) => _events.add(event);
 
   @override
   Future<List<Operation>> opLog({required int limit}) async {
@@ -92,9 +95,6 @@ class FakeTimelineSource implements UndoTimelineSource {
     }
     return operations.take(limit).toList();
   }
-
-  @override
-  Stream<RepoEvent> get events => _events.stream;
 }
 
 /// One [FakeOperationChangesSource.diff] call.
@@ -150,10 +150,6 @@ class FakeOperationChangesSource implements OperationChangesSource {
 
   final _configWrites = ConfigWrites();
 
-  /// Fire it to stand for a jj config write.
-  @override
-  ConfigWrites get configWrites => _configWrites;
-
   /// What `diffContext` answers; `setDiffContext` records in [contextWrites], sets it and fires [configWrites].
   int? context = 3;
 
@@ -162,6 +158,16 @@ class FakeOperationChangesSource implements OperationChangesSource {
 
   /// Every `setDiffContext` value.
   final contextWrites = <int>[];
+
+  /// Every `diffLines` call: the revision form, the path, the range and the whitespace mode.
+  final lineReads = <LineReadCall>[];
+
+  /// What `diffLines` answers.
+  var lines = const <HunkLine>[];
+
+  /// Fire it to stand for a jj config write.
+  @override
+  ConfigWrites get configWrites => _configWrites;
 
   @override
   Future<DiffContext> diffContext() async => (lines: context, fromRepo: contextFromRepo);
@@ -217,12 +223,6 @@ class FakeOperationChangesSource implements OperationChangesSource {
     }
     return diffReply(call);
   }
-
-  /// Every `diffLines` call: the revision form, the path, the range and the whitespace mode.
-  final lineReads = <LineReadCall>[];
-
-  /// What `diffLines` answers.
-  var lines = const <HunkLine>[];
 
   @override
   Future<List<HunkLine>> diffLines({

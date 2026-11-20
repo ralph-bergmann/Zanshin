@@ -73,13 +73,6 @@ class ZanshinCatalogueState extends State<ZanshinCatalogue> {
   /// The route Widgetbook was last opened at.
   String get route => _route;
 
-  /// Shows [route] — a fresh Widgetbook, so its path and query groups are read again (Widgetbook 3 changes routes
-  /// only through internal API).
-  void open(String route) => setState(() {
-    _route = route;
-    _opened++;
-  });
-
   @override
   void initState() {
     super.initState();
@@ -95,12 +88,6 @@ class ZanshinCatalogueState extends State<ZanshinCatalogue> {
   void dispose() {
     unawaited(_changes?.cancel());
     super.dispose();
-  }
-
-  void _apply(ShellTheme theme) {
-    if (mounted && theme != _shell) {
-      setState(() => _shell = theme);
-    }
   }
 
   @override
@@ -134,6 +121,19 @@ class ZanshinCatalogueState extends State<ZanshinCatalogue> {
         ),
       ),
     );
+  }
+
+  /// Shows [route] — a fresh Widgetbook, so its path and query groups are read again (Widgetbook 3 changes routes
+  /// only through internal API).
+  void open(String route) => setState(() {
+    _route = route;
+    _opened++;
+  });
+
+  void _apply(ShellTheme theme) {
+    if (mounted && theme != _shell) {
+      setState(() => _shell = theme);
+    }
   }
 }
 

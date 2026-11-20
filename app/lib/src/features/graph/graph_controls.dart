@@ -164,17 +164,17 @@ class GraphViewOptionsButton extends StatefulWidget {
   /// The button over [preferences].
   const GraphViewOptionsButton({required this.preferences, this.onSettings, super.key});
 
-  /// The View options.
-  final GraphPreferences preferences;
-
-  /// "Appearance, diffs and more"; null disables the row.
-  final VoidCallback? onSettings;
-
   /// The popover's gap below the button (`.zk-pop-r{top:calc(100% + 14px)}`, DS kit.css:62).
   static const double popoverGap = 14;
 
   /// How far the popover's right edge lies right of the button's (`.zk-pop-r{right:-5px}`, DS kit.css:62).
   static const double popoverOverhang = 5;
+
+  /// The View options.
+  final GraphPreferences preferences;
+
+  /// "Appearance, diffs and more"; null disables the row.
+  final VoidCallback? onSettings;
 
   @override
   State<GraphViewOptionsButton> createState() => _GraphViewOptionsButtonState();
@@ -196,48 +196,6 @@ class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
     _button.dispose();
     _popover.dispose();
     super.dispose();
-  }
-
-  void _toggle() {
-    if (_menu.isOpen) {
-      _close(refocus: true);
-    } else {
-      _menu.open();
-    }
-  }
-
-  void _close({required bool refocus}) {
-    if (_menu.isOpen) {
-      _refocus = refocus;
-      _menu.close();
-    }
-  }
-
-  void _opened() {
-    _hold?.release();
-    _hold = ShellScope.maybeOf(context)?.openSurface();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_closing) {
-        _popover.requestFocus();
-      }
-    });
-  }
-
-  void _closed() {
-    _hold?.release();
-    _hold = null;
-    if (_refocus && _button.context != null) {
-      _button.requestFocus();
-    }
-    _refocus = false;
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      _close(refocus: true);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   @override
@@ -305,6 +263,48 @@ class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
       identifier: 'graph-view-options',
     ),
   );
+
+  void _toggle() {
+    if (_menu.isOpen) {
+      _close(refocus: true);
+    } else {
+      _menu.open();
+    }
+  }
+
+  void _close({required bool refocus}) {
+    if (_menu.isOpen) {
+      _refocus = refocus;
+      _menu.close();
+    }
+  }
+
+  void _opened() {
+    _hold?.release();
+    _hold = ShellScope.maybeOf(context)?.openSurface();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closing) {
+        _popover.requestFocus();
+      }
+    });
+  }
+
+  void _closed() {
+    _hold?.release();
+    _hold = null;
+    if (_refocus && _button.context != null) {
+      _button.requestFocus();
+    }
+    _refocus = false;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      _close(refocus: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 }
 
 /// The popover's rows (DS chrome.jsx:88-97).
@@ -410,9 +410,9 @@ class _ViewOptionsPopover extends StatelessWidget {
 class _PopoverLayout extends SingleChildLayoutDelegate {
   _PopoverLayout(this.anchor);
 
-  final Rect anchor;
-
   static const double _margin = 8;
+
+  final Rect anchor;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(

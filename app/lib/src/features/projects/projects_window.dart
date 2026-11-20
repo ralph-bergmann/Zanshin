@@ -85,6 +85,18 @@ class ProjectsWindow extends StatefulWidget {
     @assisted super.key,
   });
 
+  /// The sidebar's width (Window.prompt.md:23).
+  static const double sidebarWidth = 200;
+
+  /// Below this width the search narrows and Clone… loses its label (Claude's proposal; design/windows.jsx:149).
+  static const double narrowWidth = 800;
+
+  /// The search's width, and its width below [narrowWidth] (`flex:0 1 230px;min-width:120px`, design/windows.css:61).
+  static const double searchWidth = 230;
+
+  /// The narrow search's width.
+  static const double searchNarrowWidth = 120;
+
   /// Opens, creates and closes projects.
   final ProjectSession session;
 
@@ -99,18 +111,6 @@ class ProjectsWindow extends StatefulWidget {
 
   /// Runs after every successful open or creation, with its outcome.
   final ValueChanged<ProjectOpened>? onOpened;
-
-  /// The sidebar's width (Window.prompt.md:23).
-  static const double sidebarWidth = 200;
-
-  /// Below this width the search narrows and Clone… loses its label (Claude's proposal; design/windows.jsx:149).
-  static const double narrowWidth = 800;
-
-  /// The search's width, and its width below [narrowWidth] (`flex:0 1 230px;min-width:120px`, design/windows.css:61).
-  static const double searchWidth = 230;
-
-  /// The narrow search's width.
-  static const double searchNarrowWidth = 120;
 
   @override
   State<ProjectsWindow> createState() => ProjectsWindowState();
@@ -153,6 +153,16 @@ typedef _Notice = ({String title, List<String> lines});
 /// The window content's state. [search], [addDirectory], [openCloneForm], [submitClone] and [previewDrop] are how the
 /// catalogue shows its states.
 class ProjectsWindowState extends State<ProjectsWindow> {
+  static String _nameOf(String path) {
+    final List<String> segments = path.split('/').where((segment) => segment.isNotEmpty).toList();
+    return segments.isEmpty ? path : segments.last;
+  }
+
+  static String _parentOf(String path) {
+    final int cut = path.lastIndexOf('/');
+    return cut <= 0 ? '/' : path.substring(0, cut);
+  }
+
   final _search = ZsTextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'projects search');
   final _tree = GlobalKey<ProjectsTreeState>();
@@ -171,8 +181,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 
   /// The running clone's progress and Cancel; null while none runs.
   CloneTicket? _cloneTicket;
-
-  bool get _cloneBusy => _cloneTicket != null;
   var _destinationEdited = false;
   String? _lastParent;
 
@@ -187,6 +195,53 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 
   /// Whether the window was inactive at the last dependency change; null before the first.
   bool? _inactive;
+
+  // ---- flows ----
+
+  /// While several dropped folders run their flows: the opens a confirmed offer made, which [ProjectsWindow.onOpened]
+  /// hears once the whole batch is through, so a host that closes the window there never cuts it short.
+  List<ProjectOpened>? _batchOpened;
+
+  bool get _cloneBusy => _cloneTicket != null;
+
+  // ---- helpers ----
+
+  /// The group the selection names, which new projects and groups go into; null for the top level.
+  String? get _targetGroup {
+    final String? selected = _selected;
+    return selected != null && selected.startsWith('group:') ? selected.substring('group:'.length) : null;
+  }
+
+  /// Where New group puts the group (Story 11.15 item 2): into a selected group, else into a selected project's
+  /// group, else the top level (null).
+  String? get _newGroupParent {
+    final String? selected = _selected;
+    if (selected != null && selected.startsWith('project:')) {
+      return widget.registry.entry(selected.substring('project:'.length))?.group;
+    }
+    return _targetGroup;
+  }
+
+  /// The end of every parent: past the last member.
+  int get _end => widget.registry.value.projects.length + widget.registry.value.groups.length;
+
+  /// The destination as typed, made absolute (Claude's proposal; the window has no working directory a shell would
+  /// resolve it against): a leading `~` is the home folder, and a relative path lies in the home folder.
+  String get _destination {
+    final String typed = _cloneDestination.text.trim();
+    final String home = widget.environment.home;
+    if (typed.isEmpty || typed.startsWith('/')) {
+      return typed;
+    }
+    if (typed == '~') {
+      return home;
+    }
+    final String rest = typed.startsWith('~/') ? typed.substring(2) : typed;
+    return home.endsWith('/') ? '$home$rest' : '$home/$rest';
+  }
+
+  String get _cloneCommand =>
+      'jj git clone --no-colocate ${shellQuote(_cloneUrl.text.trim())} ${shellQuote(_destination)}'; // l10n-ignore: the jj command
 
   @override
   void initState() {
@@ -206,17 +261,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
       }
     });
   }
-
-  /// A failed open made outside Projects (reopen-last, the Project menu's Recent) shows the notice an open from here
-  /// shows (Ralph, 2026-11-01).
-  void _failedOpen() {
-    if (widget.session.takeFailedOpen() case (:final String path, :final ProjectOpenOutcome outcome)) {
-      unawaited(_handle(outcome, path, (group: null, index: null)));
-    }
-  }
-
-  /// A config write in Settings (Story 11.7): the identity footer reads again.
-  void _configWritten() => unawaited(_readIdentity(widget.session.current?.path));
 
   /// The window became key again (its appearance turned active): the identity is read once more, so an edit made
   /// meanwhile — in another window or by the CLI — shows (Story 11.12; there is no config-change event).
@@ -258,6 +302,81 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     _cloneDestination.dispose();
     super.dispose();
   }
+
+  // ---- build ----
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'projects-window',
+    container: true,
+    explicitChildNodes: true,
+    child: KeyedSubtree(
+      key: const ValueKey<String>('projects-window'),
+      child: FolderDropTarget(
+        // While an offer sheet is up the drop waits: the sheet answers first (Claude's proposal).
+        onDragUpdate: (_) {
+          if (_offer != null) {
+            return false;
+          }
+          if (!_outerDrop) {
+            setState(() => _outerDrop = true);
+          }
+          return true;
+        },
+        onDragExit: () => setState(() => _outerDrop = false),
+        onDrop: (details) {
+          setState(() => _outerDrop = false);
+          unawaited(_addFolders(details.paths, (group: null, index: null)));
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final bool narrow = constraints.maxWidth < ProjectsWindow.narrowWidth;
+            final _Offer? offer = _offer;
+            return Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  // Every group carries an order: the policy puts unordered members after the ordered ones.
+                  child: FocusTraversalGroup(
+                    policy: OrderedTraversalPolicy(),
+                    child: ZsWindowScaffold(
+                      title: context.l10n.projectsTitle,
+                      header: <Widget>[
+                        FocusTraversalOrder(
+                          order: const NumericFocusOrder(1),
+                          child: FocusTraversalGroup(child: _header(narrow: narrow)),
+                        ),
+                      ],
+                      body: FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        child: FocusTraversalGroup(child: _main(context)),
+                      ),
+                      sidebar: FocusTraversalOrder(
+                        order: const NumericFocusOrder(3),
+                        child: FocusTraversalGroup(child: _sidebar(AppWindowActionsScope.maybeOf(context))),
+                      ),
+                    ),
+                  ),
+                ),
+                if (offer != null) Positioned.fill(child: _sheet(context, offer)),
+                if (_question case final _Question question) Positioned.fill(child: _questionSheet(question)),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+
+  /// A failed open made outside Projects (reopen-last, the Project menu's Recent) shows the notice an open from here
+  /// shows (Ralph, 2026-11-01).
+  void _failedOpen() {
+    if (widget.session.takeFailedOpen() case (:final String path, :final ProjectOpenOutcome outcome)) {
+      unawaited(_handle(outcome, path, (group: null, index: null)));
+    }
+  }
+
+  /// A config write in Settings (Story 11.7): the identity footer reads again.
+  void _configWritten() => unawaited(_readIdentity(widget.session.current?.path));
 
   /// Focuses the search with its text selected (Edit › Find ⌘F while Projects is key, Story 11.13).
   void focusSearch() {
@@ -341,24 +460,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     }
   }
 
-  // ---- helpers ----
-
-  /// The group the selection names, which new projects and groups go into; null for the top level.
-  String? get _targetGroup {
-    final String? selected = _selected;
-    return selected != null && selected.startsWith('group:') ? selected.substring('group:'.length) : null;
-  }
-
-  /// Where New group puts the group (Story 11.15 item 2): into a selected group, else into a selected project's
-  /// group, else the top level (null).
-  String? get _newGroupParent {
-    final String? selected = _selected;
-    if (selected != null && selected.startsWith('project:')) {
-      return widget.registry.entry(selected.substring('project:'.length))?.group;
-    }
-    return _targetGroup;
-  }
-
   /// The group [item] sits in now; null for the top level.
   String? _parentOfItem(ProjectsItem item) => switch (item) {
     ProjectsProjectItem(:final ProjectEntry entry) => entry.group,
@@ -366,24 +467,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     ProjectsNewGroupItem() => null,
   };
 
-  static String _nameOf(String path) {
-    final List<String> segments = path.split('/').where((segment) => segment.isNotEmpty).toList();
-    return segments.isEmpty ? path : segments.last;
-  }
-
-  static String _parentOf(String path) {
-    final int cut = path.lastIndexOf('/');
-    return cut <= 0 ? '/' : path.substring(0, cut);
-  }
-
   void _note(String title, [List<String?> lines = const <String?>[]]) =>
       setState(() => _notice = (title: title, lines: lines.nonNulls.where((line) => line.isNotEmpty).toList()));
-
-  // ---- flows ----
-
-  /// While several dropped folders run their flows: the opens a confirmed offer made, which [ProjectsWindow.onOpened]
-  /// hears once the whole batch is through, so a host that closes the window there never cuts it short.
-  List<ProjectOpened>? _batchOpened;
 
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
     final single = paths.length == 1;
@@ -591,9 +676,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     }
   }
 
-  /// The end of every parent: past the last member.
-  int get _end => widget.registry.value.projects.length + widget.registry.value.groups.length;
-
   /// Moves [item] to [placement] (the end of its group without an index) and selects it, expanding the group it lands
   /// in and that group's parents (Story 11.15 item 7; DS ProjectRow.prompt.md:11 "it expands").
   Future<void> _moveItem(ProjectsItem item, ProjectsPlacement placement) async {
@@ -698,21 +780,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     return parent.endsWith('/') ? '$parent$name' : '$parent/$name';
   }
 
-  /// The destination as typed, made absolute (Claude's proposal; the window has no working directory a shell would
-  /// resolve it against): a leading `~` is the home folder, and a relative path lies in the home folder.
-  String get _destination {
-    final String typed = _cloneDestination.text.trim();
-    final String home = widget.environment.home;
-    if (typed.isEmpty || typed.startsWith('/')) {
-      return typed;
-    }
-    if (typed == '~') {
-      return home;
-    }
-    final String rest = typed.startsWith('~/') ? typed.substring(2) : typed;
-    return home.endsWith('/') ? '$home$rest' : '$home/$rest';
-  }
-
   Future<void> _chooseCloneParent() async {
     final String? parent = await widget.environment.chooseDirectory(
       viewId: View.of(context).viewId,
@@ -732,9 +799,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     _cloneUrl.clear();
     _cloneDestination.clear();
   });
-
-  String get _cloneCommand =>
-      'jj git clone --no-colocate ${shellQuote(_cloneUrl.text.trim())} ${shellQuote(_destination)}'; // l10n-ignore: the jj command
 
   Future<void> _submitClone() async {
     final String url = _cloneUrl.text.trim();
@@ -759,70 +823,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     }
     await _handle(outcome, destination, (group: _targetGroup, index: null), made: _OfferKind.clone);
   }
-
-  // ---- build ----
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    identifier: 'projects-window',
-    container: true,
-    explicitChildNodes: true,
-    child: KeyedSubtree(
-      key: const ValueKey<String>('projects-window'),
-      child: FolderDropTarget(
-        // While an offer sheet is up the drop waits: the sheet answers first (Claude's proposal).
-        onDragUpdate: (_) {
-          if (_offer != null) {
-            return false;
-          }
-          if (!_outerDrop) {
-            setState(() => _outerDrop = true);
-          }
-          return true;
-        },
-        onDragExit: () => setState(() => _outerDrop = false),
-        onDrop: (details) {
-          setState(() => _outerDrop = false);
-          unawaited(_addFolders(details.paths, (group: null, index: null)));
-        },
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final bool narrow = constraints.maxWidth < ProjectsWindow.narrowWidth;
-            final _Offer? offer = _offer;
-            return Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  // Every group carries an order: the policy puts unordered members after the ordered ones.
-                  child: FocusTraversalGroup(
-                    policy: OrderedTraversalPolicy(),
-                    child: ZsWindowScaffold(
-                      title: context.l10n.projectsTitle,
-                      header: <Widget>[
-                        FocusTraversalOrder(
-                          order: const NumericFocusOrder(1),
-                          child: FocusTraversalGroup(child: _header(narrow: narrow)),
-                        ),
-                      ],
-                      body: FocusTraversalOrder(
-                        order: const NumericFocusOrder(2),
-                        child: FocusTraversalGroup(child: _main(context)),
-                      ),
-                      sidebar: FocusTraversalOrder(
-                        order: const NumericFocusOrder(3),
-                        child: FocusTraversalGroup(child: _sidebar(AppWindowActionsScope.maybeOf(context))),
-                      ),
-                    ),
-                  ),
-                ),
-                if (offer != null) Positioned.fill(child: _sheet(context, offer)),
-                if (_question case final _Question question) Positioned.fill(child: _questionSheet(question)),
-              ],
-            );
-          },
-        ),
-      ),
-    ),
-  );
 
   /// The sidebar's column; [ZsWindowScaffold] draws its hairline and its empty top. Settings… and Set identity… open
   /// Settings through the window's [windows]; without them Settings… is disabled and Set identity… left out.
@@ -1197,6 +1197,26 @@ class _NavRow extends StatelessWidget {
   final VoidCallback? onPressed;
   final String? identifier;
 
+  @override
+  Widget build(BuildContext context) {
+    if (current) {
+      return Semantics(
+        selected: true,
+        label: label,
+        child: ExcludeSemantics(child: _face(context, hovered: false, pressed: false)),
+      );
+    }
+    return ZsControlCore(
+      identifier: identifier,
+      onActivate: onPressed,
+      enabled: onPressed != null,
+      semantics: SemanticsProperties(button: true, label: label),
+      ring: ZsRingPlacement.inside,
+      ringRadius: ZsMetrics.of(context).radiusBtn,
+      builder: (context, status) => _face(context, hovered: status.hovered, pressed: status.pressed),
+    );
+  }
+
   Widget _face(BuildContext context, {required bool hovered, required bool pressed}) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
@@ -1239,26 +1259,6 @@ class _NavRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (current) {
-      return Semantics(
-        selected: true,
-        label: label,
-        child: ExcludeSemantics(child: _face(context, hovered: false, pressed: false)),
-      );
-    }
-    return ZsControlCore(
-      identifier: identifier,
-      onActivate: onPressed,
-      enabled: onPressed != null,
-      semantics: SemanticsProperties(button: true, label: label),
-      ring: ZsRingPlacement.inside,
-      ringRadius: ZsMetrics.of(context).radiusBtn,
-      builder: (context, status) => _face(context, hovered: status.hovered, pressed: status.pressed),
     );
   }
 }

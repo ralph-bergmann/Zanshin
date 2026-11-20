@@ -51,6 +51,54 @@ class GraphSearchController extends ChangeNotifier {
     settings?.addListener(_configurationsChanged);
   }
 
+  static RevsetConfiguration? _configuration(GraphSettings settings, String id) {
+    for (final RevsetConfiguration c in settings.revsetConfigs) {
+      if (c.id == id) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  static String? _defaultRevset(GraphSettings settings) {
+    final String id = settings.effectiveRevsetDefault;
+    return switch (id) {
+      revsetDefaultLog => null,
+      revsetDefaultAll => GraphAllView.expression,
+      _ => revsetConfigText(_configuration(settings, id)!),
+    };
+  }
+
+  /// How many Recent entries are stored.
+  static const maxRecent = 10;
+
+  /// How many Recent entries show.
+  static const shownRecent = 6;
+
+  static Future<T> _read<T>(Future<T> Function() call, T fallback) async {
+    try {
+      return await call();
+    } on ZanshinFfiException catch (error) {
+      _log.warning('a search read failed: ${error.code}');
+      return fallback;
+    }
+  }
+
+  static String _cacheKey(String op, String expression) => '$op\n$expression';
+
+  static List<({String expression, int limit})> _lookupsFor(GraphSearchScope scope, String query) {
+    final String q = query.trim();
+    if (q.length < 2 ||
+        !(scope == GraphSearchScope.any || scope == GraphSearchScope.change || scope == GraphSearchScope.description)) {
+      return const <({String expression, int limit})>[];
+    }
+    return <({String expression, int limit})>[
+      // The input as `-r <input>` resolves it: bookmark, tag, change or commit prefix, jj's ambiguity refusal.
+      if (scope != GraphSearchScope.description) (expression: jjRevsetSymbol(q), limit: 1),
+      (expression: descriptionRevset(q, caseInsensitive: true), limit: _foundLimit),
+    ];
+  }
+
   late ({List<RevsetConfiguration> configs, String home}) _seen;
 
   /// The graph's view model.
@@ -76,6 +124,30 @@ class GraphSearchController extends ChangeNotifier {
   /// While set, a configuration change sends nothing ([showSaving]).
   var _holding = false;
 
+  /// How the field takes focus; the field sets it (null on dispose).
+  bool Function()? fieldFocus;
+
+  // ── Candidates ────────────────────────────────────────────────────────────
+
+  String? _preparedOp;
+  var _bookmarks = const <Bookmark>[];
+  var _tags = const <Tag>[];
+  var _files = const <String>[];
+  String? _email;
+  var _emailRead = false;
+
+  // ── Lookups and counts, per (operation, expression) ───────────────────────
+
+  final _counts = <String, RevsetCount>{};
+  final _countsAsked = <String>{};
+  final _pendingCounts = <String>{};
+  final _lookups = <String, Object>{};
+  final _lookupsAsked = <String>{};
+  final _pendingLookups = <({String expression, int limit})>{};
+  final _foundContent = <String, GraphCommitContent>{};
+  Timer? _batch;
+  String? _cacheOp;
+
   /// What the graph shows.
   GraphShownView get view => _view;
 
@@ -87,6 +159,15 @@ class GraphSearchController extends ChangeNotifier {
 
   /// The default search's value: `log`, `all` or a configuration id ([GraphSettings.effectiveRevsetDefault]).
   String get defaultSearch => configurations.effectiveRevsetDefault;
+
+  /// The default search's revset ([revsetOf] of [GraphShownView.defaultSearch]).
+  String? get defaultSearchRevset => revsetOf(GraphShownView.defaultSearch);
+
+  /// Recent, newest first (at most [maxRecent]).
+  List<GraphRecent> get recent => List<GraphRecent>.unmodifiable(_recent);
+
+  /// `user.email`, once [prepare] read it.
+  String? get userEmail => _email;
 
   /// The revset [view] sends: null for `jj log` (the effective `revsets.log`); the default search and a configuration
   /// resolve through [configurations] — a vanished configuration reads as the default search.
@@ -100,27 +181,6 @@ class GraphSearchController extends ChangeNotifier {
     },
     GraphFilterView(:final GraphFilter filter) => filter.revset,
   };
-
-  /// The default search's revset ([revsetOf] of [GraphShownView.defaultSearch]).
-  String? get defaultSearchRevset => revsetOf(GraphShownView.defaultSearch);
-
-  static RevsetConfiguration? _configuration(GraphSettings settings, String id) {
-    for (final RevsetConfiguration c in settings.revsetConfigs) {
-      if (c.id == id) {
-        return c;
-      }
-    }
-    return null;
-  }
-
-  static String? _defaultRevset(GraphSettings settings) {
-    final String id = settings.effectiveRevsetDefault;
-    return switch (id) {
-      revsetDefaultLog => null,
-      revsetDefaultAll => GraphAllView.expression,
-      _ => revsetConfigText(_configuration(settings, id)!),
-    };
-  }
 
   /// [view], or the default search when it names a configuration that is gone.
   GraphShownView _resolvable(GraphShownView view) =>
@@ -151,15 +211,6 @@ class GraphSearchController extends ChangeNotifier {
     }
     _notify();
   }
-
-  /// Recent, newest first (at most [maxRecent]).
-  List<GraphRecent> get recent => List<GraphRecent>.unmodifiable(_recent);
-
-  /// How many Recent entries are stored.
-  static const maxRecent = 10;
-
-  /// How many Recent entries show.
-  static const shownRecent = 6;
 
   // ── What the graph shows ──────────────────────────────────────────────────
 
@@ -232,9 +283,6 @@ class GraphSearchController extends ChangeNotifier {
     _notify();
   }
 
-  /// How the field takes focus; the field sets it (null on dispose).
-  bool Function()? fieldFocus;
-
   /// Focuses the field with its text selected (⌘F, `/`); false when there is none or it is disabled.
   bool focusField() => fieldFocus?.call() ?? false;
 
@@ -273,15 +321,6 @@ class GraphSearchController extends ChangeNotifier {
         .toList();
   }
 
-  // ── Candidates ────────────────────────────────────────────────────────────
-
-  String? _preparedOp;
-  var _bookmarks = const <Bookmark>[];
-  var _tags = const <Tag>[];
-  var _files = const <String>[];
-  String? _email;
-  var _emailRead = false;
-
   /// Reads the bookmarks, the tags and @'s paths once per operation, and `user.email` once it answers (the field
   /// opened).
   Future<void> prepare() async {
@@ -309,18 +348,6 @@ class GraphSearchController extends ChangeNotifier {
     notifyListeners();
   }
 
-  static Future<T> _read<T>(Future<T> Function() call, T fallback) async {
-    try {
-      return await call();
-    } on ZanshinFfiException catch (error) {
-      _log.warning('a search read failed: ${error.code}');
-      return fallback;
-    }
-  }
-
-  /// `user.email`, once [prepare] read it.
-  String? get userEmail => _email;
-
   /// The suggestions' index for [scope] and [query]: the shown layout and its content, the bookmarks, tags and paths of
   /// [prepare], and what the lookups for them found.
   GraphSearchIndex index(GraphSearchScope scope, String query) {
@@ -335,20 +362,6 @@ class GraphSearchController extends ChangeNotifier {
       userEmail: _email,
     );
   }
-
-  // ── Lookups and counts, per (operation, expression) ───────────────────────
-
-  final _counts = <String, RevsetCount>{};
-  final _countsAsked = <String>{};
-  final _pendingCounts = <String>{};
-  final _lookups = <String, Object>{};
-  final _lookupsAsked = <String>{};
-  final _pendingLookups = <({String expression, int limit})>{};
-  final _foundContent = <String, GraphCommitContent>{};
-  Timer? _batch;
-  String? _cacheOp;
-
-  static String _cacheKey(String op, String expression) => '$op\n$expression';
 
   /// Drops every cache and pending ask when the shown layout's operation moved on: they are per operation.
   void _sync(String op) {
@@ -388,19 +401,6 @@ class GraphSearchController extends ChangeNotifier {
     if (added) {
       _schedule();
     }
-  }
-
-  static List<({String expression, int limit})> _lookupsFor(GraphSearchScope scope, String query) {
-    final String q = query.trim();
-    if (q.length < 2 ||
-        !(scope == GraphSearchScope.any || scope == GraphSearchScope.change || scope == GraphSearchScope.description)) {
-      return const <({String expression, int limit})>[];
-    }
-    return <({String expression, int limit})>[
-      // The input as `-r <input>` resolves it: bookmark, tag, change or commit prefix, jj's ambiguity refusal.
-      if (scope != GraphSearchScope.description) (expression: jjRevsetSymbol(q), limit: 1),
-      (expression: descriptionRevset(q, caseInsensitive: true), limit: _foundLimit),
-    ];
   }
 
   /// Asks `findChanges` over `all()` for [query] in [scope] (the input as a revset symbol; its text in descriptions),

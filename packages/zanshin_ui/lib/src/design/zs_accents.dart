@@ -57,6 +57,21 @@ class ZsAccentTokens {
   /// `--accent-live-text`.
   final Color accentLiveText;
 
+  @override
+  int get hashCode => Object.hash(
+    accent,
+    accentInk,
+    accentLine,
+    accentText,
+    accentSoft,
+    accentSoftHi,
+    accentRing,
+    accentSelect,
+    accentLiveLine,
+    accentLiveRing,
+    accentLiveText,
+  );
+
   /// The 11 tokens as `'--name' → value`.
   Map<String, Color> toCss() => <String, Color>{
     '--accent': accent,
@@ -87,21 +102,6 @@ class ZsAccentTokens {
           other.accentLiveLine == accentLiveLine &&
           other.accentLiveRing == accentLiveRing &&
           other.accentLiveText == accentLiveText;
-
-  @override
-  int get hashCode => Object.hash(
-    accent,
-    accentInk,
-    accentLine,
-    accentText,
-    accentSoft,
-    accentSoftHi,
-    accentRing,
-    accentSelect,
-    accentLiveLine,
-    accentLiveRing,
-    accentLiveText,
-  );
 }
 
 /// The eight named accent families (DS tokens/accents.css:28-51) and the app accent reported to macOS

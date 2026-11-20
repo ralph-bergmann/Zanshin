@@ -62,6 +62,21 @@ class _PushSheetHostState extends State<PushSheetHost> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => OverlayPortal(
+    controller: _portal,
+    overlayLocation: OverlayChildLocation.rootOverlay,
+    overlayChildBuilder: (context) {
+      final PushSheetModel? sheet = _shown;
+      return sheet == null
+          ? const SizedBox.shrink()
+          : Positioned.fill(
+              child: PushSheet(model: sheet, onClosed: widget.sync.pushSheetClosed),
+            );
+    },
+    child: widget.child,
+  );
+
   void _sync() {
     if (!mounted) {
       return;
@@ -80,21 +95,6 @@ class _PushSheetHostState extends State<PushSheetHost> {
       _portal.show();
     }
   }
-
-  @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _portal,
-    overlayLocation: OverlayChildLocation.rootOverlay,
-    overlayChildBuilder: (context) {
-      final PushSheetModel? sheet = _shown;
-      return sheet == null
-          ? const SizedBox.shrink()
-          : Positioned.fill(
-              child: PushSheet(model: sheet, onClosed: widget.sync.pushSheetClosed),
-            );
-    },
-    child: widget.child,
-  );
 }
 
 /// The Push sheet (Story 11.8 item 7; DS components/push/PushDialog.{jsx,prompt.md}; push.css), over [model]: the
@@ -105,14 +105,14 @@ class PushSheet extends StatefulWidget {
   /// The sheet of [model]; [onClosed] runs once its exit ends.
   const PushSheet({required this.model, this.onClosed, super.key});
 
+  /// The sheet's width (DS PushDialog.jsx:60).
+  static const double width = 560;
+
   /// The sheet's state.
   final PushSheetModel model;
 
   /// Runs once the exit ends.
   final VoidCallback? onClosed;
-
-  /// The sheet's width (DS PushDialog.jsx:60).
-  static const double width = 560;
 
   @override
   State<PushSheet> createState() => _PushSheetState();
@@ -132,15 +132,6 @@ class _PushSheetState extends State<PushSheet> {
     _nameFocus.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  void _enter() {
-    final PushSheetModel model = widget.model;
-    if (model.phase == PushSheetPhase.done) {
-      model.done();
-    } else if (!_nameFocus.hasFocus) {
-      unawaited(model.push());
-    }
   }
 
   @override
@@ -192,6 +183,15 @@ class _PushSheetState extends State<PushSheet> {
       );
     },
   );
+
+  void _enter() {
+    final PushSheetModel model = widget.model;
+    if (model.phase == PushSheetPhase.done) {
+      model.done();
+    } else if (!_nameFocus.hasFocus) {
+      unawaited(model.push());
+    }
+  }
 
   // ---- header ----
 

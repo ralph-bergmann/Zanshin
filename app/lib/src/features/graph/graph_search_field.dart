@@ -84,10 +84,10 @@ class _MenuRow {
   };
 
   @override
-  bool operator ==(Object other) => other is _MenuRow && other.kind == kind && other.variant == variant;
+  int get hashCode => Object.hash(kind, variant);
 
   @override
-  int get hashCode => Object.hash(kind, variant);
+  bool operator ==(Object other) => other is _MenuRow && other.kind == kind && other.variant == variant;
 }
 
 /// The graph search field (Story 10.21). It shows what [search] shows the graph — the default search (empty, calm
@@ -102,12 +102,6 @@ class GraphSearchField extends StatefulWidget {
   /// The field of [search].
   const GraphSearchField({required this.search, this.onEditConfigurations, super.key});
 
-  /// The search.
-  final GraphSearchController search;
-
-  /// "Edit Configurations…"; null disables the row.
-  final VoidCallback? onEditConfigurations;
-
   /// The lists' gap below the field (`top:calc(100% + 12px)`, DS search.css:42).
   static const double popoverGap = 12;
 
@@ -117,11 +111,65 @@ class GraphSearchField extends StatefulWidget {
   /// The suggestions' least width (DS search.css:43).
   static const double suggestionsWidth = 540;
 
+  /// The search.
+  final GraphSearchController search;
+
+  /// "Edit Configurations…"; null disables the row.
+  final VoidCallback? onEditConfigurations;
+
   @override
   State<GraphSearchField> createState() => _GraphSearchFieldState();
 }
 
 class _GraphSearchFieldState extends State<GraphSearchField> {
+  /// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
+  /// recorded on.
+  static GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
+    GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
+      final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
+      final String key = ref?.key ?? changeId;
+      return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
+    }(),
+    GraphRecentGoTo(:final String changeId) => GraphChangeRow(
+      index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
+      GraphChangeMatch.recent,
+      score: 0,
+    ),
+    GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
+      filter,
+      GraphFilterRowKind.recent,
+      filter.value,
+      score: 0,
+    ),
+  };
+
+  static Widget _plain(String text, TextStyle style) =>
+      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: style);
+
+  /// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
+  static Widget _changeId(ZsColors colors, String id, int prefix, {bool small = false}) {
+    final int shown = math.min(id.length, math.max(prefix, 8));
+    final int bold = math.min(prefix, shown);
+    final TextStyle style = (small ? ZsType.id : ZsType.id.copyWith(fontSize: ZsType.fsMd)).copyWith(
+      color: colors.textMuted,
+    );
+    return Text.rich(
+      TextSpan(
+        children: <TextSpan>[
+          TextSpan(
+            text: id.substring(0, bold),
+            style: _weight(style, 600).copyWith(color: colors.text),
+          ),
+          TextSpan(text: id.substring(bold, shown), style: style),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+    );
+  }
+
+  static String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
+
   final _text = ZsTextEditingController();
   final _focus = FocusNode(debugLabel: 'Graph search');
   final _list = ZsFieldListController();
@@ -153,6 +201,69 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   GraphSearchController get _search => widget.search;
 
   GraphViewModel get _model => _search.model;
+
+  // ── State ─────────────────────────────────────────────────────────────────
+
+  GraphShownView get _view => _search.view;
+
+  /// The scope and value the shown view puts in the field.
+  (GraphSearchScope, String) get _shown => switch (_view) {
+    GraphFilterView(:final GraphFilter filter) => (filter.scope, filter.value),
+    _ => (GraphSearchScope.any, ''),
+  };
+
+  _MenuRow get _currentMenuRow => switch (_view) {
+    GraphFilterView(:final GraphFilter filter) => _MenuRow(switch (filter.scope) {
+      GraphSearchScope.file => _MenuKind.file,
+      GraphSearchScope.description => _MenuKind.description,
+      _ => _MenuKind.author,
+    }),
+    _ => _MenuRow.variant(_currentVariant!),
+  };
+
+  /// The jj log variants in menu order (Story 10.22): the default search first, then `jj log`, `all()` and the
+  /// configurations.
+  List<String> get _variants {
+    final GraphSettings settings = _search.configurations;
+    final String home = settings.effectiveRevsetDefault;
+    return <String>[
+      home,
+      for (final String v in <String>[
+        revsetDefaultLog,
+        revsetDefaultAll,
+        for (final RevsetConfiguration c in settings.revsetConfigs) c.id,
+      ])
+        if (v != home) v,
+    ];
+  }
+
+  /// The variant the shown view is; null for a filter.
+  String? get _currentVariant => switch (_view) {
+    GraphDefaultSearch() => _search.defaultSearch,
+    GraphLogView() => revsetDefaultLog,
+    GraphAllView() => revsetDefaultAll,
+    // The controller falls a vanished configuration back to the default search.
+    GraphConfigView(:final String id) => _config(id) == null ? _search.defaultSearch : id,
+    GraphFilterView() => null,
+  };
+
+  /// Whether the field shows the default search: the default, or the variant the default is.
+  bool get _atDefault => _view is GraphDefaultSearch || _currentVariant == _search.defaultSearch;
+
+  /// The keyboard row's "New change here", or null.
+  GraphNew? get _activeNewAction {
+    final int active = _list.active;
+    if (_popup != _Popup.suggestions || active < 0 || active >= _rows.length) {
+      return null;
+    }
+    return switch (_rows[active]) {
+      final GraphBookmarkRow row => row.newAction,
+      _ => null,
+    };
+  }
+
+  /// The row showing a ref row's buttons: the hovered one, else the keyboard row.
+  int get _buttonRow => _hoverRow >= 0 ? _hoverRow : _list.active;
 
   @override
   void initState() {
@@ -193,497 +304,6 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     _list.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  // ── State ─────────────────────────────────────────────────────────────────
-
-  GraphShownView get _view => _search.view;
-
-  /// The scope and value the shown view puts in the field.
-  (GraphSearchScope, String) get _shown => switch (_view) {
-    GraphFilterView(:final GraphFilter filter) => (filter.scope, filter.value),
-    _ => (GraphSearchScope.any, ''),
-  };
-
-  void _revert() {
-    final (GraphSearchScope scope, String value) = _shown;
-    _scope = scope;
-    _setText(value);
-  }
-
-  void _setText(String text) => _text.value = TextEditingValue(
-    text: text,
-    selection: TextSelection.collapsed(offset: text.length),
-  );
-
-  void _changed() {
-    if (!mounted) {
-      return;
-    }
-    if (!_focus.hasFocus && _popup == _Popup.none) {
-      _revert();
-    }
-    // An operation landed while a list is open: the candidates of the new one (prepare guards per operation).
-    if (_popup != _Popup.none) {
-      unawaited(_search.prepare());
-    }
-    _refresh();
-  }
-
-  void _focusChanged() {
-    if (_focus.hasFocus) {
-      unawaited(_search.prepare());
-      if (!_quiet) {
-        _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
-        _open(_Popup.suggestions);
-      }
-      _quiet = false;
-      setState(() {});
-      return;
-    }
-    _quiet = false;
-    _close();
-    _revert();
-    setState(() {});
-  }
-
-  /// Focuses the field without selecting its text or opening the suggestions; the focus change arrives later, so
-  /// [_focusChanged] consumes the flag.
-  void _focusQuietly() {
-    if (!_focus.hasFocus) {
-      _quiet = true;
-      _focus.requestFocus();
-    }
-  }
-
-  bool _focusFromShortcut() {
-    if (_model.stale != null || !mounted) {
-      return false;
-    }
-    // Already focused, the focus listener does not fire: open the suggestions here.
-    final bool focused = _focus.hasFocus;
-    _focus.requestFocus();
-    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
-    if (focused && _popup == _Popup.none) {
-      _open(_Popup.suggestions);
-    }
-    return true;
-  }
-
-  void _open(_Popup popup) {
-    final opening = _popup == _Popup.none;
-    _popup = popup;
-    if (opening) {
-      _portal.show();
-    }
-    _refresh(reset: true);
-  }
-
-  void _close() {
-    if (_popup == _Popup.none) {
-      return;
-    }
-    _popup = _Popup.none;
-    _hoverRow = -1;
-    _hold?.release();
-    _hold = null;
-    _list.detach();
-    _portal.hide();
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _leave() {
-    _close();
-    _focus.unfocus();
-  }
-
-  /// Recomputes the open list; [reset] puts the keyboard row on its start (the menu's current row, the first
-  /// suggestion).
-  void _refresh({bool reset = false}) {
-    if (!mounted) {
-      return;
-    }
-    final int keep = _list.active;
-    var start = -1;
-    var count = 0;
-    bool Function(int)? enabled;
-    switch (_popup) {
-      case _Popup.none:
-        _menu = const <_MenuRow>[];
-        _rows = const <GraphSearchRow>[];
-        _suggestions = null;
-      case _Popup.menu:
-        _menu = <_MenuRow>[for (final String v in _variants) _MenuRow.variant(v), ..._MenuRow.scopes, _MenuRow.edit];
-        count = _menu.length;
-        start = _menu.indexOf(_currentMenuRow);
-        enabled = (i) => _menu[i] != _MenuRow.edit || widget.onEditConfigurations != null;
-      case _Popup.suggestions:
-        final String q = _text.text.trim();
-        if (q.isEmpty) {
-          _suggestions = null;
-          final GraphSearchIndex index = _search.index(_scope, '');
-          _rows = <GraphSearchRow>[for (final GraphRecent r in _search.recentFor(_scope)) _recentRow(index, r)];
-        } else {
-          _search.lookup(_scope, q);
-          final GraphSearchFinds? finds = _search.finds(_scope, q);
-          _suggestions = suggestGraphSearch(_search.index(_scope, q), _scope, q, refusal: finds?.refusal);
-          _rows = _suggestions!.rows;
-        }
-        count = _rows.length;
-        enabled = (i) => _rows[i] is! GraphRefusalRow;
-        start = _rows.indexWhere((r) => r is! GraphRefusalRow);
-        _wantCounts(-1);
-    }
-    // A row that unmounts under a still pointer sends no exit: a new list drops the hover claim.
-    if (reset || _popup != _Popup.suggestions || _hoverRow >= count) {
-      _hoverRow = -1;
-    }
-    if (_popup != _Popup.none) {
-      _list.attach(
-        count: count,
-        enabled: enabled,
-        onActivate: _activate,
-        active: reset || keep < 0 || keep >= count ? (count == 0 ? -1 : start) : keep,
-      );
-      if (_rowKeys.length != count) {
-        _rowKeys = <GlobalKey>[for (var i = 0; i < count; i++) GlobalKey()];
-      }
-    }
-    // The calm is held while a list shows (I3) — an empty Recent shows none.
-    final bool visible =
-        _popup == _Popup.menu ||
-        (_popup == _Popup.suggestions && (_suggestions != null || _rows.isNotEmpty || _model.revsetError != null));
-    if (visible && _hold == null) {
-      _hold = ShellScope.maybeOf(context)?.openSurface();
-    } else if (!visible) {
-      _hold?.release();
-      _hold = null;
-    }
-    setState(() {});
-  }
-
-  /// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
-  /// recorded on.
-  static GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
-    GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
-      final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
-      final String key = ref?.key ?? changeId;
-      return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
-    }(),
-    GraphRecentGoTo(:final String changeId) => GraphChangeRow(
-      index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
-      GraphChangeMatch.recent,
-      score: 0,
-    ),
-    GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
-      filter,
-      GraphFilterRowKind.recent,
-      filter.value,
-      score: 0,
-    ),
-  };
-
-  /// Counts the filter rows: author and description rows always, a File row only as the keyboard row (I2: one
-  /// `files()` count diffs every commit).
-  void _wantCounts(int active) {
-    _search.wantCounts(<String>[
-      for (var i = 0; i < _rows.length; i++)
-        if (_rows[i] case GraphFilterRow(:final filter))
-          if (filter.scope != GraphSearchScope.file || i == active) filter.revset,
-    ]);
-  }
-
-  void _activeChanged() {
-    final int active = _list.active;
-    if (active != _seenActive) {
-      _seenActive = active;
-      _hoverRow = -1;
-    }
-    if (_popup == _Popup.suggestions && active >= 0 && active < _rows.length) {
-      if (_rows[active] case GraphFilterRow(:final filter) when filter.scope == GraphSearchScope.file) {
-        _search.wantCounts(<String>[filter.revset]);
-      }
-    }
-    if (active >= 0 && active < _rowKeys.length) {
-      final BuildContext? row = _rowKeys[active].currentContext;
-      if (row != null) {
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-      }
-    }
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  _MenuRow get _currentMenuRow => switch (_view) {
-    GraphFilterView(:final GraphFilter filter) => _MenuRow(switch (filter.scope) {
-      GraphSearchScope.file => _MenuKind.file,
-      GraphSearchScope.description => _MenuKind.description,
-      _ => _MenuKind.author,
-    }),
-    _ => _MenuRow.variant(_currentVariant!),
-  };
-
-  /// The jj log variants in menu order (Story 10.22): the default search first, then `jj log`, `all()` and the
-  /// configurations.
-  List<String> get _variants {
-    final GraphSettings settings = _search.configurations;
-    final String home = settings.effectiveRevsetDefault;
-    return <String>[
-      home,
-      for (final String v in <String>[
-        revsetDefaultLog,
-        revsetDefaultAll,
-        for (final RevsetConfiguration c in settings.revsetConfigs) c.id,
-      ])
-        if (v != home) v,
-    ];
-  }
-
-  /// The variant the shown view is; null for a filter.
-  String? get _currentVariant => switch (_view) {
-    GraphDefaultSearch() => _search.defaultSearch,
-    GraphLogView() => revsetDefaultLog,
-    GraphAllView() => revsetDefaultAll,
-    // The controller falls a vanished configuration back to the default search.
-    GraphConfigView(:final String id) => _config(id) == null ? _search.defaultSearch : id,
-    GraphFilterView() => null,
-  };
-
-  RevsetConfiguration? _config(String id) => _search.configurations.revsetConfigs.where((c) => c.id == id).firstOrNull;
-
-  /// [variant]'s name: `jj log`, `all()` or the configuration's name ("Unnamed" when empty).
-  String _variantName(AppLocalizations s, String variant) => switch (variant) {
-    revsetDefaultLog => _jjLog,
-    revsetDefaultAll => GraphAllView.expression,
-    _ => switch (_config(variant)?.name) {
-      final String name when name.isNotEmpty => name,
-      _ => s.revsetConfigsUnnamed,
-    },
-  };
-
-  /// The configuration [id]'s expression.
-  String _configText(String id) => switch (_config(id)) {
-    final RevsetConfiguration c => revsetConfigText(c),
-    null => GraphAllView.expression,
-  };
-
-  /// The revset the variant [v] runs (the effective `revsets.log` for `jj log`).
-  String _variantRevset(String v) => switch (v) {
-    revsetDefaultLog => _model.logDefaults?.log ?? _builtinLog,
-    revsetDefaultAll => GraphAllView.expression,
-    _ => _configText(v),
-  };
-
-  /// Whether the field shows the default search: the default, or the variant the default is.
-  bool get _atDefault => _view is GraphDefaultSearch || _currentVariant == _search.defaultSearch;
-
-  // ── Actions ───────────────────────────────────────────────────────────────
-
-  void _activate(int index) {
-    if (_popup == _Popup.menu) {
-      _pickMenu(_menu[index]);
-    } else if (index < _rows.length) {
-      _pick(_rows[index]);
-    }
-  }
-
-  void _pickMenu(_MenuRow row) {
-    switch (row.kind) {
-      case _MenuKind.variant:
-        _scope = GraphSearchScope.any;
-        _setText('');
-        switch (row.variant!) {
-          case final String v when v == _search.defaultSearch:
-            _search.showDefault();
-          case revsetDefaultLog:
-            _search.showLog();
-          case revsetDefaultAll:
-            _search.showAll();
-          case final String id:
-            _search.showConfig(id);
-        }
-        _leave();
-      case _MenuKind.change:
-        _pickScope(GraphSearchScope.change);
-      case _MenuKind.bookmark:
-        _pickScope(GraphSearchScope.bookmark);
-      case _MenuKind.tag:
-        _pickScope(GraphSearchScope.tag);
-      case _MenuKind.author:
-        _pickScope(GraphSearchScope.author);
-      case _MenuKind.file:
-        _pickScope(GraphSearchScope.file);
-      case _MenuKind.description:
-        _pickScope(GraphSearchScope.description);
-      case _MenuKind.edit:
-        _leave();
-        widget.onEditConfigurations?.call();
-    }
-  }
-
-  /// A scope keeps what was being typed; the shown filter's value makes room for a new one.
-  void _pickScope(GraphSearchScope scope) {
-    final draft = _text.text != _shown.$2;
-    _scope = scope;
-    if (!draft) {
-      _setText('');
-    }
-    _focusQuietly();
-    _open(_Popup.suggestions);
-  }
-
-  void _pick(GraphSearchRow row) {
-    switch (row) {
-      case GraphMoreRow(:final GraphSearchScope scope):
-        _scope = scope;
-        _refresh(reset: true);
-      case GraphChangeRow(:final GraphSearchChange change):
-        _goTo(change.key, commitId: change.commitId);
-      case GraphBookmarkRow(:final String name, :final String key, :final bool tag, :final GraphSearchChange? change):
-        _goTo(key, bookmark: name, tag: tag, commitId: change?.commitId);
-      case GraphFilterRow(:final GraphFilter filter):
-        _search.apply(filter);
-        _scope = filter.scope;
-        _setText(filter.value);
-        _leave();
-      case GraphRefusalRow():
-        break;
-    }
-  }
-
-  void _goTo(String key, {String? bookmark, bool tag = false, String? commitId}) {
-    _search.goTo(key, bookmark: bookmark, tag: tag, commitId: commitId);
-    _close();
-    _revert();
-    _focus.unfocus();
-  }
-
-  /// Runs a ref row's [action] (Story 10.47) and leaves the field as a pick does; the runner's card, toast and
-  /// selection follow do the rest.
-  void _run(GraphAction action) {
-    unawaited(_model.run(action));
-    _close();
-    _revert();
-    _focus.unfocus();
-  }
-
-  /// The keyboard row's "New change here", or null.
-  GraphNew? get _activeNewAction {
-    final int active = _list.active;
-    if (_popup != _Popup.suggestions || active < 0 || active >= _rows.length) {
-      return null;
-    }
-    return switch (_rows[active]) {
-      final GraphBookmarkRow row => row.newAction,
-      _ => null,
-    };
-  }
-
-  /// The row showing a ref row's buttons: the hovered one, else the keyboard row.
-  int get _buttonRow => _hoverRow >= 0 ? _hoverRow : _list.active;
-
-  void _hoverAt(int i) {
-    if (_hoverRow != i) {
-      setState(() => _hoverRow = i);
-    }
-  }
-
-  void _clear() {
-    _scope = GraphSearchScope.any;
-    _setText('');
-    if (!_atDefault) {
-      _search.showDefault();
-    }
-    if (_focus.hasFocus) {
-      _open(_Popup.suggestions);
-    } else {
-      _close();
-    }
-  }
-
-  void _togglePill() {
-    if (_popup == _Popup.menu) {
-      _close();
-      _revert();
-      return;
-    }
-    _focusQuietly();
-    _open(_Popup.menu);
-  }
-
-  void _onChanged(String value) {
-    if (parseGraphSearchPrefix(value) case (:final scope, :final rest)) {
-      _scope = scope;
-      _setText(rest);
-    }
-    _open(_Popup.suggestions);
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    // An input method's composition owns its keys (Enter commits the candidate).
-    if (event is KeyUpEvent || (_text.value.isComposingRangeValid && !_text.value.composing.isCollapsed)) {
-      return KeyEventResult.ignored;
-    }
-    final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
-      if (_popup == _Popup.none) {
-        _open(_Popup.suggestions);
-      } else if (key == LogicalKeyboardKey.arrowDown) {
-        _list.next();
-      } else {
-        _list.previous();
-      }
-      return KeyEventResult.handled;
-    }
-    if (_popup == _Popup.menu && (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end)) {
-      key == LogicalKeyboardKey.home ? _list.first() : _list.last();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
-      if (event is! KeyDownEvent) {
-        // A held Enter runs its row once.
-        return KeyEventResult.handled;
-      }
-      if (HardwareKeyboard.instance.isMetaPressed) {
-        // ⌘↩: the keyboard row's "New change here" (Story 10.47); on any other row, or while busy, nothing.
-        if (_activeNewAction case final GraphNew action when _model.actionsEnabled) {
-          _run(action);
-        }
-        return KeyEventResult.handled;
-      }
-      if (_popup != _Popup.none) {
-        _list.activate();
-      } else if (_text.text.trim().isNotEmpty) {
-        _open(_Popup.suggestions);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.escape) {
-      if (event is! KeyDownEvent) {
-        return KeyEventResult.handled;
-      }
-      if (_popup == _Popup.menu) {
-        _close();
-        _revert();
-        setState(() {});
-      } else if (_popup != _Popup.none) {
-        _close();
-      } else {
-        _revert();
-        _focus.unfocus();
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.backspace && _text.text.isEmpty && _scope != GraphSearchScope.any) {
-      _scope = GraphSearchScope.any;
-      _refresh(reset: true);
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -847,6 +467,413 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       overlayChildBuilder: _overlay,
       child: well,
     );
+  }
+
+  void _revert() {
+    final (GraphSearchScope scope, String value) = _shown;
+    _scope = scope;
+    _setText(value);
+  }
+
+  void _setText(String text) => _text.value = TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+
+  void _changed() {
+    if (!mounted) {
+      return;
+    }
+    if (!_focus.hasFocus && _popup == _Popup.none) {
+      _revert();
+    }
+    // An operation landed while a list is open: the candidates of the new one (prepare guards per operation).
+    if (_popup != _Popup.none) {
+      unawaited(_search.prepare());
+    }
+    _refresh();
+  }
+
+  void _focusChanged() {
+    if (_focus.hasFocus) {
+      unawaited(_search.prepare());
+      if (!_quiet) {
+        _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+        _open(_Popup.suggestions);
+      }
+      _quiet = false;
+      setState(() {});
+      return;
+    }
+    _quiet = false;
+    _close();
+    _revert();
+    setState(() {});
+  }
+
+  /// Focuses the field without selecting its text or opening the suggestions; the focus change arrives later, so
+  /// [_focusChanged] consumes the flag.
+  void _focusQuietly() {
+    if (!_focus.hasFocus) {
+      _quiet = true;
+      _focus.requestFocus();
+    }
+  }
+
+  bool _focusFromShortcut() {
+    if (_model.stale != null || !mounted) {
+      return false;
+    }
+    // Already focused, the focus listener does not fire: open the suggestions here.
+    final bool focused = _focus.hasFocus;
+    _focus.requestFocus();
+    _text.selection = TextSelection(baseOffset: 0, extentOffset: _text.text.length);
+    if (focused && _popup == _Popup.none) {
+      _open(_Popup.suggestions);
+    }
+    return true;
+  }
+
+  void _open(_Popup popup) {
+    final opening = _popup == _Popup.none;
+    _popup = popup;
+    if (opening) {
+      _portal.show();
+    }
+    _refresh(reset: true);
+  }
+
+  void _close() {
+    if (_popup == _Popup.none) {
+      return;
+    }
+    _popup = _Popup.none;
+    _hoverRow = -1;
+    _hold?.release();
+    _hold = null;
+    _list.detach();
+    _portal.hide();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _leave() {
+    _close();
+    _focus.unfocus();
+  }
+
+  /// Recomputes the open list; [reset] puts the keyboard row on its start (the menu's current row, the first
+  /// suggestion).
+  void _refresh({bool reset = false}) {
+    if (!mounted) {
+      return;
+    }
+    final int keep = _list.active;
+    var start = -1;
+    var count = 0;
+    bool Function(int)? enabled;
+    switch (_popup) {
+      case _Popup.none:
+        _menu = const <_MenuRow>[];
+        _rows = const <GraphSearchRow>[];
+        _suggestions = null;
+      case _Popup.menu:
+        _menu = <_MenuRow>[for (final String v in _variants) _MenuRow.variant(v), ..._MenuRow.scopes, _MenuRow.edit];
+        count = _menu.length;
+        start = _menu.indexOf(_currentMenuRow);
+        enabled = (i) => _menu[i] != _MenuRow.edit || widget.onEditConfigurations != null;
+      case _Popup.suggestions:
+        final String q = _text.text.trim();
+        if (q.isEmpty) {
+          _suggestions = null;
+          final GraphSearchIndex index = _search.index(_scope, '');
+          _rows = <GraphSearchRow>[for (final GraphRecent r in _search.recentFor(_scope)) _recentRow(index, r)];
+        } else {
+          _search.lookup(_scope, q);
+          final GraphSearchFinds? finds = _search.finds(_scope, q);
+          _suggestions = suggestGraphSearch(_search.index(_scope, q), _scope, q, refusal: finds?.refusal);
+          _rows = _suggestions!.rows;
+        }
+        count = _rows.length;
+        enabled = (i) => _rows[i] is! GraphRefusalRow;
+        start = _rows.indexWhere((r) => r is! GraphRefusalRow);
+        _wantCounts(-1);
+    }
+    // A row that unmounts under a still pointer sends no exit: a new list drops the hover claim.
+    if (reset || _popup != _Popup.suggestions || _hoverRow >= count) {
+      _hoverRow = -1;
+    }
+    if (_popup != _Popup.none) {
+      _list.attach(
+        count: count,
+        enabled: enabled,
+        onActivate: _activate,
+        active: reset || keep < 0 || keep >= count ? (count == 0 ? -1 : start) : keep,
+      );
+      if (_rowKeys.length != count) {
+        _rowKeys = <GlobalKey>[for (var i = 0; i < count; i++) GlobalKey()];
+      }
+    }
+    // The calm is held while a list shows (I3) — an empty Recent shows none.
+    final bool visible =
+        _popup == _Popup.menu ||
+        (_popup == _Popup.suggestions && (_suggestions != null || _rows.isNotEmpty || _model.revsetError != null));
+    if (visible && _hold == null) {
+      _hold = ShellScope.maybeOf(context)?.openSurface();
+    } else if (!visible) {
+      _hold?.release();
+      _hold = null;
+    }
+    setState(() {});
+  }
+
+  /// Counts the filter rows: author and description rows always, a File row only as the keyboard row (I2: one
+  /// `files()` count diffs every commit).
+  void _wantCounts(int active) {
+    _search.wantCounts(<String>[
+      for (var i = 0; i < _rows.length; i++)
+        if (_rows[i] case GraphFilterRow(:final filter))
+          if (filter.scope != GraphSearchScope.file || i == active) filter.revset,
+    ]);
+  }
+
+  void _activeChanged() {
+    final int active = _list.active;
+    if (active != _seenActive) {
+      _seenActive = active;
+      _hoverRow = -1;
+    }
+    if (_popup == _Popup.suggestions && active >= 0 && active < _rows.length) {
+      if (_rows[active] case GraphFilterRow(:final filter) when filter.scope == GraphSearchScope.file) {
+        _search.wantCounts(<String>[filter.revset]);
+      }
+    }
+    if (active >= 0 && active < _rowKeys.length) {
+      final BuildContext? row = _rowKeys[active].currentContext;
+      if (row != null) {
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      }
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  RevsetConfiguration? _config(String id) => _search.configurations.revsetConfigs.where((c) => c.id == id).firstOrNull;
+
+  /// [variant]'s name: `jj log`, `all()` or the configuration's name ("Unnamed" when empty).
+  String _variantName(AppLocalizations s, String variant) => switch (variant) {
+    revsetDefaultLog => _jjLog,
+    revsetDefaultAll => GraphAllView.expression,
+    _ => switch (_config(variant)?.name) {
+      final String name when name.isNotEmpty => name,
+      _ => s.revsetConfigsUnnamed,
+    },
+  };
+
+  /// The configuration [id]'s expression.
+  String _configText(String id) => switch (_config(id)) {
+    final RevsetConfiguration c => revsetConfigText(c),
+    null => GraphAllView.expression,
+  };
+
+  /// The revset the variant [v] runs (the effective `revsets.log` for `jj log`).
+  String _variantRevset(String v) => switch (v) {
+    revsetDefaultLog => _model.logDefaults?.log ?? _builtinLog,
+    revsetDefaultAll => GraphAllView.expression,
+    _ => _configText(v),
+  };
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+
+  void _activate(int index) {
+    if (_popup == _Popup.menu) {
+      _pickMenu(_menu[index]);
+    } else if (index < _rows.length) {
+      _pick(_rows[index]);
+    }
+  }
+
+  void _pickMenu(_MenuRow row) {
+    switch (row.kind) {
+      case _MenuKind.variant:
+        _scope = GraphSearchScope.any;
+        _setText('');
+        switch (row.variant!) {
+          case final String v when v == _search.defaultSearch:
+            _search.showDefault();
+          case revsetDefaultLog:
+            _search.showLog();
+          case revsetDefaultAll:
+            _search.showAll();
+          case final String id:
+            _search.showConfig(id);
+        }
+        _leave();
+      case _MenuKind.change:
+        _pickScope(GraphSearchScope.change);
+      case _MenuKind.bookmark:
+        _pickScope(GraphSearchScope.bookmark);
+      case _MenuKind.tag:
+        _pickScope(GraphSearchScope.tag);
+      case _MenuKind.author:
+        _pickScope(GraphSearchScope.author);
+      case _MenuKind.file:
+        _pickScope(GraphSearchScope.file);
+      case _MenuKind.description:
+        _pickScope(GraphSearchScope.description);
+      case _MenuKind.edit:
+        _leave();
+        widget.onEditConfigurations?.call();
+    }
+  }
+
+  /// A scope keeps what was being typed; the shown filter's value makes room for a new one.
+  void _pickScope(GraphSearchScope scope) {
+    final draft = _text.text != _shown.$2;
+    _scope = scope;
+    if (!draft) {
+      _setText('');
+    }
+    _focusQuietly();
+    _open(_Popup.suggestions);
+  }
+
+  void _pick(GraphSearchRow row) {
+    switch (row) {
+      case GraphMoreRow(:final GraphSearchScope scope):
+        _scope = scope;
+        _refresh(reset: true);
+      case GraphChangeRow(:final GraphSearchChange change):
+        _goTo(change.key, commitId: change.commitId);
+      case GraphBookmarkRow(:final String name, :final String key, :final bool tag, :final GraphSearchChange? change):
+        _goTo(key, bookmark: name, tag: tag, commitId: change?.commitId);
+      case GraphFilterRow(:final GraphFilter filter):
+        _search.apply(filter);
+        _scope = filter.scope;
+        _setText(filter.value);
+        _leave();
+      case GraphRefusalRow():
+        break;
+    }
+  }
+
+  void _goTo(String key, {String? bookmark, bool tag = false, String? commitId}) {
+    _search.goTo(key, bookmark: bookmark, tag: tag, commitId: commitId);
+    _close();
+    _revert();
+    _focus.unfocus();
+  }
+
+  /// Runs a ref row's [action] (Story 10.47) and leaves the field as a pick does; the runner's card, toast and
+  /// selection follow do the rest.
+  void _run(GraphAction action) {
+    unawaited(_model.run(action));
+    _close();
+    _revert();
+    _focus.unfocus();
+  }
+
+  void _hoverAt(int i) {
+    if (_hoverRow != i) {
+      setState(() => _hoverRow = i);
+    }
+  }
+
+  void _clear() {
+    _scope = GraphSearchScope.any;
+    _setText('');
+    if (!_atDefault) {
+      _search.showDefault();
+    }
+    if (_focus.hasFocus) {
+      _open(_Popup.suggestions);
+    } else {
+      _close();
+    }
+  }
+
+  void _togglePill() {
+    if (_popup == _Popup.menu) {
+      _close();
+      _revert();
+      return;
+    }
+    _focusQuietly();
+    _open(_Popup.menu);
+  }
+
+  void _onChanged(String value) {
+    if (parseGraphSearchPrefix(value) case (:final scope, :final rest)) {
+      _scope = scope;
+      _setText(rest);
+    }
+    _open(_Popup.suggestions);
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    // An input method's composition owns its keys (Enter commits the candidate).
+    if (event is KeyUpEvent || (_text.value.isComposingRangeValid && !_text.value.composing.isCollapsed)) {
+      return KeyEventResult.ignored;
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
+      if (_popup == _Popup.none) {
+        _open(_Popup.suggestions);
+      } else if (key == LogicalKeyboardKey.arrowDown) {
+        _list.next();
+      } else {
+        _list.previous();
+      }
+      return KeyEventResult.handled;
+    }
+    if (_popup == _Popup.menu && (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end)) {
+      key == LogicalKeyboardKey.home ? _list.first() : _list.last();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
+      if (event is! KeyDownEvent) {
+        // A held Enter runs its row once.
+        return KeyEventResult.handled;
+      }
+      if (HardwareKeyboard.instance.isMetaPressed) {
+        // ⌘↩: the keyboard row's "New change here" (Story 10.47); on any other row, or while busy, nothing.
+        if (_activeNewAction case final GraphNew action when _model.actionsEnabled) {
+          _run(action);
+        }
+        return KeyEventResult.handled;
+      }
+      if (_popup != _Popup.none) {
+        _list.activate();
+      } else if (_text.text.trim().isNotEmpty) {
+        _open(_Popup.suggestions);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      if (event is! KeyDownEvent) {
+        return KeyEventResult.handled;
+      }
+      if (_popup == _Popup.menu) {
+        _close();
+        _revert();
+        setState(() {});
+      } else if (_popup != _Popup.none) {
+        _close();
+      } else {
+        _revert();
+        _focus.unfocus();
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace && _text.text.isEmpty && _scope != GraphSearchScope.any) {
+      _scope = GraphSearchScope.any;
+      _refresh(reset: true);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Widget _pill(
@@ -1592,33 +1619,6 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     );
   }
 
-  static Widget _plain(String text, TextStyle style) =>
-      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: style);
-
-  /// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
-  static Widget _changeId(ZsColors colors, String id, int prefix, {bool small = false}) {
-    final int shown = math.min(id.length, math.max(prefix, 8));
-    final int bold = math.min(prefix, shown);
-    final TextStyle style = (small ? ZsType.id : ZsType.id.copyWith(fontSize: ZsType.fsMd)).copyWith(
-      color: colors.textMuted,
-    );
-    return Text.rich(
-      TextSpan(
-        children: <TextSpan>[
-          TextSpan(
-            text: id.substring(0, bold),
-            style: _weight(style, 600).copyWith(color: colors.text),
-          ),
-          TextSpan(text: id.substring(bold, shown), style: style),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-    );
-  }
-
-  static String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
-
   /// What VoiceOver reads for the keyboard row; null without one.
   String? _activeLabel(AppLocalizations s) {
     final int active = _list.active;
@@ -1971,6 +1971,9 @@ class GraphSearchShortcuts extends StatelessWidget {
   /// The shortcuts of [search] over [child].
   const GraphSearchShortcuts({required this.search, required this.child, super.key});
 
+  static bool _inTextField() =>
+      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+
   /// The search; null (no project open) ignores every key, so the window keeps its tree when one opens.
   final GraphSearchController? search;
 
@@ -2000,7 +2003,4 @@ class GraphSearchShortcuts extends StatelessWidget {
     },
     child: child,
   );
-
-  static bool _inTextField() =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
 }

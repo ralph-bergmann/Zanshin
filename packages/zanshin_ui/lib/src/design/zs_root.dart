@@ -91,9 +91,6 @@ class ZsShellScope extends InheritedWidget {
   /// Provides [shellTheme] to [child].
   const ZsShellScope({required this.shellTheme, required super.child, super.key});
 
-  /// The shell's last report, or null until the platform answered (or without one).
-  final ShellTheme? shellTheme;
-
   /// The nearest report, or null.
   static ShellTheme? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ZsShellScope>()?.shellTheme;
@@ -103,6 +100,9 @@ class ZsShellScope extends InheritedWidget {
 
   /// Whether a press in a scroll bar's track jumps to the spot clicked (`AppleScrollerPagingBehavior`).
   static bool jumpsToClickedSpot(BuildContext context) => maybeOf(context)?.jumpToClickedSpot ?? false;
+
+  /// The shell's last report, or null until the platform answered (or without one).
+  final ShellTheme? shellTheme;
 
   @override
   bool updateShouldNotify(ZsShellScope oldWidget) => shellTheme != oldWidget.shellTheme;

@@ -20,13 +20,13 @@ import 'zs_lerp_builder.dart';
 /// ↑ ↓ wrap, as the menus do (Claude's proposal, Story 11.11); Home and End go to the first and the last enabled
 /// row; disabled rows are skipped. 10.21 builds its lists on it.
 class ZsFieldListController extends ChangeNotifier {
+  static bool _always(int index) => true;
+
   var _count = 0;
   bool Function(int index) _enabled = _always;
   ValueChanged<int>? _onActivate;
   var _active = -1;
   var _attached = false;
-
-  static bool _always(int index) => true;
 
   /// Whether a list is attached to the field.
   bool get attached => _attached;
@@ -142,6 +142,10 @@ class ZsFieldListRow extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// `min-height:34px` and the icon column (DS components/search/search.css:56).
+  static const double _minHeight = 34;
+  static const double _iconColumn = 20;
+
   /// The row's content.
   final Widget child;
 
@@ -168,10 +172,6 @@ class ZsFieldListRow extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// `min-height:34px` and the icon column (DS components/search/search.css:56).
-  static const double _minHeight = 34;
-  static const double _iconColumn = 20;
 
   @override
   State<ZsFieldListRow> createState() => _ZsFieldListRowState();

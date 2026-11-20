@@ -31,6 +31,9 @@ class ZsLink extends StatelessWidget implements ZsControl {
     super.key,
   });
 
+  /// `text-underline-offset:2px` (DS components/base.css:16).
+  static const double _underlineOffset = 2;
+
   /// The link's text.
   final String label;
 
@@ -48,9 +51,6 @@ class ZsLink extends StatelessWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// `text-underline-offset:2px` (DS components/base.css:16).
-  static const double _underlineOffset = 2;
 
   @override
   Widget build(BuildContext context) => ZsControlCore(

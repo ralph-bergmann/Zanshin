@@ -211,27 +211,6 @@ class _RefDeleteHostState extends State<RefDeleteHost> {
     super.dispose();
   }
 
-  void _changed() {
-    if (!mounted) {
-      return;
-    }
-    final RefDeleteRequest? pending = widget.flow.pending;
-    if (pending != null) {
-      setState(() {
-        _shown = pending;
-        _closing = false;
-      });
-      _portal.show();
-    } else if (_shown != null) {
-      setState(() => _closing = true);
-    }
-  }
-
-  void _closed() {
-    _portal.hide();
-    setState(() => _shown = null);
-  }
-
   @override
   Widget build(BuildContext context) => OverlayPortal(
     controller: _portal,
@@ -254,6 +233,27 @@ class _RefDeleteHostState extends State<RefDeleteHost> {
     },
     child: widget.child,
   );
+
+  void _changed() {
+    if (!mounted) {
+      return;
+    }
+    final RefDeleteRequest? pending = widget.flow.pending;
+    if (pending != null) {
+      setState(() {
+        _shown = pending;
+        _closing = false;
+      });
+      _portal.show();
+    } else if (_shown != null) {
+      setState(() => _closing = true);
+    }
+  }
+
+  void _closed() {
+    _portal.hide();
+    setState(() => _shown = null);
+  }
 }
 
 /// The delete sheet (Story 10.44): a destructive [ZsConfirmDialog] "Delete `name`?" whose body names the remotes and

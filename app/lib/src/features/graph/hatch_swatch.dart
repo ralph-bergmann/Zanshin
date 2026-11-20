@@ -35,14 +35,14 @@ class HatchSwatch extends StatelessWidget {
   /// A swatch; [label] makes it an image with that label.
   const HatchSwatch({this.label, super.key});
 
-  /// The label when the swatch stands alone, else null.
-  final String? label;
-
   /// The side, `--icon-sm`.
   static const double side = 12;
 
   /// The swatch's hatch period.
   static const double period = 3;
+
+  /// The label when the swatch stands alone, else null.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {

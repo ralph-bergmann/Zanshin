@@ -51,6 +51,17 @@ class ZsWindowScaffold extends StatelessWidget {
     super.key,
   });
 
+  /// `.zs-win-title{font:600 var(--fs-base)/1.2 var(--font-sans)}` (window.css:30-31).
+  static const _titleStyle = TextStyle(
+    fontFamily: ZsType.sansFamily,
+    fontWeight: FontWeight.w600,
+    fontVariations: <FontVariation>[FontVariation.weight(600)],
+    fontSize: ZsType.fsBase,
+    height: 1.2,
+    leadingDistribution: TextLeadingDistribution.even,
+    letterSpacing: 0,
+  );
+
   /// The window's title in its header (and, for the caller, its native title).
   final String title;
 
@@ -68,17 +79,6 @@ class ZsWindowScaffold extends StatelessWidget {
 
   /// The window's content below the header.
   final Widget body;
-
-  /// `.zs-win-title{font:600 var(--fs-base)/1.2 var(--font-sans)}` (window.css:30-31).
-  static const _titleStyle = TextStyle(
-    fontFamily: ZsType.sansFamily,
-    fontWeight: FontWeight.w600,
-    fontVariations: <FontVariation>[FontVariation.weight(600)],
-    fontSize: ZsType.fsBase,
-    height: 1.2,
-    leadingDistribution: TextLeadingDistribution.even,
-    letterSpacing: 0,
-  );
 
   @override
   Widget build(BuildContext context) {

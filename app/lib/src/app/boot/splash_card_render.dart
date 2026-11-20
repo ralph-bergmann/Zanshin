@@ -192,6 +192,91 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
     _ticker = vsync.createTicker(_onTick);
   }
 
+  static BoxParentData _parentDataOf(RenderBox child) => child.parentData! as BoxParentData;
+
+  static double _baselineOf(RenderBox child) =>
+      child.getDistanceToBaseline(TextBaseline.alphabetic) ?? child.size.height;
+
+  static ui.Gradient _radial(Offset centre, double rx, double ry, Color colour, double alpha, double edge) =>
+      ui.Gradient.radial(
+        Offset.zero,
+        1,
+        <Color>[colour.withValues(alpha: alpha), colour.withValues(alpha: 0)],
+        <double>[0, edge],
+        TileMode.clamp,
+        _affine(rx, ry, centre.dx, centre.dy).storage,
+      );
+
+  /// A scale-then-translate matrix, spelled out column by column: the
+  /// `Matrix4` mutators that would build it are deprecated.
+  static Matrix4 _affine(double sx, double sy, double tx, double ty) =>
+      Matrix4(sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1);
+
+  /// The app icon's three waves, moved into card coordinates:
+  /// `translate(-56 18) scale(3.045) translate(-14 -76)`.
+  static List<Path> _ornamentPaths() {
+    final Matrix4 transform = _affine(
+      _ornamentScale,
+      _ornamentScale,
+      -56 - _ornamentScale * 14,
+      18 - _ornamentScale * 76,
+    );
+    return <Path>[
+      Path()
+        ..moveTo(28, 92)
+        ..quadraticBezierTo(72, 60, 116, 92)
+        ..quadraticBezierTo(160, 124, 196, 92)
+        ..quadraticBezierTo(218, 84, 228, 90),
+      Path()
+        ..moveTo(24, 134)
+        ..quadraticBezierTo(76, 100, 132, 134)
+        ..quadraticBezierTo(188, 168, 212, 134)
+        ..quadraticBezierTo(226, 130, 234, 134),
+      Path()
+        ..moveTo(22, 178)
+        ..quadraticBezierTo(88, 138, 154, 178)
+        ..quadraticBezierTo(220, 218, 234, 178),
+    ].map((path) => path.transform(transform.storage)).toList();
+  }
+
+  static Path _wordmarkUnitPath() => Path()
+    ..moveTo(0, 0) // Z
+    ..lineTo(62, 0)
+    ..lineTo(0, 100)
+    ..lineTo(62, 100)
+    ..moveTo(94, 100) // A, no crossbar
+    ..lineTo(126, 0)
+    ..lineTo(158, 100)
+    ..moveTo(190, 100) // N
+    ..lineTo(190, 0)
+    ..lineTo(252, 100)
+    ..lineTo(252, 0)
+    ..moveTo(339, 19) // S, two half ellipses
+    ..arcToPoint(
+      const Offset(313, 50),
+      radius: const Radius.elliptical(27, 22),
+      largeArc: true,
+      clockwise: false,
+    )
+    ..arcToPoint(const Offset(287, 81), radius: const Radius.elliptical(27, 22), largeArc: true)
+    ..moveTo(374, 0) // H
+    ..lineTo(374, 100)
+    ..moveTo(436, 0)
+    ..lineTo(436, 100)
+    ..moveTo(374, 50)
+    ..lineTo(436, 50)
+    ..moveTo(468, 0) // I
+    ..lineTo(468, 100)
+    ..moveTo(500, 100) // N
+    ..lineTo(500, 0)
+    ..lineTo(562, 100)
+    ..lineTo(562, 0);
+
+  static TextPainter _painter(String text, TextStyle style) => TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+
   late final Ticker _ticker;
 
   /// Time the ticker has run; the only input to runner and dot.
@@ -212,10 +297,10 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
   TextPainter? _lockupKanji;
   TextPainter? _tagline;
   List<TextPainter>? _watermark;
+  late bool _animate;
 
   /// False under "reduce motion".
   bool get animate => _animate;
-  late bool _animate;
 
   set animate(bool value) {
     if (_animate == value) {
@@ -304,11 +389,6 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
     _parentDataOf(status).offset = Offset(_statusLeft, _footerBaseline - _baselineOf(status));
   }
 
-  static BoxParentData _parentDataOf(RenderBox child) => child.parentData! as BoxParentData;
-
-  static double _baselineOf(RenderBox child) =>
-      child.getDistanceToBaseline(TextBaseline.alphabetic) ?? child.size.height;
-
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas
@@ -379,21 +459,6 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
     ];
   }
 
-  static ui.Gradient _radial(Offset centre, double rx, double ry, Color colour, double alpha, double edge) =>
-      ui.Gradient.radial(
-        Offset.zero,
-        1,
-        <Color>[colour.withValues(alpha: alpha), colour.withValues(alpha: 0)],
-        <double>[0, edge],
-        TileMode.clamp,
-        _affine(rx, ry, centre.dx, centre.dy).storage,
-      );
-
-  /// A scale-then-translate matrix, spelled out column by column: the
-  /// `Matrix4` mutators that would build it are deprecated.
-  static Matrix4 _affine(double sx, double sy, double tx, double ty) =>
-      Matrix4(sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1);
-
   void _paintTopEdge(Canvas canvas, Rect rect) {
     final edge = Rect.fromLTWH(0, 0, rect.width, 2);
     canvas.drawRect(
@@ -424,33 +489,6 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
           ..strokeWidth = _waveStrokes[i] * _ornamentScale,
       );
     }
-  }
-
-  /// The app icon's three waves, moved into card coordinates:
-  /// `translate(-56 18) scale(3.045) translate(-14 -76)`.
-  static List<Path> _ornamentPaths() {
-    final Matrix4 transform = _affine(
-      _ornamentScale,
-      _ornamentScale,
-      -56 - _ornamentScale * 14,
-      18 - _ornamentScale * 76,
-    );
-    return <Path>[
-      Path()
-        ..moveTo(28, 92)
-        ..quadraticBezierTo(72, 60, 116, 92)
-        ..quadraticBezierTo(160, 124, 196, 92)
-        ..quadraticBezierTo(218, 84, 228, 90),
-      Path()
-        ..moveTo(24, 134)
-        ..quadraticBezierTo(76, 100, 132, 134)
-        ..quadraticBezierTo(188, 168, 212, 134)
-        ..quadraticBezierTo(226, 130, 234, 134),
-      Path()
-        ..moveTo(22, 178)
-        ..quadraticBezierTo(88, 138, 154, 178)
-        ..quadraticBezierTo(220, 218, 234, 178),
-    ].map((path) => path.transform(transform.storage)).toList();
   }
 
   // -------------------------------------------------------------- lettering
@@ -519,44 +557,6 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
       const <double>[0, 0.5, 1],
     );
   }
-
-  static Path _wordmarkUnitPath() => Path()
-    ..moveTo(0, 0) // Z
-    ..lineTo(62, 0)
-    ..lineTo(0, 100)
-    ..lineTo(62, 100)
-    ..moveTo(94, 100) // A, no crossbar
-    ..lineTo(126, 0)
-    ..lineTo(158, 100)
-    ..moveTo(190, 100) // N
-    ..lineTo(190, 0)
-    ..lineTo(252, 100)
-    ..lineTo(252, 0)
-    ..moveTo(339, 19) // S, two half ellipses
-    ..arcToPoint(
-      const Offset(313, 50),
-      radius: const Radius.elliptical(27, 22),
-      largeArc: true,
-      clockwise: false,
-    )
-    ..arcToPoint(const Offset(287, 81), radius: const Radius.elliptical(27, 22), largeArc: true)
-    ..moveTo(374, 0) // H
-    ..lineTo(374, 100)
-    ..moveTo(436, 0)
-    ..lineTo(436, 100)
-    ..moveTo(374, 50)
-    ..lineTo(436, 50)
-    ..moveTo(468, 0) // I
-    ..lineTo(468, 100)
-    ..moveTo(500, 100) // N
-    ..lineTo(500, 0)
-    ..lineTo(562, 100)
-    ..lineTo(562, 0);
-
-  static TextPainter _painter(String text, TextStyle style) => TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout();
 
   // ----------------------------------------------------------------- footer
 

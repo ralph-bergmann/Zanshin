@@ -99,9 +99,6 @@ class GraphTransition {
   /// Whether this is a [GraphTransition.continued] one.
   final bool isContinued;
 
-  /// Whether this and [other] are the same landing ([other] itself or a continuation of each other).
-  bool continues(GraphTransition? other) => other != null && identical(_run, other._run);
-
   /// The layout it leaves.
   final GraphLayout from;
 
@@ -120,6 +117,9 @@ class GraphTransition {
   /// A drop's origin (Story 10.10), viewport-local: card `key` glides from `rect` instead of its old rect, and [born]
   /// grows from `rect`'s centre instead of [anchor]'s.
   final ({String? key, Rect rect})? dropped;
+
+  /// Whether this and [other] are the same landing ([other] itself or a continuation of each other).
+  bool continues(GraphTransition? other) => other != null && identical(_run, other._run);
 }
 
 /// A card new in a transition (not the born one) waits this long, then fades in over [graphArrivalFade].
@@ -154,6 +154,15 @@ class GraphViewportController {
   /// Whether a viewport uses this controller.
   bool get isAttached => _viewport != null;
 
+  /// The part of the viewport the chrome leaves free, in viewport coordinates; null while detached.
+  Rect? get unobscured {
+    final RenderGraphViewport? viewport = _viewport;
+    return viewport == null || !viewport.hasSize ? null : viewport._unobscured;
+  }
+
+  /// Whether a canvas pan is held.
+  bool get isPanning => _viewport?.isPanning ?? false;
+
   /// Scrolls [key] into the unobscured area; does nothing when the key is absent or no viewport is attached. An
   /// animated reveal jumps under reduce motion and beyond 3 viewports.
   void reveal(String key, {GraphRevealAlignment alignment = GraphRevealAlignment.centre, bool animate = false}) =>
@@ -185,12 +194,6 @@ class GraphViewportController {
   /// layout lands before another frame).
   void holdAnchor(String key) => _viewport?._holdAnchor(key);
 
-  /// The part of the viewport the chrome leaves free, in viewport coordinates; null while detached.
-  Rect? get unobscured {
-    final RenderGraphViewport? viewport = _viewport;
-    return viewport == null || !viewport.hasSize ? null : viewport._unobscured;
-  }
-
   /// The nodes whose card (inflated by [graphCardOverhang], as mounted) meets the plane window the viewport shows at the
   /// current scroll, inflated by [dx] horizontally and [dy] vertically (Story 10.11's content page), in ascending top
   /// order; empty while detached.
@@ -206,9 +209,6 @@ class GraphViewportController {
       graphCardOverhang,
     );
   }
-
-  /// Whether a canvas pan is held.
-  bool get isPanning => _viewport?.isPanning ?? false;
 
   /// The key of the top-most card painted under [global] (a card in a transition where it paints), or null (Story
   /// 10.10's drop target).
@@ -287,6 +287,23 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     this.controller = controller;
   }
 
+  static void _applyExtent(ViewportOffset offset, double max) {
+    // `false` means the position corrected its pixels; the second call settles.
+    if (!offset.applyContentDimensions(0, max)) {
+      offset.applyContentDimensions(0, max);
+    }
+  }
+
+  static void _correctTo(ViewportOffset offset, double target) {
+    if (target != offset.pixels) {
+      offset.correctBy(target - offset.pixels);
+    }
+  }
+
+  static Matrix4 _scaleAbout(Offset centre, double scale) => Matrix4.translationValues(centre.dx, centre.dy, 0)
+    ..multiply(Matrix4.diagonal3Values(scale, scale, 1))
+    ..multiply(Matrix4.translationValues(-centre.dx, -centre.dy, 0));
+
   final _clipLayer = LayerHandle<ClipRectLayer>();
 
   late final _pan =
@@ -303,19 +320,50 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   var _panning = false;
 
-  /// Whether a canvas pan is held.
-  bool get isPanning => _panning;
-
   // The anchor of the last layout: a key and its content position then.
   ({String key, Offset position})? _anchor;
   EdgeInsets? _anchorInsets;
   var _geometryChanged = false;
   GraphReveal? _consumedReveal;
   UniformRows? _uniform;
+  GraphLayout _layout;
+  GraphMetrics _metrics;
+  VerticalLayout? _explicitVertical;
+  EdgeInsets _insets;
+  Set<String> _pinnedKeys;
+  String? _selectedKey;
+  String? _hoveredKey;
+  GraphNodeOpacity? _opacityOf;
+  GraphPaintHook? _paintBackground;
+  GraphPaintHook? _paintEdges;
+  GraphPaintHook? _paintOverlay;
+  String? _anchorKey;
+  GraphReveal? _reveal;
+
+  /// The motion tokens; a reveal jumps when movement is reduced.
+  ZsMotion motion;
+  GraphTransition? _transition;
+  Duration _transitionElapsed;
+
+  // Story 10.20: the last layout pass as it was on screen, the transition applied, its per-node effects (node indices
+  // of its `to`) and the cards gliding out of the window.
+  _Pass? _last;
+  GraphTransition? _applied;
+  var _effects = const <int, ({_FxKind kind, Offset delta})>{};
+  var _glideOut = const <int>[];
+
+  /// Called with |dx| + |dy| of each canvas pan move.
+  ValueChanged<double>? onUserPan;
+  GraphViewportController? _controller;
+
+  // Whether the last hit test landed on a child: a press there (a card, or an affordance in its overhang) never pans.
+  var _childHit = false;
+
+  /// Whether a canvas pan is held.
+  bool get isPanning => _panning;
 
   /// The layout shown (`layout` is [RenderObject.layout]).
   GraphLayout get graphLayout => _layout;
-  GraphLayout _layout;
   set graphLayout(GraphLayout value) {
     if (identical(value, _layout)) {
       return;
@@ -326,7 +374,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The pixels in x and the card size.
   GraphMetrics get metrics => _metrics;
-  GraphMetrics _metrics;
   set metrics(GraphMetrics value) {
     if (value == _metrics) {
       return;
@@ -337,7 +384,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The pixels in y; null maps [layout]'s rows with [UniformRows].
   VerticalLayout? get verticalLayout => _explicitVertical;
-  VerticalLayout? _explicitVertical;
   set verticalLayout(VerticalLayout? value) {
     if (identical(value, _explicitVertical)) {
       return;
@@ -348,7 +394,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The plane's live margins (the floating chrome).
   EdgeInsets get insets => _insets;
-  EdgeInsets _insets;
   set insets(EdgeInsets value) {
     if (value == _insets) {
       return;
@@ -359,7 +404,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The keys laid out even when scrolled out, painted on top.
   Set<String> get pinnedKeys => _pinnedKeys;
-  Set<String> _pinnedKeys;
   set pinnedKeys(Set<String> value) {
     if (setEquals(value, _pinnedKeys)) {
       return;
@@ -370,7 +414,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The selected key, painted above `@`.
   String? get selectedKey => _selectedKey;
-  String? _selectedKey;
   set selectedKey(String? value) {
     if (value == _selectedKey) {
       return;
@@ -381,7 +424,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The hovered key, painted on top.
   String? get hoveredKey => _hoveredKey;
-  String? _hoveredKey;
   set hoveredKey(String? value) {
     if (value == _hoveredKey) {
       return;
@@ -392,7 +434,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The paint-time opacity per node; null paints every card opaque.
   GraphNodeOpacity? get opacityOf => _opacityOf;
-  GraphNodeOpacity? _opacityOf;
   set opacityOf(GraphNodeOpacity? value) {
     if (value == _opacityOf) {
       return;
@@ -403,7 +444,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// Paints below the edges (10.2's day guides).
   GraphPaintHook? get paintBackground => _paintBackground;
-  GraphPaintHook? _paintBackground;
   set paintBackground(GraphPaintHook? value) {
     if (value == _paintBackground) {
       return;
@@ -414,7 +454,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// Paints below the cards (10.4's edges).
   GraphPaintHook? get paintEdges => _paintEdges;
-  GraphPaintHook? _paintEdges;
   set paintEdges(GraphPaintHook? value) {
     if (value == _paintEdges) {
       return;
@@ -425,7 +464,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// Paints above the cards (10.2's day labels).
   GraphPaintHook? get paintOverlay => _paintOverlay;
-  GraphPaintHook? _paintOverlay;
   set paintOverlay(GraphPaintHook? value) {
     if (value == _paintOverlay) {
       return;
@@ -437,7 +475,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   /// The key that keeps its viewport position across geometry changes while its card meets the viewport (Story 10.5
   /// design question (a): the selection); otherwise, or when null, the visible node nearest the viewport's centre.
   String? get anchorKey => _anchorKey;
-  String? _anchorKey;
   set anchorKey(String? value) {
     if (value == _anchorKey) {
       return;
@@ -448,7 +485,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// The reveal the next layout applies, once.
   GraphReveal? get reveal => _reveal;
-  GraphReveal? _reveal;
   set reveal(GraphReveal? value) {
     if (identical(value, _reveal)) {
       return;
@@ -457,12 +493,8 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     markNeedsLayout();
   }
 
-  /// The motion tokens; a reveal jumps when movement is reduced.
-  ZsMotion motion;
-
   /// The operation's landing the viewport animates (Story 10.20); null animates nothing.
   GraphTransition? get transition => _transition;
-  GraphTransition? _transition;
   set transition(GraphTransition? value) {
     if (identical(value, _transition)) {
       return;
@@ -473,7 +505,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   /// How far [transition] has run; a change repaints only (and lays out once, when the glide-out cards land).
   Duration get transitionElapsed => _transitionElapsed;
-  Duration _transitionElapsed;
   set transitionElapsed(Duration value) {
     if (value == _transitionElapsed) {
       return;
@@ -487,29 +518,13 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     }
   }
 
-  // Story 10.20: the last layout pass as it was on screen, the transition applied, its per-node effects (node indices
-  // of its `to`) and the cards gliding out of the window.
-  _Pass? _last;
-  GraphTransition? _applied;
-  var _effects = const <int, ({_FxKind kind, Offset delta})>{};
-  var _glideOut = const <int>[];
-
-  /// Called with |dx| + |dy| of each canvas pan move.
-  ValueChanged<double>? onUserPan;
-
   /// The controller whose primitives drive this viewport.
   GraphViewportController? get controller => _controller;
-  GraphViewportController? _controller;
   set controller(GraphViewportController? value) {
     if (identical(_controller?._viewport, this)) {
       _controller?._viewport = null;
     }
     _controller = value?.._viewport = this;
-  }
-
-  void _markGeometryChanged() {
-    _geometryChanged = true;
-    markNeedsLayout();
   }
 
   /// The y mapping in use.
@@ -532,6 +547,46 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   Size get contentSize =>
       Size(_insets.horizontal + _metrics.planeWidth(_layout.colCount), _insets.vertical + vertical.contentHeight);
 
+  /// The unobscured part of the viewport: inside the insets, or the whole viewport when they leave nothing.
+  Rect get _unobscured {
+    final Rect inside = _insets.deflateRect(Offset.zero & size);
+    return inside.width > 0 && inside.height > 0 ? inside : Offset.zero & size;
+  }
+
+  /// The visible cards in paint order: base, then `@`, then selected, then hovered or pinned (GC:73-77).
+  List<RenderBox> get paintOrder {
+    final layers = List<List<RenderBox>>.generate(4, (_) => <RenderBox>[]);
+    final Rect view = Offset.zero & size;
+    for (RenderBox? child = firstChild; child != null; child = childAfter(child)) {
+      final TwoDimensionalViewportParentData data = parentDataOf(child);
+      final int node = data.vicinity.yIndex;
+      final ({Offset shift, double scale, double alpha})? fx = _fxOf(node);
+      // A card in a transition shows where it paints, not where it is laid out.
+      final bool visible = fx == null ? data.isVisible : ((data.paintOffset! + fx.shift) & child.size).overlaps(view);
+      if (visible && _opacity(node) * (fx?.alpha ?? 1) > 0) {
+        layers[_zOf(node)].add(child);
+      }
+    }
+    return <RenderBox>[for (final List<RenderBox> layer in layers) ...layer];
+  }
+
+  @override
+  MouseCursor get cursor => _panning ? SystemMouseCursors.grabbing : SystemMouseCursors.basic;
+
+  @override
+  PointerEnterEventListener? get onEnter => null;
+
+  @override
+  PointerExitEventListener? get onExit => null;
+
+  @override
+  bool get validForMouseTracker => attached;
+
+  void _markGeometryChanged() {
+    _geometryChanged = true;
+    markNeedsLayout();
+  }
+
   /// [node]'s card rect in content coordinates (scroll coordinates: the insets included).
   Rect cardRect(int node) => Rect.fromLTWH(
     _insets.left + _metrics.x(_layout.colOf(node)),
@@ -543,19 +598,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   // ScrollCacheExtent's own pixel conversion is private.
   double _cacheFor(double extent) =>
       scrollCacheExtent.style == CacheExtentStyle.viewport ? scrollCacheExtent.value * extent : scrollCacheExtent.value;
-
-  static void _applyExtent(ViewportOffset offset, double max) {
-    // `false` means the position corrected its pixels; the second call settles.
-    if (!offset.applyContentDimensions(0, max)) {
-      offset.applyContentDimensions(0, max);
-    }
-  }
-
-  static void _correctTo(ViewportOffset offset, double target) {
-    if (target != offset.pixels) {
-      offset.correctBy(target - offset.pixels);
-    }
-  }
 
   @override
   void layoutChildSequence() {
@@ -782,10 +824,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     return transform;
   }
 
-  static Matrix4 _scaleAbout(Offset centre, double scale) => Matrix4.translationValues(centre.dx, centre.dy, 0)
-    ..multiply(Matrix4.diagonal3Values(scale, scale, 1))
-    ..multiply(Matrix4.translationValues(-centre.dx, -centre.dy, 0));
-
   void _layoutNode(int node, Size size, Offset scroll) {
     final RenderBox? child = buildOrObtainChildFor(ChildVicinity(xIndex: _layout.colOf(node), yIndex: node));
     if (child == null) {
@@ -850,12 +888,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       _anchor = (key: key, position: cardRect(node).topLeft);
       _anchorInsets = _insets;
     }
-  }
-
-  /// The unobscured part of the viewport: inside the insets, or the whole viewport when they leave nothing.
-  Rect get _unobscured {
-    final Rect inside = _insets.deflateRect(Offset.zero & size);
-    return inside.width > 0 && inside.height > 0 ? inside : Offset.zero & size;
   }
 
   Offset? _revealTarget(String key, GraphRevealAlignment alignment, double maxX, double maxY) {
@@ -926,23 +958,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     return node == _layout.workingCopyIndex ? 1 : 0;
   }
 
-  /// The visible cards in paint order: base, then `@`, then selected, then hovered or pinned (GC:73-77).
-  List<RenderBox> get paintOrder {
-    final layers = List<List<RenderBox>>.generate(4, (_) => <RenderBox>[]);
-    final Rect view = Offset.zero & size;
-    for (RenderBox? child = firstChild; child != null; child = childAfter(child)) {
-      final TwoDimensionalViewportParentData data = parentDataOf(child);
-      final int node = data.vicinity.yIndex;
-      final ({Offset shift, double scale, double alpha})? fx = _fxOf(node);
-      // A card in a transition shows where it paints, not where it is laid out.
-      final bool visible = fx == null ? data.isVisible : ((data.paintOffset! + fx.shift) & child.size).overlaps(view);
-      if (visible && _opacity(node) * (fx?.alpha ?? 1) > 0) {
-        layers[_zOf(node)].add(child);
-      }
-    }
-    return <RenderBox>[for (final List<RenderBox> layer in layers) ...layer];
-  }
-
   double _opacity(int node) => _opacityOf?.call(node) ?? 1;
 
   @override
@@ -995,9 +1010,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   @override
   bool hitTestSelf(Offset position) => true;
-
-  // Whether the last hit test landed on a child: a press there (a card, or an affordance in its overhang) never pans.
-  var _childHit = false;
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
@@ -1098,18 +1110,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     _panning = false;
     markNeedsPaint();
   }
-
-  @override
-  MouseCursor get cursor => _panning ? SystemMouseCursors.grabbing : SystemMouseCursors.basic;
-
-  @override
-  PointerEnterEventListener? get onEnter => null;
-
-  @override
-  PointerExitEventListener? get onExit => null;
-
-  @override
-  bool get validForMouseTracker => attached;
 
   @override
   void dispose() {

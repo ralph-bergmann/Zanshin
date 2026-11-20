@@ -36,6 +36,9 @@ class _Counting implements GraphSource {
   final requests = <GraphRequest>[];
 
   @override
+  Stream<RepoEvent> get events => _source.events;
+
+  @override
   Future<GraphLoad> layout(GraphRequest request) {
     requests.add(request);
     return _source.layout(request);
@@ -44,9 +47,6 @@ class _Counting implements GraphSource {
   @override
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) =>
       _source.content(operationId, commitIds);
-
-  @override
-  Stream<RepoEvent> get events => _source.events;
 
   @override
   Future<LogDefaults> logDefaults() => _source.logDefaults();

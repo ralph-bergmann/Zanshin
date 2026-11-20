@@ -20,23 +20,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   static const _folderDropChannel = MethodChannel('zanshin_shell/folder_drop');
   static const _windowChromeChannel = MethodChannel('zanshin_shell/window_chrome');
 
-  /// The host→Dart handler is installed on the first listener, not in the
-  /// constructor: the engine runs the generated registrant before `main`,
-  /// where no binding (and so no binary messenger) exists yet.
-  late final _themeChanges = StreamController<ShellTheme>.broadcast(
-    onListen: () => _channel.setMethodCallHandler(_handleMethodCall),
-  );
-
-  Future<Object?> _handleMethodCall(MethodCall call) async {
-    switch (call.method) {
-      case 'onThemeChanged':
-        _themeChanges.add(_themeFromMap(call.arguments));
-      default:
-        throw MissingPluginException('Unknown method ${call.method}');
-    }
-    return null;
-  }
-
   /// Decodes a theme map. `brightness` and `accentColor` are required; every later key is optional, so a native
   /// side that does not send one yields the constructor's default (or null), never an error.
   static ShellTheme _themeFromMap(Object? arguments) {
@@ -59,33 +42,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
 
   /// An ARGB int as a colour, like `accentColor`; absent stays null.
   static Color? _color(Object? argb) => argb == null ? null : Color(argb as int);
-
-  @override
-  Future<ShellTheme> getTheme() async {
-    final Map<String, Object?>? map = await _channel.invokeMapMethod<String, Object?>('getTheme');
-    return _themeFromMap(map);
-  }
-
-  @override
-  Stream<ShellTheme> get onThemeChanged => _themeChanges.stream;
-
-  @override
-  Future<void> setWindowAppearance(WindowAppearance appearance) =>
-      _channel.invokeMethod<void>('setWindowAppearance', appearance.name);
-
-  @override
-  Future<void> startWindowDrag() => _channel.invokeMethod<void>('startWindowDrag');
-
-  @override
-  Future<void> performTitlebarDoubleClickAction() => _channel.invokeMethod<void>('performTitlebarDoubleClickAction');
-
-  /// Installs the host→Dart handler only when asked, never in the
-  /// constructor: the engine runs the generated registrant before `main`,
-  /// where no binding (and so no binary messenger) exists yet.
-  @override
-  void setFolderDragHandler(FolderDragHandler? handler) => _folderDropChannel.setMethodCallHandler(
-    handler == null ? null : (call) async => handler(_folderDragEventFrom(call)),
-  );
 
   /// Decodes a native folder drag call. Anything malformed becomes a
   /// `bad-args` error reply, which the native side treats as a rejection.
@@ -110,6 +66,72 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
     _ => throw PlatformException(code: 'bad-args', message: 'Malformed folder drag call: ${call.method}'),
   };
 
+  /// Decodes a report `{fullScreen, trafficLights?: {x, y, width, height}}`; an absent block is null.
+  static WindowChrome _windowChromeFrom(Object? arguments) => switch (arguments) {
+    final Map<Object?, Object?> map when map['fullScreen'] is bool => WindowChrome(
+      fullScreen: map['fullScreen']! as bool,
+      trafficLights: switch (map['trafficLights']) {
+        null => null,
+        {'x': final double x, 'y': final double y, 'width': final double width, 'height': final double height} =>
+          Rect.fromLTWH(x, y, width, height),
+        _ => throw PlatformException(code: 'bad-args', message: 'Malformed traffic-light block'),
+      },
+    ),
+    _ => throw PlatformException(code: 'bad-args', message: 'Malformed window chrome report'),
+  };
+
+  /// The host→Dart handler is installed on the first listener, not in the
+  /// constructor: the engine runs the generated registrant before `main`,
+  /// where no binding (and so no binary messenger) exists yet.
+  late final _themeChanges = StreamController<ShellTheme>.broadcast(
+    onListen: () => _channel.setMethodCallHandler(_handleMethodCall),
+  );
+
+  /// Like the theme stream, the host→Dart handler is installed on the first listener.
+  late final _windowChromeChanges = StreamController<WindowChromeChange>.broadcast(
+    onListen: () => _windowChromeChannel.setMethodCallHandler(_handleWindowChromeCall),
+  );
+
+  @override
+  Stream<ShellTheme> get onThemeChanged => _themeChanges.stream;
+
+  @override
+  Stream<WindowChromeChange> get onWindowChromeChanged => _windowChromeChanges.stream;
+
+  Future<Object?> _handleMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'onThemeChanged':
+        _themeChanges.add(_themeFromMap(call.arguments));
+      default:
+        throw MissingPluginException('Unknown method ${call.method}');
+    }
+    return null;
+  }
+
+  @override
+  Future<ShellTheme> getTheme() async {
+    final Map<String, Object?>? map = await _channel.invokeMapMethod<String, Object?>('getTheme');
+    return _themeFromMap(map);
+  }
+
+  @override
+  Future<void> setWindowAppearance(WindowAppearance appearance) =>
+      _channel.invokeMethod<void>('setWindowAppearance', appearance.name);
+
+  @override
+  Future<void> startWindowDrag() => _channel.invokeMethod<void>('startWindowDrag');
+
+  @override
+  Future<void> performTitlebarDoubleClickAction() => _channel.invokeMethod<void>('performTitlebarDoubleClickAction');
+
+  /// Installs the host→Dart handler only when asked, never in the
+  /// constructor: the engine runs the generated registrant before `main`,
+  /// where no binding (and so no binary messenger) exists yet.
+  @override
+  void setFolderDragHandler(FolderDragHandler? handler) => _folderDropChannel.setMethodCallHandler(
+    handler == null ? null : (call) async => handler(_folderDragEventFrom(call)),
+  );
+
   @override
   Future<void> enableFolderDrops(int viewId) =>
       _folderDropChannel.invokeMethod<void>('attach', <String, Object?>{'viewId': viewId});
@@ -117,11 +139,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   @override
   Future<void> disableFolderDrops(int viewId) =>
       _folderDropChannel.invokeMethod<void>('detach', <String, Object?>{'viewId': viewId});
-
-  /// Like the theme stream, the host→Dart handler is installed on the first listener.
-  late final _windowChromeChanges = StreamController<WindowChromeChange>.broadcast(
-    onListen: () => _windowChromeChannel.setMethodCallHandler(_handleWindowChromeCall),
-  );
 
   /// Decodes a native `changed` call onto [onWindowChromeChanged]. Anything malformed becomes a `bad-args` error
   /// reply, which the native side ignores.
@@ -137,20 +154,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
     return null;
   }
 
-  /// Decodes a report `{fullScreen, trafficLights?: {x, y, width, height}}`; an absent block is null.
-  static WindowChrome _windowChromeFrom(Object? arguments) => switch (arguments) {
-    final Map<Object?, Object?> map when map['fullScreen'] is bool => WindowChrome(
-      fullScreen: map['fullScreen']! as bool,
-      trafficLights: switch (map['trafficLights']) {
-        null => null,
-        {'x': final double x, 'y': final double y, 'width': final double width, 'height': final double height} =>
-          Rect.fromLTWH(x, y, width, height),
-        _ => throw PlatformException(code: 'bad-args', message: 'Malformed traffic-light block'),
-      },
-    ),
-    _ => throw PlatformException(code: 'bad-args', message: 'Malformed window chrome report'),
-  };
-
   @override
   Future<WindowChrome> watchWindowChrome(int viewId) async => _windowChromeFrom(
     await _windowChromeChannel.invokeMethod<Object?>('watch', <String, Object?>{'viewId': viewId}),
@@ -159,9 +162,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   @override
   Future<void> unwatchWindowChrome(int viewId) =>
       _windowChromeChannel.invokeMethod<void>('unwatch', <String, Object?>{'viewId': viewId});
-
-  @override
-  Stream<WindowChromeChange> get onWindowChromeChanged => _windowChromeChanges.stream;
 
   @override
   Future<String?> chooseDirectory({required int viewId, String? initialDirectory, String? prompt}) =>

@@ -18,11 +18,11 @@ class WindowChrome {
   final Rect? trafficLights;
 
   @override
-  bool operator ==(Object other) =>
-      other is WindowChrome && other.fullScreen == fullScreen && other.trafficLights == trafficLights;
+  int get hashCode => Object.hash(fullScreen, trafficLights);
 
   @override
-  int get hashCode => Object.hash(fullScreen, trafficLights);
+  bool operator ==(Object other) =>
+      other is WindowChrome && other.fullScreen == fullScreen && other.trafficLights == trafficLights;
 
   @override
   String toString() => 'WindowChrome(fullScreen: $fullScreen, trafficLights: $trafficLights)';

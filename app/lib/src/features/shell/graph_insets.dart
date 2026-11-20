@@ -47,6 +47,9 @@ class GraphInsets {
   /// The minimap's width, 0 without one.
   final double minimapWidth;
 
+  @override
+  int get hashCode => Object.hash(top, left, right, bottom, inspectorWidth, minimapWidth);
+
   /// The part of a [viewport]-sized window the chrome leaves free: the visible rect (Story 10.5 item 14).
   Rect visibleRect(Size viewport) => Rect.fromLTRB(left, top, viewport.width - right, viewport.height - bottom);
 
@@ -60,9 +63,6 @@ class GraphInsets {
           other.bottom == bottom &&
           other.inspectorWidth == inspectorWidth &&
           other.minimapWidth == minimapWidth;
-
-  @override
-  int get hashCode => Object.hash(top, left, right, bottom, inspectorWidth, minimapWidth);
 
   @override
   String toString() =>

@@ -17,6 +17,8 @@ class ProjectStackStore implements GraphStackStore {
   /// How many toggles each list keeps, the newest.
   static const limit = 500;
 
+  static List<String> _newest(Set<String> keys) => keys.skip(keys.length > limit ? keys.length - limit : 0).toList();
+
   final SettingsStore _settings;
 
   /// The repository's root, the registry key.
@@ -46,8 +48,6 @@ class ProjectStackStore implements GraphStackStore {
     }
     unawaited(state.update((s) => s.copyWith(expandedStacks: expanded, collapsedStacks: collapsed)));
   }
-
-  static List<String> _newest(Set<String> keys) => keys.skip(keys.length > limit ? keys.length - limit : 0).toList();
 
   @override
   void addListener(VoidCallback listener) => (_state ?? _memory).addListener(listener);

@@ -35,12 +35,12 @@ class AppWindowActionsScope extends InheritedWidget {
   /// Provides [actions] to [child].
   const AppWindowActionsScope({required this.actions, required super.child, super.key});
 
-  /// The app's window actions.
-  final AppWindowActions actions;
-
   /// The nearest actions, or null outside a window the coordinator built.
   static AppWindowActions? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppWindowActionsScope>()?.actions;
+
+  /// The app's window actions.
+  final AppWindowActions actions;
 
   @override
   bool updateShouldNotify(AppWindowActionsScope oldWidget) => !identical(actions, oldWidget.actions);

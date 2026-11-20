@@ -33,6 +33,42 @@ class BackendGraphLayout extends GraphLayout {
   @override
   final int version;
 
+  // Free's shortened stretches (Story 10.31); Compact keeps the engine's rows.
+  late final GraphCuts _cuts = mode == GraphMode.free ? GraphCuts.compute(grid.nodeRows, unit) : GraphCuts.none;
+
+  // The run of each stack node (stack nodes are in run order, but only the collapsed runs have one).
+  late final Int32List _stackRuns = () {
+    final runs = Int32List(grid.stackCount);
+    final Int32List? runNodes = grid.runNodes;
+    for (var r = 0; r < grid.runCount; r++) {
+      final int stack = runNodes![r];
+      if (stack >= 0) {
+        runs[stack - _n] = r;
+      }
+    }
+    return runs;
+  }();
+
+  late final _keys = <String, int>{for (var i = 0; i < nodeCount; i++) keyOf(i): i};
+
+  late final _edges = GraphEdgeIndex.build(grid.edgeTos, grid.edgeFroms, nodeCount);
+
+  // One flags scan finds both.
+  late final ({int? root, int? at}) _special = () {
+    int? root;
+    int? at;
+    final Uint8List flags = topology.flags;
+    for (var i = 0; i < _n && (root == null || at == null); i++) {
+      if (flags[i] & GraphTopologyView.flagRoot != 0) {
+        root = i;
+      }
+      if (flags[i] & GraphTopologyView.flagWorkingCopy != 0) {
+        at = i;
+      }
+    }
+    return (root: root, at: at);
+  }();
+
   int get _n => topology.nodeCount;
 
   @override
@@ -40,9 +76,6 @@ class BackendGraphLayout extends GraphLayout {
 
   @override
   int get unit => grid.unit;
-
-  // Free's shortened stretches (Story 10.31); Compact keeps the engine's rows.
-  late final GraphCuts _cuts = mode == GraphMode.free ? GraphCuts.compute(grid.nodeRows, unit) : GraphCuts.none;
 
   @override
   int get rows => grid.rows == 0 ? 0 : _cuts.map(grid.rows - unit) + unit;
@@ -62,20 +95,31 @@ class BackendGraphLayout extends GraphLayout {
   @override
   String? get operationId => topology.operationId;
 
-  bool _isStack(int node) => node >= _n;
+  @override
+  int get edgeCount => grid.edgeCount;
 
-  // The run of each stack node (stack nodes are in run order, but only the collapsed runs have one).
-  late final Int32List _stackRuns = () {
-    final runs = Int32List(grid.stackCount);
-    final Int32List? runNodes = grid.runNodes;
-    for (var r = 0; r < grid.runCount; r++) {
-      final int stack = runNodes![r];
-      if (stack >= 0) {
-        runs[stack - _n] = r;
-      }
-    }
-    return runs;
-  }();
+  @override
+  int get bucketCount => grid.bucketCount;
+
+  @override
+  int? get rootIndex => _special.root;
+
+  @override
+  int? get workingCopyIndex => _special.at;
+
+  // shortcut: with several workspaces on @'s commit the topology cannot say which is ours, so none is named and the
+  // card shows every name (as jj does); a Rust-side workspace name would settle it.
+  @override
+  String? get workspaceName {
+    final int? at = workingCopyIndex;
+    final List<String> names = at == null ? const <String>[] : workingCopiesOf(at);
+    return names.length == 1 ? names.single : null;
+  }
+
+  @override
+  int get runCount => grid.runCount;
+
+  bool _isStack(int node) => node >= _n;
 
   @override
   String keyOf(int node) {
@@ -84,8 +128,6 @@ class BackendGraphLayout extends GraphLayout {
     }
     return topology.isHidden(node) || topology.isDivergent(node) ? topology.commitId(node) : topology.changeId(node);
   }
-
-  late final _keys = <String, int>{for (var i = 0; i < nodeCount; i++) keyOf(i): i};
 
   @override
   int? indexOfKey(String key) => _keys[key];
@@ -122,9 +164,6 @@ class BackendGraphLayout extends GraphLayout {
   }
 
   @override
-  int get edgeCount => grid.edgeCount;
-
-  @override
   int childOf(int edge) => grid.edgeTos[edge];
 
   @override
@@ -141,8 +180,6 @@ class BackendGraphLayout extends GraphLayout {
     _ => GraphEdgeShape.straight,
   };
 
-  late final _edges = GraphEdgeIndex.build(grid.edgeTos, grid.edgeFroms, nodeCount);
-
   @override
   ({int start, int end}) parentEdges(int node) => _edges.parentEdges(node);
 
@@ -151,9 +188,6 @@ class BackendGraphLayout extends GraphLayout {
 
   @override
   int childEdgeAt(int slot) => _edges.childEdges[slot];
-
-  @override
-  int get bucketCount => grid.bucketCount;
 
   @override
   GraphBucketKind bucketKindOf(int bucket) => GraphBucketKind.day;
@@ -166,28 +200,6 @@ class BackendGraphLayout extends GraphLayout {
 
   @override
   int bucketLastRowOf(int bucket) => _cuts.map(grid.bucketEnds[bucket]);
-
-  // One flags scan finds both.
-  late final ({int? root, int? at}) _special = () {
-    int? root;
-    int? at;
-    final Uint8List flags = topology.flags;
-    for (var i = 0; i < _n && (root == null || at == null); i++) {
-      if (flags[i] & GraphTopologyView.flagRoot != 0) {
-        root = i;
-      }
-      if (flags[i] & GraphTopologyView.flagWorkingCopy != 0) {
-        at = i;
-      }
-    }
-    return (root: root, at: at);
-  }();
-
-  @override
-  int? get rootIndex => _special.root;
-
-  @override
-  int? get workingCopyIndex => _special.at;
 
   @override
   String changeIdOf(int node) => _isStack(node) ? keyOf(node) : topology.changeId(node);
@@ -233,20 +245,8 @@ class BackendGraphLayout extends GraphLayout {
   List<String> workingCopiesOf(int node) =>
       _isStack(node) ? const <String>[] : <String>[for (final w in topology.workingCopiesOf(node)) w.workspace];
 
-  // shortcut: with several workspaces on @'s commit the topology cannot say which is ours, so none is named and the
-  // card shows every name (as jj does); a Rust-side workspace name would settle it.
-  @override
-  String? get workspaceName {
-    final int? at = workingCopyIndex;
-    final List<String> names = at == null ? const <String>[] : workingCopiesOf(at);
-    return names.length == 1 ? names.single : null;
-  }
-
   @override
   GraphCommitContent? contentOf(int node) => null;
-
-  @override
-  int get runCount => grid.runCount;
 
   @override
   List<int> runMembersOf(int run) =>

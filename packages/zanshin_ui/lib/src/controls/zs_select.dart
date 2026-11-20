@@ -124,6 +124,31 @@ class ZsSelect<T> extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// `min-width:170px` (DS components/forms/forms.css:112).
+  static const double _minWidth = 170;
+
+  /// The list's extra width over the trigger, its widest, and its left offset (DS components/forms/Select.jsx:7-8,
+  /// :45, :74).
+  static const double _extraWidth = 40;
+  static const double _maxWidth = 360;
+  static const double _left = 29;
+
+  /// The window margin, and the gap of a pull-down (DS components/forms/Select.jsx:8, :39).
+  static const double _margin = 8;
+  static const double _below = 4;
+
+  /// A drag past this many pixels, or a press held this long, makes the release pick (DS
+  /// components/forms/Select.jsx:54).
+  static const double _dragSlop = 4;
+  static const _holdPick = Duration(milliseconds: 300);
+
+  /// The menu's row, gap, separator, header and inset heights, for the geometry before layout (DS
+  /// components/menus/menus.css:6, :13-15, :33).
+  static const double _row = 28;
+  static const double _gap = 1;
+  static const double _separator = 9;
+  static const double _inset = 6;
+
   /// The list's entries.
   final List<ZsSelectEntry<T>> options;
 
@@ -157,31 +182,6 @@ class ZsSelect<T> extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// `min-width:170px` (DS components/forms/forms.css:112).
-  static const double _minWidth = 170;
-
-  /// The list's extra width over the trigger, its widest, and its left offset (DS components/forms/Select.jsx:7-8,
-  /// :45, :74).
-  static const double _extraWidth = 40;
-  static const double _maxWidth = 360;
-  static const double _left = 29;
-
-  /// The window margin, and the gap of a pull-down (DS components/forms/Select.jsx:8, :39).
-  static const double _margin = 8;
-  static const double _below = 4;
-
-  /// A drag past this many pixels, or a press held this long, makes the release pick (DS
-  /// components/forms/Select.jsx:54).
-  static const double _dragSlop = 4;
-  static const _holdPick = Duration(milliseconds: 300);
-
-  /// The menu's row, gap, separator, header and inset heights, for the geometry before layout (DS
-  /// components/menus/menus.css:6, :13-15, :33).
-  static const double _row = 28;
-  static const double _gap = 1;
-  static const double _separator = 9;
-  static const double _inset = 6;
-
   @override
   State<ZsSelect<T>> createState() => _ZsSelectState<T>();
 }
@@ -204,22 +204,6 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
   FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsSelect'));
 
   bool get _enabled => widget.onChanged != null && widget.disabledReason == null;
-
-  @override
-  void dispose() {
-    _scroll?.dispose();
-    _ownFocus?.dispose();
-    super.dispose();
-  }
-
-  ScrollController _scrollFor(double offset) {
-    if (_scrollOpening != _openings) {
-      _scroll?.dispose();
-      _scroll = ScrollController(initialScrollOffset: offset);
-      _scrollOpening = _openings;
-    }
-    return _scroll!;
-  }
 
   ZsSelectOption<T>? get _current {
     for (final ZsSelectEntry<T> entry in widget.options) {
@@ -260,6 +244,80 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
 
   int get _chosenIndex =>
       widget.options.indexWhere((entry) => entry is ZsSelectOption<T> && entry.value == widget.value);
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    _ownFocus?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final ZsSelectOption<T>? current = _current;
+    final String? label = widget.label;
+    final String valueText = current?.text ?? current?.label ?? '—';
+    return RawMenuAnchor(
+      controller: _menu,
+      consumeOutsideTaps: true,
+      onOpenRequested: (position, show) {
+        _hide = null;
+        setState(() => _closing = false);
+        show();
+      },
+      onCloseRequested: (hide) {
+        if (_closing) {
+          return;
+        }
+        _hide = hide;
+        setState(() => _closing = true);
+      },
+      onClose: () {
+        if (_refocus && (_focus.context?.mounted ?? false)) {
+          _focus.requestFocus();
+        }
+        _refocus = false;
+        setState(() {});
+      },
+      overlayBuilder: _list,
+      builder: (context, controller, child) => Listener(
+        onPointerDown: _pointerDown,
+        onPointerUp: _pointerUp,
+        child: ZsControlCore(
+          identifier: widget.identifier,
+          focusNode: _focus,
+          statesController: widget.statesController,
+          onActivate: _open,
+          activateOnTap: false,
+          enabled: widget.onChanged != null,
+          disabledReason: widget.disabledReason,
+          shortcuts: <ShortcutActivator, Intent>{
+            const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(_open),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(_open),
+          },
+          actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+          semantics: SemanticsProperties(
+            button: true,
+            label: label == null ? valueText : '$label: $valueText',
+            expanded: _menu.isOpen,
+          ),
+          ring: ZsRingPlacement.outside,
+          ringRadius: metrics.radiusMd,
+          builder: (context, status) => _trigger(context, status, current),
+        ),
+      ),
+    );
+  }
+
+  ScrollController _scrollFor(double offset) {
+    if (_scrollOpening != _openings) {
+      _scroll?.dispose();
+      _scroll = ScrollController(initialScrollOffset: offset);
+      _scrollOpening = _openings;
+    }
+    return _scroll!;
+  }
 
   /// The list's content height and the chosen row's top inside it, from the menu's fixed geometry.
   (double, double) _geometry() {
@@ -341,64 +399,6 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
         return;
       }
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = ZsMetrics.of(context);
-    final ZsSelectOption<T>? current = _current;
-    final String? label = widget.label;
-    final String valueText = current?.text ?? current?.label ?? '—';
-    return RawMenuAnchor(
-      controller: _menu,
-      consumeOutsideTaps: true,
-      onOpenRequested: (position, show) {
-        _hide = null;
-        setState(() => _closing = false);
-        show();
-      },
-      onCloseRequested: (hide) {
-        if (_closing) {
-          return;
-        }
-        _hide = hide;
-        setState(() => _closing = true);
-      },
-      onClose: () {
-        if (_refocus && (_focus.context?.mounted ?? false)) {
-          _focus.requestFocus();
-        }
-        _refocus = false;
-        setState(() {});
-      },
-      overlayBuilder: _list,
-      builder: (context, controller, child) => Listener(
-        onPointerDown: _pointerDown,
-        onPointerUp: _pointerUp,
-        child: ZsControlCore(
-          identifier: widget.identifier,
-          focusNode: _focus,
-          statesController: widget.statesController,
-          onActivate: _open,
-          activateOnTap: false,
-          enabled: widget.onChanged != null,
-          disabledReason: widget.disabledReason,
-          shortcuts: <ShortcutActivator, Intent>{
-            const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(_open),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(_open),
-          },
-          actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-          semantics: SemanticsProperties(
-            button: true,
-            label: label == null ? valueText : '$label: $valueText',
-            expanded: _menu.isOpen,
-          ),
-          ring: ZsRingPlacement.outside,
-          ringRadius: metrics.radiusMd,
-          builder: (context, status) => _trigger(context, status, current),
-        ),
-      ),
-    );
   }
 
   Widget _trigger(BuildContext context, ZsControlStatus status, ZsSelectOption<T>? current) {

@@ -34,6 +34,12 @@ typedef OperationChangesOf = OperationChangesModel Function({required String ope
 
 /// What the operation view reads (Story 10.29). A failed call throws [ZanshinFfiException].
 abstract interface class OperationChangesSource {
+  /// Fires after every jj config write, which may change how [diff] reads (`diff.color-words.*`).
+  Listenable get configWrites;
+
+  /// The workspace root the diff header's path copy starts from (Story 10.39); null: the path is plain text.
+  String? get root;
+
   /// `jj op show <operation>` as data, `--show-changes-in` the effective `revsets.op-diff-changes-in`.
   Future<OpShow> opShow(String operation);
 
@@ -65,17 +71,11 @@ abstract interface class OperationChangesSource {
     DiffWhitespace whitespace = DiffWhitespace.exact,
   });
 
-  /// Fires after every jj config write, which may change how [diff] reads (`diff.color-words.*`).
-  Listenable get configWrites;
-
   /// `diff.color-words.context` as `jj diff` in the workspace reads it ([readWorkspaceDiffContext]).
   Future<DiffContext> diffContext();
 
   /// `jj config set --user diff.color-words.context [lines]` ([writeDiffContext]); fires [configWrites].
   Future<void> setDiffContext(int lines);
-
-  /// The workspace root the diff header's path copy starts from (Story 10.39); null: the path is plain text.
-  String? get root;
 }
 
 /// [OperationChangesSource] over an open [ProjectRepo] at [root], the config through [_environment].
@@ -174,16 +174,16 @@ class OperationChangesModel extends ChangeNotifier {
     unawaited(_readContext());
   }
 
+  static String _short(String id) => id.length <= 8 ? id : id.substring(0, 8);
+
+  /// A working copy's commit as a ref target: absent when null.
+  static OpRefTarget commitTarget(String? id) =>
+      OpRefTarget(adds: <String>[?id], removes: const <String>[], conflicted: false);
+
   final OperationChangesSource _source;
 
   /// The operation's id.
   final String operation;
-
-  /// [path] (a repo path) as the absolute path the diff header copies; null without a workspace root (Story 10.39).
-  String? absolutePath(String path) => switch (_source.root) {
-    final String root => '$root/$path',
-    null => null,
-  };
 
   /// The app settings: the diff layout and the word-mark switch.
   final SettingsStore settings;
@@ -230,9 +230,6 @@ class OperationChangesModel extends ChangeNotifier {
   /// The compiled `general.fileMasks`.
   FileMaskMatcher get fileMasks => _masks;
 
-  /// Whether a ticked mask hides [path].
-  bool isMasked(String path) => _masks.hides(path);
-
   /// The selection's files a ticked mask hides, in jj's order.
   List<String> get maskedPaths => <String>[
     for (final FileDiff file in _files?.files ?? const <FileDiff>[])
@@ -247,6 +244,42 @@ class OperationChangesModel extends ChangeNotifier {
 
   /// Whether the hidden files are listed anyway (dimmed) for the selected commit.
   bool get showMasked => _showMasked;
+
+  /// The path whose diff shows.
+  String? get focusedPath => _focused;
+
+  /// The focused file's diff; null while it loads, after a refusal, and when the reply lists no such file.
+  FileDiff? get focusedDiff => _focusedDiff;
+
+  /// The focused diff's refusal.
+  ZanshinFfiException? get focusError => _focusError;
+
+  /// Whether the diffs fill the words that changed inside a line (Settings › Changed words, Story 5.14).
+  bool get wordMarks => _wordMarks;
+
+  /// Unified or side by side.
+  DiffLayoutSetting get layout => _layout;
+
+  /// How the focused diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
+  DiffWhitespaceSetting get whitespace => _whitespace;
+
+  /// [focusedDiff]'s file as the read at [whitespace] lists it ([ignoringOf]); null while whitespace shows.
+  FileDiff? get focusedIgnoring => _focusedIgnoring;
+
+  /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
+  int? get contextLines => _context.lines;
+
+  /// Whether the repo or the workspace config sets [contextLines], which then wins over a user-level pick.
+  bool get contextFromRepo => _context.fromRepo;
+
+  /// [path] (a repo path) as the absolute path the diff header copies; null without a workspace root (Story 10.39).
+  String? absolutePath(String path) => switch (_source.root) {
+    final String root => '$root/$path',
+    null => null,
+  };
+
+  /// Whether a ticked mask hides [path].
+  bool isMasked(String path) => _masks.hides(path);
 
   /// The hint row's Show / Hide; hiding them again moves the focus off a hidden file.
   void toggleShowMasked() {
@@ -297,33 +330,6 @@ class OperationChangesModel extends ChangeNotifier {
     _focusError = null;
     _focusSerial++;
   }
-
-  /// The path whose diff shows.
-  String? get focusedPath => _focused;
-
-  /// The focused file's diff; null while it loads, after a refusal, and when the reply lists no such file.
-  FileDiff? get focusedDiff => _focusedDiff;
-
-  /// The focused diff's refusal.
-  ZanshinFfiException? get focusError => _focusError;
-
-  /// Whether the diffs fill the words that changed inside a line (Settings › Changed words, Story 5.14).
-  bool get wordMarks => _wordMarks;
-
-  /// Unified or side by side.
-  DiffLayoutSetting get layout => _layout;
-
-  /// How the focused diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
-  DiffWhitespaceSetting get whitespace => _whitespace;
-
-  /// [focusedDiff]'s file as the read at [whitespace] lists it ([ignoringOf]); null while whitespace shows.
-  FileDiff? get focusedIgnoring => _focusedIgnoring;
-
-  /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
-  int? get contextLines => _context.lines;
-
-  /// Whether the repo or the workspace config sets [contextLines], which then wins over a user-level pick.
-  bool get contextFromRepo => _context.fromRepo;
 
   /// Writes the whitespace mode (a failed write is swallowed; the store keeps the value); the diff reloads once the
   /// store has it.
@@ -432,8 +438,6 @@ class OperationChangesModel extends ChangeNotifier {
     return '${_short(change.id)} ${_short(change.commitId)} $description'; // l10n-ignore: ids and jj's text
   }
 
-  static String _short(String id) => id.length <= 8 ? id : id.substring(0, 8);
-
   /// [change]'s lines: its new commit `+`, then its predecessors (or the abandoned commit) `−`.
   List<OperationChangeLine> linesOf(OpChangedCommit change) => <OperationChangeLine>[
     for (final String id in change.addedCommitIds) (added: true, text: summaryOf(id)),
@@ -456,10 +460,6 @@ class OperationChangesModel extends ChangeNotifier {
     }
     return <OperationChangeLine>[(added: added, text: '$lead${summaryOf(target.adds.first)}')];
   }
-
-  /// A working copy's commit as a ref target: absent when null.
-  static OpRefTarget commitTarget(String? id) =>
-      OpRefTarget(adds: <String>[?id], removes: const <String>[], conflicted: false);
 
   Future<void> _load() async {
     try {
@@ -701,6 +701,39 @@ class OperationChangesView extends StatelessWidget {
   /// The view of [model]'s operation, [operation] its row.
   const OperationChangesView({required this.model, required this.operation, required this.onBack, super.key});
 
+  /// The list's padding (the Undo Timeline's).
+  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
+
+  static Widget _refs(OperationChangesModel model, String heading, List<OpRefChange> refs) => _Section(
+    heading: heading,
+    children: <Widget>[
+      for (final OpRefChange ref in refs)
+        _RefSection(
+          heading: '${ref.name}:', // l10n-ignore: a ref name
+          lines: <OperationChangeLine>[
+            ...model.targetLines(ref.to, added: true),
+            ...model.targetLines(ref.from, added: false),
+          ],
+        ),
+    ],
+  );
+
+  static Widget _remoteRefs(OperationChangesModel model, String heading, List<OpRemoteRefChange> refs) => _Section(
+    heading: heading,
+    children: <Widget>[
+      for (final OpRemoteRefChange ref in refs)
+        _RefSection(
+          heading: '${ref.name}@${ref.remote}:', // l10n-ignore: a ref symbol
+          lines: <OperationChangeLine>[
+            ...model.targetLines(ref.to, added: true, prefix: _tracking(ref.toTracked)),
+            ...model.targetLines(ref.from, added: false, prefix: _tracking(ref.fromTracked)),
+          ],
+        ),
+    ],
+  );
+
+  static String _tracking(bool tracked) => tracked ? 'tracked' : 'untracked'; // l10n-ignore: jj's own words
+
   /// The view's state.
   final OperationChangesModel model;
 
@@ -709,9 +742,6 @@ class OperationChangesView extends StatelessWidget {
 
   /// Returns to the list.
   final VoidCallback onBack;
-
-  /// The list's padding (the Undo Timeline's).
-  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
 
   @override
   Widget build(BuildContext context) => Focus(
@@ -824,36 +854,6 @@ class OperationChangesView extends StatelessWidget {
       ...sections,
     ];
   }
-
-  static Widget _refs(OperationChangesModel model, String heading, List<OpRefChange> refs) => _Section(
-    heading: heading,
-    children: <Widget>[
-      for (final OpRefChange ref in refs)
-        _RefSection(
-          heading: '${ref.name}:', // l10n-ignore: a ref name
-          lines: <OperationChangeLine>[
-            ...model.targetLines(ref.to, added: true),
-            ...model.targetLines(ref.from, added: false),
-          ],
-        ),
-    ],
-  );
-
-  static Widget _remoteRefs(OperationChangesModel model, String heading, List<OpRemoteRefChange> refs) => _Section(
-    heading: heading,
-    children: <Widget>[
-      for (final OpRemoteRefChange ref in refs)
-        _RefSection(
-          heading: '${ref.name}@${ref.remote}:', // l10n-ignore: a ref symbol
-          lines: <OperationChangeLine>[
-            ...model.targetLines(ref.to, added: true, prefix: _tracking(ref.toTracked)),
-            ...model.targetLines(ref.from, added: false, prefix: _tracking(ref.fromTracked)),
-          ],
-        ),
-    ],
-  );
-
-  static String _tracking(bool tracked) => tracked ? 'tracked' : 'untracked'; // l10n-ignore: jj's own words
 }
 
 /// A section: jj's heading over its rows.

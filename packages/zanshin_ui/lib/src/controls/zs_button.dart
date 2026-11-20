@@ -199,6 +199,26 @@ class ZsButton extends StatelessWidget implements ZsControl {
 
   bool get _large => size == ZsButtonSize.lg;
 
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final double radius = _large ? metrics.radiusIsland : metrics.radiusBtn;
+    final Widget button = ZsControlCore(
+      identifier: identifier,
+      focusNode: focusNode,
+      statesController: statesController,
+      onActivate: onPressed,
+      enabled: onPressed != null,
+      disabledReason: disabledReason,
+      busy: busy,
+      semantics: SemanticsProperties(button: true, label: label),
+      ring: ZsRingPlacement.outside,
+      ringRadius: radius,
+      builder: (context, status) => _paint(context, status, metrics, radius),
+    );
+    return iconOnly ? ZsTooltip(message: label, child: button) : button;
+  }
+
   _Look _look(ZsColors c, ZsControlStatus s, {required bool contrast}) {
     final bool hover = s.hovered;
     final bool press = s.pressed;
@@ -237,26 +257,6 @@ class ZsButton extends StatelessWidget implements ZsControl {
           icon: c.rem,
         );
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = ZsMetrics.of(context);
-    final double radius = _large ? metrics.radiusIsland : metrics.radiusBtn;
-    final Widget button = ZsControlCore(
-      identifier: identifier,
-      focusNode: focusNode,
-      statesController: statesController,
-      onActivate: onPressed,
-      enabled: onPressed != null,
-      disabledReason: disabledReason,
-      busy: busy,
-      semantics: SemanticsProperties(button: true, label: label),
-      ring: ZsRingPlacement.outside,
-      ringRadius: radius,
-      builder: (context, status) => _paint(context, status, metrics, radius),
-    );
-    return iconOnly ? ZsTooltip(message: label, child: button) : button;
   }
 
   Widget _paint(BuildContext context, ZsControlStatus status, ZsMetrics metrics, double radius) {

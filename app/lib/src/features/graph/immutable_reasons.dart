@@ -132,12 +132,12 @@ class ImmutableReasonScope extends InheritedWidget {
   /// Provides [reasons] to [child].
   const ImmutableReasonScope({required this.reasons, required super.child, super.key});
 
-  /// The reasons, or null.
-  final ImmutableReasons? reasons;
-
   /// The nearest reasons, or null.
   static ImmutableReasons? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ImmutableReasonScope>()?.reasons;
+
+  /// The reasons, or null.
+  final ImmutableReasons? reasons;
 
   @override
   bool updateShouldNotify(ImmutableReasonScope oldWidget) => !identical(reasons, oldWidget.reasons);

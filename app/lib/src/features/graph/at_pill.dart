@@ -16,18 +16,18 @@ class AtPill extends StatelessWidget {
   /// A pill pointing [direction].
   const AtPill({required this.direction, required this.onPressed, super.key});
 
-  /// Where @ lies.
-  final GraphDirection direction;
-
-  /// Scrolls to @.
-  final VoidCallback onPressed;
-
   static double _turns(GraphDirection direction) => switch (direction) {
     GraphDirection.up => 0,
     GraphDirection.right => .25,
     GraphDirection.down => .5,
     GraphDirection.left => .75,
   };
+
+  /// Where @ lies.
+  final GraphDirection direction;
+
+  /// Scrolls to @.
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {

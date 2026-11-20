@@ -63,21 +63,6 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
     super.dispose();
   }
 
-  FocusNode _moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
-
-  void _open(_Mode mode, [String? of]) {
-    vm.clearRemoteNotes();
-    setState(() => _form = (mode: mode, of: of));
-  }
-
-  void _close({bool refocus = false}) {
-    final String? of = _form?.of;
-    setState(() => _form = null);
-    if (refocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => (of == null ? _add : _moreOf(of)).requestFocus());
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
@@ -123,6 +108,21 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
         ...widget.children,
       ],
     );
+  }
+
+  FocusNode _moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
+
+  void _open(_Mode mode, [String? of]) {
+    vm.clearRemoteNotes();
+    setState(() => _form = (mode: mode, of: of));
+  }
+
+  void _close({bool refocus = false}) {
+    final String? of = _form?.of;
+    setState(() => _form = null);
+    if (refocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => (of == null ? _add : _moreOf(of)).requestFocus());
+    }
   }
 
   Widget _row(BuildContext context, AppLocalizations s, ZsColors colors, Remote remote) {
@@ -304,6 +304,12 @@ class _FormRow extends StatefulWidget {
 }
 
 class _FormRowState extends State<_FormRow> {
+  /// A Set URL side: the trimmed text when it is non-empty and differs from [was], else null (it stays).
+  static String? _side(String text, String? was) {
+    final String t = text.trim();
+    return t.isNotEmpty && t != was ? t : null;
+  }
+
   late final ZsTextEditingController _name;
   late final ZsTextEditingController _url;
   late final ZsTextEditingController _push;
@@ -312,6 +318,30 @@ class _FormRowState extends State<_FormRow> {
   var _running = false;
 
   Remote? get _remote => widget.remote;
+
+  RemoteOp get _op {
+    final Remote? remote = _remote;
+    return switch (widget.mode) {
+      _Mode.add => RemoteAdd(
+        _name.text.trim(),
+        url: _url.text.trim(),
+        pushUrl: _push.text.trim().isEmpty ? null : _push.text.trim(),
+      ),
+      _Mode.rename => RemoteRename(remote!.name, _name.text.trim()),
+      _Mode.url => RemoteSetUrl(
+        remote!.name,
+        url: _side(_url.text, remote.url),
+        pushUrl: _side(_push.text, remote.pushUrl ?? remote.url),
+      ),
+    };
+  }
+
+  bool get _ready => switch (_op) {
+    RemoteAdd(:final String name, :final String url) => name.isNotEmpty && url.isNotEmpty,
+    RemoteRename(:final String name, :final String newName) => newName.isNotEmpty && newName != name,
+    RemoteSetUrl(:final String? url, :final String? pushUrl) => url != null || pushUrl != null,
+    RemoteRemove() => true,
+  };
 
   @override
   void initState() {
@@ -340,69 +370,6 @@ class _FormRowState extends State<_FormRow> {
     _push.dispose();
     _first.dispose();
     super.dispose();
-  }
-
-  /// A Set URL side: the trimmed text when it is non-empty and differs from [was], else null (it stays).
-  static String? _side(String text, String? was) {
-    final String t = text.trim();
-    return t.isNotEmpty && t != was ? t : null;
-  }
-
-  RemoteOp get _op {
-    final Remote? remote = _remote;
-    return switch (widget.mode) {
-      _Mode.add => RemoteAdd(
-        _name.text.trim(),
-        url: _url.text.trim(),
-        pushUrl: _push.text.trim().isEmpty ? null : _push.text.trim(),
-      ),
-      _Mode.rename => RemoteRename(remote!.name, _name.text.trim()),
-      _Mode.url => RemoteSetUrl(
-        remote!.name,
-        url: _side(_url.text, remote.url),
-        pushUrl: _side(_push.text, remote.pushUrl ?? remote.url),
-      ),
-    };
-  }
-
-  bool get _ready => switch (_op) {
-    RemoteAdd(:final String name, :final String url) => name.isNotEmpty && url.isNotEmpty,
-    RemoteRename(:final String name, :final String newName) => newName.isNotEmpty && newName != name,
-    RemoteSetUrl(:final String? url, :final String? pushUrl) => url != null || pushUrl != null,
-    RemoteRemove() => true,
-  };
-
-  Future<void> _run() async {
-    if (!_ready || _running) {
-      return;
-    }
-    setState(() => _running = true);
-    RemoteOutcome? outcome;
-    try {
-      outcome = await widget.vm.runRemote(_op);
-    } finally {
-      if (mounted) {
-        setState(() => _running = false);
-      }
-    }
-    if (!mounted) {
-      return;
-    }
-    if (outcome case final RemoteRefusal refusal) {
-      setState(() => _refusal = refusal);
-    } else {
-      widget.onDone();
-    }
-  }
-
-  void _edited(String _) => setState(() => _refusal = null);
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      widget.onCancel();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   @override
@@ -569,6 +536,39 @@ class _FormRowState extends State<_FormRow> {
         ),
       ),
     );
+  }
+
+  Future<void> _run() async {
+    if (!_ready || _running) {
+      return;
+    }
+    setState(() => _running = true);
+    RemoteOutcome? outcome;
+    try {
+      outcome = await widget.vm.runRemote(_op);
+    } finally {
+      if (mounted) {
+        setState(() => _running = false);
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    if (outcome case final RemoteRefusal refusal) {
+      setState(() => _refusal = refusal);
+    } else {
+      widget.onDone();
+    }
+  }
+
+  void _edited(String _) => setState(() => _refusal = null);
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      widget.onCancel();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   Widget _field(

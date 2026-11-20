@@ -609,31 +609,6 @@ class _OperationDemo extends StatefulWidget {
 }
 
 class _OperationDemoState extends State<_OperationDemo> {
-  GraphTransition? _transition;
-
-  GraphLayout _shownBy(_OperationDemo demo) => demo.ran ? demo.to : demo.from;
-
-  @override
-  void didUpdateWidget(_OperationDemo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final GraphLayout before = _shownBy(oldWidget);
-    final GraphLayout after = _shownBy(widget);
-    if (oldWidget.ran == widget.ran || identical(before, after)) {
-      // Another pair or option: no operation.
-      _transition = null;
-      return;
-    }
-    final ({String born, String anchor})? birth = widget.born ? _birth(before, after) : null;
-    final String? kept = widget.flash ? _kept(before, after) : null;
-    _transition = GraphTransition(
-      from: before,
-      to: after,
-      anchor: birth?.anchor,
-      born: birth?.born,
-      flash: <String>{?kept},
-    );
-  }
-
   /// The first shown key of [to] that [from] shows too.
   static String? _kept(GraphLayout from, GraphLayout to) {
     for (var node = 0; node < to.nodeCount; node++) {
@@ -661,6 +636,29 @@ class _OperationDemoState extends State<_OperationDemo> {
     return null;
   }
 
+  GraphTransition? _transition;
+
+  @override
+  void didUpdateWidget(_OperationDemo oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final GraphLayout before = _shownBy(oldWidget);
+    final GraphLayout after = _shownBy(widget);
+    if (oldWidget.ran == widget.ran || identical(before, after)) {
+      // Another pair or option: no operation.
+      _transition = null;
+      return;
+    }
+    final ({String born, String anchor})? birth = widget.born ? _birth(before, after) : null;
+    final String? kept = widget.flash ? _kept(before, after) : null;
+    _transition = GraphTransition(
+      from: before,
+      to: after,
+      anchor: birth?.anchor,
+      born: birth?.born,
+      flash: <String>{?kept},
+    );
+  }
+
   @override
   Widget build(BuildContext context) => _GraphDemo(
     layout: _shownBy(widget),
@@ -669,6 +667,8 @@ class _OperationDemoState extends State<_OperationDemo> {
     nowMs: widget.nowMs,
     transition: _transition,
   );
+
+  GraphLayout _shownBy(_OperationDemo demo) => demo.ran ? demo.to : demo.from;
 }
 
 /// "Viewport / View model" (Story 10.5): a [GraphViewModel] on a [FakeGraphSource] over the recordings (`jj log` →
@@ -728,19 +728,6 @@ class _ViewModelDemoState extends State<_ViewModelDemo> {
     _apply(oldWidget);
   }
 
-  void _apply(_ViewModelDemo? old) {
-    _model
-      ..setMode(widget.options.layout)
-      ..setStacks(widget.stacks);
-    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
-      _model.setRevset(_revset);
-    }
-    if (old != null && old.staleCause != widget.staleCause) {
-      _source.staleCause = widget.staleCause;
-      _model.reload();
-    }
-  }
-
   @override
   void dispose() {
     _model.dispose();
@@ -774,6 +761,19 @@ class _ViewModelDemoState extends State<_ViewModelDemo> {
       ),
     ],
   );
+
+  void _apply(_ViewModelDemo? old) {
+    _model
+      ..setMode(widget.options.layout)
+      ..setStacks(widget.stacks);
+    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
+      _model.setRevset(_revset);
+    }
+    if (old != null && old.staleCause != widget.staleCause) {
+      _source.staleCause = widget.staleCause;
+      _model.reload();
+    }
+  }
 }
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys].
@@ -795,6 +795,9 @@ class _MinimapDemo extends StatefulWidget {
 }
 
 class _MinimapDemoState extends State<_MinimapDemo> {
+  static GraphLayout _recording(GraphRequest request) =>
+      requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
+
   // The last layout answered: a given [_MinimapDemo.layoutOf]'s "now" is half a day after its newest day.
   GraphLayout? _last;
   late final _source = FakeGraphSource(
@@ -802,9 +805,6 @@ class _MinimapDemoState extends State<_MinimapDemo> {
   )..parentsLayout = widget.layoutOf == null ? _allParents : null;
   final _model = GraphViewModel();
   final _shell = ShellController();
-
-  static GraphLayout _recording(GraphRequest request) =>
-      requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
 
   @override
   void initState() {
@@ -828,13 +828,6 @@ class _MinimapDemoState extends State<_MinimapDemo> {
     _apply(oldWidget);
   }
 
-  void _apply(_MinimapDemo? old) {
-    _model.setMode(widget.options.layout);
-    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
-      _model.setRevset(widget.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
-    }
-  }
-
   @override
   void dispose() {
     _model.dispose();
@@ -850,6 +843,13 @@ class _MinimapDemoState extends State<_MinimapDemo> {
     minimap: GraphView.minimap(_model),
     atPill: GraphView.atPill(_model),
   );
+
+  void _apply(_MinimapDemo? old) {
+    _model.setMode(widget.options.layout);
+    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
+      _model.setRevset(widget.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
+    }
+  }
 }
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys]: the width knob keeps the store, model and shell.
@@ -905,6 +905,50 @@ class _ShellControlsDemoState extends State<_ShellControlsDemo> {
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _model.removeListener(_selectFirst);
+    _inspector?.dispose();
+    _preferences?.dispose();
+    _search.dispose();
+    _graphToasts.dispose();
+    _model.dispose();
+    _toasts.dispose();
+    _shell.dispose();
+    _dir.deleteSync(recursive: true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphPreferences? preferences = _preferences;
+    final InspectorViewModel? inspector = _inspector;
+    if (preferences == null || inspector == null) {
+      return const ZsCanvas();
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[_model, _toasts]),
+      builder: (context, _) => GraphSearchShortcuts(
+        search: _search,
+        child: FloatingShell(
+          controller: _shell,
+          canvas: const ZsCanvas(),
+          graph: ListenableBuilder(
+            listenable: preferences,
+            builder: (context, _) => GraphView(model: _model, options: preferences.options, search: _search),
+          ),
+          projectCapsule: demoCapsule(),
+          view: GraphViewControls(model: _model, preferences: preferences, search: _search),
+          syncGroup: SyncIsland(onReload: _model.reload),
+          newChange: NewChangeButton(model: _model),
+          inspector: GraphView.inspector(inspector),
+          atPill: GraphView.atPill(_model),
+          toast: _toasts.occupied ? ShellToastView(toasts: _toasts) : null,
+        ),
+      ),
+    );
+  }
+
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
     if (!mounted) {
@@ -950,50 +994,6 @@ class _ShellControlsDemoState extends State<_ShellControlsDemo> {
         return;
       }
     }
-  }
-
-  @override
-  void dispose() {
-    _model.removeListener(_selectFirst);
-    _inspector?.dispose();
-    _preferences?.dispose();
-    _search.dispose();
-    _graphToasts.dispose();
-    _model.dispose();
-    _toasts.dispose();
-    _shell.dispose();
-    _dir.deleteSync(recursive: true);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphPreferences? preferences = _preferences;
-    final InspectorViewModel? inspector = _inspector;
-    if (preferences == null || inspector == null) {
-      return const ZsCanvas();
-    }
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_model, _toasts]),
-      builder: (context, _) => GraphSearchShortcuts(
-        search: _search,
-        child: FloatingShell(
-          controller: _shell,
-          canvas: const ZsCanvas(),
-          graph: ListenableBuilder(
-            listenable: preferences,
-            builder: (context, _) => GraphView(model: _model, options: preferences.options, search: _search),
-          ),
-          projectCapsule: demoCapsule(),
-          view: GraphViewControls(model: _model, preferences: preferences, search: _search),
-          syncGroup: SyncIsland(onReload: _model.reload),
-          newChange: NewChangeButton(model: _model),
-          inspector: GraphView.inspector(inspector),
-          atPill: GraphView.atPill(_model),
-          toast: _toasts.occupied ? ShellToastView(toasts: _toasts) : null,
-        ),
-      ),
-    );
   }
 }
 
@@ -1093,13 +1093,6 @@ class _DemoDetails implements GraphDetails {
           : _short,
       _everyFile = maskStudy;
 
-  final GraphViewModel _model;
-  final Map<String, String> _descriptions;
-  final List<String> _paths;
-
-  /// Whether a change with files lists every one of [_paths], all modified (Story 10.49's study).
-  final bool _everyFile;
-
   // Story 10.49: the file masks study's 24 files (design extras-study.jsx `MASK_FILES`).
   static const _maskStudy = <String>[
     '.claude/skills/create-package/SKILL.md',
@@ -1145,149 +1138,12 @@ class _DemoDetails implements GraphDetails {
     FileChangeKind.removed,
   ];
 
-  @override
-  Future<ShowEntry> show(String commitId) async {
-    final GraphLayout layout = _model.layout!;
-    final int node = List<int>.generate(layout.nodeCount, (i) => i).firstWhere((i) => layout.commitIdOf(i) == commitId);
-    final String key = layout.keyOf(node);
-    final GraphCommitContent content = fakeContent(commitId.hashCode, commitId);
-    final ({int start, int end}) edges = layout.parentEdges(node);
-    final bool merge = layout.parentCountOf(node) >= 2;
-    final int files = merge || node == layout.rootIndex
-        ? 0
-        : _everyFile
-        ? _paths.length
-        : commitId.hashCode % 5;
-    final author = Signature(
-      name: content.authorName,
-      email: content.authorEmail,
-      timestampMillis: layout.timestampOf(node) ?? 0,
-      tzOffsetMinutes: 0,
-    );
-    return ShowEntry(
-      change: Change(
-        id: layout.changeIdOf(node),
-        commitId: commitId,
-        parents: <String>[for (var e = edges.start; e < edges.end; e++) layout.keyOf(layout.parentOf(e))],
-        description:
-            _descriptions[key] ??
-            (content.subject.isEmpty
-                ? ''
-                : node % 3 == 0
-                ? '${content.subject}\n\nWhy: the catalogue shows a body under the title.\n'
-                : '${content.subject}\n'),
-        author: author,
-        committer: author,
-        isSigned: false,
-        conflict: content.conflict ? ConflictState.conflicted : ConflictState.clean,
-        conflictedPaths: const <String>[],
-        isAnonymous: content.subject.isEmpty,
-        divergent: false,
-      ),
-      fileChanges: <FileChange>[
-        for (var i = 0; i < files; i++)
-          FileChange(
-            path: _paths[i],
-            kind: _everyFile ? FileChangeKind.modified : _kinds[i],
-            fromPath: !_everyFile && _kinds[i] == FileChangeKind.renamed ? 'assets/icon.png' : null,
-          ),
-      ],
-    );
-  }
-
   static const _available = ActionOutcome(
     status: ActionStatus.available,
     refusal: null,
     combinedDescriptionNeeded: false,
     allowBackwardsNeeded: false,
   );
-
-  @override
-  Future<ChangeActions> changeActions(String changeId) async => const ChangeActions(
-    newOnto: _available,
-    newInsertAfter: _available,
-    newInsertBefore: _available,
-    edit: _available,
-    describe: _available,
-    squashIntoParent: _available,
-    abandon: _available,
-    // The demo's absorb moves nothing, as [_DemoActions.absorb].
-    absorb: ActionOutcome(
-      status: ActionStatus.noOp,
-      refusal: null,
-      combinedDescriptionNeeded: false,
-      allowBackwardsNeeded: false,
-    ),
-  );
-
-  /// The demo's `diff.color-words.context`: the menu writes it here, never to a real config.
-  var _context = 3;
-
-  /// Runs after a write, as the environment's config writes do in the app.
-  VoidCallback? afterWrite;
-
-  @override
-  Future<DiffContext> diffContext() async => (lines: _context, fromRepo: false);
-
-  @override
-  Future<void> setDiffContext(int lines) async {
-    _context = lines;
-    afterWrite?.call();
-  }
-
-  /// jj's default: `jj split` moves the change's bookmarks to the rest.
-  @override
-  Future<bool?> splitLegacyBookmarks() async => true;
-
-  /// Story 10.24: a modified file gets four hunks (in Rust under `fn main()`), the first three with word marks (Story
-  /// 10.32), an added or removed one a single hunk of its lines, a `.png` is binary. The demo's lines change in more
-  /// than whitespace, so a read at `-b` / `-w` (Story 10.33) answers the same lines.
-  @override
-  Future<Diff> diff(
-    String commitId, {
-    List<String> paths = const [],
-    bool summary = false,
-    DiffWhitespace whitespace = DiffWhitespace.exact,
-  }) async {
-    final ShowEntry entry = await show(commitId);
-    return Diff(
-      files: <FileDiff>[
-        for (final FileChange file in entry.fileChanges)
-          if (paths.isEmpty || paths.contains(file.path)) _diffOf(file, summary: summary),
-      ],
-      operationId: 'op',
-      commitIds: <String>[commitId],
-    );
-  }
-
-  /// Story 10.43: a gap row's lines, made up for the demo ([demoUnchangedLines]).
-  @override
-  Future<List<HunkLine>> diffLines(
-    String commitId, {
-    required String path,
-    required int start,
-    required int end,
-    DiffWhitespace whitespace = DiffWhitespace.exact,
-  }) async {
-    final ShowEntry entry = await show(commitId);
-    final FileChange? file = entry.fileChanges.where((f) => f.path == path).firstOrNull;
-    return file == null ? const <HunkLine>[] : demoUnchangedLines(_diffOf(file, summary: false).hunks, start, end);
-  }
-
-  /// Story 10.25: the change's and its first parent's descriptions combined as jj's editor shows them, when both are
-  /// set; else none.
-  @override
-  Future<SquashPlan> squashPlan(String changeId) async {
-    final GraphLayout layout = _model.layout!;
-    final int node = layout.indexOfKey(changeId)!;
-    final ({int start, int end}) edges = layout.parentEdges(node);
-    if (edges.start == edges.end) {
-      return const SquashPlan(combinedDescription: null);
-    }
-    final String own = (await show(layout.commitIdOf(node))).change.description;
-    final String parent = (await show(layout.commitIdOf(layout.parentOf(edges.start)))).change.description;
-    return SquashPlan(combinedDescription: own.isEmpty || parent.isEmpty ? null : '$parent\n$own');
-  }
 
   /// A hunk of color-words lines in [_colorWords]' notation; its ranges and counts follow from the lines.
   static Hunk _hunk(List<String> specs, {String? symbol}) {
@@ -1401,6 +1257,150 @@ class _DemoDetails implements GraphDetails {
         _ => 64,
       },
     );
+  }
+
+  final GraphViewModel _model;
+  final Map<String, String> _descriptions;
+  final List<String> _paths;
+
+  /// Whether a change with files lists every one of [_paths], all modified (Story 10.49's study).
+  final bool _everyFile;
+
+  /// The demo's `diff.color-words.context`: the menu writes it here, never to a real config.
+  var _context = 3;
+
+  /// Runs after a write, as the environment's config writes do in the app.
+  VoidCallback? afterWrite;
+
+  @override
+  Future<ShowEntry> show(String commitId) async {
+    final GraphLayout layout = _model.layout!;
+    final int node = List<int>.generate(layout.nodeCount, (i) => i).firstWhere((i) => layout.commitIdOf(i) == commitId);
+    final String key = layout.keyOf(node);
+    final GraphCommitContent content = fakeContent(commitId.hashCode, commitId);
+    final ({int start, int end}) edges = layout.parentEdges(node);
+    final bool merge = layout.parentCountOf(node) >= 2;
+    final int files = merge || node == layout.rootIndex
+        ? 0
+        : _everyFile
+        ? _paths.length
+        : commitId.hashCode % 5;
+    final author = Signature(
+      name: content.authorName,
+      email: content.authorEmail,
+      timestampMillis: layout.timestampOf(node) ?? 0,
+      tzOffsetMinutes: 0,
+    );
+    return ShowEntry(
+      change: Change(
+        id: layout.changeIdOf(node),
+        commitId: commitId,
+        parents: <String>[for (var e = edges.start; e < edges.end; e++) layout.keyOf(layout.parentOf(e))],
+        description:
+            _descriptions[key] ??
+            (content.subject.isEmpty
+                ? ''
+                : node % 3 == 0
+                ? '${content.subject}\n\nWhy: the catalogue shows a body under the title.\n'
+                : '${content.subject}\n'),
+        author: author,
+        committer: author,
+        isSigned: false,
+        conflict: content.conflict ? ConflictState.conflicted : ConflictState.clean,
+        conflictedPaths: const <String>[],
+        isAnonymous: content.subject.isEmpty,
+        divergent: false,
+      ),
+      fileChanges: <FileChange>[
+        for (var i = 0; i < files; i++)
+          FileChange(
+            path: _paths[i],
+            kind: _everyFile ? FileChangeKind.modified : _kinds[i],
+            fromPath: !_everyFile && _kinds[i] == FileChangeKind.renamed ? 'assets/icon.png' : null,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<ChangeActions> changeActions(String changeId) async => const ChangeActions(
+    newOnto: _available,
+    newInsertAfter: _available,
+    newInsertBefore: _available,
+    edit: _available,
+    describe: _available,
+    squashIntoParent: _available,
+    abandon: _available,
+    // The demo's absorb moves nothing, as [_DemoActions.absorb].
+    absorb: ActionOutcome(
+      status: ActionStatus.noOp,
+      refusal: null,
+      combinedDescriptionNeeded: false,
+      allowBackwardsNeeded: false,
+    ),
+  );
+
+  @override
+  Future<DiffContext> diffContext() async => (lines: _context, fromRepo: false);
+
+  @override
+  Future<void> setDiffContext(int lines) async {
+    _context = lines;
+    afterWrite?.call();
+  }
+
+  /// jj's default: `jj split` moves the change's bookmarks to the rest.
+  @override
+  Future<bool?> splitLegacyBookmarks() async => true;
+
+  /// Story 10.24: a modified file gets four hunks (in Rust under `fn main()`), the first three with word marks (Story
+  /// 10.32), an added or removed one a single hunk of its lines, a `.png` is binary. The demo's lines change in more
+  /// than whitespace, so a read at `-b` / `-w` (Story 10.33) answers the same lines.
+  @override
+  Future<Diff> diff(
+    String commitId, {
+    List<String> paths = const [],
+    bool summary = false,
+    DiffWhitespace whitespace = DiffWhitespace.exact,
+  }) async {
+    final ShowEntry entry = await show(commitId);
+    return Diff(
+      files: <FileDiff>[
+        for (final FileChange file in entry.fileChanges)
+          if (paths.isEmpty || paths.contains(file.path)) _diffOf(file, summary: summary),
+      ],
+      operationId: 'op',
+      commitIds: <String>[commitId],
+    );
+  }
+
+  /// Story 10.43: a gap row's lines, made up for the demo ([demoUnchangedLines]).
+  @override
+  Future<List<HunkLine>> diffLines(
+    String commitId, {
+    required String path,
+    required int start,
+    required int end,
+    DiffWhitespace whitespace = DiffWhitespace.exact,
+  }) async {
+    final ShowEntry entry = await show(commitId);
+    final FileChange? file = entry.fileChanges.where((f) => f.path == path).firstOrNull;
+    return file == null ? const <HunkLine>[] : demoUnchangedLines(_diffOf(file, summary: false).hunks, start, end);
+  }
+
+  /// Story 10.25: the change's and its first parent's descriptions combined as jj's editor shows them, when both are
+  /// set; else none.
+  @override
+  Future<SquashPlan> squashPlan(String changeId) async {
+    final GraphLayout layout = _model.layout!;
+    final int node = layout.indexOfKey(changeId)!;
+    final ({int start, int end}) edges = layout.parentEdges(node);
+    if (edges.start == edges.end) {
+      return const SquashPlan(combinedDescription: null);
+    }
+    final String own = (await show(layout.commitIdOf(node))).change.description;
+    final String parent = (await show(layout.commitIdOf(layout.parentOf(edges.start)))).change.description;
+    return SquashPlan(combinedDescription: own.isEmpty || parent.isEmpty ? null : '$parent\n$own');
   }
 }
 
@@ -1780,15 +1780,6 @@ class _Toasts extends StatefulWidget {
 }
 
 class _ToastsState extends State<_Toasts> {
-  final _toasts = ShellToasts();
-  var _next = 0;
-
-  @override
-  void dispose() {
-    _toasts.dispose();
-    super.dispose();
-  }
-
   static ZsToast _sample(BuildContext context, int i, VoidCallback dismiss) {
     final ZsColors colors = ZsColors.of(context);
     InlineSpan id(String bold, String rest) => TextSpan(
@@ -1849,14 +1840,13 @@ class _ToastsState extends State<_Toasts> {
     };
   }
 
-  void _replay() {
-    final int i = _next++;
-    _toasts.show(
-      ShellToastEntry(
-        tone: const <ZsToastTone>[ZsToastTone.success, ZsToastTone.success, ZsToastTone.warn, ZsToastTone.error][i % 4],
-        build: (context, dismiss) => _sample(context, i, dismiss),
-      ),
-    );
+  final _toasts = ShellToasts();
+  var _next = 0;
+
+  @override
+  void dispose() {
+    _toasts.dispose();
+    super.dispose();
   }
 
   @override
@@ -1885,6 +1875,16 @@ class _ToastsState extends State<_Toasts> {
       ),
     ],
   );
+
+  void _replay() {
+    final int i = _next++;
+    _toasts.show(
+      ShellToastEntry(
+        tone: const <ZsToastTone>[ZsToastTone.success, ZsToastTone.success, ZsToastTone.warn, ZsToastTone.error][i % 4],
+        build: (context, dismiss) => _sample(context, i, dismiss),
+      ),
+    );
+  }
 }
 
 /// "Stale notice / Variants" (Story 10.5): the notice for each cause with "Update working copy", one busy, and the
@@ -2086,13 +2086,13 @@ class _HunkSelection extends StatelessWidget {
 class _ThreeParts extends StatelessWidget {
   const _ThreeParts({required this.layout});
 
-  final DiffLayoutSetting layout;
-
   static const _sections = <HunkKey>[
     HunkKey(oldStart: 1, oldCount: 1, newStart: 1, newCount: 1),
     HunkKey(oldStart: 5, oldCount: 1, newStart: 5, newCount: 2),
     HunkKey(oldStart: 9, oldCount: 1, newStart: 10, newCount: 1),
   ];
+
+  final DiffLayoutSetting layout;
 
   @override
   Widget build(BuildContext context) {
@@ -2354,14 +2354,6 @@ class _PinnedNumbers extends StatefulWidget {
 }
 
 class _PinnedNumbersState extends State<_PinnedNumbers> {
-  final GlobalKey _view = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _view.currentContext?.visitChildElements(_scrollRight));
-  }
-
   /// Scrolls every horizontal scrollable below [element] to its end.
   static void _scrollRight(Element element) {
     if (element is StatefulElement && element.state is ScrollableState) {
@@ -2377,6 +2369,14 @@ class _PinnedNumbersState extends State<_PinnedNumbers> {
     HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1),
     HunkKey(oldStart: 3, oldCount: 1, newStart: 3, newCount: 1),
   ];
+
+  final GlobalKey _view = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _view.currentContext?.visitChildElements(_scrollRight));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2474,6 +2474,40 @@ class _InspectorAtState extends State<_InspectorAt> {
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _model.removeListener(_selectFirst);
+    _inspector?.dispose();
+    _model.dispose();
+    _dir.deleteSync(recursive: true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final InspectorViewModel? inspector = _inspector;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const ZsCanvas(),
+        if (inspector != null)
+          Align(
+            alignment: Alignment.topRight,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(
+                width: widget.width,
+                height: 760,
+                child: widget.checksShown
+                    ? InspectorChecksShown(child: GraphInspector(model: inspector))
+                    : GraphInspector(model: inspector),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
     if (widget.tree) {
@@ -2523,40 +2557,6 @@ class _InspectorAtState extends State<_InspectorAt> {
         return;
       }
     }
-  }
-
-  @override
-  void dispose() {
-    _model.removeListener(_selectFirst);
-    _inspector?.dispose();
-    _model.dispose();
-    _dir.deleteSync(recursive: true);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final InspectorViewModel? inspector = _inspector;
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        if (inspector != null)
-          Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: widget.width,
-                height: 760,
-                child: widget.checksShown
-                    ? InspectorChecksShown(child: GraphInspector(model: inspector))
-                    : GraphInspector(model: inspector),
-              ),
-            ),
-          ),
-      ],
-    );
   }
 }
 
@@ -2668,23 +2668,6 @@ class _FileMenuState extends State<_FileMenu> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    await store.update((s) => s.copyWith.general(editor: 'idea'));
-    if (!mounted) {
-      return;
-    }
-    setState(
-      () => _files = ProjectFiles(
-        root: '${_dir.path}/repo',
-        settings: store,
-        toasts: _toasts,
-        start: (_, _, _) async {},
-      ),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _menu.open(position: const Offset(24, 24)));
-  }
-
   @override
   void dispose() {
     _toasts.dispose();
@@ -2717,6 +2700,23 @@ class _FileMenuState extends State<_FileMenu> {
       ],
     );
   }
+
+  Future<void> _load() async {
+    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
+    await store.update((s) => s.copyWith.general(editor: 'idea'));
+    if (!mounted) {
+      return;
+    }
+    setState(
+      () => _files = ProjectFiles(
+        root: '${_dir.path}/repo',
+        settings: store,
+        toasts: _toasts,
+        start: (_, _, _) async {},
+      ),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _menu.open(position: const Offset(24, 24)));
+  }
 }
 
 /// Story 5.14: Ralph's jj example block and the widget-test block as `jj diff` prints them (the lines `hunks.rs`' tests
@@ -2724,10 +2724,6 @@ class _FileMenuState extends State<_FileMenu> {
 /// parts in their hue — and the diff [layout] as a knob.
 class _WordMarks extends StatelessWidget {
   const _WordMarks({required this.wordMarks, required this.layout});
-
-  final bool wordMarks;
-
-  final DiffLayoutSetting layout;
 
   static const _jjExample = <String>[
     ' 2453 2453|        .into_inner()',
@@ -2772,28 +2768,9 @@ class _WordMarks extends StatelessWidget {
     '   11   24|    await openWizard(tester, size: tablet);',
   ];
 
-  Widget _view(String path, List<String> specs, String? symbol) {
-    final Hunk hunk = _DemoDetails._hunk(specs, symbol: symbol);
-    return InspectorDiffView(
-      path: path,
-      diff: FileDiff(
-        path: path,
-        kind: FileChangeKind.modified,
-        fromPath: null,
-        binary: false,
-        modeChange: false,
-        sections: const [],
-        hunks: <Hunk>[hunk],
-        removed: hunk.removed,
-        added: hunk.added,
-        fingerprint: 'f',
-      ),
-      wordMarks: wordMarks,
-      error: null,
-      layout: layout,
-      onLayoutChanged: (_) {},
-    );
-  }
+  final bool wordMarks;
+
+  final DiffLayoutSetting layout;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -2819,6 +2796,29 @@ class _WordMarks extends StatelessWidget {
       ),
     ],
   );
+
+  Widget _view(String path, List<String> specs, String? symbol) {
+    final Hunk hunk = _DemoDetails._hunk(specs, symbol: symbol);
+    return InspectorDiffView(
+      path: path,
+      diff: FileDiff(
+        path: path,
+        kind: FileChangeKind.modified,
+        fromPath: null,
+        binary: false,
+        modeChange: false,
+        sections: const [],
+        hunks: <Hunk>[hunk],
+        removed: hunk.removed,
+        added: hunk.added,
+        fingerprint: 'f',
+      ),
+      wordMarks: wordMarks,
+      error: null,
+      layout: layout,
+      onLayoutChanged: (_) {},
+    );
+  }
 }
 
 class _StaleNotices extends StatelessWidget {

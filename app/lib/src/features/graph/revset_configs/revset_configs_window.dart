@@ -65,6 +65,9 @@ class RevsetConfigsWindow extends StatefulWidget {
     @assisted super.key,
   }) : windowKey = windowKey ?? revsetConfigsWindowKey;
 
+  /// The list's width (DS search.css:120).
+  static const double listWidth = 240;
+
   /// The settings the configurations live in.
   final SettingsStore settings;
 
@@ -80,9 +83,6 @@ class RevsetConfigsWindow extends StatefulWidget {
   /// Opens the revset reference in the browser.
   final OpenUrl openUrl;
 
-  /// The list's width (DS search.css:120).
-  static const double listWidth = 240;
-
   @override
   State<RevsetConfigsWindow> createState() => RevsetConfigsWindowState();
 }
@@ -96,6 +96,18 @@ class _Discard {
 
 /// The window's state; [draft] is open for the catalogue and tests.
 class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
+  static bool get _inTextField =>
+      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+
+  static const _textModes = <RevsetRuleMode>[
+    RevsetRuleMode.substring,
+    RevsetRuleMode.exact,
+    RevsetRuleMode.glob,
+    RevsetRuleMode.regex,
+  ];
+
+  static const _pathModes = <RevsetRuleMode>[RevsetRuleMode.prefix, RevsetRuleMode.file, RevsetRuleMode.glob];
+
   late final RevsetConfigsDraft draft;
   final _name = ZsTextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'configuration name');
@@ -146,6 +158,127 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final ({({List<({int end, int start})?> ranges, String text})? built, String command, String? expression}) preview =
+        _preview();
+    final String? expression = preview.expression;
+    final GraphSearchController? search = _search;
+    RevsetCount? count;
+    if (search != null && expression != null) {
+      search.wantCounts(<String>[expression]);
+      count = search.countOf(expression);
+    }
+    // The rule whose term holds the count error's span.
+    int? marked;
+    final ZanshinFfiException? error = count?.error;
+    final RevsetSpan? span = error?.revsetError?.span;
+    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges) when span != null) {
+      final (:int start, :int end) = revsetSpanUtf16(text, span);
+      final int stop = math.max(end, start + 1);
+      for (var i = 0; i < ranges.length; i++) {
+        final ({int start, int end})? r = ranges[i];
+        // A position at the very end of the text (an end-of-input parse error) belongs to the term ending there.
+        if (r != null && r.start < stop && (start < r.end || (start == text.length && r.end == text.length))) {
+          marked = i;
+          break;
+        }
+      }
+    }
+    // A spanless error (every resolution error) goes to the raw rule naming its symbol, else to the only raw rule.
+    final List<RevsetRule>? rules = draft.current?.rules;
+    if (preview.built case (:final List<({int start, int end})?> ranges, text: _)
+        when marked == null && error != null && span == null && rules != null) {
+      final raw = <int>[
+        for (var i = 0; i < rules.length && i < ranges.length; i++)
+          if (ranges[i] != null && rules[i].fn == RevsetRuleFunction.revset) i,
+      ];
+      final String? symbol = error.revsetError?.symbol;
+      marked = symbol == null ? null : raw.where((i) => rules[i].value.contains(symbol)).firstOrNull;
+      marked ??= raw.length == 1 ? raw.single : null;
+    }
+    // A raw rule's field marks the span itself, in its own text: the term is the value, maybe grouped or negated.
+    TextRange? fieldSpan;
+    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges)
+        when marked != null && span != null && rules != null && rules[marked].fn == RevsetRuleFunction.revset) {
+      final ({int start, int end})? r = ranges[marked];
+      final String value = rules[marked].value;
+      final int index = r == null ? -1 : text.substring(r.start, r.end).indexOf(value);
+      final int at = r == null ? 0 : r.start + index;
+      final (:int start, :int end) = revsetSpanUtf16(text, span);
+      // Only a span on the value's own text (a position may sit at its end) marks the field.
+      final bool inside = start == end
+          ? start >= at && start <= at + value.length
+          : start < at + value.length && end > at;
+      if (value.isNotEmpty && index >= 0 && inside) {
+        int from = (start - at).clamp(0, value.length);
+        int to = (end - at).clamp(from, value.length);
+        if (to == from) {
+          // A position (an end-of-input error) marks the char at it, or the last one.
+          from = math.min(from, value.length - 1);
+          to = from + 1;
+        }
+        fieldSpan = TextRange(start: from, end: to);
+      }
+    }
+    final _Discard? asking = _asking;
+    return Semantics(
+      identifier: 'revset-configs-window',
+      container: true,
+      explicitChildNodes: true,
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: Focus(
+              focusNode: _root,
+              onKeyEvent: _onKey,
+              child: ZsWindowScaffold(
+                title: s.revsetConfigsTitle,
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              border: Border(right: BorderSide(color: colors.flBorder)),
+                            ),
+                            child: SizedBox(width: RevsetConfigsWindow.listWidth, child: _list(context, s, colors)),
+                          ),
+                          Expanded(child: _editor(context, s, colors, preview, count, marked, fieldSpan)),
+                        ],
+                      ),
+                    ),
+                    _footer(s, colors),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (asking != null)
+            Positioned.fill(
+              child: ZsConfirmDialog(
+                title: s.revsetConfigsDiscardTitle,
+                confirmLabel: s.revsetConfigsDiscard,
+                body: Text(s.revsetConfigsDiscardBody),
+                closing: asking.closing,
+                onConfirm: () => _answered(asking, discard: true),
+                onCancel: () => _answered(asking, discard: false),
+                onClosed: () => _askClosed(asking),
+                identifier: 'revset-configs-discard',
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   // ── The project's graph ───────────────────────────────────────────────────
@@ -338,9 +471,6 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
     return KeyEventResult.ignored;
   }
 
-  static bool get _inTextField =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
   // ── The preview ───────────────────────────────────────────────────────────
 
   /// The selected entry's command and the expression its count asks for (null: none to count).
@@ -370,127 +500,6 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
         setState(() => _copied = false);
       }
     });
-  }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final ({({List<({int end, int start})?> ranges, String text})? built, String command, String? expression}) preview =
-        _preview();
-    final String? expression = preview.expression;
-    final GraphSearchController? search = _search;
-    RevsetCount? count;
-    if (search != null && expression != null) {
-      search.wantCounts(<String>[expression]);
-      count = search.countOf(expression);
-    }
-    // The rule whose term holds the count error's span.
-    int? marked;
-    final ZanshinFfiException? error = count?.error;
-    final RevsetSpan? span = error?.revsetError?.span;
-    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges) when span != null) {
-      final (:int start, :int end) = revsetSpanUtf16(text, span);
-      final int stop = math.max(end, start + 1);
-      for (var i = 0; i < ranges.length; i++) {
-        final ({int start, int end})? r = ranges[i];
-        // A position at the very end of the text (an end-of-input parse error) belongs to the term ending there.
-        if (r != null && r.start < stop && (start < r.end || (start == text.length && r.end == text.length))) {
-          marked = i;
-          break;
-        }
-      }
-    }
-    // A spanless error (every resolution error) goes to the raw rule naming its symbol, else to the only raw rule.
-    final List<RevsetRule>? rules = draft.current?.rules;
-    if (preview.built case (:final List<({int start, int end})?> ranges, text: _)
-        when marked == null && error != null && span == null && rules != null) {
-      final raw = <int>[
-        for (var i = 0; i < rules.length && i < ranges.length; i++)
-          if (ranges[i] != null && rules[i].fn == RevsetRuleFunction.revset) i,
-      ];
-      final String? symbol = error.revsetError?.symbol;
-      marked = symbol == null ? null : raw.where((i) => rules[i].value.contains(symbol)).firstOrNull;
-      marked ??= raw.length == 1 ? raw.single : null;
-    }
-    // A raw rule's field marks the span itself, in its own text: the term is the value, maybe grouped or negated.
-    TextRange? fieldSpan;
-    if (preview.built case (:final String text, :final List<({int start, int end})?> ranges)
-        when marked != null && span != null && rules != null && rules[marked].fn == RevsetRuleFunction.revset) {
-      final ({int start, int end})? r = ranges[marked];
-      final String value = rules[marked].value;
-      final int index = r == null ? -1 : text.substring(r.start, r.end).indexOf(value);
-      final int at = r == null ? 0 : r.start + index;
-      final (:int start, :int end) = revsetSpanUtf16(text, span);
-      // Only a span on the value's own text (a position may sit at its end) marks the field.
-      final bool inside = start == end
-          ? start >= at && start <= at + value.length
-          : start < at + value.length && end > at;
-      if (value.isNotEmpty && index >= 0 && inside) {
-        int from = (start - at).clamp(0, value.length);
-        int to = (end - at).clamp(from, value.length);
-        if (to == from) {
-          // A position (an end-of-input error) marks the char at it, or the last one.
-          from = math.min(from, value.length - 1);
-          to = from + 1;
-        }
-        fieldSpan = TextRange(start: from, end: to);
-      }
-    }
-    final _Discard? asking = _asking;
-    return Semantics(
-      identifier: 'revset-configs-window',
-      container: true,
-      explicitChildNodes: true,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: Focus(
-              focusNode: _root,
-              onKeyEvent: _onKey,
-              child: ZsWindowScaffold(
-                title: s.revsetConfigsTitle,
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(right: BorderSide(color: colors.flBorder)),
-                            ),
-                            child: SizedBox(width: RevsetConfigsWindow.listWidth, child: _list(context, s, colors)),
-                          ),
-                          Expanded(child: _editor(context, s, colors, preview, count, marked, fieldSpan)),
-                        ],
-                      ),
-                    ),
-                    _footer(s, colors),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (asking != null)
-            Positioned.fill(
-              child: ZsConfirmDialog(
-                title: s.revsetConfigsDiscardTitle,
-                confirmLabel: s.revsetConfigsDiscard,
-                body: Text(s.revsetConfigsDiscardBody),
-                closing: asking.closing,
-                onConfirm: () => _answered(asking, discard: true),
-                onCancel: () => _answered(asking, discard: false),
-                onClosed: () => _askClosed(asking),
-                identifier: 'revset-configs-discard',
-              ),
-            ),
-        ],
-      ),
-    );
   }
 
   // ── The list ──────────────────────────────────────────────────────────────
@@ -852,15 +861,6 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ],
     );
   }
-
-  static const _textModes = <RevsetRuleMode>[
-    RevsetRuleMode.substring,
-    RevsetRuleMode.exact,
-    RevsetRuleMode.glob,
-    RevsetRuleMode.regex,
-  ];
-
-  static const _pathModes = <RevsetRuleMode>[RevsetRuleMode.prefix, RevsetRuleMode.file, RevsetRuleMode.glob];
 
   Widget _rule(
     AppLocalizations s,
@@ -1237,15 +1237,15 @@ class _ListItem extends StatefulWidget {
 }
 
 class _ListItemState extends State<_ListItem> {
-  var _hovered = false;
-  var _pressed = false;
-  var _ring = false;
-
   // Space selects the focused entry; ↩ goes on to the window's OK (a click selects without moving the focus, so a
   // ↩ here must not re-select the focused entry).
   static const _keys = <ShortcutActivator, Intent>{
     SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
   };
+
+  var _hovered = false;
+  var _pressed = false;
+  var _ring = false;
 
   late final _actions = <Type, Action<Intent>>{
     ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed()),

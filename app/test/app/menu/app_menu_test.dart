@@ -71,13 +71,13 @@ class _WindowActions implements AppWindowActions {
   var projects = 0;
   var configurations = 0;
 
+  final settings = <SettingsTarget?>[];
+
   @override
   Future<void> openProjects() async => projects++;
 
   @override
   Future<void> openRevsetConfigs() async => configurations++;
-
-  final settings = <SettingsTarget?>[];
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
@@ -207,9 +207,6 @@ class _Rig {
   final closes = <String>[];
   final urls = <Uri>[];
   GraphViewModel? model;
-
-  /// The browser opener: records the URLs.
-  Future<void> openUrl(Uri url) async => urls.add(url);
   GraphPreferences? preferences;
   ScriptedGraphSource? source;
   _GraphActions? graphActions;
@@ -224,6 +221,11 @@ class _Rig {
 
   /// `setMenus` and `apply` in the order they reach the platform.
   final events = <String>[];
+
+  List<PlatformMenuItem> get menus => menu.menus(platformStrings());
+
+  /// The browser opener: records the URLs.
+  Future<void> openUrl(Uri url) async => urls.add(url);
 
   Future<void> setUp(
     WidgetTester tester, {
@@ -319,8 +321,6 @@ class _Rig {
     model?.dispose();
     preferences?.dispose();
   }
-
-  List<PlatformMenuItem> get menus => menu.menus(platformStrings());
 
   /// The item [label] below the top menus (so "Edit" is Change › Edit, not the Edit menu).
   PlatformMenuItem item(String label) => _all(

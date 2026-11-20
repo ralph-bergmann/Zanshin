@@ -81,6 +81,13 @@ class ZsResizeEdge extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// A key step and the double step with ⇧ (DS components/surfaces/ResizeEdge.jsx:13, :25).
+  static const double _step = 10;
+  static const double _bigStep = 50;
+
+  /// `width:2px` (DS components/surfaces/surfaces.css:65).
+  static const double _lineWidth = 2;
+
   /// The island side the edge is on.
   final ZsResizeSide side;
 
@@ -121,18 +128,14 @@ class ZsResizeEdge extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// A key step and the double step with ⇧ (DS components/surfaces/ResizeEdge.jsx:13, :25).
-  static const double _step = 10;
-  static const double _bigStep = 50;
-
-  /// `width:2px` (DS components/surfaces/surfaces.css:65).
-  static const double _lineWidth = 2;
-
   @override
   State<ZsResizeEdge> createState() => _ZsResizeEdgeState();
 }
 
 class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderStateMixin {
+  // One decimal at most; the ARB's `decimalPattern` drops a zero fraction ("300", "300.5").
+  static String _points(ZsLocalizations strings, double value) => strings.resizePoints((value * 10).round() / 10);
+
   final _portal = OverlayPortalController(debugLabel: 'ZsResizeEdge');
   late final _reset = AnimationController(vsync: this)
     ..addListener(_resetTick)
@@ -154,6 +157,23 @@ class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderSt
   Timer? _ageing;
 
   double get _value => _reported ?? widget.value;
+
+  MouseCursor get _cursor {
+    final double value = _value;
+    final bool atMin = value <= widget.min;
+    final bool atMax = value >= widget.max;
+    final right = widget.side == ZsResizeSide.right;
+    if (atMin && atMax) {
+      return SystemMouseCursors.basic;
+    }
+    if (atMin) {
+      return right ? SystemMouseCursors.resizeRight : SystemMouseCursors.resizeLeft;
+    }
+    if (atMax) {
+      return right ? SystemMouseCursors.resizeLeft : SystemMouseCursors.resizeRight;
+    }
+    return SystemMouseCursors.resizeColumn;
+  }
 
   @override
   void didUpdateWidget(ZsResizeEdge oldWidget) {
@@ -184,6 +204,88 @@ class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderSt
       });
     }
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsLocalizations strings = zsStrings(context);
+    final double value = _value;
+    final double grow = widget.side._grow;
+    // The value at the moment of the key, which a step earlier in the same frame may already have moved.
+    void by(double delta) => _settle(_value + delta);
+    final shortcuts = <ShortcutActivator, Intent>{
+      const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => by(-grow * ZsResizeEdge._step)),
+      const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(() => by(grow * ZsResizeEdge._step)),
+      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): VoidCallbackIntent(
+        () => by(-grow * ZsResizeEdge._bigStep),
+      ),
+      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): VoidCallbackIntent(
+        () => by(grow * ZsResizeEdge._bigStep),
+      ),
+      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => _settle(widget.min)),
+      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => _settle(widget.max)),
+      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(_startReset),
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(_startReset),
+    };
+    final MouseCursor cursor = _cursor;
+    Widget edge = ZsControlCore(
+      identifier: widget.identifier,
+      statesController: widget.statesController,
+      activateOnKeys: false,
+      activateOnTap: false,
+      shortcuts: shortcuts,
+      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+      cursor: cursor,
+      ring: ZsRingPlacement.outside,
+      semantics: SemanticsProperties(
+        slider: true,
+        label: widget.label,
+        value: _points(strings, value),
+        increasedValue: _points(strings, _clamp(value + ZsResizeEdge._step)),
+        decreasedValue: _points(strings, _clamp(value - ZsResizeEdge._step)),
+        onIncrease: () => by(ZsResizeEdge._step),
+        onDecrease: () => by(-ZsResizeEdge._step),
+      ),
+      builder: (context, status) {
+        final ZsMotion motion = ZsMotion.of(context);
+        // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
+        final bool shown = !widget.inert && (_dragging || status.pressed || (status.hovered && (_aged || !_inside)));
+        return MouseRegion(
+          onEnter: (_) => _hover(true),
+          onExit: (_) => _hover(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            dragStartBehavior: DragStartBehavior.down,
+            onHorizontalDragStart: _dragStart,
+            onHorizontalDragUpdate: _dragUpdate,
+            onHorizontalDragEnd: _dragEnd,
+            onHorizontalDragCancel: _dragEnd,
+            onDoubleTap: _startReset,
+            child: ZsLerpBuilder<double>(
+              value: shown ? 1 : 0,
+              lerp: (a, b, t) => a + (b - a) * t,
+              duration: motion.durHover,
+              curve: motion.easeState,
+              builder: (context, opacity, _) => _EdgeLine(
+                side: widget.side,
+                color: ZsColors.of(context).edgeHov,
+                opacity: opacity,
+                metrics: ZsMetrics.of(context),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (Overlay.maybeOf(context) != null) {
+      edge = OverlayPortal(
+        controller: _portal,
+        overlayChildBuilder: (context) => Positioned.fill(child: MouseRegion(cursor: cursor)),
+        child: edge,
+      );
+    }
+    return IgnorePointer(ignoring: widget.inert, child: edge);
   }
 
   double _clamp(double value) => math.max(widget.min, math.min(widget.max, value));
@@ -288,108 +390,6 @@ class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderSt
       }
     });
   }
-
-  MouseCursor get _cursor {
-    final double value = _value;
-    final bool atMin = value <= widget.min;
-    final bool atMax = value >= widget.max;
-    final right = widget.side == ZsResizeSide.right;
-    if (atMin && atMax) {
-      return SystemMouseCursors.basic;
-    }
-    if (atMin) {
-      return right ? SystemMouseCursors.resizeRight : SystemMouseCursors.resizeLeft;
-    }
-    if (atMax) {
-      return right ? SystemMouseCursors.resizeLeft : SystemMouseCursors.resizeRight;
-    }
-    return SystemMouseCursors.resizeColumn;
-  }
-
-  // One decimal at most; the ARB's `decimalPattern` drops a zero fraction ("300", "300.5").
-  static String _points(ZsLocalizations strings, double value) => strings.resizePoints((value * 10).round() / 10);
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsLocalizations strings = zsStrings(context);
-    final double value = _value;
-    final double grow = widget.side._grow;
-    // The value at the moment of the key, which a step earlier in the same frame may already have moved.
-    void by(double delta) => _settle(_value + delta);
-    final shortcuts = <ShortcutActivator, Intent>{
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => by(-grow * ZsResizeEdge._step)),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(() => by(grow * ZsResizeEdge._step)),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): VoidCallbackIntent(
-        () => by(-grow * ZsResizeEdge._bigStep),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): VoidCallbackIntent(
-        () => by(grow * ZsResizeEdge._bigStep),
-      ),
-      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => _settle(widget.min)),
-      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => _settle(widget.max)),
-      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(_startReset),
-      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(_startReset),
-    };
-    final MouseCursor cursor = _cursor;
-    Widget edge = ZsControlCore(
-      identifier: widget.identifier,
-      statesController: widget.statesController,
-      activateOnKeys: false,
-      activateOnTap: false,
-      shortcuts: shortcuts,
-      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-      cursor: cursor,
-      ring: ZsRingPlacement.outside,
-      semantics: SemanticsProperties(
-        slider: true,
-        label: widget.label,
-        value: _points(strings, value),
-        increasedValue: _points(strings, _clamp(value + ZsResizeEdge._step)),
-        decreasedValue: _points(strings, _clamp(value - ZsResizeEdge._step)),
-        onIncrease: () => by(ZsResizeEdge._step),
-        onDecrease: () => by(-ZsResizeEdge._step),
-      ),
-      builder: (context, status) {
-        final ZsMotion motion = ZsMotion.of(context);
-        // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
-        final bool shown = !widget.inert && (_dragging || status.pressed || (status.hovered && (_aged || !_inside)));
-        return MouseRegion(
-          onEnter: (_) => _hover(true),
-          onExit: (_) => _hover(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: _dragStart,
-            onHorizontalDragUpdate: _dragUpdate,
-            onHorizontalDragEnd: _dragEnd,
-            onHorizontalDragCancel: _dragEnd,
-            onDoubleTap: _startReset,
-            child: ZsLerpBuilder<double>(
-              value: shown ? 1 : 0,
-              lerp: (a, b, t) => a + (b - a) * t,
-              duration: motion.durHover,
-              curve: motion.easeState,
-              builder: (context, opacity, _) => _EdgeLine(
-                side: widget.side,
-                color: ZsColors.of(context).edgeHov,
-                opacity: opacity,
-                metrics: ZsMetrics.of(context),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-    if (Overlay.maybeOf(context) != null) {
-      edge = OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (context) => Positioned.fill(child: MouseRegion(cursor: cursor)),
-        child: edge,
-      );
-    }
-    return IgnorePointer(ignoring: widget.inert, child: edge);
-  }
 }
 
 class _EdgeLine extends LeafRenderObjectWidget {
@@ -424,9 +424,12 @@ class _EdgeLine extends LeafRenderObjectWidget {
 /// The strip: `--resize-hit` wide, as high as its parent allows, painting the line at [opacity].
 class _RenderEdgeLine extends RenderBox {
   _RenderEdgeLine({required this._width, required this._lineLeft, required this._color, required this._opacity});
+  double _width;
+  double _lineLeft;
+  Color _color;
+  double _opacity;
 
   double get width => _width;
-  double _width;
   set width(double value) {
     if (value != _width) {
       _width = value;
@@ -435,7 +438,6 @@ class _RenderEdgeLine extends RenderBox {
   }
 
   double get lineLeft => _lineLeft;
-  double _lineLeft;
   set lineLeft(double value) {
     if (value != _lineLeft) {
       _lineLeft = value;
@@ -444,7 +446,6 @@ class _RenderEdgeLine extends RenderBox {
   }
 
   Color get color => _color;
-  Color _color;
   set color(Color value) {
     if (value != _color) {
       _color = value;
@@ -453,7 +454,6 @@ class _RenderEdgeLine extends RenderBox {
   }
 
   double get opacity => _opacity;
-  double _opacity;
   set opacity(double value) {
     if (value != _opacity) {
       _opacity = value;

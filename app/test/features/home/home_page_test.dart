@@ -49,15 +49,15 @@ const _settleBudget = Duration(seconds: 10);
 class _Actions implements AppWindowActions {
   var projects = 0;
 
+  var configurations = 0;
+
+  final settings = <SettingsTarget?>[];
+
   @override
   Future<void> openProjects() async => projects++;
 
-  var configurations = 0;
-
   @override
   Future<void> openRevsetConfigs() async => configurations++;
-
-  final settings = <SettingsTarget?>[];
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);

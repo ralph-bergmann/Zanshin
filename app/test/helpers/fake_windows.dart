@@ -13,23 +13,6 @@ import 'package:zanshin/src/features/window/app_windows.dart';
 /// Stands in for the real factory, which needs the engine: the generic controllers `flutter_test`'s windowing owner
 /// provides (a dialog one for a dialog spec) are enough to exercise the registry bookkeeping. Records every request.
 class FakeWindowFactory {
-  final requests = <AppWindowRequest>[];
-
-  /// The lifecycle each controller got: the test owner keeps its delegate private and cannot press a red button, so
-  /// a test calls what the engine would.
-  final delegates = <BaseWindowController, AppWindowLifecycle>{};
-
-  /// While set, a creation waits for it before it makes its controller (a test acts while a window is on its way).
-  Completer<void>? gate;
-
-  Future<BaseWindowController> call(AppWindowRequest request) async {
-    requests.add(request);
-    await gate?.future;
-    final BaseWindowController controller = _controller(request);
-    delegates[controller] = request.delegate;
-    return controller;
-  }
-
   static BaseWindowController _controller(AppWindowRequest request) {
     final DialogWindowSpec? dialog = request.dialog;
     if (dialog == null) {
@@ -53,6 +36,23 @@ class FakeWindowFactory {
             title: request.title,
             delegate: request.delegate,
           );
+  }
+
+  final requests = <AppWindowRequest>[];
+
+  /// The lifecycle each controller got: the test owner keeps its delegate private and cannot press a red button, so
+  /// a test calls what the engine would.
+  final delegates = <BaseWindowController, AppWindowLifecycle>{};
+
+  /// While set, a creation waits for it before it makes its controller (a test acts while a window is on its way).
+  Completer<void>? gate;
+
+  Future<BaseWindowController> call(AppWindowRequest request) async {
+    requests.add(request);
+    await gate?.future;
+    final BaseWindowController controller = _controller(request);
+    delegates[controller] = request.delegate;
+    return controller;
   }
 
   /// Asks to close [controller], as its red button would.

@@ -21,6 +21,8 @@ class InstalledCodeFonts extends ChangeNotifier {
 
   static const _channel = MethodChannel('zanshin/fonts');
 
+  static Future<List<String>?> _readFromRunner() => _channel.invokeListMethod<String>('monospacedFamilies');
+
   final Future<List<String>?> Function() _read;
   List<String>? _families;
 
@@ -47,8 +49,6 @@ class InstalledCodeFonts extends ChangeNotifier {
     _families = sorted;
     notifyListeners();
   }
-
-  static Future<List<String>?> _readFromRunner() => _channel.invokeListMethod<String>('monospacedFamilies');
 }
 
 /// The smallest and the largest code size drawn: a hand-edited settings file must not draw invisible or huge text.
@@ -81,12 +81,12 @@ class CodeStyleScope extends InheritedWidget {
   /// Provides [style] to [child].
   const CodeStyleScope({required this.style, required super.child, super.key});
 
-  /// The style of code.
-  final TextStyle style;
-
   /// The nearest scope's style, or [ZsType.code] without a scope (tests, the catalogue).
   static TextStyle of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CodeStyleScope>()?.style ?? ZsType.code;
+
+  /// The style of code.
+  final TextStyle style;
 
   @override
   bool updateShouldNotify(CodeStyleScope oldWidget) => style != oldWidget.style;

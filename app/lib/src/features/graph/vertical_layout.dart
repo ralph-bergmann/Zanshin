@@ -30,14 +30,14 @@ abstract class VerticalLayout {
   /// The node of each entry of [_tops].
   final Int32List _order;
 
+  /// The plane's height.
+  double get contentHeight;
+
   /// The top edge of [node]'s card.
   double top(int node);
 
   /// The top edge of a card at [row] (in 1/U pitch units) in O(1); defined for rows that hold a node.
   double topOfRow(int row);
-
-  /// The plane's height.
-  double get contentHeight;
 
   /// This mapping for [metrics] over the same layout: O(n), the order of the tops is kept.
   VerticalLayout withMetrics(GraphMetrics metrics);
@@ -101,15 +101,15 @@ class UniformRows extends VerticalLayout {
   double get _step => (metrics.cardHeight + metrics.gapY) / layout.unit;
 
   @override
+  double get contentHeight => layout.nodeCount == 0
+      ? 2 * metrics.pad + bottomExtra
+      : 2 * metrics.pad + bottomExtra + layout.rows / layout.unit * (metrics.cardHeight + metrics.gapY) - metrics.gapY;
+
+  @override
   double top(int node) => topOfRow(layout.rowOf(node));
 
   @override
   double topOfRow(int row) => metrics.pad + (layout.rows - layout.unit - row) * _step;
-
-  @override
-  double get contentHeight => layout.nodeCount == 0
-      ? 2 * metrics.pad + bottomExtra
-      : 2 * metrics.pad + bottomExtra + layout.rows / layout.unit * (metrics.cardHeight + metrics.gapY) - metrics.gapY;
 
   @override
   UniformRows withMetrics(GraphMetrics metrics) => UniformRows._(layout, metrics, bottomExtra, _order);
@@ -142,9 +142,6 @@ class PerNodeTops extends VerticalLayout {
 
   final Float64List _byNode;
 
-  @override
-  double top(int node) => _byNode[node];
-
   /// The top of the first node at each row, built once on first use.
   late final _byRow = <int, double>{
     for (int node = _byNode.length - 1; node >= 0; node--)
@@ -152,11 +149,14 @@ class PerNodeTops extends VerticalLayout {
   };
 
   @override
-  double topOfRow(int row) => _byRow[row]!;
-
-  @override
   double get contentHeight =>
       (_tops.isEmpty ? metrics.pad : _tops.last + metrics.cardHeight) + metrics.pad + bottomExtra;
+
+  @override
+  double top(int node) => _byNode[node];
+
+  @override
+  double topOfRow(int row) => _byRow[row]!;
 
   @override
   PerNodeTops withMetrics(GraphMetrics metrics) => PerNodeTops._(layout, metrics, bottomExtra, _byNode, _order);

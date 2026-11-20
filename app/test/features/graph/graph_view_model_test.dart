@@ -1691,6 +1691,10 @@ class _Actions implements GraphActions {
   var abandoned = const <String>[];
   var warnings = const <ZanshinWarning>[];
 
+  /// The changes an absorb's hunks went into (none when [noOp]); whether jj abandoned the emptied source.
+  var absorbedInto = const <String>[];
+  var sourceAbandoned = false;
+
   @override
   Future<String> headOpId() async {
     headReads++;
@@ -1719,10 +1723,6 @@ class _Actions implements GraphActions {
     return _result(head, committed: !noOp, born: born, abandoned: abandoned, warnings: warnings);
   }
 
-  /// The changes an absorb's hunks went into (none when [noOp]); whether jj abandoned the emptied source.
-  var absorbedInto = const <String>[];
-  var sourceAbandoned = false;
-
   @override
   Future<AbsorbResult> absorb(String from) async {
     final MutationResult mutation = await run(GraphAbsorb(from));
@@ -1746,6 +1746,9 @@ class _FailingDefaults implements GraphSource {
   final bool Function() failing;
 
   @override
+  Stream<RepoEvent> get events => source.events;
+
+  @override
   Future<LogDefaults> logDefaults() async {
     if (failing()) {
       throw const ZanshinFfiException('jj.io_error');
@@ -1759,9 +1762,6 @@ class _FailingDefaults implements GraphSource {
   @override
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) =>
       source.content(operationId, commitIds);
-
-  @override
-  Stream<RepoEvent> get events => source.events;
 
   @override
   Future<StaleRecovery> updateStale() => source.updateStale();

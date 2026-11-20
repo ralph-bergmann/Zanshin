@@ -13,11 +13,11 @@ final _log = Logger('zanshin.undo_timeline');
 
 /// What the Undo Timeline reads (Story 11.9). A failed call throws [ZanshinFfiException].
 abstract interface class UndoTimelineSource {
-  /// The [limit] newest operations, newest first (`jj op log -n <limit>`, which snapshots first).
-  Future<List<Operation>> opLog({required int limit});
-
   /// The repository's watcher events.
   Stream<RepoEvent> get events;
+
+  /// The [limit] newest operations, newest first (`jj op log -n <limit>`, which snapshots first).
+  Future<List<Operation>> opLog({required int limit});
 }
 
 /// [UndoTimelineSource] over an open [ProjectRepo].
@@ -28,10 +28,10 @@ class RepoUndoTimelineSource implements UndoTimelineSource {
   final ProjectRepo _repo;
 
   @override
-  Future<List<Operation>> opLog({required int limit}) => _repo.handle.opLog(limit: limit);
+  Stream<RepoEvent> get events => _repo.events;
 
   @override
-  Stream<RepoEvent> get events => _repo.events;
+  Future<List<Operation>> opLog({required int limit}) => _repo.handle.opLog(limit: limit);
 }
 
 /// [id] as jj shows and takes an operation id: its first 12 hex digits (`format_short_operation_id`).

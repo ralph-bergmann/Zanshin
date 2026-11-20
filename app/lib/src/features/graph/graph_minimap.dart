@@ -109,17 +109,6 @@ class GraphMinimapFrame {
   final ScrollController horizontal;
 
   @override
-  bool operator ==(Object other) =>
-      other is GraphMinimapFrame &&
-      identical(other.layout, layout) &&
-      identical(other.rows, rows) &&
-      other.metrics == metrics &&
-      identical(other.geometry, geometry) &&
-      other.insets == insets &&
-      identical(other.vertical, vertical) &&
-      identical(other.horizontal, horizontal);
-
-  @override
   int get hashCode => Object.hash(
     identityHashCode(layout),
     identityHashCode(rows),
@@ -129,6 +118,17 @@ class GraphMinimapFrame {
     identityHashCode(vertical),
     identityHashCode(horizontal),
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphMinimapFrame &&
+      identical(other.layout, layout) &&
+      identical(other.rows, rows) &&
+      other.metrics == metrics &&
+      identical(other.geometry, geometry) &&
+      other.insets == insets &&
+      identical(other.vertical, vertical) &&
+      identical(other.horizontal, horizontal);
 }
 
 /// The canvas's current [GraphMinimapFrame] for the minimap in the shell's sibling slot (Story 10.16): the canvas
@@ -378,6 +378,9 @@ class MinimapMapping {
   /// The content's height on the strip.
   double get contentHeight => stripHeight + over;
 
+  @override
+  int get hashCode => Object.hash(k, kx, x1, top, strip, stripHeight, over);
+
   /// The strip x of plane x [x].
   double mx(double x) => strip - 4 - (x1 - x) * kx;
 
@@ -405,9 +408,6 @@ class MinimapMapping {
       other.strip == strip &&
       other.stripHeight == stripHeight &&
       other.over == over;
-
-  @override
-  int get hashCode => Object.hash(k, kx, x1, top, strip, stripHeight, over);
 }
 
 /// The minimap's scroll offset for [frame] under [mapping]: 0 while the canvas has no position.
@@ -548,23 +548,6 @@ class _RasterKey {
   final (int, int, int) colors;
 
   @override
-  bool operator ==(Object other) =>
-      other is _RasterKey &&
-      identical(other.frame.layout, frame.layout) &&
-      identical(other.frame.rows, frame.rows) &&
-      other.frame.metrics == frame.metrics &&
-      identical(other.frame.geometry, frame.geometry) &&
-      other.top == top &&
-      other.bottom == bottom &&
-      other.stripHeight == stripHeight &&
-      other.windowTop == windowTop &&
-      other.windowHeight == windowHeight &&
-      other.width == width &&
-      other.height == height &&
-      other.dpr == dpr &&
-      other.colors == colors;
-
-  @override
   int get hashCode => Object.hash(
     identityHashCode(frame.layout),
     identityHashCode(frame.rows),
@@ -580,6 +563,23 @@ class _RasterKey {
     dpr,
     colors,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RasterKey &&
+      identical(other.frame.layout, frame.layout) &&
+      identical(other.frame.rows, frame.rows) &&
+      other.frame.metrics == frame.metrics &&
+      identical(other.frame.geometry, frame.geometry) &&
+      other.top == top &&
+      other.bottom == bottom &&
+      other.stripHeight == stripHeight &&
+      other.windowTop == windowTop &&
+      other.windowHeight == windowHeight &&
+      other.width == width &&
+      other.height == height &&
+      other.dpr == dpr &&
+      other.colors == colors;
 }
 
 /// The minimap (Story 10.16; design graph-view.jsx:440-541, DS ui_kits/desktop/kit.css:155-172): the whole graph in
@@ -608,6 +608,20 @@ class GraphMinimap extends StatefulWidget {
 enum _Text { label, pill, hoverPill, year }
 
 class _GraphMinimapState extends State<GraphMinimap> {
+  static Future<ui.Image> _image(Uint8List pixels, int width, int height) {
+    final completer = Completer<ui.Image>();
+    ui.decodeImageFromPixels(pixels, width, height, ui.PixelFormat.rgba8888, completer.complete);
+    return completer.future;
+  }
+
+  static void _scrollBy(ScrollController controller, double delta) {
+    if (delta == 0 || !controller.hasClients) {
+      return;
+    }
+    final ScrollPosition position = controller.position;
+    controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
+  }
+
   final _hover = ValueNotifier<double?>(null);
 
   // The press a drag moves from: where it was and the minimap's scroll offset then; null while no button is down.
@@ -645,6 +659,50 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _in?.dispose();
     _clearTexts();
     super.dispose();
+  }
+
+  // ---- build ----
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = widget.model;
+    final listenable = Listenable.merge(<Listenable>[model, model.now, model.minimapSource]);
+    return Semantics(
+      container: true,
+      label: context.l10n.graphMinimap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          ZsGlass(
+            fill: ZsGlassFill.strong,
+            blur: ZsGlassBlur.strong,
+            radius: ZsMetrics.of(context).radiusIsland,
+            child: Padding(
+              // The strip's inset counts from the card's outer edge; the glass lays its child out inside its border.
+              padding: minimapStripInset - const EdgeInsets.all(ZsSurface.borderWidth),
+              child: ListenableBuilder(
+                listenable: listenable,
+                builder: (context, _) =>
+                    LayoutBuilder(builder: (context, constraints) => _strip(context, constraints.biggest)),
+              ),
+            ),
+          ),
+          // The day pills above the clipping glass, on the strip's own coordinates.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: minimapStripInset,
+                child: ListenableBuilder(
+                  listenable: listenable,
+                  builder: (context, _) =>
+                      LayoutBuilder(builder: (context, constraints) => _pills(context, constraints.biggest)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _clearTexts() {
@@ -838,12 +896,6 @@ class _GraphMinimapState extends State<GraphMinimap> {
     });
   }
 
-  static Future<ui.Image> _image(Uint8List pixels, int width, int height) {
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromPixels(pixels, width, height, ui.PixelFormat.rgba8888, completer.complete);
-    return completer.future;
-  }
-
   // ---- interaction ----
 
   void _report(double amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount);
@@ -875,14 +927,6 @@ class _GraphMinimapState extends State<GraphMinimap> {
     );
   }
 
-  static void _scrollBy(ScrollController controller, double delta) {
-    if (delta == 0 || !controller.hasClients) {
-      return;
-    }
-    final ScrollPosition position = controller.position;
-    controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
-  }
-
   void _scroll(Offset delta) {
     final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
     if (frame == null) {
@@ -891,50 +935,6 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _scrollBy(frame.horizontal, delta.dx);
     _scrollBy(frame.vertical, delta.dy);
     _report(delta.dx.abs() + delta.dy.abs());
-  }
-
-  // ---- build ----
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphViewModel model = widget.model;
-    final listenable = Listenable.merge(<Listenable>[model, model.now, model.minimapSource]);
-    return Semantics(
-      container: true,
-      label: context.l10n.graphMinimap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          ZsGlass(
-            fill: ZsGlassFill.strong,
-            blur: ZsGlassBlur.strong,
-            radius: ZsMetrics.of(context).radiusIsland,
-            child: Padding(
-              // The strip's inset counts from the card's outer edge; the glass lays its child out inside its border.
-              padding: minimapStripInset - const EdgeInsets.all(ZsSurface.borderWidth),
-              child: ListenableBuilder(
-                listenable: listenable,
-                builder: (context, _) =>
-                    LayoutBuilder(builder: (context, constraints) => _strip(context, constraints.biggest)),
-              ),
-            ),
-          ),
-          // The day pills above the clipping glass, on the strip's own coordinates.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Padding(
-                padding: minimapStripInset,
-                child: ListenableBuilder(
-                  listenable: listenable,
-                  builder: (context, _) =>
-                      LayoutBuilder(builder: (context, constraints) => _pills(context, constraints.biggest)),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _pills(BuildContext context, Size size) {
@@ -1165,14 +1165,14 @@ class _OverlayPainter extends CustomPainter {
     this.pills = false,
   }) : super(repaint: Listenable.merge(<Listenable>[frame.vertical, hover]));
 
+  // The sticky header's height and the gap a year keeps from the day labels (graph-view.jsx, sync #22).
+  static const double _stickyHeight = 22;
+  static const double _yearClear = 16;
+
   /// Paints only the day pills — in their own layer above the glass card, which clips, so a pill wider than the label
   /// column ("Yesterday") reaches out of the card to the left (Story 10.31 item 6, Ralph 2026-11-07); else everything
   /// but the pills.
   final bool pills;
-
-  // The sticky header's height and the gap a year keeps from the day labels (graph-view.jsx, sync #22).
-  static const double _stickyHeight = 22;
-  static const double _yearClear = 16;
 
   final GraphMinimapFrame frame;
   final MinimapMapping mapping;

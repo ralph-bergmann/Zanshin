@@ -71,19 +71,6 @@ class ZsToast extends StatefulWidget {
     super.key,
   });
 
-  /// This toast with [actionFocusSkip] set to [skip] (the host decides it).
-  ZsToast withActionFocusSkip(bool skip) => ZsToast(
-    message: message,
-    tone: tone,
-    actions: actions,
-    onDismiss: onDismiss,
-    tooltip: tooltip,
-    tooltipMono: tooltipMono,
-    actionFocusSkip: skip,
-    identifier: identifier,
-    key: key,
-  );
-
   /// The text, its ids in mono.
   final InlineSpan message;
 
@@ -110,6 +97,19 @@ class ZsToast extends StatefulWidget {
 
   @override
   State<ZsToast> createState() => _ZsToastState();
+
+  /// This toast with [actionFocusSkip] set to [skip] (the host decides it).
+  ZsToast withActionFocusSkip(bool skip) => ZsToast(
+    message: message,
+    tone: tone,
+    actions: actions,
+    onDismiss: onDismiss,
+    tooltip: tooltip,
+    tooltipMono: tooltipMono,
+    actionFocusSkip: skip,
+    identifier: identifier,
+    key: key,
+  );
 }
 
 class _ZsToastState extends State<ZsToast> {
@@ -123,13 +123,6 @@ class _ZsToastState extends State<ZsToast> {
       node.dispose();
     }
     super.dispose();
-  }
-
-  FocusNode _node(int i) {
-    while (_nodes.length <= i) {
-      _nodes.add(FocusNode(debugLabel: 'ZsToast button'));
-    }
-    return _nodes[i]..skipTraversal = widget.actionFocusSkip;
   }
 
   @override
@@ -189,6 +182,13 @@ class _ZsToastState extends State<ZsToast> {
         ),
       ),
     );
+  }
+
+  FocusNode _node(int i) {
+    while (_nodes.length <= i) {
+      _nodes.add(FocusNode(debugLabel: 'ZsToast button'));
+    }
+    return _nodes[i]..skipTraversal = widget.actionFocusSkip;
   }
 }
 

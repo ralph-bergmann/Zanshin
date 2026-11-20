@@ -199,6 +199,43 @@ class GraphTheme extends ThemeExtension<GraphTheme> {
   final double gapClearance;
 
   @override
+  int get hashCode => Object.hashAll(<Object>[
+    canvas,
+    canvasBase,
+    dayGuide,
+    dayLabelText,
+    dayLabelFill,
+    dayLabelBorder,
+    cardFill,
+    cardFillHover,
+    cardBorder,
+    cardBorderHover,
+    cardSelectedBorder,
+    workingCopyLine,
+    workingCopyTint,
+    atBadgeFill,
+    atBadgeText,
+    cardText,
+    cardTextMuted,
+    cardTextDim,
+    cardTextFaint,
+    conflict,
+    hatch,
+    hatchMark,
+    focusRing,
+    dropTargetLine,
+    edge,
+    edgeHover,
+    lineage,
+    lineageGlow,
+    gapCut,
+    gapCutHover,
+    gapText,
+    gapTextHover,
+    gapClearance,
+  ]);
+
+  @override
   GraphTheme copyWith({
     ZsCanvasGradient? canvas,
     Color? canvasBase,
@@ -349,41 +386,4 @@ class GraphTheme extends ThemeExtension<GraphTheme> {
           other.gapText == gapText &&
           other.gapTextHover == gapTextHover &&
           other.gapClearance == gapClearance;
-
-  @override
-  int get hashCode => Object.hashAll(<Object>[
-    canvas,
-    canvasBase,
-    dayGuide,
-    dayLabelText,
-    dayLabelFill,
-    dayLabelBorder,
-    cardFill,
-    cardFillHover,
-    cardBorder,
-    cardBorderHover,
-    cardSelectedBorder,
-    workingCopyLine,
-    workingCopyTint,
-    atBadgeFill,
-    atBadgeText,
-    cardText,
-    cardTextMuted,
-    cardTextDim,
-    cardTextFaint,
-    conflict,
-    hatch,
-    hatchMark,
-    focusRing,
-    dropTargetLine,
-    edge,
-    edgeHover,
-    lineage,
-    lineageGlow,
-    gapCut,
-    gapCutHover,
-    gapText,
-    gapTextHover,
-    gapClearance,
-  ]);
 }

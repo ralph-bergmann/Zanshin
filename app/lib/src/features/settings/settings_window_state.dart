@@ -60,15 +60,6 @@ class SettingsWindowState extends ChangeNotifier {
   /// Whether leaving the shown page asks first: a config page with edits.
   bool get asksBeforeLeaving => page == SettingsPage.configFile && editing && confirmDiscard != null;
 
-  /// Whether the shown page may be left: true at once without edits, else [confirmDiscard]'s answer.
-  Future<bool> mayLeave() async {
-    final Future<bool> Function()? confirm = confirmDiscard;
-    if (!asksBeforeLeaving || confirm == null) {
-      return true;
-    }
-    return confirm();
-  }
-
   /// The open project changed: without one, General shows.
   set projectOpen(bool open) {
     if (open == _projectOpen) {
@@ -83,6 +74,15 @@ class SettingsWindowState extends ChangeNotifier {
       _pages.remove(SettingsTab.project);
     }
     notifyListeners();
+  }
+
+  /// Whether the shown page may be left: true at once without edits, else [confirmDiscard]'s answer.
+  Future<bool> mayLeave() async {
+    final Future<bool> Function()? confirm = confirmDiscard;
+    if (!asksBeforeLeaving || confirm == null) {
+      return true;
+    }
+    return confirm();
   }
 
   /// Switches to [tab] (the tabs); Project only while a project is open.

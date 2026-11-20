@@ -133,8 +133,6 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
 
   int get _selected => widget.segments.indexWhere((segment) => segment.value == widget.value);
 
-  bool _enabled(int index) => widget.onChanged != null && widget.segments[index].disabledReason == null;
-
   /// The one Tab stop: the chosen segment, else the first enabled one.
   int get _tabStop {
     final int selected = _selected;
@@ -142,15 +140,6 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
       return selected;
     }
     return List<int>.generate(widget.segments.length, (i) => i).firstWhere(_enabled, orElse: () => -1);
-  }
-
-  void _syncNodes() {
-    while (_nodes.length < widget.segments.length) {
-      _nodes.add(FocusNode(debugLabel: 'ZsSegment ${_nodes.length}'));
-    }
-    while (_nodes.length > widget.segments.length) {
-      _nodes.removeLast().dispose();
-    }
   }
 
   @override
@@ -178,40 +167,6 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
       node.dispose();
     }
     super.dispose();
-  }
-
-  void _choose(int index) {
-    if (_enabled(index) && widget.segments[index].value != widget.value) {
-      widget.onChanged?.call(widget.segments[index].value);
-    }
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || !_nodes.any((node) => node.hasPrimaryFocus)) {
-      return KeyEventResult.ignored;
-    }
-    final LogicalKeyboardKey key = event.logicalKey;
-    final step = key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown
-        ? 1
-        : (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp ? -1 : 0);
-    if (step == 0) {
-      return KeyEventResult.ignored;
-    }
-    final int count = widget.segments.length;
-    final int from = _nodes.indexWhere((node) => node.hasPrimaryFocus);
-    for (var k = 1; k <= count; k++) {
-      final int j = (from + step * k + count * 2) % count;
-      if (_enabled(j)) {
-        _choose(j);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && j < _nodes.length) {
-            _nodes[j].requestFocus();
-          }
-        });
-        break;
-      }
-    }
-    return KeyEventResult.handled;
   }
 
   @override
@@ -264,6 +219,51 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
         ),
       ),
     );
+  }
+
+  bool _enabled(int index) => widget.onChanged != null && widget.segments[index].disabledReason == null;
+
+  void _syncNodes() {
+    while (_nodes.length < widget.segments.length) {
+      _nodes.add(FocusNode(debugLabel: 'ZsSegment ${_nodes.length}'));
+    }
+    while (_nodes.length > widget.segments.length) {
+      _nodes.removeLast().dispose();
+    }
+  }
+
+  void _choose(int index) {
+    if (_enabled(index) && widget.segments[index].value != widget.value) {
+      widget.onChanged?.call(widget.segments[index].value);
+    }
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !_nodes.any((node) => node.hasPrimaryFocus)) {
+      return KeyEventResult.ignored;
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    final step = key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown
+        ? 1
+        : (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp ? -1 : 0);
+    if (step == 0) {
+      return KeyEventResult.ignored;
+    }
+    final int count = widget.segments.length;
+    final int from = _nodes.indexWhere((node) => node.hasPrimaryFocus);
+    for (var k = 1; k <= count; k++) {
+      final int j = (from + step * k + count * 2) % count;
+      if (_enabled(j)) {
+        _choose(j);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && j < _nodes.length) {
+            _nodes[j].requestFocus();
+          }
+        });
+        break;
+      }
+    }
+    return KeyEventResult.handled;
   }
 
   Widget _segment(BuildContext context, int index, double height, double radius, {required bool selected}) {
@@ -401,6 +401,28 @@ class _RenderSegmentTrack extends RenderBox
   });
 
   double _padding;
+
+  double _gap;
+
+  int _selected;
+
+  Animation<double> _slide;
+
+  Color _trackColor;
+
+  Color _thumbColor;
+
+  Color? _edgeColor;
+
+  double _trackRadius;
+
+  double _thumbRadius;
+
+  /// Where the thumb was when the choice changed; null on the first layout.
+  Rect? _from;
+
+  /// Where the thumb was last painted.
+  Rect? _painted;
   double get padding => _padding;
   set padding(double value) {
     if (value != _padding) {
@@ -409,7 +431,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  double _gap;
   double get gap => _gap;
   set gap(double value) {
     if (value != _gap) {
@@ -418,7 +439,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  int _selected;
   int get selected => _selected;
   set selected(int value) {
     if (value != _selected) {
@@ -429,7 +449,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  Animation<double> _slide;
   Animation<double> get slide => _slide;
   set slide(Animation<double> value) {
     if (value != _slide) {
@@ -442,7 +461,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  Color _trackColor;
   Color get trackColor => _trackColor;
   set trackColor(Color value) {
     if (value != _trackColor) {
@@ -451,7 +469,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  Color _thumbColor;
   Color get thumbColor => _thumbColor;
   set thumbColor(Color value) {
     if (value != _thumbColor) {
@@ -460,7 +477,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  Color? _edgeColor;
   Color? get edgeColor => _edgeColor;
   set edgeColor(Color? value) {
     if (value != _edgeColor) {
@@ -469,7 +485,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  double _trackRadius;
   double get trackRadius => _trackRadius;
   set trackRadius(double value) {
     if (value != _trackRadius) {
@@ -478,7 +493,6 @@ class _RenderSegmentTrack extends RenderBox
     }
   }
 
-  double _thumbRadius;
   double get thumbRadius => _thumbRadius;
   set thumbRadius(double value) {
     if (value != _thumbRadius) {
@@ -486,12 +500,6 @@ class _RenderSegmentTrack extends RenderBox
       markNeedsPaint();
     }
   }
-
-  /// Where the thumb was when the choice changed; null on the first layout.
-  Rect? _from;
-
-  /// Where the thumb was last painted.
-  Rect? _painted;
 
   @override
   void attach(PipelineOwner owner) {

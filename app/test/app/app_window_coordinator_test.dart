@@ -68,6 +68,15 @@ class _Rig {
   var revsetConfigsContents = 0;
   var settingsContents = 0;
 
+  /// The keys of the open windows, in registry order.
+  List<String> get open => <String>[
+    for (final key in <String>[mainWindowKey, projectsWindowKey, settingsWindowKey, revsetConfigsWindowKey])
+      if (windows.isOpen(key)) key,
+  ];
+
+  /// The `onOpened` of the Projects content built last.
+  ValueChanged<ProjectOpened> get projectsOpened => projectsContents.last.onOpened;
+
   /// The rig with the project [openProject] stored as open; with [mayLeave] a switch away from the open project asks
   /// the windows' close guards, as the app's session does.
   Future<void> setUp({String? openProject, bool mayLeave = false}) async {
@@ -147,12 +156,6 @@ class _Rig {
     return first;
   }
 
-  /// The keys of the open windows, in registry order.
-  List<String> get open => <String>[
-    for (final key in <String>[mainWindowKey, projectsWindowKey, settingsWindowKey, revsetConfigsWindowKey])
-      if (windows.isOpen(key)) key,
-  ];
-
   /// Waits until [done] (the coordinator's chains run on real file IO).
   ///
   /// The wait is bounded by [_untilBudget] of real time, not by a number of polls: each settings write is fsync'd
@@ -173,9 +176,6 @@ class _Rig {
 
   /// Presses the red button of the window [key].
   void close(String key) => factory.requestClose(windows.controllerOf(key)!);
-
-  /// The `onOpened` of the Projects content built last.
-  ValueChanged<ProjectOpened> get projectsOpened => projectsContents.last.onOpened;
 }
 
 void main() {

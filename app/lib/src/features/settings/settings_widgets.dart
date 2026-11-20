@@ -315,6 +315,18 @@ class SettingsTextFieldState extends State<SettingsTextField> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => ZsTextField(
+    controller: _controller,
+    focusNode: _focus,
+    mono: widget.mono,
+    label: widget.label,
+    placeholder: widget.placeholder,
+    error: _invalid ?? widget.error,
+    identifier: widget.identifier,
+    onSubmitted: (_) => unawaited(commit()),
+  );
+
   void _focusChanged() {
     if (!_focus.hasFocus) {
       unawaited(commit());
@@ -346,18 +358,6 @@ class SettingsTextFieldState extends State<SettingsTextField> {
       _committing = false;
     }
   }
-
-  @override
-  Widget build(BuildContext context) => ZsTextField(
-    controller: _controller,
-    focusNode: _focus,
-    mono: widget.mono,
-    label: widget.label,
-    placeholder: widget.placeholder,
-    error: _invalid ?? widget.error,
-    identifier: widget.identifier,
-    onSubmitted: (_) => unawaited(commit()),
-  );
 }
 
 /// A page inside a Settings tab (DS components/settings/SettingsPage.*, settings.css:30-36): the back button "‹ [back]"

@@ -42,6 +42,9 @@ class ZsDisclosure extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// `min-height:30px` (DS components/controls/controls.css:101).
+  static const double _header = 30;
+
   /// The header's label.
   final String label;
 
@@ -66,9 +69,6 @@ class ZsDisclosure extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// `min-height:30px` (DS components/controls/controls.css:101).
-  static const double _header = 30;
-
   @override
   State<ZsDisclosure> createState() => _ZsDisclosureState();
 }
@@ -77,14 +77,6 @@ class _ZsDisclosureState extends State<ZsDisclosure> {
   late bool _own = widget.initiallyOpen;
 
   bool get _open => widget.open ?? _own;
-
-  void _set(bool open) {
-    if (open == _open) {
-      return;
-    }
-    setState(() => _own = open);
-    widget.onToggle?.call(open);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -182,5 +174,13 @@ class _ZsDisclosureState extends State<ZsDisclosure> {
         ),
       ],
     );
+  }
+
+  void _set(bool open) {
+    if (open == _open) {
+      return;
+    }
+    setState(() => _own = open);
+    widget.onToggle?.call(open);
   }
 }

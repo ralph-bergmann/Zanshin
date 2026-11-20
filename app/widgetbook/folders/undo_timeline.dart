@@ -83,19 +83,6 @@ class _DemoHostState extends State<_DemoHost> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _settings = store;
-      if (widget.demo == _Demo.changes) {
-        _open = OperationChangesModel(_changes, operation: _operations[1].id, settings: store);
-      }
-    });
-  }
-
   @override
   void dispose() {
     _open?.dispose();
@@ -142,6 +129,19 @@ class _DemoHostState extends State<_DemoHost> {
             ),
     );
   }
+
+  Future<void> _load() async {
+    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _settings = store;
+      if (widget.demo == _Demo.changes) {
+        _open = OperationChangesModel(_changes, operation: _operations[1].id, settings: store);
+      }
+    });
+  }
 }
 
 /// `jj op show` of a describe: one rewritten commit (its interdiff changes two files), the working copy moved, a
@@ -151,7 +151,76 @@ class _DemoChanges implements OperationChangesSource {
   static final String _old = '5b0a77e2'.padRight(40, '9');
   static final String _wcOld = '1f4d6c08'.padRight(40, '0');
 
+  static ShowEntry _entry(String change, String commit, String description) {
+    const signature = Signature(name: 'Ralph', email: 'ralph@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
+    return ShowEntry(
+      change: Change(
+        id: change,
+        commitId: commit,
+        parents: const <String>[],
+        description: description,
+        author: signature,
+        committer: signature,
+        isSigned: false,
+        conflict: ConflictState.clean,
+        conflictedPaths: const <String>[],
+        isAnonymous: false,
+        divergent: false,
+      ),
+      fileChanges: const <FileChange>[],
+    );
+  }
+
+  static FileDiff _file(String path, String old, String now) => FileDiff(
+    path: path,
+    kind: FileChangeKind.modified,
+    fromPath: null,
+    binary: false,
+    modeChange: false,
+    sections: const <HunkKey>[],
+    hunks: <Hunk>[
+      Hunk(
+        before: (start: 3, end: 4),
+        after: (start: 3, end: 4),
+        symbol: null,
+        sections: const <HunkKey>[],
+        removed: 1,
+        added: 1,
+        lines: <HunkLine>[
+          // Story 5.10: color-words lines, with their numbers.
+          const HunkLine(
+            kind: HunkLineKind.context,
+            text: '// lanes\n',
+            left: 3,
+            right: 3,
+            segments: <Segment>[Segment(kind: SegmentKind.equal, text: '// lanes\n')],
+          ),
+          HunkLine(
+            kind: HunkLineKind.removed,
+            text: old,
+            left: 4,
+            segments: <Segment>[Segment(kind: SegmentKind.removed, text: old)],
+          ),
+          HunkLine(
+            kind: HunkLineKind.added,
+            text: now,
+            right: 4,
+            segments: <Segment>[Segment(kind: SegmentKind.added, text: now)],
+          ),
+        ],
+      ),
+    ],
+    removed: 1,
+    added: 1,
+    fingerprint: path,
+    // Story 10.43: a top gap of 2 lines and a bottom gap of 36.
+    leftLineCount: 40,
+  );
+
   final _writes = ConfigWrites();
+
+  // The demo's `diff.color-words.context`: the menu writes it here, never to a real config.
+  var _context = 3;
 
   // A stand-in has no workspace: the diff header's path stays plain text.
   @override
@@ -159,9 +228,6 @@ class _DemoChanges implements OperationChangesSource {
 
   @override
   Listenable get configWrites => _writes;
-
-  // The demo's `diff.color-words.context`: the menu writes it here, never to a real config.
-  var _context = 3;
 
   @override
   Future<DiffContext> diffContext() async => (lines: _context, fromRepo: false);
@@ -209,26 +275,6 @@ class _DemoChanges implements OperationChangesSource {
     _entry('zzmrkyvlxnop', _wcOld, 'Toolbar spacing\n'),
   ];
 
-  static ShowEntry _entry(String change, String commit, String description) {
-    const signature = Signature(name: 'Ralph', email: 'ralph@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
-    return ShowEntry(
-      change: Change(
-        id: change,
-        commitId: commit,
-        parents: const <String>[],
-        description: description,
-        author: signature,
-        committer: signature,
-        isSigned: false,
-        conflict: ConflictState.clean,
-        conflictedPaths: const <String>[],
-        isAnonymous: false,
-        divergent: false,
-      ),
-      fileChanges: const <FileChange>[],
-    );
-  }
-
   @override
   Future<Diff> diff({
     String? revision,
@@ -275,52 +321,6 @@ class _DemoChanges implements OperationChangesSource {
         segments: <Segment>[Segment(kind: SegmentKind.equal, text: '// line $left\n')],
       ),
   ];
-
-  static FileDiff _file(String path, String old, String now) => FileDiff(
-    path: path,
-    kind: FileChangeKind.modified,
-    fromPath: null,
-    binary: false,
-    modeChange: false,
-    sections: const <HunkKey>[],
-    hunks: <Hunk>[
-      Hunk(
-        before: (start: 3, end: 4),
-        after: (start: 3, end: 4),
-        symbol: null,
-        sections: const <HunkKey>[],
-        removed: 1,
-        added: 1,
-        lines: <HunkLine>[
-          // Story 5.10: color-words lines, with their numbers.
-          const HunkLine(
-            kind: HunkLineKind.context,
-            text: '// lanes\n',
-            left: 3,
-            right: 3,
-            segments: <Segment>[Segment(kind: SegmentKind.equal, text: '// lanes\n')],
-          ),
-          HunkLine(
-            kind: HunkLineKind.removed,
-            text: old,
-            left: 4,
-            segments: <Segment>[Segment(kind: SegmentKind.removed, text: old)],
-          ),
-          HunkLine(
-            kind: HunkLineKind.added,
-            text: now,
-            right: 4,
-            segments: <Segment>[Segment(kind: SegmentKind.added, text: now)],
-          ),
-        ],
-      ),
-    ],
-    removed: 1,
-    added: 1,
-    fingerprint: path,
-    // Story 10.43: a top gap of 2 lines and a bottom gap of 36.
-    leftLineCount: 40,
-  );
 }
 
 final String _rootId = '0' * 128;
@@ -376,15 +376,15 @@ class _DemoSource implements UndoTimelineSource {
   final bool stale;
 
   @override
+  Stream<RepoEvent> get events => const Stream<RepoEvent>.empty();
+
+  @override
   Future<List<Operation>> opLog({required int limit}) async {
     if (stale) {
       throw const ZanshinFfiException('jj.stale_working_copy');
     }
     return operations.take(limit).toList();
   }
-
-  @override
-  Stream<RepoEvent> get events => const Stream<RepoEvent>.empty();
 }
 
 /// A runner that runs nothing: idle, with an own undo to redo when asked for one.
@@ -393,10 +393,10 @@ class _DemoActions extends ChangeNotifier implements UndoTimelineActions {
     : redoable = redo ? const GraphOutcome(GraphUndo(GraphLoggedOperation('', 'new empty commit'))) : null;
 
   @override
-  bool get actionsEnabled => true;
+  final GraphOutcome? redoable;
 
   @override
-  final GraphOutcome? redoable;
+  bool get actionsEnabled => true;
 
   @override
   Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of) async =>

@@ -67,6 +67,27 @@ class ZsDragGhost extends StatelessWidget {
     super.key,
   });
 
+  /// The chip's height (overlays.css:44).
+  static const double height = 34;
+
+  /// A bookmark pill's height (overlays.css:48).
+  static const double bookmarkHeight = 28;
+
+  /// The chip's widest (overlays.css:44).
+  static const double maxWidth = 280;
+
+  /// The words' widest (overlays.css:57).
+  static const double wordsMaxWidth = 340;
+
+  /// The tilt at full motion: −1.5° (`rotate:-1.5deg`, overlays.css:44).
+  static const double tilt = -1.5 * math.pi / 180;
+
+  /// The opacity of a [muted] ghost (overlays.css:43).
+  static const mutedOpacity = .3;
+
+  /// The dot's side (`.zs-proj-dot{width:7px}`, DS components/content/content.css:88).
+  static const double _dot = 7;
+
   /// A key on the chip alone (not the words): its render box is the chip's rect (Story 10.10's drop origin).
   final Key? chipKey;
 
@@ -106,27 +127,6 @@ class ZsDragGhost extends StatelessWidget {
 
   /// Whether the words hide (the drop menu is open).
   final bool hideWords;
-
-  /// The chip's height (overlays.css:44).
-  static const double height = 34;
-
-  /// A bookmark pill's height (overlays.css:48).
-  static const double bookmarkHeight = 28;
-
-  /// The chip's widest (overlays.css:44).
-  static const double maxWidth = 280;
-
-  /// The words' widest (overlays.css:57).
-  static const double wordsMaxWidth = 340;
-
-  /// The tilt at full motion: −1.5° (`rotate:-1.5deg`, overlays.css:44).
-  static const double tilt = -1.5 * math.pi / 180;
-
-  /// The opacity of a [muted] ghost (overlays.css:43).
-  static const mutedOpacity = .3;
-
-  /// The dot's side (`.zs-proj-dot{width:7px}`, DS components/content/content.css:88).
-  static const double _dot = 7;
 
   @override
   Widget build(BuildContext context) {

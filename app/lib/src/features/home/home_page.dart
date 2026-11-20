@@ -186,6 +186,9 @@ class _OpenReportToastState extends State<_OpenReportToast> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) => widget.child;
+
   void _report() {
     if (widget.session.openReport.value == null) {
       return;
@@ -233,9 +236,6 @@ class _OpenReportToastState extends State<_OpenReportToast> {
       );
     }
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// Runs [onActive] each time the window turns active again ([ZsAppearance.inactive] true → false).

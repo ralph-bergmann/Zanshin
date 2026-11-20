@@ -39,6 +39,12 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// The card's geometry (DS components/controls/controls.css:63; Skeleton.jsx:5-10).
+  static const _card = Size(240, 62);
+
+  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:67).
+  static const _pulse = .55;
+
   /// Bar, card or row.
   final ZsSkeletonKind kind;
 
@@ -53,12 +59,6 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// The card's geometry (DS components/controls/controls.css:63; Skeleton.jsx:5-10).
-  static const _card = Size(240, 62);
-
-  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:67).
-  static const _pulse = .55;
 
   @override
   State<ZsSkeleton> createState() => _ZsSkeletonState();
@@ -90,17 +90,6 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
     _sweep.dispose();
     super.dispose();
   }
-
-  Widget _bar({required double height, double? width, double? radius}) => CustomPaint(
-    size: Size(width ?? 0, height),
-    painter: _SkeletonPainter(
-      sweep: _sweep,
-      base: ZsColors.of(context).skeleton,
-      high: ZsColors.of(context).skeletonHi,
-      radius: radius ?? ZsMetrics.of(context).radiusXs,
-      motion: ZsMotion.of(context).motion,
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -169,6 +158,17 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
       child: widget.identifier == null ? shape : Semantics(identifier: widget.identifier, child: shape),
     );
   }
+
+  Widget _bar({required double height, double? width, double? radius}) => CustomPaint(
+    size: Size(width ?? 0, height),
+    painter: _SkeletonPainter(
+      sweep: _sweep,
+      base: ZsColors.of(context).skeleton,
+      high: ZsColors.of(context).skeletonHi,
+      radius: radius ?? ZsMetrics.of(context).radiusXs,
+      motion: ZsMotion.of(context).motion,
+    ),
+  );
 }
 
 /// The sweep's band at [t] of one sweep over a bar of [size]: twice the bar's width (`background-size:200%`), its

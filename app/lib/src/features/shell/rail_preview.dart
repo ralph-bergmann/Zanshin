@@ -17,17 +17,17 @@ class RailPreview extends StatelessWidget {
   /// The preview of [item]; [closing] while it leaves.
   const RailPreview({required this.item, required this.closing, super.key});
 
-  /// The previewed item.
-  final ShellRailItem item;
-
-  /// Whether the preview is leaving.
-  final bool closing;
-
   /// The header's padding, `padding:11px 14px 8px` (DS components/surfaces/surfaces.css:19).
   static const _header = EdgeInsets.fromLTRB(14, 11, 14, 8);
 
   /// The body's bottom padding, `padding:0 0 8px` (DS components/surfaces/surfaces.css:22).
   static const _body = EdgeInsets.only(bottom: 8);
+
+  /// The previewed item.
+  final ShellRailItem item;
+
+  /// Whether the preview is leaving.
+  final bool closing;
 
   @override
   Widget build(BuildContext context) {

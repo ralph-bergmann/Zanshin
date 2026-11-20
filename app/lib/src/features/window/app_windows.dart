@@ -251,6 +251,17 @@ class AppWindows {
     this.placeButtons = placeRememberedWindowButtons,
   });
 
+  static void _activate(BaseWindowController controller) {
+    switch (controller) {
+      case final WindowController window:
+        window.activate();
+      case final DialogWindowController dialog:
+        dialog.activate();
+      case _:
+        break;
+    }
+  }
+
   /// Builds the native window controller. Defaults to the real one; a test
   /// passes a factory over the generic controllers instead.
   final AppWindowFactory createController;
@@ -275,39 +286,13 @@ class AppWindows {
   /// The registry [WindowManager] owns — see [attach].
   WindowRegistry? _registry;
   final _attached = Completer<void>();
-
-  /// Takes over the registry of the running [WindowManager].
-  ///
-  /// [WindowManager] keeps its registry private; the only way in is
-  /// [WindowRegistry.of] from a window's content, so [capture] wraps every
-  /// window builder and hands it over on the first build. The first call wins:
-  /// every window resolves the same registry.
-  void attach(WindowRegistry registry) {
-    if (_registry != null) {
-      return;
-    }
-    _registry = registry;
-    _attached.complete();
-  }
+  double _zoom = 1;
 
   /// Completes once a registry is attached: from then on windows can be registered.
   Future<void> get attached => _attached.future;
 
-  /// Wraps [builder] so the window it builds hands its registry to [attach].
-  WidgetBuilder capture(WidgetBuilder builder) => (context) {
-    attach(WindowRegistry.of(context));
-    return builder(context);
-  };
-
-  /// Whether the window [key] is open (or being created).
-  bool isOpen(String key) => _open.containsKey(key) || _creating.containsKey(key);
-
-  /// The controller of the open window [key], or null.
-  BaseWindowController? controllerOf(String key) => _open[key]?.entry.controller;
-
   /// The app-wide zoom factor (Story 11.20; 1 is Actual Size): every window's minimum is its spec's × the zoom.
   double get zoom => _zoom;
-  double _zoom = 1;
 
   /// Sets the zoom: every open window with a minimum, except one sized to its content (whose content scales its own),
   /// gets its spec's constraints × [value]; a window below its new minimum grows to it, a larger one keeps its frame.
@@ -349,6 +334,49 @@ class AppWindows {
       }
     }
   }
+
+  /// The captured registry, or a loud failure.
+  ///
+  /// Both callers are on the dangerous side of the seam: without a registry a
+  /// created window would never be rendered, and the exit rule would never fire
+  /// — the app would sit there with no window and no way to quit. Better to blow
+  /// up than to do nothing.
+  WindowRegistry get _attachedRegistry {
+    final WindowRegistry? registry = _registry;
+    if (registry == null) {
+      throw StateError(
+        'No WindowRegistry attached. The first window built must pass through '
+        'capture() (or attach() must be called) before windows are registered.',
+      );
+    }
+    return registry;
+  }
+
+  /// Takes over the registry of the running [WindowManager].
+  ///
+  /// [WindowManager] keeps its registry private; the only way in is
+  /// [WindowRegistry.of] from a window's content, so [capture] wraps every
+  /// window builder and hands it over on the first build. The first call wins:
+  /// every window resolves the same registry.
+  void attach(WindowRegistry registry) {
+    if (_registry != null) {
+      return;
+    }
+    _registry = registry;
+    _attached.complete();
+  }
+
+  /// Wraps [builder] so the window it builds hands its registry to [attach].
+  WidgetBuilder capture(WidgetBuilder builder) => (context) {
+    attach(WindowRegistry.of(context));
+    return builder(context);
+  };
+
+  /// Whether the window [key] is open (or being created).
+  bool isOpen(String key) => _open.containsKey(key) || _creating.containsKey(key);
+
+  /// The controller of the open window [key], or null.
+  BaseWindowController? controllerOf(String key) => _open[key]?.entry.controller;
 
   /// Creates the window for [key] and returns its entry **without**
   /// registering it.
@@ -472,17 +500,6 @@ class AppWindows {
     }
   }
 
-  static void _activate(BaseWindowController controller) {
-    switch (controller) {
-      case final WindowController window:
-        window.activate();
-      case final DialogWindowController dialog:
-        dialog.activate();
-      case _:
-        break;
-    }
-  }
-
   /// The Flutter view id of the open window [key], or null.
   int? viewIdOf(String key) => controllerOf(key)?.rootView.viewId;
 
@@ -565,23 +582,6 @@ class AppWindows {
         }),
       ),
     );
-  }
-
-  /// The captured registry, or a loud failure.
-  ///
-  /// Both callers are on the dangerous side of the seam: without a registry a
-  /// created window would never be rendered, and the exit rule would never fire
-  /// — the app would sit there with no window and no way to quit. Better to blow
-  /// up than to do nothing.
-  WindowRegistry get _attachedRegistry {
-    final WindowRegistry? registry = _registry;
-    if (registry == null) {
-      throw StateError(
-        'No WindowRegistry attached. The first window built must pass through '
-        'capture() (or attach() must be called) before windows are registered.',
-      );
-    }
-    return registry;
   }
 }
 

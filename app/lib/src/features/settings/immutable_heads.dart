@@ -210,6 +210,20 @@ class ImmutableHeads {
     return ImmutableHeads(builtins: builtins, bookmarks: chips, others: others, custom: custom.join(' | '));
   }
 
+  static String _quoted(String name) => '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  /// The bookmark name of a `present(x)` [term], or of a bare [term] among the [known] bookmarks, else null.
+  static String? _bookmarkOf(String term, Set<String> known) {
+    if (term.startsWith('present(') && term.endsWith(')')) {
+      final String inner = term.substring('present('.length, term.length - 1).trim();
+      if (_bareSymbol.hasMatch(inner)) {
+        return inner;
+      }
+      return inner.startsWith('"') ? tomlStringValue(inner) : null;
+    }
+    return known.contains(term) ? term : null;
+  }
+
   /// The built-ins on, as their revset calls.
   final Set<String> builtins;
 
@@ -221,6 +235,12 @@ class ImmutableHeads {
 
   /// The custom revset, trimmed; empty for none.
   final String custom;
+
+  /// Whether the controls write jj's default.
+  bool get isDefault => compose() == builtinImmutableHeads;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAllUnordered(builtins), Object.hashAll(bookmarks), others, custom);
 
   /// The alias the controls write: the built-ins (or `builtin_immutable_heads()` when all four are on), the chips as
   /// `present(<name>)`, [othersImmutableTerm], the custom revset — joined with ` | ` (the lowest precedence, so no term
@@ -237,9 +257,6 @@ class ImmutableHeads {
     return parts.isEmpty ? 'none()' : parts.join(' | ');
   }
 
-  /// Whether the controls write jj's default.
-  bool get isDefault => compose() == builtinImmutableHeads;
-
   /// A copy with the given fields replaced.
   ImmutableHeads copyWith({Set<String>? builtins, List<String>? bookmarks, bool? others, String? custom}) =>
       ImmutableHeads(
@@ -249,20 +266,6 @@ class ImmutableHeads {
         custom: custom ?? this.custom,
       );
 
-  static String _quoted(String name) => '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
-
-  /// The bookmark name of a `present(x)` [term], or of a bare [term] among the [known] bookmarks, else null.
-  static String? _bookmarkOf(String term, Set<String> known) {
-    if (term.startsWith('present(') && term.endsWith(')')) {
-      final String inner = term.substring('present('.length, term.length - 1).trim();
-      if (_bareSymbol.hasMatch(inner)) {
-        return inner;
-      }
-      return inner.startsWith('"') ? tomlStringValue(inner) : null;
-    }
-    return known.contains(term) ? term : null;
-  }
-
   @override
   bool operator ==(Object other) =>
       other is ImmutableHeads &&
@@ -270,7 +273,4 @@ class ImmutableHeads {
       listEquals(other.bookmarks, bookmarks) &&
       other.others == others &&
       other.custom == custom;
-
-  @override
-  int get hashCode => Object.hash(Object.hashAllUnordered(builtins), Object.hashAll(bookmarks), others, custom);
 }

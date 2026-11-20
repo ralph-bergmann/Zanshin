@@ -141,6 +141,41 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     this._skeleton,
   });
 
+  static TextStyle _weight(TextStyle style, FontWeight weight) => style.copyWith(
+    fontWeight: weight,
+    fontVariations: <FontVariation>[FontVariation.weight(weight.value.toDouble())],
+  );
+
+  static final TextStyle _mono11 = ZsType.id.copyWith(fontSize: ZsType.fsSm);
+
+  static Color _alpha(Color color, double alpha) => color.withValues(alpha: color.a * alpha);
+
+  /// Paints [picture] (a 16-unit glyph) at 12 px tinted [color], as `RenderZanshinIcon.paint` does.
+  static void _paintIcon(Canvas canvas, ui.Picture? picture, Offset topLeft, Color color) {
+    if (picture == null) {
+      return;
+    }
+    const double scale = _icon / 16;
+    canvas
+      ..save()
+      ..translate(topLeft.dx, topLeft.dy)
+      ..saveLayer(
+        Offset.zero & const Size.square(_icon),
+        Paint()..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
+      )
+      ..scale(scale, scale)
+      ..drawPicture(picture)
+      ..restore()
+      ..restore();
+  }
+
+  // ---- hit testing and input ----
+
+  static bool _inCircle(Rect rect, Offset p) => (p - rect.center).distance <= rect.width / 2;
+
+  static bool _inPill(Rect? rect, Offset p) =>
+      rect != null && RRect.fromRectAndRadius(rect, const Radius.circular(_pillH / 2)).contains(p);
+
   // A press released within the DS drag threshold clicks, as on macOS; past it nothing opens (without a slop a render
   // recognizer would take `kTouchSlop`, 18 px).
   late final _tap =
@@ -162,10 +197,48 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       }
     };
   GraphDragPayload? _pressPayload;
+  GraphCardData _data;
+  GraphTheme _theme;
+  ZsElevation _elevation;
+  ZsMetrics _metrics;
+  ZsMotion _motion;
+  bool _inactive;
+  GraphCardIcons _icons;
+  AppLocalizations _strings;
+  GraphCardController _controller;
+  Animation<double> _reveal;
+  GraphCardSkeleton? _skeleton;
+
+  // ---- interaction state, from the controller ----
+
+  var _hovered = false;
+  var _selected = false;
+  var _focused = false;
+  var _menuOpen = false;
+  var _dropTarget = false;
+  var _pointerOnAdd = false;
+  _Area? _downArea;
+  String? _relative;
+  String? _day;
+
+  // ---- layout ----
+
+  Rect _card = Rect.zero;
+  var _detailed = true;
+  final _texts = <TextPainter>[];
+  final _items = <_Item>[];
+  final _legendItems = <_Item>[];
+  final _tagLegendItems = <_Item>[];
+  Rect? _legend;
+  Rect? _add;
+  Rect? _tagLegend;
+  // The skeleton bar: set for a non-root card without content while [skeleton] is set.
+  Rect? _bar;
+  // The other workspaces folded into the `+N` tag.
+  var _folded = const <String>[];
 
   /// The facts shown.
   GraphCardData get data => _data;
-  GraphCardData _data;
   set data(GraphCardData value) {
     if (identical(value, _data)) {
       return;
@@ -178,7 +251,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The colours.
   GraphTheme get theme => _theme;
-  GraphTheme _theme;
   set theme(GraphTheme value) {
     if (value == _theme) {
       return;
@@ -189,7 +261,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The rings.
   ZsElevation get elevation => _elevation;
-  ZsElevation _elevation;
   set elevation(ZsElevation value) {
     if (value == _elevation) {
       return;
@@ -200,7 +271,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The geometry tokens.
   ZsMetrics get metrics => _metrics;
-  ZsMetrics _metrics;
   set metrics(ZsMetrics value) {
     if (value == _metrics) {
       return;
@@ -211,7 +281,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The motion tokens of the reveal.
   ZsMotion get motion => _motion;
-  ZsMotion _motion;
   set motion(ZsMotion value) {
     if (value == _motion) {
       return;
@@ -222,7 +291,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// Whether the window is not key: no hover look, no hover reveal, no focus ring.
   bool get inactive => _inactive;
-  bool _inactive;
   set inactive(bool value) {
     if (value == _inactive) {
       return;
@@ -233,7 +301,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The glyphs.
   GraphCardIcons get icons => _icons;
-  GraphCardIcons _icons;
   set icons(GraphCardIcons value) {
     if (value == _icons) {
       return;
@@ -245,7 +312,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The words: the dates, the "empty" flag, the label and the custom actions.
   AppLocalizations get strings => _strings;
-  AppLocalizations _strings;
   set strings(AppLocalizations value) {
     if (identical(value, _strings)) {
       return;
@@ -257,7 +323,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The graph's card controller.
   GraphCardController get controller => _controller;
-  GraphCardController _controller;
   set controller(GraphCardController value) {
     if (identical(value, _controller)) {
       return;
@@ -276,7 +341,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The affordances' reveal, 0–1.
   Animation<double> get reveal => _reveal;
-  Animation<double> _reveal;
   set reveal(Animation<double> value) {
     if (identical(value, _reveal)) {
       return;
@@ -292,7 +356,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   /// The skeleton bar while it shows (Story 10.11): painted in the subject slot of a non-root card without content;
   /// null paints none.
   GraphCardSkeleton? get skeleton => _skeleton;
-  GraphCardSkeleton? _skeleton;
   set skeleton(GraphCardSkeleton? value) {
     if (value == _skeleton) {
       return;
@@ -310,21 +373,67 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  // ---- interaction state, from the controller ----
-
-  var _hovered = false;
-  var _selected = false;
-  var _focused = false;
-  var _menuOpen = false;
-  var _dropTarget = false;
-  var _pointerOnAdd = false;
-  _Area? _downArea;
-  String? _relative;
-  String? _day;
-
   bool get _hoverShown => _hovered && !_inactive;
 
   bool get _addRevealed => _hoverShown || _focused;
+
+  /// The laid-out slots in local coordinates, for the yield witnesses.
+  @visibleForTesting
+  List<({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})> get debugSlots =>
+      <({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})>[
+        for (final _Item item in _items)
+          (kind: item.kind, rect: item.rect, text: item.text?.plainText, style: item.text?.text?.style),
+        if (_legend != null) (kind: GraphCardSlot.legend, rect: _legend!, text: null, style: null),
+        if (_add != null) (kind: GraphCardSlot.addBookmark, rect: _add!, text: null, style: null),
+        if (_tagLegend != null) (kind: GraphCardSlot.tagLegend, rect: _tagLegend!, text: null, style: null),
+      ];
+
+  /// The legend pill's texts in render order, for the legend witnesses.
+  @visibleForTesting
+  List<String> get debugLegendTexts => <String>[for (final _Item item in _legendItems) item.text!.plainText];
+
+  /// The tag legend pill's texts in render order, for the tag legend witnesses.
+  @visibleForTesting
+  List<String> get debugTagLegendTexts => <String>[for (final _Item item in _tagLegendItems) item.text!.plainText];
+
+  /// The tag legend pill's text styles in render order.
+  @visibleForTesting
+  List<TextStyle> get debugTagLegendStyles => <TextStyle>[
+    for (final _Item item in _tagLegendItems) item.text!.text!.style!,
+  ];
+
+  /// The card rect in local coordinates.
+  Rect get cardRect => _card;
+
+  /// The skeleton bar this card paints now, in local coordinates; null when it paints none.
+  @visibleForTesting
+  Rect? get debugSkeletonBar => _bar;
+
+  @override
+  bool get sizedByParent => true;
+
+  // ---- paint ----
+
+  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
+
+  String get _tagsLabel => _strings.cardTags(_data.tags.map((r) => r.display).join(', '));
+
+  @override
+  MouseCursor get cursor => MouseCursor.defer;
+
+  @override
+  PointerEnterEventListener? get onEnter => _enter;
+
+  @override
+  PointerExitEventListener? get onExit => _exit;
+
+  @override
+  bool get validForMouseTracker => attached;
+
+  // ---- semantics ----
+
+  @override
+  Rect get semanticBounds => _card;
 
   void _sync() {
     final String key = _data.key;
@@ -477,54 +586,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     super.dispose();
   }
 
-  // ---- layout ----
-
-  Rect _card = Rect.zero;
-  var _detailed = true;
-  final _texts = <TextPainter>[];
-  final _items = <_Item>[];
-  final _legendItems = <_Item>[];
-  final _tagLegendItems = <_Item>[];
-  Rect? _legend;
-  Rect? _add;
-  Rect? _tagLegend;
-  // The skeleton bar: set for a non-root card without content while [skeleton] is set.
-  Rect? _bar;
-  // The other workspaces folded into the `+N` tag.
-  var _folded = const <String>[];
-
-  /// The laid-out slots in local coordinates, for the yield witnesses.
-  @visibleForTesting
-  List<({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})> get debugSlots =>
-      <({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})>[
-        for (final _Item item in _items)
-          (kind: item.kind, rect: item.rect, text: item.text?.plainText, style: item.text?.text?.style),
-        if (_legend != null) (kind: GraphCardSlot.legend, rect: _legend!, text: null, style: null),
-        if (_add != null) (kind: GraphCardSlot.addBookmark, rect: _add!, text: null, style: null),
-        if (_tagLegend != null) (kind: GraphCardSlot.tagLegend, rect: _tagLegend!, text: null, style: null),
-      ];
-
-  /// The legend pill's texts in render order, for the legend witnesses.
-  @visibleForTesting
-  List<String> get debugLegendTexts => <String>[for (final _Item item in _legendItems) item.text!.plainText];
-
-  /// The tag legend pill's texts in render order, for the tag legend witnesses.
-  @visibleForTesting
-  List<String> get debugTagLegendTexts => <String>[for (final _Item item in _tagLegendItems) item.text!.plainText];
-
-  /// The tag legend pill's text styles in render order.
-  @visibleForTesting
-  List<TextStyle> get debugTagLegendStyles => <TextStyle>[
-    for (final _Item item in _tagLegendItems) item.text!.text!.style!,
-  ];
-
-  /// The card rect in local coordinates.
-  Rect get cardRect => _card;
-
-  /// The skeleton bar this card paints now, in local coordinates; null when it paints none.
-  @visibleForTesting
-  Rect? get debugSkeletonBar => _bar;
-
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
       text.dispose();
@@ -539,16 +600,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   }
 
   TextPainter _plain(String text, TextStyle style) => _paragraph(TextSpan(text: text, style: style));
-
-  static TextStyle _weight(TextStyle style, FontWeight weight) => style.copyWith(
-    fontWeight: weight,
-    fontVariations: <FontVariation>[FontVariation.weight(weight.value.toDouble())],
-  );
-
-  static final TextStyle _mono11 = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-
-  @override
-  bool get sizedByParent => true;
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
@@ -864,12 +915,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     return legend;
   }
 
-  // ---- paint ----
-
-  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
-
-  static Color _alpha(Color color, double alpha) => color.withValues(alpha: color.a * alpha);
-
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas;
@@ -1053,25 +1098,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  /// Paints [picture] (a 16-unit glyph) at 12 px tinted [color], as `RenderZanshinIcon.paint` does.
-  static void _paintIcon(Canvas canvas, ui.Picture? picture, Offset topLeft, Color color) {
-    if (picture == null) {
-      return;
-    }
-    const double scale = _icon / 16;
-    canvas
-      ..save()
-      ..translate(topLeft.dx, topLeft.dy)
-      ..saveLayer(
-        Offset.zero & const Size.square(_icon),
-        Paint()..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
-      )
-      ..scale(scale, scale)
-      ..drawPicture(picture)
-      ..restore()
-      ..restore();
-  }
-
   void _paintAffordance(
     Canvas canvas,
     Rect rect,
@@ -1115,13 +1141,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     );
     canvas.restore();
   }
-
-  // ---- hit testing and input ----
-
-  static bool _inCircle(Rect rect, Offset p) => (p - rect.center).distance <= rect.width / 2;
-
-  static bool _inPill(Rect? rect, Offset p) =>
-      rect != null && RRect.fromRectAndRadius(rect, const Radius.circular(_pillH / 2)).contains(p);
 
   _Area? _areaAt(Offset p) {
     if (_inPill(_legend, p)) {
@@ -1195,8 +1214,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     return area(GraphCardHoverPart.body, _card, null);
   }
 
-  String get _tagsLabel => _strings.cardTags(_data.tags.map((r) => r.display).join(', '));
-
   Rect _global(Rect rect) => MatrixUtils.transformRect(getTransformTo(null), rect);
 
   /// What a drag from [p] (local) carries (Story 10.10): the change from the body of a non-root card, the first ref
@@ -1243,23 +1260,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.leave(_data.key);
     _pointerOnAdd = false;
   }
-
-  @override
-  MouseCursor get cursor => MouseCursor.defer;
-
-  @override
-  PointerEnterEventListener? get onEnter => _enter;
-
-  @override
-  PointerExitEventListener? get onExit => _exit;
-
-  @override
-  bool get validForMouseTracker => attached;
-
-  // ---- semantics ----
-
-  @override
-  Rect get semanticBounds => _card;
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {

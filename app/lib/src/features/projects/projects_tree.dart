@@ -94,6 +94,31 @@ class ProjectsTree extends StatefulWidget {
     super.key,
   });
 
+  /// A group row's height (Story 11.6 design note "Window").
+  static const double groupHeight = 28;
+
+  /// A project row's height.
+  static const double projectHeight = 44;
+
+  /// The name field's row: its 30 px field with 2 above and below (Claude's proposal; DS content.css:81).
+  static const double newGroupHeight = 34;
+
+  /// The gap below every row (`.zk-tree{gap:1px}`, DS ui_kits/desktop/kit.css:200).
+  static const double gap = 1;
+
+  /// The indent per level (`calc(8px + var(--depth) * 16px)`, DS components/content/content.css:67).
+  static const double indent = 16;
+
+  /// The tree's padding (`.zk-tree{padding:8px 10px 12px}`, DS ui_kits/desktop/kit.css:200).
+  static const padding = EdgeInsets.fromLTRB(10, 8, 10, 12);
+
+  /// A row's height for [item].
+  static double heightOf(ProjectsItem item) => switch (item) {
+    ProjectsGroupItem() => groupHeight,
+    ProjectsProjectItem() => projectHeight,
+    ProjectsNewGroupItem() => newGroupHeight,
+  };
+
   /// The registry.
   final ProjectsSettings projects;
 
@@ -172,31 +197,6 @@ class ProjectsTree extends StatefulWidget {
   /// Ends renaming without a change.
   final VoidCallback onRenameCancel;
 
-  /// A group row's height (Story 11.6 design note "Window").
-  static const double groupHeight = 28;
-
-  /// A project row's height.
-  static const double projectHeight = 44;
-
-  /// The name field's row: its 30 px field with 2 above and below (Claude's proposal; DS content.css:81).
-  static const double newGroupHeight = 34;
-
-  /// The gap below every row (`.zk-tree{gap:1px}`, DS ui_kits/desktop/kit.css:200).
-  static const double gap = 1;
-
-  /// The indent per level (`calc(8px + var(--depth) * 16px)`, DS components/content/content.css:67).
-  static const double indent = 16;
-
-  /// The tree's padding (`.zk-tree{padding:8px 10px 12px}`, DS ui_kits/desktop/kit.css:200).
-  static const padding = EdgeInsets.fromLTRB(10, 8, 10, 12);
-
-  /// A row's height for [item].
-  static double heightOf(ProjectsItem item) => switch (item) {
-    ProjectsGroupItem() => groupHeight,
-    ProjectsProjectItem() => projectHeight,
-    ProjectsNewGroupItem() => newGroupHeight,
-  };
-
   @override
   State<ProjectsTree> createState() => ProjectsTreeState();
 }
@@ -212,6 +212,11 @@ typedef _Ghost = ({String? target, bool hidden});
 
 /// The tree's state; [focusTabStop] moves the keyboard into the tree (↓ from the search).
 class ProjectsTreeState extends State<ProjectsTree> {
+  // ---- the name field ----
+
+  /// What the name field names: a rename (`rename:<id>`), a new group, or nothing.
+  static Object? _fieldOf(ProjectsTree tree) => tree.renaming != null ? 'rename:${tree.renaming}' : tree.newGroup;
+
   final _scroll = ScrollController();
   final _rowFocus = <String, FocusNode>{};
   final _moreFocus = <String, FocusNode>{};
@@ -249,6 +254,29 @@ class ProjectsTreeState extends State<ProjectsTree> {
   /// Where a row drag would land now, as the drop look shows it.
   @visibleForTesting
   ({String id, TreeDropPlacement placement, int depth})? get dropHover => _hover;
+
+  // ---- keys ----
+
+  int? get _focusedRow {
+    for (final (int i, ProjectsRow row) in _rows.indexed) {
+      if (_rowFocus[row.node.content.id]?.hasPrimaryFocus ?? false) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  // ---- build ----
+
+  /// The row whose row or ••• holds focus.
+  String? get _held {
+    for (final String id in _slots) {
+      if ((_rowFocus[id]?.hasFocus ?? false) || (_moreFocus[id]?.hasFocus ?? false)) {
+        return id;
+      }
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -300,22 +328,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
   }
 
-  /// Gives focus to the row [id] (else the Tab stop) after this frame, without selecting it, and follows the selection
-  /// from there. After the frame: a focused node that unmounts makes Flutter focus the scope's previously focused row
-  /// in a microtask, and this request replaces that before it applies.
-  void _handBack([String? id]) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final String? stop = id ?? _tabStop;
-      if (!mounted || stop == null || !_indexOf.containsKey(stop)) {
-        return;
-      }
-      _reveal(_indexOf[stop]!);
-      _quiet = stop;
-      _following = stop;
-      _focusFor(stop).requestFocus();
-    });
-  }
-
   @override
   void dispose() {
     _unhookKeys();
@@ -331,6 +343,90 @@ class ProjectsTreeState extends State<ProjectsTree> {
     _tapTimer?.cancel();
     _typeTimer?.cancel();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? held = _held;
+    final int heldSlot = held == null ? -1 : _slots.indexOf(held);
+    _roots = projectsTree(
+      widget.projects,
+      collapsed: widget.collapsed,
+      query: widget.query,
+      newGroup: widget.newGroup,
+    );
+    final List<ProjectsRow> visible = visibleRows(_roots);
+    _slots = <String>[for (final ProjectsRow row in visible) row.node.content.id];
+    _rows = <ProjectsRow>[
+      for (final ProjectsRow row in visible)
+        if (row.node.content is! ProjectsNewGroupItem) row,
+    ];
+    _indexOf
+      ..clear()
+      ..addAll(<String, int>{for (final (int i, ProjectsRow row) in _rows.indexed) row.node.content.id: i});
+    final String? selected = widget.selected;
+    _tabStop = selected != null && _indexOf.containsKey(selected) ? selected : _rows.firstOrNull?.node.content.id;
+    // A focused row that leaves, or moves to another slot (whose element then builds another row), loses its focus:
+    // it goes back to the Tab stop, or to the row where it is now — unless a name field opening takes it.
+    if (held != null && _fieldOf(widget) == null && _slots.indexOf(held) != heldSlot) {
+      _handBack(_indexOf.containsKey(held) ? held : null);
+    }
+    _prune(_indexOf.keys.toSet());
+    final ZsColors colors = ZsColors.of(context);
+    final Widget body = _roots.isEmpty
+        ? SliverToBoxAdapter(
+            child: Padding(
+              // `.zk-empty{padding:30px 16px}` (DS ui_kits/desktop/kit.css:201).
+              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 16),
+              child: Text(
+                // The empty registry's sentence (Claude's proposal); the search's empty result (DS
+                // ui_kits/desktop/dialogs.jsx:51).
+                widget.query.trim().isEmpty ? context.l10n.treeEmpty : context.l10n.treeNoResults(widget.query),
+                textAlign: TextAlign.center,
+                style: ZsType.secondary.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
+              ),
+            ),
+          )
+        : TreeSliver<ProjectsItem>(
+            tree: _roots,
+            indentation: TreeSliverIndentationType.none,
+            toggleAnimationStyle: AnimationStyle.noAnimation,
+            treeRowExtentBuilder: (node, _) => _heightOf(node.content! as ProjectsItem) + ProjectsTree.gap,
+            treeNodeBuilder: (context, node, _) => _row(node as TreeSliverNode<ProjectsItem>),
+          );
+    return Semantics(
+      identifier: 'projects-tree',
+      container: true,
+      explicitChildNodes: true,
+      label: context.l10n.treeLabel,
+      child: ZsScrollArea(
+        controller: _scroll,
+        label: context.l10n.treeLabel,
+        child: CustomScrollView(
+          controller: _scroll,
+          slivers: <Widget>[
+            SliverPadding(padding: ProjectsTree.padding, sliver: body),
+            SliverFillRemaining(hasScrollBody: false, child: _endTarget()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Gives focus to the row [id] (else the Tab stop) after this frame, without selecting it, and follows the selection
+  /// from there. After the frame: a focused node that unmounts makes Flutter focus the scope's previously focused row
+  /// in a microtask, and this request replaces that before it applies.
+  void _handBack([String? id]) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final String? stop = id ?? _tabStop;
+      if (!mounted || stop == null || !_indexOf.containsKey(stop)) {
+        return;
+      }
+      _reveal(_indexOf[stop]!);
+      _quiet = stop;
+      _following = stop;
+      _focusFor(stop).requestFocus();
+    });
   }
 
   /// Focuses the Tab stop — the selected row, else the first — which selects it.
@@ -388,11 +484,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
       }
     });
   }
-
-  // ---- the name field ----
-
-  /// What the name field names: a rename (`rename:<id>`), a new group, or nothing.
-  static Object? _fieldOf(ProjectsTree tree) => tree.renaming != null ? 'rename:${tree.renaming}' : tree.newGroup;
 
   String? _groupName(String id) {
     for (final ProjectGroup group in widget.projects.groups) {
@@ -493,17 +584,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
     if (item is ProjectsProjectItem && !item.missing) {
       widget.onOpen(item.entry);
     }
-  }
-
-  // ---- keys ----
-
-  int? get _focusedRow {
-    for (final (int i, ProjectsRow row) in _rows.indexed) {
-      if (_rowFocus[row.node.content.id]?.hasPrimaryFocus ?? false) {
-        return i;
-      }
-    }
-    return null;
   }
 
   KeyEventResult _keys(FocusNode node, KeyEvent event) {
@@ -767,86 +847,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
 
   /// Without a primary focus the focus manager hears no key; the keyboard's own handlers still do.
   bool _hardwareKey(KeyEvent event) => FocusManager.instance.primaryFocus == null && _cancelDragOn(event);
-
-  // ---- build ----
-
-  /// The row whose row or ••• holds focus.
-  String? get _held {
-    for (final String id in _slots) {
-      if ((_rowFocus[id]?.hasFocus ?? false) || (_moreFocus[id]?.hasFocus ?? false)) {
-        return id;
-      }
-    }
-    return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final String? held = _held;
-    final int heldSlot = held == null ? -1 : _slots.indexOf(held);
-    _roots = projectsTree(
-      widget.projects,
-      collapsed: widget.collapsed,
-      query: widget.query,
-      newGroup: widget.newGroup,
-    );
-    final List<ProjectsRow> visible = visibleRows(_roots);
-    _slots = <String>[for (final ProjectsRow row in visible) row.node.content.id];
-    _rows = <ProjectsRow>[
-      for (final ProjectsRow row in visible)
-        if (row.node.content is! ProjectsNewGroupItem) row,
-    ];
-    _indexOf
-      ..clear()
-      ..addAll(<String, int>{for (final (int i, ProjectsRow row) in _rows.indexed) row.node.content.id: i});
-    final String? selected = widget.selected;
-    _tabStop = selected != null && _indexOf.containsKey(selected) ? selected : _rows.firstOrNull?.node.content.id;
-    // A focused row that leaves, or moves to another slot (whose element then builds another row), loses its focus:
-    // it goes back to the Tab stop, or to the row where it is now — unless a name field opening takes it.
-    if (held != null && _fieldOf(widget) == null && _slots.indexOf(held) != heldSlot) {
-      _handBack(_indexOf.containsKey(held) ? held : null);
-    }
-    _prune(_indexOf.keys.toSet());
-    final ZsColors colors = ZsColors.of(context);
-    final Widget body = _roots.isEmpty
-        ? SliverToBoxAdapter(
-            child: Padding(
-              // `.zk-empty{padding:30px 16px}` (DS ui_kits/desktop/kit.css:201).
-              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 16),
-              child: Text(
-                // The empty registry's sentence (Claude's proposal); the search's empty result (DS
-                // ui_kits/desktop/dialogs.jsx:51).
-                widget.query.trim().isEmpty ? context.l10n.treeEmpty : context.l10n.treeNoResults(widget.query),
-                textAlign: TextAlign.center,
-                style: ZsType.secondary.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
-              ),
-            ),
-          )
-        : TreeSliver<ProjectsItem>(
-            tree: _roots,
-            indentation: TreeSliverIndentationType.none,
-            toggleAnimationStyle: AnimationStyle.noAnimation,
-            treeRowExtentBuilder: (node, _) => _heightOf(node.content! as ProjectsItem) + ProjectsTree.gap,
-            treeNodeBuilder: (context, node, _) => _row(node as TreeSliverNode<ProjectsItem>),
-          );
-    return Semantics(
-      identifier: 'projects-tree',
-      container: true,
-      explicitChildNodes: true,
-      label: context.l10n.treeLabel,
-      child: ZsScrollArea(
-        controller: _scroll,
-        label: context.l10n.treeLabel,
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: <Widget>[
-            SliverPadding(padding: ProjectsTree.padding, sliver: body),
-            SliverFillRemaining(hasScrollBody: false, child: _endTarget()),
-          ],
-        ),
-      ),
-    );
-  }
 
   /// The empty space below the rows: a click clears the selection (Finder); a row dropped there goes last at the top
   /// level.
@@ -1328,6 +1328,9 @@ class _ProjectFace extends StatelessWidget {
     required this.more,
   });
 
+  /// `.zs-proj-dot{width:7px;height:7px;margin-right:2px}` (DS components/content/content.css:88).
+  static const double _dot = 7;
+
   final ProjectsProjectItem item;
   final int depth;
   final ZsControlStatus status;
@@ -1335,9 +1338,6 @@ class _ProjectFace extends StatelessWidget {
   final String home;
   final DateTime now;
   final Widget more;
-
-  /// `.zs-proj-dot{width:7px;height:7px;margin-right:2px}` (DS components/content/content.css:88).
-  static const double _dot = 7;
 
   @override
   Widget build(BuildContext context) {
@@ -1470,14 +1470,14 @@ class _MoreButton extends StatelessWidget {
     required this.onPressed,
   });
 
+  static const double _side = 22;
+
   final FocusNode focusNode;
   final String identifier;
   final bool visible;
 
   /// Runs with the button's context, which places the menu.
   final ValueChanged<BuildContext> onPressed;
-
-  static const double _side = 22;
 
   @override
   Widget build(BuildContext context) {
@@ -1582,10 +1582,10 @@ class _NameField extends StatelessWidget {
 class _DropPainter extends CustomPainter {
   _DropPainter(this.hover, this.colors);
 
+  static const double _line = 2;
+
   final _Hover hover;
   final ZsColors colors;
-
-  static const double _line = 2;
 
   @override
   void paint(Canvas canvas, Size size) {

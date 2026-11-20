@@ -11,13 +11,13 @@ class InspectorCheckReveal extends StatefulWidget {
   /// The scope over [child].
   const InspectorCheckReveal({required this.child, super.key});
 
-  /// The pane.
-  final Widget child;
-
   /// Whether the scope above [context] is revealed (Story 10.43): its on-demand controls show. Outside any scope they
   /// always show, as an [InspectorCheck] does.
   static bool revealedOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_RevealScope>()?.revealed ?? true;
+
+  /// The pane.
+  final Widget child;
 
   @override
   State<InspectorCheckReveal> createState() => _InspectorCheckRevealState();
@@ -40,13 +40,6 @@ class _InspectorCheckRevealState extends State<InspectorCheckReveal> {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
-  }
-
-  bool _onKey(KeyEvent event) {
-    if (event is KeyDownEvent && !_keyboard) {
-      setState(() => _keyboard = true);
-    }
-    return false;
   }
 
   @override
@@ -72,6 +65,13 @@ class _InspectorCheckRevealState extends State<InspectorCheckReveal> {
       ),
     ),
   );
+
+  bool _onKey(KeyEvent event) {
+    if (event is KeyDownEvent && !_keyboard) {
+      setState(() => _keyboard = true);
+    }
+    return false;
+  }
 }
 
 class _RevealScope extends InheritedWidget {

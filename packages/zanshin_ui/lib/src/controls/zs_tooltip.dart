@@ -62,29 +62,6 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
     super.key,
   });
 
-  /// The label: the action's name or a disabled control's reason.
-  final String message;
-
-  /// The [message] is jj's own text, shown verbatim in mono so its column layout (a `Caused by:` caret diagram)
-  /// lines up (DS Tooltip `mono`).
-  final bool mono;
-
-  /// The exact jj command, shown in mono on the second line.
-  final String? cmd;
-
-  /// A plain-text shortcut right of the label ("⌘N").
-  final String? shortcut;
-
-  /// The preferred side.
-  final ZsTooltipPlacement placement;
-
-  /// The control.
-  final Widget child;
-
-  /// The bubble's identifier, while it shows (it is hidden from VoiceOver; the message is the control's tooltip).
-  @override
-  final String? identifier;
-
   /// The gap between the control and the bubble, and the bubble's margin to the window edge (DS
   /// components/controls/controls.css:36; Tooltip.jsx:35).
   static const double _gap = 8;
@@ -118,6 +95,29 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
     _warm.value = false;
   }
 
+  /// The label: the action's name or a disabled control's reason.
+  final String message;
+
+  /// The [message] is jj's own text, shown verbatim in mono so its column layout (a `Caused by:` caret diagram)
+  /// lines up (DS Tooltip `mono`).
+  final bool mono;
+
+  /// The exact jj command, shown in mono on the second line.
+  final String? cmd;
+
+  /// A plain-text shortcut right of the label ("⌘N").
+  final String? shortcut;
+
+  /// The preferred side.
+  final ZsTooltipPlacement placement;
+
+  /// The control.
+  final Widget child;
+
+  /// The bubble's identifier, while it shows (it is hidden from VoiceOver; the message is the control's tooltip).
+  @override
+  final String? identifier;
+
   @override
   State<ZsTooltip> createState() => _ZsTooltipState();
 }
@@ -127,50 +127,10 @@ class _ZsTooltipState extends State<ZsTooltip> {
   Timer? _focusTimer;
   var _shownByFocus = false;
 
-  void _handleFocusChange(bool focused) {
-    _focusTimer?.cancel();
-    _focusTimer = null;
-    if (focused) {
-      final Duration delay = ZsTooltip._warm.value ? Duration.zero : ZsMotion.of(context).delayTooltip;
-      _focusTimer = Timer(delay, () {
-        _focusTimer = null;
-        _shownByFocus = _tooltip.currentState?.ensureTooltipVisible() ?? false;
-      });
-    } else if (_shownByFocus) {
-      _shownByFocus = false;
-      RawTooltip.dismissAllToolTips();
-    }
-  }
-
   @override
   void dispose() {
     _focusTimer?.cancel();
     super.dispose();
-  }
-
-  Offset _position(TooltipPositionContext layout) {
-    const double gap = ZsTooltip._gap;
-    const double margin = ZsTooltip._gap;
-    final Size tip = layout.tooltipSize;
-    final Size window = layout.overlaySize;
-    final Size target = layout.targetSize;
-    final Offset centre = layout.target;
-    double clampX(double x) => math.max(margin, math.min(x, window.width - margin - tip.width));
-    double clampY(double y) => math.max(margin, math.min(y, window.height - margin - tip.height));
-    final double below = centre.dy + target.height / 2 + gap;
-    final double above = centre.dy - target.height / 2 - gap - tip.height;
-    final double right = centre.dx + target.width / 2 + gap;
-    final double left = centre.dx - target.width / 2 - gap - tip.width;
-    final bool fitsBelow = below + tip.height <= window.height - margin;
-    final bool fitsAbove = above >= margin;
-    final bool fitsRight = right + tip.width <= window.width - margin;
-    final bool fitsLeft = left >= margin;
-    return switch (widget.placement) {
-      ZsTooltipPlacement.below => Offset(clampX(centre.dx - tip.width / 2), !fitsBelow && fitsAbove ? above : below),
-      ZsTooltipPlacement.above => Offset(clampX(centre.dx - tip.width / 2), !fitsAbove && fitsBelow ? below : above),
-      ZsTooltipPlacement.right => Offset(!fitsRight && fitsLeft ? left : right, clampY(centre.dy - tip.height / 2)),
-      ZsTooltipPlacement.left => Offset(!fitsLeft && fitsRight ? right : left, clampY(centre.dy - tip.height / 2)),
-    };
   }
 
   @override
@@ -213,6 +173,46 @@ class _ZsTooltipState extends State<ZsTooltip> {
         child: _ZsTooltipScope(description: description, child: widget.child),
       ),
     );
+  }
+
+  void _handleFocusChange(bool focused) {
+    _focusTimer?.cancel();
+    _focusTimer = null;
+    if (focused) {
+      final Duration delay = ZsTooltip._warm.value ? Duration.zero : ZsMotion.of(context).delayTooltip;
+      _focusTimer = Timer(delay, () {
+        _focusTimer = null;
+        _shownByFocus = _tooltip.currentState?.ensureTooltipVisible() ?? false;
+      });
+    } else if (_shownByFocus) {
+      _shownByFocus = false;
+      RawTooltip.dismissAllToolTips();
+    }
+  }
+
+  Offset _position(TooltipPositionContext layout) {
+    const double gap = ZsTooltip._gap;
+    const double margin = ZsTooltip._gap;
+    final Size tip = layout.tooltipSize;
+    final Size window = layout.overlaySize;
+    final Size target = layout.targetSize;
+    final Offset centre = layout.target;
+    double clampX(double x) => math.max(margin, math.min(x, window.width - margin - tip.width));
+    double clampY(double y) => math.max(margin, math.min(y, window.height - margin - tip.height));
+    final double below = centre.dy + target.height / 2 + gap;
+    final double above = centre.dy - target.height / 2 - gap - tip.height;
+    final double right = centre.dx + target.width / 2 + gap;
+    final double left = centre.dx - target.width / 2 - gap - tip.width;
+    final bool fitsBelow = below + tip.height <= window.height - margin;
+    final bool fitsAbove = above >= margin;
+    final bool fitsRight = right + tip.width <= window.width - margin;
+    final bool fitsLeft = left >= margin;
+    return switch (widget.placement) {
+      ZsTooltipPlacement.below => Offset(clampX(centre.dx - tip.width / 2), !fitsBelow && fitsAbove ? above : below),
+      ZsTooltipPlacement.above => Offset(clampX(centre.dx - tip.width / 2), !fitsAbove && fitsBelow ? below : above),
+      ZsTooltipPlacement.right => Offset(!fitsRight && fitsLeft ? left : right, clampY(centre.dy - tip.height / 2)),
+      ZsTooltipPlacement.left => Offset(!fitsLeft && fitsRight ? right : left, clampY(centre.dy - tip.height / 2)),
+    };
   }
 }
 
@@ -288,12 +288,6 @@ class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
     super.dispose();
   }
 
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.reverse && mounted) {
-      ZsTooltip._markClosed(ZsMotion.of(context).durTooltipWarm);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -365,5 +359,11 @@ class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
         ),
       ),
     );
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse && mounted) {
+      ZsTooltip._markClosed(ZsMotion.of(context).durTooltipWarm);
+    }
   }
 }

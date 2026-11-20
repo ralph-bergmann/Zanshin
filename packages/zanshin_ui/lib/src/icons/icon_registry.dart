@@ -35,12 +35,12 @@ class IconRegistryScope extends InheritedWidget {
   /// Provides [registry] to [child].
   const IconRegistryScope({required this.registry, required super.child, super.key});
 
-  /// The loaded registry, or null for none.
-  final IconRegistry? registry;
-
   /// The nearest registry, or null.
   static IconRegistry? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<IconRegistryScope>()?.registry;
+
+  /// The loaded registry, or null for none.
+  final IconRegistry? registry;
 
   @override
   bool updateShouldNotify(IconRegistryScope oldWidget) => !identical(registry, oldWidget.registry);

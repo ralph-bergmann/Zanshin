@@ -122,6 +122,9 @@ class ZsOptionRow extends StatelessWidget implements ZsControl {
   /// A row labelled [label] holding [child].
   const ZsOptionRow({required this.label, required this.child, this.identifier, super.key});
 
+  /// `min-height:36px` (DS components/surfaces/surfaces.css:12).
+  static const double _minHeight = 36;
+
   /// The setting's name.
   final String label;
 
@@ -130,9 +133,6 @@ class ZsOptionRow extends StatelessWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// `min-height:36px` (DS components/surfaces/surfaces.css:12).
-  static const double _minHeight = 36;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -179,6 +179,9 @@ class ZsOptionLink extends StatelessWidget implements ZsControl {
     super.key,
   });
 
+  /// `min-height:36px` (DS components/surfaces/surfaces.css:50).
+  static const double _minHeight = 36;
+
   /// Where it leads.
   final String label;
 
@@ -196,9 +199,6 @@ class ZsOptionLink extends StatelessWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// `min-height:36px` (DS components/surfaces/surfaces.css:50).
-  static const double _minHeight = 36;
 
   @override
   Widget build(BuildContext context) {

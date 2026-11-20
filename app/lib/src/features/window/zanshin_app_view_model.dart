@@ -26,6 +26,15 @@ class ZanshinAppViewModel extends ChangeNotifier {
     _codeFonts.addListener(notifyListeners);
   }
 
+  /// The token layer's density for the Settings [density].
+  static ZsDensity zsDensityOf(DensitySetting density) => switch (density) {
+    DensitySetting.compact => ZsDensity.compact,
+    DensitySetting.balanced => ZsDensity.balanced,
+    DensitySetting.comfy => ZsDensity.comfy,
+  };
+
+  static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
+
   final SettingsStore _settings;
   final InstalledCodeFonts _codeFonts;
   ShellTheme? _shellTheme;
@@ -46,9 +55,6 @@ class ZanshinAppViewModel extends ChangeNotifier {
 
   /// The zoom as a scale factor: 1.25 for 125 %.
   double get zoomScale => zoomScaleOf(_settings.value.appearance.zoom);
-
-  /// Persists the zoom [percent]; every window follows through the store.
-  Future<void> setZoom(int percent) => _settings.update((s) => s.copyWith.appearance(zoom: zoomStepOf(percent)));
 
   /// The style of code in diffs and the config file editor, from the Settings code font and size.
   TextStyle get codeStyle => codeTextStyle(_settings.value.general, _codeFonts.families);
@@ -81,12 +87,8 @@ class ZanshinAppViewModel extends ChangeNotifier {
     shell: _shellTheme,
   ).copyWith(density: zsDensityOf(density));
 
-  /// The token layer's density for the Settings [density].
-  static ZsDensity zsDensityOf(DensitySetting density) => switch (density) {
-    DensitySetting.compact => ZsDensity.compact,
-    DensitySetting.balanced => ZsDensity.balanced,
-    DensitySetting.comfy => ZsDensity.comfy,
-  };
+  /// Persists the zoom [percent]; every window follows through the store.
+  Future<void> setZoom(int percent) => _settings.update((s) => s.copyWith.appearance(zoom: zoomStepOf(percent)));
 
   /// One-shot setup for `ViewModelBuilder`'s `init`.
   ///
@@ -108,8 +110,6 @@ class ZanshinAppViewModel extends ChangeNotifier {
     unawaited(_subscription?.cancel());
     super.dispose();
   }
-
-  static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
 
   void _applyShellTheme(ShellTheme theme) {
     // A late getTheme() answer after dispose must not notify a disposed notifier;

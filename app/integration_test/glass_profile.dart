@@ -93,6 +93,11 @@ class _Scene extends StatefulWidget {
 }
 
 class _SceneState extends State<_Scene> {
+  static const _rail = <ShellRailItem>[
+    ShellRailItem(id: 'bookmarks', label: 'Bookmarks', icon: ZI.branch, preview: Text('main'), panel: Text('main')),
+    ShellRailItem(id: 'undo', label: 'Undo Timeline', icon: ZI.undo, preview: Text('jj new'), panel: Text('jj new')),
+  ];
+
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_glass_profile');
   final RecordedGraphLayout _layout = syntheticLayout(10000);
   late final _source = FakeGraphSource((_) => _layout);
@@ -102,15 +107,40 @@ class _SceneState extends State<_Scene> {
   GraphPreferences? _preferences;
   InspectorViewModel? _inspector;
 
-  static const _rail = <ShellRailItem>[
-    ShellRailItem(id: 'bookmarks', label: 'Bookmarks', icon: ZI.branch, preview: Text('main'), panel: Text('main')),
-    ShellRailItem(id: 'undo', label: 'Undo Timeline', icon: ZI.undo, preview: Text('jj new'), panel: Text('jj new')),
-  ];
-
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphPreferences? preferences = _preferences;
+    final InspectorViewModel? inspector = _inspector;
+    if (preferences == null || inspector == null) {
+      return const ZsCanvas();
+    }
+    return ListenableBuilder(
+      listenable: _model,
+      builder: (context, _) => FloatingShell(
+        controller: _shell,
+        railItems: _rail,
+        canvas: const ZsCanvas(),
+        graph: KeyedSubtree(
+          key: _graph,
+          child: ListenableBuilder(
+            listenable: preferences,
+            builder: (context, _) => GraphView(model: _model, options: preferences.options),
+          ),
+        ),
+        projectCapsule: demoCapsule(),
+        view: GraphViewControls(model: _model, preferences: preferences),
+        syncGroup: SyncIsland(onReload: _model.reload),
+        newChange: NewChangeButton(model: _model),
+        inspector: GraphView.inspector(inspector),
+        atPill: GraphView.atPill(_model),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -191,36 +221,6 @@ class _SceneState extends State<_Scene> {
     (_graph.currentContext! as Element).visitChildren(visit);
     return found!;
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphPreferences? preferences = _preferences;
-    final InspectorViewModel? inspector = _inspector;
-    if (preferences == null || inspector == null) {
-      return const ZsCanvas();
-    }
-    return ListenableBuilder(
-      listenable: _model,
-      builder: (context, _) => FloatingShell(
-        controller: _shell,
-        railItems: _rail,
-        canvas: const ZsCanvas(),
-        graph: KeyedSubtree(
-          key: _graph,
-          child: ListenableBuilder(
-            listenable: preferences,
-            builder: (context, _) => GraphView(model: _model, options: preferences.options),
-          ),
-        ),
-        projectCapsule: demoCapsule(),
-        view: GraphViewControls(model: _model, preferences: preferences),
-        syncGroup: SyncIsland(onReload: _model.reload),
-        newChange: NewChangeButton(model: _model),
-        inspector: GraphView.inspector(inspector),
-        atPill: GraphView.atPill(_model),
-      ),
-    );
-  }
 }
 
 /// Milliseconds: average, p90, p99, worst, and the share of frames over 16.7 ms (60 Hz) and 8.3 ms (120 Hz).
@@ -245,8 +245,6 @@ Map<String, double> _stats(List<Duration> durations) {
 class _Details implements GraphDetails {
   _Details(this._model);
 
-  final GraphViewModel _model;
-
   static const _nobody = Signature(name: 'Ada', email: 'ada@example.com', timestampMillis: 0, tzOffsetMinutes: 0);
 
   static const _available = ActionOutcome(
@@ -255,6 +253,8 @@ class _Details implements GraphDetails {
     combinedDescriptionNeeded: false,
     allowBackwardsNeeded: false,
   );
+
+  final GraphViewModel _model;
 
   @override
   Future<ShowEntry> show(String commitId) async {

@@ -28,6 +28,18 @@ final class RecordingShell extends ZanshinShellPlatform with MockPlatformInterfa
 
   final chromeChanges = StreamController<WindowChromeChange>.broadcast();
 
+  /// The handler folder drags go to, while a `FolderDropTarget` is mounted.
+  FolderDragHandler? folderDragHandler;
+
+  /// The views folder drops are enabled on.
+  final dropViews = <int>{};
+
+  @override
+  Stream<ShellTheme> get onThemeChanged => changes.stream;
+
+  @override
+  Stream<WindowChromeChange> get onWindowChromeChanged => chromeChanges.stream;
+
   Future<void> close() async {
     await changes.close();
     await chromeChanges.close();
@@ -38,9 +50,6 @@ final class RecordingShell extends ZanshinShellPlatform with MockPlatformInterfa
     calls.add('getTheme');
     return theme.future;
   }
-
-  @override
-  Stream<ShellTheme> get onThemeChanged => changes.stream;
 
   @override
   Future<void> setWindowAppearance(WindowAppearance appearance) async {
@@ -67,15 +76,6 @@ final class RecordingShell extends ZanshinShellPlatform with MockPlatformInterfa
   Future<void> unwatchWindowChrome(int viewId) async {
     calls.add('unwatchWindowChrome:$viewId');
   }
-
-  @override
-  Stream<WindowChromeChange> get onWindowChromeChanged => chromeChanges.stream;
-
-  /// The handler folder drags go to, while a `FolderDropTarget` is mounted.
-  FolderDragHandler? folderDragHandler;
-
-  /// The views folder drops are enabled on.
-  final dropViews = <int>{};
 
   @override
   void setFolderDragHandler(FolderDragHandler? handler) {

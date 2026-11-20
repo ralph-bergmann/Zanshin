@@ -252,6 +252,27 @@ class GraphHarness {
   /// Called before each card is built.
   void Function()? onCardBuild;
 
+  /// Both maximum scroll extents by the item 3 and 4 formulas.
+  Offset get expectedMax {
+    final double width = layout.colCount == 0
+        ? 2 * metrics.pad
+        : 2 * metrics.pad + layout.colCount * (metrics.cardWidth + metrics.gapX) - metrics.gapX;
+    final double height =
+        verticalLayout?.contentHeight ??
+        (layout.nodeCount == 0
+            ? 2 * metrics.pad
+            : 2 * metrics.pad + layout.rows / layout.unit * (metrics.cardHeight + metrics.gapY) - metrics.gapY);
+    return Offset(
+      math.max(0, insets.horizontal + width - surface.width),
+      math.max(0, insets.vertical + height - surface.height),
+    );
+  }
+
+  Offset get scroll => Offset(h.offset, v.offset);
+
+  /// The viewport in content coordinates.
+  Rect get viewport => scroll & surface;
+
   /// The card builder: a method, so its tear-off is equal across builds, as the viewport requires.
   Widget cardBuilder(BuildContext context, int node) {
     onCardBuild?.call();
@@ -284,22 +305,6 @@ class GraphHarness {
     };
   }
 
-  /// Both maximum scroll extents by the item 3 and 4 formulas.
-  Offset get expectedMax {
-    final double width = layout.colCount == 0
-        ? 2 * metrics.pad
-        : 2 * metrics.pad + layout.colCount * (metrics.cardWidth + metrics.gapX) - metrics.gapX;
-    final double height =
-        verticalLayout?.contentHeight ??
-        (layout.nodeCount == 0
-            ? 2 * metrics.pad
-            : 2 * metrics.pad + layout.rows / layout.unit * (metrics.cardHeight + metrics.gapY) - metrics.gapY);
-    return Offset(
-      math.max(0, insets.horizontal + width - surface.width),
-      math.max(0, insets.vertical + height - surface.height),
-    );
-  }
-
   Widget build() => MediaQuery(
     data: MediaQueryData(size: surface, disableAnimations: disableAnimations),
     child: Directionality(
@@ -327,11 +332,6 @@ class GraphHarness {
       ),
     ),
   );
-
-  Offset get scroll => Offset(h.offset, v.offset);
-
-  /// The viewport in content coordinates.
-  Rect get viewport => scroll & surface;
 
   RenderGraphViewport render(WidgetTester tester) => tester.allRenderObjects.whereType<RenderGraphViewport>().single;
 

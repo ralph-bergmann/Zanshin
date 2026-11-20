@@ -206,9 +206,6 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
   /// `--fl-shadow` (DS tokens/effects.css:25; paper :51).
   final ZsShadowStack flShadow;
 
-  /// `--shadow-island` = `--fl-shadow` (DS tokens/effects.css:26; paper :52).
-  ZsShadowStack get shadowIsland => flShadow;
-
   /// `--shadow-menu` (DS tokens/effects.css:27; paper :53).
   final ZsShadowStack shadowMenu;
 
@@ -241,6 +238,28 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
 
   /// `--scrim-blur`; null for `none` (DS tokens/effects.css:38).
   final ZsGlassFilter? scrimBlur;
+
+  /// `--shadow-island` = `--fl-shadow` (DS tokens/effects.css:26; paper :52).
+  ZsShadowStack get shadowIsland => flShadow;
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+    thumbShadow,
+    thumbShadowHover,
+    shadowTooltip,
+    flShadow,
+    shadowMenu,
+    shadowDialog,
+    shadowMark,
+    shadowDrag,
+    ringSelect,
+    ringWc,
+    ringWcSelect,
+    ringDrop,
+    glassBlur,
+    glassBlurStrong,
+    scrimBlur,
+  ]);
 
   @override
   ZsElevation copyWith({
@@ -340,23 +359,4 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
           other.glassBlur == glassBlur &&
           other.glassBlurStrong == glassBlurStrong &&
           other.scrimBlur == scrimBlur;
-
-  @override
-  int get hashCode => Object.hashAll(<Object?>[
-    thumbShadow,
-    thumbShadowHover,
-    shadowTooltip,
-    flShadow,
-    shadowMenu,
-    shadowDialog,
-    shadowMark,
-    shadowDrag,
-    ringSelect,
-    ringWc,
-    ringWcSelect,
-    ringDrop,
-    glassBlur,
-    glassBlurStrong,
-    scrimBlur,
-  ]);
 }

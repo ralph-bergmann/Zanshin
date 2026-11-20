@@ -162,6 +162,15 @@ class ZsControlCore extends StatefulWidget {
 }
 
 class _ZsControlCoreState extends State<ZsControlCore> {
+  static bool _isActivationKey(LogicalKeyboardKey key) =>
+      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space;
+
+  /// ⌘, ⌃ or ⌥ is held: ⌘↩ belongs to the sheet around a control (the destructive confirm), not to the control.
+  static bool get _modified {
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;
+  }
+
   WidgetStatesController? _ownStates;
   FocusNode? _ownFocus;
 
@@ -182,19 +191,6 @@ class _ZsControlCoreState extends State<ZsControlCore> {
     super.initState();
     _states.addListener(_changed);
     _seed();
-  }
-
-  /// Adds the states the widget drives to a new controller, keeping whatever it was forced to.
-  void _seed() {
-    if (_disabled) {
-      _states.update(WidgetState.disabled, true);
-    }
-    if (widget.selected) {
-      _states.update(WidgetState.selected, true);
-    }
-    if (widget.error) {
-      _states.update(WidgetState.error, true);
-    }
   }
 
   @override
@@ -242,89 +238,6 @@ class _ZsControlCoreState extends State<ZsControlCore> {
     _ownStates?.dispose();
     _ownFocus?.dispose();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _syncHover() => _states.update(WidgetState.hovered, _hovering && !_inactive && _interactive);
-
-  void _handleHover(bool hovering) {
-    _hovering = hovering;
-    _syncHover();
-  }
-
-  void _handleFocusHighlight(bool visible) => _states.update(WidgetState.focused, visible);
-
-  /// A key press whose activation moved focus away (a menu, a select's list, a sheet) never sees its key-up here:
-  /// the press ends with the focus.
-  void _handleFocusChange(bool focused) {
-    if (!focused && _keyDown) {
-      _keyDown = false;
-      _states.update(WidgetState.pressed, false);
-    }
-  }
-
-  void _activate() {
-    if (_interactive) {
-      widget.onActivate?.call();
-    }
-  }
-
-  void _pointerDown(PointerDownEvent event) {
-    if (_interactive && event.buttons & kPrimaryButton != 0) {
-      _states.update(WidgetState.pressed, true);
-    }
-  }
-
-  void _pointerUp(PointerEvent event) {
-    // The pointer's hit path outlives a control removed mid-press (the inspector's edge closing during a drag).
-    if (mounted && !_keyDown) {
-      _states.update(WidgetState.pressed, false);
-    }
-  }
-
-  static bool _isActivationKey(LogicalKeyboardKey key) =>
-      key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space;
-
-  /// ⌘, ⌃ or ⌥ is held: ⌘↩ belongs to the sheet around a control (the destructive confirm), not to the control.
-  static bool get _modified {
-    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-    return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (!widget.activateOnKeys || !_focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyUpEvent) {
-      return _keyDown ? _release() : KeyEventResult.ignored;
-    }
-    if (!_interactive || _modified) {
-      return KeyEventResult.ignored;
-    }
-    return event is KeyDownEvent ? _press() : KeyEventResult.handled;
-  }
-
-  KeyEventResult _press() {
-    _keyDown = true;
-    _states.update(WidgetState.pressed, true);
-    _activate();
-    return KeyEventResult.handled;
-  }
-
-  KeyEventResult _release() {
-    _keyDown = false;
-    _states.update(WidgetState.pressed, false);
-    return KeyEventResult.handled;
-  }
-
-  String? _tooltip(String? label, String? hint) {
-    final String? text = ZsTooltip.semanticsOf(context);
-    return text == null || text == label || text == hint ? null : text;
   }
 
   @override
@@ -414,5 +327,92 @@ class _ZsControlCoreState extends State<ZsControlCore> {
       );
     }
     return control;
+  }
+
+  /// Adds the states the widget drives to a new controller, keeping whatever it was forced to.
+  void _seed() {
+    if (_disabled) {
+      _states.update(WidgetState.disabled, true);
+    }
+    if (widget.selected) {
+      _states.update(WidgetState.selected, true);
+    }
+    if (widget.error) {
+      _states.update(WidgetState.error, true);
+    }
+  }
+
+  void _changed() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _syncHover() => _states.update(WidgetState.hovered, _hovering && !_inactive && _interactive);
+
+  void _handleHover(bool hovering) {
+    _hovering = hovering;
+    _syncHover();
+  }
+
+  void _handleFocusHighlight(bool visible) => _states.update(WidgetState.focused, visible);
+
+  /// A key press whose activation moved focus away (a menu, a select's list, a sheet) never sees its key-up here:
+  /// the press ends with the focus.
+  void _handleFocusChange(bool focused) {
+    if (!focused && _keyDown) {
+      _keyDown = false;
+      _states.update(WidgetState.pressed, false);
+    }
+  }
+
+  void _activate() {
+    if (_interactive) {
+      widget.onActivate?.call();
+    }
+  }
+
+  void _pointerDown(PointerDownEvent event) {
+    if (_interactive && event.buttons & kPrimaryButton != 0) {
+      _states.update(WidgetState.pressed, true);
+    }
+  }
+
+  void _pointerUp(PointerEvent event) {
+    // The pointer's hit path outlives a control removed mid-press (the inspector's edge closing during a drag).
+    if (mounted && !_keyDown) {
+      _states.update(WidgetState.pressed, false);
+    }
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    if (!widget.activateOnKeys || !_focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyUpEvent) {
+      return _keyDown ? _release() : KeyEventResult.ignored;
+    }
+    if (!_interactive || _modified) {
+      return KeyEventResult.ignored;
+    }
+    return event is KeyDownEvent ? _press() : KeyEventResult.handled;
+  }
+
+  KeyEventResult _press() {
+    _keyDown = true;
+    _states.update(WidgetState.pressed, true);
+    _activate();
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _release() {
+    _keyDown = false;
+    _states.update(WidgetState.pressed, false);
+    return KeyEventResult.handled;
+  }
+
+  String? _tooltip(String? label, String? hint) {
+    final String? text = ZsTooltip.semanticsOf(context);
+    return text == null || text == label || text == hint ? null : text;
   }
 }

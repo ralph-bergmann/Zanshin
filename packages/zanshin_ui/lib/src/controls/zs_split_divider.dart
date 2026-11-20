@@ -56,6 +56,13 @@ class ZsSplitDivider extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// The band's thickness (`flex:0 0 12px`, design inspector-study.css:78).
+  static const double band = 12;
+
+  /// A key step and the step with ⇧.
+  static const double _step = 10;
+  static const double _bigStep = 50;
+
   /// The axis the two panes lie along.
   final Axis axis;
 
@@ -92,13 +99,6 @@ class ZsSplitDivider extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// The band's thickness (`flex:0 0 12px`, design inspector-study.css:78).
-  static const double band = 12;
-
-  /// A key step and the step with ⇧.
-  static const double _step = 10;
-  static const double _bigStep = 50;
-
   @override
   State<ZsSplitDivider> createState() => _ZsSplitDividerState();
 }
@@ -134,66 +134,6 @@ class _ZsSplitDividerState extends State<ZsSplitDivider> {
     }
     super.dispose();
   }
-
-  // The minimum loses when both cannot hold: the host passes the other pane's minimum through [max].
-  double _clamp(double value) => math.max(0, math.min(widget.max, math.max(widget.min, value)));
-
-  void _report(double value) {
-    if (value != _value) {
-      _reported = value;
-      widget.onChanged(value);
-    }
-  }
-
-  void _settle(double value) {
-    final double next = _clamp(value);
-    if (next == _value) {
-      return;
-    }
-    _report(next);
-    widget.onChangeEnd?.call(next);
-  }
-
-  // A reset to where it already is reports nothing, so the host writes nothing.
-  void _reset() => _settle(widget.defaultValue);
-
-  void _start(DragStartDetails details) {
-    _dragStart = details.globalPosition;
-    _dragValue = _value;
-    _moved = false;
-    if (Overlay.maybeOf(context) != null) {
-      _portal.show();
-    }
-    setState(() => _dragging = true);
-  }
-
-  void _update(DragUpdateDetails details) {
-    if (!_dragging) {
-      return;
-    }
-    // Both points through the current transform, so the divider's own movement cancels out.
-    final box = context.findRenderObject()! as RenderBox;
-    final Offset travel = box.globalToLocal(details.globalPosition) - box.globalToLocal(_dragStart);
-    final double next = _clamp((_dragValue + (_sideBySide ? travel.dx : travel.dy)).roundToDouble());
-    _moved = _moved || next != _value;
-    _report(next);
-  }
-
-  void _end([Object? _]) {
-    if (!_dragging) {
-      return;
-    }
-    if (_portal.isShowing) {
-      _portal.hide();
-    }
-    setState(() => _dragging = false);
-    if (_moved) {
-      widget.onChangeEnd?.call(_value);
-    }
-  }
-
-  String _share(ZsLocalizations strings, double value) =>
-      strings.splitShare(widget.total > 0 ? (value / widget.total).clamp(0, 1) : 0);
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +215,66 @@ class _ZsSplitDividerState extends State<ZsSplitDivider> {
       child: divider,
     );
   }
+
+  // The minimum loses when both cannot hold: the host passes the other pane's minimum through [max].
+  double _clamp(double value) => math.max(0, math.min(widget.max, math.max(widget.min, value)));
+
+  void _report(double value) {
+    if (value != _value) {
+      _reported = value;
+      widget.onChanged(value);
+    }
+  }
+
+  void _settle(double value) {
+    final double next = _clamp(value);
+    if (next == _value) {
+      return;
+    }
+    _report(next);
+    widget.onChangeEnd?.call(next);
+  }
+
+  // A reset to where it already is reports nothing, so the host writes nothing.
+  void _reset() => _settle(widget.defaultValue);
+
+  void _start(DragStartDetails details) {
+    _dragStart = details.globalPosition;
+    _dragValue = _value;
+    _moved = false;
+    if (Overlay.maybeOf(context) != null) {
+      _portal.show();
+    }
+    setState(() => _dragging = true);
+  }
+
+  void _update(DragUpdateDetails details) {
+    if (!_dragging) {
+      return;
+    }
+    // Both points through the current transform, so the divider's own movement cancels out.
+    final box = context.findRenderObject()! as RenderBox;
+    final Offset travel = box.globalToLocal(details.globalPosition) - box.globalToLocal(_dragStart);
+    final double next = _clamp((_dragValue + (_sideBySide ? travel.dx : travel.dy)).roundToDouble());
+    _moved = _moved || next != _value;
+    _report(next);
+  }
+
+  void _end([Object? _]) {
+    if (!_dragging) {
+      return;
+    }
+    if (_portal.isShowing) {
+      _portal.hide();
+    }
+    setState(() => _dragging = false);
+    if (_moved) {
+      widget.onChangeEnd?.call(_value);
+    }
+  }
+
+  String _share(ZsLocalizations strings, double value) =>
+      strings.splitShare(widget.total > 0 ? (value / widget.total).clamp(0, 1) : 0);
 }
 
 /// The grip (4 px, 10 % of the length, `--fl-border`) or, while active, the full-length 2 px accent line (design

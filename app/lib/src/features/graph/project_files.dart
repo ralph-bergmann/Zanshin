@@ -199,6 +199,9 @@ class ProjectFiles {
   /// The environment a program starts with, its `PATH` the one searched.
   final Map<String, String> Function() environment;
 
+  /// The chosen editor: null for none, a launcher of [editorLaunchers], else a custom command.
+  String? get editor => settings.value.general.editor;
+
   /// [path] (a repo path) as an absolute path.
   String absolute(String path) => '$root/$path';
 
@@ -218,9 +221,6 @@ class ProjectFiles {
     final int newlines = bytes.where((byte) => byte == 0x0A).length;
     return bytes.isNotEmpty && bytes.last != 0x0A ? newlines + 1 : newlines;
   }
-
-  /// The chosen editor: null for none, a launcher of [editorLaunchers], else a custom command.
-  String? get editor => settings.value.general.editor;
 
   /// Writes [text] to the clipboard and, through [context] while it is mounted, tells VoiceOver "Copied"
   /// ([announceCopied]); a failed write is logged.

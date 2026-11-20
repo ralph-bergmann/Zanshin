@@ -94,15 +94,15 @@ class GraphSearchRef {
   };
 
   @override
+  int get hashCode => Object.hash(name, key, remote, tracked);
+
+  @override
   bool operator ==(Object other) =>
       other is GraphSearchRef &&
       other.name == name &&
       other.key == key &&
       other.remote == remote &&
       other.tracked == tracked;
-
-  @override
-  int get hashCode => Object.hash(name, key, remote, tracked);
 
   @override
   String toString() => 'GraphSearchRef($display → $key${tracked ? '' : ', untracked'})';

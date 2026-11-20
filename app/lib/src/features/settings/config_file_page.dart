@@ -161,6 +161,9 @@ class SettingsConfigFilePage extends StatefulWidget {
 }
 
 class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
+  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
+  static const double _minGutter = 44;
+
   final _text = _ConfigEditingController();
   final _focus = FocusNode(debugLabel: 'config file editor');
   final _undo = UndoHistoryController();
@@ -183,9 +186,6 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
   /// The draft the last refused Save sent; the spot is marked only while the text still is that draft.
   String? _errorDraft;
 
-  /// jj's spot in the text, while the text is still the refused draft, else null.
-  TextRange? get _markedRange => _text.text == _errorDraft ? _parse?.range : null;
-
   var _justSaved = false;
   Timer? _justSavedTimer;
 
@@ -193,8 +193,8 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
   String? _disk;
   StreamSubscription<void>? _watch;
 
-  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
-  static const double _minGutter = 44;
+  /// jj's spot in the text, while the text is still the refused draft, else null.
+  TextRange? get _markedRange => _text.text == _errorDraft ? _parse?.range : null;
 
   bool get _dirty => !_loading && _loadError == null && _text.text != _saved;
 
@@ -220,6 +220,31 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
     _vertical.dispose();
     _horizontal.dispose();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String? project = widget.vm.projectName;
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_save()),
+      },
+      child: SettingsPage(
+        back: widget.back,
+        onBack: widget.onBack,
+        title: s.settingsConfigTitle,
+        intro: widget.scope == ConfigScope.user
+            ? s.settingsConfigIntroUser
+            : s.settingsConfigIntroProject(project ?? widget.back),
+        spacing: 14,
+        children: <Widget>[
+          Expanded(child: _well(context, s)),
+          if (_parse != null || _failure != null) _error(context, s),
+          _footer(context, s),
+        ],
+      ),
+    );
   }
 
   void _refocused() => setState(() {});
@@ -360,31 +385,6 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
     }
     _focus.requestFocus();
     _text.selection = TextSelection.collapsed(offset: math.min(range.start, _text.text.length));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final String? project = widget.vm.projectName;
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_save()),
-      },
-      child: SettingsPage(
-        back: widget.back,
-        onBack: widget.onBack,
-        title: s.settingsConfigTitle,
-        intro: widget.scope == ConfigScope.user
-            ? s.settingsConfigIntroUser
-            : s.settingsConfigIntroProject(project ?? widget.back),
-        spacing: 14,
-        children: <Widget>[
-          Expanded(child: _well(context, s)),
-          if (_parse != null || _failure != null) _error(context, s),
-          _footer(context, s),
-        ],
-      ),
-    );
   }
 
   Widget _well(BuildContext context, AppLocalizations s) {

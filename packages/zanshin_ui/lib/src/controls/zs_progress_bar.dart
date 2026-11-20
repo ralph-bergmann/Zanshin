@@ -23,6 +23,17 @@ class ZsProgressBar extends StatefulWidget implements ZsControl {
   const ZsProgressBar({this.value, this.max = 1, this.label, this.width = 200, this.identifier, super.key})
     : assert(max > 0, 'The maximum must be positive.');
 
+  /// The groove's height (DS components/controls/controls.css:56).
+  static const double _height = 4;
+
+  /// The sweep's share of the groove, and its travel in fill widths (DS components/controls/controls.css:58-59).
+  static const _sweep = .32;
+  static const double _from = -1;
+  static const _to = 3.2;
+
+  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:59).
+  static const _pulse = .45;
+
   /// The progress, between 0 and [max]; null is indeterminate.
   final double? value;
 
@@ -37,17 +48,6 @@ class ZsProgressBar extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// The groove's height (DS components/controls/controls.css:56).
-  static const double _height = 4;
-
-  /// The sweep's share of the groove, and its travel in fill widths (DS components/controls/controls.css:58-59).
-  static const _sweep = .32;
-  static const double _from = -1;
-  static const _to = 3.2;
-
-  /// The lowest opacity of the reduce-motion pulse (DS components/controls/controls.css:59).
-  static const _pulse = .45;
 
   @override
   State<ZsProgressBar> createState() => _ZsProgressBarState();
@@ -66,19 +66,6 @@ class _ZsProgressBarState extends State<ZsProgressBar> with SingleTickerProvider
   void didUpdateWidget(ZsProgressBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     _run();
-  }
-
-  void _run() {
-    if (widget.value == null) {
-      final Duration period = ZsMotion.of(context).durShimmer;
-      if (!_sweep.isAnimating || _sweep.duration != period) {
-        _sweep
-          ..duration = period
-          ..repeat();
-      }
-    } else if (_sweep.isAnimating) {
-      _sweep.stop();
-    }
   }
 
   @override
@@ -133,6 +120,19 @@ class _ZsProgressBarState extends State<ZsProgressBar> with SingleTickerProvider
       value: semanticsValue,
       child: bar,
     );
+  }
+
+  void _run() {
+    if (widget.value == null) {
+      final Duration period = ZsMotion.of(context).durShimmer;
+      if (!_sweep.isAnimating || _sweep.duration != period) {
+        _sweep
+          ..duration = period
+          ..repeat();
+      }
+    } else if (_sweep.isAnimating) {
+      _sweep.stop();
+    }
   }
 }
 

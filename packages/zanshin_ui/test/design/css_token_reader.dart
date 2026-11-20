@@ -118,9 +118,6 @@ class CssTokenSheet {
     return CssTokenSheet._(rules);
   }
 
-  /// The rules in import order.
-  final List<CssRule> rules;
-
   /// The token files of the DS at [root], in the import order of its styles.css.
   static Map<String, String> readFiles([String root = dsRoot]) {
     final String styles = File('$root/styles.css').readAsStringSync();
@@ -129,6 +126,44 @@ class CssTokenSheet {
         match.group(1)!: File('$root/${match.group(1)}').readAsStringSync(),
     };
   }
+
+  static Map<String, String> _declarations(CssRule rule) => <String, String>{
+    for (final CssDeclaration declaration in rule.declarations)
+      declaration.name: declaration.value.replaceAll(RegExp(r'\s+'), ''),
+  };
+
+  static int _compare(List<int> a, List<int> b) {
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) {
+        return a[i].compareTo(b[i]);
+      }
+    }
+    return 0;
+  }
+
+  static bool _matches(Map<String, String?> conditions, ZsAppearance appearance) {
+    for (final MapEntry<String, String?>(key: name, :value) in conditions.entries) {
+      final bool holds = switch (name) {
+        'theme' => value == appearance.theme.name,
+        'accent' =>
+          appearance.family != ZsAccentFamily.multicolor && (value == null || value == appearance.family.name),
+        'contrast' => appearance.increasedContrast && value == 'more',
+        'transparency' => appearance.reduceTransparency && value == 'reduce',
+        'window' => appearance.inactive && value == 'inactive',
+        'motion' => appearance.reduceMotion && value == 'reduce',
+        'fullscreen' => appearance.fullScreen,
+        'density' => appearance.density.name == value,
+        _ => throw FormatException('unknown condition $name'),
+      };
+      if (!holds) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The rules in import order.
+  final List<CssRule> rules;
 
   /// Every custom property [appearance] resolves to, as raw text after `var()` and `calc()`.
   Map<String, String> resolveRaw(ZsAppearance appearance) {
@@ -227,41 +262,6 @@ class CssTokenSheet {
       }
     }
     return drift;
-  }
-
-  static Map<String, String> _declarations(CssRule rule) => <String, String>{
-    for (final CssDeclaration declaration in rule.declarations)
-      declaration.name: declaration.value.replaceAll(RegExp(r'\s+'), ''),
-  };
-
-  static int _compare(List<int> a, List<int> b) {
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
-        return a[i].compareTo(b[i]);
-      }
-    }
-    return 0;
-  }
-
-  static bool _matches(Map<String, String?> conditions, ZsAppearance appearance) {
-    for (final MapEntry<String, String?>(key: name, :value) in conditions.entries) {
-      final bool holds = switch (name) {
-        'theme' => value == appearance.theme.name,
-        'accent' =>
-          appearance.family != ZsAccentFamily.multicolor && (value == null || value == appearance.family.name),
-        'contrast' => appearance.increasedContrast && value == 'more',
-        'transparency' => appearance.reduceTransparency && value == 'reduce',
-        'window' => appearance.inactive && value == 'inactive',
-        'motion' => appearance.reduceMotion && value == 'reduce',
-        'fullscreen' => appearance.fullScreen,
-        'density' => appearance.density.name == value,
-        _ => throw FormatException('unknown condition $name'),
-      };
-      if (!holds) {
-        return false;
-      }
-    }
-    return true;
   }
 }
 

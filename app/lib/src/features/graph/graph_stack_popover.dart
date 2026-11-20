@@ -82,6 +82,8 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
   ZsMotion _tokens = ZsMotion.full;
   var _started = false;
 
+  String get _key => widget.layout.keyOf(widget.node);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -115,19 +117,6 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
     _scroll.dispose();
     super.dispose();
   }
-
-  String get _key => widget.layout.keyOf(widget.node);
-
-  void _rowEntered(int row) {
-    _rest?.cancel();
-    _rest = Timer(graphStackRowRest, () {
-      if (mounted && !widget.closing) {
-        setState(() => _callout = row);
-      }
-    });
-  }
-
-  void _rowExited() => _rest?.cancel();
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +208,17 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
       ),
     );
   }
+
+  void _rowEntered(int row) {
+    _rest?.cancel();
+    _rest = Timer(graphStackRowRest, () {
+      if (mounted && !widget.closing) {
+        setState(() => _callout = row);
+      }
+    });
+  }
+
+  void _rowExited() => _rest?.cancel();
 }
 
 enum _Part { list, callout }

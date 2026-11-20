@@ -59,33 +59,6 @@ class GraphView extends StatefulWidget {
     super.key,
   });
 
-  /// The graph search a gap's "Show in `all()`" switches (Story 10.19); without one the model switches alone.
-  final GraphSearchController? search;
-
-  /// The view model; its owner initialises and disposes it.
-  final GraphViewModel model;
-
-  /// The inspector the card menu's Describe… opens (Story 10.15); not `inspector`, the shell slot's name.
-  final InspectorViewModel? inspectorModel;
-
-  /// `jj bookmark list --all-remotes`, read by the bookmark popover for Track / Untrack (Story 10.15).
-  final Future<List<Bookmark>> Function()? bookmarks;
-
-  /// The bookmark popover's Delete through the project's delete flow (Story 10.44).
-  final GraphDeleteBookmark? deleteBookmark;
-
-  /// `jj tag list --all-remotes` as bookmark-shaped rows, read by the tag popover (Story 10.45).
-  final Future<List<Bookmark>> Function()? tags;
-
-  /// The tag popover's Delete… through the project's delete flow (Story 10.45).
-  final GraphDeleteBookmark? deleteTag;
-
-  /// The card width and detail.
-  final GraphViewOptions options;
-
-  /// The insets outside a shell.
-  final EdgeInsets insets;
-
   /// The shell's stale-notice slot for [model]: the notice while the working copy is stale, else null (the shell
   /// fades it out). The host rebuilds it when [model] notifies.
   static Widget? staleNotice(GraphViewModel model) {
@@ -114,6 +87,33 @@ class GraphView extends StatefulWidget {
   static Widget? inspector(InspectorViewModel inspector) =>
       inspector.graph.selected == null ? null : GraphInspector(model: inspector);
 
+  /// The graph search a gap's "Show in `all()`" switches (Story 10.19); without one the model switches alone.
+  final GraphSearchController? search;
+
+  /// The view model; its owner initialises and disposes it.
+  final GraphViewModel model;
+
+  /// The inspector the card menu's Describe… opens (Story 10.15); not `inspector`, the shell slot's name.
+  final InspectorViewModel? inspectorModel;
+
+  /// `jj bookmark list --all-remotes`, read by the bookmark popover for Track / Untrack (Story 10.15).
+  final Future<List<Bookmark>> Function()? bookmarks;
+
+  /// The bookmark popover's Delete through the project's delete flow (Story 10.44).
+  final GraphDeleteBookmark? deleteBookmark;
+
+  /// `jj tag list --all-remotes` as bookmark-shaped rows, read by the tag popover (Story 10.45).
+  final Future<List<Bookmark>> Function()? tags;
+
+  /// The tag popover's Delete… through the project's delete flow (Story 10.45).
+  final GraphDeleteBookmark? deleteTag;
+
+  /// The card width and detail.
+  final GraphViewOptions options;
+
+  /// The insets outside a shell.
+  final EdgeInsets insets;
+
   @override
   State<GraphView> createState() => _GraphViewState();
 }
@@ -128,21 +128,16 @@ class _GraphViewState extends State<GraphView> {
   Size? _windowSize;
   ValueListenable<CalmPhase>? _calm;
 
+  // Story 10.10: the shell's item-drag hold while a drag (or its after-drop menu) lasts, and the ghost's overlay entry.
+  CalmHold? _dragHold;
+  OverlayEntry? _ghost;
+
   @override
   void initState() {
     super.initState();
     _attach(widget.model);
     _cards.selected.addListener(_selectionChanged);
     _focus.addListener(_focusChanged);
-  }
-
-  @override
-  void didUpdateWidget(GraphView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.model, widget.model)) {
-      _detach(oldWidget.model);
-      _attach(widget.model);
-    }
   }
 
   @override
@@ -180,11 +175,13 @@ class _GraphViewState extends State<GraphView> {
     _hoverGate();
   }
 
-  // Debug only (hot reload): a changed layout or router shows without a jj operation.
   @override
-  void reassemble() {
-    super.reassemble();
-    widget.model.reload();
+  void didUpdateWidget(GraphView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.model, widget.model)) {
+      _detach(oldWidget.model);
+      _attach(widget.model);
+    }
   }
 
   @override
@@ -196,13 +193,87 @@ class _GraphViewState extends State<GraphView> {
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = widget.model;
+    final GraphInsets? shell = context.dependOnInheritedWidgetOfExactType<ShellScope>()?.layout.insets;
+    final EdgeInsets insets = shell == null
+        ? widget.insets
+        : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
+    final GraphLayout? layout = model.layout;
+    final Widget? caption = _caption(context, model);
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: Listener(
+        // A press in the graph gives it focus (Esc acts then), without showing the keyboard ring.
+        onPointerDown: (_) {
+          _pointerFocus = true;
+          _focus.hasFocus ? _focusChanged() : _focus.requestFocus();
+        },
+        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15).
+        onPointerSignal: (_) => _cards.closeMenus(),
+        onPointerPanZoomStart: (_) => _cards.closeMenus(),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (layout != null)
+              GraphCanvas(
+                key: const ValueKey<String>('graph-canvas'),
+                layout: layout,
+                cards: _cards,
+                options: widget.options,
+                insets: insets,
+                reveal: model.reveal,
+                pulse: model.pulse,
+                pendingKeys: model.pendingKeys,
+                anchorHint: model.anchorHint,
+                content: model.content,
+                onUserScroll: _reportUserScroll,
+                onWorkingCopyDirection: model.setWorkingCopyDirection,
+                minimapSource: model.minimapSource,
+                inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
+                entering: model.entering,
+                onExpandStack: model.expandStack,
+                onCollapseStack: model.collapseStack,
+                flash: model.flash,
+                onShowGap: _showGap,
+                showChange: model.showChange,
+                transition: model.transition,
+                drag: model.drag,
+              ),
+            if (layout != null) ...<Widget>[
+              GraphCardMenuHost(cards: _cards, model: model, inspector: widget.inspectorModel),
+              GraphBookmarkMenuHost(
+                cards: _cards,
+                model: model,
+                bookmarks: widget.bookmarks,
+                deleteBookmark: widget.deleteBookmark,
+              ),
+              GraphTagMenuHost(cards: _cards, model: model, tags: widget.tags, deleteTag: widget.deleteTag),
+            ],
+            if (caption != null)
+              Padding(
+                key: const ValueKey<String>('graph-caption'),
+                padding: insets,
+                child: Center(child: caption),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Debug only (hot reload): a changed layout or router shows without a jj operation.
+  @override
+  void reassemble() {
+    super.reassemble();
+    widget.model.reload();
+  }
+
   /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
   void _hoverGate() =>
       _cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && widget.model.drag.payload == null;
-
-  // Story 10.10: the shell's item-drag hold while a drag (or its after-drop menu) lasts, and the ghost's overlay entry.
-  CalmHold? _dragHold;
-  OverlayEntry? _ghost;
 
   void _dragChanged() {
     final GraphDrag drag = widget.model.drag;
@@ -375,77 +446,6 @@ class _GraphViewState extends State<GraphView> {
   }
 
   void _reportUserScroll(double amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount);
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphViewModel model = widget.model;
-    final GraphInsets? shell = context.dependOnInheritedWidgetOfExactType<ShellScope>()?.layout.insets;
-    final EdgeInsets insets = shell == null
-        ? widget.insets
-        : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
-    final GraphLayout? layout = model.layout;
-    final Widget? caption = _caption(context, model);
-    return Focus(
-      focusNode: _focus,
-      onKeyEvent: _onKey,
-      child: Listener(
-        // A press in the graph gives it focus (Esc acts then), without showing the keyboard ring.
-        onPointerDown: (_) {
-          _pointerFocus = true;
-          _focus.hasFocus ? _focusChanged() : _focus.requestFocus();
-        },
-        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15).
-        onPointerSignal: (_) => _cards.closeMenus(),
-        onPointerPanZoomStart: (_) => _cards.closeMenus(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            if (layout != null)
-              GraphCanvas(
-                key: const ValueKey<String>('graph-canvas'),
-                layout: layout,
-                cards: _cards,
-                options: widget.options,
-                insets: insets,
-                reveal: model.reveal,
-                pulse: model.pulse,
-                pendingKeys: model.pendingKeys,
-                anchorHint: model.anchorHint,
-                content: model.content,
-                onUserScroll: _reportUserScroll,
-                onWorkingCopyDirection: model.setWorkingCopyDirection,
-                minimapSource: model.minimapSource,
-                inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
-                entering: model.entering,
-                onExpandStack: model.expandStack,
-                onCollapseStack: model.collapseStack,
-                flash: model.flash,
-                onShowGap: _showGap,
-                showChange: model.showChange,
-                transition: model.transition,
-                drag: model.drag,
-              ),
-            if (layout != null) ...<Widget>[
-              GraphCardMenuHost(cards: _cards, model: model, inspector: widget.inspectorModel),
-              GraphBookmarkMenuHost(
-                cards: _cards,
-                model: model,
-                bookmarks: widget.bookmarks,
-                deleteBookmark: widget.deleteBookmark,
-              ),
-              GraphTagMenuHost(cards: _cards, model: model, tags: widget.tags, deleteTag: widget.deleteTag),
-            ],
-            if (caption != null)
-              Padding(
-                key: const ValueKey<String>('graph-caption'),
-                padding: insets,
-                child: Center(child: caption),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget? _caption(BuildContext context, GraphViewModel model) {
     final ZsColors colors = ZsColors.of(context);

@@ -251,6 +251,10 @@ class ZsMetrics {
     zDrag: 90,
   );
 
+  /// `.zs-win{--tl-mid-y:26px}` (DS components/window/window.css:26): dialog windows keep the system's button
+  /// position; their header centres on it when no block is measured.
+  static const double dialogTlMidY = 26;
+
   /// `--focus-w` (DS tokens/states.css:18).
   final double focusW;
 
@@ -355,33 +359,14 @@ class ZsMetrics {
   /// block never changes it ([ZsMetrics.resolve]).
   final double tlMidY;
 
-  /// `.zs-win{--tl-mid-y:26px}` (DS components/window/window.css:26): dialog windows keep the system's button
-  /// position; their header centres on it when no block is measured.
-  static const double dialogTlMidY = 26;
-
   /// `--chrome-inset` (DS tokens/spacing.css:32).
   final double chromeInset;
-
-  /// `--chrome-h` (DS tokens/spacing.css:33).
-  double get chromeH => controlXl;
-
-  /// `--chrome-control` (DS tokens/spacing.css:34).
-  double get chromeControl => controlLg;
 
   /// `--chrome-rail-btn` (DS tokens/spacing.css:35).
   final double chromeRailBtn;
 
   /// `--chrome-col` (DS tokens/spacing.css:36).
   final double chromeCol;
-
-  /// `--chrome-first-x` (DS tokens/spacing.css:37).
-  double get chromeFirstX => tlX + tlBlockW + chromeInset;
-
-  /// `--chrome-bar-y` (DS tokens/spacing.css:38): the bar centred on the traffic lights, 12 at the reference.
-  double get chromeBarY => tlMidY - chromeH / 2;
-
-  /// `--chrome-top` (DS tokens/spacing.css:39): 68 at the reference.
-  double get chromeTop => tlMidY + chromeH / 2 + chromeInset;
 
   /// `--chrome-left` (DS tokens/spacing.css:40).
   final double chromeLeft;
@@ -506,6 +491,103 @@ class ZsMetrics {
 
   /// `--z-drag` (DS tokens/effects.css:48).
   final int zDrag;
+
+  /// `--chrome-h` (DS tokens/spacing.css:33).
+  double get chromeH => controlXl;
+
+  /// `--chrome-control` (DS tokens/spacing.css:34).
+  double get chromeControl => controlLg;
+
+  /// `--chrome-first-x` (DS tokens/spacing.css:37).
+  double get chromeFirstX => tlX + tlBlockW + chromeInset;
+
+  /// `--chrome-bar-y` (DS tokens/spacing.css:38): the bar centred on the traffic lights, 12 at the reference.
+  double get chromeBarY => tlMidY - chromeH / 2;
+
+  /// `--chrome-top` (DS tokens/spacing.css:39): 68 at the reference.
+  double get chromeTop => tlMidY + chromeH / 2 + chromeInset;
+
+  @override
+  int get hashCode => Object.hashAll(<Object>[
+    focusW,
+    focusOffset,
+    focusOffsetInset,
+    focusOffsetCard,
+    focusSettle,
+    fieldHalo,
+    disabledOpacity,
+    scrollW,
+    scrollWHover,
+    scrollGutter,
+    space0,
+    spacePx,
+    space05,
+    space1,
+    space15,
+    space2,
+    space25,
+    space3,
+    space35,
+    space4,
+    space5,
+    space6,
+    space7,
+    space8,
+    controlXs,
+    controlSm,
+    controlMd,
+    controlLg,
+    controlXl,
+    tlSize,
+    tlPitch,
+    tlX,
+    tlBlockW,
+    tlMidY,
+    chromeInset,
+    chromeRailBtn,
+    chromeCol,
+    chromeLeft,
+    windowHdH,
+    inspectorW,
+    inspectorWMin,
+    panelW,
+    panelWMin,
+    graphMinW,
+    resizeHit,
+    resizeHitOut,
+    minimapW,
+    cardW,
+    cardHCompact,
+    cardHDetailed,
+    cardPadX,
+    graphGapX,
+    graphGapY,
+    graphPad,
+    rowStep,
+    radiusKbd,
+    radiusXs,
+    radiusTag,
+    radiusSm,
+    radiusChip,
+    radiusMd,
+    radiusBtn,
+    radiusCard,
+    radiusRail,
+    radiusWell,
+    radiusPopover,
+    radiusIsland,
+    radiusPanel,
+    radiusDialog,
+    radiusPill,
+    radiusIcon,
+    zChrome,
+    zPreview,
+    zDialog,
+    zMenu,
+    zDrop,
+    zTooltip,
+    zDrag,
+  ]);
 
   /// Returns a copy with the given values replaced.
   ZsMetrics copyWith({
@@ -843,86 +925,4 @@ class ZsMetrics {
           other.zDrop == zDrop &&
           other.zTooltip == zTooltip &&
           other.zDrag == zDrag;
-
-  @override
-  int get hashCode => Object.hashAll(<Object>[
-    focusW,
-    focusOffset,
-    focusOffsetInset,
-    focusOffsetCard,
-    focusSettle,
-    fieldHalo,
-    disabledOpacity,
-    scrollW,
-    scrollWHover,
-    scrollGutter,
-    space0,
-    spacePx,
-    space05,
-    space1,
-    space15,
-    space2,
-    space25,
-    space3,
-    space35,
-    space4,
-    space5,
-    space6,
-    space7,
-    space8,
-    controlXs,
-    controlSm,
-    controlMd,
-    controlLg,
-    controlXl,
-    tlSize,
-    tlPitch,
-    tlX,
-    tlBlockW,
-    tlMidY,
-    chromeInset,
-    chromeRailBtn,
-    chromeCol,
-    chromeLeft,
-    windowHdH,
-    inspectorW,
-    inspectorWMin,
-    panelW,
-    panelWMin,
-    graphMinW,
-    resizeHit,
-    resizeHitOut,
-    minimapW,
-    cardW,
-    cardHCompact,
-    cardHDetailed,
-    cardPadX,
-    graphGapX,
-    graphGapY,
-    graphPad,
-    rowStep,
-    radiusKbd,
-    radiusXs,
-    radiusTag,
-    radiusSm,
-    radiusChip,
-    radiusMd,
-    radiusBtn,
-    radiusCard,
-    radiusRail,
-    radiusWell,
-    radiusPopover,
-    radiusIsland,
-    radiusPanel,
-    radiusDialog,
-    radiusPill,
-    radiusIcon,
-    zChrome,
-    zPreview,
-    zDialog,
-    zMenu,
-    zDrop,
-    zTooltip,
-    zDrag,
-  ]);
 }

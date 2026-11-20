@@ -230,6 +230,9 @@ class _Actions implements GraphActions {
 
 /// Reads that never answer: the inspector's fetch stays pending.
 class _Details implements GraphDetails {
+  /// Every plan asked for, by change id; none combines a description, so the squash runs at once.
+  final plans = <String>[];
+
   @override
   Future<ShowEntry> show(String commitId) => Completer<ShowEntry>().future;
 
@@ -261,9 +264,6 @@ class _Details implements GraphDetails {
 
   @override
   Future<bool?> splitLegacyBookmarks() async => true;
-
-  /// Every plan asked for, by change id; none combines a description, so the squash runs at once.
-  final plans = <String>[];
 
   @override
   Future<SquashPlan> squashPlan(String changeId) async {

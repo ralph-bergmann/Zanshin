@@ -24,11 +24,23 @@ class GraphPreferences extends ChangeNotifier {
     _store.addListener(_changed);
   }
 
+  /// The card width step of the slider.
+  static const double cardWidthStep = 10;
+
+  /// [width] clamped to 160–400 and snapped to [cardWidthStep]; a non-finite width (a hand-edited file) reads as 240.
+  static double snapCardWidth(double width) {
+    final double finite = width.isFinite ? width : const GraphSettings().cardWidth;
+    return ((finite / cardWidthStep).round() * cardWidthStep).clamp(
+      GraphMetrics.minCardWidth,
+      GraphMetrics.maxCardWidth,
+    );
+  }
+
   final SettingsStore _store;
   GraphSettings _graph;
 
-  /// The card width step of the slider.
-  static const double cardWidthStep = 10;
+  /// The model later Layout and Group stacks changes go to; null for none.
+  GraphViewModel? model;
 
   /// The layout mode.
   GraphMode get layout => switch (_graph.layout) {
@@ -45,15 +57,6 @@ class GraphPreferences extends ChangeNotifier {
   /// The view's options; the stored width clamped to 160–400 and snapped to [cardWidthStep].
   GraphViewOptions get options =>
       GraphViewOptions(layout: layout, detailedCards: _graph.detailedCards, cardWidth: snapCardWidth(_graph.cardWidth));
-
-  /// [width] clamped to 160–400 and snapped to [cardWidthStep]; a non-finite width (a hand-edited file) reads as 240.
-  static double snapCardWidth(double width) {
-    final double finite = width.isFinite ? width : const GraphSettings().cardWidth;
-    return ((finite / cardWidthStep).round() * cardWidthStep).clamp(
-      GraphMetrics.minCardWidth,
-      GraphMetrics.maxCardWidth,
-    );
-  }
 
   /// Initialises [model] on [source] with the stored layout and Group stacks in its first request, and [stackStore]'s
   /// toggles (Story 10.17), and binds it as [model].
@@ -78,9 +81,6 @@ class GraphPreferences extends ChangeNotifier {
     );
     this.model = model;
   }
-
-  /// The model later Layout and Group stacks changes go to; null for none.
-  GraphViewModel? model;
 
   /// Sets the layout mode.
   void setLayout(GraphMode mode) => _write(

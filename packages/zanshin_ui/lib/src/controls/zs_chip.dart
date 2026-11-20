@@ -85,6 +85,9 @@ class ZsChip extends StatelessWidget implements ZsControl {
     super.key,
   });
 
+  /// A filter chip's value is at most this wide (DS components/controls/controls.css:85).
+  static const double _maxLabel = 220;
+
   /// The chip's text.
   final String label;
 
@@ -118,47 +121,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// A filter chip's value is at most this wide (DS components/controls/controls.css:85).
-  static const double _maxLabel = 220;
-
   bool get _toggle => kind == ZsChipKind.toggle || kind == ZsChipKind.not;
-
-  _ChipLook _look(ZsColors c, ZsControlStatus s, {required bool contrast}) {
-    final bool hover = s.hovered;
-    final bool press = s.pressed;
-    final Color edge = contrast && kind != ZsChipKind.add
-        ? (kind == ZsChipKind.toggle && on ? c.accentLine : c.borderStrong)
-        : _clear;
-    if (kind == ZsChipKind.toggle && on) {
-      return (
-        fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
-        text: hover || press ? c.text : c.accentText,
-        edge: edge,
-      );
-    }
-    if (kind == ZsChipKind.not && on) {
-      return (
-        fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
-        text: hover || press ? c.text : c.rem,
-        edge: edge,
-      );
-    }
-    if (kind == ZsChipKind.add) {
-      return (
-        fill: press ? c.flOn : (hover ? c.flHover : _clear),
-        text: hover || press ? c.text : c.textMuted,
-        edge: c.borderStrong,
-      );
-    }
-    if (kind == ZsChipKind.filter) {
-      return (fill: c.flOn, text: c.text, edge: edge);
-    }
-    return (
-      fill: press ? c.flPress : (hover ? c.flOn : c.flHover),
-      text: hover || press ? c.text : c.textMuted,
-      edge: edge,
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -249,17 +212,54 @@ class ZsChip extends StatelessWidget implements ZsControl {
       },
     );
   }
+
+  _ChipLook _look(ZsColors c, ZsControlStatus s, {required bool contrast}) {
+    final bool hover = s.hovered;
+    final bool press = s.pressed;
+    final Color edge = contrast && kind != ZsChipKind.add
+        ? (kind == ZsChipKind.toggle && on ? c.accentLine : c.borderStrong)
+        : _clear;
+    if (kind == ZsChipKind.toggle && on) {
+      return (
+        fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
+        text: hover || press ? c.text : c.accentText,
+        edge: edge,
+      );
+    }
+    if (kind == ZsChipKind.not && on) {
+      return (
+        fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
+        text: hover || press ? c.text : c.rem,
+        edge: edge,
+      );
+    }
+    if (kind == ZsChipKind.add) {
+      return (
+        fill: press ? c.flOn : (hover ? c.flHover : _clear),
+        text: hover || press ? c.text : c.textMuted,
+        edge: c.borderStrong,
+      );
+    }
+    if (kind == ZsChipKind.filter) {
+      return (fill: c.flOn, text: c.text, edge: edge);
+    }
+    return (
+      fill: press ? c.flPress : (hover ? c.flOn : c.flHover),
+      text: hover || press ? c.text : c.textMuted,
+      edge: edge,
+    );
+  }
 }
 
 class _ChipPainter extends CustomPainter {
   _ChipPainter({required this.look, required this.radius, required this.dashed});
 
+  /// A 1 px dashed border's dash and gap.
+  static const double _dash = 3;
+
   final _ChipLook look;
   final double radius;
   final bool dashed;
-
-  /// A 1 px dashed border's dash and gap.
-  static const double _dash = 3;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -292,11 +292,11 @@ class _ChipPainter extends CustomPainter {
 class _RemoveButton extends StatelessWidget {
   const _RemoveButton({required this.label, required this.onPressed});
 
-  final String label;
-  final VoidCallback? onPressed;
-
   /// `width:20px;height:20px` (DS components/controls/controls.css:86).
   static const double _side = 20;
+
+  final String label;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {

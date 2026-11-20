@@ -55,6 +55,30 @@ class ZsSheet extends StatefulWidget {
   /// `max-height:calc(100% - 48px)` (DS components/surfaces/surfaces.css:30).
   static const _margin = 48.0;
 
+  /// The ids of the Flutter views a sheet shows in, from its mount to its dispose — the menu bar greys what such a
+  /// window must not do while it waits for an answer (Story 11.13). It changes during build and tree finalisation, so a
+  /// listener must not rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
+  static ValueListenable<Set<int>> get openViews => _openViews;
+  static final _openViews = ValueNotifier<Set<int>>(const <int>{});
+
+  // Sheets never stack, but two in one view must not let the first dispose drop the view.
+  static final _sheetsPerView = <int, int>{};
+
+  static void _opened(int viewId) {
+    _sheetsPerView[viewId] = (_sheetsPerView[viewId] ?? 0) + 1;
+    _openViews.value = Set<int>.unmodifiable(_sheetsPerView.keys);
+  }
+
+  static void _gone(int viewId) {
+    final int left = (_sheetsPerView[viewId] ?? 1) - 1;
+    if (left > 0) {
+      _sheetsPerView[viewId] = left;
+      return;
+    }
+    _sheetsPerView.remove(viewId);
+    _openViews.value = Set<int>.unmodifiable(_sheetsPerView.keys);
+  }
+
   /// The name VoiceOver reads for the sheet (the dialog's title).
   final String semanticLabel;
 
@@ -81,30 +105,6 @@ class ZsSheet extends StatefulWidget {
 
   /// The sheet's content.
   final Widget child;
-
-  /// The ids of the Flutter views a sheet shows in, from its mount to its dispose — the menu bar greys what such a
-  /// window must not do while it waits for an answer (Story 11.13). It changes during build and tree finalisation, so a
-  /// listener must not rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
-  static ValueListenable<Set<int>> get openViews => _openViews;
-  static final _openViews = ValueNotifier<Set<int>>(const <int>{});
-
-  // Sheets never stack, but two in one view must not let the first dispose drop the view.
-  static final _sheetsPerView = <int, int>{};
-
-  static void _opened(int viewId) {
-    _sheetsPerView[viewId] = (_sheetsPerView[viewId] ?? 0) + 1;
-    _openViews.value = Set<int>.unmodifiable(_sheetsPerView.keys);
-  }
-
-  static void _gone(int viewId) {
-    final int left = (_sheetsPerView[viewId] ?? 1) - 1;
-    if (left > 0) {
-      _sheetsPerView[viewId] = left;
-      return;
-    }
-    _sheetsPerView.remove(viewId);
-    _openViews.value = Set<int>.unmodifiable(_sheetsPerView.keys);
-  }
 
   @override
   State<ZsSheet> createState() => _ZsSheetState();
@@ -169,61 +169,6 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
       // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
       WidgetsBinding.instance.addPostFrameCallback(widget.closing ? (_) => _returnFocus() : _focusInitial);
     }
-  }
-
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _reported = false;
-      _fade
-        ..reverseDuration = motion.durExitLg
-        ..reverse(from: 1);
-    } else {
-      _focusReturned = false;
-      _fade
-        ..duration = motion.durPop
-        ..forward(from: 0);
-    }
-  }
-
-  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
-  void _onTick() {
-    if (widget.closing && !_reported && _fade.value == 0) {
-      _reported = true;
-      widget.onClosed?.call();
-    }
-  }
-
-  Object? _cancel(DismissIntent intent) {
-    if (!widget.busy && !widget.closing) {
-      widget.onCancel();
-    }
-    return null;
-  }
-
-  void _focusInitial([Duration? _]) {
-    if (!mounted || widget.closing) {
-      return;
-    }
-    final FocusNode? initial = widget.initialFocus;
-    if (initial != null && initial.context != null && initial.canRequestFocus) {
-      initial.requestFocus();
-      return;
-    }
-    final FocusTraversalPolicy policy = FocusTraversalGroup.maybeOfNode(_scope) ?? ReadingOrderTraversalPolicy();
-    (policy.findFirstFocus(_scope, ignoreCurrentFocus: true) ?? _scope).requestFocus();
-  }
-
-  void _returnFocus() {
-    if (_focusReturned) {
-      return;
-    }
-    _focusReturned = true;
-    final FocusNode? opener = _opener;
-    if (opener == null || opener == FocusManager.instance.rootScope || !(opener.context?.mounted ?? false)) {
-      return;
-    }
-    opener.requestFocus();
   }
 
   @override
@@ -291,6 +236,61 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
         ),
       ),
     );
+  }
+
+  void _run() {
+    final ZsMotion motion = ZsMotion.of(context);
+    if (widget.closing) {
+      _reported = false;
+      _fade
+        ..reverseDuration = motion.durExitLg
+        ..reverse(from: 1);
+    } else {
+      _focusReturned = false;
+      _fade
+        ..duration = motion.durPop
+        ..forward(from: 0);
+    }
+  }
+
+  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
+  void _onTick() {
+    if (widget.closing && !_reported && _fade.value == 0) {
+      _reported = true;
+      widget.onClosed?.call();
+    }
+  }
+
+  Object? _cancel(DismissIntent intent) {
+    if (!widget.busy && !widget.closing) {
+      widget.onCancel();
+    }
+    return null;
+  }
+
+  void _focusInitial([Duration? _]) {
+    if (!mounted || widget.closing) {
+      return;
+    }
+    final FocusNode? initial = widget.initialFocus;
+    if (initial != null && initial.context != null && initial.canRequestFocus) {
+      initial.requestFocus();
+      return;
+    }
+    final FocusTraversalPolicy policy = FocusTraversalGroup.maybeOfNode(_scope) ?? ReadingOrderTraversalPolicy();
+    (policy.findFirstFocus(_scope, ignoreCurrentFocus: true) ?? _scope).requestFocus();
+  }
+
+  void _returnFocus() {
+    if (_focusReturned) {
+      return;
+    }
+    _focusReturned = true;
+    final FocusNode? opener = _opener;
+    if (opener == null || opener == FocusManager.instance.rootScope || !(opener.context?.mounted ?? false)) {
+      return;
+    }
+    opener.requestFocus();
   }
 
   Widget _sheet(ZsColors colors, ZsElevation elevation, bool closing) => ExcludeSemantics(

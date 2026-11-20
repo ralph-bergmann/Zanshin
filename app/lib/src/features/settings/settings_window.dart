@@ -76,8 +76,6 @@ class SettingsWindow extends StatefulWidget {
 
 /// The content's state; [viewModel] for tests.
 class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindingObserver {
-  SettingsViewModel get viewModel => widget.viewModel;
-
   final _scroll = ScrollController();
   VoidCallback? _removeGuard;
 
@@ -90,6 +88,10 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
 
   /// The window calls waiting for a frame to end, in order.
   final _waiting = <VoidCallback>[];
+
+  SettingsViewModel get viewModel => widget.viewModel;
+
+  double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
 
   @override
   void initState() {
@@ -119,132 +121,6 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
     _scroll.dispose();
     super.dispose();
   }
-
-  void _sessionChanged() => widget.state.projectOpen = viewModel.session.repo != null;
-
-  /// The red button and ⌘W: a config page with edits asks first; then a pending valid field is written, and the
-  /// window goes and its pages with it.
-  Future<void> close() async {
-    if (!await widget.state.mayLeave()) {
-      return;
-    }
-    await viewModel.flushPending();
-    widget.state.windowClosed();
-    _unbindWindow();
-    widget.windows.close(widget.windowKey);
-  }
-
-  /// Closing the project or quitting: the window comes forward and asks while a config page has edits.
-  Future<bool> _guard() async {
-    if (!widget.state.asksBeforeLeaving) {
-      return true;
-    }
-    widget.windows.activate(widget.windowKey);
-    return widget.state.mayLeave();
-  }
-
-  /// Shows "Discard your edits to …?" (or joins the one showing); true once Discard let the edits go.
-  Future<bool> _confirmDiscard() {
-    final _Discard asking = _asking ??= _Discard();
-    if (mounted) {
-      setState(() {});
-    }
-    return asking.result.future;
-  }
-
-  void _answered(_Discard asking, {required bool discard}) => setState(() {
-    asking
-      ..confirmed = discard
-      ..closing = true;
-  });
-
-  void _askClosed(_Discard asking) {
-    if (identical(_asking, asking)) {
-      setState(() => _asking = null);
-    }
-    if (!asking.result.isCompleted) {
-      asking.result.complete(asking.confirmed);
-    }
-  }
-
-  // ---- the window's height (Story 11.19) ----
-
-  void _bindWindow() {
-    if (!mounted || _window != null) {
-      return;
-    }
-    if (widget.windows.controllerOf(widget.windowKey) case final DialogWindowController window) {
-      _window = window..addListener(_windowChanged);
-      // A native resize runs the engine's next frame synchronously, which asserts inside a frame (the first-frame
-      // binding and the content's height arrive in post-frame callbacks): there it waits for the frame to end, and
-      // every call after it waits too, so the calls keep their order.
-      void outsideFrame(VoidCallback call) {
-        if (_waiting.isEmpty && SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-          call();
-          return;
-        }
-        _waiting.add(call);
-        if (_waiting.length == 1) {
-          // A microtask runs once the engine's frame callback has returned, the phase idle again.
-          scheduleMicrotask(() {
-            final calls = List<VoidCallback>.of(_waiting);
-            _waiting.clear();
-            if (identical(_window, window)) {
-              for (final c in calls) {
-                c();
-              }
-            }
-          });
-        }
-      }
-
-      _follower = SettingsHeightFollower(
-        setSize: (size) => outsideFrame(() => window.setSize(size)),
-        setConstraints: (constraints) => outsideFrame(() => window.setConstraints(constraints)),
-        zoom: _zoom,
-      )..addListener(_followingChanged);
-      // The window is sized to its content, so its minimum scales here, not in AppWindows (Story 11.20).
-      viewModel.store.addListener(_zoomChanged);
-      WidgetsBinding.instance.addObserver(this);
-      _windowChanged();
-    }
-  }
-
-  double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
-
-  void _zoomChanged() => _follower?.zoom = _zoom;
-
-  void _unbindWindow() {
-    viewModel.store.removeListener(_zoomChanged);
-    _window?.removeListener(_windowChanged);
-    _window = null;
-    _follower?.dispose();
-    _follower = null;
-    WidgetsBinding.instance.removeObserver(this);
-  }
-
-  /// The window notified (a resize, a title, its first frame): the follower learns its size — from its first frame
-  /// on, which is when it first became key.
-  void _windowChanged() {
-    final DialogWindowController? window = _window;
-    final SettingsHeightFollower? follower = _follower;
-    if (window == null || follower == null || (window is BaseWindowControllerMacOS && window.isDestroyed)) {
-      return;
-    }
-    if (!follower.ready && !window.isActivated) {
-      return;
-    }
-    follower.windowSized(window.contentSize);
-  }
-
-  @override
-  void didChangeViewFocus(ViewFocusEvent event) {
-    if (event.viewId == _window?.rootView.viewId && event.state == ViewFocusState.focused) {
-      _windowChanged();
-    }
-  }
-
-  void _followingChanged() => setState(() {});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -363,6 +239,130 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
       );
     },
   );
+
+  void _sessionChanged() => widget.state.projectOpen = viewModel.session.repo != null;
+
+  /// The red button and ⌘W: a config page with edits asks first; then a pending valid field is written, and the
+  /// window goes and its pages with it.
+  Future<void> close() async {
+    if (!await widget.state.mayLeave()) {
+      return;
+    }
+    await viewModel.flushPending();
+    widget.state.windowClosed();
+    _unbindWindow();
+    widget.windows.close(widget.windowKey);
+  }
+
+  /// Closing the project or quitting: the window comes forward and asks while a config page has edits.
+  Future<bool> _guard() async {
+    if (!widget.state.asksBeforeLeaving) {
+      return true;
+    }
+    widget.windows.activate(widget.windowKey);
+    return widget.state.mayLeave();
+  }
+
+  /// Shows "Discard your edits to …?" (or joins the one showing); true once Discard let the edits go.
+  Future<bool> _confirmDiscard() {
+    final _Discard asking = _asking ??= _Discard();
+    if (mounted) {
+      setState(() {});
+    }
+    return asking.result.future;
+  }
+
+  void _answered(_Discard asking, {required bool discard}) => setState(() {
+    asking
+      ..confirmed = discard
+      ..closing = true;
+  });
+
+  void _askClosed(_Discard asking) {
+    if (identical(_asking, asking)) {
+      setState(() => _asking = null);
+    }
+    if (!asking.result.isCompleted) {
+      asking.result.complete(asking.confirmed);
+    }
+  }
+
+  // ---- the window's height (Story 11.19) ----
+
+  void _bindWindow() {
+    if (!mounted || _window != null) {
+      return;
+    }
+    if (widget.windows.controllerOf(widget.windowKey) case final DialogWindowController window) {
+      _window = window..addListener(_windowChanged);
+      // A native resize runs the engine's next frame synchronously, which asserts inside a frame (the first-frame
+      // binding and the content's height arrive in post-frame callbacks): there it waits for the frame to end, and
+      // every call after it waits too, so the calls keep their order.
+      void outsideFrame(VoidCallback call) {
+        if (_waiting.isEmpty && SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
+          call();
+          return;
+        }
+        _waiting.add(call);
+        if (_waiting.length == 1) {
+          // A microtask runs once the engine's frame callback has returned, the phase idle again.
+          scheduleMicrotask(() {
+            final calls = List<VoidCallback>.of(_waiting);
+            _waiting.clear();
+            if (identical(_window, window)) {
+              for (final c in calls) {
+                c();
+              }
+            }
+          });
+        }
+      }
+
+      _follower = SettingsHeightFollower(
+        setSize: (size) => outsideFrame(() => window.setSize(size)),
+        setConstraints: (constraints) => outsideFrame(() => window.setConstraints(constraints)),
+        zoom: _zoom,
+      )..addListener(_followingChanged);
+      // The window is sized to its content, so its minimum scales here, not in AppWindows (Story 11.20).
+      viewModel.store.addListener(_zoomChanged);
+      WidgetsBinding.instance.addObserver(this);
+      _windowChanged();
+    }
+  }
+
+  void _zoomChanged() => _follower?.zoom = _zoom;
+
+  void _unbindWindow() {
+    viewModel.store.removeListener(_zoomChanged);
+    _window?.removeListener(_windowChanged);
+    _window = null;
+    _follower?.dispose();
+    _follower = null;
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  /// The window notified (a resize, a title, its first frame): the follower learns its size — from its first frame
+  /// on, which is when it first became key.
+  void _windowChanged() {
+    final DialogWindowController? window = _window;
+    final SettingsHeightFollower? follower = _follower;
+    if (window == null || follower == null || (window is BaseWindowControllerMacOS && window.isDestroyed)) {
+      return;
+    }
+    if (!follower.ready && !window.isActivated) {
+      return;
+    }
+    follower.windowSized(window.contentSize);
+  }
+
+  @override
+  void didChangeViewFocus(ViewFocusEvent event) {
+    if (event.viewId == _window?.rootView.viewId && event.state == ViewFocusState.focused) {
+      _windowChanged();
+    }
+  }
+
+  void _followingChanged() => setState(() {});
 
   /// Leaving the config page with edits (DS ConfigFilePage.prompt.md): a destructive sheet over the window.
   Widget _discardSheet(AppLocalizations s, _Discard asking, String? path) => ZsConfirmDialog(

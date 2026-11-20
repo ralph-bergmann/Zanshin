@@ -41,6 +41,9 @@ class _ProjectWindowTitleState extends State<ProjectWindowTitle> {
     _sync();
   }
 
+  @override
+  Widget build(BuildContext context) => widget.child;
+
   void _sync() {
     // Without the windowing feature flag `WindowScope.maybeOf` throws instead of answering.
     if (!isWindowingEnabled) {
@@ -62,7 +65,4 @@ class _ProjectWindowTitleState extends State<ProjectWindowTitle> {
       }
     });
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

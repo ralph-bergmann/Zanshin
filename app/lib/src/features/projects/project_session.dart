@@ -153,6 +153,10 @@ class ProjectSession extends ChangeNotifier {
     _registry.addListener(notifyListeners);
   }
 
+  /// The jj CLI's refusal of a clone into a folder that is not empty (`clone.rs:190-192` @ v0.46.0).
+  static const cloneDestinationNotEmpty =
+      'Destination path exists and is not an empty directory'; // l10n-ignore: jj's text
+
   final ProjectRegistry _registry;
   final ProjectRepos _repos;
   final DateTime Function() _clock;
@@ -172,11 +176,12 @@ class ProjectSession extends ChangeNotifier {
   var _queue = Future<void>.value();
   var _disposed = false;
 
-  /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
-  Future<bool> _mayLeaveFor(String? target) async {
-    final Future<bool> Function()? ask = mayLeave;
-    return _repo == null || (target != null && target == _path) || ask == null || await ask();
-  }
+  final _openReport = ValueNotifier<ProjectOpenReport?>(null);
+
+  final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
+
+  /// The running syncs per project path.
+  final _syncing = <String, int>{};
 
   /// The registry entry of the open project, or null when none is open.
   ProjectEntry? get current {
@@ -196,10 +201,18 @@ class ProjectSession extends ChangeNotifier {
   /// The last failed open, until a project opens.
   ProjectOpenFailed? get lastFailure => _lastFailure;
 
-  final _openReport = ValueNotifier<ProjectOpenReport?>(null);
-
   /// A creation's warnings, set when it opens with some, until [takeOpenReport] (Story 10.23).
   ValueListenable<ProjectOpenReport?> get openReport => _openReport;
+
+  /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for the Projects window's notice
+  /// (Ralph, 2026-11-01), until [takeFailedOpen].
+  ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
+
+  /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
+  Future<bool> _mayLeaveFor(String? target) async {
+    final Future<bool> Function()? ask = mayLeave;
+    return _repo == null || (target != null && target == _path) || ask == null || await ask();
+  }
 
   /// The pending [openReport], cleared: it is reported once.
   ProjectOpenReport? takeOpenReport() {
@@ -207,12 +220,6 @@ class ProjectSession extends ChangeNotifier {
     _openReport.value = null;
     return report;
   }
-
-  final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
-
-  /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for the Projects window's notice
-  /// (Ralph, 2026-11-01), until [takeFailedOpen].
-  ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
 
   /// Hands the open of [path] that ended in [outcome] to the Projects window's notice.
   void reportFailedOpen(String path, ProjectOpenOutcome outcome) {
@@ -383,10 +390,6 @@ class ProjectSession extends ChangeNotifier {
     );
   }
 
-  /// The jj CLI's refusal of a clone into a folder that is not empty (`clone.rs:190-192` @ v0.46.0).
-  static const cloneDestinationNotEmpty =
-      'Destination path exists and is not an empty directory'; // l10n-ignore: jj's text
-
   Future<ProjectOpenOutcome> _clone(
     String url,
     String destination, {
@@ -528,9 +531,6 @@ class ProjectSession extends ChangeNotifier {
     _syncing.containsKey(path) ? ProjectStatus.syncing : reading.status,
     reading.status == ProjectStatus.stale ? _registry.entry(path)?.bookmark : reading.bookmark,
   );
-
-  /// The running syncs per project path.
-  final _syncing = <String, int>{};
 
   /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
   /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project

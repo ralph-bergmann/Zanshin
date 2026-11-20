@@ -88,15 +88,15 @@ class GraphRef {
   }
 
   @override
+  int get hashCode => Object.hash(name, remote, synced, conflicted);
+
+  @override
   bool operator ==(Object other) =>
       other is GraphRef &&
       other.name == name &&
       other.remote == remote &&
       other.synced == synced &&
       other.conflicted == conflicted;
-
-  @override
-  int get hashCode => Object.hash(name, remote, synced, conflicted);
 
   @override
   String toString() => 'GraphRef($display)';
@@ -169,6 +169,40 @@ abstract class GraphLayout {
   /// The number of nodes.
   int get nodeCount;
 
+  /// The number of layout edges.
+  int get edgeCount;
+
+  /// The number of time buckets.
+  int get bucketCount;
+
+  /// The fixed UTC offset, in minutes, the day buckets were cut at.
+  int get utcOffsetMinutes;
+
+  /// The `root()` commit, when it is in the layout.
+  int? get rootIndex;
+
+  /// This workspace's `@`, when it is in the layout.
+  int? get workingCopyIndex;
+
+  /// The number of commits shown.
+  int get shownCount;
+
+  /// `|all()|`, when the source provides it.
+  int? get totalCount;
+
+  /// The operation the layout was computed at, when the source carries it.
+  String? get operationId;
+
+  /// This workspace's name, when the source carries it.
+  String? get workspaceName;
+
+  /// Identifies this layout: two layouts with one version are the same layout (the delegate's `shouldRebuild`), so a
+  /// version must be unique across every [GraphLayout] implementation, not only within one.
+  int get version;
+
+  /// The number of linear runs (Story 10.17); 0 in an ungrouped layout.
+  int get runCount => 0;
+
   /// The key of [node].
   String keyOf(int node);
 
@@ -194,9 +228,6 @@ abstract class GraphLayout {
   /// member's.
   int missingCountOf(int node);
 
-  /// The number of layout edges.
-  int get edgeCount;
-
   /// The child node of [edge].
   int childOf(int edge);
 
@@ -218,9 +249,6 @@ abstract class GraphLayout {
   /// The edge at [slot] of a [childEdges] range.
   int childEdgeAt(int slot);
 
-  /// The number of time buckets.
-  int get bucketCount;
-
   /// The kind of [bucket].
   GraphBucketKind bucketKindOf(int bucket);
 
@@ -232,24 +260,6 @@ abstract class GraphLayout {
 
   /// The last row of [bucket], in 1/U pitch units.
   int bucketLastRowOf(int bucket);
-
-  /// The fixed UTC offset, in minutes, the day buckets were cut at.
-  int get utcOffsetMinutes;
-
-  /// The `root()` commit, when it is in the layout.
-  int? get rootIndex;
-
-  /// This workspace's `@`, when it is in the layout.
-  int? get workingCopyIndex;
-
-  /// The number of commits shown.
-  int get shownCount;
-
-  /// `|all()|`, when the source provides it.
-  int? get totalCount;
-
-  /// The operation the layout was computed at, when the source carries it.
-  String? get operationId;
 
   /// The full change id of [node] (jj's `change_id()`, in jj's reverse-hex letters).
   String changeIdOf(int node);
@@ -288,18 +298,8 @@ abstract class GraphLayout {
   /// (commit_templater.rs:1491-1503 @ v0.46.0).
   List<String> workingCopiesOf(int node);
 
-  /// This workspace's name, when the source carries it.
-  String? get workspaceName;
-
   /// [node]'s content, null until it is loaded.
   GraphCommitContent? contentOf(int node);
-
-  /// Identifies this layout: two layouts with one version are the same layout (the delegate's `shouldRebuild`), so a
-  /// version must be unique across every [GraphLayout] implementation, not only within one.
-  int get version;
-
-  /// The number of linear runs (Story 10.17); 0 in an ungrouped layout.
-  int get runCount => 0;
 
   /// [run]'s members as node indices, oldest first (the engine's order).
   List<int> runMembersOf(int run) => throw RangeError.range(run, 0, runCount - 1, 'run');
@@ -420,6 +420,9 @@ class GraphViewOptions {
   /// The card width, 160–400 (`GraphMetrics` clamps it).
   final double cardWidth;
 
+  @override
+  int get hashCode => Object.hash(layout, detailedCards, cardWidth);
+
   /// These options with the given fields replaced.
   GraphViewOptions copyWith({GraphMode? layout, bool? detailedCards, double? cardWidth}) => GraphViewOptions(
     layout: layout ?? this.layout,
@@ -434,7 +437,4 @@ class GraphViewOptions {
           other.layout == layout &&
           other.detailedCards == detailedCards &&
           other.cardWidth == cardWidth;
-
-  @override
-  int get hashCode => Object.hash(layout, detailedCards, cardWidth);
 }

@@ -103,6 +103,12 @@ class UndoTimelinePanel extends StatefulWidget {
   /// The panel of [model], acting through [actions]; Show changes opens what [changes] builds.
   const UndoTimelinePanel({required this.model, required this.changes, this.actions, super.key});
 
+  /// The list's padding: `.zk-ops` 0 6, the panel body's 10 at the bottom (DS kit.css:68, 87).
+  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
+
+  /// From this many rows before the end, the next page is read.
+  static const _ahead = 10;
+
   /// The timeline's state.
   final UndoTimelineModel model;
 
@@ -111,12 +117,6 @@ class UndoTimelinePanel extends StatefulWidget {
 
   /// The runner, or null.
   final UndoTimelineActions? actions;
-
-  /// The list's padding: `.zk-ops` 0 6, the panel body's 10 at the bottom (DS kit.css:68, 87).
-  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
-
-  /// From this many rows before the end, the next page is read.
-  static const _ahead = 10;
 
   @override
   State<UndoTimelinePanel> createState() => _UndoTimelinePanelState();
@@ -141,21 +141,6 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
     _open?.model.dispose();
     _list.dispose();
     super.dispose();
-  }
-
-  void _show(Operation operation) {
-    _open?.model.dispose();
-    setState(() => _open = (operation: operation, model: widget.changes(operation: operation.id)));
-  }
-
-  void _back() {
-    _open?.model.dispose();
-    setState(() => _open = null);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _list.requestFocus();
-      }
-    });
   }
 
   @override
@@ -199,6 +184,21 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
         },
       ),
     );
+  }
+
+  void _show(Operation operation) {
+    _open?.model.dispose();
+    setState(() => _open = (operation: operation, model: widget.changes(operation: operation.id)));
+  }
+
+  void _back() {
+    _open?.model.dispose();
+    setState(() => _open = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _list.requestFocus();
+      }
+    });
   }
 }
 
@@ -257,6 +257,18 @@ class _OperationRow extends StatefulWidget {
 }
 
 class _OperationRowState extends State<_OperationRow> {
+  /// A Zs button; disabled with [reason], its tooltip then the reason over the jj [command] (decisions 16.39, 16.44).
+  static Widget _action(String label, String command, String identifier, String? reason, VoidCallback onPressed) =>
+      ZsTooltip(
+        message: reason ?? command,
+        cmd: reason == null ? null : command,
+        child: ZsButton(
+          label: label,
+          onPressed: reason == null ? onPressed : null,
+          disabledReason: reason,
+          identifier: identifier,
+        ),
+      );
   var _hovered = false;
   var _focused = false;
 
@@ -264,8 +276,6 @@ class _OperationRowState extends State<_OperationRow> {
 
   /// Whether Restore to here can run now.
   bool get _restorable => !_newest && !widget.operation.rootOp && (widget.actions?.actionsEnabled ?? false);
-
-  void _restore() => unawaited(widget.actions!.restoreOperation(shortOperationId(widget.operation.id)));
 
   @override
   Widget build(BuildContext context) {
@@ -336,6 +346,8 @@ class _OperationRowState extends State<_OperationRow> {
       ),
     );
   }
+
+  void _restore() => unawaited(widget.actions!.restoreOperation(shortOperationId(widget.operation.id)));
 
   Widget _texts(ZsColors colors, String description, String? args, String? when, String? workspace) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -452,17 +464,4 @@ class _OperationRowState extends State<_OperationRow> {
       show,
     ];
   }
-
-  /// A Zs button; disabled with [reason], its tooltip then the reason over the jj [command] (decisions 16.39, 16.44).
-  static Widget _action(String label, String command, String identifier, String? reason, VoidCallback onPressed) =>
-      ZsTooltip(
-        message: reason ?? command,
-        cmd: reason == null ? null : command,
-        child: ZsButton(
-          label: label,
-          onPressed: reason == null ? onPressed : null,
-          disabledReason: reason,
-          identifier: identifier,
-        ),
-      );
 }

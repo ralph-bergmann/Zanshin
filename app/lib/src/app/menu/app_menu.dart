@@ -79,94 +79,6 @@ class AppMenuModel extends ChangeNotifier {
     _graphChanged();
   }
 
-  /// The views whose windows are in full screen, after the shell's chrome reports. Each window root watches its view
-  /// before anyone can enter full screen, and the model is made before the first window opens (`main.dart` builds
-  /// `component.application` before `app.start()`), so the change stream alone sees every entry and exit. The engine
-  /// never reuses a view id, so a closed window's id left here is harmless.
-  final _fullScreenViews = <int>{};
-  late final StreamSubscription<WindowChromeChange> _chromeChanges;
-
-  void _chromeChanged(WindowChromeChange change) {
-    final bool changed = change.chrome.fullScreen
-        ? _fullScreenViews.add(change.viewId)
-        : _fullScreenViews.remove(change.viewId);
-    if (changed) {
-      _changed();
-    }
-  }
-
-  final ActiveWindowTracker _tracker;
-  final ProjectSession _session;
-
-  /// The settings, whose `appearance.zoom` View › Zoom In, Zoom Out and Actual Size read and write (Story 11.20).
-  final SettingsStore _settings;
-
-  /// The Projects content's search, for Edit › Find while Projects is key.
-  final ProjectsSearchFocus _projectsSearch;
-  final AppWindows _windows;
-  final AppWindowActions _actions;
-
-  /// Opens a URL in the browser.
-  final OpenUrl _openUrl;
-
-  /// The project window's graph, once it publishes one; the model reads it and never disposes it.
-  final ActiveGraph graph;
-  GraphMenuBinding? _bound;
-
-  var _scheduled = false;
-  var _disposed = false;
-
-  /// Sets the zoom to [percent]; null (grey) when [percent] is the zoom already.
-  VoidCallback? _zoomTo(int percent) {
-    if (percent == zoomStepOf(_settings.value.appearance.zoom)) {
-      return null;
-    }
-    return () => unawaited(_settings.update((s) => s.copyWith.appearance(zoom: percent)));
-  }
-
-  void _graphChanged() {
-    _bound?.model.removeListener(_changed);
-    _bound?.preferences.removeListener(_changed);
-    _bound?.sync?.removeListener(_changed);
-    _bound = graph.value;
-    _bound?.model.addListener(_changed);
-    _bound?.preferences.addListener(_changed);
-    _bound?.sync?.addListener(_changed);
-    _changed();
-  }
-
-  void _changed() {
-    if (_scheduled || _disposed) {
-      return;
-    }
-    _scheduled = true;
-    scheduleMicrotask(() {
-      _scheduled = false;
-      if (!_disposed) {
-        notifyListeners();
-      }
-    });
-  }
-
-  /// The key of the key window, or null.
-  String? get _keyWindow => switch (_tracker.keyView) {
-    final int view => _windows.keyOfView(view),
-    null => null,
-  };
-
-  bool _sheetIn(String? key) {
-    final int? view = key == null ? null : _windows.viewIdOf(key);
-    return view != null && ZsSheet.openViews.value.contains(view);
-  }
-
-  bool get _projectSheet => _sheetIn(mainWindowKey);
-
-  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale.
-  GraphMenuBinding? get _ready {
-    final GraphMenuBinding? bound = graph.value;
-    return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;
-  }
-
   /// The primary focus's context while it is inside a text field.
   static BuildContext? get _textField {
     final BuildContext? focus = FocusManager.instance.primaryFocus?.context;
@@ -295,6 +207,107 @@ class AppMenuModel extends ChangeNotifier {
       ),
     ],
   );
+
+  /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
+  /// grey with no key window and for Settings, Zoom only for Projects and Configurations, all for the project window.
+  /// While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story 11.28).
+  static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
+    final bool all = key != null && key != settingsWindowKey;
+    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey;
+    return <String, bool>{
+      _minimize: all && !resizableDialog && !fullScreen,
+      _zoom: all && !fullScreen,
+      _fullScreen: all && !resizableDialog,
+    };
+  }
+
+  /// The views whose windows are in full screen, after the shell's chrome reports. Each window root watches its view
+  /// before anyone can enter full screen, and the model is made before the first window opens (`main.dart` builds
+  /// `component.application` before `app.start()`), so the change stream alone sees every entry and exit. The engine
+  /// never reuses a view id, so a closed window's id left here is harmless.
+  final _fullScreenViews = <int>{};
+  late final StreamSubscription<WindowChromeChange> _chromeChanges;
+
+  final ActiveWindowTracker _tracker;
+  final ProjectSession _session;
+
+  /// The settings, whose `appearance.zoom` View › Zoom In, Zoom Out and Actual Size read and write (Story 11.20).
+  final SettingsStore _settings;
+
+  /// The Projects content's search, for Edit › Find while Projects is key.
+  final ProjectsSearchFocus _projectsSearch;
+  final AppWindows _windows;
+  final AppWindowActions _actions;
+
+  /// Opens a URL in the browser.
+  final OpenUrl _openUrl;
+
+  /// The project window's graph, once it publishes one; the model reads it and never disposes it.
+  final ActiveGraph graph;
+  GraphMenuBinding? _bound;
+
+  var _scheduled = false;
+  var _disposed = false;
+
+  /// The key of the key window, or null.
+  String? get _keyWindow => switch (_tracker.keyView) {
+    final int view => _windows.keyOfView(view),
+    null => null,
+  };
+
+  bool get _projectSheet => _sheetIn(mainWindowKey);
+
+  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale.
+  GraphMenuBinding? get _ready {
+    final GraphMenuBinding? bound = graph.value;
+    return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;
+  }
+
+  void _chromeChanged(WindowChromeChange change) {
+    final bool changed = change.chrome.fullScreen
+        ? _fullScreenViews.add(change.viewId)
+        : _fullScreenViews.remove(change.viewId);
+    if (changed) {
+      _changed();
+    }
+  }
+
+  /// Sets the zoom to [percent]; null (grey) when [percent] is the zoom already.
+  VoidCallback? _zoomTo(int percent) {
+    if (percent == zoomStepOf(_settings.value.appearance.zoom)) {
+      return null;
+    }
+    return () => unawaited(_settings.update((s) => s.copyWith.appearance(zoom: percent)));
+  }
+
+  void _graphChanged() {
+    _bound?.model.removeListener(_changed);
+    _bound?.preferences.removeListener(_changed);
+    _bound?.sync?.removeListener(_changed);
+    _bound = graph.value;
+    _bound?.model.addListener(_changed);
+    _bound?.preferences.addListener(_changed);
+    _bound?.sync?.addListener(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    if (_scheduled || _disposed) {
+      return;
+    }
+    _scheduled = true;
+    scheduleMicrotask(() {
+      _scheduled = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
+  }
+
+  bool _sheetIn(String? key) {
+    final int? view = key == null ? null : _windows.viewIdOf(key);
+    return view != null && ZsSheet.openViews.value.contains(view);
+  }
 
   /// The eight top menus in [s]'s strings.
   List<PlatformMenuItem> menus(AppLocalizations s) {
@@ -654,19 +667,6 @@ class AppMenuModel extends ChangeNotifier {
     ];
   }
 
-  /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
-  /// grey with no key window and for Settings, Zoom only for Projects and Configurations, all for the project window.
-  /// While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story 11.28).
-  static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
-    final bool all = key != null && key != settingsWindowKey;
-    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey;
-    return <String, bool>{
-      _minimize: all && !resizableDialog && !fullScreen,
-      _zoom: all && !fullScreen,
-      _fullScreen: all && !resizableDialog,
-    };
-  }
-
   /// What `zanshin/menu_state`'s `apply` gets: the toggles' checked state, by top-menu and item title in [s]'s strings,
   /// [windowItemsEnabled] of the key window, and the full-screen item's title by selector: "Exit Full Screen" while the
   /// key window is in full screen, else "Enter Full Screen". The engine builds its menus without validation, so AppKit
@@ -734,6 +734,16 @@ class AppMenuBar extends StatelessWidget {
   /// The menu bar of [model] above [child].
   const AppMenuBar({required this.model, required this.child, super.key});
 
+  static Future<void> _apply(Map<String, Object> state) async {
+    try {
+      await menuStateChannel.invokeMethod<void>('apply', state);
+    } on MissingPluginException {
+      // No runner handler: tests and other platforms.
+    } on PlatformException catch (error) {
+      _log.warning('The menu state was not applied', error);
+    }
+  }
+
   /// The menus' state; null during the boot.
   final AppMenuModel? model;
 
@@ -757,14 +767,4 @@ class AppMenuBar extends StatelessWidget {
     },
     child: child,
   );
-
-  static Future<void> _apply(Map<String, Object> state) async {
-    try {
-      await menuStateChannel.invokeMethod<void>('apply', state);
-    } on MissingPluginException {
-      // No runner handler: tests and other platforms.
-    } on PlatformException catch (error) {
-      _log.warning('The menu state was not applied', error);
-    }
-  }
 }

@@ -141,28 +141,6 @@ class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTi
     }
   }
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _reported = false;
-      _controller
-        ..reverseDuration = widget.motion._exitDuration(motion)
-        ..reverse(from: 1);
-    } else {
-      _controller
-        ..duration = widget.motion._enterDuration(motion)
-        ..forward(from: 0);
-    }
-  }
-
-  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
-  void _onTick() {
-    if (widget.closing && !_reported && _controller.value == 0) {
-      _reported = true;
-      widget.onClosed?.call();
-    }
-  }
-
   @override
   void dispose() {
     _enter.dispose();
@@ -192,6 +170,28 @@ class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTi
         ),
       ),
     );
+  }
+
+  void _run() {
+    final ZsMotion motion = ZsMotion.of(context);
+    if (widget.closing) {
+      _reported = false;
+      _controller
+        ..reverseDuration = widget.motion._exitDuration(motion)
+        ..reverse(from: 1);
+    } else {
+      _controller
+        ..duration = widget.motion._enterDuration(motion)
+        ..forward(from: 0);
+    }
+  }
+
+  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
+  void _onTick() {
+    if (widget.closing && !_reported && _controller.value == 0) {
+      _reported = true;
+      widget.onClosed?.call();
+    }
   }
 }
 

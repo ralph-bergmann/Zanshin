@@ -349,6 +349,21 @@ class ListModel extends ChangeNotifier {
   factory ListModel.tag(BookmarkListSource source, {required GraphSearchController search, RefDeleteFlow? deletes}) =>
       ListModel._(source, kind: RefKind.tag, search: search, deletes: deletes);
 
+  /// The command [newHere] runs on [row], as its button and menu row show it: `jj new <name>` or
+  /// `jj new <name>@<remote>`.
+  static String newCommand(BookmarkRow row) => _newAction(row, row.bookmark.target!).command;
+
+  static GraphNew _newAction(BookmarkRow row, String target) => GraphNew(
+    revsets: <String>[
+      switch (row.remote) {
+        final String remote => remoteBookmarkSymbol(row.bookmark.name, remote),
+        null => revsetSymbol(row.bookmark.name),
+      },
+    ],
+    // The layout key: a divergent change's nodes are keyed by commit id, not by the change id.
+    revsetTarget: row.key ?? target,
+  );
+
   final BookmarkListSource _source;
 
   /// Bookmarks or tags.
@@ -363,37 +378,6 @@ class ListModel extends ChangeNotifier {
   var _filter = '';
   var _collapsed = const <String>{};
   List<RefTreeRow>? _tree;
-
-  /// The view's filter text.
-  String get filter => _filter;
-
-  set filter(String value) {
-    if (value != _filter) {
-      _filter = value;
-      _tree = null;
-      notifyListeners();
-    }
-  }
-
-  /// The folders the view folded, by path.
-  Set<String> get collapsed => _collapsed;
-
-  /// Folds the folder [path], or unfolds it.
-  void toggleFolder(String path) {
-    final next = <String>{..._collapsed};
-    if (!next.remove(path)) {
-      next.add(path);
-    }
-    _collapsed = next;
-    _tree = null;
-    notifyListeners();
-  }
-
-  /// [rows] as the view's tree, filtered by [filter] ([refTree]).
-  List<RefTreeRow> get tree => _tree ??= refTree(rows, filter: _filter, collapsed: _collapsed);
-
-  /// The graph's view model: the shown layout, the stale state and the runner of Track and Untrack.
-  GraphViewModel get graph => search.model;
 
   var _bookmarks = const <Bookmark>[];
   var _found = const <String, List<FoundChange>>{};
@@ -410,6 +394,26 @@ class ListModel extends ChangeNotifier {
   List<BookmarkRow>? _rows;
   var _graphStale = false;
 
+  /// The view's filter text.
+  String get filter => _filter;
+
+  set filter(String value) {
+    if (value != _filter) {
+      _filter = value;
+      _tree = null;
+      notifyListeners();
+    }
+  }
+
+  /// The folders the view folded, by path.
+  Set<String> get collapsed => _collapsed;
+
+  /// [rows] as the view's tree, filtered by [filter] ([refTree]).
+  List<RefTreeRow> get tree => _tree ??= refTree(rows, filter: _filter, collapsed: _collapsed);
+
+  /// The graph's view model: the shown layout, the stale state and the runner of Track and Untrack.
+  GraphViewModel get graph => search.model;
+
   /// Whether a read succeeded once.
   bool get loaded => _loaded;
 
@@ -421,6 +425,17 @@ class ListModel extends ChangeNotifier {
 
   /// The rows in `jj bookmark list --all-remotes` order, the `git` remote's left out.
   List<BookmarkRow> get rows => _rows ??= _build();
+
+  /// Folds the folder [path], or unfolds it.
+  void toggleFolder(String path) {
+    final next = <String>{..._collapsed};
+    if (!next.remove(path)) {
+      next.add(path);
+    }
+    _collapsed = next;
+    _tree = null;
+    notifyListeners();
+  }
 
   /// Whether picking [row] is disabled: it needs `all()` while the graph is stale.
   bool pickBlocked(BookmarkRow row) => !row.visible && graph.stale != null;
@@ -445,27 +460,12 @@ class ListModel extends ChangeNotifier {
     null => null,
   };
 
-  /// The command [newHere] runs on [row], as its button and menu row show it: `jj new <name>` or
-  /// `jj new <name>@<remote>`.
-  static String newCommand(BookmarkRow row) => _newAction(row, row.bookmark.target!).command;
-
   /// A new change on [row]'s ref through the graph's runner — jj resolves the name, as `jj new <name>` does, so a
   /// divergent target works and a conflicted ref refuses; null without a target.
   Future<GraphActionResult>? newHere(BookmarkRow row) => switch (row.bookmark.target) {
     final String target => graph.run(_newAction(row, target)),
     null => null,
   };
-
-  static GraphNew _newAction(BookmarkRow row, String target) => GraphNew(
-    revsets: <String>[
-      switch (row.remote) {
-        final String remote => remoteBookmarkSymbol(row.bookmark.name, remote),
-        null => revsetSymbol(row.bookmark.name),
-      },
-    ],
-    // The layout key: a divergent change's nodes are keyed by commit id, not by the change id.
-    revsetTarget: row.key ?? target,
-  );
 
   /// Delete… of [row] through [deletes]: at once without a tracked remote, else the delete sheet.
   void delete(BookmarkRow row) {

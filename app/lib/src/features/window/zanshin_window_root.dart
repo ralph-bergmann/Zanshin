@@ -50,6 +50,9 @@ class ZanshinWindowRoot extends StatelessWidget {
     @assisted super.key,
   });
 
+  static Rect? _zoomedRect(Rect? rect, double zoom) =>
+      rect == null ? null : Rect.fromLTRB(rect.left / zoom, rect.top / zoom, rect.right / zoom, rect.bottom / zoom);
+
   final ViewModelFactory<ZanshinAppViewModel> _viewModelFactory;
   final ActiveWindowTracker _tracker;
   final IconRegistry _icons;
@@ -110,9 +113,6 @@ class ZanshinWindowRoot extends StatelessWidget {
       },
     ),
   );
-
-  static Rect? _zoomedRect(Rect? rect, double zoom) =>
-      rect == null ? null : Rect.fromLTRB(rect.left / zoom, rect.top / zoom, rect.right / zoom, rect.bottom / zoom);
 
   Widget _keyed(Widget? navigator) =>
       KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: navigator ?? const SizedBox.shrink());

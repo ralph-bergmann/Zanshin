@@ -65,6 +65,11 @@ class GraphStackData {
     );
   }
 
+  static String _id(GraphCardData data) {
+    final (:String prefix, :String rest, :String offset) = data.idParts(detailed: false);
+    return '$prefix$rest$offset';
+  }
+
   /// The stack node's key.
   final String key;
 
@@ -92,11 +97,6 @@ class GraphStackData {
   /// The id range as the card shows it: oldest‥newest, the way its dates run (2026-11-07, Ralph), each id
   /// max(prefix, 5) long.
   String get range => '${_id(oldest)}‥${_id(newest)}';
-
-  static String _id(GraphCardData data) {
-    final (:String prefix, :String rest, :String offset) = data.idParts(detailed: false);
-    return '$prefix$rest$offset';
-  }
 
   /// The date range in [strings] against [nowMs]: oldest – newest, one date when both read the same; null without
   /// timestamps.
@@ -192,8 +192,6 @@ class _GraphStackCardState extends State<GraphStackCard> {
     super.dispose();
   }
 
-  void _contentChanged() => setState(() {});
-
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -208,6 +206,8 @@ class _GraphStackCardState extends State<GraphStackCard> {
       controller: widget.controller,
     );
   }
+
+  void _contentChanged() => setState(() {});
 }
 
 class _GraphStackLeaf extends LeafRenderObjectWidget {
@@ -301,15 +301,55 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     required this._controller,
   });
 
+  static TextStyle _weight(TextStyle style, FontWeight weight) => style.copyWith(
+    fontWeight: weight,
+    fontVariations: <FontVariation>[FontVariation.weight(weight.value.toDouble())],
+  );
+
+  static void _paintIcon(Canvas canvas, ui.Picture? picture, Offset topLeft, Color color) {
+    if (picture == null) {
+      return;
+    }
+    const double scale = _icon / 16;
+    canvas
+      ..save()
+      ..translate(topLeft.dx, topLeft.dy)
+      ..saveLayer(
+        Offset.zero & const Size.square(_icon),
+        Paint()..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
+      )
+      ..scale(scale, scale)
+      ..drawPicture(picture)
+      ..restore()
+      ..restore();
+  }
+
   late final _tap = TapGestureRecognizer(
     debugOwner: this,
     preAcceptSlopTolerance: graphDragThreshold,
     postAcceptSlopTolerance: graphDragThreshold,
   )..onTap = _expand;
+  GraphStackData _data;
+  GraphTheme _theme;
+  Color _badgeFill;
+  ZsMetrics _metrics;
+  bool _inactive;
+  ui.Picture? _conflictIcon;
+  AppLocalizations _strings;
+  GraphCardController _controller;
+
+  var _hovered = false;
+  var _focused = false;
+
+  // ---- layout ----
+
+  Rect _card = Rect.zero;
+  var _detailed = true;
+  final _texts = <TextPainter>[];
+  final _slots = <(GraphStackSlot, Rect, TextPainter?)>[];
 
   /// The facts shown.
   GraphStackData get data => _data;
-  GraphStackData _data;
   set data(GraphStackData value) {
     if (identical(value, _data)) {
       return;
@@ -322,7 +362,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The colours.
   GraphTheme get theme => _theme;
-  GraphTheme _theme;
   set theme(GraphTheme value) {
     if (value != _theme) {
       _theme = value;
@@ -332,7 +371,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The badge's fill (`--bg-card-2`).
   Color get badgeFill => _badgeFill;
-  Color _badgeFill;
   set badgeFill(Color value) {
     if (value != _badgeFill) {
       _badgeFill = value;
@@ -342,7 +380,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The geometry tokens.
   ZsMetrics get metrics => _metrics;
-  ZsMetrics _metrics;
   set metrics(ZsMetrics value) {
     if (value != _metrics) {
       _metrics = value;
@@ -352,7 +389,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// Whether the window is not key: no hover look, no focus ring.
   bool get inactive => _inactive;
-  bool _inactive;
   set inactive(bool value) {
     if (value != _inactive) {
       _inactive = value;
@@ -362,7 +398,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The conflict glyph.
   ui.Picture? get conflictIcon => _conflictIcon;
-  ui.Picture? _conflictIcon;
   set conflictIcon(ui.Picture? value) {
     if (!identical(value, _conflictIcon)) {
       _conflictIcon = value;
@@ -372,7 +407,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The words.
   AppLocalizations get strings => _strings;
-  AppLocalizations _strings;
   set strings(AppLocalizations value) {
     if (!identical(value, _strings)) {
       _strings = value;
@@ -383,7 +417,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   /// The graph's card controller.
   GraphCardController get controller => _controller;
-  GraphCardController _controller;
   set controller(GraphCardController value) {
     if (identical(value, _controller)) {
       return;
@@ -399,10 +432,44 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     markNeedsLayout();
   }
 
-  var _hovered = false;
-  var _focused = false;
-
   bool get _hoverShown => _hovered && !_inactive;
+
+  /// The laid-out slots in local coordinates, for the witnesses.
+  @visibleForTesting
+  List<({GraphStackSlot kind, Rect rect, String? text})> get debugSlots =>
+      <({GraphStackSlot kind, Rect rect, String? text})>[
+        for (final (GraphStackSlot kind, Rect rect, TextPainter? text) in _slots)
+          (kind: kind, rect: rect, text: text?.plainText),
+      ];
+
+  /// The card rect in local coordinates.
+  Rect get cardRect => _card;
+
+  @override
+  bool get sizedByParent => true;
+
+  // ---- paint ----
+
+  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
+
+  GraphCardHoverArea get _area => (part: GraphCardHoverPart.body, rect: _card.shift(-_card.topLeft), tooltip: null);
+
+  @override
+  MouseCursor get cursor => MouseCursor.defer;
+
+  @override
+  PointerEnterEventListener? get onEnter => _enter;
+
+  @override
+  PointerExitEventListener? get onExit => _exit;
+
+  @override
+  bool get validForMouseTracker => attached;
+
+  // ---- semantics ----
+
+  @override
+  Rect get semanticBounds => _card;
 
   void _sync() {
     _hovered = _controller.hovered.value == _data.key;
@@ -468,24 +535,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     super.dispose();
   }
 
-  // ---- layout ----
-
-  Rect _card = Rect.zero;
-  var _detailed = true;
-  final _texts = <TextPainter>[];
-  final _slots = <(GraphStackSlot, Rect, TextPainter?)>[];
-
-  /// The laid-out slots in local coordinates, for the witnesses.
-  @visibleForTesting
-  List<({GraphStackSlot kind, Rect rect, String? text})> get debugSlots =>
-      <({GraphStackSlot kind, Rect rect, String? text})>[
-        for (final (GraphStackSlot kind, Rect rect, TextPainter? text) in _slots)
-          (kind: kind, rect: rect, text: text?.plainText),
-      ];
-
-  /// The card rect in local coordinates.
-  Rect get cardRect => _card;
-
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
       text.dispose();
@@ -498,14 +547,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     _texts.add(text);
     return text;
   }
-
-  static TextStyle _weight(TextStyle style, FontWeight weight) => style.copyWith(
-    fontWeight: weight,
-    fontVariations: <FontVariation>[FontVariation.weight(weight.value.toDouble())],
-  );
-
-  @override
-  bool get sizedByParent => true;
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
@@ -654,10 +695,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  // ---- paint ----
-
-  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
-
   /// A box-shadow layer `0 [dy] 0 [spread]` of the card (CSS: the rect shifted, grown by the negative spread, its
   /// radius grown with it).
   RRect _layer(double dy, double spread) => RRect.fromRectAndRadius(
@@ -735,24 +772,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     canvas.restore();
   }
 
-  static void _paintIcon(Canvas canvas, ui.Picture? picture, Offset topLeft, Color color) {
-    if (picture == null) {
-      return;
-    }
-    const double scale = _icon / 16;
-    canvas
-      ..save()
-      ..translate(topLeft.dx, topLeft.dy)
-      ..saveLayer(
-        Offset.zero & const Size.square(_icon),
-        Paint()..colorFilter = ColorFilter.mode(color, BlendMode.srcIn),
-      )
-      ..scale(scale, scale)
-      ..drawPicture(picture)
-      ..restore()
-      ..restore();
-  }
-
   // ---- hit testing and input ----
 
   @override
@@ -763,8 +782,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     result.add(BoxHitTestEntry(this, position));
     return true;
   }
-
-  GraphCardHoverArea get _area => (part: GraphCardHoverPart.body, rect: _card.shift(-_card.topLeft), tooltip: null);
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
@@ -777,26 +794,9 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   void _expand() => _controller.onExpandStack?.call(_data.key);
 
-  @override
-  MouseCursor get cursor => MouseCursor.defer;
-
   void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _area);
 
   void _exit(PointerExitEvent event) => _controller.leave(_data.key);
-
-  @override
-  PointerEnterEventListener? get onEnter => _enter;
-
-  @override
-  PointerExitEventListener? get onExit => _exit;
-
-  @override
-  bool get validForMouseTracker => attached;
-
-  // ---- semantics ----
-
-  @override
-  Rect get semanticBounds => _card;
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {

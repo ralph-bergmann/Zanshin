@@ -47,14 +47,20 @@ class FakeRemoteSync implements RemoteSync {
 
   late void Function(ProgressEvent event) _emit;
 
-  /// Reports [event] as the latest call's progress.
-  void emitProgress(ProgressEvent event) => _emit(event);
+  /// While set, a track fails with it.
+  ZanshinFfiException? trackError;
+
+  /// While set, a track waits for it.
+  Completer<void>? trackGate;
 
   /// The real pushes, in order.
   List<String> get pushes => <String>[
     for (final String entry in log)
       if (entry.startsWith('jj git push') && !entry.endsWith('--dry-run')) entry,
   ];
+
+  /// Reports [event] as the latest call's progress.
+  void emitProgress(ProgressEvent event) => _emit(event);
 
   @override
   Future<List<String>> fetchRemotes() async => fetchRemoteNames;
@@ -97,12 +103,6 @@ class FakeRemoteSync implements RemoteSync {
       return WarnedList<RemoteRefChange>(changes[remote] ?? const <RemoteRefChange>[], const <ZanshinWarning>[]);
     });
   }
-
-  /// While set, a track fails with it.
-  ZanshinFfiException? trackError;
-
-  /// While set, a track waits for it.
-  Completer<void>? trackGate;
 
   @override
   Future<void> track(List<String> symbols) async {

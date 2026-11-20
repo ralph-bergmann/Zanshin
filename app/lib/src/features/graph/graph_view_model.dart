@@ -66,12 +66,12 @@ class GraphStale {
   final String command;
 
   @override
+  int get hashCode => Object.hash(cause, message, command);
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is GraphStale && other.cause == cause && other.message == message && other.command == command;
-
-  @override
-  int get hashCode => Object.hash(cause, message, command);
 }
 
 /// Where the working copy lies outside the unobscured area (Story 10.6 item 6).
@@ -102,10 +102,10 @@ class GraphPulse {
   final int serial;
 
   @override
-  bool operator ==(Object other) => other is GraphPulse && other.key == key && other.serial == serial;
+  int get hashCode => Object.hash(key, serial);
 
   @override
-  int get hashCode => Object.hash(key, serial);
+  bool operator ==(Object other) => other is GraphPulse && other.key == key && other.serial == serial;
 }
 
 /// One gap's "Show in `all()`" (Story 10.19): the gap's [child] key, its [commitId] (the one `show`), and the shown
@@ -142,10 +142,10 @@ class GraphFlash {
   final int serial;
 
   @override
-  bool operator ==(Object other) => other is GraphFlash && other.serial == serial;
+  int get hashCode => serial.hashCode;
 
   @override
-  int get hashCode => serial.hashCode;
+  bool operator ==(Object other) => other is GraphFlash && other.serial == serial;
 }
 
 /// The cap of a gap's flash (Story 10.19): the walk over the hidden commits stops there, so at most this many flash.
@@ -221,6 +221,38 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// A view model; [init] connects it.
   GraphViewModel();
 
+  /// An absorb's mutation, carrying the call's warnings (the nested result has none).
+  static MutationResult _absorbMutation(AbsorbResult absorbed) {
+    final MutationResult m = absorbed.mutation;
+    return MutationResult(
+      newOpId: m.newOpId,
+      committed: m.committed,
+      newChangeIds: m.newChangeIds,
+      abandonedChangeIds: m.abandonedChangeIds,
+      workingCopyChangeId: m.workingCopyChangeId,
+      finish: m.finish,
+      warnings: absorbed.warnings,
+    );
+  }
+
+  static String? _workingCopyKey(GraphLayout layout) {
+    final int? at = layout.workingCopyIndex;
+    return at == null ? null : layout.keyOf(at);
+  }
+
+  /// Whether any node's key, column or row differs between [a] and [b].
+  static bool _moved(GraphLayout a, GraphLayout b) {
+    if (a.nodeCount != b.nodeCount) {
+      return true;
+    }
+    for (var node = 0; node < a.nodeCount; node++) {
+      if (a.keyOf(node) != b.keyOf(node) || a.colOf(node) != b.colOf(node) || a.rowOf(node) != b.rowOf(node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// The graph's drag-and-drop (Story 10.10).
   final drag = GraphDrag();
 
@@ -295,45 +327,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   StaleRecovery? _lastStaleRecovery;
   ZanshinFfiException? _staleUpdateError;
 
-  /// One-shot setup for `ViewModelBuilder`'s `init`: reads from [source], runs verbs through [actions] (10.9), takes
-  /// "now" from [clock], and sends [mode] and [stacks] (the stored preferences, 10.7), [stackStore]'s toggles (10.17)
-  /// and [revset] (the search's shown view, 10.21; null = `revsets.log`) with the first request.
-  void init(
-    GraphSource source, {
-    GraphActions? actions,
-    GraphDrops? drops,
-    DateTime Function()? clock,
-    GraphMode mode = GraphMode.free,
-    bool stacks = false,
-    GraphStackStore? stackStore,
-    String? revset,
-  }) {
-    drag
-      ..drops = drops
-      // An op-heads event changes the key even while the drag holds the reload.
-      ..operationId = (() => '${_layout?.operationId}#$_opHeadsEvents')
-      ..shortOf = _shortOf
-      ..enabled = (() => actionsEnabled)
-      ..run = ((action, origin) => run(action, dropped: origin))
-      ..addListener(_dragChanged);
-    _revset = revset;
-    _mode = mode;
-    _stacks = stacks;
-    _stackStore = stackStore;
-    if (stackStore?.load() case final GraphStackToggles toggles) {
-      _expanded.addAll(toggles.expanded);
-      _collapsed.addAll(toggles.collapsed);
-    }
-    stackStore?.addListener(_stacksChanged);
-    _source = source;
-    _content = GraphContent(source.content);
-    _actions = actions;
-    _clock = clock ?? DateTime.now;
-    _now.value = _nowMs;
-    _scheduleTick();
-    _events = source.events.listen(_onEvent);
-    _requestLayout();
-  }
+  /// The canvas's geometry and scroll controllers for the minimap in the shell's sibling slot (Story 10.16).
+  final minimapSource = GraphMinimapSource();
+
+  // A hidden go-to's change id and commit id, until its layout lands.
+  ({String key, String commitId})? _hiddenCommitId;
 
   /// The last landed layout; null before the first.
   GraphLayout? get layout => _layout;
@@ -411,8 +409,94 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// there is no @).
   ValueListenable<GraphDirection?> get workingCopyDirection => _workingCopyDirection;
 
-  /// The canvas's geometry and scroll controllers for the minimap in the shell's sibling slot (Story 10.16).
-  final minimapSource = GraphMinimapSource();
+  /// The last go-to's pulse; the canvas runs it once per instance.
+  ValueListenable<GraphPulse?> get pulse => _pulse;
+
+  /// The last gap reveal's flash (Story 10.19); the canvas runs it once per instance.
+  ValueListenable<GraphFlash?> get flash => _flash;
+
+  /// The keys that fade in with the current layout (an expand's members but the anchor), once per instance; null
+  /// otherwise (Story 10.17).
+  Set<String>? get entering => _entering;
+
+  /// Whether [init] was given [GraphActions].
+  bool get hasActions => _actions != null;
+
+  /// Whether a trigger may run an action now: none runs and the working copy is not stale.
+  @override
+  bool get actionsEnabled => _running == null && _stale == null;
+
+  /// The cards of the running action.
+  Set<String> get pendingKeys => _running?.pendingKeys ?? const <String>{};
+
+  /// The card the running action's reload is anchored on; cleared when that layout lands.
+  String? get anchorHint => _anchorHint;
+
+  /// The latest outcome, refusals included.
+  ValueListenable<GraphOutcome?> get outcome => _outcome;
+
+  /// Zanshin's own latest operation while it is the op-log head; [undoLast] takes it back.
+  GraphOutcome? get undoable => _undoable;
+
+  /// Zanshin's own latest undo while it is the op-log head; [redoLast] takes it back.
+  @override
+  GraphOutcome? get redoable => _redoable;
+
+  /// The change a menu verb acts on: the selection, else @ (11.13).
+  String? get actionTarget =>
+      _selected ??
+      switch (_layout) {
+        final GraphLayout layout => _workingCopyKey(layout),
+        null => null,
+      };
+
+  GraphDisabledReason? get _disabled => _stale != null
+      ? GraphDisabledReason.stale
+      : _running != null
+      ? GraphDisabledReason.busy
+      : null;
+
+  int get _nowMs => _clock().millisecondsSinceEpoch;
+
+  /// One-shot setup for `ViewModelBuilder`'s `init`: reads from [source], runs verbs through [actions] (10.9), takes
+  /// "now" from [clock], and sends [mode] and [stacks] (the stored preferences, 10.7), [stackStore]'s toggles (10.17)
+  /// and [revset] (the search's shown view, 10.21; null = `revsets.log`) with the first request.
+  void init(
+    GraphSource source, {
+    GraphActions? actions,
+    GraphDrops? drops,
+    DateTime Function()? clock,
+    GraphMode mode = GraphMode.free,
+    bool stacks = false,
+    GraphStackStore? stackStore,
+    String? revset,
+  }) {
+    drag
+      ..drops = drops
+      // An op-heads event changes the key even while the drag holds the reload.
+      ..operationId = (() => '${_layout?.operationId}#$_opHeadsEvents')
+      ..shortOf = _shortOf
+      ..enabled = (() => actionsEnabled)
+      ..run = ((action, origin) => run(action, dropped: origin))
+      ..addListener(_dragChanged);
+    _revset = revset;
+    _mode = mode;
+    _stacks = stacks;
+    _stackStore = stackStore;
+    if (stackStore?.load() case final GraphStackToggles toggles) {
+      _expanded.addAll(toggles.expanded);
+      _collapsed.addAll(toggles.collapsed);
+    }
+    stackStore?.addListener(_stacksChanged);
+    _source = source;
+    _content = GraphContent(source.content);
+    _actions = actions;
+    _clock = clock ?? DateTime.now;
+    _now.value = _nowMs;
+    _scheduleTick();
+    _events = source.events.listen(_onEvent);
+    _requestLayout();
+  }
 
   /// The view's measurement of [workingCopyDirection].
   void setWorkingCopyDirection(GraphDirection? direction) {
@@ -420,12 +504,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _workingCopyDirection.value = direction;
     }
   }
-
-  /// The last go-to's pulse; the canvas runs it once per instance.
-  ValueListenable<GraphPulse?> get pulse => _pulse;
-
-  /// The last gap reveal's flash (Story 10.19); the canvas runs it once per instance.
-  ValueListenable<GraphFlash?> get flash => _flash;
 
   /// `jj show <commitId>` through the source: the gap callout's hidden parents (Story 10.19).
   Future<ShowEntry> showChange(String commitId) => _source.show(commitId);
@@ -523,10 +601,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     }
   }
 
-  /// The keys that fade in with the current layout (an expand's members but the anchor), once per instance; null
-  /// otherwise (Story 10.17).
-  Set<String>? get entering => _entering;
-
   /// Expands the run of [key] (a member's key or the stack's): one request keeping the run's anchor member in place;
   /// the members but the anchor fade in when it lands. The toggle persists (Story 10.17).
   void expandStack(String key) => _toggleStack(key, expand: true);
@@ -588,37 +662,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// [GraphActions].
   Future<GraphActionResult?> edit(String key) async => _actions == null ? null : run(GraphEdit(key));
 
-  /// Whether [init] was given [GraphActions].
-  bool get hasActions => _actions != null;
-
-  /// Whether a trigger may run an action now: none runs and the working copy is not stale.
-  @override
-  bool get actionsEnabled => _running == null && _stale == null;
-
-  /// The cards of the running action.
-  Set<String> get pendingKeys => _running?.pendingKeys ?? const <String>{};
-
-  /// The card the running action's reload is anchored on; cleared when that layout lands.
-  String? get anchorHint => _anchorHint;
-
-  /// The latest outcome, refusals included.
-  ValueListenable<GraphOutcome?> get outcome => _outcome;
-
-  /// Zanshin's own latest operation while it is the op-log head; [undoLast] takes it back.
-  GraphOutcome? get undoable => _undoable;
-
-  /// Zanshin's own latest undo while it is the op-log head; [redoLast] takes it back.
-  @override
-  GraphOutcome? get redoable => _redoable;
-
-  /// The change a menu verb acts on: the selection, else @ (11.13).
-  String? get actionTarget =>
-      _selected ??
-      switch (_layout) {
-        final GraphLayout layout => _workingCopyKey(layout),
-        null => null,
-      };
-
   /// Go-to-change for a key the shown layout lacks (Story 10.21 item 5): one request for `all()` that selects
   /// [key], reveals it and pulses it when it lands — no re-centre on @. `all()` keys a hidden or divergent commit by
   /// its [commitId]: when the landed layout lacks [key] but has [commitId], that key is the target.
@@ -631,9 +674,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _hiddenCommitId = commitId == null ? null : (key: key, commitId: commitId);
     _requestLayout();
   }
-
-  // A hidden go-to's change id and commit id, until its layout lands.
-  ({String key, String commitId})? _hiddenCommitId;
 
   /// Shows [revset] — null for the effective `revsets.log` — and re-centres on @, or reveals [reveal] instead (the
   /// precedence).
@@ -780,12 +820,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   @override
   Future<GraphActionResult> restoreOperation(String operation) => _execute(GraphOpRestore(operation));
 
-  GraphDisabledReason? get _disabled => _stale != null
-      ? GraphDisabledReason.stale
-      : _running != null
-      ? GraphDisabledReason.busy
-      : null;
-
   /// One action: the head check (an undo or redo needs [expectHead] there), the verb, then the outcome.
   Future<GraphActionResult> _execute(GraphAction action, {String? expectHead}) async {
     final GraphActions? actions = _actions;
@@ -839,20 +873,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _finish();
       rethrow;
     }
-  }
-
-  /// An absorb's mutation, carrying the call's warnings (the nested result has none).
-  static MutationResult _absorbMutation(AbsorbResult absorbed) {
-    final MutationResult m = absorbed.mutation;
-    return MutationResult(
-      newOpId: m.newOpId,
-      committed: m.committed,
-      newChangeIds: m.newChangeIds,
-      abandonedChangeIds: m.abandonedChangeIds,
-      workingCopyChangeId: m.workingCopyChangeId,
-      finish: m.finish,
-      warnings: absorbed.warnings,
-    );
   }
 
   /// Ends a run that reloads nothing.
@@ -1022,8 +1042,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     }
   }
 
-  int get _nowMs => _clock().millisecondsSinceEpoch;
-
   void _scheduleTick() {
     _tick = Timer(Duration(milliseconds: _minuteMs - _nowMs % _minuteMs), () {
       _now.value = _nowMs;
@@ -1073,11 +1091,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _reveal = GraphReveal(target, animate: true);
       _notify();
     }
-  }
-
-  static String? _workingCopyKey(GraphLayout layout) {
-    final int? at = layout.workingCopyIndex;
-    return at == null ? null : layout.keyOf(at);
   }
 
   void _requestLayout() {
@@ -1240,19 +1253,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _anchorHint = null;
     }
     _now.value = _nowMs;
-  }
-
-  /// Whether any node's key, column or row differs between [a] and [b].
-  static bool _moved(GraphLayout a, GraphLayout b) {
-    if (a.nodeCount != b.nodeCount) {
-      return true;
-    }
-    for (var node = 0; node < a.nodeCount; node++) {
-      if (a.keyOf(node) != b.keyOf(node) || a.colOf(node) != b.colOf(node) || a.rowOf(node) != b.rowOf(node)) {
-        return true;
-      }
-    }
-    return false;
   }
 
   void _fail(ZanshinFfiException error) {

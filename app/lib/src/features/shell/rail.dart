@@ -17,12 +17,6 @@ class ShellRail extends StatelessWidget {
   /// The rail of [items].
   const ShellRail({required this.controller, required this.items, super.key});
 
-  /// The shell's controller.
-  final ShellController controller;
-
-  /// The items, top to bottom.
-  final List<ShellRailItem> items;
-
   /// The rail island's padding (DS components/surfaces/surfaces.css:5, `padding:5px`).
   static const double _padding = 5;
 
@@ -34,6 +28,12 @@ class ShellRail extends StatelessWidget {
       _padding +
       index * (metrics.chromeRailBtn + ZsIslandShape.rail.gap) +
       metrics.chromeRailBtn / 2;
+
+  /// The shell's controller.
+  final ShellController controller;
+
+  /// The items, top to bottom.
+  final List<ShellRailItem> items;
 
   @override
   Widget build(BuildContext context) => Semantics(

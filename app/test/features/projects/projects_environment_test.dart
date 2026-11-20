@@ -17,14 +17,14 @@ class _ConfigWorker implements ZanshinWorker {
   final Map<String, String> values;
   final calls = <String>[];
 
+  /// When set, `configSet` and `configUnset` throw it.
+  ZanshinFfiException? failure;
+
   @override
   Future<ConfigGetResult> configGet(String name, {String? workspaceRoot}) async {
     calls.add('$name $workspaceRoot');
     return ConfigGetResult(value: values[name] ?? '');
   }
-
-  /// When set, `configSet` and `configUnset` throw it.
-  ZanshinFfiException? failure;
 
   @override
   Future<WarnedList<ConfigEntry>> configList({

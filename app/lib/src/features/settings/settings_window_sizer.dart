@@ -33,6 +33,12 @@ class SettingsHeightFollower extends ChangeNotifier {
     this._zoom = 1,
   }) : maxHeight = maxHeight ?? settingsWindowMaxHeight;
 
+  /// A window size within a pixel of another is the same size (AppKit rounds to its backing pixels).
+  static const double _tolerance = 1;
+
+  static bool _near(Size a, Size b) =>
+      (a.width - b.width).abs() < _tolerance && (a.height - b.height).abs() < _tolerance;
+
   /// Asks the window for a content size.
   final void Function(Size size) setSize;
 
@@ -57,9 +63,7 @@ class SettingsHeightFollower extends ChangeNotifier {
 
   /// While a zoom change's two calls run: the size the first causes on the way is not the user's.
   var _applying = false;
-
-  /// A window size within a pixel of another is the same size (AppKit rounds to its backing pixels).
-  static const double _tolerance = 1;
+  double _zoom;
 
   /// Whether the window's first frame is up.
   bool get ready => _asked != null;
@@ -69,7 +73,6 @@ class SettingsHeightFollower extends ChangeNotifier {
 
   /// The zoom factor the window's content is drawn at.
   double get zoom => _zoom;
-  double _zoom;
   set zoom(double value) {
     if (value == _zoom) {
       return;
@@ -167,9 +170,6 @@ class SettingsHeightFollower extends ChangeNotifier {
       size.height.clamp(minHeight, cap < minHeight ? minHeight : cap),
     );
   }
-
-  static bool _near(Size a, Size b) =>
-      (a.width - b.width).abs() < _tolerance && (a.height - b.height).abs() < _tolerance;
 }
 
 /// Measures its child's natural height — laid out under the incoming width and at most [maxHeight] high — and reports
@@ -210,10 +210,15 @@ class RenderNaturalHeight extends RenderProxyBox {
 
   /// Receives the natural height.
   ValueChanged<double> onHeight;
+  bool _measuring;
+  double _maxHeight;
+
+  double? _reported;
+
+  final _clip = LayerHandle<ClipRectLayer>();
 
   /// Whether the child is measured.
   bool get measuring => _measuring;
-  bool _measuring;
   set measuring(bool value) {
     if (value != _measuring) {
       _measuring = value;
@@ -224,15 +229,12 @@ class RenderNaturalHeight extends RenderProxyBox {
 
   /// The tallest natural height measured.
   double get maxHeight => _maxHeight;
-  double _maxHeight;
   set maxHeight(double value) {
     if (value != _maxHeight) {
       _maxHeight = value;
       markNeedsLayout();
     }
   }
-
-  double? _reported;
 
   @override
   void performLayout() {
@@ -279,8 +281,6 @@ class RenderNaturalHeight extends RenderProxyBox {
       super.paint(context, offset);
     }
   }
-
-  final _clip = LayerHandle<ClipRectLayer>();
 
   @override
   void dispose() {

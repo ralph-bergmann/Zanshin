@@ -39,12 +39,15 @@ abstract class ZanshinShellPlatform extends PlatformInterface {
     _instance = value;
   }
 
-  /// The current system theme and accessibility state.
-  Future<ShellTheme> getTheme() => throw UnimplementedError();
-
   /// Emits whenever the system brightness, the accent colour, a system colour, an accessibility display option
   /// (reduce motion, reduce transparency, increase contrast) or the scroll bar style changes.
   Stream<ShellTheme> get onThemeChanged => throw UnimplementedError();
+
+  /// Emits a watched view's chrome whenever it changes.
+  Stream<WindowChromeChange> get onWindowChromeChanged => throw UnimplementedError();
+
+  /// The current system theme and accessibility state.
+  Future<ShellTheme> getTheme() => throw UnimplementedError();
 
   /// Forces the window (its background, the traffic lights and their rings) to
   /// the given appearance, or back to following the system.
@@ -78,9 +81,6 @@ abstract class ZanshinShellPlatform extends PlatformInterface {
 
   /// Stops reporting the chrome of [viewId]; a no-op when it is not watched.
   Future<void> unwatchWindowChrome(int viewId) => throw UnimplementedError();
-
-  /// Emits a watched view's chrome whenever it changes.
-  Stream<WindowChromeChange> get onWindowChromeChanged => throw UnimplementedError();
 
   /// Asks for one folder with the system's open panel — folders only, one, new folders allowed — as a sheet on the
   /// window that hosts the Flutter view [viewId], or as a modal panel when no attached view has that id. It starts in

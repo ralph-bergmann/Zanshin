@@ -102,13 +102,13 @@ const _clear = Color(0x00000000);
 class _WellPainter extends CustomPainter {
   _WellPainter({required this.look, required this.radius, required this.halo, this.dashed = false});
 
+  /// A 1 px dashed border's dash and gap.
+  static const double _dash = 3;
+
   final _WellLook look;
   final double radius;
   final double halo;
   final bool dashed;
-
-  /// A 1 px dashed border's dash and gap.
-  static const double _dash = 3;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -258,9 +258,9 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
 class _AtPointLayout extends SingleChildLayoutDelegate {
   _AtPointLayout(this.at);
 
-  final Offset at;
-
   static const double _margin = 8;
+
+  final Offset at;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
@@ -320,6 +320,9 @@ class ZsTextField extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// The message line's gap and inset (DS components/forms/forms.css:106-107).
+  static const double _messageGap = 5;
+
   /// The text; the field keeps its own when null.
   final ZsTextEditingController? controller;
 
@@ -377,9 +380,6 @@ class ZsTextField extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// The message line's gap and inset (DS components/forms/forms.css:106-107).
-  static const double _messageGap = 5;
-
   @override
   State<ZsTextField> createState() => _ZsTextFieldState();
 }
@@ -432,47 +432,6 @@ class _ZsTextFieldState extends State<ZsTextField> {
     _ownFocus?.dispose();
     _undo.dispose();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  _WellLook _look(ZsColors c, {required bool inactive}) {
-    final bool focused = (_focus.hasFocus || _forced.contains(WidgetState.focused)) && !inactive;
-    final bool hovered = _hovered || _forced.contains(WidgetState.hovered);
-    final invalid = widget.error != null;
-    if (widget.readOnly) {
-      return (fill: _clear, border: c.flBorder, halo: _clear);
-    }
-    if (invalid) {
-      return (fill: c.fieldBg, border: c.error, halo: focused ? c.errorRing : _clear);
-    }
-    if (focused) {
-      return (fill: c.fieldBg, border: c.accentLine, halo: c.accentRing);
-    }
-    return (fill: c.fieldBg, border: hovered && !inactive && !_disabled ? c.borderStrong : c.flBorder, halo: _clear);
-  }
-
-  TextStyle _style(ZsColors colors) {
-    final Color color = widget.readOnly ? colors.textMuted : colors.text;
-    if (widget.mono) {
-      return zsMono(ZsType.fsMd, height: ZsType.lhUi).copyWith(color: color);
-    }
-    if (widget.multiline) {
-      return zsSans(ZsType.fsBase, height: ZsType.lhUi).copyWith(color: color);
-    }
-    return switch (widget.size) {
-      ZsTextFieldSize.sm => zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: color),
-      ZsTextFieldSize.md => zsSans(
-        ZsType.fsBase,
-        weight: FontWeight.w600,
-        height: ZsType.lhSnug,
-      ).copyWith(color: color),
-      ZsTextFieldSize.lg => zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(color: color),
-    };
   }
 
   @override
@@ -606,6 +565,47 @@ class _ZsTextFieldState extends State<ZsTextField> {
     }
     return field;
   }
+
+  void _changed() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  _WellLook _look(ZsColors c, {required bool inactive}) {
+    final bool focused = (_focus.hasFocus || _forced.contains(WidgetState.focused)) && !inactive;
+    final bool hovered = _hovered || _forced.contains(WidgetState.hovered);
+    final invalid = widget.error != null;
+    if (widget.readOnly) {
+      return (fill: _clear, border: c.flBorder, halo: _clear);
+    }
+    if (invalid) {
+      return (fill: c.fieldBg, border: c.error, halo: focused ? c.errorRing : _clear);
+    }
+    if (focused) {
+      return (fill: c.fieldBg, border: c.accentLine, halo: c.accentRing);
+    }
+    return (fill: c.fieldBg, border: hovered && !inactive && !_disabled ? c.borderStrong : c.flBorder, halo: _clear);
+  }
+
+  TextStyle _style(ZsColors colors) {
+    final Color color = widget.readOnly ? colors.textMuted : colors.text;
+    if (widget.mono) {
+      return zsMono(ZsType.fsMd, height: ZsType.lhUi).copyWith(color: color);
+    }
+    if (widget.multiline) {
+      return zsSans(ZsType.fsBase, height: ZsType.lhUi).copyWith(color: color);
+    }
+    return switch (widget.size) {
+      ZsTextFieldSize.sm => zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: color),
+      ZsTextFieldSize.md => zsSans(
+        ZsType.fsBase,
+        weight: FontWeight.w600,
+        height: ZsType.lhSnug,
+      ).copyWith(color: color),
+      ZsTextFieldSize.lg => zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(color: color),
+    };
+  }
 }
 
 typedef _SearchLook = ({Color fill, Color border, Color halo, Color placeholder});
@@ -726,30 +726,6 @@ class _ZsSearchFieldState extends State<ZsSearchField> {
     super.dispose();
   }
 
-  void _changed() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  void _clearQuery({required bool refocus}) {
-    _controller.clear();
-    widget.onChanged?.call('');
-    widget.onClear?.call();
-    if (refocus) {
-      _focus.requestFocus();
-    }
-  }
-
-  bool _escape() {
-    if (_controller.text.isNotEmpty) {
-      _clearQuery(refocus: false);
-    } else {
-      _focus.unfocus();
-    }
-    return true;
-  }
-
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -851,16 +827,40 @@ class _ZsSearchFieldState extends State<ZsSearchField> {
       ),
     );
   }
+
+  void _changed() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _clearQuery({required bool refocus}) {
+    _controller.clear();
+    widget.onChanged?.call('');
+    widget.onClear?.call();
+    if (refocus) {
+      _focus.requestFocus();
+    }
+  }
+
+  bool _escape() {
+    if (_controller.text.isNotEmpty) {
+      _clearQuery(refocus: false);
+    } else {
+      _focus.unfocus();
+    }
+    return true;
+  }
 }
 
 /// The search field's ✕ (DS components/forms/forms.css:66-68): 20 px, round, an xs close mark.
 class _ClearButton extends StatelessWidget {
   const _ClearButton({required this.onPressed});
 
-  final VoidCallback onPressed;
-
   /// `width:20px;height:20px` (DS components/forms/forms.css:66).
   static const double _side = 20;
+
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) => ZsControlCore(

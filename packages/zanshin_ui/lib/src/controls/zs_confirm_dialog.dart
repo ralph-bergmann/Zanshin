@@ -55,6 +55,9 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
     super.key,
   });
 
+  /// The sheet's width (DS components/controls/ConfirmDialog.jsx:10).
+  static const double _width = 420;
+
   /// The question, in sentence case, ending with "?".
   final String title;
 
@@ -91,9 +94,6 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// The sheet's width (DS components/controls/ConfirmDialog.jsx:10).
-  static const double _width = 420;
-
   @override
   State<ZsConfirmDialog> createState() => _ZsConfirmDialogState();
 }
@@ -109,27 +109,6 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
     _cancel.dispose();
     _confirm.dispose();
     super.dispose();
-  }
-
-  void _confirmIfIdle() {
-    if (!widget.busy) {
-      widget.onConfirm();
-    }
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    final LogicalKeyboardKey key = event.logicalKey;
-    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
-      return KeyEventResult.ignored;
-    }
-    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-    if (!_destructive || !(keyboard.isMetaPressed || keyboard.isControlPressed)) {
-      return KeyEventResult.ignored;
-    }
-    if (event is KeyDownEvent) {
-      _confirmIfIdle();
-    }
-    return KeyEventResult.handled;
   }
 
   @override
@@ -235,5 +214,26 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
         ),
       ),
     );
+  }
+
+  void _confirmIfIdle() {
+    if (!widget.busy) {
+      widget.onConfirm();
+    }
+  }
+
+  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    if (!_destructive || !(keyboard.isMetaPressed || keyboard.isControlPressed)) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) {
+      _confirmIfIdle();
+    }
+    return KeyEventResult.handled;
   }
 }

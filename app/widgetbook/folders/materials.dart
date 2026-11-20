@@ -155,10 +155,10 @@ class _BusyCanvas extends StatelessWidget {
 class _Stripes extends CustomPainter {
   _Stripes(this.colors);
 
-  final List<Color> colors;
-
   /// A stripe's width and the gap after it.
   static const double _band = 14;
+
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {

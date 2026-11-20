@@ -402,22 +402,6 @@ class _IslandStatesState extends State<_IslandStates> {
   final _graphs = <GraphViewModel>[];
   final _models = <SyncModel>[];
 
-  SyncModel _model({bool stale = false, List<String> names = const <String>['origin']}) {
-    final graph = GraphViewModel();
-    if (stale) {
-      graph.init(FakeGraphSource((_) => _emptyLayout(), staleCause: 'stale'));
-    }
-    _graphs.add(graph);
-    final model = SyncModel(
-      sync: _DemoSync(names: names),
-      graph: graph,
-      toasts: _toasts,
-      pollSetting: () => RemotePollSetting.fiveMinutes,
-    );
-    _models.add(model);
-    return model;
-  }
-
   late final SyncModel _idle = _model();
   late final SyncModel _badge = _model()..poll();
   late final SyncModel _fetching = _model();
@@ -455,6 +439,22 @@ class _IslandStatesState extends State<_IslandStates> {
       ],
     ),
   );
+
+  SyncModel _model({bool stale = false, List<String> names = const <String>['origin']}) {
+    final graph = GraphViewModel();
+    if (stale) {
+      graph.init(FakeGraphSource((_) => _emptyLayout(), staleCause: 'stale'));
+    }
+    _graphs.add(graph);
+    final model = SyncModel(
+      sync: _DemoSync(names: names),
+      graph: graph,
+      toasts: _toasts,
+      pollSetting: () => RemotePollSetting.fiveMinutes,
+    );
+    _models.add(model);
+    return model;
+  }
 }
 
 GraphLayout _emptyLayout() => RecordedGraphLayout(
@@ -506,6 +506,15 @@ class _SheetHostState extends State<_SheetHost> {
     unawaited(_play());
   }
 
+  @override
+  void dispose() {
+    _model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PushSheet(model: _model);
+
   Future<void> _play() async {
     await _model.load();
     switch (widget.sheet) {
@@ -533,13 +542,4 @@ class _SheetHostState extends State<_SheetHost> {
         await _model.push();
     }
   }
-
-  @override
-  void dispose() {
-    _model.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => PushSheet(model: _model);
 }

@@ -117,6 +117,22 @@ class InspectorViewModel extends ChangeNotifier {
     unawaited(_readLegacyBookmarks());
   }
 
+  /// The fields a [description] prefills: its first line, and the rest after the blank line.
+  static InspectorDraft draftFrom(String description) {
+    final int newline = description.indexOf('\n');
+    if (newline < 0) {
+      return (summary: description, details: '');
+    }
+    final String rest = description.substring(newline).replaceFirst(RegExp(r'^\n+'), '');
+    return (summary: description.substring(0, newline), details: rest.replaceFirst(RegExp(r'\n+$'), ''));
+  }
+
+  /// The `-m` paragraphs of [draft]: the summary, and the details when not empty.
+  static List<String> paragraphsOf(InspectorDraft draft) => <String>[
+    draft.summary,
+    if (draft.details.isNotEmpty) draft.details,
+  ];
+
   /// The graph whose selection it shows; its runner runs the actions.
   final GraphViewModel graph;
 
@@ -195,10 +211,6 @@ class InspectorViewModel extends ChangeNotifier {
   /// Whether a read runs.
   bool get loading => _loading;
 
-  /// [path]'s summary entry (± and fingerprint); null until the summary is read, after its refusal, and for a path
-  /// it does not list.
-  FileDiff? summaryOf(String path) => _summary?[path];
-
   /// Whether the summary was read.
   bool get hasSummary => _summary != null;
 
@@ -232,6 +244,147 @@ class InspectorViewModel extends ChangeNotifier {
   /// How the diff treats whitespace: `general.diffWhitespace` in [settings] (Story 10.33).
   DiffWhitespaceSetting get whitespace => _whitespace;
 
+  /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
+  int? get contextLines => _context.lines;
+
+  /// Whether the repo or the workspace config sets [contextLines], which then wins over a user-level pick.
+  bool get contextFromRepo => _context.fromRepo;
+
+  /// How many listed files are viewed.
+  int get viewedCount => _listed.where(isViewed).length;
+
+  List<String> get _listed => <String>[for (final FileChange file in _entry?.fileChanges ?? const []) file.path];
+
+  /// The compiled `general.fileMasks`.
+  FileMaskMatcher get fileMasks => _masks;
+
+  /// The selection's files a ticked mask hides, in jj's order.
+  List<String> get maskedPaths => _listed.where(_masks.hides).toList();
+
+  /// The files the list shows: every file while [showMasked], else the unmasked ones; jj's order.
+  List<FileChange> get shownFiles {
+    final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
+    return _showMasked ? files : files.where((file) => !_masks.hides(file.path)).toList();
+  }
+
+  /// Whether the hidden files are listed anyway (dimmed) for the selected change.
+  bool get showMasked => _showMasked;
+
+  /// Unified or side by side.
+  DiffLayoutSetting get layout => _layout;
+
+  /// Flat or tree: `general.diffFileList` in [settings] (Story 10.39).
+  DiffFileListSetting get fileList => _fileList;
+
+  /// The tree's collapsed folders by path, kept for the session and never stored.
+  Set<String> get collapsed => Set<String>.unmodifiable(_collapsed);
+
+  /// The selection's current description, once read.
+  String? get description => _entry?.change.description;
+
+  /// The selection's node while it is a mutable, non-root change in the shown layout; else null.
+  ({GraphLayout layout, int node})? get _mutableNode {
+    final String? key = _key;
+    final GraphLayout? layout = graph.layout;
+    final int? node = key == null ? null : layout?.indexOfKey(key);
+    if (node == null || graph.stale != null || node == layout!.rootIndex || layout.isImmutable(node)) {
+      return null;
+    }
+    return (layout: layout, node: node);
+  }
+
+  /// Whether the selection's files take checkboxes: a read, mutable, non-root change with files.
+  bool get selectable => _mutableNode != null && _listed.isNotEmpty;
+
+  /// How many files have a pick.
+  int get pickedCount => _picked.length + _partial.length;
+
+  /// Whether every listed file is checked whole.
+  bool get allPicked => _listed.isNotEmpty && _listed.every(_picked.contains);
+
+  /// Select all's checkbox: every listed file whole → true, no pick → false, else mixed.
+  bool? get allState => allPicked ? true : (_picked.isEmpty && _partial.isEmpty ? false : null);
+
+  /// What the selection's composer fields hold: its draft, else the change's description — the text the CLI's editor
+  /// starts with (an undescribed change starts empty).
+  InspectorDraft get composerFields => (_key == null ? null : _composerDrafts[_key]) ?? draftFrom(description ?? '');
+
+  /// The last composer run's refusal, for the selection.
+  ZanshinFfiException? get composerError => _composerError;
+
+  /// Whether the composer shows: on a mutable change, @ with files or another change with a file checked.
+  bool get composing {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    if (at == null || _entry == null) {
+      return false;
+    }
+    return at.layout.workingCopyIndex == at.node ? _listed.isNotEmpty : pickedCount > 0;
+  }
+
+  bool get _atWorkingCopy {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    return at != null && at.layout.workingCopyIndex == at.node;
+  }
+
+  /// The verb the composer's button names and runs on a click: on @ a part (a partial pick, or some
+  /// files whole) is Split, everything whole — or nothing picked — Commit; another change is always Split; null when
+  /// it shows no composer.
+  ComposerVerb? get composerVerb {
+    if (!composing) {
+      return null;
+    }
+    if (!_atWorkingCopy) {
+      return ComposerVerb.split;
+    }
+    return pickedCount > 0 && !allPicked ? ComposerVerb.split : ComposerVerb.commit;
+  }
+
+  /// The alternative the button's chevron offers: Commit beside @'s Split; else null (a plain button).
+  ComposerVerb? get composerAlternative =>
+      composerVerb == ComposerVerb.split && _atWorkingCopy ? ComposerVerb.commit : null;
+
+  /// [composerActionAs] for [composerVerb].
+  GraphAction? get composerAction => composerActionAs();
+
+  /// [composerCommandAs] for [composerVerb].
+  String? get composerCommand => composerCommandAs();
+
+  /// The selection's local bookmarks, by name in jj's order: what the composer's preview places.
+  List<String> get composerBookmarks {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    if (at == null) {
+      return const <String>[];
+    }
+    return <String>[
+      for (final GraphRef ref in at.layout.refsOf(at.node))
+        if (ref.remote == null) ref.name,
+    ];
+  }
+
+  /// Whether the button's verb and its alternative leave the bookmarks on different parts: the menu rows then say
+  /// where.
+  bool get composerBookmarksDiffer {
+    final ComposerVerb? verb = composerVerb;
+    final ComposerVerb? alternative = composerAlternative;
+    if (verb == null || alternative == null || composerBookmarks.isEmpty) {
+      return false;
+    }
+    final ComposerPart? here = bookmarksLandOn(verb);
+    final ComposerPart? there = bookmarksLandOn(alternative);
+    return here != null && there != null && here != there;
+  }
+
+  /// Whether the split would take every file of a change other than @ and leave it empty: the composer shows only its
+  /// hint and Cancel.
+  bool get splitsEverything {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    return at != null && at.layout.workingCopyIndex != at.node && allPicked;
+  }
+
+  /// [path]'s summary entry (± and fingerprint); null until the summary is read, after its refusal, and for a path
+  /// it does not list.
+  FileDiff? summaryOf(String path) => _summary?[path];
+
   /// Writes the whitespace mode (a failed write is swallowed; the store keeps the value); the diff reloads once the
   /// store has it.
   void setWhitespace(DiffWhitespaceSetting whitespace) {
@@ -244,12 +397,6 @@ class InspectorViewModel extends ChangeNotifier {
           .onError<FileSystemException>((_, _) {}),
     );
   }
-
-  /// `diff.color-words.context` as `jj diff` in the workspace reads it; null when jj cannot read it.
-  int? get contextLines => _context.lines;
-
-  /// Whether the repo or the workspace config sets [contextLines], which then wins over a user-level pick.
-  bool get contextFromRepo => _context.fromRepo;
 
   /// Writes `diff.color-words.context` at user scope; the config write reloads the diff and reads the value again. A
   /// refused write is logged and the value kept.
@@ -331,28 +478,8 @@ class InspectorViewModel extends ChangeNotifier {
   /// Clears every listed file's Viewed mark.
   void resetViewed() => _setViewed(_listed, false);
 
-  /// How many listed files are viewed.
-  int get viewedCount => _listed.where(isViewed).length;
-
-  List<String> get _listed => <String>[for (final FileChange file in _entry?.fileChanges ?? const []) file.path];
-
-  /// The compiled `general.fileMasks`.
-  FileMaskMatcher get fileMasks => _masks;
-
   /// Whether a ticked mask hides [path].
   bool isMasked(String path) => _masks.hides(path);
-
-  /// The selection's files a ticked mask hides, in jj's order.
-  List<String> get maskedPaths => _listed.where(_masks.hides).toList();
-
-  /// The files the list shows: every file while [showMasked], else the unmasked ones; jj's order.
-  List<FileChange> get shownFiles {
-    final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
-    return _showMasked ? files : files.where((file) => !_masks.hides(file.path)).toList();
-  }
-
-  /// Whether the hidden files are listed anyway (dimmed) for the selected change.
-  bool get showMasked => _showMasked;
 
   /// The hint row's Show / Hide; hiding them again moves the focus off a hidden file.
   void toggleShowMasked() {
@@ -423,9 +550,6 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Unified or side by side.
-  DiffLayoutSetting get layout => _layout;
-
   /// Writes the layout preference (a failed write is swallowed; the store keeps the value).
   void setLayout(DiffLayoutSetting layout) {
     if (layout == _layout) {
@@ -438,9 +562,6 @@ class InspectorViewModel extends ChangeNotifier {
     );
   }
 
-  /// Flat or tree: `general.diffFileList` in [settings] (Story 10.39).
-  DiffFileListSetting get fileList => _fileList;
-
   /// Writes the file list preference (a failed write is swallowed; the store keeps the value).
   void setFileList(DiffFileListSetting fileList) {
     if (fileList == _fileList) {
@@ -452,9 +573,6 @@ class InspectorViewModel extends ChangeNotifier {
           .onError<FileSystemException>((_, _) {}),
     );
   }
-
-  /// The tree's collapsed folders by path, kept for the session and never stored.
-  Set<String> get collapsed => Set<String>.unmodifiable(_collapsed);
 
   /// Collapses or expands the tree's folder at [path].
   void setCollapsed(String path, {required bool collapsed}) {
@@ -711,9 +829,6 @@ class InspectorViewModel extends ChangeNotifier {
     openForm(key);
   }
 
-  /// The selection's current description, once read.
-  String? get description => _entry?.change.description;
-
   /// [key]'s draft differs from the current description.
   bool dirty(String key) {
     final InspectorDraft? draft = _drafts[key]?.draft;
@@ -726,22 +841,6 @@ class InspectorViewModel extends ChangeNotifier {
     final String current = description ?? '';
     return joinMessageParagraphs(paragraphsOf(draft)) == current || draft == draftFrom(current);
   }
-
-  /// The fields a [description] prefills: its first line, and the rest after the blank line.
-  static InspectorDraft draftFrom(String description) {
-    final int newline = description.indexOf('\n');
-    if (newline < 0) {
-      return (summary: description, details: '');
-    }
-    final String rest = description.substring(newline).replaceFirst(RegExp(r'^\n+'), '');
-    return (summary: description.substring(0, newline), details: rest.replaceFirst(RegExp(r'\n+$'), ''));
-  }
-
-  /// The `-m` paragraphs of [draft]: the summary, and the details when not empty.
-  static List<String> paragraphsOf(InspectorDraft draft) => <String>[
-    draft.summary,
-    if (draft.details.isNotEmpty) draft.details,
-  ];
 
   /// Saves [draft] as [key]'s description: nothing when it is unchanged — it joins to the current one or holds its
   /// prefill — (the form closes), else `jj describe` through the runner; the form closes and the draft goes once it
@@ -761,37 +860,14 @@ class InspectorViewModel extends ChangeNotifier {
     return result;
   }
 
-  /// The selection's node while it is a mutable, non-root change in the shown layout; else null.
-  ({GraphLayout layout, int node})? get _mutableNode {
-    final String? key = _key;
-    final GraphLayout? layout = graph.layout;
-    final int? node = key == null ? null : layout?.indexOfKey(key);
-    if (node == null || graph.stale != null || node == layout!.rootIndex || layout.isImmutable(node)) {
-      return null;
-    }
-    return (layout: layout, node: node);
-  }
-
-  /// Whether the selection's files take checkboxes: a read, mutable, non-root change with files.
-  bool get selectable => _mutableNode != null && _listed.isNotEmpty;
-
   /// Whether [path] is checked whole for the composer.
   bool isPicked(String path) => _picked.contains(path);
 
   /// Whether [path] has a pick, whole or partial.
   bool hasPick(String path) => _picked.contains(path) || _partial.containsKey(path);
 
-  /// How many files have a pick.
-  int get pickedCount => _picked.length + _partial.length;
-
-  /// Whether every listed file is checked whole.
-  bool get allPicked => _listed.isNotEmpty && _listed.every(_picked.contains);
-
   /// [path]'s checkbox: true when picked whole, null (mixed) when picked by sections or mode, else false.
   bool? fileState(String path) => _picked.contains(path) ? true : (_partial.containsKey(path) ? null : false);
-
-  /// Select all's checkbox: every listed file whole → true, no pick → false, else mixed.
-  bool? get allState => allPicked ? true : (_picked.isEmpty && _partial.isEmpty ? false : null);
 
   /// Whether [path] takes hunk and mode checkboxes: its summary has sections or a mode change (Story 10.26). A rename
   /// or copy stays whole-only: a partial pick would leave its source behind.
@@ -940,10 +1016,6 @@ class InspectorViewModel extends ChangeNotifier {
   /// [key]'s composer draft, when it was edited.
   InspectorDraft? composerDraftOf(String key) => _composerDrafts[key];
 
-  /// What the selection's composer fields hold: its draft, else the change's description — the text the CLI's editor
-  /// starts with (an undescribed change starts empty).
-  InspectorDraft get composerFields => (_key == null ? null : _composerDrafts[_key]) ?? draftFrom(description ?? '');
-
   /// Keeps [draft] as [key]'s composer draft.
   void updateComposerDraft(String key, InspectorDraft draft) {
     _composerDrafts[key] = draft;
@@ -957,71 +1029,19 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// The last composer run's refusal, for the selection.
-  ZanshinFfiException? get composerError => _composerError;
-
-  /// Whether the composer shows: on a mutable change, @ with files or another change with a file checked.
-  bool get composing {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    if (at == null || _entry == null) {
-      return false;
-    }
-    return at.layout.workingCopyIndex == at.node ? _listed.isNotEmpty : pickedCount > 0;
-  }
-
-  bool get _atWorkingCopy {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    return at != null && at.layout.workingCopyIndex == at.node;
-  }
-
-  /// The verb the composer's button names and runs on a click: on @ a part (a partial pick, or some
-  /// files whole) is Split, everything whole — or nothing picked — Commit; another change is always Split; null when
-  /// it shows no composer.
-  ComposerVerb? get composerVerb {
-    if (!composing) {
-      return null;
-    }
-    if (!_atWorkingCopy) {
-      return ComposerVerb.split;
-    }
-    return pickedCount > 0 && !allPicked ? ComposerVerb.split : ComposerVerb.commit;
-  }
-
-  /// The alternative the button's chevron offers: Commit beside @'s Split; else null (a plain button).
-  ComposerVerb? get composerAlternative =>
-      composerVerb == ComposerVerb.split && _atWorkingCopy ? ComposerVerb.commit : null;
-
   /// What the composer runs for the selection with [verb] (default [composerVerb]) — `jj commit` on @ (no paths when
   /// every file is checked), `jj split -r` with the checked paths (a renamed file with its source); with a partial
   /// pick both take the hunk selection instead; null when it shows no composer, nothing is checked or
   /// [verb] is neither [composerVerb] nor [composerAlternative].
   GraphAction? composerActionAs([ComposerVerb? verb]) => _composer(verb, short: false);
 
-  /// [composerActionAs] for [composerVerb].
-  GraphAction? get composerAction => composerActionAs();
-
   /// [composerActionAs]'s command as the composer previews it — the change named by its short id, as the inspector's
   /// other buttons show theirs; null without an action.
   String? composerCommandAs([ComposerVerb? verb]) => _composer(verb, short: true)?.command;
 
-  /// [composerCommandAs] for [composerVerb].
-  String? get composerCommand => composerCommandAs();
-
   /// [composerCommandAs] with each `-m` paragraph longer than [keep] characters cut to its first [keep] and "…": the
   /// command line shortens the message, never the change id or the paths.
   String? composerCommandCut(int keep, {ComposerVerb? verb}) => _composer(verb, short: true, keep: keep)?.command;
-
-  /// The selection's local bookmarks, by name in jj's order: what the composer's preview places.
-  List<String> get composerBookmarks {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    if (at == null) {
-      return const <String>[];
-    }
-    return <String>[
-      for (final GraphRef ref in at.layout.refsOf(at.node))
-        if (ref.remote == null) ref.name,
-    ];
-  }
 
   /// Where [verb] leaves the selection's bookmarks: `jj commit` on the selected part (the change keeps them); `jj split`
   /// on the rest while `split.legacy-bookmark-behavior` is true (jj's default), on the selected part while it is false;
@@ -1034,26 +1054,6 @@ class InspectorViewModel extends ChangeNotifier {
       null => null,
     },
   };
-
-  /// Whether the button's verb and its alternative leave the bookmarks on different parts: the menu rows then say
-  /// where.
-  bool get composerBookmarksDiffer {
-    final ComposerVerb? verb = composerVerb;
-    final ComposerVerb? alternative = composerAlternative;
-    if (verb == null || alternative == null || composerBookmarks.isEmpty) {
-      return false;
-    }
-    final ComposerPart? here = bookmarksLandOn(verb);
-    final ComposerPart? there = bookmarksLandOn(alternative);
-    return here != null && there != null && here != there;
-  }
-
-  /// Whether the split would take every file of a change other than @ and leave it empty: the composer shows only its
-  /// hint and Cancel.
-  bool get splitsEverything {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    return at != null && at.layout.workingCopyIndex != at.node && allPicked;
-  }
 
   GraphAction? _composer(ComposerVerb? asked, {required bool short, int? keep}) {
     final ({GraphLayout layout, int node})? at = _mutableNode;
@@ -1387,6 +1387,13 @@ class GraphInspector extends StatefulWidget {
 }
 
 class _GraphInspectorState extends State<GraphInspector> {
+  /// Whether the primary focus is in a text field.
+  static bool get _typing {
+    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+    return context != null &&
+        (context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
   final _scroll = ScrollController();
   final _root = FocusNode(debugLabel: 'inspector', skipTraversal: true);
   final _composerFocus = FocusNode(debugLabel: 'inspector composer', skipTraversal: true);
@@ -1397,11 +1404,7 @@ class _GraphInspectorState extends State<GraphInspector> {
   /// Whether the files sit beside the diff; null until the first build.
   bool? _wide;
 
-  /// The layout of the split at [width] (Story 10.38): beside from 780 points, above below 740, the last one between.
-  bool _wideAt(double width) => _wide = switch (_wide) {
-    true => width >= 740,
-    false || null => width >= 780,
-  };
+  InspectorViewModel get _model => widget.model;
 
   @override
   void dispose() {
@@ -1411,14 +1414,28 @@ class _GraphInspectorState extends State<GraphInspector> {
     super.dispose();
   }
 
-  InspectorViewModel get _model => widget.model;
-
-  /// Whether the primary focus is in a text field.
-  static bool get _typing {
-    final BuildContext? context = FocusManager.instance.primaryFocus?.context;
-    return context != null &&
-        (context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null);
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel graph = _model.graph;
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[_model, graph, graph.content, graph.now]),
+      builder: (context, _) {
+        final GraphLayout? layout = graph.layout;
+        final String? key = graph.selected;
+        final int? node = key == null ? null : layout?.indexOfKey(key);
+        if (node == null) {
+          return _last ?? const SizedBox.shrink();
+        }
+        return _last = _panel(context, layout!, node);
+      },
+    );
   }
+
+  /// The layout of the split at [width] (Story 10.38): beside from 780 points, above below 740, the last one between.
+  bool _wideAt(double width) => _wide = switch (_wide) {
+    true => width >= 740,
+    false || null => width >= 780,
+  };
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
@@ -1457,23 +1474,6 @@ class _GraphInspectorState extends State<GraphInspector> {
     }
     _model.graph.select(null);
     return KeyEventResult.handled;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphViewModel graph = _model.graph;
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_model, graph, graph.content, graph.now]),
-      builder: (context, _) {
-        final GraphLayout? layout = graph.layout;
-        final String? key = graph.selected;
-        final int? node = key == null ? null : layout?.indexOfKey(key);
-        if (node == null) {
-          return _last ?? const SizedBox.shrink();
-        }
-        return _last = _panel(context, layout!, node);
-      },
-    );
   }
 
   /// The entry the describe form prefills from while the form shows: open, read, mutable, not stale; else null.
@@ -1696,6 +1696,9 @@ class _CopyId extends StatefulWidget {
     super.key,
   });
 
+  /// How long "Copied" shows.
+  static const _copiedFor = Duration(milliseconds: 1300);
+
   final String full;
   final int shown;
   final int prefix;
@@ -1705,9 +1708,6 @@ class _CopyId extends StatefulWidget {
   final Color? bold;
   final String? subscript;
   final String? identifier;
-
-  /// How long "Copied" shows.
-  static const _copiedFor = Duration(milliseconds: 1300);
 
   @override
   State<_CopyId> createState() => _CopyIdState();
@@ -1738,6 +1738,75 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
     _popoverFocus.dispose();
     _idFocus.dispose();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String full = widget.full;
+    final int shown = widget.shown.clamp(0, full.length);
+    final int prefix = widget.prefix.clamp(0, shown);
+    final String? subscript = widget.subscript;
+    final Widget text = Text.rich(
+      TextSpan(
+        style: widget.style,
+        children: <InlineSpan>[
+          if (prefix > 0)
+            TextSpan(
+              text: full.substring(0, prefix),
+              style: widget.style.copyWith(
+                fontWeight: FontWeight.w600,
+                fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                color: widget.bold,
+              ),
+            ),
+          TextSpan(text: full.substring(prefix, shown)),
+          if (subscript != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Transform.translate(
+                offset: const Offset(1, 3),
+                child: Text(
+                  subscript,
+                  style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: colors.textFaint),
+                ),
+              ),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+    );
+    return OverlayPortal(
+      controller: _failed,
+      overlayChildBuilder: _popover,
+      child: OverlayPortal(
+        controller: _copied,
+        overlayChildBuilder: (context) => _below(
+          IgnorePointer(
+            child: ZsTooltipBubble(animation: _fade, message: context.l10n.inspectorIdCopied),
+          ),
+        ),
+        child: CompositedTransformTarget(
+          link: _link,
+          child: ZsTooltip(
+            message: context.l10n.inspectorCopyId,
+            cmd: full,
+            child: ZsControlCore(
+              identifier: widget.identifier,
+              focusNode: _idFocus,
+              onActivate: _copy,
+              cursor: SystemMouseCursors.click,
+              ring: ZsRingPlacement.outside,
+              ringRadius: 3,
+              semantics: SemanticsProperties(button: true, label: full, hint: context.l10n.inspectorCopyIdHint),
+              builder: (context, status) => text,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _copy() async {
@@ -1811,75 +1880,6 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
               child: SelectionArea(
                 child: Text(widget.full, style: ZsType.id.copyWith(color: colors.text)),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final String full = widget.full;
-    final int shown = widget.shown.clamp(0, full.length);
-    final int prefix = widget.prefix.clamp(0, shown);
-    final String? subscript = widget.subscript;
-    final Widget text = Text.rich(
-      TextSpan(
-        style: widget.style,
-        children: <InlineSpan>[
-          if (prefix > 0)
-            TextSpan(
-              text: full.substring(0, prefix),
-              style: widget.style.copyWith(
-                fontWeight: FontWeight.w600,
-                fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                color: widget.bold,
-              ),
-            ),
-          TextSpan(text: full.substring(prefix, shown)),
-          if (subscript != null)
-            WidgetSpan(
-              alignment: PlaceholderAlignment.baseline,
-              baseline: TextBaseline.alphabetic,
-              child: Transform.translate(
-                offset: const Offset(1, 3),
-                child: Text(
-                  subscript,
-                  style: ZsType.id.copyWith(fontSize: ZsType.fs2xs, color: colors.textFaint),
-                ),
-              ),
-            ),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-    );
-    return OverlayPortal(
-      controller: _failed,
-      overlayChildBuilder: _popover,
-      child: OverlayPortal(
-        controller: _copied,
-        overlayChildBuilder: (context) => _below(
-          IgnorePointer(
-            child: ZsTooltipBubble(animation: _fade, message: context.l10n.inspectorIdCopied),
-          ),
-        ),
-        child: CompositedTransformTarget(
-          link: _link,
-          child: ZsTooltip(
-            message: context.l10n.inspectorCopyId,
-            cmd: full,
-            child: ZsControlCore(
-              identifier: widget.identifier,
-              focusNode: _idFocus,
-              onActivate: _copy,
-              cursor: SystemMouseCursors.click,
-              ring: ZsRingPlacement.outside,
-              ringRadius: 3,
-              semantics: SemanticsProperties(button: true, label: full, hint: context.l10n.inspectorCopyIdHint),
-              builder: (context, status) => text,
             ),
           ),
         ),
@@ -2213,6 +2213,8 @@ class _DescribeFormState extends State<_DescribeForm> {
   late final _details = ZsTextEditingController(text: widget.initial.details);
   final _summaryFocus = FocusNode(debugLabel: 'describe summary');
 
+  InspectorDraft get _draft => (summary: _summary.text, details: _details.text);
+
   @override
   void initState() {
     super.initState();
@@ -2230,48 +2232,6 @@ class _DescribeFormState extends State<_DescribeForm> {
     _details.dispose();
     _summaryFocus.dispose();
     super.dispose();
-  }
-
-  InspectorDraft get _draft => (summary: _summary.text, details: _details.text);
-
-  void _changed(String _) {
-    if (widget.squashCommand == null) {
-      widget.model.updateDraft(widget.changeKey, _draft);
-    }
-    setState(() {});
-  }
-
-  void _save() {
-    if (widget.blocked != null || !widget.model.graph.hasActions) {
-      return;
-    }
-    final String key = widget.changeKey;
-    if (widget.squashCommand != null) {
-      unawaited(
-        widget.model.saveSquash(key, _draft).then((_) {
-          if (widget.model.squashFormOf(key) == null) {
-            widget.onClosed();
-          }
-        }),
-      );
-      return;
-    }
-    unawaited(
-      widget.model.save(key, _draft).then((_) {
-        if (!widget.model.isOpen(key)) {
-          widget.onClosed();
-        }
-      }),
-    );
-  }
-
-  void _cancel() {
-    if (widget.squashCommand != null) {
-      widget.model.closeSquash();
-    } else {
-      widget.model.closeForm(widget.changeKey);
-    }
-    widget.onClosed();
   }
 
   @override
@@ -2354,6 +2314,46 @@ class _DescribeFormState extends State<_DescribeForm> {
       ),
     );
   }
+
+  void _changed(String _) {
+    if (widget.squashCommand == null) {
+      widget.model.updateDraft(widget.changeKey, _draft);
+    }
+    setState(() {});
+  }
+
+  void _save() {
+    if (widget.blocked != null || !widget.model.graph.hasActions) {
+      return;
+    }
+    final String key = widget.changeKey;
+    if (widget.squashCommand != null) {
+      unawaited(
+        widget.model.saveSquash(key, _draft).then((_) {
+          if (widget.model.squashFormOf(key) == null) {
+            widget.onClosed();
+          }
+        }),
+      );
+      return;
+    }
+    unawaited(
+      widget.model.save(key, _draft).then((_) {
+        if (!widget.model.isOpen(key)) {
+          widget.onClosed();
+        }
+      }),
+    );
+  }
+
+  void _cancel() {
+    if (widget.squashCommand != null) {
+      widget.model.closeSquash();
+    } else {
+      widget.model.closeForm(widget.changeKey);
+    }
+    widget.onClosed();
+  }
 }
 
 /// The meta line (DS kit.css:106-109): padding 4 20 0, 12.5 `--text-dim`, the parts joined by a faint "·"; the
@@ -2377,39 +2377,6 @@ class _Meta extends StatelessWidget {
 
   /// Selects a parent by its layout key.
   final ValueChanged<String> onJump;
-
-  /// A parent's short id, the full id it copies, its bold prefix and its layout key (null outside the layout).
-  ({String short, String full, int prefix, String? key}) _inLayout(int parent) {
-    final String key = layout.keyOf(parent);
-    return (
-      short: graphShortId(layout, parent),
-      full: key,
-      prefix: key == layout.changeIdOf(parent)
-          ? layout.changeIdPrefixLengthOf(parent)
-          : layout.commitIdPrefixLengthOf(parent),
-      key: key,
-    );
-  }
-
-  /// The parents: `show`'s, else the layout's direct parents (the stale state). A layout node's full id is its key,
-  /// the id its short one is cut from.
-  List<({String short, String full, int prefix, String? key})> _parents() {
-    final List<String>? shown = entry?.change.parents;
-    if (shown != null) {
-      return <({String short, String full, int prefix, String? key})>[
-        for (final String id in shown)
-          switch (layout.indexOfKey(id)) {
-            final int parent => _inLayout(parent),
-            null => (short: id.substring(0, math.min(8, id.length)), full: id, prefix: 0, key: null),
-          },
-      ];
-    }
-    final ({int start, int end}) edges = layout.parentEdges(node);
-    return <({String short, String full, int prefix, String? key})>[
-      for (var e = edges.start; e < edges.end; e++)
-        if (layout.kindOf(e) == GraphEdgeKind.direct) _inLayout(layout.parentOf(e)),
-    ];
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2495,6 +2462,39 @@ class _Meta extends StatelessWidget {
       ),
     );
   }
+
+  /// A parent's short id, the full id it copies, its bold prefix and its layout key (null outside the layout).
+  ({String short, String full, int prefix, String? key}) _inLayout(int parent) {
+    final String key = layout.keyOf(parent);
+    return (
+      short: graphShortId(layout, parent),
+      full: key,
+      prefix: key == layout.changeIdOf(parent)
+          ? layout.changeIdPrefixLengthOf(parent)
+          : layout.commitIdPrefixLengthOf(parent),
+      key: key,
+    );
+  }
+
+  /// The parents: `show`'s, else the layout's direct parents (the stale state). A layout node's full id is its key,
+  /// the id its short one is cut from.
+  List<({String short, String full, int prefix, String? key})> _parents() {
+    final List<String>? shown = entry?.change.parents;
+    if (shown != null) {
+      return <({String short, String full, int prefix, String? key})>[
+        for (final String id in shown)
+          switch (layout.indexOfKey(id)) {
+            final int parent => _inLayout(parent),
+            null => (short: id.substring(0, math.min(8, id.length)), full: id, prefix: 0, key: null),
+          },
+      ];
+    }
+    final ({int start, int end}) edges = layout.parentEdges(node);
+    return <({String short, String full, int prefix, String? key})>[
+      for (var e = edges.start; e < edges.end; e++)
+        if (layout.kindOf(e) == GraphEdgeKind.direct) _inLayout(layout.parentOf(e)),
+    ];
+  }
 }
 
 /// The jump after a parent's id (Story 10.35; DS ui_kits/desktop/kit.css `.zk-ins-jump`): 20 px, radius 6, the `parent` glyph in
@@ -2503,12 +2503,12 @@ class _Meta extends StatelessWidget {
 class _ParentJump extends StatelessWidget {
   const _ParentJump({required this.short, required this.onJump, required this.identifier});
 
+  static const double _side = 20;
+  static const double _radius = 6;
+
   final String short;
   final VoidCallback? onJump;
   final String identifier;
-
-  static const double _side = 20;
-  static const double _radius = 6;
 
   @override
   Widget build(BuildContext context) {
@@ -2857,6 +2857,14 @@ class _Changes extends StatefulWidget {
 }
 
 class _ChangesState extends State<_Changes> {
+  static String _keyOf(InspectorListRow row) => switch (row) {
+    InspectorFileListRow() => 'f:${row.path}',
+    InspectorFolderListRow() => 'd:${row.path}',
+  };
+
+  /// The pause after a key repeat before the current row's diff loads.
+  static const _repeatPause = Duration(milliseconds: 80);
+
   final _focus = FocusNode(debugLabel: 'inspector files');
   final _files = ScrollController();
 
@@ -2866,13 +2874,6 @@ class _ChangesState extends State<_Changes> {
   /// One key per row (`f:` a file's path, `d:` a folder's): a key that moved with the current row would carry its
   /// row's state to another row.
   final _rows = <String, GlobalKey>{};
-
-  GlobalKey _rowKey(String key) => _rows.putIfAbsent(key, () => GlobalKey(debugLabel: 'inspector row $key'));
-
-  static String _keyOf(InspectorListRow row) => switch (row) {
-    InspectorFileListRow() => 'f:${row.path}',
-    InspectorFolderListRow() => 'd:${row.path}',
-  };
 
   /// The path a held arrow key moved to (a path, so a reload meanwhile keeps the file); its diff loads once the key
   /// pauses.
@@ -2890,9 +2891,6 @@ class _ChangesState extends State<_Changes> {
 
   /// The files' share while the divider is dragged; the settings get it once the drag ends.
   double? _dragShare;
-
-  /// The pause after a key repeat before the current row's diff loads.
-  static const _repeatPause = Duration(milliseconds: 80);
 
   @override
   void initState() {
@@ -2921,246 +2919,6 @@ class _ChangesState extends State<_Changes> {
     _focus.dispose();
     _files.dispose();
     super.dispose();
-  }
-
-  void _focusChanged() => setState(() {});
-
-  /// The rows the list shows: jj's order flat, or the tree's visible rows.
-  List<InspectorListRow> _rowsOf(List<FileChange> files) => widget.model.fileList == DiffFileListSetting.tree
-      ? inspectorTreeRows(files, widget.model.collapsed)
-      : inspectorFlatRows(files);
-
-  /// The current row: the current folder's, else the one a held key moved to, else the focused file's; a file inside a
-  /// collapsed folder makes its deepest shown folder current.
-  int _currentOf(List<InspectorListRow> rows) {
-    if (_folder case final String folder) {
-      final int at = rows.indexWhere((row) => row is InspectorFolderListRow && row.path == folder);
-      if (at >= 0) {
-        return at;
-      }
-    }
-    final String? current = _pending ?? widget.model.focusedPath;
-    final int at = rows.indexWhere((row) => row is InspectorFileListRow && row.path == current);
-    if (at >= 0 || current == null) {
-      return math.max(0, at);
-    }
-    return math.max(
-      0,
-      rows.lastIndexWhere((row) => row is InspectorFolderListRow && current.startsWith('${row.path}/')),
-    );
-  }
-
-  /// Shows [path]'s diff now, ending a key repeat's wait.
-  void _show(String path) {
-    _repeat?.cancel();
-    _pending = null;
-    _folder = null;
-    widget.model.focus(path);
-  }
-
-  /// Makes [row] current: a file shows its diff, a folder only becomes current.
-  void _select(InspectorListRow row) {
-    switch (row) {
-      case InspectorFileListRow(:final String path):
-        _show(path);
-      case InspectorFolderListRow(:final String path):
-        _repeat?.cancel();
-        _pending = null;
-        _folder = path;
-    }
-  }
-
-  /// A right-click on [row]: it becomes current, then the menu opens at the pointer with its disk state read now.
-  void _openMenu(InspectorListRow row, Offset global) {
-    final ProjectFiles? files = widget.model.files;
-    final box = _list.currentContext?.findRenderObject() as RenderBox?;
-    _focus.requestFocus();
-    setState(() {
-      _select(row);
-      _menuRow = row;
-      _menuOnDisk = files?.exists(row.path) ?? false;
-    });
-    if (files != null && box != null) {
-      _menu.open(position: box.globalToLocal(global));
-    }
-  }
-
-  void _settle() {
-    final String? pending = _pending;
-    final List<FileChange> files = widget.model.shownFiles;
-    if (pending != null && files.any((file) => file.path == pending)) {
-      setState(() => _show(pending));
-    } else if (pending != null) {
-      // The file went in a reload: the row falls back to the focused file's.
-      setState(() => _pending = null);
-    }
-  }
-
-  /// Scrolls the row of [key] into view after the frame that moved the current row there.
-  void _reveal(String key, {required bool down}) => WidgetsBinding.instance.addPostFrameCallback((_) {
-    final BuildContext? row = _rows[key]?.currentContext;
-    if (row != null && row.mounted) {
-      Scrollable.ensureVisible(
-        row,
-        alignmentPolicy: down
-            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
-            : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      );
-    }
-  });
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event, List<InspectorListRow> rows) {
-    if ((event is! KeyDownEvent && event is! KeyRepeatEvent) || rows.isEmpty) {
-      return KeyEventResult.ignored;
-    }
-    final InspectorViewModel model = widget.model;
-    final int current = _currentOf(rows).clamp(0, rows.length - 1);
-    final InspectorListRow row = rows[current];
-    final String path = row.path;
-    final List<String> paths = switch (row) {
-      InspectorFolderListRow(:final List<FileChange> files) => <String>[for (final FileChange file in files) file.path],
-      InspectorFileListRow() => <String>[path],
-    };
-    final folder = row is InspectorFolderListRow;
-    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-    final bool others = keyboard.isShiftPressed || keyboard.isAltPressed || keyboard.isControlPressed;
-    final bool modified = keyboard.isMetaPressed || others;
-    final LogicalKeyboardKey key = event.logicalKey;
-    final down = event is KeyDownEvent;
-    if (key == LogicalKeyboardKey.keyC && keyboard.isMetaPressed && !others) {
-      final ProjectFiles? files = model.files;
-      if (files == null) {
-        return KeyEventResult.ignored;
-      }
-      if (down) {
-        unawaited(files.copy(files.absolute(path), context));
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
-      if (row case InspectorFolderListRow(:final bool open)) {
-        if (down) {
-          model.setCollapsed(path, collapsed: open);
-        }
-      } else {
-        setState(() => _show(path));
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && key == LogicalKeyboardKey.space) {
-      if (!model.selectable) {
-        return KeyEventResult.ignored;
-      }
-      if (down) {
-        folder ? model.togglePicks(paths) : model.togglePick(path);
-      }
-      return KeyEventResult.handled;
-    }
-    if (!modified && key == LogicalKeyboardKey.keyV) {
-      if (down) {
-        model.setViewedAll(paths, viewed: !paths.every(model.isViewed));
-      }
-      return KeyEventResult.handled;
-    }
-    final tree = model.fileList == DiffFileListSetting.tree;
-    if (tree && !modified && key == LogicalKeyboardKey.arrowLeft) {
-      if (row case InspectorFolderListRow(open: true)) {
-        model.setCollapsed(path, collapsed: true);
-        return KeyEventResult.handled;
-      }
-      for (int j = current - 1; j >= 0; j--) {
-        if (rows[j] is InspectorFolderListRow && rows[j].depth < row.depth) {
-          setState(() => _select(rows[j]));
-          _reveal(_keyOf(rows[j]), down: false);
-          break;
-        }
-      }
-      return KeyEventResult.handled;
-    }
-    if (tree && !modified && key == LogicalKeyboardKey.arrowRight) {
-      if (row case InspectorFolderListRow(:final bool open)) {
-        if (!open) {
-          model.setCollapsed(path, collapsed: false);
-        } else if (current + 1 < rows.length) {
-          setState(() => _select(rows[current + 1]));
-          _reveal(_keyOf(rows[current + 1]), down: true);
-        }
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-    final int step = switch (key) {
-      LogicalKeyboardKey.arrowDown => 1,
-      LogicalKeyboardKey.arrowUp => -1,
-      _ => 0,
-    };
-    if (step == 0) {
-      return KeyEventResult.ignored;
-    }
-    final InspectorListRow next = rows[(current + step).clamp(0, rows.length - 1)];
-    if (down || next is InspectorFolderListRow) {
-      setState(() => _select(next));
-    } else {
-      // A held key: the row follows at once, the diff once the repeats pause.
-      setState(() {
-        _folder = null;
-        _pending = next.path;
-      });
-      _repeat?.cancel();
-      _repeat = Timer(_repeatPause, _settle);
-    }
-    _reveal(_keyOf(next), down: step > 0);
-    return KeyEventResult.handled;
-  }
-
-  /// The context menu's rows for [_menuRow].
-  List<ZsMenuEntry> _menuEntries(BuildContext context) {
-    final InspectorListRow? row = _menuRow;
-    final ProjectFiles? files = widget.model.files;
-    if (row == null || files == null) {
-      return const <ZsMenuEntry>[];
-    }
-    return inspectorPathMenu(
-      context,
-      files,
-      path: row.path,
-      onDisk: _menuOnDisk,
-      folder: row is InspectorFolderListRow,
-      workingCopy: widget.data.isWorkingCopy,
-    );
-  }
-
-  /// [row]'s widget; [current] puts it on `--fl-on`, with the ring while the list has focus.
-  Widget _row(InspectorListRow row, {required bool current, required bool tree}) {
-    final InspectorViewModel model = widget.model;
-    switch (row) {
-      case InspectorFileListRow(:final FileChange file):
-        return InspectorFileRow(
-          key: ValueKey<String>('inspector-file ${file.path}'),
-          file: file,
-          focused: current,
-          highlighted: false,
-          ring: _focus.hasFocus && current,
-          viewed: model.isViewed(file.path),
-          masked: model.isMasked(file.path),
-          pickable: model.selectable,
-          picked: model.fileState(file.path),
-          onPick: () => model.togglePick(file.path),
-          tree: tree,
-          depth: row.depth,
-        );
-      case InspectorFolderListRow(:final List<FileChange> files):
-        final paths = <String>[for (final FileChange file in files) file.path];
-        return InspectorFolderRow(
-          key: ValueKey<String>('inspector-folder ${row.path}'),
-          folder: row,
-          current: current,
-          ring: _focus.hasFocus && current,
-          pickable: model.selectable,
-          picked: model.picksState(paths),
-          onPick: () => model.togglePicks(paths),
-        );
-    }
   }
 
   @override
@@ -3435,6 +3193,248 @@ class _ChangesState extends State<_Changes> {
       padding: padding,
       child: Align(alignment: Alignment.topLeft, child: body),
     );
+  }
+
+  GlobalKey _rowKey(String key) => _rows.putIfAbsent(key, () => GlobalKey(debugLabel: 'inspector row $key'));
+
+  void _focusChanged() => setState(() {});
+
+  /// The rows the list shows: jj's order flat, or the tree's visible rows.
+  List<InspectorListRow> _rowsOf(List<FileChange> files) => widget.model.fileList == DiffFileListSetting.tree
+      ? inspectorTreeRows(files, widget.model.collapsed)
+      : inspectorFlatRows(files);
+
+  /// The current row: the current folder's, else the one a held key moved to, else the focused file's; a file inside a
+  /// collapsed folder makes its deepest shown folder current.
+  int _currentOf(List<InspectorListRow> rows) {
+    if (_folder case final String folder) {
+      final int at = rows.indexWhere((row) => row is InspectorFolderListRow && row.path == folder);
+      if (at >= 0) {
+        return at;
+      }
+    }
+    final String? current = _pending ?? widget.model.focusedPath;
+    final int at = rows.indexWhere((row) => row is InspectorFileListRow && row.path == current);
+    if (at >= 0 || current == null) {
+      return math.max(0, at);
+    }
+    return math.max(
+      0,
+      rows.lastIndexWhere((row) => row is InspectorFolderListRow && current.startsWith('${row.path}/')),
+    );
+  }
+
+  /// Shows [path]'s diff now, ending a key repeat's wait.
+  void _show(String path) {
+    _repeat?.cancel();
+    _pending = null;
+    _folder = null;
+    widget.model.focus(path);
+  }
+
+  /// Makes [row] current: a file shows its diff, a folder only becomes current.
+  void _select(InspectorListRow row) {
+    switch (row) {
+      case InspectorFileListRow(:final String path):
+        _show(path);
+      case InspectorFolderListRow(:final String path):
+        _repeat?.cancel();
+        _pending = null;
+        _folder = path;
+    }
+  }
+
+  /// A right-click on [row]: it becomes current, then the menu opens at the pointer with its disk state read now.
+  void _openMenu(InspectorListRow row, Offset global) {
+    final ProjectFiles? files = widget.model.files;
+    final box = _list.currentContext?.findRenderObject() as RenderBox?;
+    _focus.requestFocus();
+    setState(() {
+      _select(row);
+      _menuRow = row;
+      _menuOnDisk = files?.exists(row.path) ?? false;
+    });
+    if (files != null && box != null) {
+      _menu.open(position: box.globalToLocal(global));
+    }
+  }
+
+  void _settle() {
+    final String? pending = _pending;
+    final List<FileChange> files = widget.model.shownFiles;
+    if (pending != null && files.any((file) => file.path == pending)) {
+      setState(() => _show(pending));
+    } else if (pending != null) {
+      // The file went in a reload: the row falls back to the focused file's.
+      setState(() => _pending = null);
+    }
+  }
+
+  /// Scrolls the row of [key] into view after the frame that moved the current row there.
+  void _reveal(String key, {required bool down}) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final BuildContext? row = _rows[key]?.currentContext;
+    if (row != null && row.mounted) {
+      Scrollable.ensureVisible(
+        row,
+        alignmentPolicy: down
+            ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+            : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    }
+  });
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event, List<InspectorListRow> rows) {
+    if ((event is! KeyDownEvent && event is! KeyRepeatEvent) || rows.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final InspectorViewModel model = widget.model;
+    final int current = _currentOf(rows).clamp(0, rows.length - 1);
+    final InspectorListRow row = rows[current];
+    final String path = row.path;
+    final List<String> paths = switch (row) {
+      InspectorFolderListRow(:final List<FileChange> files) => <String>[for (final FileChange file in files) file.path],
+      InspectorFileListRow() => <String>[path],
+    };
+    final folder = row is InspectorFolderListRow;
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    final bool others = keyboard.isShiftPressed || keyboard.isAltPressed || keyboard.isControlPressed;
+    final bool modified = keyboard.isMetaPressed || others;
+    final LogicalKeyboardKey key = event.logicalKey;
+    final down = event is KeyDownEvent;
+    if (key == LogicalKeyboardKey.keyC && keyboard.isMetaPressed && !others) {
+      final ProjectFiles? files = model.files;
+      if (files == null) {
+        return KeyEventResult.ignored;
+      }
+      if (down) {
+        unawaited(files.copy(files.absolute(path), context));
+      }
+      return KeyEventResult.handled;
+    }
+    if (!modified && (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter)) {
+      if (row case InspectorFolderListRow(:final bool open)) {
+        if (down) {
+          model.setCollapsed(path, collapsed: open);
+        }
+      } else {
+        setState(() => _show(path));
+      }
+      return KeyEventResult.handled;
+    }
+    if (!modified && key == LogicalKeyboardKey.space) {
+      if (!model.selectable) {
+        return KeyEventResult.ignored;
+      }
+      if (down) {
+        folder ? model.togglePicks(paths) : model.togglePick(path);
+      }
+      return KeyEventResult.handled;
+    }
+    if (!modified && key == LogicalKeyboardKey.keyV) {
+      if (down) {
+        model.setViewedAll(paths, viewed: !paths.every(model.isViewed));
+      }
+      return KeyEventResult.handled;
+    }
+    final tree = model.fileList == DiffFileListSetting.tree;
+    if (tree && !modified && key == LogicalKeyboardKey.arrowLeft) {
+      if (row case InspectorFolderListRow(open: true)) {
+        model.setCollapsed(path, collapsed: true);
+        return KeyEventResult.handled;
+      }
+      for (int j = current - 1; j >= 0; j--) {
+        if (rows[j] is InspectorFolderListRow && rows[j].depth < row.depth) {
+          setState(() => _select(rows[j]));
+          _reveal(_keyOf(rows[j]), down: false);
+          break;
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    if (tree && !modified && key == LogicalKeyboardKey.arrowRight) {
+      if (row case InspectorFolderListRow(:final bool open)) {
+        if (!open) {
+          model.setCollapsed(path, collapsed: false);
+        } else if (current + 1 < rows.length) {
+          setState(() => _select(rows[current + 1]));
+          _reveal(_keyOf(rows[current + 1]), down: true);
+        }
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    final int step = switch (key) {
+      LogicalKeyboardKey.arrowDown => 1,
+      LogicalKeyboardKey.arrowUp => -1,
+      _ => 0,
+    };
+    if (step == 0) {
+      return KeyEventResult.ignored;
+    }
+    final InspectorListRow next = rows[(current + step).clamp(0, rows.length - 1)];
+    if (down || next is InspectorFolderListRow) {
+      setState(() => _select(next));
+    } else {
+      // A held key: the row follows at once, the diff once the repeats pause.
+      setState(() {
+        _folder = null;
+        _pending = next.path;
+      });
+      _repeat?.cancel();
+      _repeat = Timer(_repeatPause, _settle);
+    }
+    _reveal(_keyOf(next), down: step > 0);
+    return KeyEventResult.handled;
+  }
+
+  /// The context menu's rows for [_menuRow].
+  List<ZsMenuEntry> _menuEntries(BuildContext context) {
+    final InspectorListRow? row = _menuRow;
+    final ProjectFiles? files = widget.model.files;
+    if (row == null || files == null) {
+      return const <ZsMenuEntry>[];
+    }
+    return inspectorPathMenu(
+      context,
+      files,
+      path: row.path,
+      onDisk: _menuOnDisk,
+      folder: row is InspectorFolderListRow,
+      workingCopy: widget.data.isWorkingCopy,
+    );
+  }
+
+  /// [row]'s widget; [current] puts it on `--fl-on`, with the ring while the list has focus.
+  Widget _row(InspectorListRow row, {required bool current, required bool tree}) {
+    final InspectorViewModel model = widget.model;
+    switch (row) {
+      case InspectorFileListRow(:final FileChange file):
+        return InspectorFileRow(
+          key: ValueKey<String>('inspector-file ${file.path}'),
+          file: file,
+          focused: current,
+          highlighted: false,
+          ring: _focus.hasFocus && current,
+          viewed: model.isViewed(file.path),
+          masked: model.isMasked(file.path),
+          pickable: model.selectable,
+          picked: model.fileState(file.path),
+          onPick: () => model.togglePick(file.path),
+          tree: tree,
+          depth: row.depth,
+        );
+      case InspectorFolderListRow(:final List<FileChange> files):
+        final paths = <String>[for (final FileChange file in files) file.path];
+        return InspectorFolderRow(
+          key: ValueKey<String>('inspector-folder ${row.path}'),
+          folder: row,
+          current: current,
+          ring: _focus.hasFocus && current,
+          pickable: model.selectable,
+          picked: model.picksState(paths),
+          onPick: () => model.togglePicks(paths),
+        );
+    }
   }
 
   /// The two panes and the divider between them in [constraints].
@@ -4005,78 +4005,17 @@ class _ComposerState extends State<_Composer> {
     return row != null && (row == verb || row == widget.model.composerAlternative) ? row : verb;
   }
 
-  @override
-  void dispose() {
-    _summary.dispose();
-    _details.dispose();
-    super.dispose();
-  }
-
-  void _changed(String _) {
-    widget.model.updateComposerDraft(widget.data.key, (summary: _summary.text, details: _details.text));
-    setState(() {});
-  }
-
   bool get _ready =>
       widget.blocked == null &&
       widget.model.graph.hasActions &&
       widget.model.composerAction != null &&
       !widget.model.splitsEverything;
 
-  /// The command line: [full] when it fits [width], else the command with every `-m` paragraph cut to the most
-  /// characters that fit (an end ellipsis only when even "…" alone overflows).
-  String _fitted(String full, double width, TextStyle style) {
-    if (full.isEmpty) {
-      return full;
-    }
-    final TextScaler scaler = MediaQuery.textScalerOf(context);
-    final TextDirection direction = Directionality.of(context);
-    bool fits(String text) {
-      final painter = TextPainter(
-        text: TextSpan(text: text, style: style),
-        textDirection: direction,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      final bool fit = painter.width <= width;
-      painter.dispose();
-      return fit;
-    }
-
-    if (fits(full)) {
-      return full;
-    }
-    final InspectorViewModel model = widget.model;
-    final int longest = InspectorViewModel.paragraphsOf(
-      model.composerFields,
-    ).fold(0, (most, paragraph) => math.max(most, paragraph.characters.length));
-    // The largest k below the longest paragraph whose cut fits; k = 0 when none does.
-    final ComposerVerb? verb = _shown;
-    var low = 0;
-    int high = longest - 1;
-    while (low < high) {
-      final int mid = (low + high + 1) ~/ 2;
-      if (fits(model.composerCommandCut(mid, verb: verb) ?? '')) {
-        low = mid;
-      } else {
-        high = mid - 1;
-      }
-    }
-    return model.composerCommandCut(low, verb: verb) ?? full;
-  }
-
-  void _run([ComposerVerb? verb]) {
-    if (!_ready) {
-      return;
-    }
-    unawaited(
-      widget.model.runComposer(verb).then((result) {
-        if (result is GraphActionDone && mounted) {
-          _summary.clear();
-          _details.clear();
-        }
-      }),
-    );
+  @override
+  void dispose() {
+    _summary.dispose();
+    _details.dispose();
+    super.dispose();
   }
 
   @override
@@ -4428,6 +4367,67 @@ class _ComposerState extends State<_Composer> {
           ),
         ),
       ),
+    );
+  }
+
+  void _changed(String _) {
+    widget.model.updateComposerDraft(widget.data.key, (summary: _summary.text, details: _details.text));
+    setState(() {});
+  }
+
+  /// The command line: [full] when it fits [width], else the command with every `-m` paragraph cut to the most
+  /// characters that fit (an end ellipsis only when even "…" alone overflows).
+  String _fitted(String full, double width, TextStyle style) {
+    if (full.isEmpty) {
+      return full;
+    }
+    final TextScaler scaler = MediaQuery.textScalerOf(context);
+    final TextDirection direction = Directionality.of(context);
+    bool fits(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final bool fit = painter.width <= width;
+      painter.dispose();
+      return fit;
+    }
+
+    if (fits(full)) {
+      return full;
+    }
+    final InspectorViewModel model = widget.model;
+    final int longest = InspectorViewModel.paragraphsOf(
+      model.composerFields,
+    ).fold(0, (most, paragraph) => math.max(most, paragraph.characters.length));
+    // The largest k below the longest paragraph whose cut fits; k = 0 when none does.
+    final ComposerVerb? verb = _shown;
+    var low = 0;
+    int high = longest - 1;
+    while (low < high) {
+      final int mid = (low + high + 1) ~/ 2;
+      if (fits(model.composerCommandCut(mid, verb: verb) ?? '')) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return model.composerCommandCut(low, verb: verb) ?? full;
+  }
+
+  void _run([ComposerVerb? verb]) {
+    if (!_ready) {
+      return;
+    }
+    unawaited(
+      widget.model.runComposer(verb).then((result) {
+        if (result is GraphActionDone && mounted) {
+          _summary.clear();
+          _details.clear();
+        }
+      }),
     );
   }
 }

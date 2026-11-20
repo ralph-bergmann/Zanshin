@@ -40,6 +40,9 @@ class _Actions implements GraphActions {
   var warnings = const <ZanshinWarning>[];
   String? at;
 
+  /// The changes an absorb's hunks went into (none when [noOp]).
+  var absorbedInto = const <String>[];
+
   @override
   Future<String> headOpId() async => head;
 
@@ -62,9 +65,6 @@ class _Actions implements GraphActions {
       warnings: warnings,
     );
   }
-
-  /// The changes an absorb's hunks went into (none when [noOp]).
-  var absorbedInto = const <String>[];
 
   /// The run's warnings arrive as the absorb's own only: its nested mutation carries none, as in jj's answer.
   @override

@@ -48,11 +48,11 @@ class TreeInsertionPoint<T> {
   final int depth;
 
   @override
-  bool operator ==(Object other) =>
-      other is TreeInsertionPoint<T> && identical(other.parent, parent) && other.index == index && other.depth == depth;
+  int get hashCode => Object.hash(parent, index, depth);
 
   @override
-  int get hashCode => Object.hash(parent, index, depth);
+  bool operator ==(Object other) =>
+      other is TreeInsertionPoint<T> && identical(other.parent, parent) && other.index == index && other.depth == depth;
 
   @override
   String toString() => 'TreeInsertionPoint(parent: ${parent?.content}, index: $index, depth: $depth)';

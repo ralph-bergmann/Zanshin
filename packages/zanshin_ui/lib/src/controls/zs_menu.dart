@@ -302,6 +302,18 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
     super.dispose();
   }
 
+  // RawMenuAnchor puts its builder's child in the menu's tap group, so a click there would count as inside. The
+  // anchor wraps an empty, never-hit box of the content's rect instead: a click anywhere outside the panel (the content
+  // too, the menu button itself) closes the menu and is consumed, while placement keeps the content's rect.
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.passthrough,
+    children: <Widget>[
+      widget.builder(context, _controller),
+      Positioned.fill(child: _anchor()),
+    ],
+  );
+
   void _open(Offset? position) {
     // Opened again while open (a caller's `open` while the menu shows; clicks in the anchor area only close it): focus
     // is in the menu, and the opener stays the one it came from.
@@ -331,18 +343,6 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
     item.onSelected?.call();
     _close(refocus: false);
   }
-
-  // RawMenuAnchor puts its builder's child in the menu's tap group, so a click there would count as inside. The
-  // anchor wraps an empty, never-hit box of the content's rect instead: a click anywhere outside the panel (the content
-  // too, the menu button itself) closes the menu and is consumed, while placement keeps the content's rect.
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: <Widget>[
-      widget.builder(context, _controller),
-      Positioned.fill(child: _anchor()),
-    ],
-  );
 
   Widget _anchor() => RawMenuAnchor(
     controller: _menu,
@@ -407,11 +407,11 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
 class _MenuLayout extends SingleChildLayoutDelegate {
   _MenuLayout({required this.anchor, required this.position});
 
-  final Rect anchor;
-  final Offset? position;
-
   static const double _margin = 8;
   static const double _gap = 4;
+
+  final Rect anchor;
+  final Offset? position;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(
@@ -446,12 +446,12 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 class _SubmenuLayout extends SingleChildLayoutDelegate {
   _SubmenuLayout({required this.row});
 
-  final Rect row;
-
   /// `left:calc(100% - 2px);top:-6px` (DS components/menus/menus.css:34).
   static const double _overlap = 2;
   static const double _lift = 6;
   static const double _margin = 8;
+
+  final Rect row;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(
@@ -503,6 +503,24 @@ class ZsMenuPanel extends StatefulWidget {
     super.key,
   });
 
+  /// `min-width:250px` (DS components/menus/menus.css:6).
+  static const double defaultMinWidth = 250;
+
+  /// `max-width:320px` (DS components/menus/menus.css:6).
+  static const double defaultMaxWidth = 320;
+
+  /// The first actionable entry after (or, for [direction] −1, before) [from], wrapping; [from] when none.
+  static int step(List<ZsMenuEntry> entries, int from, int direction) {
+    final int count = entries.length;
+    for (var k = 1; k <= count; k++) {
+      final int j = ((from + direction * k) % count + count) % count;
+      if (entries[j] case ZsMenuItem(actionable: true)) {
+        return j;
+      }
+    }
+    return from;
+  }
+
   /// The rows.
   final List<ZsMenuEntry> entries;
 
@@ -539,12 +557,6 @@ class ZsMenuPanel extends StatefulWidget {
   /// Whether this panel is a submenu: ← closes it.
   final bool submenu;
 
-  /// `min-width:250px` (DS components/menus/menus.css:6).
-  static const double defaultMinWidth = 250;
-
-  /// `max-width:320px` (DS components/menus/menus.css:6).
-  static const double defaultMaxWidth = 320;
-
   /// `min-width` (DS components/menus/menus.css:6; the select's list is wider).
   final double minWidth;
 
@@ -566,24 +578,25 @@ class ZsMenuPanel extends StatefulWidget {
   /// The pointer entered the panel (a parent menu cancels a pending submenu switch).
   final VoidCallback? onPointerEnter;
 
-  /// The first actionable entry after (or, for [direction] −1, before) [from], wrapping; [from] when none.
-  static int step(List<ZsMenuEntry> entries, int from, int direction) {
-    final int count = entries.length;
-    for (var k = 1; k <= count; k++) {
-      final int j = ((from + direction * k) % count + count) % count;
-      if (entries[j] case ZsMenuItem(actionable: true)) {
-        return j;
-      }
-    }
-    return from;
-  }
-
   @override
   State<ZsMenuPanel> createState() => ZsMenuPanelState();
 }
 
 /// The panel's state; an owner activates a row through [activateEntry] (the select's press – drag – release).
 class ZsMenuPanelState extends State<ZsMenuPanel> {
+  /// `padding:5px` (DS components/menus/menus.css:6).
+  static const double _padding = 5;
+
+  static bool _inTriangle(Offset p, Offset a, Offset b, Offset c) {
+    double side(Offset u, Offset v, Offset w) => (u.dx - w.dx) * (v.dy - w.dy) - (v.dx - w.dx) * (u.dy - w.dy);
+    final double d1 = side(p, a, b);
+    final double d2 = side(p, b, c);
+    final double d3 = side(p, c, a);
+    final bool negative = d1 < 0 || d2 < 0 || d3 < 0;
+    final bool positive = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(negative && positive);
+  }
+
   final _focus = FocusNode(debugLabel: 'ZsMenuPanel');
   late int _hiValue = widget.highlight ?? -1;
 
@@ -610,9 +623,6 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
   Timer? _typeTimer;
   final _blinkTimers = <Timer>[];
 
-  /// `padding:5px` (DS components/menus/menus.css:6).
-  static const double _padding = 5;
-
   int get _hi => _hiValue;
 
   set _hi(int value) {
@@ -620,6 +630,108 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     if (!widget.closing) {
       _announce(value);
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.highlight != null) {
+      _keyboard = true;
+      // The first highlight is set while the overlay builds: tell its row once that is over.
+      scheduleMicrotask(() {
+        if (mounted && !widget.closing && _announced == -1) {
+          _announce(_hi);
+        }
+      });
+    }
+    if (widget.takeFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !widget.closing) {
+          _focus.requestFocus();
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(ZsMenuPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.closing && !oldWidget.closing) {
+      _announceGone();
+    }
+  }
+
+  @override
+  void dispose() {
+    _announceGone();
+    _subTimer?.cancel();
+    _typeTimer?.cancel();
+    for (final Timer timer in _blinkTimers) {
+      timer.cancel();
+    }
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final children = <Widget>[];
+    final String? subject = widget.subject;
+    final Widget? leading = widget.headLeading;
+    if (subject != null || leading != null) {
+      children.add(_Head(subject: subject, leading: leading));
+    }
+    for (var i = 0; i < widget.entries.length; i++) {
+      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
+      children.add(switch (widget.entries[i]) {
+        ZsMenuSeparator() => _Separator(key: key),
+        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
+        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
+        final ZsMenuItem item => _row(context, i, item, key),
+      });
+    }
+    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
+    // and padding come off the content's.
+    const double edges = 2 * (_padding + ZsSurface.borderWidth);
+    final Widget body = ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: math.max(0, widget.minWidth - edges),
+        maxWidth: math.max(0, widget.maxWidth - edges),
+      ),
+      child: IntrinsicWidth(
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: widget.semanticLabel ?? subject,
+      child: ZsSurfaceTransition(
+        motion: ZsSurfaceMotion.menu,
+        closing: widget.closing,
+        onClosed: widget.onClosed,
+        origin: widget.origin,
+        child: Focus(
+          focusNode: _focus,
+          onKeyEvent: _handleKey,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: MouseRegion(
+            onEnter: (_) => widget.onPointerEnter?.call(),
+            onHover: (event) => _hover(event.position),
+            onExit: (_) => _leave(),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.text),
+              child: ZsMenuMaterial(padding: const EdgeInsets.all(_padding), child: body),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   ZsMenuItem? _itemAt(int index) => index >= 0 && index < widget.entries.length
@@ -648,47 +760,6 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     if (listener != null) {
       scheduleMicrotask(() => listener(false));
     }
-  }
-
-  @override
-  void didUpdateWidget(ZsMenuPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.closing && !oldWidget.closing) {
-      _announceGone();
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.highlight != null) {
-      _keyboard = true;
-      // The first highlight is set while the overlay builds: tell its row once that is over.
-      scheduleMicrotask(() {
-        if (mounted && !widget.closing && _announced == -1) {
-          _announce(_hi);
-        }
-      });
-    }
-    if (widget.takeFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.closing) {
-          _focus.requestFocus();
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _announceGone();
-    _subTimer?.cancel();
-    _typeTimer?.cancel();
-    for (final Timer timer in _blinkTimers) {
-      timer.cancel();
-    }
-    _focus.dispose();
-    super.dispose();
   }
 
   MenuController _subController(int index) => _subControllers.putIfAbsent(index, MenuController.new);
@@ -772,16 +843,6 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     final Rect rect = MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
     final double nearX = rect.left >= last.dx ? rect.left : rect.right;
     return _inTriangle(point, last, Offset(nearX, rect.top), Offset(nearX, rect.bottom));
-  }
-
-  static bool _inTriangle(Offset p, Offset a, Offset b, Offset c) {
-    double side(Offset u, Offset v, Offset w) => (u.dx - w.dx) * (v.dy - w.dy) - (v.dx - w.dx) * (u.dy - w.dy);
-    final double d1 = side(p, a, b);
-    final double d2 = side(p, b, c);
-    final double d3 = side(p, c, a);
-    final bool negative = d1 < 0 || d2 < 0 || d3 < 0;
-    final bool positive = d1 > 0 || d2 > 0 || d3 > 0;
-    return !(negative && positive);
   }
 
   void _enter(int index, Offset position) {
@@ -919,67 +980,6 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final children = <Widget>[];
-    final String? subject = widget.subject;
-    final Widget? leading = widget.headLeading;
-    if (subject != null || leading != null) {
-      children.add(_Head(subject: subject, leading: leading));
-    }
-    for (var i = 0; i < widget.entries.length; i++) {
-      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
-      children.add(switch (widget.entries[i]) {
-        ZsMenuSeparator() => _Separator(key: key),
-        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
-        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
-        final ZsMenuItem item => _row(context, i, item, key),
-      });
-    }
-    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
-    // and padding come off the content's.
-    const double edges = 2 * (_padding + ZsSurface.borderWidth);
-    final Widget body = ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: math.max(0, widget.minWidth - edges),
-        maxWidth: math.max(0, widget.maxWidth - edges),
-      ),
-      child: IntrinsicWidth(
-        child: SingleChildScrollView(
-          controller: widget.scrollController,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
-        ),
-      ),
-    );
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: widget.semanticLabel ?? subject,
-      child: ZsSurfaceTransition(
-        motion: ZsSurfaceMotion.menu,
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        origin: widget.origin,
-        child: Focus(
-          focusNode: _focus,
-          onKeyEvent: _handleKey,
-          skipTraversal: true,
-          includeSemantics: false,
-          child: MouseRegion(
-            onEnter: (_) => widget.onPointerEnter?.call(),
-            onHover: (event) => _hover(event.position),
-            onExit: (_) => _leave(),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: colors.text),
-              child: ZsMenuMaterial(padding: const EdgeInsets.all(_padding), child: body),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _row(BuildContext context, int index, ZsMenuItem item, Key? key) {
@@ -1138,6 +1138,9 @@ class _Row extends StatelessWidget {
     super.key,
   });
 
+  /// `height:28px` (DS components/menus/menus.css:15), plus the density's `--row-step` (DS density.css .zs-menu-item).
+  static const double _height = 28;
+
   final ZsMenuItem item;
   final double? cmdMaxWidth;
   final bool highlighted;
@@ -1145,9 +1148,6 @@ class _Row extends StatelessWidget {
   final bool submenuOpen;
   final ValueChanged<Offset> onEnter;
   final VoidCallback onTap;
-
-  /// `height:28px` (DS components/menus/menus.css:15), plus the density's `--row-step` (DS density.css .zs-menu-item).
-  static const double _height = 28;
 
   @override
   Widget build(BuildContext context) {
@@ -1336,9 +1336,10 @@ class _RenderMenuDot extends RenderBox {
 
   static const double _side = 6;
   static const double _ringWidth = 1;
+  Color _color;
+  Color? _ring;
 
   Color get color => _color;
-  Color _color;
   set color(Color value) {
     if (value != _color) {
       _color = value;
@@ -1347,7 +1348,6 @@ class _RenderMenuDot extends RenderBox {
   }
 
   Color? get ring => _ring;
-  Color? _ring;
   set ring(Color? value) {
     if (value != _ring) {
       _ring = value;

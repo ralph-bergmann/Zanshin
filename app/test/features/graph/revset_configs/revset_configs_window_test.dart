@@ -82,6 +82,8 @@ class _Rig {
   late final GraphPreferences preferences;
   final key = GlobalKey<RevsetConfigsWindowState>();
 
+  RevsetConfigsWindowState get state => key.currentState!;
+
   Future<void> setUp(
     WidgetTester tester, {
     GraphShownView view = GraphShownView.defaultSearch,
@@ -150,8 +152,6 @@ class _Rig {
       await tester.pump(const Duration(milliseconds: 20));
     }
   }
-
-  RevsetConfigsWindowState get state => key.currentState!;
 
   Future<void> tap(WidgetTester tester, String identifier) async {
     await tester.ensureVisible(find.bySemanticsIdentifier(identifier));

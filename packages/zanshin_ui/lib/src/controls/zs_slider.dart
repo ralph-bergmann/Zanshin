@@ -62,6 +62,21 @@ class ZsSlider extends StatefulWidget implements ZsControl {
   }) : assert(max > min, 'The range must not be empty.'),
        assert(step > 0, 'The step must be positive.');
 
+  /// The track box's height and the knob (DS components/forms/forms.css:40, :43).
+  static const double _trackHeight = 18;
+  static const double _thumb = 14;
+
+  /// The gap between the track and the readout, and the readout's smallest width (DS components/forms/forms.css:39,
+  /// :53).
+  static const double _readoutGap = 10;
+  static const double _readoutWidth = 38;
+
+  /// Page Up / Page Down move ten steps (DS components/forms/Slider.jsx:24).
+  static const _page = 10;
+
+  /// Ticks show for at most this many intervals (21 values; DS components/forms/Slider.jsx:17).
+  static const _maxTickIntervals = 20;
+
   /// The value, between [min] and [max].
   final double value;
 
@@ -107,21 +122,6 @@ class ZsSlider extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  /// The track box's height and the knob (DS components/forms/forms.css:40, :43).
-  static const double _trackHeight = 18;
-  static const double _thumb = 14;
-
-  /// The gap between the track and the readout, and the readout's smallest width (DS components/forms/forms.css:39,
-  /// :53).
-  static const double _readoutGap = 10;
-  static const double _readoutWidth = 38;
-
-  /// Page Up / Page Down move ten steps (DS components/forms/Slider.jsx:24).
-  static const _page = 10;
-
-  /// Ticks show for at most this many intervals (21 values; DS components/forms/Slider.jsx:17).
-  static const _maxTickIntervals = 20;
-
   @override
   State<ZsSlider> createState() => _ZsSliderState();
 }
@@ -130,35 +130,6 @@ class _ZsSliderState extends State<ZsSlider> {
   final GlobalKey _track = GlobalKey();
 
   bool get _enabled => widget.onChanged != null && widget.disabledReason == null;
-
-  double _snap(double value) {
-    final double clamped = value.clamp(widget.min, widget.max);
-    final double snapped = widget.min + ((clamped - widget.min) / widget.step).roundToDouble() * widget.step;
-    return snapped.clamp(widget.min, widget.max);
-  }
-
-  void _set(double value) {
-    final double next = _snap(value);
-    if (next != widget.value) {
-      widget.onChanged?.call(next);
-    }
-  }
-
-  void _toPointer(Offset global) {
-    final box = _track.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) {
-      return;
-    }
-    final double x = box.globalToLocal(global).dx;
-    final double travel = box.size.width - ZsSlider._thumb;
-    final double p = ((x - ZsSlider._thumb / 2) / travel).clamp(0, 1);
-    _set(widget.min + p * (widget.max - widget.min));
-  }
-
-  String _format(double value) {
-    final number = value == value.roundToDouble() ? value.toInt().toString() : value.toString();
-    return '$number${widget.unit}';
-  }
 
   List<double> get _marks {
     final List<double>? values = widget.tickValues;
@@ -272,6 +243,35 @@ class _ZsSliderState extends State<ZsSlider> {
         );
       },
     );
+  }
+
+  double _snap(double value) {
+    final double clamped = value.clamp(widget.min, widget.max);
+    final double snapped = widget.min + ((clamped - widget.min) / widget.step).roundToDouble() * widget.step;
+    return snapped.clamp(widget.min, widget.max);
+  }
+
+  void _set(double value) {
+    final double next = _snap(value);
+    if (next != widget.value) {
+      widget.onChanged?.call(next);
+    }
+  }
+
+  void _toPointer(Offset global) {
+    final box = _track.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) {
+      return;
+    }
+    final double x = box.globalToLocal(global).dx;
+    final double travel = box.size.width - ZsSlider._thumb;
+    final double p = ((x - ZsSlider._thumb / 2) / travel).clamp(0, 1);
+    _set(widget.min + p * (widget.max - widget.min));
+  }
+
+  String _format(double value) {
+    final number = value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+    return '$number${widget.unit}';
   }
 }
 

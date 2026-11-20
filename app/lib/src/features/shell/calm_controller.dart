@@ -21,11 +21,11 @@ class CalmPhase {
   final bool inspectorPinned;
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is CalmPhase && other.calm == calm && other.inspectorPinned == inspectorPinned;
+  int get hashCode => Object.hash(calm, inspectorPinned);
 
   @override
-  int get hashCode => Object.hash(calm, inspectorPinned);
+  bool operator ==(Object other) =>
+      identical(this, other) || other is CalmPhase && other.calm == calm && other.inspectorPinned == inspectorPinned;
 
   @override
   String toString() => 'CalmPhase(calm: $calm, inspectorPinned: $inspectorPinned)';

@@ -89,9 +89,6 @@ class FloatingShellDemo extends StatefulWidget {
 }
 
 class _FloatingShellDemoState extends State<FloatingShellDemo> {
-  final _controller = ShellController();
-  Timer? _scrolling;
-
   /// The demo's rail items, with the kit's glyphs (DS ui_kits/desktop/chrome.jsx:7-12).
   static const _items = <ShellRailItem>[
     ShellRailItem(
@@ -119,6 +116,9 @@ class _FloatingShellDemoState extends State<FloatingShellDemo> {
       panel: _DemoRows(<String>['jj new main', 'jj squash --into @-', 'jj describe -m "Graph lanes"', 'jj git fetch']),
     ),
   ];
+
+  final _controller = ShellController();
+  Timer? _scrolling;
 
   @override
   void initState() {

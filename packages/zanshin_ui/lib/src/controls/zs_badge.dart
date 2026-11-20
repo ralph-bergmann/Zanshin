@@ -33,18 +33,6 @@ class ZsBadge extends StatefulWidget implements ZsControl {
   /// A badge showing [count].
   const ZsBadge({this.count, this.max = 99, this.tone = ZsBadgeTone.accent, this.identifier, super.key});
 
-  /// A number, a text, or `true` for a dot; null, 0 and false hide the badge.
-  final Object? count;
-
-  /// Above this a number shows as "max+".
-  final int max;
-
-  /// Accent or neutral.
-  final ZsBadgeTone tone;
-
-  @override
-  final String? identifier;
-
   /// The pill's height and smallest width (DS components/controls/controls.css:10).
   static const double _side = 15;
 
@@ -63,11 +51,25 @@ class ZsBadge extends StatefulWidget implements ZsControl {
   /// The scale a badge enters from and leaves to: 1 − .4 (DS components/controls/controls.css:15, :17).
   static const _shrink = .4;
 
+  /// A number, a text, or `true` for a dot; null, 0 and false hide the badge.
+  final Object? count;
+
+  /// Above this a number shows as "max+".
+  final int max;
+
+  /// Accent or neutral.
+  final ZsBadgeTone tone;
+
+  @override
+  final String? identifier;
+
   @override
   State<ZsBadge> createState() => _ZsBadgeState();
 }
 
 class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
+  static bool _visible(Object? count) => count != null && count != false && count != 0;
+
   late final _presence = AnimationController(vsync: this);
   late final _roll = AnimationController(vsync: this, value: 1);
   late final _in = CurvedAnimation(parent: _presence, curve: ZsMotion.full.easeGlide);
@@ -78,8 +80,6 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
   Object? _shown;
   var _leaving = false;
   var _started = false;
-
-  static bool _visible(Object? count) => count != null && count != false && count != 0;
 
   @override
   void didChangeDependencies() {
@@ -115,32 +115,6 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
         ..reverseDuration = motion.durExit
         ..reverse(from: 1).whenCompleteOrCancel(_gone);
     }
-  }
-
-  void _enter() {
-    _leaving = false;
-    _presence
-      ..duration = ZsMotion.of(context).durPop
-      ..forward(from: 0);
-  }
-
-  void _gone() {
-    if (mounted && _leaving) {
-      setState(() {
-        _shown = null;
-        _leaving = false;
-      });
-    }
-  }
-
-  String _text(Object? count) {
-    if (count == true) {
-      return '';
-    }
-    if (count is int && count > widget.max) {
-      return '${widget.max}+';
-    }
-    return '$count';
   }
 
   @override
@@ -218,6 +192,32 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
         child: widget.identifier == null ? pill : Semantics(identifier: widget.identifier, child: pill),
       ),
     );
+  }
+
+  void _enter() {
+    _leaving = false;
+    _presence
+      ..duration = ZsMotion.of(context).durPop
+      ..forward(from: 0);
+  }
+
+  void _gone() {
+    if (mounted && _leaving) {
+      setState(() {
+        _shown = null;
+        _leaving = false;
+      });
+    }
+  }
+
+  String _text(Object? count) {
+    if (count == true) {
+      return '';
+    }
+    if (count is int && count > widget.max) {
+      return '${widget.max}+';
+    }
+    return '$count';
   }
 }
 

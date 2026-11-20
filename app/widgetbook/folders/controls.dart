@@ -219,12 +219,6 @@ class _MatrixCellState extends State<_MatrixCell> implements MatrixCell {
   MatrixState get state => widget.state;
 
   @override
-  T own<T extends ChangeNotifier>(T notifier) {
-    _owned.add(notifier);
-    return notifier;
-  }
-
-  @override
   void dispose() {
     for (final ChangeNotifier notifier in _owned) {
       notifier.dispose();
@@ -234,6 +228,12 @@ class _MatrixCellState extends State<_MatrixCell> implements MatrixCell {
 
   @override
   Widget build(BuildContext context) => widget.build(this);
+
+  @override
+  T own<T extends ChangeNotifier>(T notifier) {
+    _owned.add(notifier);
+    return notifier;
+  }
 }
 
 /// A live control centred on the canvas.
@@ -1294,8 +1294,6 @@ class _FieldListDemoState extends State<_FieldListDemo> {
     super.dispose();
   }
 
-  void _pick(int index) => setState(() => _picked = _bookmarks[index]);
-
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
@@ -1322,6 +1320,8 @@ class _FieldListDemoState extends State<_FieldListDemo> {
       ),
     ],
   );
+
+  void _pick(int index) => setState(() => _picked = _bookmarks[index]);
 }
 
 // ---- Tooltip ----

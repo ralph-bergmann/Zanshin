@@ -52,12 +52,6 @@ class CatalogueWindows extends InheritedWidget {
   /// Provides [windows] and [tracker] to [child].
   const CatalogueWindows({required this.windows, required this.tracker, required super.child, super.key});
 
-  /// The catalogue process's windows.
-  final AppWindows windows;
-
-  /// Which catalogue window is key, for the opened windows' inactive look (Story 11.12).
-  final ActiveWindowTracker tracker;
-
   /// The nearest windows (read from callbacks; they never change, so nothing depends on them).
   static AppWindows of(BuildContext context) => _scope(context).windows;
 
@@ -69,6 +63,12 @@ class CatalogueWindows extends InheritedWidget {
     assert(scope != null, 'No CatalogueWindows above the catalogue.');
     return scope!;
   }
+
+  /// The catalogue process's windows.
+  final AppWindows windows;
+
+  /// Which catalogue window is key, for the opened windows' inactive look (Story 11.12).
+  final ActiveWindowTracker tracker;
 
   @override
   bool updateShouldNotify(CatalogueWindows oldWidget) =>
@@ -537,6 +537,20 @@ class _OpenSettingsWindow extends StatelessWidget {
 /// The Settings window's repository reads over fixed demo answers; the remote verbs change an in-memory list of the
 /// DS card's three remotes (`upstream` with a push URL, `mirror` with a credential) and refuse as jj does.
 class _DemoSettingsReads implements SettingsRepoReads {
+  static RevsetMember _tag(String name) => RevsetMember(
+    refs: <TopologyRef>[
+      TopologyRef(
+        node: 0,
+        kind: TopologyRefKind.tag,
+        name: name,
+        remote: null,
+        synced: true,
+        conflicted: false,
+        tracked: false,
+      ),
+    ],
+  );
+
   final _remotes = <Remote>[
     const Remote(name: 'origin', url: 'git@github.com:ralph/myapp.git', pushUrl: null),
     const Remote(
@@ -638,20 +652,6 @@ class _DemoSettingsReads implements SettingsRepoReads {
     const <ZanshinWarning>[],
   );
 
-  static RevsetMember _tag(String name) => RevsetMember(
-    refs: <TopologyRef>[
-      TopologyRef(
-        node: 0,
-        kind: TopologyRefKind.tag,
-        name: name,
-        remote: null,
-        synced: true,
-        conflicted: false,
-        tracked: false,
-      ),
-    ],
-  );
-
   // The DS card's matches: tags v1.0.0 and v1.4.2, release/1.5.x@origin untracked, heads main · v1.0.0 · v1.4.2.
   @override
   Future<List<RevsetMember>> revsetMembers(String revset) async => switch (revset) {
@@ -717,6 +717,28 @@ class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _session?.dispose();
+    _graph.dispose();
+    _state.dispose();
+    try {
+      _dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // A write still under way; the temp folder goes with the system's clean-up.
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SettingsViewModel? viewModel = _viewModel;
+    if (viewModel == null) {
+      return const SizedBox(width: 620, height: 120);
+    }
+    return SettingsWindow(state: _state, windows: widget.windows, windowKey: widget.windowKey, viewModel: viewModel);
+  }
+
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
     unawaited(
@@ -740,28 +762,6 @@ class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
       );
     });
     await session.open(demoOpenProject(_home));
-  }
-
-  @override
-  void dispose() {
-    _session?.dispose();
-    _graph.dispose();
-    _state.dispose();
-    try {
-      _dir.deleteSync(recursive: true);
-    } on FileSystemException {
-      // A write still under way; the temp folder goes with the system's clean-up.
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final SettingsViewModel? viewModel = _viewModel;
-    if (viewModel == null) {
-      return const SizedBox(width: 620, height: 120);
-    }
-    return SettingsWindow(state: _state, windows: widget.windows, windowKey: widget.windowKey, viewModel: viewModel);
   }
 }
 
@@ -804,13 +804,6 @@ class _DemoRevsetConfigsWindow extends StatefulWidget {
 }
 
 class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
-  late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_configurations');
-  final _graph = ActiveGraph();
-  SettingsStore? _store;
-  GraphViewModel? _model;
-  GraphSearchController? _search;
-  GraphPreferences? _preferences;
-
   static const _settings = GraphSettings(
     revsetConfigs: <RevsetConfiguration>[
       RevsetConfiguration(
@@ -842,10 +835,46 @@ class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
     revsetDefault: 'c-mine',
   );
 
+  late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_configurations');
+  final _graph = ActiveGraph();
+  SettingsStore? _store;
+  GraphViewModel? _model;
+  GraphSearchController? _search;
+  GraphPreferences? _preferences;
+
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _graph.value = null;
+    _preferences?.dispose();
+    _search?.dispose();
+    _model?.dispose();
+    _graph.dispose();
+    try {
+      _dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // A write still under way; the temp folder goes with the system's clean-up.
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SettingsStore? store = _store;
+    return store == null
+        ? const SizedBox.expand()
+        : RevsetConfigsWindow(
+            settings: store,
+            graph: _graph,
+            windows: widget.windows,
+            windowKey: widget.windowKey,
+            openUrl: (_) async {},
+          );
   }
 
   Future<void> _load() async {
@@ -890,34 +919,5 @@ class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
       _preferences = preferences;
       _graph.value = GraphMenuBinding(model: model, preferences: preferences, search: search);
     });
-  }
-
-  @override
-  void dispose() {
-    _graph.value = null;
-    _preferences?.dispose();
-    _search?.dispose();
-    _model?.dispose();
-    _graph.dispose();
-    try {
-      _dir.deleteSync(recursive: true);
-    } on FileSystemException {
-      // A write still under way; the temp folder goes with the system's clean-up.
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final SettingsStore? store = _store;
-    return store == null
-        ? const SizedBox.expand()
-        : RevsetConfigsWindow(
-            settings: store,
-            graph: _graph,
-            windows: widget.windows,
-            windowKey: widget.windowKey,
-            openUrl: (_) async {},
-          );
   }
 }

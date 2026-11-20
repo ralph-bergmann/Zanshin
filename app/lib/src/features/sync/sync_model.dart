@@ -82,6 +82,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry? _shown;
   var _disposed = false;
 
+  /// Bumped by each fetch: a poll that began before it drops its result.
+  var _fetches = 0;
+
   /// The default fetch remotes, in remote-name order.
   List<String> get fetchRemotes => _fetchRemotes;
 
@@ -111,9 +114,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The bookmark changes the last poll found, per remote; empty while stale or while the poll is Off.
   Map<String, List<String>> get remoteChanges =>
       _stale || remotePollInterval(_pollSetting()) == null ? const <String, List<String>>{} : _changes;
-
-  /// Bumped by each fetch: a poll that began before it drops its result.
-  var _fetches = 0;
 
   /// The badge: the number of changed bookmarks, null for none.
   int? get badge {

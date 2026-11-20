@@ -29,11 +29,11 @@ class WindowChromeBuilder extends StatefulWidget {
 }
 
 class _WindowChromeBuilderState extends State<WindowChromeBuilder> {
+  static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
+
   int? _viewId;
   StreamSubscription<WindowChromeChange>? _changes;
   WindowChrome? _chrome;
-
-  static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
 
   @override
   void didChangeDependencies() {
@@ -61,6 +61,15 @@ class _WindowChromeBuilderState extends State<WindowChromeBuilder> {
     );
   }
 
+  @override
+  void dispose() {
+    _stop();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _chrome);
+
   /// Applies [chrome] for [viewId] unless this state left the tree, watches another view now or has it already.
   void _apply(int viewId, WindowChrome chrome) {
     if (!mounted || viewId != _viewId || chrome == _chrome) {
@@ -84,13 +93,4 @@ class _WindowChromeBuilderState extends State<WindowChromeBuilder> {
       }),
     );
   }
-
-  @override
-  void dispose() {
-    _stop();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context, _chrome);
 }

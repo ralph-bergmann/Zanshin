@@ -415,11 +415,6 @@ class _EditorGroup extends StatefulWidget {
 }
 
 class _EditorGroupState extends State<_EditorGroup> {
-  late final List<String> _found = widget.detect();
-
-  /// Custom was chosen and no command is stored yet.
-  var _custom = false;
-
   static const _none = 'none';
   static const _customChoice = 'custom';
   static const _file = '{file}'; // l10n-ignore: the marker a command holds
@@ -431,7 +426,10 @@ class _EditorGroupState extends State<_EditorGroup> {
     _ => 'Zed', // l10n-ignore: a product name
   };
 
-  void _write(String? editor) => widget.vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));
+  late final List<String> _found = widget.detect();
+
+  /// Custom was chosen and no command is stored yet.
+  var _custom = false;
 
   @override
   Widget build(BuildContext context) {
@@ -491,4 +489,6 @@ class _EditorGroupState extends State<_EditorGroup> {
       ],
     );
   }
+
+  void _write(String? editor) => widget.vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));
 }

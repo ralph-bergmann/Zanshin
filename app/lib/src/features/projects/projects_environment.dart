@@ -16,6 +16,13 @@ final _log = Logger('zanshin.projects');
 /// Claude's proposal): the app's version, jj-lib's version, the effective jj identity, the folder picker, Reveal in
 /// Finder and the home folder. The app's adapter is [DesktopProjectsEnvironment]; tests and the catalogue pass fakes.
 abstract interface class ProjectsEnvironment {
+  /// Fires after every config write through this environment (Settings, Story 11.7), so a reader of the identity
+  /// reads it again.
+  Listenable get configWrites;
+
+  /// The user's home folder, which paths abbreviate to `~` and a clone's destination defaults to.
+  String get home;
+
   /// The sidebar's version line, "‹version› · Build ‹build›" as the splash shows it, or null when it cannot be read.
   Future<String?> appVersion();
 
@@ -59,19 +66,12 @@ abstract interface class ProjectsEnvironment {
   /// removal does not fire.
   Stream<void> fileChanges(String path);
 
-  /// Fires after every config write through this environment (Settings, Story 11.7), so a reader of the identity
-  /// reads it again.
-  Listenable get configWrites;
-
   /// Asks for one folder as a sheet on the window of the Flutter view [viewId], starting in [initialDirectory], its
   /// default button named [prompt]; answers its path, or null when the panel was cancelled.
   Future<String?> chooseDirectory({required int viewId, String? initialDirectory, String? prompt});
 
   /// Shows [path] selected in a Finder window.
   Future<void> revealInFinder(String path);
-
-  /// The user's home folder, which paths abbreviate to `~` and a clone's destination defaults to.
-  String get home;
 }
 
 /// The effective value among [entries] (`jj config list NAME --include-overridden`, lowest layer first): the last
@@ -149,10 +149,10 @@ class JjIdentity {
   };
 
   @override
-  bool operator ==(Object other) => other is JjIdentity && other.name == name && other.email == email;
+  int get hashCode => Object.hash(name, email);
 
   @override
-  int get hashCode => Object.hash(name, email);
+  bool operator ==(Object other) => other is JjIdentity && other.name == name && other.email == email;
 
   @override
   String toString() => 'JjIdentity($name, $email)';
@@ -167,6 +167,14 @@ class DesktopProjectsEnvironment implements ProjectsEnvironment {
 
   final ZanshinWorker _worker;
   final GetDiagnostics _diagnostics;
+
+  final _configWrites = ConfigWrites();
+
+  @override
+  Listenable get configWrites => _configWrites;
+
+  @override
+  String get home => Platform.environment['HOME'] ?? '/';
 
   @override
   Future<String?> appVersion() async {
@@ -201,11 +209,6 @@ class DesktopProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<String?> configGet(String name, {String? workspaceRoot}) async =>
       (await _worker.configGet(name, workspaceRoot: workspaceRoot)).value;
-
-  final _configWrites = ConfigWrites();
-
-  @override
-  Listenable get configWrites => _configWrites;
 
   @override
   Future<List<ConfigEntry>> configList({required String name, String? workspaceRoot}) async =>
@@ -264,7 +267,4 @@ class DesktopProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<void> revealInFinder(String path) => ZanshinShell.revealInFinder(path);
-
-  @override
-  String get home => Platform.environment['HOME'] ?? '/';
 }

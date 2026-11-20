@@ -101,6 +101,9 @@ class AppWindowCoordinator implements AppWindowActions {
 
   bool get _projectOpen => session.repo != null;
 
+  /// Whether the project window the coordinator created last has had its first focus event (or none is pending).
+  bool get _projectWindowShown => _projectFirstFocus?.isDone ?? true;
+
   /// Decides the first window (the launch), starts the reopen of the stored project, takes the project window's close
   /// requests and the runner's reopen calls, and hands the boot its first window.
   BootFirstWindow start() {
@@ -253,9 +256,6 @@ class AppWindowCoordinator implements AppWindowActions {
       _log.severe('Showing the opened project failed', error, stackTrace);
     }
   }
-
-  /// Whether the project window the coordinator created last has had its first focus event (or none is pending).
-  bool get _projectWindowShown => _projectFirstFocus?.isDone ?? true;
 
   /// Opens the project window, or brings it forward once it has shown (see [_projectWindowShown]).
   Future<void> _ensureProjectWindow() async {

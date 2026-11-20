@@ -76,10 +76,10 @@ final class GraphChangeDrag extends GraphDragPayload {
   DropSource get source => ChangeDropSource(key);
 
   @override
-  bool operator ==(Object other) => other is GraphChangeDrag && other.key == key;
+  int get hashCode => key.hashCode;
 
   @override
-  int get hashCode => key.hashCode;
+  bool operator ==(Object other) => other is GraphChangeDrag && other.key == key;
 }
 
 /// A local bookmark, by [name].
@@ -97,10 +97,10 @@ final class GraphBookmarkDrag extends GraphDragPayload {
   DropSource get source => BookmarkDropSource(name);
 
   @override
-  bool operator ==(Object other) => other is GraphBookmarkDrag && other.name == name;
+  int get hashCode => name.hashCode;
 
   @override
-  int get hashCode => name.hashCode;
+  bool operator ==(Object other) => other is GraphBookmarkDrag && other.name == name;
 }
 
 /// Whether a bookmark ref drags (Story 10.10): local, its name without `@`.
@@ -398,6 +398,9 @@ class GraphDrag extends ChangeNotifier {
   var _disposed = false;
   final _cache = <(GraphDragPayload, String), GraphDropPreview>{};
   String? _cacheOperation;
+  GraphDragPayload? _dropped;
+
+  var _routed = false;
 
   /// What is dragged; null without a drag (also while the verb shows its ghost).
   GraphDragPayload? get payload => _payload;
@@ -419,7 +422,6 @@ class GraphDrag extends ChangeNotifier {
 
   /// What the ghost shows: the payload during the drag and while the drop's verb runs (at [dropPoint]); null hides it.
   GraphDragPayload? get ghost => _payload ?? _dropped;
-  GraphDragPayload? _dropped;
 
   /// The card under the pointer that takes the drag (stays while the pointer is over the open menu).
   String? get target => _target;
@@ -470,8 +472,6 @@ class GraphDrag extends ChangeNotifier {
     notifyListeners();
     return true;
   }
-
-  var _routed = false;
 
   void _onPointer(PointerEvent event) {
     if (event.kind != PointerDeviceKind.mouse) {

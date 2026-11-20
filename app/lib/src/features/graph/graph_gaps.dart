@@ -204,6 +204,9 @@ class GraphGaps {
     _tops = Float64List.fromList(<double>[for (final int i in order) gaps[i].box.top]);
   }
 
+  /// The tallest gap box: a marker's 26 px (a stub's is _stubGlyph + 7 = 23 px, its label inside that height).
+  static const double _tallest = 26;
+
   /// The layout placed.
   final GraphLayout layout;
 
@@ -222,9 +225,6 @@ class GraphGaps {
   final Int32List _gapOfEdge;
   late final Int32List _order;
   late final Float64List _tops;
-
-  /// The tallest gap box: a marker's 26 px (a stub's is _stubGlyph + 7 = 23 px, its label inside that height).
-  static const double _tallest = 26;
 
   /// The gap of dashed [edge], or null.
   int? gapOfEdge(int edge) => _gapOfEdge[edge] < 0 ? null : _gapOfEdge[edge];
@@ -381,6 +381,25 @@ void graphPaintGapCuts(Canvas canvas, Offset centre, Color color, {bool vertical
 final class _Placer {
   _Placer(this.layout, this.geometry, this.rows, this.clearance);
 
+  // The marks placed so far, hashed into 64 px cells.
+  static const double _cell = 64;
+
+  static int _cellKey(int cx, int cy) => cx * 1000003 + cy;
+
+  static int _lowerBound(Float64List list, double x) {
+    var lo = 0;
+    int hi = list.length;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (list[mid] < x) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   final GraphLayout layout;
   final RouteGeometry geometry;
   final VerticalLayout rows;
@@ -391,12 +410,7 @@ final class _Placer {
 
   // The router's vertical runs per x, by top: a run lookup costs its strip's hits, not its whole plane height.
   late final _verticals = GraphVerticalRuns(geometry);
-
-  // The marks placed so far, hashed into 64 px cells.
-  static const double _cell = 64;
   final _marks = <int, List<Offset>>{};
-
-  static int _cellKey(int cx, int cy) => cx * 1000003 + cy;
 
   void _mark(Offset point) =>
       (_marks[_cellKey((point.dx / _cell).floor(), (point.dy / _cell).floor())] ??= <Offset>[]).add(point);
@@ -717,20 +731,6 @@ final class _Placer {
       free.add((a, length));
     }
     return _Segment(x2, y2, ux, uy, length, horizontal: horizontal, free: free);
-  }
-
-  static int _lowerBound(Float64List list, double x) {
-    var lo = 0;
-    int hi = list.length;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (list[mid] < x) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
   }
 }
 

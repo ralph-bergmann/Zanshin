@@ -86,6 +86,30 @@ class FloatingShell extends StatefulWidget {
     super.key,
   });
 
+  /// The drift of the top bar's groups (DS ui_kits/desktop/kit.css:181, `translateY(calc(-6px * var(--motion)))`).
+  static const barDrift = Offset(0, -6);
+
+  /// The drift of the rail and the panels (DS ui_kits/desktop/kit.css:182, `translateX(calc(-8px * …))`).
+  static const sideDrift = Offset(-8, 0);
+
+  /// The drift of the inspector (DS ui_kits/desktop/kit.css:183, `translateX(calc(16px * …))`).
+  static const inspectorDrift = Offset(16, 0);
+
+  /// The inspector's entrance slide and mirrored exit drift, before × `--motion` (epics.md Story 10.8, 2026-10-16
+  /// note; DS tokens/motion.css:31).
+  static const double inspectorSlide = 12;
+
+  /// The bottom slot's distance from the window's bottom (DS ui_kits/desktop/kit.css:167, :169, `bottom:20px`).
+  static const double bottomSlot = 20;
+
+  /// The preview's left edge and its offset from the button's centre: its arrow tip lies 22 below its top (DS
+  /// ui_kits/desktop/kit.css:67, `left:76px;transform:translateY(-22px)`).
+  static const double previewLeft = 76;
+  static const double previewArrowY = 22;
+
+  /// The callout's width (DS components/surfaces/surfaces.css:16, `width:290px`).
+  static const double previewWidth = 290;
+
   /// The shell's state; its owner disposes it.
   final ShellController controller;
 
@@ -132,35 +156,13 @@ class FloatingShell extends StatefulWidget {
   /// The stale-working-copy notice (10.5).
   final Widget? staleNotice;
 
-  /// The drift of the top bar's groups (DS ui_kits/desktop/kit.css:181, `translateY(calc(-6px * var(--motion)))`).
-  static const barDrift = Offset(0, -6);
-
-  /// The drift of the rail and the panels (DS ui_kits/desktop/kit.css:182, `translateX(calc(-8px * …))`).
-  static const sideDrift = Offset(-8, 0);
-
-  /// The drift of the inspector (DS ui_kits/desktop/kit.css:183, `translateX(calc(16px * …))`).
-  static const inspectorDrift = Offset(16, 0);
-
-  /// The inspector's entrance slide and mirrored exit drift, before × `--motion` (epics.md Story 10.8, 2026-10-16
-  /// note; DS tokens/motion.css:31).
-  static const double inspectorSlide = 12;
-
-  /// The bottom slot's distance from the window's bottom (DS ui_kits/desktop/kit.css:167, :169, `bottom:20px`).
-  static const double bottomSlot = 20;
-
-  /// The preview's left edge and its offset from the button's centre: its arrow tip lies 22 below its top (DS
-  /// ui_kits/desktop/kit.css:67, `left:76px;transform:translateY(-22px)`).
-  static const double previewLeft = 76;
-  static const double previewArrowY = 22;
-
-  /// The callout's width (DS components/surfaces/surfaces.css:16, `width:290px`).
-  static const double previewWidth = 290;
-
   @override
   State<FloatingShell> createState() => _FloatingShellState();
 }
 
 class _FloatingShellState extends State<FloatingShell> {
+  static bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
+
   final _viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
   final _inspectorFocus = FocusNode(debugLabel: 'Inspector', canRequestFocus: false, skipTraversal: true);
   final _bottomFocus = FocusNode(debugLabel: 'Bottom slot', canRequestFocus: false, skipTraversal: true);
@@ -175,10 +177,19 @@ class _FloatingShellState extends State<FloatingShell> {
   /// The last inspector, kept for its exit.
   Widget? _inspector;
 
+  /// Where focus was before F6, until it leaves the toast.
+  FocusNode? _beforeToast;
+
   @override
   void initState() {
     super.initState();
     _attach(widget.controller);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.controller.inactive = ZsAppearance.of(context).inactive;
   }
 
   @override
@@ -192,12 +203,6 @@ class _FloatingShellState extends State<FloatingShell> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    widget.controller.inactive = ZsAppearance.of(context).inactive;
-  }
-
-  @override
   void dispose() {
     widget.controller.calm.decideInspectorPinned = null;
     _viewFocus.dispose();
@@ -205,6 +210,25 @@ class _FloatingShellState extends State<FloatingShell> {
     _bottomFocus.dispose();
     _escape.dispose();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ShellController controller = widget.controller;
+    return BackdropGroup(
+      child: Focus(
+        focusNode: _escape,
+        autofocus: true,
+        includeSemantics: false,
+        onKeyEvent: _key,
+        child: LayoutBuilder(
+          builder: (context, box) => ListenableBuilder(
+            listenable: Listenable.merge(<Listenable?>[controller, controller.calm, _viewFocus, widget.minimapWidth]),
+            builder: (context, _) => _layers(context, box.biggest),
+          ),
+        ),
+      ),
+    );
   }
 
   void _attach(ShellController controller) {
@@ -251,9 +275,6 @@ class _FloatingShellState extends State<FloatingShell> {
     return false;
   }
 
-  /// Where focus was before F6, until it leaves the toast.
-  FocusNode? _beforeToast;
-
   /// Focus leaving the toast because it went (×, its action, the hold) returns to where F6 took it from.
   void _bottomFocusChanged(bool focused) {
     if (focused) {
@@ -269,8 +290,6 @@ class _FloatingShellState extends State<FloatingShell> {
       before.requestFocus();
     }
   }
-
-  static bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
 
   void _signal(PointerSignalEvent event) {
     if (event is PointerScrollEvent && !_controlHeld) {
@@ -291,25 +310,6 @@ class _FloatingShellState extends State<FloatingShell> {
       }
     }
     return null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ShellController controller = widget.controller;
-    return BackdropGroup(
-      child: Focus(
-        focusNode: _escape,
-        autofocus: true,
-        includeSemantics: false,
-        onKeyEvent: _key,
-        child: LayoutBuilder(
-          builder: (context, box) => ListenableBuilder(
-            listenable: Listenable.merge(<Listenable?>[controller, controller.calm, _viewFocus, widget.minimapWidth]),
-            builder: (context, _) => _layers(context, box.biggest),
-          ),
-        ),
-      ),
-    );
   }
 
   Widget _layers(BuildContext context, Size size) {
@@ -706,19 +706,6 @@ class _FadeMotionState extends State<_FadeMotion> with SingleTickerProviderState
     }
   }
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _controller
-        ..reverseDuration = motion.durExitLg
-        ..reverse(from: 1);
-    } else {
-      _controller
-        ..duration = motion.durPanel
-        ..forward(from: 0);
-    }
-  }
-
   @override
   void dispose() {
     _controller.dispose();
@@ -738,5 +725,18 @@ class _FadeMotionState extends State<_FadeMotion> with SingleTickerProviderState
         child: widget.child,
       ),
     );
+  }
+
+  void _run() {
+    final ZsMotion motion = ZsMotion.of(context);
+    if (widget.closing) {
+      _controller
+        ..reverseDuration = motion.durExitLg
+        ..reverse(from: 1);
+    } else {
+      _controller
+        ..duration = motion.durPanel
+        ..forward(from: 0);
+    }
   }
 }

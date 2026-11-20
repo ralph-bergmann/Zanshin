@@ -204,9 +204,9 @@ class _RenderSeparator extends RenderBox {
 
   /// `margin:0 4px` (DS components/surfaces/surfaces.css:6).
   static const double _margin = 4;
+  Color _color;
 
   Color get color => _color;
-  Color _color;
   set color(Color value) {
     if (value != _color) {
       _color = value;

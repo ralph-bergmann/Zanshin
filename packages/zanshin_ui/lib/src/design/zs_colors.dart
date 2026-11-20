@@ -1014,68 +1014,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--warn-bg` (DS tokens/colors.css:70; paper :106).
   final Color warnBg;
 
-  // ---- readable aliases · DS tokens/colors.css:72-77 ----
-
-  /// `--surface-window` = `--canvas` (DS tokens/colors.css:73; paper :107).
-  ZsCanvasGradient get surfaceWindow => canvas;
-
-  /// `--surface-card` = `--card-solid` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceCard => cardSolid;
-
-  /// `--surface-card-hover` = `--card-solid-hi` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceCardHover => cardSolidHi;
-
-  /// `--surface-glass` = `--fl-bg` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceGlass => flBg;
-
-  /// `--surface-glass-strong` = `--fl-bg-strong` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceGlassStrong => flBgStrong;
-
-  /// `--surface-popover` = `--fl-bg-solid` (DS tokens/colors.css:73; paper :107).
-  Color get surfacePopover => flBgSolid;
-
-  /// `--surface-menu` = `--fl-bg-solid` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceMenu => flBgSolid;
-
-  /// `--surface-hover` = `--fl-hover` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceHover => flHover;
-
-  /// `--surface-pressed` = `--fl-on` (DS tokens/colors.css:73; paper :107).
-  Color get surfacePressed => flOn;
-
-  /// `--surface-code` = `--code-bg` (DS tokens/colors.css:73; paper :107).
-  Color get surfaceCode => codeBg;
-
-  /// `--fg-1` = `--text` (DS tokens/colors.css:74; paper :108).
-  Color get fg1 => text;
-
-  /// `--fg-2` = `--text-muted` (DS tokens/colors.css:74; paper :108).
-  Color get fg2 => textMuted;
-
-  /// `--fg-3` = `--text-dim` (DS tokens/colors.css:74; paper :108).
-  Color get fg3 => textDim;
-
-  /// `--fg-4` = `--text-faint` (DS tokens/colors.css:74; paper :108).
-  Color get fg4 => textFaint;
-
-  /// `--line` = `--border` (DS tokens/colors.css:75; paper :109).
-  Color get line => border;
-
-  /// `--line-strong` = `--border-strong` (DS tokens/colors.css:75; paper :109).
-  Color get lineStrong => borderStrong;
-
-  /// `--line-glass` = `--fl-border` (DS tokens/colors.css:75; paper :109).
-  Color get lineGlass => flBorder;
-
-  /// `--primary` = `--primary-action` (DS tokens/colors.css:76; paper :110).
-  Color get primary => primaryAction;
-
-  /// `--working-copy` = `--co` (DS tokens/colors.css:76; paper :110).
-  Color get workingCopy => co;
-
-  /// `--selection` = `--accent` (DS tokens/colors.css:76; paper :110).
-  Color get selection => accent;
-
   /// `--focus-ring` (DS tokens/colors.css:76; paper :110).
   final Color focusRing;
 
@@ -1237,16 +1175,78 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--skeleton-hi` (DS tokens/states.css:66; paper :98).
   final Color skeletonHi;
 
-  // ---- text selection · DS tokens/states.css:68-74 ----
-
-  /// `--selection-text` = `--text` (DS tokens/states.css:71).
-  Color get selectionText => text;
-
   /// `--selection-text-alt` (DS tokens/states.css:72; paper :99).
   final Color selectionTextAlt;
 
   /// `--select-inactive` (DS tokens/states.css:73; paper :99).
   final Color selectInactive;
+
+  // ---- readable aliases · DS tokens/colors.css:72-77 ----
+
+  /// `--surface-window` = `--canvas` (DS tokens/colors.css:73; paper :107).
+  ZsCanvasGradient get surfaceWindow => canvas;
+
+  /// `--surface-card` = `--card-solid` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceCard => cardSolid;
+
+  /// `--surface-card-hover` = `--card-solid-hi` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceCardHover => cardSolidHi;
+
+  /// `--surface-glass` = `--fl-bg` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceGlass => flBg;
+
+  /// `--surface-glass-strong` = `--fl-bg-strong` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceGlassStrong => flBgStrong;
+
+  /// `--surface-popover` = `--fl-bg-solid` (DS tokens/colors.css:73; paper :107).
+  Color get surfacePopover => flBgSolid;
+
+  /// `--surface-menu` = `--fl-bg-solid` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceMenu => flBgSolid;
+
+  /// `--surface-hover` = `--fl-hover` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceHover => flHover;
+
+  /// `--surface-pressed` = `--fl-on` (DS tokens/colors.css:73; paper :107).
+  Color get surfacePressed => flOn;
+
+  /// `--surface-code` = `--code-bg` (DS tokens/colors.css:73; paper :107).
+  Color get surfaceCode => codeBg;
+
+  /// `--fg-1` = `--text` (DS tokens/colors.css:74; paper :108).
+  Color get fg1 => text;
+
+  /// `--fg-2` = `--text-muted` (DS tokens/colors.css:74; paper :108).
+  Color get fg2 => textMuted;
+
+  /// `--fg-3` = `--text-dim` (DS tokens/colors.css:74; paper :108).
+  Color get fg3 => textDim;
+
+  /// `--fg-4` = `--text-faint` (DS tokens/colors.css:74; paper :108).
+  Color get fg4 => textFaint;
+
+  /// `--line` = `--border` (DS tokens/colors.css:75; paper :109).
+  Color get line => border;
+
+  /// `--line-strong` = `--border-strong` (DS tokens/colors.css:75; paper :109).
+  Color get lineStrong => borderStrong;
+
+  /// `--line-glass` = `--fl-border` (DS tokens/colors.css:75; paper :109).
+  Color get lineGlass => flBorder;
+
+  /// `--primary` = `--primary-action` (DS tokens/colors.css:76; paper :110).
+  Color get primary => primaryAction;
+
+  /// `--working-copy` = `--co` (DS tokens/colors.css:76; paper :110).
+  Color get workingCopy => co;
+
+  /// `--selection` = `--accent` (DS tokens/colors.css:76; paper :110).
+  Color get selection => accent;
+
+  // ---- text selection · DS tokens/states.css:68-74 ----
+
+  /// `--selection-text` = `--text` (DS tokens/states.css:71).
+  Color get selectionText => text;
 
   /// The 11 accent tokens this set carries (DS tokens/accents.css:13-24).
   ZsAccentTokens get accentTokens => ZsAccentTokens(
@@ -1262,6 +1262,166 @@ class ZsColors extends ThemeExtension<ZsColors> {
     accentLiveRing: accentLiveRing,
     accentLiveText: accentLiveText,
   );
+
+  @override
+  int get hashCode => Object.hashAll(<Object>[
+    night0,
+    night1,
+    night2,
+    night3,
+    night4,
+    night5,
+    nightIcon,
+    nightLift,
+    paper0,
+    paper1,
+    paper2,
+    paper3,
+    paper4,
+    paperInk,
+    umber,
+    gold50,
+    gold200,
+    gold400,
+    gold600,
+    goldInk,
+    saffron,
+    saffronPaper,
+    moon,
+    moonPaper,
+    green400,
+    green700,
+    red400,
+    red600,
+    amber400,
+    amberPaper,
+    tlClose,
+    tlMin,
+    tlZoom,
+    tlIdle,
+    tlRing,
+    canvas,
+    canvasBase,
+    gold,
+    cardSolid,
+    cardSolidHi,
+    hatch,
+    hatchMark,
+    bgCard,
+    bgCard2,
+    border,
+    borderStrong,
+    codeBg,
+    scrim,
+    flBg,
+    flBgStrong,
+    flBgSolid,
+    flBorder,
+    flSheen,
+    flHover,
+    flOn,
+    primaryAction,
+    atChrome,
+    atChromeEdge,
+    text,
+    textMuted,
+    textDim,
+    textFaint,
+    edge,
+    edgeHov,
+    co,
+    coSoft,
+    coDeep,
+    coGlow,
+    coText,
+    coInk,
+    accent,
+    accentInk,
+    accentLine,
+    accentText,
+    accentSoft,
+    accentSoftHi,
+    accentRing,
+    accentSelect,
+    accentLiveLine,
+    accentLiveRing,
+    accentLiveText,
+    statusM,
+    statusMBg,
+    hunk,
+    hunkBg,
+    remote,
+    projClean,
+    projDirty,
+    projAhead,
+    projBehind,
+    projDiverged,
+    projConflict,
+    projMissing,
+    projSyncing,
+    projStale,
+    add,
+    addBg,
+    rem,
+    remBg,
+    addBgHi,
+    addEdge,
+    addRing,
+    addWordBg,
+    remWordBg,
+    conflict,
+    warn,
+    warnBg,
+    focusRing,
+    flPress,
+    flOnHover,
+    fillOnHover,
+    fillOnPress,
+    addInk,
+    fieldBg,
+    segInsetBg,
+    primaryFillA,
+    primaryFillB,
+    primaryFillAHover,
+    primaryFillBHover,
+    primaryFillAPress,
+    primaryFillBPress,
+    primaryRing,
+    primaryRingHover,
+    primaryIcon,
+    destructiveFillA,
+    destructiveFillB,
+    destructiveFillAHover,
+    destructiveFillBHover,
+    destructiveFillAPress,
+    destructiveFillBPress,
+    destructiveRing,
+    destructiveRingHover,
+    dangerHover,
+    dangerPress,
+    remBgHover,
+    remBgPress,
+    error,
+    errorRing,
+    thumb,
+    thumbEdge,
+    track,
+    trackHover,
+    trackEdge,
+    trackEdgeHover,
+    tick,
+    progressTrack,
+    scrollThumb,
+    scrollThumbHover,
+    scrollThumbDrag,
+    scrollTrack,
+    tooltipBg,
+    tooltipBorder,
+    skeleton,
+    skeletonHi,
+    selectionTextAlt,
+    selectInactive,
+  ]);
 
   @override
   ZsColors copyWith({
@@ -2089,164 +2249,4 @@ class ZsColors extends ThemeExtension<ZsColors> {
           other.skeletonHi == skeletonHi &&
           other.selectionTextAlt == selectionTextAlt &&
           other.selectInactive == selectInactive;
-
-  @override
-  int get hashCode => Object.hashAll(<Object>[
-    night0,
-    night1,
-    night2,
-    night3,
-    night4,
-    night5,
-    nightIcon,
-    nightLift,
-    paper0,
-    paper1,
-    paper2,
-    paper3,
-    paper4,
-    paperInk,
-    umber,
-    gold50,
-    gold200,
-    gold400,
-    gold600,
-    goldInk,
-    saffron,
-    saffronPaper,
-    moon,
-    moonPaper,
-    green400,
-    green700,
-    red400,
-    red600,
-    amber400,
-    amberPaper,
-    tlClose,
-    tlMin,
-    tlZoom,
-    tlIdle,
-    tlRing,
-    canvas,
-    canvasBase,
-    gold,
-    cardSolid,
-    cardSolidHi,
-    hatch,
-    hatchMark,
-    bgCard,
-    bgCard2,
-    border,
-    borderStrong,
-    codeBg,
-    scrim,
-    flBg,
-    flBgStrong,
-    flBgSolid,
-    flBorder,
-    flSheen,
-    flHover,
-    flOn,
-    primaryAction,
-    atChrome,
-    atChromeEdge,
-    text,
-    textMuted,
-    textDim,
-    textFaint,
-    edge,
-    edgeHov,
-    co,
-    coSoft,
-    coDeep,
-    coGlow,
-    coText,
-    coInk,
-    accent,
-    accentInk,
-    accentLine,
-    accentText,
-    accentSoft,
-    accentSoftHi,
-    accentRing,
-    accentSelect,
-    accentLiveLine,
-    accentLiveRing,
-    accentLiveText,
-    statusM,
-    statusMBg,
-    hunk,
-    hunkBg,
-    remote,
-    projClean,
-    projDirty,
-    projAhead,
-    projBehind,
-    projDiverged,
-    projConflict,
-    projMissing,
-    projSyncing,
-    projStale,
-    add,
-    addBg,
-    rem,
-    remBg,
-    addBgHi,
-    addEdge,
-    addRing,
-    addWordBg,
-    remWordBg,
-    conflict,
-    warn,
-    warnBg,
-    focusRing,
-    flPress,
-    flOnHover,
-    fillOnHover,
-    fillOnPress,
-    addInk,
-    fieldBg,
-    segInsetBg,
-    primaryFillA,
-    primaryFillB,
-    primaryFillAHover,
-    primaryFillBHover,
-    primaryFillAPress,
-    primaryFillBPress,
-    primaryRing,
-    primaryRingHover,
-    primaryIcon,
-    destructiveFillA,
-    destructiveFillB,
-    destructiveFillAHover,
-    destructiveFillBHover,
-    destructiveFillAPress,
-    destructiveFillBPress,
-    destructiveRing,
-    destructiveRingHover,
-    dangerHover,
-    dangerPress,
-    remBgHover,
-    remBgPress,
-    error,
-    errorRing,
-    thumb,
-    thumbEdge,
-    track,
-    trackHover,
-    trackEdge,
-    trackEdgeHover,
-    tick,
-    progressTrack,
-    scrollThumb,
-    scrollThumbHover,
-    scrollThumbDrag,
-    scrollTrack,
-    tooltipBg,
-    tooltipBorder,
-    skeleton,
-    skeletonHi,
-    selectionTextAlt,
-    selectInactive,
-  ]);
 }

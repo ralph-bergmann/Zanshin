@@ -103,6 +103,27 @@ class GraphFilter {
 
   static const _mine = 'mine';
 
+  /// Reads [json]; null when it is no filter this version knows.
+  static GraphFilter? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) {
+      return null;
+    }
+    final Object? scope = json['scope'];
+    final Object? kind = json['kind'];
+    final Object? value = json['value'];
+    if (scope is! String || kind is! String || value is! String) {
+      return null;
+    }
+    final GraphSearchScope? s = GraphSearchScope.values.asNameMap()[scope];
+    final bool known = switch (s) {
+      GraphSearchScope.author => kind == _mine || RevsetTextPattern.values.asNameMap().containsKey(kind),
+      GraphSearchScope.description => RevsetTextPattern.values.asNameMap().containsKey(kind),
+      GraphSearchScope.file => RevsetPathPattern.values.asNameMap().containsKey(kind),
+      _ => false,
+    };
+    return known ? GraphFilter._(s!, kind, value, json['ci'] == true) : null;
+  }
+
   /// The scope: author, file or description.
   final GraphSearchScope scope;
 
@@ -133,6 +154,9 @@ class GraphFilter {
   /// The command Enter runs: `jj log -r '<revset>'`.
   String get command => jjLogCommand(revset);
 
+  @override
+  int get hashCode => Object.hash(scope, kind, value, ci);
+
   /// The JSON form.
   Map<String, Object?> toJson() => <String, Object?>{
     'scope': scope.name,
@@ -141,33 +165,9 @@ class GraphFilter {
     if (ci) 'ci': true,
   };
 
-  /// Reads [json]; null when it is no filter this version knows.
-  static GraphFilter? fromJson(Object? json) {
-    if (json is! Map<String, Object?>) {
-      return null;
-    }
-    final Object? scope = json['scope'];
-    final Object? kind = json['kind'];
-    final Object? value = json['value'];
-    if (scope is! String || kind is! String || value is! String) {
-      return null;
-    }
-    final GraphSearchScope? s = GraphSearchScope.values.asNameMap()[scope];
-    final bool known = switch (s) {
-      GraphSearchScope.author => kind == _mine || RevsetTextPattern.values.asNameMap().containsKey(kind),
-      GraphSearchScope.description => RevsetTextPattern.values.asNameMap().containsKey(kind),
-      GraphSearchScope.file => RevsetPathPattern.values.asNameMap().containsKey(kind),
-      _ => false,
-    };
-    return known ? GraphFilter._(s!, kind, value, json['ci'] == true) : null;
-  }
-
   @override
   bool operator ==(Object other) =>
       other is GraphFilter && other.scope == scope && other.kind == kind && other.value == value && other.ci == ci;
-
-  @override
-  int get hashCode => Object.hash(scope, kind, value, ci);
 
   @override
   String toString() => 'GraphFilter($revset)';
@@ -182,9 +182,6 @@ sealed class GraphShownView {
 
   /// The default search: `jj log`, `all()` or a configuration, as the settings say.
   static const GraphShownView defaultSearch = GraphDefaultSearch();
-
-  /// The stored form; null for the default search.
-  String? encode();
 
   /// Reads [text] (from [encode]); anything unknown reads as the default search.
   static GraphShownView decode(String? text) {
@@ -212,6 +209,9 @@ sealed class GraphShownView {
     }
     return defaultSearch;
   }
+
+  /// The stored form; null for the default search.
+  String? encode();
 }
 
 /// The default search, whichever variant the settings make it.
@@ -220,13 +220,13 @@ final class GraphDefaultSearch extends GraphShownView {
   const GraphDefaultSearch();
 
   @override
+  int get hashCode => 0;
+
+  @override
   String? encode() => null;
 
   @override
   bool operator ==(Object other) => other is GraphDefaultSearch;
-
-  @override
-  int get hashCode => 0;
 }
 
 /// The built-in `jj log`: the effective `revsets.log` (the request's null revset).
@@ -235,13 +235,13 @@ final class GraphLogView extends GraphShownView {
   const GraphLogView();
 
   @override
+  int get hashCode => 2;
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'view': 'log'});
 
   @override
   bool operator ==(Object other) => other is GraphLogView;
-
-  @override
-  int get hashCode => 2;
 }
 
 /// The built-in `all()`.
@@ -253,13 +253,13 @@ final class GraphAllView extends GraphShownView {
   static const expression = 'all()'; // l10n-ignore: jj revset
 
   @override
+  int get hashCode => 1;
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'view': 'all'});
 
   @override
   bool operator ==(Object other) => other is GraphAllView;
-
-  @override
-  int get hashCode => 1;
 }
 
 /// The jj log configuration [id] (Story 10.22).
@@ -271,13 +271,13 @@ final class GraphConfigView extends GraphShownView {
   final String id;
 
   @override
+  int get hashCode => Object.hash(3, id);
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'config': id});
 
   @override
   bool operator ==(Object other) => other is GraphConfigView && other.id == id;
-
-  @override
-  int get hashCode => Object.hash(3, id);
 }
 
 /// A typed [filter].
@@ -289,22 +289,19 @@ final class GraphFilterView extends GraphShownView {
   final GraphFilter filter;
 
   @override
+  int get hashCode => filter.hashCode;
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'filter': filter.toJson()});
 
   @override
   bool operator ==(Object other) => other is GraphFilterView && other.filter == filter;
-
-  @override
-  int get hashCode => filter.hashCode;
 }
 
 /// One Recent entry (Story 10.21 item 6): a go-to or a filter.
 @immutable
 sealed class GraphRecent {
   const GraphRecent();
-
-  /// The stored form.
-  String encode();
 
   /// Reads [text]; null for an entry this version does not know.
   static GraphRecent? decode(String text) {
@@ -325,6 +322,9 @@ sealed class GraphRecent {
     }
     return null;
   }
+
+  /// The stored form.
+  String encode();
 }
 
 /// A go-to of [changeId] (the node key); a bookmark or tag go-to keeps the ref's [bookmark] name (`name` or
@@ -343,14 +343,14 @@ final class GraphRecentGoTo extends GraphRecent {
   final bool tag;
 
   @override
+  int get hashCode => Object.hash(changeId, bookmark, tag);
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'change': changeId, 'bookmark': ?bookmark, if (tag) 'tag': true});
 
   @override
   bool operator ==(Object other) =>
       other is GraphRecentGoTo && other.changeId == changeId && other.bookmark == bookmark && other.tag == tag;
-
-  @override
-  int get hashCode => Object.hash(changeId, bookmark, tag);
 }
 
 /// An applied [filter].
@@ -362,11 +362,11 @@ final class GraphRecentFilter extends GraphRecent {
   final GraphFilter filter;
 
   @override
+  int get hashCode => filter.hashCode;
+
+  @override
   String encode() => jsonEncode(<String, Object?>{'filter': filter.toJson()});
 
   @override
   bool operator ==(Object other) => other is GraphRecentFilter && other.filter == filter;
-
-  @override
-  int get hashCode => filter.hashCode;
 }

@@ -79,12 +79,12 @@ abstract interface class BootWindowHost {
 /// What the boot function reports while it runs: its steps, for the log and the
 /// splash's status line, and the persisted theme, which the failure page shows.
 abstract interface class BootProgress {
-  /// Records a boot step: to the log, and to the splash's status line.
-  void log(String message);
-
   /// The persisted theme choice; `system` until the boot has read the settings,
   /// which follows the platform brightness either way.
   abstract ThemeMode persistedTheme;
+
+  /// Records a boot step: to the log, and to the splash's status line.
+  void log(String message);
 }
 
 /// Runs the asynchronous boot and opens the app's windows around it.

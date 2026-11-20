@@ -35,6 +35,11 @@ class ViewStateCleanup {
     _graphChanged();
   }
 
+  static String _idOf(String viewedKey) {
+    final int colon = viewedKey.indexOf(':');
+    return colon < 0 ? viewedKey : viewedKey.substring(0, colon);
+  }
+
   /// The graph whose first layout starts the pass.
   final GraphViewModel graph;
 
@@ -49,11 +54,6 @@ class ViewStateCleanup {
 
   var _started = false;
   var _disposed = false;
-
-  static String _idOf(String viewedKey) {
-    final int colon = viewedKey.indexOf(':');
-    return colon < 0 ? viewedKey : viewedKey.substring(0, colon);
-  }
 
   void _graphChanged() {
     final String? operationId = graph.layout?.operationId;

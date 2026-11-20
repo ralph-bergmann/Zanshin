@@ -108,10 +108,13 @@ class RenderZsNamiMark extends RenderBox {
       heavy: 17,
     ),
   ];
+  double _side;
+  ZsColors _colors;
+  ZsShadowStack? _shadow;
+  TextDirection _textDirection;
 
   /// The side in logical pixels.
   double get side => _side;
-  double _side;
   set side(double value) {
     if (value != _side) {
       _side = value;
@@ -121,7 +124,6 @@ class RenderZsNamiMark extends RenderBox {
 
   /// The colours the tile and the waves take.
   ZsColors get colors => _colors;
-  ZsColors _colors;
   set colors(ZsColors value) {
     if (value != _colors) {
       _colors = value;
@@ -131,7 +133,6 @@ class RenderZsNamiMark extends RenderBox {
 
   /// The chip's shadow, or null for a bare mark.
   ZsShadowStack? get shadow => _shadow;
-  ZsShadowStack? _shadow;
   set shadow(ZsShadowStack? value) {
     if (value != _shadow) {
       _shadow = value;
@@ -141,7 +142,6 @@ class RenderZsNamiMark extends RenderBox {
 
   /// The direction VoiceOver reads the label in.
   TextDirection get textDirection => _textDirection;
-  TextDirection _textDirection;
   set textDirection(TextDirection value) {
     if (value != _textDirection) {
       _textDirection = value;

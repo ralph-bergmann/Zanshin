@@ -43,6 +43,25 @@ class ProjectCapsule extends StatefulWidget {
     super.key,
   });
 
+  /// The menu's gap below the capsule (`top:calc(100% + 10px)`, DS ui_kits/desktop/kit.css:41).
+  static const double menuGap = 10;
+
+  /// Where the menu opens, from the capsule's top left: [menuGap] below the capsule's `--chrome-h`, at its left edge
+  /// (`top:calc(100% + 10px);left:0`, DS ui_kits/desktop/kit.css:41).
+  static Offset menuPositionOf(BuildContext context) => Offset(0, ZsMetrics.of(context).chromeH + menuGap);
+
+  /// The menu's width (`.zs-pm{width:300px}`, DS components/menus/menus.css:57).
+  static const double menuWidth = 300;
+
+  /// The bookmark column's limit (`.zs-pm .zs-menu-cmd{max-width:130px}`, DS components/menus/menus.css:62).
+  static const double bookmarkMaxWidth = 130;
+
+  /// The name's limit (`.zk-proj-name{max-width:220px}`, DS ui_kits/desktop/kit.css:39).
+  static const double nameMaxWidth = 220;
+
+  /// The bookmark column without a bookmark (design question (b)).
+  static const noBookmark = '—';
+
   /// The open project.
   final ProjectEntry project;
 
@@ -64,25 +83,6 @@ class ProjectCapsule extends StatefulWidget {
   /// Opens and closes the menu; the capsule keeps its own when null.
   final ZsMenuController? menuController;
 
-  /// The menu's gap below the capsule (`top:calc(100% + 10px)`, DS ui_kits/desktop/kit.css:41).
-  static const double menuGap = 10;
-
-  /// Where the menu opens, from the capsule's top left: [menuGap] below the capsule's `--chrome-h`, at its left edge
-  /// (`top:calc(100% + 10px);left:0`, DS ui_kits/desktop/kit.css:41).
-  static Offset menuPositionOf(BuildContext context) => Offset(0, ZsMetrics.of(context).chromeH + menuGap);
-
-  /// The menu's width (`.zs-pm{width:300px}`, DS components/menus/menus.css:57).
-  static const double menuWidth = 300;
-
-  /// The bookmark column's limit (`.zs-pm .zs-menu-cmd{max-width:130px}`, DS components/menus/menus.css:62).
-  static const double bookmarkMaxWidth = 130;
-
-  /// The name's limit (`.zk-proj-name{max-width:220px}`, DS ui_kits/desktop/kit.css:39).
-  static const double nameMaxWidth = 220;
-
-  /// The bookmark column without a bookmark (design question (b)).
-  static const noBookmark = '—';
-
   @override
   State<ProjectCapsule> createState() => _ProjectCapsuleState();
 }
@@ -95,6 +95,52 @@ class _ProjectCapsuleState extends State<ProjectCapsule> {
   void dispose() {
     _hold?.release();
     super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ProjectEntry project = widget.project;
+    final ProjectStatus? status = project.status;
+    return ZsMenuAnchor(
+      entries: _entries(colors),
+      controller: widget.menuController,
+      width: ProjectCapsule.menuWidth,
+      cmdMaxWidth: ProjectCapsule.bookmarkMaxWidth,
+      // `<Menu aria-label="Project" …>` (DS components/menus/ProjectMenu.jsx:30): a name, no head.
+      semanticLabel: context.l10n.capsuleMenuLabel,
+      onOpen: _opened,
+      onClose: _closed,
+      identifier: 'project-menu',
+      // The path tooltip sits inside the anchor, so the open menu — an element child of the anchor, focused while
+      // open — is not inside it: focus within the menu never shows the path over the menu's Recent header.
+      builder: (context, menu) => ZsTooltip(
+        message: project.path,
+        child: ZsControlCore(
+          identifier: 'project-capsule',
+          onActivate: () => _toggle(menu),
+          selected: _open,
+          shortcuts: const <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.arrowDown): ActivateIntent()},
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _toggle(menu);
+                return null;
+              },
+            ),
+          },
+          semantics: SemanticsProperties(
+            button: true,
+            label: project.name,
+            value: status?.labelIn(context.l10n),
+            expanded: _open,
+          ),
+          ring: ZsRingPlacement.outside,
+          ringRadius: ZsMetrics.of(context).radiusIsland,
+          builder: (context, state) => _CapsuleFace(project: project, state: state),
+        ),
+      ),
+    );
   }
 
   void _opened() {
@@ -160,63 +206,17 @@ class _ProjectCapsuleState extends State<ProjectCapsule> {
       ),
     ];
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final ProjectEntry project = widget.project;
-    final ProjectStatus? status = project.status;
-    return ZsMenuAnchor(
-      entries: _entries(colors),
-      controller: widget.menuController,
-      width: ProjectCapsule.menuWidth,
-      cmdMaxWidth: ProjectCapsule.bookmarkMaxWidth,
-      // `<Menu aria-label="Project" …>` (DS components/menus/ProjectMenu.jsx:30): a name, no head.
-      semanticLabel: context.l10n.capsuleMenuLabel,
-      onOpen: _opened,
-      onClose: _closed,
-      identifier: 'project-menu',
-      // The path tooltip sits inside the anchor, so the open menu — an element child of the anchor, focused while
-      // open — is not inside it: focus within the menu never shows the path over the menu's Recent header.
-      builder: (context, menu) => ZsTooltip(
-        message: project.path,
-        child: ZsControlCore(
-          identifier: 'project-capsule',
-          onActivate: () => _toggle(menu),
-          selected: _open,
-          shortcuts: const <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.arrowDown): ActivateIntent()},
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _toggle(menu);
-                return null;
-              },
-            ),
-          },
-          semantics: SemanticsProperties(
-            button: true,
-            label: project.name,
-            value: status?.labelIn(context.l10n),
-            expanded: _open,
-          ),
-          ring: ZsRingPlacement.outside,
-          ringRadius: ZsMetrics.of(context).radiusIsland,
-          builder: (context, state) => _CapsuleFace(project: project, state: state),
-        ),
-      ),
-    );
-  }
 }
 
 /// The capsule as it paints in [state].
 class _CapsuleFace extends StatelessWidget {
   const _CapsuleFace({required this.project, required this.state});
 
-  final ProjectEntry project;
-  final ZsControlStatus state;
-
   /// `.zk-dot{width:7px;height:7px}` (DS ui_kits/desktop/kit.css:40).
   static const double _dot = 7;
+
+  final ProjectEntry project;
+  final ZsControlStatus state;
 
   @override
   Widget build(BuildContext context) {

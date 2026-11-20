@@ -160,6 +160,8 @@ class _DemoHostState extends State<_DemoHost> {
   late final ListModel _model;
   var _op = 'op1';
 
+  late final RefDeleteFlow _deletes;
+
   @override
   void initState() {
     super.initState();
@@ -187,20 +189,6 @@ class _DemoHostState extends State<_DemoHost> {
     }
     if (widget.demo == _Demo.stale) {
       _model.addListener(_goStale);
-    }
-  }
-
-  late final RefDeleteFlow _deletes;
-
-  /// The stale demo: after the first read, an operation the list's read is refused at, then the graph's refusal too.
-  void _goStale() {
-    if (_model.loaded && _op == 'op1') {
-      _op = 'op2';
-      _graph.reload();
-    } else if (_model.stale && _source.staleCause == null) {
-      _model.removeListener(_goStale);
-      _source.staleCause = 'stale';
-      _graph.reload();
     }
   }
 
@@ -247,6 +235,18 @@ class _DemoHostState extends State<_DemoHost> {
         );
       },
     );
+  }
+
+  /// The stale demo: after the first read, an operation the list's read is refused at, then the graph's refusal too.
+  void _goStale() {
+    if (_model.loaded && _op == 'op1') {
+      _op = 'op2';
+      _graph.reload();
+    } else if (_model.stale && _source.staleCause == null) {
+      _model.removeListener(_goStale);
+      _source.staleCause = 'stale';
+      _graph.reload();
+    }
   }
 
   /// A local, a tracked and an untracked remote row with their hover-only buttons shown.

@@ -61,6 +61,20 @@ class GraphRequest {
   final Set<String> keepOpenKeys;
 
   @override
+  int get hashCode => Object.hash(
+    revset,
+    mode,
+    prioritize,
+    shortPrefixes,
+    Object.hashAll(anchors),
+    utcOffsetMin,
+    stacks,
+    Object.hashAllUnordered(expandedKeys),
+    Object.hashAllUnordered(collapsedKeys),
+    Object.hashAllUnordered(keepOpenKeys),
+  );
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is GraphRequest &&
@@ -74,20 +88,6 @@ class GraphRequest {
           setEquals(other.expandedKeys, expandedKeys) &&
           setEquals(other.collapsedKeys, collapsedKeys) &&
           setEquals(other.keepOpenKeys, keepOpenKeys);
-
-  @override
-  int get hashCode => Object.hash(
-    revset,
-    mode,
-    prioritize,
-    shortPrefixes,
-    Object.hashAll(anchors),
-    utcOffsetMin,
-    stacks,
-    Object.hashAllUnordered(expandedKeys),
-    Object.hashAllUnordered(collapsedKeys),
-    Object.hashAllUnordered(keepOpenKeys),
-  );
 
   @override
   String toString() => 'GraphRequest($revset, ${mode.name}, keepOpen: $keepOpenKeys)';
@@ -107,11 +107,11 @@ class GraphStackToggles {
   final Set<String> collapsed;
 
   @override
-  bool operator ==(Object other) =>
-      other is GraphStackToggles && setEquals(other.expanded, expanded) && setEquals(other.collapsed, collapsed);
+  int get hashCode => Object.hash(Object.hashAllUnordered(expanded), Object.hashAllUnordered(collapsed));
 
   @override
-  int get hashCode => Object.hash(Object.hashAllUnordered(expanded), Object.hashAllUnordered(collapsed));
+  bool operator ==(Object other) =>
+      other is GraphStackToggles && setEquals(other.expanded, expanded) && setEquals(other.collapsed, collapsed);
 }
 
 /// Where one repository's [GraphStackToggles] persist (Story 10.17); it notifies when they change, by anyone (Story
@@ -144,15 +144,15 @@ class GraphLoad {
 
 /// What the graph reads (Story 10.5 item 1). A failed call throws [ZanshinFfiException].
 abstract interface class GraphSource {
+  /// The repository's watcher events.
+  Stream<RepoEvent> get events;
+
   /// Lays out [request].
   Future<GraphLoad> layout(GraphRequest request);
 
   /// The content of [commitIds], read at [operationId] (the layout's, pinning the page; Story 10.11), keyed by commit
   /// id. An id the source cannot read is left out.
   Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds);
-
-  /// The repository's watcher events.
-  Stream<RepoEvent> get events;
 
   /// The effective `jj log` defaults.
   Future<LogDefaults> logDefaults();
@@ -994,6 +994,61 @@ class RepoGraphActions implements GraphActions {
   /// The actions of [_repo].
   RepoGraphActions(this._repo);
 
+  /// `-B @`: the handle takes change ids only, so @ is read when the verb runs (none: jj refuses the empty location).
+  static Future<MutationResult> _revertBeforeAt(RepoHandle handle, String id) async {
+    final String? at = (await handle.status()).workingCopyChangeId;
+    return handle.revert(revisions: <String>[id], insertBefore: <String>[?at]);
+  }
+
+  /// The tree [hunks] select in [revision] (`null`: @), for [verb]'s tree arm (Story 9.50's contract).
+  static Future<TreeSelection> _tree(RepoHandle handle, String? revision, HunkChoice hunks, SelectTreeVerb verb) async {
+    final SelectedTree tree = await handle.selectTree(
+      revision: revision,
+      left: hunks.left,
+      files: hunks.files,
+      verb: verb,
+    );
+    return TreeSelection.of(tree, left: hunks.left);
+  }
+
+  /// `jj commit -i`: the selected tree, then the commit's tree arm.
+  static Future<MutationResult> _commitTree(RepoHandle handle, List<String> message, HunkChoice hunks) async =>
+      handle.commit(message: message, tree: await _tree(handle, null, hunks, SelectTreeVerb.commit));
+
+  /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the
+  /// selected tree goes as its tree arm.
+  static Future<MutationResult> _split(
+    RepoHandle handle,
+    String id,
+    List<String> message,
+    List<String> paths,
+    HunkChoice? hunks,
+  ) async {
+    final SplitResult split = hunks == null
+        ? await handle.split(revision: id, paths: paths, message: message)
+        : await handle.split(
+            revision: id,
+            message: message,
+            tree: await _tree(handle, id, hunks, SelectTreeVerb.split),
+          );
+    final MutationResult m = split.mutation;
+    return MutationResult(
+      newOpId: m.newOpId,
+      committed: m.committed,
+      newChangeIds: m.newChangeIds,
+      abandonedChangeIds: m.abandonedChangeIds,
+      workingCopyChangeId: m.workingCopyChangeId,
+      finish: m.finish,
+      warnings: split.warnings,
+    );
+  }
+
+  /// `jj new` (the CLI's default parent @): the handle needs @ passed explicitly, so it is read when the verb runs.
+  static Future<MutationResult> _newOnAt(RepoHandle handle) async {
+    final String? at = (await handle.status()).workingCopyChangeId;
+    return handle.newChange(<String>[?at]);
+  }
+
   final ProjectRepo _repo;
 
   @override
@@ -1100,61 +1155,6 @@ class RepoGraphActions implements GraphActions {
 
   @override
   Future<AbsorbResult> absorb(String from) => _repo.handle.absorb(from: from);
-
-  /// `-B @`: the handle takes change ids only, so @ is read when the verb runs (none: jj refuses the empty location).
-  static Future<MutationResult> _revertBeforeAt(RepoHandle handle, String id) async {
-    final String? at = (await handle.status()).workingCopyChangeId;
-    return handle.revert(revisions: <String>[id], insertBefore: <String>[?at]);
-  }
-
-  /// The tree [hunks] select in [revision] (`null`: @), for [verb]'s tree arm (Story 9.50's contract).
-  static Future<TreeSelection> _tree(RepoHandle handle, String? revision, HunkChoice hunks, SelectTreeVerb verb) async {
-    final SelectedTree tree = await handle.selectTree(
-      revision: revision,
-      left: hunks.left,
-      files: hunks.files,
-      verb: verb,
-    );
-    return TreeSelection.of(tree, left: hunks.left);
-  }
-
-  /// `jj commit -i`: the selected tree, then the commit's tree arm.
-  static Future<MutationResult> _commitTree(RepoHandle handle, List<String> message, HunkChoice hunks) async =>
-      handle.commit(message: message, tree: await _tree(handle, null, hunks, SelectTreeVerb.commit));
-
-  /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the
-  /// selected tree goes as its tree arm.
-  static Future<MutationResult> _split(
-    RepoHandle handle,
-    String id,
-    List<String> message,
-    List<String> paths,
-    HunkChoice? hunks,
-  ) async {
-    final SplitResult split = hunks == null
-        ? await handle.split(revision: id, paths: paths, message: message)
-        : await handle.split(
-            revision: id,
-            message: message,
-            tree: await _tree(handle, id, hunks, SelectTreeVerb.split),
-          );
-    final MutationResult m = split.mutation;
-    return MutationResult(
-      newOpId: m.newOpId,
-      committed: m.committed,
-      newChangeIds: m.newChangeIds,
-      abandonedChangeIds: m.abandonedChangeIds,
-      workingCopyChangeId: m.workingCopyChangeId,
-      finish: m.finish,
-      warnings: split.warnings,
-    );
-  }
-
-  /// `jj new` (the CLI's default parent @): the handle needs @ passed explicitly, so it is read when the verb runs.
-  static Future<MutationResult> _newOnAt(RepoHandle handle) async {
-    final String? at = (await handle.status()).workingCopyChangeId;
-    return handle.newChange(<String>[?at]);
-  }
 
   @override
   Future<String> headOpId() async => (await _repo.handle.opLog(limit: 1)).first.id;
@@ -1296,6 +1296,9 @@ class RepoGraphSource implements GraphSource {
   final _extraOperationIds = <String, Set<String>>{};
 
   @override
+  Stream<RepoEvent> get events => _repo.events;
+
+  @override
   Future<GraphLoad> layout(GraphRequest request) async {
     final RepoHandle handle = _repo.handle;
     final ({GraphTopologyView topology, GraphGridView grid}) reply;
@@ -1339,9 +1342,6 @@ class RepoGraphSource implements GraphSource {
     );
     return <String, GraphCommitContent>{for (final CommitContent c in page) c.commitId: graphCommitContentOf(c)};
   }
-
-  @override
-  Stream<RepoEvent> get events => _repo.events;
 
   @override
   Future<LogDefaults> logDefaults() => _repo.handle.logDefaults();

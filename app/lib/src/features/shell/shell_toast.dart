@@ -90,14 +90,14 @@ class ShellToastView extends StatefulWidget {
   /// The host of [toasts].
   const ShellToastView({required this.toasts, super.key});
 
-  /// The queue.
-  final ShellToasts toasts;
-
   /// The rise in, before × `--motion` (DS components/overlays/overlays.css:5).
   static const double rise = 10;
 
   /// The drop out, before × `--motion` (DS components/overlays/Toast.prompt.md:12).
   static const double drop = 8;
+
+  /// The queue.
+  final ShellToasts toasts;
 
   @override
   State<ShellToastView> createState() => _ShellToastViewState();
@@ -114,6 +114,8 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
   var _closing = false;
   var _hovered = false;
   var _started = false;
+
+  bool get _paused => _hovered || _region.hasFocus;
 
   @override
   void initState() {
@@ -155,96 +157,6 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
     _hold.dispose();
     _region.dispose();
     super.dispose();
-  }
-
-  void _sync() {
-    final ShellToastEntry? next = widget.toasts.current;
-    final ShellToastEntry? shown = _shown;
-    if (next == null) {
-      if (shown == null) {
-        // Nothing to play out (a view mounted during an exit); not now, as this can run while the tree builds.
-        WidgetsBinding.instance.addPostFrameCallback((_) => widget.toasts.exited());
-      } else if (!_closing) {
-        setState(() => _closing = true);
-        _hold.stop();
-        _motion.reverse();
-      }
-      return;
-    }
-    if (identical(next, shown)) {
-      if (_closing) {
-        // The same entry shown again during its exit comes back from where it is.
-        setState(() => _closing = false);
-        _motion.forward();
-        _runHold();
-      }
-      return;
-    }
-    setState(() {
-      // A toast already leaving is dropped; only one still showing fades in place.
-      if (shown != null && !_closing) {
-        _replaced = shown;
-        _replace.forward(from: 0);
-      }
-      _shown = next;
-      _closing = false;
-      // The old keyed region unmounts without an exit; the new one hears its own enter.
-      _hovered = false;
-    });
-    _motion.forward(from: 0);
-    _hold.value = 0;
-    _runHold();
-  }
-
-  bool get _paused => _hovered || _region.hasFocus;
-
-  void _runHold() {
-    if (_shown?.tone == ZsToastTone.error || _closing || _paused) {
-      _hold.stop();
-    } else {
-      _hold.forward();
-    }
-  }
-
-  void _holdStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      widget.toasts.dismiss(_shown);
-    }
-  }
-
-  void _motionStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && _closing) {
-      setState(() {
-        _shown = null;
-        _closing = false;
-      });
-      widget.toasts.exited();
-    }
-  }
-
-  void _replaceStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      setState(() => _replaced = null);
-    }
-  }
-
-  void _focusChanged() {
-    setState(() {});
-    _runHold();
-  }
-
-  void _hover(bool hovered) {
-    _hovered = hovered;
-    _runHold();
-  }
-
-  Widget _toast(ShellToastEntry entry, {required bool inTab}) {
-    Widget build(BuildContext context) =>
-        entry.build(context, () => widget.toasts.dismiss(entry)).withActionFocusSkip(!inTab);
-    final Listenable? listenable = entry.listenable;
-    return listenable == null
-        ? Builder(builder: build)
-        : ListenableBuilder(listenable: listenable, builder: (context, _) => build(context));
   }
 
   @override
@@ -303,6 +215,94 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
           ),
       ],
     );
+  }
+
+  void _sync() {
+    final ShellToastEntry? next = widget.toasts.current;
+    final ShellToastEntry? shown = _shown;
+    if (next == null) {
+      if (shown == null) {
+        // Nothing to play out (a view mounted during an exit); not now, as this can run while the tree builds.
+        WidgetsBinding.instance.addPostFrameCallback((_) => widget.toasts.exited());
+      } else if (!_closing) {
+        setState(() => _closing = true);
+        _hold.stop();
+        _motion.reverse();
+      }
+      return;
+    }
+    if (identical(next, shown)) {
+      if (_closing) {
+        // The same entry shown again during its exit comes back from where it is.
+        setState(() => _closing = false);
+        _motion.forward();
+        _runHold();
+      }
+      return;
+    }
+    setState(() {
+      // A toast already leaving is dropped; only one still showing fades in place.
+      if (shown != null && !_closing) {
+        _replaced = shown;
+        _replace.forward(from: 0);
+      }
+      _shown = next;
+      _closing = false;
+      // The old keyed region unmounts without an exit; the new one hears its own enter.
+      _hovered = false;
+    });
+    _motion.forward(from: 0);
+    _hold.value = 0;
+    _runHold();
+  }
+
+  void _runHold() {
+    if (_shown?.tone == ZsToastTone.error || _closing || _paused) {
+      _hold.stop();
+    } else {
+      _hold.forward();
+    }
+  }
+
+  void _holdStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      widget.toasts.dismiss(_shown);
+    }
+  }
+
+  void _motionStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && _closing) {
+      setState(() {
+        _shown = null;
+        _closing = false;
+      });
+      widget.toasts.exited();
+    }
+  }
+
+  void _replaceStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      setState(() => _replaced = null);
+    }
+  }
+
+  void _focusChanged() {
+    setState(() {});
+    _runHold();
+  }
+
+  void _hover(bool hovered) {
+    _hovered = hovered;
+    _runHold();
+  }
+
+  Widget _toast(ShellToastEntry entry, {required bool inTab}) {
+    Widget build(BuildContext context) =>
+        entry.build(context, () => widget.toasts.dismiss(entry)).withActionFocusSkip(!inTab);
+    final Listenable? listenable = entry.listenable;
+    return listenable == null
+        ? Builder(builder: build)
+        : ListenableBuilder(listenable: listenable, builder: (context, _) => build(context));
   }
 }
 

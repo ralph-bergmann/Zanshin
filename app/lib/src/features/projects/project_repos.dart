@@ -126,11 +126,11 @@ class ProjectReading {
   final String? bookmark;
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is ProjectReading && other.status == status && other.bookmark == bookmark;
+  int get hashCode => Object.hash(status, bookmark);
 
   @override
-  int get hashCode => Object.hash(status, bookmark);
+  bool operator ==(Object other) =>
+      identical(this, other) || other is ProjectReading && other.status == status && other.bookmark == bookmark;
 
   @override
   String toString() => 'ProjectReading($status, $bookmark)';

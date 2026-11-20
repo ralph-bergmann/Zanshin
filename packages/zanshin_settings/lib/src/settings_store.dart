@@ -28,15 +28,6 @@ final _log = Logger('zanshin.settings');
 class SettingsStore implements ValueListenable<AppSettings> {
   SettingsStore._(this.file, AppSettings initial) : _notifier = ValueNotifier(initial);
 
-  /// The file this store persists to.
-  final File file;
-
-  /// The projects' view state files in `projects/` beside [file] (Story 10.37).
-  late final projectStates = ProjectStates._(this);
-
-  final ValueNotifier<AppSettings> _notifier;
-  var _queue = Future<void>.value();
-
   /// Reads [file].
   ///
   /// A missing file yields defaults without writing anything. An unreadable or
@@ -76,19 +67,45 @@ class SettingsStore implements ValueListenable<AppSettings> {
     return load(File(p.join(dir.path, 'settings.json')));
   }
 
+  static Future<SettingsStore> _recover(File file, Object error, StackTrace stack) async {
+    final String name = file.uri.pathSegments.last;
+    // WHY: a settings path is user data and the exception may quote the file,
+    // so the WARNING carries only the file name; details go to FINE.
+    _log
+      ..warning('$name is unreadable; backing it up as $name.corrupt and starting with defaults')
+      ..fine('settings decode failure', error, stack);
+    try {
+      await file.rename('${file.path}.corrupt');
+    } on FileSystemException catch (renameError, renameStack) {
+      _log
+        ..warning('could not back up $name; the next write overwrites it')
+        ..fine('settings backup failure', renameError, renameStack);
+    }
+    return SettingsStore._(file, const AppSettings());
+  }
+
+  /// The file this store persists to.
+  final File file;
+
+  /// The projects' view state files in `projects/` beside [file] (Story 10.37).
+  late final projectStates = ProjectStates._(this);
+
+  final ValueNotifier<AppSettings> _notifier;
+  var _queue = Future<void>.value();
+
   @override
   AppSettings get value => _notifier.value;
+
+  /// Completes when every write queued so far has finished, failed ones and the view state files' included; it never
+  /// completes with an error.
+  @visibleForTesting
+  Future<void> get settled => _queue;
 
   @override
   void addListener(VoidCallback listener) => _notifier.addListener(listener);
 
   @override
   void removeListener(VoidCallback listener) => _notifier.removeListener(listener);
-
-  /// Completes when every write queued so far has finished, failed ones and the view state files' included; it never
-  /// completes with an error.
-  @visibleForTesting
-  Future<void> get settled => _queue;
 
   /// Applies [change] to [value], notifies listeners synchronously and
   /// persists immediately.
@@ -107,23 +124,6 @@ class SettingsStore implements ValueListenable<AppSettings> {
     // update's caller through `write`; later writes must still run.
     _queue = write.catchError((_) {});
     return write;
-  }
-
-  static Future<SettingsStore> _recover(File file, Object error, StackTrace stack) async {
-    final String name = file.uri.pathSegments.last;
-    // WHY: a settings path is user data and the exception may quote the file,
-    // so the WARNING carries only the file name; details go to FINE.
-    _log
-      ..warning('$name is unreadable; backing it up as $name.corrupt and starting with defaults')
-      ..fine('settings decode failure', error, stack);
-    try {
-      await file.rename('${file.path}.corrupt');
-    } on FileSystemException catch (renameError, renameStack) {
-      _log
-        ..warning('could not back up $name; the next write overwrites it')
-        ..fine('settings backup failure', renameError, renameStack);
-    }
-    return SettingsStore._(file, const AppSettings());
   }
 
   Future<void> _write(AppSettings settings) async {

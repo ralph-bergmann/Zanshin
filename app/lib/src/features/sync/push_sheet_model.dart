@@ -84,6 +84,8 @@ class PushSheetModel extends ChangeNotifier {
   /// project's dot on syncing, [onPushed] hears the push's result when the sheet finishes.
   PushSheetModel({required this._sync, required this.onPushed, this.change, this._syncing});
 
+  static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
+
   final RemoteSync _sync;
   final SyncRun? _syncing;
 
@@ -92,8 +94,6 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Hears a push that finished: at once after a full success, else at [done].
   final ValueChanged<GitPushResult> onPushed;
-
-  static const _modes = <PushMode>[PushMode.bare, PushMode.tracked, PushMode.all, PushMode.deleted];
 
   var _remoteNames = const <String>[];
   var _defaults = const <String>[];
@@ -180,12 +180,93 @@ class PushSheetModel extends ChangeNotifier {
   /// The row whose fix-it runs; null while none does.
   PushRowKey? get fixing => _fixing;
 
-  /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
-  String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
-
   bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
 
   List<String>? get _remotesArg => setEquals(_chosen.toSet(), _defaults.toSet()) ? null : _chosen;
+
+  // ---- change ----
+
+  Iterable<PushRef> get _changeRefs sync* {
+    for (final PushRemote remote in _changePlan?.remotes ?? const <PushRemote>[]) {
+      yield* remote.refs;
+    }
+  }
+
+  /// The change's commit rejection.
+  PushCommitRejection? get changeRejection => _changeRefs.map((ref) => ref.rejection).nonNulls.firstOrNull;
+
+  /// Why naming the change is refused, beyond its commit check (jj's text); null when it is not.
+  String? get changeRefusal {
+    final ZanshinFfiException? error = _changeError;
+    if (error != null) {
+      return <String>[error.context ?? error.code, ...error.hints].join('\n');
+    }
+    return _changeRefs.map((ref) => ref.explicitRefusal?.message).nonNulls.firstOrNull;
+  }
+
+  /// Whether the change row can be ticked.
+  bool get changeTickable => change != null && changeRefusal == null && _allows(changeRejection);
+
+  // ---- the command ----
+
+  /// The push the sheet would run.
+  PushRequest get request {
+    final Set<PushAllow> needed = <PushAllow>{
+      for (final PushRowKey key in _rows)
+        if (sent(key)) ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
+      if (_changeOn) ...?changeRejection?.reasonKinds.map(PushAllow.of).nonNulls,
+    }.intersection(_allow);
+    final PushChangeTarget? target = change;
+    final bool withChange = _changeOn && target != null;
+    return PushRequest(
+      remotes: _remotesArg,
+      mode: _mode,
+      bookmarks: <String>[
+        if (_mode == PushMode.custom)
+          for (final PushRowKey key in _rows)
+            if (key.kind == PushRefKind.bookmark && _custom.contains(key)) key.name,
+      ],
+      tags: <String>[
+        if (_mode == PushMode.custom)
+          for (final PushRowKey key in _rows)
+            if (key.kind == PushRefKind.tag && _custom.contains(key)) key.name,
+      ],
+      changes: <String>[if (withChange && !named) target.rev],
+      named: <String>[if (withChange && named) '${changeName.trim()}=${target.rev}'],
+      allowEmptyDescription: needed.contains(PushAllow.emptyDescription),
+      allowPrivate: needed.contains(PushAllow.private),
+      allowConflicts: needed.contains(PushAllow.conflicts),
+    );
+  }
+
+  /// Whether nothing would be sent.
+  bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
+
+  /// Whether the current command's dry run is still out.
+  bool get checking => _phase == PushSheetPhase.ready && !empty && _checked != request.asDryRun;
+
+  /// The current command's dry-run failure, jj's text; null when it passed or still runs.
+  String? get checkError => _checked == request.asDryRun ? _checkError : null;
+
+  /// The chosen remotes the current command sends nothing to, from its dry run (I4); empty with one remote.
+  List<String> get emptyRemotes {
+    final GitPushResult? result = _checked == request.asDryRun ? _checkResult : null;
+    if (result == null || _chosen.length < 2) {
+      return const <String>[];
+    }
+    final empty = <String>[
+      for (final PushRemote remote in result.remotes)
+        if (!remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
+    ];
+    // With nothing to push anywhere jj pushes nothing and fails nowhere.
+    return empty.length == result.remotes.length ? const <String>[] : empty;
+  }
+
+  /// Whether Push may run: ready, something to send, and the command's dry run passed.
+  bool get canPush => !_busy && !empty && _checked == request.asDryRun && _checkError == null;
+
+  /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
+  String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
 
   /// Reads the remotes and the config, then the plans.
   Future<void> load() async {
@@ -390,29 +471,6 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  // ---- change ----
-
-  Iterable<PushRef> get _changeRefs sync* {
-    for (final PushRemote remote in _changePlan?.remotes ?? const <PushRemote>[]) {
-      yield* remote.refs;
-    }
-  }
-
-  /// The change's commit rejection.
-  PushCommitRejection? get changeRejection => _changeRefs.map((ref) => ref.rejection).nonNulls.firstOrNull;
-
-  /// Why naming the change is refused, beyond its commit check (jj's text); null when it is not.
-  String? get changeRefusal {
-    final ZanshinFfiException? error = _changeError;
-    if (error != null) {
-      return <String>[error.context ?? error.code, ...error.hints].join('\n');
-    }
-    return _changeRefs.map((ref) => ref.explicitRefusal?.message).nonNulls.firstOrNull;
-  }
-
-  /// Whether the change row can be ticked.
-  bool get changeTickable => change != null && changeRefusal == null && _allows(changeRejection);
-
   /// Ticks or unticks the change row; ticking it turns the mode custom.
   void setChange(bool on) {
     if (_busy || (on && !changeTickable)) {
@@ -484,64 +542,6 @@ class PushSheetModel extends ChangeNotifier {
       await _replan();
     }
   }
-
-  // ---- the command ----
-
-  /// The push the sheet would run.
-  PushRequest get request {
-    final Set<PushAllow> needed = <PushAllow>{
-      for (final PushRowKey key in _rows)
-        if (sent(key)) ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
-      if (_changeOn) ...?changeRejection?.reasonKinds.map(PushAllow.of).nonNulls,
-    }.intersection(_allow);
-    final PushChangeTarget? target = change;
-    final bool withChange = _changeOn && target != null;
-    return PushRequest(
-      remotes: _remotesArg,
-      mode: _mode,
-      bookmarks: <String>[
-        if (_mode == PushMode.custom)
-          for (final PushRowKey key in _rows)
-            if (key.kind == PushRefKind.bookmark && _custom.contains(key)) key.name,
-      ],
-      tags: <String>[
-        if (_mode == PushMode.custom)
-          for (final PushRowKey key in _rows)
-            if (key.kind == PushRefKind.tag && _custom.contains(key)) key.name,
-      ],
-      changes: <String>[if (withChange && !named) target.rev],
-      named: <String>[if (withChange && named) '${changeName.trim()}=${target.rev}'],
-      allowEmptyDescription: needed.contains(PushAllow.emptyDescription),
-      allowPrivate: needed.contains(PushAllow.private),
-      allowConflicts: needed.contains(PushAllow.conflicts),
-    );
-  }
-
-  /// Whether nothing would be sent.
-  bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
-
-  /// Whether the current command's dry run is still out.
-  bool get checking => _phase == PushSheetPhase.ready && !empty && _checked != request.asDryRun;
-
-  /// The current command's dry-run failure, jj's text; null when it passed or still runs.
-  String? get checkError => _checked == request.asDryRun ? _checkError : null;
-
-  /// The chosen remotes the current command sends nothing to, from its dry run (I4); empty with one remote.
-  List<String> get emptyRemotes {
-    final GitPushResult? result = _checked == request.asDryRun ? _checkResult : null;
-    if (result == null || _chosen.length < 2) {
-      return const <String>[];
-    }
-    final empty = <String>[
-      for (final PushRemote remote in result.remotes)
-        if (!remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
-    ];
-    // With nothing to push anywhere jj pushes nothing and fails nowhere.
-    return empty.length == result.remotes.length ? const <String>[] : empty;
-  }
-
-  /// Whether Push may run: ready, something to send, and the command's dry run passed.
-  bool get canPush => !_busy && !empty && _checked == request.asDryRun && _checkError == null;
 
   void _changed() {
     _recheck();

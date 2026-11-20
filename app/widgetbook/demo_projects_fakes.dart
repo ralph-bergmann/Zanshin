@@ -172,10 +172,30 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
   DemoProjectsEnvironment(this.home, {JjIdentity? identity})
     : _identity = identity ?? JjIdentity(name: 'Ralph Stein', email: 'ralph@example.com');
 
+  // The DS card's check (remotes-config.card.html): a value that is no string, table, list, boolean or number.
+  static final _unquoted = RegExp(r'''^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)''', multiLine: true);
+
   final JjIdentity _identity;
 
   @override
   final String home;
+
+  /// The demo's jj config, in memory: the user scope's and the repo scope's values as TOML text, by name.
+  final config = <ConfigScope, Map<String, String>>{
+    ConfigScope.user: <String, String>{'user.name': '"Ralph Stein"', 'user.email': '"ralph@example.com"'},
+    ConfigScope.repo: <String, String>{'revset-aliases."trunk()"': '"main@origin"'},
+  };
+
+  final _writes = ConfigWrites();
+
+  /// The demo's config files' text, in memory, by scope (Story 11.19).
+  final configFiles = <ConfigScope, String>{
+    ConfigScope.user: '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\npager = "less -FRX"\ndefault-command = "log"\n',
+    ConfigScope.repo: '[revset-aliases]\n"trunk()" = "main@origin"\n',
+  };
+
+  @override
+  Listenable get configWrites => _writes;
 
   @override
   Future<String?> appVersion() async => '2026.9.1 · Build 1';
@@ -192,17 +212,6 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<void> revealInFinder(String path) => ZanshinShell.revealInFinder(path);
-
-  /// The demo's jj config, in memory: the user scope's and the repo scope's values as TOML text, by name.
-  final config = <ConfigScope, Map<String, String>>{
-    ConfigScope.user: <String, String>{'user.name': '"Ralph Stein"', 'user.email': '"ralph@example.com"'},
-    ConfigScope.repo: <String, String>{'revset-aliases."trunk()"': '"main@origin"'},
-  };
-
-  final _writes = ConfigWrites();
-
-  @override
-  Listenable get configWrites => _writes;
 
   /// `jj config get`: the highest scope's value, else jj's built-in default for the keys the catalogue reads. A TOML
   /// string's quotes stay (the demo values are simple).
@@ -244,15 +253,6 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
     ConfigScope.user => '$home/.config/jj/config.toml',
     ConfigScope.repo || ConfigScope.workspace => '$home/.config/jj/repos/1f3a/config.toml',
   };
-
-  /// The demo's config files' text, in memory, by scope (Story 11.19).
-  final configFiles = <ConfigScope, String>{
-    ConfigScope.user: '[user]\nname = "Ralph Stein"\nemail = "ralph@example.com"\n\n[ui]\npager = "less -FRX"\ndefault-command = "log"\n',
-    ConfigScope.repo: '[revset-aliases]\n"trunk()" = "main@origin"\n',
-  };
-
-  // The DS card's check (remotes-config.card.html): a value that is no string, table, list, boolean or number.
-  static final _unquoted = RegExp(r'''^[\w.-]+ = (?!["'\[{]|true|false|\d)(\S+)''', multiLine: true);
 
   @override
   Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async =>
@@ -318,36 +318,6 @@ class _DemoProjectsWindowState extends State<DemoProjectsWindow> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (!widget.empty) {
-      // The demo's writes go to the temp folder; a failed one changes nothing the demo shows.
-      unawaited(
-        store
-            .update((settings) => settings.copyWith(projects: demoProjectsSettings(_home)))
-            .onError<FileSystemException>((_, _) {}),
-      );
-    }
-    if (!mounted) {
-      return;
-    }
-    final registry = ProjectRegistry(store);
-    final session = ProjectSession(registry: registry, repos: _repos);
-    setState(() {
-      _registry = registry;
-      _session = session;
-    });
-    if (!widget.empty) {
-      await session.open(demoOpenProject(_home));
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ProjectsWindowState? state = _content.currentState;
-      if (mounted && state != null) {
-        widget.setup?.call(state, _home);
-      }
-    });
-  }
-
   @override
   void dispose() {
     _session?.dispose();
@@ -377,6 +347,36 @@ class _DemoProjectsWindowState extends State<DemoProjectsWindow> {
         searchFocus: _searchFocus,
       ),
     );
+  }
+
+  Future<void> _load() async {
+    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
+    if (!widget.empty) {
+      // The demo's writes go to the temp folder; a failed one changes nothing the demo shows.
+      unawaited(
+        store
+            .update((settings) => settings.copyWith(projects: demoProjectsSettings(_home)))
+            .onError<FileSystemException>((_, _) {}),
+      );
+    }
+    if (!mounted) {
+      return;
+    }
+    final registry = ProjectRegistry(store);
+    final session = ProjectSession(registry: registry, repos: _repos);
+    setState(() {
+      _registry = registry;
+      _session = session;
+    });
+    if (!widget.empty) {
+      await session.open(demoOpenProject(_home));
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ProjectsWindowState? state = _content.currentState;
+      if (mounted && state != null) {
+        widget.setup?.call(state, _home);
+      }
+    });
   }
 }
 

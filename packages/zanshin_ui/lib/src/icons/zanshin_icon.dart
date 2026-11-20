@@ -70,10 +70,12 @@ class RenderZanshinIcon extends RenderBox {
 
   /// The DS draws every glyph on a 16-unit grid (DS readme.md:350).
   static const double _grid = 16;
+  PictureInfo? _picture;
+  double _side;
+  Color _color;
 
   /// The picture painted, or null to paint nothing.
   PictureInfo? get picture => _picture;
-  PictureInfo? _picture;
   set picture(PictureInfo? value) {
     if (identical(value, _picture)) {
       return;
@@ -84,7 +86,6 @@ class RenderZanshinIcon extends RenderBox {
 
   /// The icon's side in logical pixels.
   double get side => _side;
-  double _side;
   set side(double value) {
     if (value == _side) {
       return;
@@ -95,7 +96,6 @@ class RenderZanshinIcon extends RenderBox {
 
   /// The tint.
   Color get color => _color;
-  Color _color;
   set color(Color value) {
     if (value == _color) {
       return;

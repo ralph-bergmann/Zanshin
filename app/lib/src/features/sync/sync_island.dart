@@ -21,6 +21,9 @@ class SyncIsland extends StatelessWidget {
   /// The island of [sync] with Reload running [onReload].
   const SyncIsland({required this.onReload, this.sync, super.key});
 
+  static String? _disabledReason(AppLocalizations strings, SyncModel sync, {required bool hasRemote}) =>
+      sync.stale ? strings.staleTitle : (hasRemote ? null : strings.syncNoRemote);
+
   /// Reload; null while nothing can reload.
   final VoidCallback? onReload;
 
@@ -58,9 +61,6 @@ class SyncIsland extends StatelessWidget {
       ),
     );
   }
-
-  static String? _disabledReason(AppLocalizations strings, SyncModel sync, {required bool hasRemote}) =>
-      sync.stale ? strings.staleTitle : (hasRemote ? null : strings.syncNoRemote);
 
   Widget _fetch(BuildContext context, SyncModel sync) {
     final AppLocalizations strings = context.l10n;

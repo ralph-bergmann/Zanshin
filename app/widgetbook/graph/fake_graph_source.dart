@@ -16,22 +16,6 @@ class FakeGraphSource implements GraphSource {
   /// A source answering with [layoutOf].
   FakeGraphSource(this.layoutOf, {this.staleCause, this.contentLatency = const Duration(milliseconds: 400)});
 
-  /// The layout of a request.
-  final GraphLayout Function(GraphRequest request) layoutOf;
-
-  /// How long a content page takes.
-  final Duration contentLatency;
-
-  @override
-  Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) async {
-    await Future<void>.delayed(contentLatency);
-    // The recordings' commit id is the key; its hash picks a deterministic sample.
-    return <String, GraphCommitContent>{for (final String id in commitIds) id: fakeContent(id.hashCode, id)};
-  }
-
-  /// `stale`, `sibling_operation` or `operation_not_found`; null answers.
-  String? staleCause;
-
   /// jj's builtin defaults (v0.46.0 `revsets.toml`).
   static const defaults = LogDefaults(
     log: 'builtin_log()',
@@ -39,15 +23,6 @@ class FakeGraphSource implements GraphSource {
     shortPrefixes: 'builtin_log()',
     syntheticElided: false,
   );
-
-  @override
-  Future<GraphLoad> layout(GraphRequest request) async {
-    final String? cause = staleCause;
-    if (cause != null) {
-      throw staleError(cause);
-    }
-    return GraphLoad(layoutOf(request));
-  }
 
   /// `jj.stale_working_copy` for [cause] as Rust sends it (docs/rust-error-codes.md): the op ids, jj's message as the
   /// context's fourth line, jj's hint.
@@ -78,8 +53,37 @@ class FakeGraphSource implements GraphSource {
     );
   }
 
+  /// The layout of a request.
+  final GraphLayout Function(GraphRequest request) layoutOf;
+
+  /// How long a content page takes.
+  final Duration contentLatency;
+
+  /// `stale`, `sibling_operation` or `operation_not_found`; null answers.
+  String? staleCause;
+
+  /// The layout `show` reads a commit's real parents from (a revset holding them all, e.g. `all()`'s recording); a
+  /// commit it lacks, or no [parentsLayout], refuses `jj.not_found`.
+  GraphLayout Function()? parentsLayout;
+
   @override
   Stream<RepoEvent> get events => const Stream<RepoEvent>.empty();
+
+  @override
+  Future<Map<String, GraphCommitContent>> content(String? operationId, List<String> commitIds) async {
+    await Future<void>.delayed(contentLatency);
+    // The recordings' commit id is the key; its hash picks a deterministic sample.
+    return <String, GraphCommitContent>{for (final String id in commitIds) id: fakeContent(id.hashCode, id)};
+  }
+
+  @override
+  Future<GraphLoad> layout(GraphRequest request) async {
+    final String? cause = staleCause;
+    if (cause != null) {
+      throw staleError(cause);
+    }
+    return GraphLoad(layoutOf(request));
+  }
 
   @override
   Future<LogDefaults> logDefaults() async => defaults;
@@ -97,10 +101,6 @@ class FakeGraphSource implements GraphSource {
       opId: '',
     );
   }
-
-  /// The layout `show` reads a commit's real parents from (a revset holding them all, e.g. `all()`'s recording); a
-  /// commit it lacks, or no [parentsLayout], refuses `jj.not_found`.
-  GraphLayout Function()? parentsLayout;
 
   @override
   Future<ShowEntry> show(String commitId) async {

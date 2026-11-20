@@ -78,22 +78,6 @@ class ShellTheme {
   final bool jumpToClickedSpot;
 
   @override
-  bool operator ==(Object other) =>
-      other is ShellTheme &&
-      other.brightness == brightness &&
-      other.accentColor == accentColor &&
-      other.appleAccentColor == appleAccentColor &&
-      other.reduceMotion == reduceMotion &&
-      other.reduceTransparency == reduceTransparency &&
-      other.increaseContrast == increaseContrast &&
-      other.selectedTextBackgroundDark == selectedTextBackgroundDark &&
-      other.selectedTextBackgroundLight == selectedTextBackgroundLight &&
-      other.unemphasizedSelectedTextBackgroundDark == unemphasizedSelectedTextBackgroundDark &&
-      other.unemphasizedSelectedTextBackgroundLight == unemphasizedSelectedTextBackgroundLight &&
-      other.scrollerStyle == scrollerStyle &&
-      other.jumpToClickedSpot == jumpToClickedSpot;
-
-  @override
   int get hashCode => Object.hash(
     brightness,
     accentColor,
@@ -108,6 +92,22 @@ class ShellTheme {
     scrollerStyle,
     jumpToClickedSpot,
   );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellTheme &&
+      other.brightness == brightness &&
+      other.accentColor == accentColor &&
+      other.appleAccentColor == appleAccentColor &&
+      other.reduceMotion == reduceMotion &&
+      other.reduceTransparency == reduceTransparency &&
+      other.increaseContrast == increaseContrast &&
+      other.selectedTextBackgroundDark == selectedTextBackgroundDark &&
+      other.selectedTextBackgroundLight == selectedTextBackgroundLight &&
+      other.unemphasizedSelectedTextBackgroundDark == unemphasizedSelectedTextBackgroundDark &&
+      other.unemphasizedSelectedTextBackgroundLight == unemphasizedSelectedTextBackgroundLight &&
+      other.scrollerStyle == scrollerStyle &&
+      other.jumpToClickedSpot == jumpToClickedSpot;
 
   @override
   String toString() =>

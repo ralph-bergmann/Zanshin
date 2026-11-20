@@ -90,6 +90,50 @@ class GraphCardController {
   /// Whether the card affordances act; false paints them at `--disabled-opacity` and ignores their taps.
   final actionsEnabled = ValueNotifier<bool>(true);
 
+  /// Where the open card menu hangs (global): the card rect (the keyboard, VoiceOver), or a zero-size box at the
+  /// pointer for a right-click.
+  Rect? menuAnchor;
+
+  /// The key of the card whose bookmark popover is open (Story 10.15).
+  final bookmarksOpen = ValueNotifier<String?>(null);
+
+  /// Where the open bookmark popover hangs (global): the card's bookmark control.
+  Rect? bookmarksAnchor;
+
+  /// The key of the card whose tag popover is open (Story 10.45).
+  final tagsOpen = ValueNotifier<String?>(null);
+
+  /// Where the open tag popover hangs (global): the card's tag pill.
+  Rect? tagsAnchor;
+
+  /// The global rect of the card with the given key, while it is laid out; set by the canvas, null elsewhere. The
+  /// menu keys anchor the card menu at it.
+  Rect? Function(String key)? cardRect;
+
+  /// The graph's drag (Story 10.10): a card body or its legend pill starts it past the drag threshold; null drags
+  /// nothing.
+  GraphDrag? drag;
+
+  /// The highlighted drop target's key (Story 10.10): that card paints the drop look.
+  final dropTarget = ValueNotifier<String?>(null);
+
+  var _disposed = false;
+
+  /// Whether hover is taken; turning it off clears the hover.
+  bool get hoverEnabled => _hoverEnabled;
+  set hoverEnabled(bool value) {
+    _hoverEnabled = value;
+    if (!value) {
+      _leave?.cancel();
+      _leave = null;
+      hovered.value = null;
+      hoverArea.value = null;
+    }
+  }
+
+  /// Whether [dispose] ran; a card's deferred hover reset checks it.
+  bool get isDisposed => _disposed;
+
   /// Selects [key] and closes an open menu.
   void select(String key) {
     cancelClick();
@@ -127,18 +171,6 @@ class GraphCardController {
     _click = null;
   }
 
-  /// Whether hover is taken; turning it off clears the hover.
-  bool get hoverEnabled => _hoverEnabled;
-  set hoverEnabled(bool value) {
-    _hoverEnabled = value;
-    if (!value) {
-      _leave?.cancel();
-      _leave = null;
-      hovered.value = null;
-      hoverArea.value = null;
-    }
-  }
-
   /// The pointer is on [key] at [area]: it becomes the hover at once (a pending leave is cancelled).
   void enter(String key, GraphCardHoverArea area) {
     _leave?.cancel();
@@ -171,26 +203,6 @@ class GraphCardController {
     _leave?.cancel();
     _leave = null;
   }
-
-  /// Where the open card menu hangs (global): the card rect (the keyboard, VoiceOver), or a zero-size box at the
-  /// pointer for a right-click.
-  Rect? menuAnchor;
-
-  /// The key of the card whose bookmark popover is open (Story 10.15).
-  final bookmarksOpen = ValueNotifier<String?>(null);
-
-  /// Where the open bookmark popover hangs (global): the card's bookmark control.
-  Rect? bookmarksAnchor;
-
-  /// The key of the card whose tag popover is open (Story 10.45).
-  final tagsOpen = ValueNotifier<String?>(null);
-
-  /// Where the open tag popover hangs (global): the card's tag pill.
-  Rect? tagsAnchor;
-
-  /// The global rect of the card with the given key, while it is laid out; set by the canvas, null elsewhere. The
-  /// menu keys anchor the card menu at it.
-  Rect? Function(String key)? cardRect;
 
   /// Opens [key]'s card menu at [anchor] (global), or closes it when it is open; an open popover closes.
   void openMenu(String key, Rect anchor) {
@@ -237,13 +249,6 @@ class GraphCardController {
     tagsOpen.value = null;
   }
 
-  /// The graph's drag (Story 10.10): a card body or its legend pill starts it past the drag threshold; null drags
-  /// nothing.
-  GraphDrag? drag;
-
-  /// The highlighted drop target's key (Story 10.10): that card paints the drop look.
-  final dropTarget = ValueNotifier<String?>(null);
-
   /// Releases the notifiers.
   void dispose() {
     _disposed = true;
@@ -261,11 +266,6 @@ class GraphCardController {
     now.dispose();
     actionsEnabled.dispose();
   }
-
-  var _disposed = false;
-
-  /// Whether [dispose] ran; a card's deferred hover reset checks it.
-  bool get isDisposed => _disposed;
 }
 
 /// A node's id as a command shows it (`graphShortId`): max(jj's unique [prefix], 8) of the [changeId]; a hidden or
@@ -412,6 +412,16 @@ class GraphCardData {
     workingCopy: isWorkingCopy,
   );
 
+  /// The author as the card shows it (Claude's proposal (d)): the first word of the name — of the part after the comma
+  /// for a "Last, First" name (directory-style git identities) — else the email's local part, else null.
+  String? get author {
+    final GraphCommitContent? content = this.content;
+    if (content == null) {
+      return null;
+    }
+    return graphAuthorShort(content.authorName, content.authorEmail);
+  }
+
   /// The id as the card shows it (jj's `shortest(n)`, commit_templater.rs:2295-2321 @ v0.46.0): the bold prefix, the
   /// dim rest up to max(prefix, 8) on a detailed non-@ card and max(prefix, 5) otherwise, then jj's `/offset`.
   ({String prefix, String rest, String offset}) idParts({required bool detailed}) {
@@ -423,16 +433,6 @@ class GraphCardData {
       rest: changeId.substring(prefix, total),
       offset: changeOffset == null ? '' : '/$changeOffset',
     );
-  }
-
-  /// The author as the card shows it (Claude's proposal (d)): the first word of the name — of the part after the comma
-  /// for a "Last, First" name (directory-style git identities) — else the email's local part, else null.
-  String? get author {
-    final GraphCommitContent? content = this.content;
-    if (content == null) {
-      return null;
-    }
-    return graphAuthorShort(content.authorName, content.authorEmail);
   }
 }
 
@@ -635,38 +635,8 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
 
   String get _key => widget.layout.keyOf(widget.node);
 
-  GraphCommitContent? _contentNow() => widget.content?.of(widget.layout, widget.node);
-
   /// Whether this card waits for its content: a loader exists, it is not the root, and nothing has arrived.
   bool get _waiting => widget.content != null && widget.node != widget.layout.rootIndex && _contentNow() == null;
-
-  /// Starts the skeleton delay while the card waits, ends the skeleton once it does not.
-  void _syncSkeleton() {
-    if (!_waiting) {
-      _skeletonWait?.cancel();
-      _skeletonWait = null;
-      if (_skeletonShown) {
-        _skeletonShown = false;
-        _sweep.stop();
-      }
-      return;
-    }
-    if (!_skeletonShown && _skeletonWait == null) {
-      _skeletonWait = Timer(_delaySkeleton, () {
-        _skeletonWait = null;
-        if (mounted && _waiting) {
-          setState(() => _skeletonShown = true);
-          _sweep.repeat();
-        }
-      });
-    }
-  }
-
-  void _contentChanged() {
-    if (!identical(_contentNow(), _content)) {
-      setState(_syncSkeleton);
-    }
-  }
 
   bool get _revealed {
     final GraphCardController c = widget.controller;
@@ -682,6 +652,18 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inactive = ZsAppearance.maybeOf(context)?.inactive ?? false;
+    final ZsMotion motion = ZsMotion.of(context);
+    _reveal.duration = motion.durHover;
+    _sweep.duration = motion.durShimmer;
+    _delaySkeleton = motion.delaySkeleton;
+    _update();
+    _syncSkeleton();
+  }
+
+  @override
   void didUpdateWidget(GraphCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
@@ -694,36 +676,6 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
     }
     _update();
     _syncSkeleton();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _inactive = ZsAppearance.maybeOf(context)?.inactive ?? false;
-    final ZsMotion motion = ZsMotion.of(context);
-    _reveal.duration = motion.durHover;
-    _sweep.duration = motion.durShimmer;
-    _delaySkeleton = motion.delaySkeleton;
-    _update();
-    _syncSkeleton();
-  }
-
-  void _listen(GraphCardController c) {
-    c.hovered.addListener(_update);
-    c.focused.addListener(_update);
-  }
-
-  void _unlisten(GraphCardController c) {
-    c.hovered.removeListener(_update);
-    c.focused.removeListener(_update);
-  }
-
-  void _update() {
-    if (_revealed) {
-      _reveal.forward();
-    } else {
-      _reveal.reverse();
-    }
   }
 
   @override
@@ -761,6 +713,54 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
       controller: widget.controller,
       reveal: _reveal,
     );
+  }
+
+  GraphCommitContent? _contentNow() => widget.content?.of(widget.layout, widget.node);
+
+  /// Starts the skeleton delay while the card waits, ends the skeleton once it does not.
+  void _syncSkeleton() {
+    if (!_waiting) {
+      _skeletonWait?.cancel();
+      _skeletonWait = null;
+      if (_skeletonShown) {
+        _skeletonShown = false;
+        _sweep.stop();
+      }
+      return;
+    }
+    if (!_skeletonShown && _skeletonWait == null) {
+      _skeletonWait = Timer(_delaySkeleton, () {
+        _skeletonWait = null;
+        if (mounted && _waiting) {
+          setState(() => _skeletonShown = true);
+          _sweep.repeat();
+        }
+      });
+    }
+  }
+
+  void _contentChanged() {
+    if (!identical(_contentNow(), _content)) {
+      setState(_syncSkeleton);
+    }
+  }
+
+  void _listen(GraphCardController c) {
+    c.hovered.addListener(_update);
+    c.focused.addListener(_update);
+  }
+
+  void _unlisten(GraphCardController c) {
+    c.hovered.removeListener(_update);
+    c.focused.removeListener(_update);
+  }
+
+  void _update() {
+    if (_revealed) {
+      _reveal.forward();
+    } else {
+      _reveal.reverse();
+    }
   }
 }
 

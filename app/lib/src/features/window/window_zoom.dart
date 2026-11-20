@@ -107,10 +107,12 @@ class WindowZoomBox extends SingleChildRenderObjectWidget {
 class RenderWindowZoom extends RenderProxyBox {
   /// A box scaling its child by [scale].
   RenderWindowZoom({required this._scale});
+  double _scale;
+
+  final _layer = LayerHandle<TransformLayer>();
 
   /// The zoom factor.
   double get scale => _scale;
-  double _scale;
   set scale(double value) {
     if (value != _scale) {
       _scale = value;
@@ -119,8 +121,6 @@ class RenderWindowZoom extends RenderProxyBox {
   }
 
   Matrix4 get _transform => Matrix4.diagonal3Values(_scale, _scale, 1);
-
-  final _layer = LayerHandle<TransformLayer>();
 
   @override
   double computeMinIntrinsicWidth(double height) => (child?.getMinIntrinsicWidth(height / _scale) ?? 0) * _scale;

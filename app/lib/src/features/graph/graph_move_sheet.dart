@@ -108,6 +108,13 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
   var _failed = false;
   var _allow = false;
 
+  /// This change's change id: a ref already on it moves nowhere.
+  String get _ownChangeId {
+    final GraphLayout? layout = widget.layout;
+    final int? node = layout?.indexOfKey(widget.targetKey);
+    return layout == null || node == null ? widget.targetKey : layout.changeIdOf(node);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -124,166 +131,6 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
     _text.dispose();
     _focus.dispose();
     super.dispose();
-  }
-
-  Future<void> _load() async {
-    final Future<List<Bookmark>> Function()? read = widget.read;
-    if (read == null) {
-      return;
-    }
-    try {
-      final List<Bookmark> rows = await read();
-      if (mounted) {
-        setState(() => _rows = rows);
-        _attach();
-      }
-    } on Object catch (error, stack) {
-      final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
-      _log.warning('${widget.tag ? 'tags' : 'bookmarks'} read for the move picker failed: $reason', error, stack);
-      if (mounted) {
-        setState(() => _failed = true);
-      }
-    }
-  }
-
-  void _listChanged() {
-    if (!_list.attached) {
-      // The field's first Esc detaches the list; for a sheet it is the cancel.
-      widget.onCancel();
-      return;
-    }
-    setState(() {});
-    final int active = _list.active;
-    final List<Bookmark> rows = _matches();
-    if (active < 0 || active >= rows.length) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) {
-        return;
-      }
-      final BuildContext? row = _rowKeys[rows[active].name]?.currentContext;
-      if (row != null) {
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-      } else {
-        // Not built (a wrap or Home / End far away): the list's ends are the only rows that far.
-        _scroll.jumpTo(active == 0 ? 0 : _scroll.position.maxScrollExtent);
-      }
-    });
-  }
-
-  /// (Re)attaches the list with the keyboard row on [active] (the first row by default).
-  void _attach({int active = 0}) {
-    final int count = _matches().length;
-    _list.attach(count: count, active: count == 0 ? -1 : active, onActivate: (_) => _confirm());
-  }
-
-  /// This change's change id: a ref already on it moves nowhere.
-  String get _ownChangeId {
-    final GraphLayout? layout = widget.layout;
-    final int? node = layout?.indexOfKey(widget.targetKey);
-    return layout == null || node == null ? widget.targetKey : layout.changeIdOf(node);
-  }
-
-  /// The local refs that could move here, in the read's order.
-  List<Bookmark> _candidates() {
-    final String own = _ownChangeId;
-    return <Bookmark>[
-      for (final Bookmark row in _rows ?? const <Bookmark>[])
-        if (row.kind is LocalBookmark && row.target != null && row.target != own) row,
-    ];
-  }
-
-  List<Bookmark> _matches() {
-    final String query = _text.text.toLowerCase();
-    return <Bookmark>[
-      for (final Bookmark row in _candidates())
-        if (row.name.toLowerCase().contains(query)) row,
-    ];
-  }
-
-  Bookmark? _picked() {
-    final List<Bookmark> rows = _matches();
-    final int active = _list.active;
-    return active >= 0 && active < rows.length ? rows[active] : null;
-  }
-
-  /// The bookmark [row]'s check, asked once per name for the sheet's life; null without [GraphMoveSheet.drops].
-  _CheckState? _checkOf(Bookmark row) {
-    final GraphDrops? drops = widget.drops;
-    if (widget.tag || drops == null) {
-      return null;
-    }
-    final String name = row.name;
-    final _CheckState? known = _checks[name];
-    if (known != null) {
-      return known;
-    }
-    const _CheckState pending = (done: false, check: null);
-    _checks[name] = pending;
-    unawaited(
-      graphBookmarkMoveCheck(drops, widget.layout, name: name, from: row.target!, to: widget.targetKey).then((check) {
-        if (mounted) {
-          setState(() => _checks[name] = (done: true, check: check));
-        }
-      }),
-    );
-    return pending;
-  }
-
-  /// Whether the move a check [state] answered needs `--allow-backwards`.
-  bool _needed(_CheckState? state) {
-    final GraphMoveCheck? check = state?.check;
-    return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
-  }
-
-  GraphAction _action(Bookmark row, String id) => graphMoveAction(
-    tag: widget.tag,
-    name: row.name,
-    id: id,
-    allowBackwards: !widget.tag && _needed(_checkOf(row)) && _allow,
-  );
-
-  /// Why Move is off for [row], as `(text, warn)`; null when it may run.
-  ({String text, bool warn})? _blocked(AppLocalizations strings, Bookmark row) {
-    if (widget.tag) {
-      return null;
-    }
-    final _CheckState? state = _checkOf(row);
-    if (state == null) {
-      return null;
-    }
-    if (!state.done) {
-      return (text: '', warn: false);
-    }
-    final GraphMoveCheck? check = state.check;
-    if (check?.refusal case final String refusal) {
-      return (text: refusal, warn: false);
-    }
-    if (_needed(state) && !_allow) {
-      return (text: strings.moveSheetBlocked(strings.moveSheetDirection(check!.direction.name)), warn: true);
-    }
-    return null;
-  }
-
-  void _confirm() {
-    final Bookmark? row = _picked();
-    if (row == null || widget.closing || _blocked(context.l10n, row) != null) {
-      return;
-    }
-    widget.onConfirm(_action(row, widget.targetKey));
-  }
-
-  /// The first remote (not `git`) that holds the tag [name].
-  String? _publishedOn(String name) {
-    for (final Bookmark row in _rows ?? const <Bookmark>[]) {
-      if (row.kind case RemoteBookmark(:final String remoteName)
-          when row.name == name && remoteName != _gitRemote && row.target != null) {
-        return remoteName;
-      }
-    }
-    return null;
   }
 
   @override
@@ -424,6 +271,159 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
         ),
       ),
     );
+  }
+
+  Future<void> _load() async {
+    final Future<List<Bookmark>> Function()? read = widget.read;
+    if (read == null) {
+      return;
+    }
+    try {
+      final List<Bookmark> rows = await read();
+      if (mounted) {
+        setState(() => _rows = rows);
+        _attach();
+      }
+    } on Object catch (error, stack) {
+      final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
+      _log.warning('${widget.tag ? 'tags' : 'bookmarks'} read for the move picker failed: $reason', error, stack);
+      if (mounted) {
+        setState(() => _failed = true);
+      }
+    }
+  }
+
+  void _listChanged() {
+    if (!_list.attached) {
+      // The field's first Esc detaches the list; for a sheet it is the cancel.
+      widget.onCancel();
+      return;
+    }
+    setState(() {});
+    final int active = _list.active;
+    final List<Bookmark> rows = _matches();
+    if (active < 0 || active >= rows.length) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) {
+        return;
+      }
+      final BuildContext? row = _rowKeys[rows[active].name]?.currentContext;
+      if (row != null) {
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      } else {
+        // Not built (a wrap or Home / End far away): the list's ends are the only rows that far.
+        _scroll.jumpTo(active == 0 ? 0 : _scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  /// (Re)attaches the list with the keyboard row on [active] (the first row by default).
+  void _attach({int active = 0}) {
+    final int count = _matches().length;
+    _list.attach(count: count, active: count == 0 ? -1 : active, onActivate: (_) => _confirm());
+  }
+
+  /// The local refs that could move here, in the read's order.
+  List<Bookmark> _candidates() {
+    final String own = _ownChangeId;
+    return <Bookmark>[
+      for (final Bookmark row in _rows ?? const <Bookmark>[])
+        if (row.kind is LocalBookmark && row.target != null && row.target != own) row,
+    ];
+  }
+
+  List<Bookmark> _matches() {
+    final String query = _text.text.toLowerCase();
+    return <Bookmark>[
+      for (final Bookmark row in _candidates())
+        if (row.name.toLowerCase().contains(query)) row,
+    ];
+  }
+
+  Bookmark? _picked() {
+    final List<Bookmark> rows = _matches();
+    final int active = _list.active;
+    return active >= 0 && active < rows.length ? rows[active] : null;
+  }
+
+  /// The bookmark [row]'s check, asked once per name for the sheet's life; null without [GraphMoveSheet.drops].
+  _CheckState? _checkOf(Bookmark row) {
+    final GraphDrops? drops = widget.drops;
+    if (widget.tag || drops == null) {
+      return null;
+    }
+    final String name = row.name;
+    final _CheckState? known = _checks[name];
+    if (known != null) {
+      return known;
+    }
+    const _CheckState pending = (done: false, check: null);
+    _checks[name] = pending;
+    unawaited(
+      graphBookmarkMoveCheck(drops, widget.layout, name: name, from: row.target!, to: widget.targetKey).then((check) {
+        if (mounted) {
+          setState(() => _checks[name] = (done: true, check: check));
+        }
+      }),
+    );
+    return pending;
+  }
+
+  /// Whether the move a check [state] answered needs `--allow-backwards`.
+  bool _needed(_CheckState? state) {
+    final GraphMoveCheck? check = state?.check;
+    return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
+  }
+
+  GraphAction _action(Bookmark row, String id) => graphMoveAction(
+    tag: widget.tag,
+    name: row.name,
+    id: id,
+    allowBackwards: !widget.tag && _needed(_checkOf(row)) && _allow,
+  );
+
+  /// Why Move is off for [row], as `(text, warn)`; null when it may run.
+  ({String text, bool warn})? _blocked(AppLocalizations strings, Bookmark row) {
+    if (widget.tag) {
+      return null;
+    }
+    final _CheckState? state = _checkOf(row);
+    if (state == null) {
+      return null;
+    }
+    if (!state.done) {
+      return (text: '', warn: false);
+    }
+    final GraphMoveCheck? check = state.check;
+    if (check?.refusal case final String refusal) {
+      return (text: refusal, warn: false);
+    }
+    if (_needed(state) && !_allow) {
+      return (text: strings.moveSheetBlocked(strings.moveSheetDirection(check!.direction.name)), warn: true);
+    }
+    return null;
+  }
+
+  void _confirm() {
+    final Bookmark? row = _picked();
+    if (row == null || widget.closing || _blocked(context.l10n, row) != null) {
+      return;
+    }
+    widget.onConfirm(_action(row, widget.targetKey));
+  }
+
+  /// The first remote (not `git`) that holds the tag [name].
+  String? _publishedOn(String name) {
+    for (final Bookmark row in _rows ?? const <Bookmark>[]) {
+      if (row.kind case RemoteBookmark(:final String remoteName)
+          when row.name == name && remoteName != _gitRemote && row.target != null) {
+        return remoteName;
+      }
+    }
+    return null;
   }
 
   /// The rows in a quiet well (DS search rows; the study's `.rs-plist`), or the one line saying why there are none.

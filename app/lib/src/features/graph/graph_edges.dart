@@ -329,18 +329,6 @@ class GraphEdgePainter {
     }
   }
 
-  /// The layout painted.
-  final GraphLayout layout;
-
-  /// The router's output for [layout].
-  final RouteGeometry geometry;
-
-  /// The colours.
-  final GraphTheme theme;
-
-  /// Per dashed edge, the points of its gap markers (Story 10.19): each breaks the line [gapCutHalf] either side.
-  final Map<int, List<GraphEdgeCut>> gapCuts;
-
   // DS graph.css:65-69 and GraphEdge.d.ts: widths, the dash (3 on, 5 off), the dim, the corner radius. Public for the
   // gap marks (Story 10.19), which follow their edges.
 
@@ -374,6 +362,50 @@ class GraphEdgePainter {
 
   /// The bounds index's block size.
   static const _block = 64;
+
+  static bool _near(Float64List p, int start, int end, Offset point, double t2) {
+    for (int q = start + 1; q < end; q++) {
+      final double x1 = p[2 * q - 2];
+      final double y1 = p[2 * q - 1];
+      final double x2 = p[2 * q];
+      final double y2 = p[2 * q + 1];
+      final double dx = point.dx - point.dx.clamp(math.min(x1, x2), math.max(x1, x2));
+      final double dy = point.dy - point.dy.clamp(math.min(y1, y2), math.max(y1, y2));
+      if (dx * dx + dy * dy <= t2) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The first [fraction] of [path]'s length, its contours in order.
+  // shortcut: a dashed edge's fraction is of its dashes near the window, not of its whole length; fine for a born
+  // change's short edges, measure the full polyline if a long dashed edge ever draws in.
+  static Path _prefix(Path path, double fraction) {
+    final List<PathMetric> metrics = path.computeMetrics().toList();
+    double left = fraction * metrics.fold(0.0, (sum, metric) => sum + metric.length);
+    final out = Path();
+    for (final metric in metrics) {
+      if (left <= 0) {
+        break;
+      }
+      out.addPath(metric.extractPath(0, math.min(left, metric.length)), Offset.zero);
+      left -= metric.length;
+    }
+    return out;
+  }
+
+  /// The layout painted.
+  final GraphLayout layout;
+
+  /// The router's output for [layout].
+  final RouteGeometry geometry;
+
+  /// The colours.
+  final GraphTheme theme;
+
+  /// Per dashed edge, the points of its gap markers (Story 10.19): each breaks the line [gapCutHalf] either side.
+  final Map<int, List<GraphEdgeCut>> gapCuts;
 
   /// Per edge: left, top, right, bottom of its polyline.
   late final Float64List _bounds;
@@ -472,21 +504,6 @@ class GraphEdgePainter {
       for (final int k in _query(Rect.fromCenter(center: point, width: 2 * tolerance, height: 2 * tolerance)))
         if (_near(p, starts[k], starts[k + 1], point, t2)) k,
     ];
-  }
-
-  static bool _near(Float64List p, int start, int end, Offset point, double t2) {
-    for (int q = start + 1; q < end; q++) {
-      final double x1 = p[2 * q - 2];
-      final double y1 = p[2 * q - 1];
-      final double x2 = p[2 * q];
-      final double y2 = p[2 * q + 1];
-      final double dx = point.dx - point.dx.clamp(math.min(x1, x2), math.max(x1, x2));
-      final double dy = point.dy - point.dy.clamp(math.min(y1, y2), math.max(y1, y2));
-      if (dx * dx + dy * dy <= t2) {
-        return true;
-      }
-    }
-    return false;
   }
 
   /// [edge]'s stroked geometry for a paint of [window]: its rounded path, dashed when Indirect (3 on, 5 off from the
@@ -619,23 +636,6 @@ class GraphEdgePainter {
       }
     }
     canvas.restore();
-  }
-
-  /// The first [fraction] of [path]'s length, its contours in order.
-  // shortcut: a dashed edge's fraction is of its dashes near the window, not of its whole length; fine for a born
-  // change's short edges, measure the full polyline if a long dashed edge ever draws in.
-  static Path _prefix(Path path, double fraction) {
-    final List<PathMetric> metrics = path.computeMetrics().toList();
-    double left = fraction * metrics.fold(0.0, (sum, metric) => sum + metric.length);
-    final out = Path();
-    for (final metric in metrics) {
-      if (left <= 0) {
-        break;
-      }
-      out.addPath(metric.extractPath(0, math.min(left, metric.length)), Offset.zero);
-      left -= metric.length;
-    }
-    return out;
   }
 }
 

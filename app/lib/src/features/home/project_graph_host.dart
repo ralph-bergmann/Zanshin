@@ -125,43 +125,6 @@ class _ProjectGraphHostState extends State<ProjectGraphHost> {
     super.dispose();
   }
 
-  void _sync() {
-    final ProjectRepo? repo = widget.session.repo;
-    final String? root = widget.session.current?.path;
-    if (identical(repo, _repo) && root == _root) {
-      return;
-    }
-    _drop();
-    _repo = repo;
-    _root = root;
-    if (repo != null && root != null) {
-      final ProjectScope scope = _scope = widget.scopes.create(repo, root, widget.toasts).scope;
-      widget.activeGraph.value = scope.binding;
-    }
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  /// Unbinds the menu (only its own binding) before the model it names is disposed.
-  void _drop() {
-    final ProjectScope? scope = _scope;
-    if (scope == null) {
-      return;
-    }
-    if (identical(widget.activeGraph.value, scope.binding)) {
-      widget.activeGraph.value = null;
-    }
-    scope.dispose();
-    _scope = null;
-  }
-
-  void _reload() {
-    widget.session.refresh();
-    _scope?.model.reload();
-    unawaited(_scope?.sync.reloadRemotes());
-  }
-
   @override
   Widget build(BuildContext context) {
     final ProjectScope? scope = _scope;
@@ -220,5 +183,42 @@ class _ProjectGraphHostState extends State<ProjectGraphHost> {
         ),
       ),
     );
+  }
+
+  void _sync() {
+    final ProjectRepo? repo = widget.session.repo;
+    final String? root = widget.session.current?.path;
+    if (identical(repo, _repo) && root == _root) {
+      return;
+    }
+    _drop();
+    _repo = repo;
+    _root = root;
+    if (repo != null && root != null) {
+      final ProjectScope scope = _scope = widget.scopes.create(repo, root, widget.toasts).scope;
+      widget.activeGraph.value = scope.binding;
+    }
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// Unbinds the menu (only its own binding) before the model it names is disposed.
+  void _drop() {
+    final ProjectScope? scope = _scope;
+    if (scope == null) {
+      return;
+    }
+    if (identical(widget.activeGraph.value, scope.binding)) {
+      widget.activeGraph.value = null;
+    }
+    scope.dispose();
+    _scope = null;
+  }
+
+  void _reload() {
+    widget.session.refresh();
+    _scope?.model.reload();
+    unawaited(_scope?.sync.reloadRemotes());
   }
 }

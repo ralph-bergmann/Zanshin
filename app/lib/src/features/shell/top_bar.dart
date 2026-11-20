@@ -172,9 +172,12 @@ class _RenderTopBarGrid extends RenderBox with SlottedContainerRenderObjectMixin
   /// A grid with [gap] between its columns, [height] high.
   _RenderTopBarGrid({required this._gap, required this._height});
 
+  static double _maxContent(RenderBox? child, double height) => child?.getMaxIntrinsicWidth(height) ?? 0;
+  double _gap;
+  double _height;
+
   /// The gap between the columns.
   double get gap => _gap;
-  double _gap;
   set gap(double value) {
     if (value != _gap) {
       _gap = value;
@@ -184,7 +187,6 @@ class _RenderTopBarGrid extends RenderBox with SlottedContainerRenderObjectMixin
 
   /// The bar's height.
   double get height => _height;
-  double _height;
   set height(double value) {
     if (value != _height) {
       _height = value;
@@ -207,8 +209,6 @@ class _RenderTopBarGrid extends RenderBox with SlottedContainerRenderObjectMixin
     final double col1 = r > s / 2 ? s - r : math.max(l, s / 2);
     return (col1: col1, col2: col2, col3: s - col1);
   }
-
-  static double _maxContent(RenderBox? child, double height) => child?.getMaxIntrinsicWidth(height) ?? 0;
 
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(Size(constraints.maxWidth, _height));

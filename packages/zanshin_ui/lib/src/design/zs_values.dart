@@ -38,6 +38,10 @@ class ZsShadow {
     );
   }
 
+  /// The [BoxShadow.blurRadius] that blurs like CSS's [cssBlur]: CSS uses σ = blur / 2 while [BoxShadow] maps a
+  /// radius r to σ = 0.57735·r + 0.5, so r = (σ − 0.5) / 0.57735, never below 0 (`0 14px 36px` → σ 18 → ≈ 30.31).
+  static double blurRadiusFor(double cssBlur) => math.max(0, (cssBlur / 2 - 0.5) / 0.57735);
+
   /// Horizontal offset.
   final double dx;
 
@@ -56,16 +60,6 @@ class ZsShadow {
   /// Whether this part is drawn inside the box (`inset`).
   final bool inset;
 
-  /// The [BoxShadow.blurRadius] that blurs like CSS's [cssBlur]: CSS uses σ = blur / 2 while [BoxShadow] maps a
-  /// radius r to σ = 0.57735·r + 0.5, so r = (σ − 0.5) / 0.57735, never below 0 (`0 14px 36px` → σ 18 → ≈ 30.31).
-  static double blurRadiusFor(double cssBlur) => math.max(0, (cssBlur / 2 - 0.5) / 0.57735);
-
-  /// This outer part as a [BoxShadow]; an inset part has none.
-  BoxShadow toBoxShadow() {
-    assert(!inset, 'An inset shadow has no BoxShadow; paint it from ZsShadowStack.inset.');
-    return BoxShadow(color: color, offset: Offset(dx, dy), blurRadius: blurRadiusFor(blur), spreadRadius: spread);
-  }
-
   /// This part with a fully transparent colour; what a part fades from or to.
   ZsShadow get _clear => ZsShadow(
     dx: dx,
@@ -77,6 +71,15 @@ class ZsShadow {
   );
 
   @override
+  int get hashCode => Object.hash(dx, dy, blur, spread, color, inset);
+
+  /// This outer part as a [BoxShadow]; an inset part has none.
+  BoxShadow toBoxShadow() {
+    assert(!inset, 'An inset shadow has no BoxShadow; paint it from ZsShadowStack.inset.');
+    return BoxShadow(color: color, offset: Offset(dx, dy), blurRadius: blurRadiusFor(blur), spreadRadius: spread);
+  }
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ZsShadow &&
@@ -86,9 +89,6 @@ class ZsShadow {
           other.spread == spread &&
           other.color == color &&
           other.inset == inset;
-
-  @override
-  int get hashCode => Object.hash(dx, dy, blur, spread, color, inset);
 
   @override
   String toString() => 'ZsShadow(${inset ? 'inset ' : ''}$dx $dy $blur $spread $color)';
@@ -129,10 +129,10 @@ class ZsShadowStack {
   ];
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is ZsShadowStack && listEquals(other.parts, parts);
+  int get hashCode => Object.hashAll(parts);
 
   @override
-  int get hashCode => Object.hashAll(parts);
+  bool operator ==(Object other) => identical(this, other) || other is ZsShadowStack && listEquals(other.parts, parts);
 
   @override
   String toString() => 'ZsShadowStack($parts)';
@@ -162,12 +162,12 @@ class ZsGradientStop {
   final double? px;
 
   @override
+  int get hashCode => Object.hash(color, percent, px);
+
+  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ZsGradientStop && other.color == color && other.percent == percent && other.px == px;
-
-  @override
-  int get hashCode => Object.hash(color, percent, px);
 
   @override
   String toString() => 'ZsGradientStop($color, percent: $percent, px: $px)';
@@ -188,6 +188,9 @@ class ZsLinearGradient {
 
   /// The stops, in order.
   final List<ZsGradientStop> stops;
+
+  @override
+  int get hashCode => Object.hash(angle, Object.hashAll(stops));
 
   /// The paint inputs of this gradient over [rect], the box it fills (CSS Images 3 §3.1).
   ///
@@ -223,9 +226,6 @@ class ZsLinearGradient {
   @override
   bool operator ==(Object other) =>
       identical(this, other) || other is ZsLinearGradient && other.angle == angle && listEquals(other.stops, stops);
-
-  @override
-  int get hashCode => Object.hash(angle, Object.hashAll(stops));
 
   @override
   String toString() => 'ZsLinearGradient($angle, $stops)';
@@ -267,6 +267,9 @@ class ZsRadialGradient {
 
   /// The stops, in order.
   final List<ZsGradientStop> stops;
+
+  @override
+  int get hashCode => Object.hash(width, height, centerX, centerY, Object.hashAll(stops));
 
   /// The paint inputs of this gradient over [rect], the box it fills, which must have a width (CSS Images 3 §3.2).
   ///
@@ -314,9 +317,6 @@ class ZsRadialGradient {
           listEquals(other.stops, stops);
 
   @override
-  int get hashCode => Object.hash(width, height, centerX, centerY, Object.hashAll(stops));
-
-  @override
   String toString() => 'ZsRadialGradient($width% $height% at $centerX% $centerY%, $stops)';
 }
 
@@ -339,11 +339,11 @@ class ZsCanvasGradient {
   final ZsLinearGradient linear;
 
   @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is ZsCanvasGradient && other.radial == radial && other.linear == linear;
+  int get hashCode => Object.hash(radial, linear);
 
   @override
-  int get hashCode => Object.hash(radial, linear);
+  bool operator ==(Object other) =>
+      identical(this, other) || other is ZsCanvasGradient && other.radial == radial && other.linear == linear;
 
   @override
   String toString() => 'ZsCanvasGradient($radial, $linear)';
@@ -355,12 +355,6 @@ class ZsGlassFilter {
   /// Creates a glass filter.
   const ZsGlassFilter({required this.blur, required this.saturate});
 
-  /// The CSS blur length in logical pixels.
-  final double blur;
-
-  /// The saturation factor (1 leaves colours as they are).
-  final double saturate;
-
   /// The CSS `saturate(s)` colour matrix (Filter Effects 1 §"saturate"), row-major as [ColorFilter.matrix] takes it,
   /// with [alpha] in the alpha row: below 1 it fades the filtered result into what lies beneath, as CSS opacity does
   /// (`ZsSheet`'s scrim fades its blur this way).
@@ -371,13 +365,6 @@ class ZsGlassFilter {
     ...<double>[0, 0, 0, alpha, 0],
   ];
 
-  /// This filter as one [ImageFilter], for a `BackdropFilter`: the blur first (CSS `blur(N)` takes σ = N), then the
-  /// saturation ([saturateMatrix], with [alpha]), in the order CSS applies a filter list.
-  ImageFilter toImageFilter({double alpha = 1}) => ImageFilter.compose(
-    outer: ColorFilter.matrix(saturateMatrix(saturate, alpha: alpha)),
-    inner: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-  );
-
   /// Interpolates two filters; with `none` on one side the filter switches at the midpoint.
   static ZsGlassFilter? lerp(ZsGlassFilter? a, ZsGlassFilter? b, double t) {
     if (a == null || b == null) {
@@ -386,12 +373,25 @@ class ZsGlassFilter {
     return ZsGlassFilter(blur: lerpDouble(a.blur, b.blur, t)!, saturate: lerpDouble(a.saturate, b.saturate, t)!);
   }
 
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is ZsGlassFilter && other.blur == blur && other.saturate == saturate;
+  /// The CSS blur length in logical pixels.
+  final double blur;
+
+  /// The saturation factor (1 leaves colours as they are).
+  final double saturate;
 
   @override
   int get hashCode => Object.hash(blur, saturate);
+
+  /// This filter as one [ImageFilter], for a `BackdropFilter`: the blur first (CSS `blur(N)` takes σ = N), then the
+  /// saturation ([saturateMatrix], with [alpha]), in the order CSS applies a filter list.
+  ImageFilter toImageFilter({double alpha = 1}) => ImageFilter.compose(
+    outer: ColorFilter.matrix(saturateMatrix(saturate, alpha: alpha)),
+    inner: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is ZsGlassFilter && other.blur == blur && other.saturate == saturate;
 
   @override
   String toString() => 'ZsGlassFilter(blur: $blur, saturate: $saturate)';

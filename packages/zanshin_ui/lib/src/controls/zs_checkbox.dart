@@ -84,6 +84,14 @@ class ZsCheckbox extends StatefulWidget implements ZsControl {
     super.key,
   }) : assert(tristate || value != null, 'Only a tristate checkbox can be mixed.');
 
+  /// The check and the dash, on the mark's 16-unit grid (DS components/forms/forms.css:80, :82).
+  static const _check = <Offset>[Offset(3.6, 8.4), Offset(6.6, 11.3), Offset(12.6, 4.9)];
+  static const _dash = <Offset>[Offset(4, 8), Offset(8, 8), Offset(12, 8)];
+
+  /// The mark's grid and stroke (DS components/forms/Checkbox.jsx:11; forms.css:80).
+  static const double _grid = 16;
+  static const _stroke = 2.2;
+
   /// Checked, unchecked, or mixed (null).
   final bool? value;
 
@@ -116,14 +124,6 @@ class ZsCheckbox extends StatefulWidget implements ZsControl {
 
   @override
   final String? identifier;
-
-  /// The check and the dash, on the mark's 16-unit grid (DS components/forms/forms.css:80, :82).
-  static const _check = <Offset>[Offset(3.6, 8.4), Offset(6.6, 11.3), Offset(12.6, 4.9)];
-  static const _dash = <Offset>[Offset(4, 8), Offset(8, 8), Offset(12, 8)];
-
-  /// The mark's grid and stroke (DS components/forms/Checkbox.jsx:11; forms.css:80).
-  static const double _grid = 16;
-  static const _stroke = 2.2;
 
   @override
   State<ZsCheckbox> createState() => _ZsCheckboxState();
@@ -177,6 +177,37 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
     super.dispose();
   }
 
+  @override
+  Widget build(BuildContext context) {
+    if (widget.presentational) {
+      return IgnorePointer(
+        child: ExcludeSemantics(
+          child: _box(context, ZsControlStatus(states: <WidgetState>{if (_marked) WidgetState.selected})),
+        ),
+      );
+    }
+    final bool? checked = widget.value;
+    final Widget box = ZsControlCore(
+      identifier: widget.identifier,
+      focusNode: widget.focusNode,
+      statesController: widget.statesController,
+      onActivate: () => widget.onChanged?.call(checked == null || !checked),
+      enabled: widget.onChanged != null,
+      disabledReason: widget.disabledReason,
+      selected: _marked,
+      semantics: SemanticsProperties(
+        checked: checked ?? false,
+        mixed: checked == null ? true : null,
+        label: widget.label,
+      ),
+      ring: ZsRingPlacement.outside,
+      ringRadius: widget.size.radius,
+      builder: _box,
+    );
+    final String? label = widget.label;
+    return label == null ? box : ZsTooltip(message: label, child: box);
+  }
+
   _CheckLook _look(ZsColors c, ZsControlStatus s) {
     const clear = Color(0x00000000);
     final add = widget.tone == ZsCheckboxTone.add;
@@ -216,37 +247,6 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
         ),
       ),
     );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.presentational) {
-      return IgnorePointer(
-        child: ExcludeSemantics(
-          child: _box(context, ZsControlStatus(states: <WidgetState>{if (_marked) WidgetState.selected})),
-        ),
-      );
-    }
-    final bool? checked = widget.value;
-    final Widget box = ZsControlCore(
-      identifier: widget.identifier,
-      focusNode: widget.focusNode,
-      statesController: widget.statesController,
-      onActivate: () => widget.onChanged?.call(checked == null || !checked),
-      enabled: widget.onChanged != null,
-      disabledReason: widget.disabledReason,
-      selected: _marked,
-      semantics: SemanticsProperties(
-        checked: checked ?? false,
-        mixed: checked == null ? true : null,
-        label: widget.label,
-      ),
-      ring: ZsRingPlacement.outside,
-      ringRadius: widget.size.radius,
-      builder: _box,
-    );
-    final String? label = widget.label;
-    return label == null ? box : ZsTooltip(message: label, child: box);
   }
 }
 

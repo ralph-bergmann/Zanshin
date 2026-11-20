@@ -47,13 +47,83 @@ class ProjectRegistry implements ValueListenable<ProjectsSettings> {
   /// The registry stored in [_store].
   ProjectRegistry(this._store);
 
-  final SettingsStore _store;
-
   /// How many projects the Project menu's Recent lists (DS components/menus/ProjectMenu.prompt.md:11; the floating
   /// export's settings.jsx:20).
   static const recentLimit = 5;
 
   static final _groupId = RegExp(r'^g(\d+)$');
+
+  /// [registry] with [member] — a member of [from] — moved into [into] at [index] among its new siblings, clamped to
+  /// their range; the old and the new siblings are renumbered 0..n.
+  static ProjectsSettings _place(
+    ProjectsSettings registry,
+    _Member member, {
+    required String? from,
+    required String? into,
+    required int index,
+  }) {
+    final orders = <_Member, int>{};
+    final List<_Member> old = _siblings(registry, from)..remove(member);
+    for (final (int i, _Member sibling) in old.indexed) {
+      orders[sibling] = i;
+    }
+    final List<_Member> target = _siblings(registry, into)..remove(member);
+    target.insert(index.clamp(0, target.length), member);
+    for (final (int i, _Member sibling) in target.indexed) {
+      orders[sibling] = i;
+    }
+    return registry.copyWith(
+      projects: <ProjectEntry>[
+        for (final ProjectEntry project in registry.projects)
+          if (project.path == member.path)
+            project.copyWith(group: into, order: orders[member]!)
+          else
+            project.copyWith(order: orders[_Member.project(project.path)] ?? project.order),
+      ],
+      groups: <ProjectGroup>[
+        for (final ProjectGroup g in registry.groups)
+          if (g.id == member.group)
+            g.copyWith(parent: into, order: orders[member]!)
+          else
+            g.copyWith(order: orders[_Member.group(g.id)] ?? g.order),
+      ],
+    );
+  }
+
+  /// The members of [parent] (the top level when null) in their order: groups before projects on a tie.
+  static List<_Member> _siblings(ProjectsSettings registry, String? parent) {
+    final members = <(int, int, _Member)>[
+      for (final ProjectGroup group in registry.groups)
+        if (group.parent == parent) (group.order, 0, _Member.group(group.id)),
+      for (final ProjectEntry project in registry.projects)
+        if (project.group == parent) (project.order, 1, _Member.project(project.path)),
+    ]..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+    return <_Member>[for (final (_, _, _Member member) in members) member];
+  }
+
+  /// One above the highest order among the members of [parent], or 0 when it has none: a new member goes last even
+  /// when the stored orders have gaps.
+  static int _nextOrder(ProjectsSettings registry, String? parent) {
+    var next = 0;
+    for (final ProjectGroup group in registry.groups) {
+      if (group.parent == parent) {
+        next = math.max(next, group.order + 1);
+      }
+    }
+    for (final ProjectEntry project in registry.projects) {
+      if (project.group == parent) {
+        next = math.max(next, project.order + 1);
+      }
+    }
+    return next;
+  }
+
+  static String _lastSegment(String path) {
+    final List<String> segments = path.split('/').where((segment) => segment.isNotEmpty).toList();
+    return segments.isEmpty ? path : segments.last;
+  }
+
+  final SettingsStore _store;
 
   @override
   ProjectsSettings get value => _store.value.projects;
@@ -301,76 +371,6 @@ class ProjectRegistry implements ValueListenable<ProjectsSettings> {
       .update((settings) => settings.copyWith(projects: change(settings.projects)))
       // The store logs a failed write; the registry keeps the new value for this session.
       .onError<FileSystemException>((_, _) {});
-
-  /// [registry] with [member] — a member of [from] — moved into [into] at [index] among its new siblings, clamped to
-  /// their range; the old and the new siblings are renumbered 0..n.
-  static ProjectsSettings _place(
-    ProjectsSettings registry,
-    _Member member, {
-    required String? from,
-    required String? into,
-    required int index,
-  }) {
-    final orders = <_Member, int>{};
-    final List<_Member> old = _siblings(registry, from)..remove(member);
-    for (final (int i, _Member sibling) in old.indexed) {
-      orders[sibling] = i;
-    }
-    final List<_Member> target = _siblings(registry, into)..remove(member);
-    target.insert(index.clamp(0, target.length), member);
-    for (final (int i, _Member sibling) in target.indexed) {
-      orders[sibling] = i;
-    }
-    return registry.copyWith(
-      projects: <ProjectEntry>[
-        for (final ProjectEntry project in registry.projects)
-          if (project.path == member.path)
-            project.copyWith(group: into, order: orders[member]!)
-          else
-            project.copyWith(order: orders[_Member.project(project.path)] ?? project.order),
-      ],
-      groups: <ProjectGroup>[
-        for (final ProjectGroup g in registry.groups)
-          if (g.id == member.group)
-            g.copyWith(parent: into, order: orders[member]!)
-          else
-            g.copyWith(order: orders[_Member.group(g.id)] ?? g.order),
-      ],
-    );
-  }
-
-  /// The members of [parent] (the top level when null) in their order: groups before projects on a tie.
-  static List<_Member> _siblings(ProjectsSettings registry, String? parent) {
-    final members = <(int, int, _Member)>[
-      for (final ProjectGroup group in registry.groups)
-        if (group.parent == parent) (group.order, 0, _Member.group(group.id)),
-      for (final ProjectEntry project in registry.projects)
-        if (project.group == parent) (project.order, 1, _Member.project(project.path)),
-    ]..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-    return <_Member>[for (final (_, _, _Member member) in members) member];
-  }
-
-  /// One above the highest order among the members of [parent], or 0 when it has none: a new member goes last even
-  /// when the stored orders have gaps.
-  static int _nextOrder(ProjectsSettings registry, String? parent) {
-    var next = 0;
-    for (final ProjectGroup group in registry.groups) {
-      if (group.parent == parent) {
-        next = math.max(next, group.order + 1);
-      }
-    }
-    for (final ProjectEntry project in registry.projects) {
-      if (project.group == parent) {
-        next = math.max(next, project.order + 1);
-      }
-    }
-    return next;
-  }
-
-  static String _lastSegment(String path) {
-    final List<String> segments = path.split('/').where((segment) => segment.isNotEmpty).toList();
-    return segments.isEmpty ? path : segments.last;
-  }
 }
 
 /// A sibling: a group by its id or a project by its path.
@@ -384,8 +384,8 @@ class _Member {
   final String? path;
 
   @override
-  bool operator ==(Object other) => other is _Member && other.group == group && other.path == path;
+  int get hashCode => Object.hash(group, path);
 
   @override
-  int get hashCode => Object.hash(group, path);
+  bool operator ==(Object other) => other is _Member && other.group == group && other.path == path;
 }

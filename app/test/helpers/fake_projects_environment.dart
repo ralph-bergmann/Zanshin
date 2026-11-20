@@ -9,6 +9,12 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// [ProjectsEnvironment] for the Projects window tests: scripted versions and identity (or an identity read that
 /// throws), the folder picker's answers in order, and logs of every picker call and every Reveal in Finder.
 class FakeProjectsEnvironment implements ProjectsEnvironment {
+  static ConfigValueSource _source(ConfigScope scope) => switch (scope) {
+    ConfigScope.user => ConfigValueSource.user,
+    ConfigScope.repo => ConfigValueSource.repo,
+    ConfigScope.workspace => ConfigValueSource.workspace,
+  };
+
   /// What [appVersion] answers.
   String? version = '2026.9.1 · Build 1';
 
@@ -36,6 +42,60 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   var home = '/Users/me';
 
+  // ---- config (Settings, Story 11.7) ----
+
+  /// What [configList] answers, by name; a missing name answers no entry.
+  final configEntries = <String, List<ConfigEntry>>{};
+
+  /// What [configPath] answers, by scope.
+  final configPaths = <ConfigScope, String>{
+    ConfigScope.user: '/Users/me/.config/jj/config.toml',
+    ConfigScope.repo: '/Users/me/.config/jj/repos/abc/config.toml',
+  };
+
+  /// What [configSet] answers as `@`'s author.
+  WorkingCopyAuthor? workingCopyAuthor;
+
+  /// When set, [configSet] and [configUnset] throw it.
+  ZanshinFfiException? configFailure;
+
+  /// Every write as `set <scope> <name> <value>` or `unset <scope> <name>`.
+  final configCalls = <String>[];
+
+  final _writes = ConfigWrites();
+
+  /// What [configGet] answers, by name; a missing name answers null.
+  final configValues = <String, String>{};
+
+  /// When set, [configGet] throws it.
+  ZanshinFfiException? configGetFailure;
+
+  /// Every [configGet] read as `<name> <workspaceRoot>`.
+  final configGetReads = <String>[];
+
+  // ---- config file (Story 11.19) ----
+
+  /// What [configFileRead] answers as the text, by scope; a missing scope is an empty file.
+  final configFileTexts = <ConfigScope, String>{};
+
+  /// When set, [configFileRead] throws it.
+  ZanshinFfiException? configFileReadFailure;
+
+  /// When set, [configFileWrite] throws it (nothing is written).
+  ZanshinFfiException? configFileWriteFailure;
+
+  /// Every landed write as `<path> <text>`.
+  final configFileWrites = <String>[];
+
+  /// Runs on every landed write with its path and text (before [configWrites] fires).
+  void Function(String path, String text)? onConfigFileWrite;
+
+  /// The [fileChanges] streams, by path; a test adds to one to report a change on disk.
+  final fileChangeControllers = <String, StreamController<void>>{};
+
+  @override
+  Listenable get configWrites => _writes;
+
   @override
   Future<String?> appVersion() async => version;
 
@@ -60,40 +120,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<void> revealInFinder(String path) async => revealed.add(path);
-
-  // ---- config (Settings, Story 11.7) ----
-
-  /// What [configList] answers, by name; a missing name answers no entry.
-  final configEntries = <String, List<ConfigEntry>>{};
-
-  /// What [configPath] answers, by scope.
-  final configPaths = <ConfigScope, String>{
-    ConfigScope.user: '/Users/me/.config/jj/config.toml',
-    ConfigScope.repo: '/Users/me/.config/jj/repos/abc/config.toml',
-  };
-
-  /// What [configSet] answers as `@`'s author.
-  WorkingCopyAuthor? workingCopyAuthor;
-
-  /// When set, [configSet] and [configUnset] throw it.
-  ZanshinFfiException? configFailure;
-
-  /// Every write as `set <scope> <name> <value>` or `unset <scope> <name>`.
-  final configCalls = <String>[];
-
-  final _writes = ConfigWrites();
-
-  @override
-  Listenable get configWrites => _writes;
-
-  /// What [configGet] answers, by name; a missing name answers null.
-  final configValues = <String, String>{};
-
-  /// When set, [configGet] throws it.
-  ZanshinFfiException? configGetFailure;
-
-  /// Every [configGet] read as `<name> <workspaceRoot>`.
-  final configGetReads = <String>[];
 
   @override
   Future<String?> configGet(String name, {String? workspaceRoot}) async {
@@ -146,34 +172,8 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
     _writes.fire();
   }
 
-  static ConfigValueSource _source(ConfigScope scope) => switch (scope) {
-    ConfigScope.user => ConfigValueSource.user,
-    ConfigScope.repo => ConfigValueSource.repo,
-    ConfigScope.workspace => ConfigValueSource.workspace,
-  };
-
   @override
   Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => configPaths[scope] ?? '';
-
-  // ---- config file (Story 11.19) ----
-
-  /// What [configFileRead] answers as the text, by scope; a missing scope is an empty file.
-  final configFileTexts = <ConfigScope, String>{};
-
-  /// When set, [configFileRead] throws it.
-  ZanshinFfiException? configFileReadFailure;
-
-  /// When set, [configFileWrite] throws it (nothing is written).
-  ZanshinFfiException? configFileWriteFailure;
-
-  /// Every landed write as `<path> <text>`.
-  final configFileWrites = <String>[];
-
-  /// Runs on every landed write with its path and text (before [configWrites] fires).
-  void Function(String path, String text)? onConfigFileWrite;
-
-  /// The [fileChanges] streams, by path; a test adds to one to report a change on disk.
-  final fileChangeControllers = <String, StreamController<void>>{};
 
   @override
   Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async {

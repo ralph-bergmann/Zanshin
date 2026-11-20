@@ -24,6 +24,9 @@ class WorkerProjectRepos implements ProjectRepos {
   /// Repositories through [_worker], the boot's worker.
   WorkerProjectRepos(this._worker);
 
+  /// `RepoBackend::Git` (the worker's `backend: 1`): the CLI's `jj git init`, never the native backend.
+  static const _gitBackend = 1;
+
   final ZanshinWorker _worker;
 
   @override
@@ -39,9 +42,6 @@ class WorkerProjectRepos implements ProjectRepos {
     _logWarnings('open', handle.warnings);
     return _WorkerProjectRepo(_worker, handle);
   }
-
-  /// `RepoBackend::Git` (the worker's `backend: 1`): the CLI's `jj git init`, never the native backend.
-  static const _gitBackend = 1;
 
   @override
   Future<ProjectCreation> convert(String path) => _create('convert', (worker) => worker.convert(path));

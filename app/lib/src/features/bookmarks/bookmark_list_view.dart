@@ -63,11 +63,11 @@ class BookmarkListPreview extends StatelessWidget {
   /// The preview of [model].
   const BookmarkListPreview({required this.model, super.key});
 
-  /// The list's state.
-  final ListModel model;
-
   /// The rows it shows.
   static const shown = 5;
+
+  /// The list's state.
+  final ListModel model;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -147,21 +147,6 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
   void dispose() {
     _filter.dispose();
     super.dispose();
-  }
-
-  void _rename(BookmarkRow row) {
-    setState(() {
-      _renaming = row.bookmark.name;
-      _closing = false;
-    });
-    _portal.show();
-  }
-
-  void _close() => setState(() => _closing = true);
-
-  void _closed() {
-    _portal.hide();
-    setState(() => _renaming = null);
   }
 
   @override
@@ -255,6 +240,21 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
         ],
       ),
     );
+  }
+
+  void _rename(BookmarkRow row) {
+    setState(() {
+      _renaming = row.bookmark.name;
+      _closing = false;
+    });
+    _portal.show();
+  }
+
+  void _close() => setState(() => _closing = true);
+
+  void _closed() {
+    _portal.hide();
+    setState(() => _renaming = null);
   }
 }
 
@@ -352,15 +352,6 @@ class _FolderRowState extends State<_FolderRow> {
     super.dispose();
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
-      widget.onToggle();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -422,6 +413,15 @@ class _FolderRowState extends State<_FolderRow> {
         ),
       ),
     );
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+      widget.onToggle();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 }
 
@@ -514,15 +514,35 @@ class BookmarkRowTile extends StatefulWidget {
 }
 
 class _BookmarkRowTileState extends State<BookmarkRowTile> {
+  /// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then
+  /// the subject or jj's "(no description set)"; the id alone while the subject is unknown.
+  static InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
+    final String? target = row.bookmark.target;
+    if (target == null) {
+      return const TextSpan();
+    }
+    final int shown = math.min(target.length, math.max(row.prefix, 8));
+    final int bold = math.min(row.prefix, shown);
+    final String? subject = row.subject;
+    return TextSpan(
+      children: <InlineSpan>[
+        TextSpan(
+          text: target.substring(0, bold),
+          style: mono.copyWith(
+            fontWeight: FontWeight.w600,
+            fontVariations: const <FontVariation>[FontVariation.weight(600)],
+            color: colors.textMuted,
+          ),
+        ),
+        TextSpan(text: target.substring(bold, shown), style: mono),
+        if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
+      ],
+    );
+  }
+
   final _focus = FocusNode(debugLabel: 'bookmark row');
   var _hovered = false;
   var _focused = false;
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
 
   bool get _pickable => widget.row.pickable && !widget.model.pickBlocked(widget.row);
 
@@ -534,30 +554,11 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       if (action != RefRowAction.delete || widget.model.deletes != null) action,
   ];
 
-  void _pick() {
-    if (widget.preview) {
-      ShellScope.maybeOf(context)?.closePreview();
-    }
-    widget.model.pick(widget.row);
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
   }
-
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        _focus.hasPrimaryFocus &&
-        _pickable &&
-        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
-      _pick();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  /// Why the verbs cannot run, or null.
-  String? _reason(AppLocalizations strings) => widget.model.graph.actionsEnabled
-      ? null
-      : widget.model.graph.stale != null
-      ? strings.staleTitle
-      : strings.bookmarksBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -642,6 +643,31 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       ),
     );
   }
+
+  void _pick() {
+    if (widget.preview) {
+      ShellScope.maybeOf(context)?.closePreview();
+    }
+    widget.model.pick(widget.row);
+  }
+
+  KeyEventResult _key(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        _focus.hasPrimaryFocus &&
+        _pickable &&
+        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+      _pick();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Why the verbs cannot run, or null.
+  String? _reason(AppLocalizations strings) => widget.model.graph.actionsEnabled
+      ? null
+      : widget.model.graph.stale != null
+      ? strings.staleTitle
+      : strings.bookmarksBusy;
 
   Widget _tile(ZsColors colors, bool inactive, bool pickable, bool ring, Widget content) {
     final bool tree = !widget.preview;
@@ -734,32 +760,6 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
           _ => colors.textDim,
         },
       ),
-    );
-  }
-
-  /// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then
-  /// the subject or jj's "(no description set)"; the id alone while the subject is unknown.
-  static InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
-    final String? target = row.bookmark.target;
-    if (target == null) {
-      return const TextSpan();
-    }
-    final int shown = math.min(target.length, math.max(row.prefix, 8));
-    final int bold = math.min(row.prefix, shown);
-    final String? subject = row.subject;
-    return TextSpan(
-      children: <InlineSpan>[
-        TextSpan(
-          text: target.substring(0, bold),
-          style: mono.copyWith(
-            fontWeight: FontWeight.w600,
-            fontVariations: const <FontVariation>[FontVariation.weight(600)],
-            color: colors.textMuted,
-          ),
-        ),
-        TextSpan(text: target.substring(bold, shown), style: mono),
-        if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
-      ],
     );
   }
 

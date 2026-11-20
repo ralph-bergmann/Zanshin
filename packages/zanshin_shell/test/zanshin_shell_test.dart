@@ -11,15 +11,6 @@ import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interfac
 final class RecordingPlatform extends ZanshinShellPlatform with MockPlatformInterfaceMixin {
   RecordingPlatform() : super.forTesting();
 
-  final calls = <String>[];
-  final themeController = StreamController<ShellTheme>.broadcast();
-  final chromeController = StreamController<WindowChromeChange>.broadcast();
-
-  Future<void> close() async {
-    await themeController.close();
-    await chromeController.close();
-  }
-
   static const chrome = WindowChrome(trafficLights: Rect.fromLTWH(19, 19, 60, 14));
 
   static const theme = ShellTheme(
@@ -30,14 +21,32 @@ final class RecordingPlatform extends ZanshinShellPlatform with MockPlatformInte
     scrollerStyle: ScrollerStyle.legacy,
   );
 
+  final calls = <String>[];
+  final themeController = StreamController<ShellTheme>.broadcast();
+  final chromeController = StreamController<WindowChromeChange>.broadcast();
+
+  /// The folder drag handler the dispatcher installed, if any.
+  FolderDragHandler? folderDragHandler;
+
+  /// When set, [enableFolderDrops] fails with this error.
+  Object? enableError;
+
+  @override
+  Stream<ShellTheme> get onThemeChanged => themeController.stream;
+
+  @override
+  Stream<WindowChromeChange> get onWindowChromeChanged => chromeController.stream;
+
+  Future<void> close() async {
+    await themeController.close();
+    await chromeController.close();
+  }
+
   @override
   Future<ShellTheme> getTheme() async {
     calls.add('getTheme');
     return theme;
   }
-
-  @override
-  Stream<ShellTheme> get onThemeChanged => themeController.stream;
 
   @override
   Future<void> setWindowAppearance(WindowAppearance appearance) async {
@@ -53,12 +62,6 @@ final class RecordingPlatform extends ZanshinShellPlatform with MockPlatformInte
   Future<void> performTitlebarDoubleClickAction() async {
     calls.add('performTitlebarDoubleClickAction');
   }
-
-  /// The folder drag handler the dispatcher installed, if any.
-  FolderDragHandler? folderDragHandler;
-
-  /// When set, [enableFolderDrops] fails with this error.
-  Object? enableError;
 
   @override
   void setFolderDragHandler(FolderDragHandler? handler) {
@@ -89,9 +92,6 @@ final class RecordingPlatform extends ZanshinShellPlatform with MockPlatformInte
   Future<void> unwatchWindowChrome(int viewId) async {
     calls.add('unwatchWindowChrome:$viewId');
   }
-
-  @override
-  Stream<WindowChromeChange> get onWindowChromeChanged => chromeController.stream;
 
   @override
   Future<String?> chooseDirectory({required int viewId, String? initialDirectory, String? prompt}) async {
