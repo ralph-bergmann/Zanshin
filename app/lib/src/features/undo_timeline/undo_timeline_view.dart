@@ -99,6 +99,8 @@ class UndoTimelinePreview extends StatelessWidget {
 /// carries Undo and Redo; the others show Restore to here on hover or keyboard focus, and every row Show changes
 /// (Story 10.29), which swaps the list for the operation's [OperationChangesView] until Esc or Back. A disabled
 /// button names its reason, its tooltip the full jj command (decisions 16.39, 16.44).
+// WHY: Flutter needs a State for the list's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class UndoTimelinePanel extends StatefulWidget {
   /// The panel of [model], acting through [actions]; Show changes opens what [changes] builds.
   const UndoTimelinePanel({required this.model, required this.changes, this.actions, super.key});
@@ -123,82 +125,140 @@ class UndoTimelinePanel extends StatefulWidget {
 }
 
 class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
-  final _list = FocusNode(debugLabel: 'undo timeline list', skipTraversal: true);
-  ({Operation operation, OperationChangesModel model})? _open;
+  late final _panel = _UndoTimelinePanelController(changes: widget.changes, actions: widget.actions);
 
   @override
   void didUpdateWidget(UndoTimelinePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _panel
+      ..changes = widget.changes
+      ..actions = widget.actions;
     // Another repository: the open view read the old one.
     if (!identical(oldWidget.model, widget.model)) {
-      _open?.model.dispose();
-      _open = null;
+      _panel.close();
     }
   }
 
   @override
   void dispose() {
-    _open?.model.dispose();
-    _list.dispose();
+    _panel.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_open case (:final Operation operation, :final OperationChangesModel model)) {
-      return OperationChangesView(model: model, operation: operation, onBack: _back);
-    }
-    final UndoTimelineModel model = widget.model;
-    return Focus(
-      focusNode: _list,
-      child: ListenableBuilder(
-        listenable: Listenable.merge(<Listenable?>[model, widget.actions]),
-        builder: (context, _) {
-          final AppLocalizations strings = context.l10n;
-          if (_note(strings, model) case final String note) {
-            return ListView(primary: true, padding: UndoTimelinePanel._padding, children: <Widget>[_Note(note)]);
-          }
-          final List<Operation> operations = model.operations;
-          final String? failed = model.error == null ? null : _failed(strings, model);
-          return ListView.builder(
-            primary: true,
-            padding: UndoTimelinePanel._padding,
-            itemCount: operations.length + (failed == null ? 0 : 1),
-            itemBuilder: (context, index) {
-              if (index >= operations.length) {
-                return _Note(failed!);
-              }
-              if (index >= operations.length - UndoTimelinePanel._ahead) {
-                WidgetsBinding.instance.addPostFrameCallback((_) => model.loadMore());
-              }
-              return _OperationRow(
-                key: ValueKey<String>(operations[index].id),
-                operation: operations[index],
-                index: index,
-                model: model,
-                actions: widget.actions,
-                onShowChanges: () => _show(operations[index]),
-              );
-            },
-          );
-        },
-      ),
-    );
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _panel,
+    builder: (context, _) {
+      if (_panel.open case (:final Operation operation, :final OperationChangesModel model)) {
+        return OperationChangesView(model: model, operation: operation, onBack: _panel.back);
+      }
+      final UndoTimelineModel model = widget.model;
+      return Focus(
+        focusNode: _panel.list,
+        child: ListenableBuilder(
+          listenable: Listenable.merge(<Listenable?>[model, widget.actions]),
+          builder: (context, _) {
+            final AppLocalizations strings = context.l10n;
+            if (_note(strings, model) case final String note) {
+              return ListView(primary: true, padding: UndoTimelinePanel._padding, children: <Widget>[_Note(note)]);
+            }
+            final List<Operation> operations = model.operations;
+            final String? failed = model.error == null ? null : _failed(strings, model);
+            return ListView.builder(
+              primary: true,
+              padding: UndoTimelinePanel._padding,
+              itemCount: operations.length + (failed == null ? 0 : 1),
+              itemBuilder: (context, index) {
+                if (index >= operations.length) {
+                  return _Note(failed!);
+                }
+                if (index >= operations.length - UndoTimelinePanel._ahead) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) => model.loadMore());
+                }
+                return _OperationRow(
+                  key: ValueKey<String>(operations[index].id),
+                  operation: operations[index],
+                  index: index,
+                  model: model,
+                  panel: _panel,
+                );
+              },
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+/// What the panel owns beside its model: the list's focus, the open operation view, the hovered row and the runner
+/// the rows act through.
+class _UndoTimelinePanelController extends ChangeNotifier {
+  _UndoTimelinePanelController({required this.changes, required this.actions});
+
+  /// The list's focus, where focus returns from the operation view.
+  final list = FocusNode(debugLabel: 'undo timeline list', skipTraversal: true);
+
+  /// The hovered row's element, or null. The element stands for the row, so a row built anew starts unhovered, as
+  /// a row's own State would.
+  final hovered = ValueNotifier<BuildContext?>(null);
+
+  /// Builds the view Show changes opens; the panel swaps it when it gets another one.
+  OperationChangesOf changes;
+
+  /// The runner, or null; the panel swaps it when it gets another one.
+  UndoTimelineActions? actions;
+
+  /// The operation view shown instead of the list, or null.
+  ({Operation operation, OperationChangesModel model})? open;
+
+  // Stands in for the State's `mounted`: the post-frame focus may run after the panel is gone.
+  var _disposed = false;
+
+  /// Shows [operation]'s changes instead of the list.
+  void show(Operation operation) {
+    open?.model.dispose();
+    // The rows leave without a pointer exit.
+    hovered.value = null;
+    open = (operation: operation, model: changes(operation: operation.id));
+    notifyListeners();
   }
 
-  void _show(Operation operation) {
-    _open?.model.dispose();
-    setState(() => _open = (operation: operation, model: widget.changes(operation: operation.id)));
-  }
-
-  void _back() {
-    _open?.model.dispose();
-    setState(() => _open = null);
+  /// Returns from the operation view to the list, and focus to the list after the frame.
+  void back() {
+    open?.model.dispose();
+    open = null;
+    notifyListeners();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _list.requestFocus();
+      if (!_disposed) {
+        list.requestFocus();
       }
     });
+  }
+
+  /// Closes the operation view without a notify: the panel rebuilds after its widget changed anyway.
+  void close() {
+    open?.model.dispose();
+    open = null;
+  }
+
+  /// The pointer left [row].
+  void exit(BuildContext row) {
+    if (identical(hovered.value, row)) {
+      hovered.value = null;
+    }
+  }
+
+  /// Restore to here: `jj op restore` of [operation].
+  void restore(Operation operation) => unawaited(actions!.restoreOperation(shortOperationId(operation.id)));
+
+  @override
+  void dispose() {
+    open?.model.dispose();
+    list.dispose();
+    hovered.dispose();
+    _disposed = true;
+    super.dispose();
   }
 }
 
@@ -236,187 +296,214 @@ class _Note extends StatelessWidget {
   );
 }
 
-class _OperationRow extends StatefulWidget {
+/// One operation's row; the hover and the keyboard focus show its hidden actions.
+class _OperationRow extends StatelessWidget {
   const _OperationRow({
     required this.operation,
     required this.index,
     required this.model,
-    required this.actions,
-    required this.onShowChanges,
+    required this.panel,
     super.key,
   });
 
   final Operation operation;
   final int index;
   final UndoTimelineModel model;
-  final UndoTimelineActions? actions;
-  final VoidCallback onShowChanges;
+  final _UndoTimelinePanelController panel;
+
+  bool get _newest => index == 0;
 
   @override
-  State<_OperationRow> createState() => _OperationRowState();
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => panel.hovered.value = context,
+    onExit: (_) => panel.exit(context),
+    child: Focus(
+      // The keyboard path to a row's hidden actions: Tab lands on the row, which shows them.
+      canRequestFocus: !_newest,
+      skipTraversal: _newest,
+      includeSemantics: false,
+      child: ValueListenableBuilder<BuildContext?>(
+        valueListenable: panel.hovered,
+        builder: (_, hovered, _) => _OperationRowBody(row: this, hovered: identical(hovered, context)),
+      ),
+    ),
+  );
 }
 
-class _OperationRowState extends State<_OperationRow> {
-  /// A Zs button; disabled with [reason], its tooltip then the reason over the jj [command] (decisions 16.39, 16.44).
-  static Widget _action(String label, String command, String identifier, String? reason, VoidCallback onPressed) =>
-      ZsTooltip(
-        message: reason ?? command,
-        cmd: reason == null ? null : command,
-        child: ZsButton(
-          label: label,
-          onPressed: reason == null ? onPressed : null,
-          disabledReason: reason,
-          identifier: identifier,
-        ),
-      );
-  var _hovered = false;
-  var _focused = false;
+/// A row's fill, texts and actions, under the row's focus.
+class _OperationRowBody extends StatelessWidget {
+  const _OperationRowBody({required this.row, required this.hovered});
 
-  bool get _newest => widget.index == 0;
+  final _OperationRow row;
+  final bool hovered;
 
   /// Whether Restore to here can run now.
-  bool get _restorable => !_newest && !widget.operation.rootOp && (widget.actions?.actionsEnabled ?? false);
+  bool get _restorable => !row._newest && !row.operation.rootOp && (row.panel.actions?.actionsEnabled ?? false);
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final bool inactive = ZsAppearance.of(context).inactive;
-    final Operation operation = widget.operation;
+    final Operation operation = row.operation;
+    final bool newest = row._newest;
     final bool root = operation.rootOp;
     // jj op log shows the root as `root()` with no time (`format_root_operation`).
     final String description = root ? 'root()' : _firstLine(operation.description); // l10n-ignore: jj's text
     final String? args = operationArgs(operation);
-    final String? when = root ? null : lastOpenedLabel(strings, _time(operation), widget.model.now);
+    final String? when = root ? null : lastOpenedLabel(strings, _time(operation), row.model.now);
     final String? workspace = operation.workspaceName;
     final String label = when == null
         ? description
         : workspace == null
         ? strings.undoTimelineRow(description, when)
         : strings.undoTimelineRowWorkspace(description, when, workspace);
-    final bool shown = _newest || _hovered || _focused;
-    final List<Widget> buttons = shown ? _buttons(strings) : const <Widget>[];
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Focus(
-        // The keyboard path to a row's hidden actions: Tab lands on the row, which shows them.
-        canRequestFocus: !_newest,
-        skipTraversal: _newest,
-        includeSemantics: false,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            // The current row's fill is the prototype's `.side-row.active` (design/float.css:175).
-            color: _newest ? colors.accentSoft : (_hovered && !inactive ? colors.flHover : null),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Semantics(
-                  container: true,
-                  identifier: 'undo-timeline-row-${widget.index}',
-                  label: label,
-                  // VoiceOver's path to Restore to here, which shows only on hover or keyboard focus.
-                  customSemanticsActions: _restorable
-                      ? <CustomSemanticsAction, VoidCallback>{
-                          CustomSemanticsAction(label: strings.undoTimelineRestore): _restore,
-                        }
-                      : null,
-                  child: ExcludeSemantics(
-                    // The dot and the texts only: a snapshot row's enabled buttons must not look disabled.
-                    child: Opacity(
-                      opacity: operation.isSnapshot ? .55 : 1,
-                      child: _texts(colors, description, args, when, workspace),
-                    ),
+    // The row's Focus counts a focused button inside it too.
+    final bool shown = newest || hovered || Focus.of(context).hasFocus;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        // The current row's fill is the prototype's `.side-row.active` (design/float.css:175).
+        color: newest ? colors.accentSoft : (hovered && !inactive ? colors.flHover : null),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Semantics(
+              container: true,
+              identifier: 'undo-timeline-row-${row.index}',
+              label: label,
+              // VoiceOver's path to Restore to here, which shows only on hover or keyboard focus.
+              customSemanticsActions: _restorable
+                  ? <CustomSemanticsAction, VoidCallback>{
+                      CustomSemanticsAction(label: strings.undoTimelineRestore): () => row.panel.restore(operation),
+                    }
+                  : null,
+              child: ExcludeSemantics(
+                // The dot and the texts only: a snapshot row's enabled buttons must not look disabled.
+                child: Opacity(
+                  opacity: operation.isSnapshot ? .55 : 1,
+                  child: _OperationTexts(
+                    newest: newest,
+                    description: description,
+                    args: args,
+                    when: when,
+                    workspace: workspace,
                   ),
                 ),
-                if (buttons.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6, left: 15),
-                    child: Wrap(spacing: 6, runSpacing: 4, children: buttons),
-                  ),
-              ],
+              ),
             ),
-          ),
+            if (shown) _OperationButtons(row: row),
+          ],
         ),
       ),
     );
   }
+}
 
-  void _restore() => unawaited(widget.actions!.restoreOperation(shortOperationId(widget.operation.id)));
+/// A row's dot, description, `args` tag and "when · workspace" line.
+class _OperationTexts extends StatelessWidget {
+  const _OperationTexts({
+    required this.newest,
+    required this.description,
+    required this.args,
+    required this.when,
+    required this.workspace,
+  });
 
-  Widget _texts(ZsColors colors, String description, String? args, String? when, String? workspace) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 8,
-    children: <Widget>[
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: SizedBox.square(
-          dimension: 7,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _newest ? colors.accentLine : colors.textFaint,
-              shape: BoxShape.circle,
+  final bool newest;
+  final String description;
+  final String? args;
+  final String? when;
+  final String? workspace;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? args = this.args;
+    final String? when = this.when;
+    final String? workspace = this.workspace;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: SizedBox.square(
+            dimension: 7,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: newest ? colors.accentLine : colors.textFaint,
+                shape: BoxShape.circle,
+              ),
             ),
           ),
         ),
-      ),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              description,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: ZsType.secondary.copyWith(color: colors.text),
-            ),
-            if (args != null)
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
               Text(
-                args,
+                description,
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: ZsType.id.copyWith(color: colors.textMuted),
+                style: ZsType.secondary.copyWith(color: colors.text),
               ),
-            if (when != null)
-              Text(
-                workspace == null ? when : '$when · $workspace',
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: ZsType.meta.copyWith(color: colors.textDim),
-              ),
-          ],
+              if (args != null)
+                Text(
+                  args,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: ZsType.id.copyWith(color: colors.textMuted),
+                ),
+              if (when != null)
+                Text(
+                  workspace == null ? when : '$when · $workspace',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: ZsType.meta.copyWith(color: colors.textDim),
+                ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
+}
 
-  List<Widget> _buttons(AppLocalizations strings) {
-    final UndoTimelineActions? actions = widget.actions;
-    final UndoTimelineModel model = widget.model;
-    final Operation operation = widget.operation;
+/// A row's actions: Undo, Redo and Show changes on the newest row, Restore to here and Show changes on the others.
+class _OperationButtons extends StatelessWidget {
+  const _OperationButtons({required this.row});
+
+  final _OperationRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final UndoTimelineActions? actions = row.panel.actions;
+    final UndoTimelineModel model = row.model;
+    final Operation operation = row.operation;
     final String short = shortOperationId(operation.id);
-    final int n = widget.index;
-    final Widget show = _action(
-      strings.undoTimelineShowChanges,
-      jjOpShowCommand(short),
-      'undo-timeline-show-$n',
-      null,
-      widget.onShowChanges,
+    final int n = row.index;
+    final Widget show = _Action(
+      label: strings.undoTimelineShowChanges,
+      command: jjOpShowCommand(short),
+      identifier: 'undo-timeline-show-$n',
+      reason: null,
+      onPressed: () => row.panel.show(operation),
     );
     final String? runner = actions == null
         ? strings.undoTimelineNoRunner
         : actions.actionsEnabled
         ? null
         : strings.undoTimelineBusy;
-    if (_newest) {
+    final List<Widget> buttons;
+    if (row._newest) {
       final Operation undoTarget = model.undoTarget(operation);
       final undone = GraphLoggedOperation.of(undoTarget);
       // Zanshin's own undo, else any undo-operation `jj redo` would take back (a CLI undo too).
@@ -430,20 +517,20 @@ class _OperationRowState extends State<_OperationRow> {
               : null);
       final String? redo =
           runner ?? (actions!.redoable == null && redoTarget == null ? strings.undoTimelineNothingToRedo : null);
-      return <Widget>[
-        _action(
-          strings.undoTimelineUndo,
-          GraphUndo(undone).command,
-          'undo-timeline-undo',
-          undo,
-          () => unawaited(actions!.undoOperation(operation.id, undone)),
+      buttons = <Widget>[
+        _Action(
+          label: strings.undoTimelineUndo,
+          command: GraphUndo(undone).command,
+          identifier: 'undo-timeline-undo',
+          reason: undo,
+          onPressed: () => unawaited(actions!.undoOperation(operation.id, undone)),
         ),
-        _action(
-          strings.undoTimelineRedo,
-          GraphRedo(undone).command,
-          'undo-timeline-redo',
-          redo,
-          () => unawaited(
+        _Action(
+          label: strings.undoTimelineRedo,
+          command: GraphRedo(undone).command,
+          identifier: 'undo-timeline-redo',
+          reason: redo,
+          onPressed: () => unawaited(
             redoTarget == null
                 ? actions!.redoLast()
                 : actions!.redoOperation(operation.id, GraphLoggedOperation.of(redoTarget)),
@@ -451,17 +538,54 @@ class _OperationRowState extends State<_OperationRow> {
         ),
         show,
       ];
+    } else {
+      buttons = <Widget>[
+        if (!operation.rootOp)
+          _Action(
+            label: strings.undoTimelineRestore,
+            command: GraphOpRestore(short).command,
+            identifier: 'undo-timeline-restore-$n',
+            reason: runner,
+            onPressed: () => row.panel.restore(operation),
+          ),
+        show,
+      ];
     }
-    return <Widget>[
-      if (!operation.rootOp)
-        _action(
-          strings.undoTimelineRestore,
-          GraphOpRestore(short).command,
-          'undo-timeline-restore-$n',
-          runner,
-          _restore,
-        ),
-      show,
-    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 15),
+      child: Wrap(spacing: 6, runSpacing: 4, children: buttons),
+    );
+  }
+}
+
+/// A Zs button; disabled with [reason], its tooltip then the reason over the jj [command] (decisions 16.39, 16.44).
+class _Action extends StatelessWidget {
+  const _Action({
+    required this.label,
+    required this.command,
+    required this.identifier,
+    required this.reason,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String command;
+  final String identifier;
+  final String? reason;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? reason = this.reason;
+    return ZsTooltip(
+      message: reason ?? command,
+      cmd: reason == null ? null : command,
+      child: ZsButton(
+        label: label,
+        onPressed: reason == null ? onPressed : null,
+        disabledReason: reason,
+        identifier: identifier,
+      ),
+    );
   }
 }

@@ -700,40 +700,13 @@ String? elidedLine(OpCommitsDiff commits) {
 /// diff in 10.24's components, without Viewed. Esc or Back runs [onBack].
 class OperationChangesView extends StatelessWidget {
   /// The view of [model]'s operation, [operation] its row.
-  const OperationChangesView({required this.model, required this.operation, required this.onBack, super.key});
-
-  /// The list's padding (the Undo Timeline's).
-  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
-
-  static Widget _refs(OperationChangesModel model, String heading, List<OpRefChange> refs) => _Section(
-    heading: heading,
-    children: <Widget>[
-      for (final OpRefChange ref in refs)
-        _RefSection(
-          heading: '${ref.name}:', // l10n-ignore: a ref name
-          lines: <OperationChangeLine>[
-            ...model.targetLines(ref.to, added: true),
-            ...model.targetLines(ref.from, added: false),
-          ],
-        ),
-    ],
-  );
-
-  static Widget _remoteRefs(OperationChangesModel model, String heading, List<OpRemoteRefChange> refs) => _Section(
-    heading: heading,
-    children: <Widget>[
-      for (final OpRemoteRefChange ref in refs)
-        _RefSection(
-          heading: '${ref.name}@${ref.remote}:', // l10n-ignore: a ref symbol
-          lines: <OperationChangeLine>[
-            ...model.targetLines(ref.to, added: true, prefix: _tracking(ref.toTracked)),
-            ...model.targetLines(ref.from, added: false, prefix: _tracking(ref.fromTracked)),
-          ],
-        ),
-    ],
-  );
-
-  static String _tracking(bool tracked) => tracked ? 'tracked' : 'untracked'; // l10n-ignore: jj's own words
+  @assistedInject
+  const OperationChangesView({
+    @assisted required this.model,
+    @assisted required this.operation,
+    @assisted required this.onBack,
+    @assisted super.key,
+  });
 
   /// The view's state.
   final OperationChangesModel model;
@@ -747,24 +720,176 @@ class OperationChangesView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Focus(
     autofocus: true,
-    onKeyEvent: (node, event) {
-      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-        onBack();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
+    onKeyEvent: (node, event) => _escapeTo(onBack, event),
     child: ListenableBuilder(
       listenable: model,
-      builder: (context, _) => ListView(
-        primary: true,
-        padding: _padding,
-        children: <Widget>[_header(context), ..._body(context)],
-      ),
+      builder: (context, _) => _OperationChangesList(model: model, operation: operation, onBack: onBack),
     ),
   );
+}
 
-  Widget _header(BuildContext context) {
+/// Esc runs [onBack].
+KeyEventResult _escapeTo(VoidCallback onBack, KeyEvent event) {
+  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+    onBack();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
+String _tracking(bool tracked) => tracked ? 'tracked' : 'untracked'; // l10n-ignore: jj's own words
+
+/// The header over what `jj op show` lists, in one list.
+class _OperationChangesList extends StatelessWidget {
+  const _OperationChangesList({required this.model, required this.operation, required this.onBack});
+
+  /// The list's padding (the Undo Timeline's).
+  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
+
+  final OperationChangesModel model;
+  final Operation operation;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final List<Widget> body;
+    final OpShow? show = model.show;
+    final OpDiff? diff = show?.diff;
+    if (model.error case final ZanshinFfiException error?) {
+      body = <Widget>[_Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-error'))];
+    } else if (show == null) {
+      body = const <Widget>[];
+    } else {
+      final warnings = <Widget>[
+        for (final ZanshinWarning warning in show.warnings) _Text(warning.message, color: colors.warn),
+      ];
+      if (diff == null) {
+        body = <Widget>[...warnings, _Text(strings.operationChangesMerge)];
+      } else {
+        final OpCommitsDiff? commits = diff.commits;
+        final String? elided = commits == null ? null : elidedLine(commits);
+        final sections = <Widget>[
+          if (model.changes.isNotEmpty || elided != null)
+            _Section(
+              heading: 'Changed commits:', // l10n-ignore: jj's own words
+              children: <Widget>[
+                for (var i = 0; i < model.changes.length; i++) ...<Widget>[
+                  _CommitRow(model: model, index: i),
+                  if (model.selected == i) _Files(model: model),
+                ],
+                if (elided != null) _Text(elided),
+              ],
+            ),
+          for (final OpWorkingCopyChange wc in diff.workingCopies)
+            _RefSection(
+              heading: 'Changed working copy ${wc.workspace}@:', // l10n-ignore: jj's own words
+              lines: <OperationChangeLine>[
+                ...model.targetLines(OperationChangesModel.commitTarget(wc.to), added: true),
+                ...model.targetLines(OperationChangesModel.commitTarget(wc.from), added: false),
+              ],
+            ),
+          if (diff.localBookmarks.isNotEmpty)
+            _Refs(
+              model: model,
+              heading: 'Changed local bookmarks:', // l10n-ignore: jj's own words
+              refs: diff.localBookmarks,
+            ),
+          if (diff.localTags.isNotEmpty)
+            _Refs(
+              model: model,
+              heading: 'Changed local tags:', // l10n-ignore: jj's own words
+              refs: diff.localTags,
+            ),
+          if (diff.remoteBookmarks.isNotEmpty)
+            _RemoteRefs(
+              model: model,
+              heading: 'Changed remote bookmarks:', // l10n-ignore: jj's own words
+              refs: diff.remoteBookmarks,
+            ),
+          if (diff.remoteTags.isNotEmpty)
+            _RemoteRefs(
+              model: model,
+              heading: 'Changed remote tags:', // l10n-ignore: jj's own words
+              refs: diff.remoteTags,
+            ),
+        ];
+        body = <Widget>[
+          ...warnings,
+          if (sections.isEmpty && warnings.isEmpty) _Text(strings.operationChangesNone),
+          ...sections,
+        ];
+      }
+    }
+    return ListView(
+      primary: true,
+      padding: _padding,
+      children: <Widget>[
+        _Header(operation: operation, onBack: onBack),
+        ...body,
+      ],
+    );
+  }
+}
+
+/// A section of local refs: jj's [heading] over each ref's name and its `+` / `−` lines.
+class _Refs extends StatelessWidget {
+  const _Refs({required this.model, required this.heading, required this.refs});
+
+  final OperationChangesModel model;
+  final String heading;
+  final List<OpRefChange> refs;
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    heading: heading,
+    children: <Widget>[
+      for (final OpRefChange ref in refs)
+        _RefSection(
+          heading: '${ref.name}:', // l10n-ignore: a ref name
+          lines: <OperationChangeLine>[
+            ...model.targetLines(ref.to, added: true),
+            ...model.targetLines(ref.from, added: false),
+          ],
+        ),
+    ],
+  );
+}
+
+/// A section of remote refs: jj's [heading] over each `name@remote` and its `+` / `−` lines with the tracking state.
+class _RemoteRefs extends StatelessWidget {
+  const _RemoteRefs({required this.model, required this.heading, required this.refs});
+
+  final OperationChangesModel model;
+  final String heading;
+  final List<OpRemoteRefChange> refs;
+
+  @override
+  Widget build(BuildContext context) => _Section(
+    heading: heading,
+    children: <Widget>[
+      for (final OpRemoteRefChange ref in refs)
+        _RefSection(
+          heading: '${ref.name}@${ref.remote}:', // l10n-ignore: a ref symbol
+          lines: <OperationChangeLine>[
+            ...model.targetLines(ref.to, added: true, prefix: _tracking(ref.toTracked)),
+            ...model.targetLines(ref.from, added: false, prefix: _tracking(ref.fromTracked)),
+          ],
+        ),
+    ],
+  );
+}
+
+/// Back, the operation's first line and `jj op show <id>` in mono.
+class _Header extends StatelessWidget {
+  const _Header({required this.operation, required this.onBack});
+
+  final Operation operation;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final String line = operation.rootOp
         ? 'root()' // l10n-ignore: jj's text
@@ -800,60 +925,6 @@ class OperationChangesView extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  List<Widget> _body(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    if (model.error case final ZanshinFfiException error?) {
-      return <Widget>[_Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-error'))];
-    }
-    final OpShow? show = model.show;
-    if (show == null) {
-      return const <Widget>[];
-    }
-    final warnings = <Widget>[
-      for (final ZanshinWarning warning in show.warnings) _Text(warning.message, color: colors.warn),
-    ];
-    final OpDiff? diff = show.diff;
-    if (diff == null) {
-      return <Widget>[...warnings, _Text(strings.operationChangesMerge)];
-    }
-    final OpCommitsDiff? commits = diff.commits;
-    final String? elided = commits == null ? null : elidedLine(commits);
-    final sections = <Widget>[
-      if (model.changes.isNotEmpty || elided != null)
-        _Section(
-          heading: 'Changed commits:', // l10n-ignore: jj's own words
-          children: <Widget>[
-            for (var i = 0; i < model.changes.length; i++) ...<Widget>[
-              _CommitRow(model: model, index: i),
-              if (model.selected == i) _Files(model: model),
-            ],
-            if (elided != null) _Text(elided),
-          ],
-        ),
-      for (final OpWorkingCopyChange wc in diff.workingCopies)
-        _RefSection(
-          heading: 'Changed working copy ${wc.workspace}@:', // l10n-ignore: jj's own words
-          lines: <OperationChangeLine>[
-            ...model.targetLines(OperationChangesModel.commitTarget(wc.to), added: true),
-            ...model.targetLines(OperationChangesModel.commitTarget(wc.from), added: false),
-          ],
-        ),
-      if (diff.localBookmarks.isNotEmpty)
-        _refs(model, 'Changed local bookmarks:', diff.localBookmarks), // l10n-ignore: jj's own words
-      if (diff.localTags.isNotEmpty) _refs(model, 'Changed local tags:', diff.localTags), // l10n-ignore: jj's own words
-      if (diff.remoteBookmarks.isNotEmpty)
-        _remoteRefs(model, 'Changed remote bookmarks:', diff.remoteBookmarks), // l10n-ignore: jj's own words
-      if (diff.remoteTags.isNotEmpty)
-        _remoteRefs(model, 'Changed remote tags:', diff.remoteTags), // l10n-ignore: jj's own words
-    ];
-    return <Widget>[
-      ...warnings,
-      if (sections.isEmpty && warnings.isEmpty) _Text(strings.operationChangesNone),
-      ...sections,
-    ];
   }
 }
 
@@ -979,6 +1050,8 @@ class _CommitRow extends StatelessWidget {
 /// The selected commit's files and the focused file's diff, or the refusal in their place. Only the shown
 /// files are rows (hidden ones dimmed while shown); while ticked masks hide files the hint row follows the rows, without
 /// a checkbox, its Masks… the popover's anchor.
+// WHY: Flutter needs a State for the masks popover's MenuController.
+// ignore: inject_lints/avoid_stateful_widget
 class _Files extends StatefulWidget {
   const _Files({required this.model});
 

@@ -98,7 +98,7 @@ class SettingsRig {
     final Widget window = SettingsWindow(
       state: state,
       windows: windows,
-      viewModel: SettingsViewModel(
+      viewModel: SettingsViewModel.withReads(
         store: store,
         environment: env,
         session: session,

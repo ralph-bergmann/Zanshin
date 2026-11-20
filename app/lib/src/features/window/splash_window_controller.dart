@@ -34,7 +34,7 @@ class SplashWindowController extends DialogWindowControllerMacOS {
 
   /// Creates the native window (still hidden) and strips its chrome.
   ///
-  /// The returned controller is ready to be handed to a [DialogWindow].
+  /// The returned controller is ready to be handed to a [Window].
   static Future<SplashWindowController> create({required Size size}) async {
     final controller = SplashWindowController._(size: size, delegate: DialogWindowControllerDelegate());
     await _channel.invokeMethod<void>('configure', <String, Object>{

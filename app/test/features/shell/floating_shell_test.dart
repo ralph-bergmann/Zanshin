@@ -413,6 +413,27 @@ void main() {
     );
   }
 
+  testWidgets('the minimap behind the inspector is offstage; it is onstage while it shows and offstage again after', (
+    tester,
+  ) async {
+    await _pump(tester, _Rig());
+    // ignore: prefer-moving-to-variable, settles again after a state change
+    await tester.pumpAndSettle();
+    final Finder minimap = find.byKey(_minimap);
+    expect(minimap, findsNothing, reason: 'hidden behind the inspector, it is offstage');
+
+    await _wheel(tester, 40);
+    await tester.pump();
+    await _ms(tester, 16);
+    expect(minimap, findsOneWidget, reason: 'it comes forward during calm');
+
+    // Calm ends on a timer, which settling alone does not advance.
+    await _ms(tester, 1100);
+    // ignore: prefer-moving-to-variable, settles again after a state change
+    await tester.pumpAndSettle();
+    expect(minimap, findsNothing, reason: 'after calm it slides out behind the inspector again');
+  });
+
   testWidgets('a text field focused in the inspector at the phase start keeps it for the whole phase', (tester) async {
     final field = TextEditingController();
     final focus = FocusNode();
@@ -510,13 +531,13 @@ void main() {
     await tester.pumpAndSettle();
     final Finder shellPanels = find.byType(ShellPanels);
     final Finder pinnedPanel = find.byType(PinnedPanel);
-    final State<StatefulWidget> panels = tester.state(shellPanels);
+    final Element panels = tester.element(shellPanels);
     final State<StatefulWidget> panel = tester.state(pinnedPanel);
     final Matcher samePanel = same(panel);
     rig.inspector = false;
     final Widget withoutInspector = rig.shell();
     await tester.pumpWidget(withoutInspector);
-    expect(tester.state(shellPanels), same(panels));
+    expect(tester.element(shellPanels), same(panels));
     final State<StatefulWidget> panelWithoutInspector = tester.state(pinnedPanel);
     expect(panelWithoutInspector, samePanel, reason: 'no remount, so no replayed entrance');
     expect(ZsFade.of(tester.element(pinnedPanel)), 1);

@@ -101,7 +101,10 @@ class ZanshinWindowRoot extends StatelessWidget {
                     shellTheme: vm.shellTheme,
                     child: CodeStyleScope(
                       style: vm.codeStyle,
-                      child: _keyed(contentSized ? Overlay.wrap(alwaysSizeToContent: true, child: child) : navigator),
+                      child: _keyed(
+                        windowKey,
+                        contentSized ? Overlay.wrap(alwaysSizeToContent: true, child: child) : navigator,
+                      ),
                     ),
                   ),
                 ),
@@ -113,10 +116,11 @@ class ZanshinWindowRoot extends StatelessWidget {
       },
     ),
   );
-
-  Widget _keyed(Widget? navigator) =>
-      KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: navigator ?? const SizedBox.shrink());
 }
+
+/// [navigator] under the key `window:<windowKey>` that Marionette's `ancestor_keys` scope to.
+Widget _keyed(String windowKey, Widget? navigator) =>
+    KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: navigator ?? const SizedBox.shrink());
 
 /// A window's `MaterialApp` over [home], or without a navigator when [home] is null.
 class _WindowMaterialApp extends StatelessWidget {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 
 import '../bookmarks/bookmark_list_model.dart' show RefKind;
 import '../bookmarks/ref_delete.dart';
@@ -11,12 +11,17 @@ import '../graph/graph_controls.dart';
 import '../graph/graph_view.dart';
 import '../graph/graph_view_model.dart';
 import '../graph/immutable_reasons.dart';
-import '../projects/project_repos.dart' show ProjectRepo;
-import '../projects/project_session.dart';
 import '../shell/shell_toast.dart';
 import '../sync/push_sheet.dart';
 import '../sync/sync_island.dart';
+import 'project_graph_host_view_model.dart';
 import 'project_scope.dart';
+
+part 'project_graph_host.factory.dart';
+
+/// Builds the project window around the graph's [slots].
+// A named type: the DI generator writes an inline function type into the graph's factory without import prefixes.
+typedef ProjectGraphSlotsBuilder = Widget Function(BuildContext context, ProjectGraphSlots slots);
 
 /// What the project window's shell shows of the graph (Story 10.12): the slot widgets, all null without an open
 /// repository but [sync], which then shows disabled.
@@ -62,26 +67,21 @@ class ProjectGraphSlots {
   final Widget? staleNotice;
 }
 
-/// The project window's graph (Story 10.12): one [ProjectScope] per open [ProjectRepo] of [session], its toasts in
-/// [toasts], recreated when the repository changes and disposed on unmount. It publishes the graph to [activeGraph]
-/// (the menu bar's View, Change, Go, Undo and Find) and clears that binding, if it is still its own, before it disposes
-/// the scope.
-class ProjectGraphHost extends StatefulWidget {
-  /// The graph of [session]'s open repository.
+/// The project window's graph (Story 10.12): its [ProjectGraphHostViewModel] holds one [ProjectScope] per open
+/// repository, its toasts in [toasts], and publishes the graph to the menu bar.
+class ProjectGraphHost extends StatelessWidget {
+  /// The graph of the open project's repository.
+  @assistedInject
   const ProjectGraphHost({
-    required this.session,
-    required this.scopes,
+    required this.viewModelFactory,
     required this.activeGraph,
-    required this.toasts,
-    required this.builder,
-    super.key,
+    @assisted required this.toasts,
+    @assisted required this.builder,
+    @assisted super.key,
   });
 
-  /// The open project.
-  final ProjectSession session;
-
-  /// Creates the graph of an open repository.
-  final ProjectComponentFactory scopes;
+  /// Binds the host's view model, which owns the open repository's scope.
+  final ViewModelFactory<ProjectGraphHostViewModel> viewModelFactory;
 
   /// The project window's graph, which this host publishes to.
   final ActiveGraph activeGraph;
@@ -90,51 +90,33 @@ class ProjectGraphHost extends StatefulWidget {
   final ShellToasts toasts;
 
   /// Builds the window around the graph's slots; it rebuilds when the model or the preferences change.
-  final Widget Function(BuildContext context, ProjectGraphSlots slots) builder;
+  final ProjectGraphSlotsBuilder builder;
 
   @override
-  State<ProjectGraphHost> createState() => _ProjectGraphHostState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (vm) => vm.start(toasts, activeGraph),
+    builder: (context, vm, _) => _Slots(vm: vm, builder: builder),
+  );
 }
 
-class _ProjectGraphHostState extends State<ProjectGraphHost> {
-  ProjectRepo? _repo;
-  String? _root;
-  ProjectScope? _scope;
+/// The graph's slots of [vm]'s scope, handed to [builder].
+class _Slots extends StatelessWidget {
+  const _Slots({required this.vm, required this.builder});
 
-  @override
-  void initState() {
-    super.initState();
-    widget.session.addListener(_sync);
-    _sync();
-  }
+  final ProjectGraphHostViewModel vm;
 
-  @override
-  void didUpdateWidget(ProjectGraphHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.session != widget.session) {
-      oldWidget.session.removeListener(_sync);
-      widget.session.addListener(_sync);
-      _sync();
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.session.removeListener(_sync);
-    _drop();
-    super.dispose();
-  }
+  final ProjectGraphSlotsBuilder builder;
 
   @override
   Widget build(BuildContext context) {
-    final ProjectScope? scope = _scope;
+    final ProjectScope? scope = vm.scope;
     // One ListenableBuilder either way, so nothing below remounts when a project opens or closes.
     if (scope == null) {
       return ListenableBuilder(
         listenable: Listenable.merge(const <Listenable>[]),
         builder: (context, _) => ImmutableReasonScope(
           reasons: null,
-          child: widget.builder(context, const ProjectGraphSlots._(sync: SyncIsland(onReload: null))),
+          child: builder(context, const ProjectGraphSlots._(sync: SyncIsland(onReload: null))),
         ),
       );
     }
@@ -143,7 +125,7 @@ class _ProjectGraphHostState extends State<ProjectGraphHost> {
       listenable: Listenable.merge(<Listenable>[model, scope.preferences]),
       builder: (context, _) => ImmutableReasonScope(
         reasons: scope.reasons,
-        child: widget.builder(
+        child: builder(
           context,
           ProjectGraphSlots._(
             scope: scope,
@@ -173,7 +155,7 @@ class _ProjectGraphHostState extends State<ProjectGraphHost> {
               preferences: scope.preferences,
               search: scope.search,
             ),
-            sync: SyncIsland(onReload: _reload, sync: scope.sync),
+            sync: SyncIsland(onReload: vm.reload, sync: scope.sync),
             newChange: NewChangeButton(model: model),
             inspector: GraphView.inspector(scope.inspector),
             minimap: scope.preferences.showMinimap ? GraphView.minimap(model, key: ObjectKey(scope)) : null,
@@ -183,42 +165,5 @@ class _ProjectGraphHostState extends State<ProjectGraphHost> {
         ),
       ),
     );
-  }
-
-  void _sync() {
-    final ProjectRepo? repo = widget.session.repo;
-    final String? root = widget.session.current?.path;
-    if (identical(repo, _repo) && root == _root) {
-      return;
-    }
-    _drop();
-    _repo = repo;
-    _root = root;
-    if (repo != null && root != null) {
-      final ProjectScope scope = _scope = widget.scopes.create(repo, root, widget.toasts).scope;
-      widget.activeGraph.value = scope.binding;
-    }
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  /// Unbinds the menu (only its own binding) before the model it names is disposed.
-  void _drop() {
-    final ProjectScope? scope = _scope;
-    if (scope == null) {
-      return;
-    }
-    if (identical(widget.activeGraph.value, scope.binding)) {
-      widget.activeGraph.value = null;
-    }
-    scope.dispose();
-    _scope = null;
-  }
-
-  void _reload() {
-    widget.session.refresh();
-    _scope?.model.reload();
-    unawaited(_scope?.sync.reloadRemotes());
   }
 }

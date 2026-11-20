@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning;
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -86,6 +87,8 @@ class ShellToasts extends ChangeNotifier {
 ///   inside it (Claude's proposal for the focus); an error stays until × or its action.
 /// - **keys:** its buttons are no Tab stops until focus is inside the toast (the shell's F6 puts it there); then Tab
 ///   moves between them.
+// WHY: Flutter needs a State for the toast's AnimationControllers (vsync) and its FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class ShellToastView extends StatefulWidget {
   /// The host of [toasts].
   const ShellToastView({required this.toasts, super.key});
@@ -104,65 +107,218 @@ class ShellToastView extends StatefulWidget {
 }
 
 class _ShellToastViewState extends State<ShellToastView> with TickerProviderStateMixin {
-  late final _motion = AnimationController(vsync: this)..addStatusListener(_motionStatus);
-  late final _replace = AnimationController(vsync: this)..addStatusListener(_replaceStatus);
-  late final _hold = AnimationController(vsync: this)..addStatusListener(_holdStatus);
-  final _region = FocusNode(debugLabel: 'Toast', canRequestFocus: false, skipTraversal: true);
-
-  ShellToastEntry? _shown;
-  ShellToastEntry? _replaced;
-  var _closing = false;
-  var _hovered = false;
-  var _started = false;
-
-  bool get _paused => _hovered || _region.hasFocus;
+  late final _view = _ToastMotion(vsync: this, toasts: widget.toasts);
 
   @override
   void initState() {
     super.initState();
-    widget.toasts.addListener(_sync);
-    _region.addListener(_focusChanged);
+    _view.attach();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final ZsMotion motion = ZsMotion.of(context);
-    _motion
-      ..duration = motion.durSlide
-      ..reverseDuration = motion.durExitLg;
-    _replace.duration = motion.durExit;
-    _hold.duration = motion.durToastHold;
+    _view.start(ZsMotion.of(context));
+  }
+
+  @override
+  void didUpdateWidget(ShellToastView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _view.follow(widget.toasts);
+  }
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _view,
+    builder: (context, _) => _ToastStack(view: _view),
+  );
+}
+
+/// What the toast host owns beside its queue: the in/out, replace and hold animations, the focus region, the toast
+/// that shows, the one fading under it and whether the pointer is over it. It notifies where the host used to rebuild.
+class _ToastMotion extends ChangeNotifier {
+  _ToastMotion({required TickerProvider vsync, required this.toasts})
+    : inOut = AnimationController(vsync: vsync),
+      replace = AnimationController(vsync: vsync),
+      _hold = AnimationController(vsync: vsync) {
+    inOut.addStatusListener(_inOutStatus);
+    replace.addStatusListener(_replaceStatus);
+    _hold.addStatusListener(_holdStatus);
+  }
+
+  /// The shown toast's entrance (forward) and exit (reverse).
+  final AnimationController inOut;
+
+  /// The replaced toast's fade.
+  final AnimationController replace;
+
+  /// The focus region around the shown toast.
+  final region = FocusNode(debugLabel: 'Toast', canRequestFocus: false, skipTraversal: true);
+
+  final AnimationController _hold;
+
+  /// The queue; the host swaps it when it gets another one.
+  ShellToasts toasts;
+
+  /// The toast showing or leaving.
+  ShellToastEntry? shown;
+
+  /// The toast fading under [shown].
+  ShellToastEntry? replaced;
+
+  /// Whether [shown] is leaving.
+  var closing = false;
+
+  var _hovered = false;
+  var _started = false;
+
+  bool get _paused => _hovered || region.hasFocus;
+
+  /// Starts following the queue and the focus region.
+  void attach() {
+    toasts.addListener(_sync);
+    region.addListener(_focusChanged);
+  }
+
+  /// Takes the durations of [tokens], and shows the queue's toast the first time.
+  void start(ZsMotion tokens) {
+    inOut
+      ..duration = tokens.durSlide
+      ..reverseDuration = tokens.durExitLg;
+    replace.duration = tokens.durExit;
+    _hold.duration = tokens.durToastHold;
     if (!_started) {
       _started = true;
       _sync();
     }
   }
 
-  @override
-  void didUpdateWidget(ShellToastView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.toasts != widget.toasts) {
-      oldWidget.toasts.removeListener(_sync);
-      widget.toasts.addListener(_sync);
+  /// Follows [next] instead, when the host gets another queue.
+  void follow(ShellToasts next) {
+    if (next != toasts) {
+      toasts.removeListener(_sync);
+      toasts = next;
+      next.addListener(_sync);
       _sync();
     }
   }
 
-  @override
-  void dispose() {
-    widget.toasts.removeListener(_sync);
-    _motion.dispose();
-    _replace.dispose();
-    _hold.dispose();
-    _region.dispose();
-    super.dispose();
+  /// The pointer entered the shown toast.
+  void enter(PointerEnterEvent _) => _hover(true);
+
+  /// The pointer left the shown toast.
+  void exit(PointerExitEvent _) => _hover(false);
+
+  void _sync() {
+    final ShellToastEntry? next = toasts.current;
+    final ShellToastEntry? current = shown;
+    if (next == null) {
+      if (current == null) {
+        // Nothing to play out (a view mounted during an exit); not now, as this can run while the tree builds.
+        WidgetsBinding.instance.addPostFrameCallback((_) => toasts.exited());
+      } else if (!closing) {
+        closing = true;
+        notifyListeners();
+        _hold.stop();
+        inOut.reverse();
+      }
+      return;
+    }
+    if (identical(next, current)) {
+      if (closing) {
+        // The same entry shown again during its exit comes back from where it is.
+        closing = false;
+        notifyListeners();
+        inOut.forward();
+        _runHold();
+      }
+      return;
+    }
+    // A toast already leaving is dropped; only one still showing fades in place.
+    if (current != null && !closing) {
+      replaced = current;
+      replace.forward(from: 0);
+    }
+    shown = next;
+    closing = false;
+    // The old keyed region unmounts without an exit; the new one hears its own enter.
+    _hovered = false;
+    notifyListeners();
+    inOut.forward(from: 0);
+    _hold.value = 0;
+    _runHold();
+  }
+
+  void _runHold() {
+    if (shown?.tone == ZsToastTone.error || closing || _paused) {
+      _hold.stop();
+    } else {
+      _hold.forward();
+    }
+  }
+
+  void _holdStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      toasts.dismiss(shown);
+    }
+  }
+
+  void _inOutStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && closing) {
+      shown = null;
+      closing = false;
+      notifyListeners();
+      toasts.exited();
+    }
+  }
+
+  void _replaceStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      replaced = null;
+      notifyListeners();
+    }
+  }
+
+  void _focusChanged() {
+    notifyListeners();
+    _runHold();
+  }
+
+  void _hover(bool hovered) {
+    _hovered = hovered;
+    _runHold();
   }
 
   @override
+  void dispose() {
+    toasts.removeListener(_sync);
+    inOut.dispose();
+    replace.dispose();
+    _hold.dispose();
+    region.dispose();
+    super.dispose();
+  }
+}
+
+/// The replaced toast fading in place under the shown one, which rises in and drops out.
+class _ToastStack extends StatelessWidget {
+  const _ToastStack({required this.view});
+
+  final _ToastMotion view;
+
+  @override
   Widget build(BuildContext context) {
-    final ShellToastEntry? shown = _shown;
-    final ShellToastEntry? replaced = _replaced;
+    final ShellToastEntry? shown = view.shown;
+    final ShellToastEntry? replaced = view.replaced;
+    final bool closing = view.closing;
+    final AnimationController replace = view.replace;
+    final AnimationController inOut = view.inOut;
     final ZsMotion motion = ZsMotion.of(context);
     return Stack(
       alignment: Alignment.center,
@@ -173,10 +329,10 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
             child: ExcludeFocus(
               child: ExcludeSemantics(
                 child: AnimatedBuilder(
-                  animation: _replace,
+                  animation: replace,
                   builder: (context, child) =>
-                      ZsFade(opacity: (1 - motion.easeExit.transform(_replace.value)).clamp(0, 1), child: child!),
-                  child: _toast(replaced, inTab: false),
+                      ZsFade(opacity: (1 - motion.easeExit.transform(replace.value)).clamp(0, 1), child: child!),
+                  child: _Toast(entry: replaced, toasts: view.toasts, inTab: false),
                 ),
               ),
             ),
@@ -184,30 +340,30 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
         if (shown != null)
           MouseRegion(
             key: ObjectKey(shown),
-            onEnter: (_) => _hover(true),
-            onExit: (_) => _hover(false),
+            onEnter: view.enter,
+            onExit: view.exit,
             child: Focus(
-              focusNode: _region,
+              focusNode: view.region,
               includeSemantics: false,
               child: IgnorePointer(
-                ignoring: _closing,
+                ignoring: closing,
                 child: ExcludeFocus(
-                  excluding: _closing,
+                  excluding: closing,
                   child: AnimatedBuilder(
-                    animation: _motion,
+                    animation: inOut,
                     builder: (context, child) {
-                      final double v = _motion.value;
+                      final double v = inOut.value;
                       // Both run v toward its end: in 0 → 1 rising from below, out 1 → 0 dropping below.
-                      final double eased = _closing
+                      final double eased = closing
                           ? motion.easeExit.flipped.transform(v)
                           : motion.easeGlide.transform(v);
-                      final double distance = _closing ? ShellToastView.drop : ShellToastView.rise;
+                      final double distance = closing ? ShellToastView.drop : ShellToastView.rise;
                       return Transform.translate(
                         offset: Offset(0, distance * motion.motion * (1 - eased)),
                         child: ZsFade(opacity: eased.clamp(0, 1), child: child!),
                       );
                     },
-                    child: _toast(shown, inTab: _region.hasFocus),
+                    child: _Toast(entry: shown, toasts: view.toasts, inTab: view.region.hasFocus),
                   ),
                 ),
               ),
@@ -216,94 +372,39 @@ class _ShellToastViewState extends State<ShellToastView> with TickerProviderStat
       ],
     );
   }
+}
 
-  void _sync() {
-    final ShellToastEntry? next = widget.toasts.current;
-    final ShellToastEntry? shown = _shown;
-    if (next == null) {
-      if (shown == null) {
-        // Nothing to play out (a view mounted during an exit); not now, as this can run while the tree builds.
-        WidgetsBinding.instance.addPostFrameCallback((_) => widget.toasts.exited());
-      } else if (!_closing) {
-        setState(() => _closing = true);
-        _hold.stop();
-        _motion.reverse();
-      }
-      return;
-    }
-    if (identical(next, shown)) {
-      if (_closing) {
-        // The same entry shown again during its exit comes back from where it is.
-        setState(() => _closing = false);
-        _motion.forward();
-        _runHold();
-      }
-      return;
-    }
-    setState(() {
-      // A toast already leaving is dropped; only one still showing fades in place.
-      if (shown != null && !_closing) {
-        _replaced = shown;
-        _replace.forward(from: 0);
-      }
-      _shown = next;
-      _closing = false;
-      // The old keyed region unmounts without an exit; the new one hears its own enter.
-      _hovered = false;
-    });
-    _motion.forward(from: 0);
-    _hold.value = 0;
-    _runHold();
-  }
+/// [entry]'s toast, rebuilt whenever the entry's listenable notifies; its buttons are Tab stops only while [inTab].
+class _Toast extends StatelessWidget {
+  const _Toast({required this.entry, required this.toasts, required this.inTab});
 
-  void _runHold() {
-    if (_shown?.tone == ZsToastTone.error || _closing || _paused) {
-      _hold.stop();
-    } else {
-      _hold.forward();
-    }
-  }
+  final ShellToastEntry entry;
+  final ShellToasts toasts;
+  final bool inTab;
 
-  void _holdStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      widget.toasts.dismiss(_shown);
-    }
-  }
-
-  void _motionStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && _closing) {
-      setState(() {
-        _shown = null;
-        _closing = false;
-      });
-      widget.toasts.exited();
-    }
-  }
-
-  void _replaceStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      setState(() => _replaced = null);
-    }
-  }
-
-  void _focusChanged() {
-    setState(() {});
-    _runHold();
-  }
-
-  void _hover(bool hovered) {
-    _hovered = hovered;
-    _runHold();
-  }
-
-  Widget _toast(ShellToastEntry entry, {required bool inTab}) {
-    Widget build(BuildContext context) =>
-        entry.build(context, () => widget.toasts.dismiss(entry)).withActionFocusSkip(!inTab);
+  @override
+  Widget build(BuildContext context) {
     final Listenable? listenable = entry.listenable;
+    // A new widget each time: an identical one would not rebuild when the listenable notifies.
     return listenable == null
-        ? Builder(builder: build)
-        : ListenableBuilder(listenable: listenable, builder: (context, _) => build(context));
+        ? _ToastContent(entry: entry, toasts: toasts, inTab: inTab)
+        : ListenableBuilder(
+            listenable: listenable,
+            builder: (context, _) => _ToastContent(entry: entry, toasts: toasts, inTab: inTab),
+          );
   }
+}
+
+/// The toast [entry] builds; its × dismisses that entry.
+class _ToastContent extends StatelessWidget {
+  const _ToastContent({required this.entry, required this.toasts, required this.inTab});
+
+  final ShellToastEntry entry;
+  final ShellToasts toasts;
+  final bool inTab;
+
+  @override
+  Widget build(BuildContext context) => entry.build(context, () => toasts.dismiss(entry)).withActionFocusSkip(!inTab);
 }
 
 /// [message] — a localized text whose placeholders were filled with [toastSlot]s — with each slot replaced by its

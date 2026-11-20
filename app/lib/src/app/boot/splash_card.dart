@@ -29,6 +29,8 @@ const splashStatusKey = Key('splash.status');
 ///
 /// The card is one painted artifact ([SplashCardBody]); only the two footer
 /// texts are widgets, because they change while the card is on screen.
+// WHY: Flutter needs a State as the vsync of the card's animations.
+// ignore: inject_lints/avoid_stateful_widget
 class SplashCard extends StatefulWidget {
   const SplashCard({required this.status, required this.version, required this.reduceMotion, super.key});
 

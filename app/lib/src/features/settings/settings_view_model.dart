@@ -3,12 +3,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
-import '../graph/active_graph.dart' show GraphMenuBinding;
+import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../graph/graph_ports.dart' show jjCommand;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
@@ -328,15 +329,26 @@ RemoteRefusal remoteRefusal(ZanshinFfiException error, String typedName) =>
 /// - An identity write keeps `@`'s author fact ([workingCopyAuthor]) when jj reports one.
 /// - Text rows register their pending write ([registerFlush]); the window's close awaits [flushPending].
 class SettingsViewModel extends ChangeNotifier {
-  /// The view model over its ports.
+  /// The view model over its ports, reading the open project through the repository. Each Settings window gets a new
+  /// one and owns it.
+  @inject
   SettingsViewModel({
+    required this.store,
+    required this.environment,
+    required this.session,
+    required ActiveGraph this.graph,
+    required this.codeFonts,
+  }) : _readsOf = RepoSettingsReads.new;
+
+  /// The view model over its ports, reading the open project through `readsOf`.
+  SettingsViewModel.withReads({
     required this.store,
     required this.environment,
     required this.session,
     required this.graph,
     required this.codeFonts,
-    SettingsReadsOf? readsOf,
-  }) : _readsOf = readsOf ?? RepoSettingsReads.new;
+    required this._readsOf,
+  });
 
   /// The app preferences.
   final SettingsStore store;

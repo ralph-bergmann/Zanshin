@@ -9,15 +9,15 @@
 // ignore_for_file: type=lint, type=warning
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
-import 'package:flutter/src/foundation/basic_types.dart' as _i44;
+import 'package:flutter/src/foundation/basic_types.dart' as _i47;
 import 'package:flutter/src/foundation/key.dart' as _i20;
-import 'package:flutter/src/widgets/framework.dart' as _i51;
+import 'package:flutter/src/widgets/framework.dart' as _i54;
 import 'package:inject_annotation/inject_annotation.dart' as _i10;
-import 'package:inject_flutter/src/view_model_factory.dart' as _i50;
+import 'package:inject_flutter/src/view_model_factory.dart' as _i53;
 import 'package:zanshin_core/src/ffi/diagnostics.dart' as _i2;
-import 'package:zanshin_core/src/worker/isolate.dart' as _i56;
-import 'package:zanshin_settings/src/settings_store.dart' as _i46;
-import 'package:zanshin_ui/src/icons/icon_registry.dart' as _i21;
+import 'package:zanshin_core/src/worker/isolate.dart' as _i59;
+import 'package:zanshin_settings/src/settings_store.dart' as _i49;
+import 'package:zanshin_ui/src/icons/icon_registry.dart' as _i22;
 
 import 'main.dart' as _i1;
 import 'src/app/app_exit_handler.dart' as _i13;
@@ -25,47 +25,50 @@ import 'src/app/app_module.dart' as _i5;
 import 'src/app/app_window_coordinator.dart' as _i16;
 import 'src/app/boot/boot_module.dart' as _i3;
 import 'src/app/menu/app_menu.dart' as _i14;
-import 'src/app/zanshin_app.dart' as _i54;
+import 'src/app/zanshin_app.dart' as _i57;
 import 'src/app/zanshin_application.dart' as _i6;
-import 'src/features/bookmarks/bookmark_list_model.dart' as _i32;
-import 'src/features/bookmarks/ref_delete.dart' as _i35;
+import 'src/features/bookmarks/bookmark_list_model.dart' as _i33;
+import 'src/features/bookmarks/ref_delete.dart' as _i36;
 import 'src/features/graph/active_graph.dart' as _i11;
-import 'src/features/graph/graph_inspector.dart' as _i30;
-import 'src/features/graph/graph_ports.dart' as _i26;
-import 'src/features/graph/graph_preferences.dart' as _i24;
-import 'src/features/graph/graph_search_controller.dart' as _i25;
-import 'src/features/graph/graph_toasts.dart' as _i27;
-import 'src/features/graph/graph_view_model.dart' as _i28;
-import 'src/features/graph/immutable_reasons.dart' as _i29;
-import 'src/features/graph/inspector_viewed_store.dart' as _i31;
-import 'src/features/graph/project_files.dart' as _i34;
-import 'src/features/graph/revset_configs/revset_configs_window.dart' as _i45;
-import 'src/features/graph/view_state_cleanup.dart' as _i38;
+import 'src/features/graph/graph_inspector.dart' as _i31;
+import 'src/features/graph/graph_ports.dart' as _i27;
+import 'src/features/graph/graph_preferences.dart' as _i25;
+import 'src/features/graph/graph_search_controller.dart' as _i26;
+import 'src/features/graph/graph_toasts.dart' as _i28;
+import 'src/features/graph/graph_view_model.dart' as _i29;
+import 'src/features/graph/immutable_reasons.dart' as _i30;
+import 'src/features/graph/inspector_viewed_store.dart' as _i32;
+import 'src/features/graph/project_files.dart' as _i35;
+import 'src/features/graph/revset_configs/revset_configs_window.dart' as _i48;
+import 'src/features/graph/view_state_cleanup.dart' as _i39;
 import 'src/features/home/home_page.dart' as _i19;
+import 'src/features/home/home_page_view_model.dart' as _i21;
+import 'src/features/home/project_graph_host.dart' as _i40;
+import 'src/features/home/project_graph_host_view_model.dart' as _i41;
 import 'src/features/home/project_scope.dart' as _i7;
-import 'src/features/projects/project_registry.dart' as _i39;
+import 'src/features/projects/project_registry.dart' as _i42;
 import 'src/features/projects/project_repos.dart' as _i8;
-import 'src/features/projects/project_session.dart' as _i40;
-import 'src/features/projects/projects_environment.dart' as _i41;
+import 'src/features/projects/project_session.dart' as _i43;
+import 'src/features/projects/projects_environment.dart' as _i44;
 import 'src/features/projects/projects_module.dart' as _i4;
-import 'src/features/projects/projects_search_focus.dart' as _i42;
-import 'src/features/projects/projects_window.dart' as _i43;
-import 'src/features/settings/settings_view_model.dart' as _i47;
-import 'src/features/settings/settings_window.dart' as _i48;
-import 'src/features/settings/settings_window_state.dart' as _i49;
+import 'src/features/projects/projects_search_focus.dart' as _i45;
+import 'src/features/projects/projects_window.dart' as _i46;
+import 'src/features/settings/settings_view_model.dart' as _i50;
+import 'src/features/settings/settings_window.dart' as _i51;
+import 'src/features/settings/settings_window_state.dart' as _i52;
 import 'src/features/shell/floating_shell_view_model.dart' as _i18;
 import 'src/features/shell/shell_toast.dart' as _i9;
-import 'src/features/sync/sync_model.dart' as _i36;
-import 'src/features/undo_timeline/operation_changes.dart' as _i33;
-import 'src/features/undo_timeline/undo_timeline_model.dart' as _i37;
+import 'src/features/sync/sync_model.dart' as _i37;
+import 'src/features/undo_timeline/operation_changes.dart' as _i34;
+import 'src/features/undo_timeline/undo_timeline_model.dart' as _i38;
 import 'src/features/window/active_window_tracker.dart' as _i12;
 import 'src/features/window/app_window_actions.dart' as _i15;
 import 'src/features/window/app_windows.dart' as _i17;
-import 'src/features/window/code_font.dart' as _i22;
-import 'src/features/window/window_appearance_sync.dart' as _i53;
-import 'src/features/window/zanshin_app_view_model.dart' as _i52;
-import 'src/features/window/zanshin_window_root.dart' as _i55;
-import 'src/links.dart' as _i23;
+import 'src/features/window/code_font.dart' as _i23;
+import 'src/features/window/window_appearance_sync.dart' as _i56;
+import 'src/features/window/zanshin_app_view_model.dart' as _i55;
+import 'src/features/window/zanshin_window_root.dart' as _i58;
+import 'src/links.dart' as _i24;
 
 class MainComponent$Component implements _i1.MainComponent {
   factory MainComponent$Component.create({
@@ -117,14 +120,34 @@ class MainComponent$Component implements _i1.MainComponent {
         _ViewModelFactoryOfFloatingShellViewModel$Provider(
           floatingShellViewModel$Provider,
         );
+    final homePageViewModel$Provider = _HomePageViewModel$Provider(
+      _projectSession$Provider,
+    );
+    final viewModelFactoryOfHomePageViewModel$Provider =
+        _ViewModelFactoryOfHomePageViewModel$Provider(
+          homePageViewModel$Provider,
+        );
     final projectComponentFactory$Provider = _ProjectComponentFactory$Provider(
       this,
     );
+    final projectGraphHostViewModel$Provider =
+        _ProjectGraphHostViewModel$Provider(
+          _projectSession$Provider,
+          projectComponentFactory$Provider,
+        );
+    final viewModelFactoryOfProjectGraphHostViewModel$Provider =
+        _ViewModelFactoryOfProjectGraphHostViewModel$Provider(
+          projectGraphHostViewModel$Provider,
+        );
+    final projectGraphHostFactory$Provider = _ProjectGraphHostFactory$Provider(
+      viewModelFactoryOfProjectGraphHostViewModel$Provider,
+      activeGraph$Provider,
+    );
     final homePageFactory$Provider = _HomePageFactory$Provider(
       viewModelFactoryOfFloatingShellViewModel$Provider,
+      viewModelFactoryOfHomePageViewModel$Provider,
       _projectSession$Provider,
-      projectComponentFactory$Provider,
-      activeGraph$Provider,
+      projectGraphHostFactory$Provider,
     );
     final installedCodeFonts$Provider = _InstalledCodeFonts$Provider();
     final zanshinAppViewModel$Provider = _ZanshinAppViewModel$Provider(
@@ -174,7 +197,6 @@ class MainComponent$Component implements _i1.MainComponent {
       _projectSession$Provider,
       activeGraph$Provider,
       installedCodeFonts$Provider,
-      appModule,
     );
     final settingsWindowFactory$Provider = _SettingsWindowFactory$Provider(
       appWindows$Provider,
@@ -670,26 +692,27 @@ class _GraphSourceOf$Provider implements _i10.Provider<_i7.GraphSourceOf> {
 class _HomePageFactory$Factory implements _i19.HomePageFactory {
   const _HomePageFactory$Factory(
     this._viewModelFactoryOfFloatingShellViewModel$Provider,
+    this._viewModelFactoryOfHomePageViewModel$Provider,
     this._projectSession$Provider,
-    this._projectComponentFactory$Provider,
-    this._activeGraph$Provider,
+    this._projectGraphHostFactory$Provider,
   );
 
   final _ViewModelFactoryOfFloatingShellViewModel$Provider
   _viewModelFactoryOfFloatingShellViewModel$Provider;
 
+  final _ViewModelFactoryOfHomePageViewModel$Provider
+  _viewModelFactoryOfHomePageViewModel$Provider;
+
   final _ProjectSession$Provider _projectSession$Provider;
 
-  final _ProjectComponentFactory$Provider _projectComponentFactory$Provider;
-
-  final _ActiveGraph$Provider _activeGraph$Provider;
+  final _ProjectGraphHostFactory$Provider _projectGraphHostFactory$Provider;
 
   @override
   _i19.HomePage create({_i20.Key? key}) => _i19.HomePage(
     viewModelFactory: _viewModelFactoryOfFloatingShellViewModel$Provider.get(),
+    pageViewModelFactory: _viewModelFactoryOfHomePageViewModel$Provider.get(),
     projects: _projectSession$Provider.get(),
-    scopes: _projectComponentFactory$Provider.get(),
-    activeGraph: _activeGraph$Provider.get(),
+    graphHosts: _projectGraphHostFactory$Provider.get(),
     key: key,
   );
 }
@@ -697,67 +720,79 @@ class _HomePageFactory$Factory implements _i19.HomePageFactory {
 class _HomePageFactory$Provider implements _i10.Provider<_i19.HomePageFactory> {
   _HomePageFactory$Provider(
     this._viewModelFactoryOfFloatingShellViewModel$Provider,
+    this._viewModelFactoryOfHomePageViewModel$Provider,
     this._projectSession$Provider,
-    this._projectComponentFactory$Provider,
-    this._activeGraph$Provider,
+    this._projectGraphHostFactory$Provider,
   );
 
   final _ViewModelFactoryOfFloatingShellViewModel$Provider
   _viewModelFactoryOfFloatingShellViewModel$Provider;
 
+  final _ViewModelFactoryOfHomePageViewModel$Provider
+  _viewModelFactoryOfHomePageViewModel$Provider;
+
   final _ProjectSession$Provider _projectSession$Provider;
 
-  final _ProjectComponentFactory$Provider _projectComponentFactory$Provider;
-
-  final _ActiveGraph$Provider _activeGraph$Provider;
+  final _ProjectGraphHostFactory$Provider _projectGraphHostFactory$Provider;
 
   late final _i19.HomePageFactory _factory = _HomePageFactory$Factory(
     _viewModelFactoryOfFloatingShellViewModel$Provider,
+    _viewModelFactoryOfHomePageViewModel$Provider,
     _projectSession$Provider,
-    _projectComponentFactory$Provider,
-    _activeGraph$Provider,
+    _projectGraphHostFactory$Provider,
   );
 
   @override
   _i19.HomePageFactory get() => _factory;
 }
 
-class _IconRegistry$Provider implements _i10.Provider<_i21.IconRegistry> {
+class _HomePageViewModel$Provider
+    implements _i10.Provider<_i21.HomePageViewModel> {
+  const _HomePageViewModel$Provider(this._projectSession$Provider);
+
+  final _ProjectSession$Provider _projectSession$Provider;
+
+  @override
+  _i21.HomePageViewModel get() =>
+      _i21.HomePageViewModel(_projectSession$Provider.get());
+}
+
+class _IconRegistry$Provider implements _i10.Provider<_i22.IconRegistry> {
   _IconRegistry$Provider(this._module);
 
   final _i3.BootModule _module;
 
-  late final _i21.IconRegistry _singleton = _create();
+  late final _i22.IconRegistry _singleton = _create();
 
-  _i21.IconRegistry _create() => _module.icons();
+  _i22.IconRegistry _create() => _module.icons();
 
   @override
-  _i21.IconRegistry get() => _singleton;
+  _i22.IconRegistry get() => _singleton;
 }
 
 class _InstalledCodeFonts$Provider
-    implements _i10.Provider<_i22.InstalledCodeFonts> {
+    implements _i10.Provider<_i23.InstalledCodeFonts> {
   _InstalledCodeFonts$Provider();
 
-  late final _i22.InstalledCodeFonts _singleton = _create();
+  late final _i23.InstalledCodeFonts _singleton = _create();
 
-  _i22.InstalledCodeFonts _create() => _i22.InstalledCodeFonts();
+  _i23.InstalledCodeFonts _create() => _i23.InstalledCodeFonts();
 
   @override
-  _i22.InstalledCodeFonts get() => _singleton;
+  _i23.InstalledCodeFonts get() => _singleton;
 }
 
-class _OpenUrl$Provider implements _i10.Provider<_i23.OpenUrl> {
+class _OpenUrl$Provider implements _i10.Provider<_i24.OpenUrl> {
   const _OpenUrl$Provider(this._module);
 
   final _i5.AppModule _module;
 
   @override
-  _i23.OpenUrl get() => _module.openUrl();
+  _i24.OpenUrl get() => _module.openUrl();
 }
 
 class _ProjectComponent$GraphPreferences$Provider
-    implements _i10.Provider<_i24.GraphPreferences> {
+    implements _i10.Provider<_i25.GraphPreferences> {
   _ProjectComponent$GraphPreferences$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$graphSource$Provider,
@@ -787,9 +822,9 @@ class _ProjectComponent$GraphPreferences$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i24.GraphPreferences _singleton = _create();
+  late final _i25.GraphPreferences _singleton = _create();
 
-  _i24.GraphPreferences _create() => _module.graphPreferences(
+  _i25.GraphPreferences _create() => _module.graphPreferences(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$graphSource$Provider.get(),
     _projectComponent$graphSearchController$Provider.get(),
@@ -799,11 +834,11 @@ class _ProjectComponent$GraphPreferences$Provider
   );
 
   @override
-  _i24.GraphPreferences get() => _singleton;
+  _i25.GraphPreferences get() => _singleton;
 }
 
 class _ProjectComponent$GraphSearchController$Provider
-    implements _i10.Provider<_i25.GraphSearchController> {
+    implements _i10.Provider<_i26.GraphSearchController> {
   _ProjectComponent$GraphSearchController$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$graphSource$Provider,
@@ -832,9 +867,9 @@ class _ProjectComponent$GraphSearchController$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i25.GraphSearchController _singleton = _create();
+  late final _i26.GraphSearchController _singleton = _create();
 
-  _i25.GraphSearchController _create() => _module.graphSearch(
+  _i26.GraphSearchController _create() => _module.graphSearch(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$graphSource$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
@@ -844,11 +879,11 @@ class _ProjectComponent$GraphSearchController$Provider
   );
 
   @override
-  _i25.GraphSearchController get() => _singleton;
+  _i26.GraphSearchController get() => _singleton;
 }
 
 class _ProjectComponent$GraphSource$Provider
-    implements _i10.Provider<_i26.GraphSource> {
+    implements _i10.Provider<_i27.GraphSource> {
   _ProjectComponent$GraphSource$Provider(
     this._graphSourceOf$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -862,19 +897,19 @@ class _ProjectComponent$GraphSource$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i26.GraphSource _singleton = _create();
+  late final _i27.GraphSource _singleton = _create();
 
-  _i26.GraphSource _create() => _module.graphSource(
+  _i27.GraphSource _create() => _module.graphSource(
     _graphSourceOf$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
   );
 
   @override
-  _i26.GraphSource get() => _singleton;
+  _i27.GraphSource get() => _singleton;
 }
 
 class _ProjectComponent$GraphStackStore$Provider
-    implements _i10.Provider<_i26.GraphStackStore> {
+    implements _i10.Provider<_i27.GraphStackStore> {
   _ProjectComponent$GraphStackStore$Provider(
     this._settingsStore$Provider,
     this._projectComponent$stringProjectRoot$Provider,
@@ -888,19 +923,19 @@ class _ProjectComponent$GraphStackStore$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i26.GraphStackStore _singleton = _create();
+  late final _i27.GraphStackStore _singleton = _create();
 
-  _i26.GraphStackStore _create() => _module.stackStore(
+  _i27.GraphStackStore _create() => _module.stackStore(
     _settingsStore$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i26.GraphStackStore get() => _singleton;
+  _i27.GraphStackStore get() => _singleton;
 }
 
 class _ProjectComponent$GraphToasts$Provider
-    implements _i10.Provider<_i27.GraphToasts> {
+    implements _i10.Provider<_i28.GraphToasts> {
   _ProjectComponent$GraphToasts$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$shellToasts$Provider,
@@ -915,33 +950,33 @@ class _ProjectComponent$GraphToasts$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i27.GraphToasts _singleton = _create();
+  late final _i28.GraphToasts _singleton = _create();
 
-  _i27.GraphToasts _create() => _module.graphToasts(
+  _i28.GraphToasts _create() => _module.graphToasts(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$shellToasts$Provider.get(),
   );
 
   @override
-  _i27.GraphToasts get() => _singleton;
+  _i28.GraphToasts get() => _singleton;
 }
 
 class _ProjectComponent$GraphViewModel$Provider
-    implements _i10.Provider<_i28.GraphViewModel> {
+    implements _i10.Provider<_i29.GraphViewModel> {
   _ProjectComponent$GraphViewModel$Provider(this._module);
 
   final _i7.ProjectModule _module;
 
-  late final _i28.GraphViewModel _singleton = _create();
+  late final _i29.GraphViewModel _singleton = _create();
 
-  _i28.GraphViewModel _create() => _module.graphViewModel();
+  _i29.GraphViewModel _create() => _module.graphViewModel();
 
   @override
-  _i28.GraphViewModel get() => _singleton;
+  _i29.GraphViewModel get() => _singleton;
 }
 
 class _ProjectComponent$ImmutableReasons$Provider
-    implements _i10.Provider<_i29.ImmutableReasons> {
+    implements _i10.Provider<_i30.ImmutableReasons> {
   _ProjectComponent$ImmutableReasons$Provider(
     this._projectComponent$projectRepo$Provider,
     this._projectsEnvironment$Provider,
@@ -959,20 +994,20 @@ class _ProjectComponent$ImmutableReasons$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i29.ImmutableReasons _singleton = _create();
+  late final _i30.ImmutableReasons _singleton = _create();
 
-  _i29.ImmutableReasons _create() => _module.immutableReasons(
+  _i30.ImmutableReasons _create() => _module.immutableReasons(
     _projectComponent$projectRepo$Provider.get(),
     _projectsEnvironment$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i29.ImmutableReasons get() => _singleton;
+  _i30.ImmutableReasons get() => _singleton;
 }
 
 class _ProjectComponent$InspectorViewModel$Provider
-    implements _i10.Provider<_i30.InspectorViewModel> {
+    implements _i10.Provider<_i31.InspectorViewModel> {
   _ProjectComponent$InspectorViewModel$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -1001,9 +1036,9 @@ class _ProjectComponent$InspectorViewModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i30.InspectorViewModel _singleton = _create();
+  late final _i31.InspectorViewModel _singleton = _create();
 
-  _i30.InspectorViewModel _create() => _module.inspector(
+  _i31.InspectorViewModel _create() => _module.inspector(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
     _settingsStore$Provider.get(),
@@ -1013,11 +1048,11 @@ class _ProjectComponent$InspectorViewModel$Provider
   );
 
   @override
-  _i30.InspectorViewModel get() => _singleton;
+  _i31.InspectorViewModel get() => _singleton;
 }
 
 class _ProjectComponent$InspectorViewedStore$Provider
-    implements _i10.Provider<_i31.InspectorViewedStore> {
+    implements _i10.Provider<_i32.InspectorViewedStore> {
   _ProjectComponent$InspectorViewedStore$Provider(
     this._settingsStore$Provider,
     this._projectComponent$stringProjectRoot$Provider,
@@ -1031,19 +1066,19 @@ class _ProjectComponent$InspectorViewedStore$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i31.InspectorViewedStore _singleton = _create();
+  late final _i32.InspectorViewedStore _singleton = _create();
 
-  _i31.InspectorViewedStore _create() => _module.viewedStore(
+  _i32.InspectorViewedStore _create() => _module.viewedStore(
     _settingsStore$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i31.InspectorViewedStore get() => _singleton;
+  _i32.InspectorViewedStore get() => _singleton;
 }
 
 class _ProjectComponent$ListModelBookmarkListModel$Provider
-    implements _i10.Provider<_i32.ListModel> {
+    implements _i10.Provider<_i33.ListModel> {
   _ProjectComponent$ListModelBookmarkListModel$Provider(
     this._refListSourceOf$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -1065,9 +1100,9 @@ class _ProjectComponent$ListModelBookmarkListModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i32.ListModel _singleton = _create();
+  late final _i33.ListModel _singleton = _create();
 
-  _i32.ListModel _create() => _module.bookmarkList(
+  _i33.ListModel _create() => _module.bookmarkList(
     _refListSourceOf$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
     _projectComponent$graphSearchController$Provider.get(),
@@ -1075,11 +1110,11 @@ class _ProjectComponent$ListModelBookmarkListModel$Provider
   );
 
   @override
-  _i32.ListModel get() => _singleton;
+  _i33.ListModel get() => _singleton;
 }
 
 class _ProjectComponent$ListModelTagListModel$Provider
-    implements _i10.Provider<_i32.ListModel> {
+    implements _i10.Provider<_i33.ListModel> {
   _ProjectComponent$ListModelTagListModel$Provider(
     this._refListSourceOf$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -1101,9 +1136,9 @@ class _ProjectComponent$ListModelTagListModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i32.ListModel _singleton = _create();
+  late final _i33.ListModel _singleton = _create();
 
-  _i32.ListModel _create() => _module.tagList(
+  _i33.ListModel _create() => _module.tagList(
     _refListSourceOf$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
     _projectComponent$graphSearchController$Provider.get(),
@@ -1111,11 +1146,11 @@ class _ProjectComponent$ListModelTagListModel$Provider
   );
 
   @override
-  _i32.ListModel get() => _singleton;
+  _i33.ListModel get() => _singleton;
 }
 
 class _ProjectComponent$OperationChangesModelFactory$Factory
-    implements _i33.OperationChangesModelFactory {
+    implements _i34.OperationChangesModelFactory {
   const _ProjectComponent$OperationChangesModelFactory$Factory(
     this._projectComponent$operationChangesSource$Provider,
     this._settingsStore$Provider,
@@ -1127,8 +1162,8 @@ class _ProjectComponent$OperationChangesModelFactory$Factory
   final _SettingsStore$Provider _settingsStore$Provider;
 
   @override
-  _i33.OperationChangesModel create({required String operation}) =>
-      _i33.OperationChangesModel(
+  _i34.OperationChangesModel create({required String operation}) =>
+      _i34.OperationChangesModel(
         _projectComponent$operationChangesSource$Provider.get(),
         operation: operation,
         settings: _settingsStore$Provider.get(),
@@ -1136,7 +1171,7 @@ class _ProjectComponent$OperationChangesModelFactory$Factory
 }
 
 class _ProjectComponent$OperationChangesModelFactory$Provider
-    implements _i10.Provider<_i33.OperationChangesModelFactory> {
+    implements _i10.Provider<_i34.OperationChangesModelFactory> {
   _ProjectComponent$OperationChangesModelFactory$Provider(
     this._projectComponent$operationChangesSource$Provider,
     this._settingsStore$Provider,
@@ -1147,18 +1182,18 @@ class _ProjectComponent$OperationChangesModelFactory$Provider
 
   final _SettingsStore$Provider _settingsStore$Provider;
 
-  late final _i33.OperationChangesModelFactory _factory =
+  late final _i34.OperationChangesModelFactory _factory =
       _ProjectComponent$OperationChangesModelFactory$Factory(
         _projectComponent$operationChangesSource$Provider,
         _settingsStore$Provider,
       );
 
   @override
-  _i33.OperationChangesModelFactory get() => _factory;
+  _i34.OperationChangesModelFactory get() => _factory;
 }
 
 class _ProjectComponent$OperationChangesOf$Provider
-    implements _i10.Provider<_i33.OperationChangesOf> {
+    implements _i10.Provider<_i34.OperationChangesOf> {
   const _ProjectComponent$OperationChangesOf$Provider(
     this._projectComponent$operationChangesModelFactory$Provider,
     this._module,
@@ -1170,13 +1205,13 @@ class _ProjectComponent$OperationChangesOf$Provider
   final _i7.ProjectModule _module;
 
   @override
-  _i33.OperationChangesOf get() => _module.operationChanges(
+  _i34.OperationChangesOf get() => _module.operationChanges(
     _projectComponent$operationChangesModelFactory$Provider.get(),
   );
 }
 
 class _ProjectComponent$OperationChangesSource$Provider
-    implements _i10.Provider<_i33.OperationChangesSource> {
+    implements _i10.Provider<_i34.OperationChangesSource> {
   const _ProjectComponent$OperationChangesSource$Provider(
     this._projectComponent$projectRepo$Provider,
     this._projectsEnvironment$Provider,
@@ -1195,7 +1230,7 @@ class _ProjectComponent$OperationChangesSource$Provider
   final _i7.ProjectModule _module;
 
   @override
-  _i33.OperationChangesSource get() => _module.operationChangesSource(
+  _i34.OperationChangesSource get() => _module.operationChangesSource(
     _projectComponent$projectRepo$Provider.get(),
     _projectsEnvironment$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
@@ -1203,7 +1238,7 @@ class _ProjectComponent$OperationChangesSource$Provider
 }
 
 class _ProjectComponent$ProjectFiles$Provider
-    implements _i10.Provider<_i34.ProjectFiles> {
+    implements _i10.Provider<_i35.ProjectFiles> {
   _ProjectComponent$ProjectFiles$Provider(
     this._projectComponent$stringProjectRoot$Provider,
     this._settingsStore$Provider,
@@ -1221,16 +1256,16 @@ class _ProjectComponent$ProjectFiles$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i34.ProjectFiles _singleton = _create();
+  late final _i35.ProjectFiles _singleton = _create();
 
-  _i34.ProjectFiles _create() => _module.projectFiles(
+  _i35.ProjectFiles _create() => _module.projectFiles(
     _projectComponent$stringProjectRoot$Provider.get(),
     _settingsStore$Provider.get(),
     _projectComponent$shellToasts$Provider.get(),
   );
 
   @override
-  _i34.ProjectFiles get() => _singleton;
+  _i35.ProjectFiles get() => _singleton;
 }
 
 class _ProjectComponent$ProjectRepo$Provider
@@ -1332,7 +1367,7 @@ class _ProjectComponent$ProjectScope$Provider
 }
 
 class _ProjectComponent$RefDeleteFlow$Provider
-    implements _i10.Provider<_i35.RefDeleteFlow> {
+    implements _i10.Provider<_i36.RefDeleteFlow> {
   _ProjectComponent$RefDeleteFlow$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$syncModel$Provider,
@@ -1347,15 +1382,15 @@ class _ProjectComponent$RefDeleteFlow$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i35.RefDeleteFlow _singleton = _create();
+  late final _i36.RefDeleteFlow _singleton = _create();
 
-  _i35.RefDeleteFlow _create() => _module.refDelete(
+  _i36.RefDeleteFlow _create() => _module.refDelete(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$syncModel$Provider.get(),
   );
 
   @override
-  _i35.RefDeleteFlow get() => _singleton;
+  _i36.RefDeleteFlow get() => _singleton;
 }
 
 class _ProjectComponent$ShellToasts$Provider
@@ -1379,7 +1414,7 @@ class _ProjectComponent$StringProjectRoot$Provider
 }
 
 class _ProjectComponent$SyncModel$Provider
-    implements _i10.Provider<_i36.SyncModel> {
+    implements _i10.Provider<_i37.SyncModel> {
   _ProjectComponent$SyncModel$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._remoteSyncOf$Provider,
@@ -1408,9 +1443,9 @@ class _ProjectComponent$SyncModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i36.SyncModel _singleton = _create();
+  late final _i37.SyncModel _singleton = _create();
 
-  _i36.SyncModel _create() => _module.syncModel(
+  _i37.SyncModel _create() => _module.syncModel(
     _projectComponent$graphViewModel$Provider.get(),
     _remoteSyncOf$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
@@ -1420,11 +1455,11 @@ class _ProjectComponent$SyncModel$Provider
   );
 
   @override
-  _i36.SyncModel get() => _singleton;
+  _i37.SyncModel get() => _singleton;
 }
 
 class _ProjectComponent$UndoTimelineModel$Provider
-    implements _i10.Provider<_i37.UndoTimelineModel> {
+    implements _i10.Provider<_i38.UndoTimelineModel> {
   _ProjectComponent$UndoTimelineModel$Provider(
     this._projectComponent$projectRepo$Provider,
     this._module,
@@ -1435,17 +1470,17 @@ class _ProjectComponent$UndoTimelineModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i37.UndoTimelineModel _singleton = _create();
+  late final _i38.UndoTimelineModel _singleton = _create();
 
-  _i37.UndoTimelineModel _create() =>
+  _i38.UndoTimelineModel _create() =>
       _module.undoTimeline(_projectComponent$projectRepo$Provider.get());
 
   @override
-  _i37.UndoTimelineModel get() => _singleton;
+  _i38.UndoTimelineModel get() => _singleton;
 }
 
 class _ProjectComponent$ViewStateCleanup$Provider
-    implements _i10.Provider<_i38.ViewStateCleanup> {
+    implements _i10.Provider<_i39.ViewStateCleanup> {
   _ProjectComponent$ViewStateCleanup$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$graphStackStore$Provider,
@@ -1468,9 +1503,9 @@ class _ProjectComponent$ViewStateCleanup$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i38.ViewStateCleanup _singleton = _create();
+  late final _i39.ViewStateCleanup _singleton = _create();
 
-  _i38.ViewStateCleanup _create() => _module.viewStateCleanup(
+  _i39.ViewStateCleanup _create() => _module.viewStateCleanup(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$graphStackStore$Provider.get(),
     _projectComponent$inspectorViewedStore$Provider.get(),
@@ -1478,7 +1513,7 @@ class _ProjectComponent$ViewStateCleanup$Provider
   );
 
   @override
-  _i38.ViewStateCleanup get() => _singleton;
+  _i39.ViewStateCleanup get() => _singleton;
 }
 
 class _ProjectComponentFactory$Provider
@@ -1494,18 +1529,84 @@ class _ProjectComponentFactory$Provider
   _i7.ProjectComponentFactory get() => _factory;
 }
 
-class _ProjectRegistry$Provider implements _i10.Provider<_i39.ProjectRegistry> {
+class _ProjectGraphHostFactory$Factory implements _i40.ProjectGraphHostFactory {
+  const _ProjectGraphHostFactory$Factory(
+    this._viewModelFactoryOfProjectGraphHostViewModel$Provider,
+    this._activeGraph$Provider,
+  );
+
+  final _ViewModelFactoryOfProjectGraphHostViewModel$Provider
+  _viewModelFactoryOfProjectGraphHostViewModel$Provider;
+
+  final _ActiveGraph$Provider _activeGraph$Provider;
+
+  @override
+  _i40.ProjectGraphHost create({
+    required _i9.ShellToasts toasts,
+    required _i40.ProjectGraphSlotsBuilder builder,
+    _i20.Key? key,
+  }) => _i40.ProjectGraphHost(
+    viewModelFactory: _viewModelFactoryOfProjectGraphHostViewModel$Provider
+        .get(),
+    activeGraph: _activeGraph$Provider.get(),
+    toasts: toasts,
+    builder: builder,
+    key: key,
+  );
+}
+
+class _ProjectGraphHostFactory$Provider
+    implements _i10.Provider<_i40.ProjectGraphHostFactory> {
+  _ProjectGraphHostFactory$Provider(
+    this._viewModelFactoryOfProjectGraphHostViewModel$Provider,
+    this._activeGraph$Provider,
+  );
+
+  final _ViewModelFactoryOfProjectGraphHostViewModel$Provider
+  _viewModelFactoryOfProjectGraphHostViewModel$Provider;
+
+  final _ActiveGraph$Provider _activeGraph$Provider;
+
+  late final _i40.ProjectGraphHostFactory _factory =
+      _ProjectGraphHostFactory$Factory(
+        _viewModelFactoryOfProjectGraphHostViewModel$Provider,
+        _activeGraph$Provider,
+      );
+
+  @override
+  _i40.ProjectGraphHostFactory get() => _factory;
+}
+
+class _ProjectGraphHostViewModel$Provider
+    implements _i10.Provider<_i41.ProjectGraphHostViewModel> {
+  const _ProjectGraphHostViewModel$Provider(
+    this._projectSession$Provider,
+    this._projectComponentFactory$Provider,
+  );
+
+  final _ProjectSession$Provider _projectSession$Provider;
+
+  final _ProjectComponentFactory$Provider _projectComponentFactory$Provider;
+
+  @override
+  _i41.ProjectGraphHostViewModel get() => _i41.ProjectGraphHostViewModel(
+    _projectSession$Provider.get(),
+    _projectComponentFactory$Provider.get(),
+  );
+}
+
+class _ProjectRegistry$Provider implements _i10.Provider<_i42.ProjectRegistry> {
   _ProjectRegistry$Provider(this._settingsStore$Provider);
 
   final _SettingsStore$Provider _settingsStore$Provider;
 
-  late final _i39.ProjectRegistry _singleton = _create();
+  late final _i42.ProjectRegistry _singleton = _create();
 
-  _i39.ProjectRegistry _create() =>
-      _i39.ProjectRegistry(_settingsStore$Provider.get());
+  _i42.ProjectRegistry _create() =>
+      _i42.ProjectRegistry(_settingsStore$Provider.get());
 
   @override
-  _i39.ProjectRegistry get() => _singleton;
+  _i42.ProjectRegistry get() => _singleton;
 }
 
 class _ProjectRepos$Provider implements _i10.Provider<_i8.ProjectRepos> {
@@ -1524,7 +1625,7 @@ class _ProjectRepos$Provider implements _i10.Provider<_i8.ProjectRepos> {
   _i8.ProjectRepos get() => _singleton;
 }
 
-class _ProjectSession$Provider implements _i10.Provider<_i40.ProjectSession> {
+class _ProjectSession$Provider implements _i10.Provider<_i43.ProjectSession> {
   _ProjectSession$Provider(
     this._projectRegistry$Provider,
     this._projectRepos$Provider,
@@ -1540,20 +1641,20 @@ class _ProjectSession$Provider implements _i10.Provider<_i40.ProjectSession> {
 
   final _i4.ProjectsModule _module;
 
-  late final _i40.ProjectSession _singleton = _create();
+  late final _i43.ProjectSession _singleton = _create();
 
-  _i40.ProjectSession _create() => _module.projectSession(
+  _i43.ProjectSession _create() => _module.projectSession(
     _projectRegistry$Provider.get(),
     _projectRepos$Provider.get(),
     _appWindows$Provider.get(),
   );
 
   @override
-  _i40.ProjectSession get() => _singleton;
+  _i43.ProjectSession get() => _singleton;
 }
 
 class _ProjectsEnvironment$Provider
-    implements _i10.Provider<_i41.ProjectsEnvironment> {
+    implements _i10.Provider<_i44.ProjectsEnvironment> {
   _ProjectsEnvironment$Provider(
     this._zanshinWorker$Provider,
     this._getDiagnostics$Provider,
@@ -1566,30 +1667,30 @@ class _ProjectsEnvironment$Provider
 
   final _i4.ProjectsModule _module;
 
-  late final _i41.ProjectsEnvironment _singleton = _create();
+  late final _i44.ProjectsEnvironment _singleton = _create();
 
-  _i41.ProjectsEnvironment _create() => _module.projectsEnvironment(
+  _i44.ProjectsEnvironment _create() => _module.projectsEnvironment(
     _zanshinWorker$Provider.get(),
     _getDiagnostics$Provider.get(),
   );
 
   @override
-  _i41.ProjectsEnvironment get() => _singleton;
+  _i44.ProjectsEnvironment get() => _singleton;
 }
 
 class _ProjectsSearchFocus$Provider
-    implements _i10.Provider<_i42.ProjectsSearchFocus> {
+    implements _i10.Provider<_i45.ProjectsSearchFocus> {
   _ProjectsSearchFocus$Provider();
 
-  late final _i42.ProjectsSearchFocus _singleton = _create();
+  late final _i45.ProjectsSearchFocus _singleton = _create();
 
-  _i42.ProjectsSearchFocus _create() => _i42.ProjectsSearchFocus();
+  _i45.ProjectsSearchFocus _create() => _i45.ProjectsSearchFocus();
 
   @override
-  _i42.ProjectsSearchFocus get() => _singleton;
+  _i45.ProjectsSearchFocus get() => _singleton;
 }
 
-class _ProjectsWindowFactory$Factory implements _i43.ProjectsWindowFactory {
+class _ProjectsWindowFactory$Factory implements _i46.ProjectsWindowFactory {
   const _ProjectsWindowFactory$Factory(
     this._projectSession$Provider,
     this._projectRegistry$Provider,
@@ -1606,10 +1707,10 @@ class _ProjectsWindowFactory$Factory implements _i43.ProjectsWindowFactory {
   final _ProjectsSearchFocus$Provider _projectsSearchFocus$Provider;
 
   @override
-  _i43.ProjectsWindow create({
-    _i44.ValueChanged<_i40.ProjectOpened>? onOpened,
+  _i46.ProjectsWindow create({
+    _i47.ValueChanged<_i43.ProjectOpened>? onOpened,
     _i20.Key? key,
-  }) => _i43.ProjectsWindow(
+  }) => _i46.ProjectsWindow(
     session: _projectSession$Provider.get(),
     registry: _projectRegistry$Provider.get(),
     environment: _projectsEnvironment$Provider.get(),
@@ -1620,7 +1721,7 @@ class _ProjectsWindowFactory$Factory implements _i43.ProjectsWindowFactory {
 }
 
 class _ProjectsWindowFactory$Provider
-    implements _i10.Provider<_i43.ProjectsWindowFactory> {
+    implements _i10.Provider<_i46.ProjectsWindowFactory> {
   _ProjectsWindowFactory$Provider(
     this._projectSession$Provider,
     this._projectRegistry$Provider,
@@ -1636,7 +1737,7 @@ class _ProjectsWindowFactory$Provider
 
   final _ProjectsSearchFocus$Provider _projectsSearchFocus$Provider;
 
-  late final _i43.ProjectsWindowFactory _factory =
+  late final _i46.ProjectsWindowFactory _factory =
       _ProjectsWindowFactory$Factory(
         _projectSession$Provider,
         _projectRegistry$Provider,
@@ -1645,7 +1746,7 @@ class _ProjectsWindowFactory$Provider
       );
 
   @override
-  _i43.ProjectsWindowFactory get() => _factory;
+  _i46.ProjectsWindowFactory get() => _factory;
 }
 
 class _RefListSourceOf$Provider implements _i10.Provider<_i7.RefListSourceOf> {
@@ -1673,7 +1774,7 @@ class _RemoteSyncOf$Provider implements _i10.Provider<_i7.RemoteSyncOf> {
 }
 
 class _RevsetConfigsWindowFactory$Factory
-    implements _i45.RevsetConfigsWindowFactory {
+    implements _i48.RevsetConfigsWindowFactory {
   const _RevsetConfigsWindowFactory$Factory(
     this._settingsStore$Provider,
     this._activeGraph$Provider,
@@ -1690,8 +1791,8 @@ class _RevsetConfigsWindowFactory$Factory
   final _OpenUrl$Provider _openUrl$Provider;
 
   @override
-  _i45.RevsetConfigsWindow create({String? windowKey, _i20.Key? key}) =>
-      _i45.RevsetConfigsWindow(
+  _i48.RevsetConfigsWindow create({String? windowKey, _i20.Key? key}) =>
+      _i48.RevsetConfigsWindow(
         settings: _settingsStore$Provider.get(),
         graph: _activeGraph$Provider.get(),
         windows: _appWindows$Provider.get(),
@@ -1702,7 +1803,7 @@ class _RevsetConfigsWindowFactory$Factory
 }
 
 class _RevsetConfigsWindowFactory$Provider
-    implements _i10.Provider<_i45.RevsetConfigsWindowFactory> {
+    implements _i10.Provider<_i48.RevsetConfigsWindowFactory> {
   _RevsetConfigsWindowFactory$Provider(
     this._settingsStore$Provider,
     this._activeGraph$Provider,
@@ -1718,7 +1819,7 @@ class _RevsetConfigsWindowFactory$Provider
 
   final _OpenUrl$Provider _openUrl$Provider;
 
-  late final _i45.RevsetConfigsWindowFactory _factory =
+  late final _i48.RevsetConfigsWindowFactory _factory =
       _RevsetConfigsWindowFactory$Factory(
         _settingsStore$Provider,
         _activeGraph$Provider,
@@ -1727,31 +1828,30 @@ class _RevsetConfigsWindowFactory$Provider
       );
 
   @override
-  _i45.RevsetConfigsWindowFactory get() => _factory;
+  _i48.RevsetConfigsWindowFactory get() => _factory;
 }
 
-class _SettingsStore$Provider implements _i10.Provider<_i46.SettingsStore> {
+class _SettingsStore$Provider implements _i10.Provider<_i49.SettingsStore> {
   _SettingsStore$Provider(this._module);
 
   final _i3.BootModule _module;
 
-  late final _i46.SettingsStore _singleton = _create();
+  late final _i49.SettingsStore _singleton = _create();
 
-  _i46.SettingsStore _create() => _module.settings();
+  _i49.SettingsStore _create() => _module.settings();
 
   @override
-  _i46.SettingsStore get() => _singleton;
+  _i49.SettingsStore get() => _singleton;
 }
 
 class _SettingsViewModel$Provider
-    implements _i10.Provider<_i47.SettingsViewModel> {
+    implements _i10.Provider<_i50.SettingsViewModel> {
   const _SettingsViewModel$Provider(
     this._settingsStore$Provider,
     this._projectsEnvironment$Provider,
     this._projectSession$Provider,
     this._activeGraph$Provider,
     this._installedCodeFonts$Provider,
-    this._module,
   );
 
   final _SettingsStore$Provider _settingsStore$Provider;
@@ -1764,19 +1864,17 @@ class _SettingsViewModel$Provider
 
   final _InstalledCodeFonts$Provider _installedCodeFonts$Provider;
 
-  final _i5.AppModule _module;
-
   @override
-  _i47.SettingsViewModel get() => _module.settingsViewModel(
-    _settingsStore$Provider.get(),
-    _projectsEnvironment$Provider.get(),
-    _projectSession$Provider.get(),
-    _activeGraph$Provider.get(),
-    _installedCodeFonts$Provider.get(),
+  _i50.SettingsViewModel get() => _i50.SettingsViewModel(
+    store: _settingsStore$Provider.get(),
+    environment: _projectsEnvironment$Provider.get(),
+    session: _projectSession$Provider.get(),
+    graph: _activeGraph$Provider.get(),
+    codeFonts: _installedCodeFonts$Provider.get(),
   );
 }
 
-class _SettingsWindowFactory$Factory implements _i48.SettingsWindowFactory {
+class _SettingsWindowFactory$Factory implements _i51.SettingsWindowFactory {
   const _SettingsWindowFactory$Factory(
     this._appWindows$Provider,
     this._settingsWindowState$Provider,
@@ -1790,8 +1888,8 @@ class _SettingsWindowFactory$Factory implements _i48.SettingsWindowFactory {
   final _SettingsViewModel$Provider _settingsViewModel$Provider;
 
   @override
-  _i48.SettingsWindow create({String? windowKey, _i20.Key? key}) =>
-      _i48.SettingsWindow(
+  _i51.SettingsWindow create({String? windowKey, _i20.Key? key}) =>
+      _i51.SettingsWindow(
         windows: _appWindows$Provider.get(),
         state: _settingsWindowState$Provider.get(),
         viewModel: _settingsViewModel$Provider.get(),
@@ -1801,7 +1899,7 @@ class _SettingsWindowFactory$Factory implements _i48.SettingsWindowFactory {
 }
 
 class _SettingsWindowFactory$Provider
-    implements _i10.Provider<_i48.SettingsWindowFactory> {
+    implements _i10.Provider<_i51.SettingsWindowFactory> {
   _SettingsWindowFactory$Provider(
     this._appWindows$Provider,
     this._settingsWindowState$Provider,
@@ -1814,7 +1912,7 @@ class _SettingsWindowFactory$Provider
 
   final _SettingsViewModel$Provider _settingsViewModel$Provider;
 
-  late final _i48.SettingsWindowFactory _factory =
+  late final _i51.SettingsWindowFactory _factory =
       _SettingsWindowFactory$Factory(
         _appWindows$Provider,
         _settingsWindowState$Provider,
@@ -1822,24 +1920,24 @@ class _SettingsWindowFactory$Provider
       );
 
   @override
-  _i48.SettingsWindowFactory get() => _factory;
+  _i51.SettingsWindowFactory get() => _factory;
 }
 
 class _SettingsWindowState$Provider
-    implements _i10.Provider<_i49.SettingsWindowState> {
+    implements _i10.Provider<_i52.SettingsWindowState> {
   _SettingsWindowState$Provider();
 
-  late final _i49.SettingsWindowState _singleton = _create();
+  late final _i52.SettingsWindowState _singleton = _create();
 
-  _i49.SettingsWindowState _create() => _i49.SettingsWindowState();
+  _i52.SettingsWindowState _create() => _i52.SettingsWindowState();
 
   @override
-  _i49.SettingsWindowState get() => _singleton;
+  _i52.SettingsWindowState get() => _singleton;
 }
 
 class _ViewModelFactoryOfFloatingShellViewModel$Provider
     implements
-        _i10.Provider<_i50.ViewModelFactory<_i18.FloatingShellViewModel>> {
+        _i10.Provider<_i53.ViewModelFactory<_i18.FloatingShellViewModel>> {
   const _ViewModelFactoryOfFloatingShellViewModel$Provider(
     this._floatingShellViewModel$Provider,
   );
@@ -1847,16 +1945,16 @@ class _ViewModelFactoryOfFloatingShellViewModel$Provider
   final _FloatingShellViewModel$Provider _floatingShellViewModel$Provider;
 
   @override
-  _i50.ViewModelFactory<_i18.FloatingShellViewModel> get() =>
+  _i53.ViewModelFactory<_i18.FloatingShellViewModel> get() =>
       ({
-        required _i50.ViewModelWidgetBuilder<_i18.FloatingShellViewModel>
+        required _i53.ViewModelWidgetBuilder<_i18.FloatingShellViewModel>
         builder,
-        _i51.Widget? child,
-        _i50.ViewModelErrorBuilder? error,
-        _i50.ViewModelInitializer<_i18.FloatingShellViewModel>? init,
+        _i54.Widget? child,
+        _i53.ViewModelErrorBuilder? error,
+        _i53.ViewModelInitializer<_i18.FloatingShellViewModel>? init,
         _i20.Key? key,
-        _i51.Widget? loading,
-      }) => _i50.ViewModelBuilder<_i18.FloatingShellViewModel>(
+        _i54.Widget? loading,
+      }) => _i53.ViewModelBuilder<_i18.FloatingShellViewModel>(
         key: key,
         viewModelProvider: _floatingShellViewModel$Provider,
         init: init,
@@ -1867,8 +1965,66 @@ class _ViewModelFactoryOfFloatingShellViewModel$Provider
       );
 }
 
+class _ViewModelFactoryOfHomePageViewModel$Provider
+    implements _i10.Provider<_i53.ViewModelFactory<_i21.HomePageViewModel>> {
+  const _ViewModelFactoryOfHomePageViewModel$Provider(
+    this._homePageViewModel$Provider,
+  );
+
+  final _HomePageViewModel$Provider _homePageViewModel$Provider;
+
+  @override
+  _i53.ViewModelFactory<_i21.HomePageViewModel> get() =>
+      ({
+        required _i53.ViewModelWidgetBuilder<_i21.HomePageViewModel> builder,
+        _i54.Widget? child,
+        _i53.ViewModelErrorBuilder? error,
+        _i53.ViewModelInitializer<_i21.HomePageViewModel>? init,
+        _i20.Key? key,
+        _i54.Widget? loading,
+      }) => _i53.ViewModelBuilder<_i21.HomePageViewModel>(
+        key: key,
+        viewModelProvider: _homePageViewModel$Provider,
+        init: init,
+        loading: loading,
+        error: error,
+        builder: builder,
+        child: child,
+      );
+}
+
+class _ViewModelFactoryOfProjectGraphHostViewModel$Provider
+    implements
+        _i10.Provider<_i53.ViewModelFactory<_i41.ProjectGraphHostViewModel>> {
+  const _ViewModelFactoryOfProjectGraphHostViewModel$Provider(
+    this._projectGraphHostViewModel$Provider,
+  );
+
+  final _ProjectGraphHostViewModel$Provider _projectGraphHostViewModel$Provider;
+
+  @override
+  _i53.ViewModelFactory<_i41.ProjectGraphHostViewModel> get() =>
+      ({
+        required _i53.ViewModelWidgetBuilder<_i41.ProjectGraphHostViewModel>
+        builder,
+        _i54.Widget? child,
+        _i53.ViewModelErrorBuilder? error,
+        _i53.ViewModelInitializer<_i41.ProjectGraphHostViewModel>? init,
+        _i20.Key? key,
+        _i54.Widget? loading,
+      }) => _i53.ViewModelBuilder<_i41.ProjectGraphHostViewModel>(
+        key: key,
+        viewModelProvider: _projectGraphHostViewModel$Provider,
+        init: init,
+        loading: loading,
+        error: error,
+        builder: builder,
+        child: child,
+      );
+}
+
 class _ViewModelFactoryOfZanshinAppViewModel$Provider
-    implements _i10.Provider<_i50.ViewModelFactory<_i52.ZanshinAppViewModel>> {
+    implements _i10.Provider<_i53.ViewModelFactory<_i55.ZanshinAppViewModel>> {
   const _ViewModelFactoryOfZanshinAppViewModel$Provider(
     this._zanshinAppViewModel$Provider,
   );
@@ -1876,15 +2032,15 @@ class _ViewModelFactoryOfZanshinAppViewModel$Provider
   final _ZanshinAppViewModel$Provider _zanshinAppViewModel$Provider;
 
   @override
-  _i50.ViewModelFactory<_i52.ZanshinAppViewModel> get() =>
+  _i53.ViewModelFactory<_i55.ZanshinAppViewModel> get() =>
       ({
-        required _i50.ViewModelWidgetBuilder<_i52.ZanshinAppViewModel> builder,
-        _i51.Widget? child,
-        _i50.ViewModelErrorBuilder? error,
-        _i50.ViewModelInitializer<_i52.ZanshinAppViewModel>? init,
+        required _i53.ViewModelWidgetBuilder<_i55.ZanshinAppViewModel> builder,
+        _i54.Widget? child,
+        _i53.ViewModelErrorBuilder? error,
+        _i53.ViewModelInitializer<_i55.ZanshinAppViewModel>? init,
         _i20.Key? key,
-        _i51.Widget? loading,
-      }) => _i50.ViewModelBuilder<_i52.ZanshinAppViewModel>(
+        _i54.Widget? loading,
+      }) => _i53.ViewModelBuilder<_i55.ZanshinAppViewModel>(
         key: key,
         viewModelProvider: _zanshinAppViewModel$Provider,
         init: init,
@@ -1896,21 +2052,21 @@ class _ViewModelFactoryOfZanshinAppViewModel$Provider
 }
 
 class _WindowAppearanceSync$Provider
-    implements _i10.Provider<_i53.WindowAppearanceSync> {
+    implements _i10.Provider<_i56.WindowAppearanceSync> {
   _WindowAppearanceSync$Provider(this._settingsStore$Provider);
 
   final _SettingsStore$Provider _settingsStore$Provider;
 
-  late final _i53.WindowAppearanceSync _singleton = _create();
+  late final _i56.WindowAppearanceSync _singleton = _create();
 
-  _i53.WindowAppearanceSync _create() =>
-      _i53.WindowAppearanceSync(_settingsStore$Provider.get());
+  _i56.WindowAppearanceSync _create() =>
+      _i56.WindowAppearanceSync(_settingsStore$Provider.get());
 
   @override
-  _i53.WindowAppearanceSync get() => _singleton;
+  _i56.WindowAppearanceSync get() => _singleton;
 }
 
-class _ZanshinAppFactory$Factory implements _i54.ZanshinAppFactory {
+class _ZanshinAppFactory$Factory implements _i57.ZanshinAppFactory {
   const _ZanshinAppFactory$Factory(
     this._homePageFactory$Provider,
     this._zanshinWindowRootFactory$Provider,
@@ -1921,7 +2077,7 @@ class _ZanshinAppFactory$Factory implements _i54.ZanshinAppFactory {
   final _ZanshinWindowRootFactory$Provider _zanshinWindowRootFactory$Provider;
 
   @override
-  _i54.ZanshinApp create({_i20.Key? key}) => _i54.ZanshinApp(
+  _i57.ZanshinApp create({_i20.Key? key}) => _i57.ZanshinApp(
     homePageFactory: _homePageFactory$Provider.get(),
     rootFactory: _zanshinWindowRootFactory$Provider.get(),
     key: key,
@@ -1929,7 +2085,7 @@ class _ZanshinAppFactory$Factory implements _i54.ZanshinAppFactory {
 }
 
 class _ZanshinAppFactory$Provider
-    implements _i10.Provider<_i54.ZanshinAppFactory> {
+    implements _i10.Provider<_i57.ZanshinAppFactory> {
   _ZanshinAppFactory$Provider(
     this._homePageFactory$Provider,
     this._zanshinWindowRootFactory$Provider,
@@ -1939,17 +2095,17 @@ class _ZanshinAppFactory$Provider
 
   final _ZanshinWindowRootFactory$Provider _zanshinWindowRootFactory$Provider;
 
-  late final _i54.ZanshinAppFactory _factory = _ZanshinAppFactory$Factory(
+  late final _i57.ZanshinAppFactory _factory = _ZanshinAppFactory$Factory(
     _homePageFactory$Provider,
     _zanshinWindowRootFactory$Provider,
   );
 
   @override
-  _i54.ZanshinAppFactory get() => _factory;
+  _i57.ZanshinAppFactory get() => _factory;
 }
 
 class _ZanshinAppViewModel$Provider
-    implements _i10.Provider<_i52.ZanshinAppViewModel> {
+    implements _i10.Provider<_i55.ZanshinAppViewModel> {
   const _ZanshinAppViewModel$Provider(
     this._settingsStore$Provider,
     this._installedCodeFonts$Provider,
@@ -1960,7 +2116,7 @@ class _ZanshinAppViewModel$Provider
   final _InstalledCodeFonts$Provider _installedCodeFonts$Provider;
 
   @override
-  _i52.ZanshinAppViewModel get() => _i52.ZanshinAppViewModel(
+  _i55.ZanshinAppViewModel get() => _i55.ZanshinAppViewModel(
     _settingsStore$Provider.get(),
     _installedCodeFonts$Provider.get(),
   );
@@ -2009,7 +2165,7 @@ class _ZanshinApplication$Provider
 }
 
 class _ZanshinWindowRootFactory$Factory
-    implements _i55.ZanshinWindowRootFactory {
+    implements _i58.ZanshinWindowRootFactory {
   const _ZanshinWindowRootFactory$Factory(
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
@@ -2024,12 +2180,12 @@ class _ZanshinWindowRootFactory$Factory
   final _IconRegistry$Provider _iconRegistry$Provider;
 
   @override
-  _i55.ZanshinWindowRoot create({
+  _i58.ZanshinWindowRoot create({
     required String windowKey,
-    required _i51.Widget child,
+    required _i54.Widget child,
     bool? sizeToContent,
     _i20.Key? key,
-  }) => _i55.ZanshinWindowRoot(
+  }) => _i58.ZanshinWindowRoot(
     viewModelFactory: _viewModelFactoryOfZanshinAppViewModel$Provider.get(),
     tracker: _activeWindowTracker$Provider.get(),
     icons: _iconRegistry$Provider.get(),
@@ -2041,7 +2197,7 @@ class _ZanshinWindowRootFactory$Factory
 }
 
 class _ZanshinWindowRootFactory$Provider
-    implements _i10.Provider<_i55.ZanshinWindowRootFactory> {
+    implements _i10.Provider<_i58.ZanshinWindowRootFactory> {
   _ZanshinWindowRootFactory$Provider(
     this._viewModelFactoryOfZanshinAppViewModel$Provider,
     this._activeWindowTracker$Provider,
@@ -2055,7 +2211,7 @@ class _ZanshinWindowRootFactory$Provider
 
   final _IconRegistry$Provider _iconRegistry$Provider;
 
-  late final _i55.ZanshinWindowRootFactory _factory =
+  late final _i58.ZanshinWindowRootFactory _factory =
       _ZanshinWindowRootFactory$Factory(
         _viewModelFactoryOfZanshinAppViewModel$Provider,
         _activeWindowTracker$Provider,
@@ -2063,18 +2219,18 @@ class _ZanshinWindowRootFactory$Provider
       );
 
   @override
-  _i55.ZanshinWindowRootFactory get() => _factory;
+  _i58.ZanshinWindowRootFactory get() => _factory;
 }
 
-class _ZanshinWorker$Provider implements _i10.Provider<_i56.ZanshinWorker> {
+class _ZanshinWorker$Provider implements _i10.Provider<_i59.ZanshinWorker> {
   _ZanshinWorker$Provider(this._module);
 
   final _i3.BootModule _module;
 
-  late final _i56.ZanshinWorker _singleton = _create();
+  late final _i59.ZanshinWorker _singleton = _create();
 
-  _i56.ZanshinWorker _create() => _module.worker();
+  _i59.ZanshinWorker _create() => _module.worker();
 
   @override
-  _i56.ZanshinWorker get() => _singleton;
+  _i59.ZanshinWorker get() => _singleton;
 }

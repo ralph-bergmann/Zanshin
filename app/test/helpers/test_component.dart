@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: a test component needs several entry points, one per object the tests read from the graph.
+// ignore_for_file: inject_lints/prefer_single_entry_point
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +16,7 @@ import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_ports.dart' show RepoGraphSource;
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
+import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
@@ -110,6 +114,10 @@ abstract class TestComponent {
   /// The graph of an open repository.
   @inject
   ProjectComponentFactory get projectScopes;
+
+  /// The project window's graph hosts.
+  @inject
+  ProjectGraphHostFactory get graphHosts;
 
   /// The window roots.
   @inject

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
+import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
@@ -100,9 +101,10 @@ void main() {
     final HomePage home = tester.widget<HomePage>(homePage);
     expect(home.projects, sameSession);
     expect(graph.session, sameSession, reason: 'a singleton');
-    expect(home.activeGraph, same(graph.activeGraph));
+    final ProjectGraphHost host = tester.widget<ProjectGraphHost>(find.byType(ProjectGraphHost));
+    expect(host.activeGraph, same(graph.activeGraph));
     expect(
-      home.activeGraph,
+      host.activeGraph,
       same(graph.application.menu.graph),
       reason: 'the menu bar reads the graph the page publishes',
     );
@@ -191,6 +193,7 @@ void main() {
     shell.theme.complete(_shell());
     await tester.pumpAndSettle();
     final HomePage home = tester.widget<HomePage>(find.byType(HomePage));
+    final ProjectGraphHost host = tester.widget<ProjectGraphHost>(find.byType(ProjectGraphHost));
     final projects = (graph.coordinator.buildProjects((_) {}) as ZanshinWindowRoot).child as ProjectsWindow;
     final configurations = (graph.coordinator.buildRevsetConfigs() as ZanshinWindowRoot).child as RevsetConfigsWindow;
     final settingsRoot = graph.coordinator.buildSettings() as ZanshinWindowRoot;
@@ -199,7 +202,7 @@ void main() {
     expect(<Object>{home.projects, projects.session, settings.viewModel.session}, <Object>{graph.session});
     expect(<Object>{configurations.settings, settings.viewModel.store}, <Object>{graph.settings});
     expect(projects.registry, same(graph.session.registry), reason: "the Projects content's registry over that store");
-    expect(<Object>{home.activeGraph, configurations.graph, settings.viewModel.graph}, <Object>{graph.activeGraph});
+    expect(<Object>{host.activeGraph, configurations.graph, settings.viewModel.graph}, <Object>{graph.activeGraph});
     expect((settingsRoot.windowKey, settingsRoot.sizeToContent), (settingsWindowKey, true));
   });
 

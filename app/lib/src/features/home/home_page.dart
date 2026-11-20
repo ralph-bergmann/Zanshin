@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:inject_flutter/inject_flutter.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
 import 'package:zanshin_settings/zanshin_settings.dart' show ProjectEntry;
 import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -15,7 +14,6 @@ import '../bookmarks/bookmark_list_view.dart';
 import '../graph/active_graph.dart';
 import '../graph/graph_search_field.dart' show GraphSearchShortcuts;
 import '../projects/project_capsule.dart';
-import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
 import '../projects/project_window_title.dart';
 import '../shell/floating_shell.dart';
@@ -26,7 +24,7 @@ import '../shell/top_bar.dart';
 import '../undo_timeline/undo_timeline_view.dart';
 import '../window/app_window_actions.dart';
 import '../window/app_windows.dart' show mainWindowTitle;
-import 'open_report_toast.dart';
+import 'home_page_view_model.dart';
 import 'project_graph_host.dart';
 import 'project_scope.dart';
 
@@ -40,7 +38,7 @@ part 'home_page.factory.dart';
 ///
 /// Story 10.12: while a project is open the shell holds its commit graph ([ProjectGraphHost]): the graph, VIEW's
 /// controls and search, New change, the inspector, the @ pill and the stale notice; the graph is published to
-/// [activeGraph], and the rail's Undo Timeline runs through its model. ACTION's sync island is Reload (⌘R's tooltip):
+/// [ActiveGraph], and the rail's Undo Timeline runs through its model. ACTION's sync island is Reload (⌘R's tooltip):
 /// one [ProjectSession.refresh] and one graph reload per press, each coalesced; disabled without a project — then
 /// Fetch and Push… (Story 11.8). Without
 /// one VIEW and New change stay empty islands. The bar's row is the window's drag region (design question (a),
@@ -51,41 +49,37 @@ class HomePage extends StatelessWidget {
   @assistedInject
   const HomePage({
     required this.viewModelFactory,
+    required this.pageViewModelFactory,
     required this.projects,
-    required this.scopes,
-    required this.activeGraph,
+    required this.graphHosts,
     @assisted super.key,
   });
 
   /// Binds the shell's view model to this page.
   final ViewModelFactory<FloatingShellViewModel> viewModelFactory;
 
+  /// Binds the page's own view model: the window's key status and the open reports.
+  final ViewModelFactory<HomePageViewModel> pageViewModelFactory;
+
   /// The open project.
   final ProjectSession projects;
 
-  /// Creates the graph of the open repository.
-  final ProjectComponentFactory scopes;
-
-  /// The project window's graph, which the page's graph host publishes.
-  final ActiveGraph activeGraph;
+  /// Creates the graph host of the open repository.
+  final ProjectGraphHostFactory graphHosts;
 
   @override
-  Widget build(BuildContext context) => _OnWindowActive(
-    // What other apps changed in the working copy meanwhile.
-    onActive: projects.refresh,
-    child: ListenableBuilder(
-      listenable: projects,
-      builder: (context, shell) => ProjectWindowTitle(title: projects.current?.name ?? mainWindowTitle, child: shell!),
-      child: viewModelFactory(
-        builder: (context, vm, _) => _OpenReportToast(
-          session: projects,
-          toasts: vm.toasts,
-          child: ListenableBuilder(
+  Widget build(BuildContext context) => pageViewModelFactory(
+    builder: (context, page, _) => _OnWindowActive(
+      page: page,
+      child: ListenableBuilder(
+        listenable: projects,
+        builder: (context, shell) =>
+            ProjectWindowTitle(title: projects.current?.name ?? mainWindowTitle, child: shell!),
+        child: viewModelFactory(
+          init: (vm) => page.showOpenReports(vm.toasts),
+          builder: (context, vm, _) => ListenableBuilder(
             listenable: vm.toasts,
-            builder: (context, _) => ProjectGraphHost(
-              session: projects,
-              scopes: scopes,
-              activeGraph: activeGraph,
+            builder: (context, _) => graphHosts.create(
               toasts: vm.toasts,
               builder: (context, graph) {
                 final ProjectScope? scope = graph.scope;
@@ -112,7 +106,10 @@ class HomePage extends StatelessWidget {
                       graph: graph.graph,
                       // An opaque target, so a press in the bar's row moves the window and never reaches the graph below.
                       barRow: const WindowDragArea(child: ColoredBox(color: Color(0x00000000))),
-                      projectCapsule: ListenableBuilder(listenable: projects, builder: (context, _) => _place(context)),
+                      projectCapsule: ListenableBuilder(
+                        listenable: projects,
+                        builder: (context, _) => _Place(projects: projects),
+                      ),
                       view: graph.view,
                       syncGroup: graph.sync,
                       newChange: graph.newChange,
@@ -133,11 +130,18 @@ class HomePage extends StatelessWidget {
       ),
     ),
   );
+}
 
-  /// PLACE: the capsule of the open project, else the empty island. All Projects… opens or brings forward the Projects
-  /// window through the window's [AppWindowActionsScope] (Story 11.12) and stays disabled without one (a catalogue
-  /// preview), and so do Project Settings… (the Project tab) and Settings… (the tab shown last; Story 11.7).
-  Widget _place(BuildContext context) {
+/// PLACE: the capsule of the open project, else the empty island. All Projects… opens or brings forward the Projects
+/// window through the window's [AppWindowActionsScope] (Story 11.12) and stays disabled without one (a catalogue
+/// preview), and so do Project Settings… (the Project tab) and Settings… (the tab shown last; Story 11.7).
+class _Place extends StatelessWidget {
+  const _Place({required this.projects});
+
+  final ProjectSession projects;
+
+  @override
+  Widget build(BuildContext context) {
     final ProjectEntry? project = projects.current;
     if (project == null) {
       return const ShellEmptyIsland();
@@ -154,115 +158,19 @@ class HomePage extends StatelessWidget {
   }
 }
 
-/// Shows the [session]'s creation report in [toasts] — at mount and whenever one arrives — and takes it (Story 10.23,
-/// I2): "Opened ‹name›" with each warning as a warn clause, every line in the tooltip, no Undo.
-class _OpenReportToast extends StatefulWidget {
-  const _OpenReportToast({required this.session, required this.toasts, required this.child});
+/// Hands the window's key status ([ZsAppearance.inactive]) to [page] at mount and whenever it changes, so the page
+/// refreshes the project each time the window turns active again.
+class _OnWindowActive extends StatelessWidget {
+  const _OnWindowActive({required this.page, required this.child});
 
-  final ProjectSession session;
-  final ShellToasts toasts;
-  final Widget child;
-
-  @override
-  State<_OpenReportToast> createState() => _OpenReportToastState();
-}
-
-class _OpenReportToastState extends State<_OpenReportToast> {
-  @override
-  void initState() {
-    super.initState();
-    widget.session.openReport.addListener(_report);
-    // After this frame: showing notifies the toast slot's builder, which may not build during this one.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _report();
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    widget.session.openReport.removeListener(_report);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-
-  void _report() {
-    if (widget.session.openReport.value == null) {
-      return;
-    }
-    final ProjectOpenReport report = widget.session.takeOpenReport()!;
-    // Story 11.22: Track acts in the repository the report is about, even after a later switch.
-    final ProjectRepo? repo = widget.session.repo;
-    widget.toasts.show(
-      ShellToastEntry(
-        tone: report.trackableRemoteBookmarks.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
-        build: (context, dismiss) => openReportToast(
-          context,
-          report,
-          onTrack: () {
-            dismiss();
-            unawaited(_track(repo, report.trackableRemoteBookmarks));
-          },
-          onDismiss: dismiss,
-        ),
-      ),
-    );
-  }
-
-  /// `jj bookmark track` of [symbols] in [repo]; a failure shows jj's text (else the error) as an error toast.
-  Future<void> _track(ProjectRepo? repo, List<String> symbols) async {
-    try {
-      await repo?.trackBookmarks(symbols);
-    } on Object catch (error) {
-      final String text = error is ZanshinFfiException
-          ? <String>[error.context ?? error.code, ...error.hints].join('\n')
-          : '$error';
-      widget.toasts.show(
-        ShellToastEntry(
-          tone: ZsToastTone.error,
-          build: (context, dismiss) => ZsToast(
-            tone: ZsToastTone.error,
-            message: TextSpan(text: text),
-            // The toast draws one line: jj's further lines show in its tooltip, in mono.
-            tooltip: text.contains('\n') ? text : null,
-            tooltipMono: true,
-            onDismiss: dismiss,
-            identifier: 'project-toast-track-error',
-          ),
-        ),
-      );
-    }
-  }
-}
-
-/// Runs [onActive] each time the window turns active again ([ZsAppearance.inactive] true → false).
-class _OnWindowActive extends StatefulWidget {
-  const _OnWindowActive({required this.onActive, required this.child});
-
-  final VoidCallback onActive;
+  final HomePageViewModel page;
 
   final Widget child;
 
   @override
-  State<_OnWindowActive> createState() => _OnWindowActiveState();
-}
-
-class _OnWindowActiveState extends State<_OnWindowActive> {
-  bool? _inactive;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final bool inactive = ZsAppearance.of(context).inactive;
-    if (_inactive == true && !inactive) {
-      widget.onActive();
-    }
-    _inactive = inactive;
+  Widget build(BuildContext context) {
+    // Only the appearance and the parent rebuild this widget; the view model acts on a change of the flag only.
+    page.windowInactive(inactive: ZsAppearance.of(context).inactive);
+    return child;
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

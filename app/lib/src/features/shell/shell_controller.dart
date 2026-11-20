@@ -86,6 +86,12 @@ class ShellController extends ChangeNotifier {
   /// Runs with the inspector width a drag, reset or key step ended at.
   ValueChanged<double>? onInspectorWidthCommitted;
 
+  /// The item the pinned panel showed last, kept for its exit; the panels record it as they build.
+  ShellRailItem? shownPanel;
+
+  /// The item the flyout showed last, kept for its exit; the panels record it as they build.
+  ShellRailItem? shownFlyout;
+
   double _panelWidth;
   double _inspectorWidth;
   String? _pinnedId;

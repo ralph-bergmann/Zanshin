@@ -3311,3 +3311,30 @@ Ralph and Claude went through the inspector point by point; each point was check
   - `app/test/features/projects/project_window_title_test.dart:49`, `:53` — a new `titled(...)` widget makes `ProjectWindowTitle` run its update.
   - `app/test/features/shell/shell_layout_test.dart:134`, `:136` — `_layout(1192)` built twice to show two builds are equal and hash the same.
   - **Follow-up:** none; listed so Ralph knows these ignores guard what the test checks.
+
+## Surfaced in Story 12.3 (bmad-build-auto, 2026-11-20)
+
+- **Question for Ralph: `RefDeleteSheet` keeps a `State` for its chosen option and hovered row.** Low.
+  - `app/lib/src/features/bookmarks/ref_delete.dart`: the sheet runs on its own in `ref_delete_test.dart` and in `widgetbook/folders/bookmarks.dart`, where no parent holds the choice, so the flags stay in a `State` with an ignore whose `// WHY:` says the reason is not on the epic's list. The logic sits in `_RefDeleteSheetController`.
+  - **Follow-up:** Ralph picks one: accept the ignore; or the sheet takes a required `ValueNotifier<RefDeleteChoice>` that the host's controller creates per request (tests and catalogue create their own; changes the public constructor and two tests).
+- **Question for Ralph: `WindowChromeBuilder` keeps a `State` because it follows `View.of` in `didChangeDependencies`.** Low.
+  - `app/lib/src/features/window/window_chrome_builder.dart`: the State holds only lifecycle methods; the watch moved to `_WindowChromeWatch`. The only other owner, `ZanshinAppViewModel`, would not follow a view change and would rebuild the whole `MaterialApp` per chrome report.
+  - **Follow-up:** accept the ignore, or add "a State that follows an inherited dependency such as `View.of`" to the epic's accepted reasons.
+- **Question for Ralph: `OverlayPortalController` and `MenuController` as ignore reasons.** Low.
+  - `PushSheetHost`, `RefDeleteHost` and `BookmarkListPanel` keep their `State` for an `OverlayPortalController` (with a text controller in the panel), and `_Files` in `app/lib/src/features/undo_timeline/operation_changes.dart` for the masks popover's `MenuController`. The epic names text, scroll and animation controllers; these two were read as the same kind.
+  - **Follow-up:** confirm, or move the portal state into `SyncModel` / `RefDeleteFlow` / `ListModel` (larger change).
+- **Handed to Story 12.4: six new `prefer_injected_widget` findings in Settings.** Medium.
+  - `SettingsViewModel` is an `@inject` class now (the provider in `app_module.dart` is gone), so the plugin counts it as a graph type: `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup` take `vm`. Story 12.4 owns these files; 12.3 leaves them untouched.
+  - **Follow-up:** Story 12.4 adds `@assistedInject` (with `vm` `@assisted`) there.
+- **Note: the shell controller holds the panels' exit memory.** Low.
+  - `ShellPanels` is stateless now; the last panel and flyout item for their exits live in `ShellController.shownPanel` / `shownFlyout`. Unlike the old `State` they survive a remount of `ShellPanels`; a stale item only mounts a closed `ZsPresence`. `ShellEnterExit` (public, `pinned_panel.dart`) is shared by `ShellPanelMotion` and the shell's fade.
+  - **Follow-up:** none unless Ralph wants no view memory in the controller (then `ShellPanels` keeps a `State` with an ignore).
+- **Note: the push sheet's result rows are their own widget type.** Low.
+  - The plan rows (`_Row`) and the result rows (`_ResultRow`) are now two widget types around the shared `_RowShell`, so on the switch to done the rows mount anew; a `ZsCheckbox` that animated a value change on that switch now shows its final state. Tests are unaffected.
+  - **Follow-up:** none unless the switch looks different in the catalogue.
+- **inject.dart generator: an inline function type in an `@assisted` parameter is written without import prefixes.** Low.
+  - The graph's factory for `ProjectGraphHost` emitted `Widget Function(BuildContext, ProjectGraphSlots)` unprefixed, which does not compile in `main.inject.dart`. A typedef (`ProjectGraphSlotsBuilder`) works around it. `dart analyze` does not see it because generated files are excluded.
+  - **Follow-up:** fix in inject.dart's generator; the typedef can stay.
+- **The native menu bar was not looked at after the refactor.** Low.
+  - The Marionette check in the catalogue covered the shell's pinned panel, the bookmarks row buttons and delete sheet, the undo timeline (Show changes, Tab to a row's actions), the push sheet (Allow) and the toast replay. `AppMenuBar` only gained `@assistedInject` (`app/lib/src/app/menu/app_menu.dart:738`) and has no catalogue page.
+  - **Follow-up:** none; a glance at the menu bar in the next real-app run.

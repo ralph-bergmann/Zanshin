@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -188,6 +189,46 @@ void main() {
     await tester.tap(find.widgetWithText(ZsButton, 'Delete'));
     await tester.pump();
     expect(chosen.last, RefDeleteChoice.onlyHere);
+  });
+
+  testWidgets('the pointer over a choice row fills only that row; the fill follows the pointer to another row', (
+    tester,
+  ) async {
+    useShellWindow(tester);
+    await tester.pumpWidget(
+      shellHost(
+        RefDeleteSheet(
+          request: const RefDeleteRequest(kind: RefKind.bookmark, name: 'feat', remotes: <String>['origin']),
+          onConfirm: (_) {},
+          onCancel: () {},
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    final Finder onlyHere = find.text('Only here — keep it on origin', findRichText: true);
+    final Finder now = find.text('Here and on origin now', findRichText: true);
+    Color? fill(Finder label) =>
+        (tester.widget<DecoratedBox>(find.ancestor(of: label, matching: find.byType(DecoratedBox)).first).decoration
+                as BoxDecoration)
+            .color;
+    final ZsColors colors = ZsColors.of(tester.element(find.byType(RefDeleteSheet)));
+
+    final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(onlyHere));
+    await tester.pump();
+    final Color? onlyHereHovered = fill(onlyHere);
+    final Color? nowBeforeHover = fill(now);
+    expect(onlyHereHovered, colors.flHover);
+    expect(nowBeforeHover, isNull);
+
+    await mouse.moveTo(tester.getCenter(now));
+    await tester.pump();
+    final Color? nowHovered = fill(now);
+    final Color? onlyHereAfterHover = fill(onlyHere);
+    expect(nowHovered, colors.flHover);
+    expect(onlyHereAfterHover, isNull);
   });
 
   testWidgets('VoiceOver hears each choice\'s label, its default mark, its commands and its note', (tester) async {

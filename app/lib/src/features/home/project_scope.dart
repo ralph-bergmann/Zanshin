@@ -71,6 +71,8 @@ class ProjectModule {
   /// Provides the graph's view model, which [graphPreferences] starts.
   @provides
   @singleton
+  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
+  // ignore: inject_lints/prefer_inject_over_provides
   GraphViewModel graphViewModel() => GraphViewModel();
 
   /// Provides what the graph reads from the repository.
@@ -134,6 +136,8 @@ class ProjectModule {
   /// Provides the repository's files on disk: copy, Open in Editor, Reveal in Finder.
   @provides
   @singleton
+  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
+  // ignore: inject_lints/prefer_inject_over_provides
   ProjectFiles projectFiles(@projectRoot String root, SettingsStore settings, ShellToasts toasts) =>
       ProjectFiles(root: root, settings: settings, toasts: toasts);
 
@@ -186,6 +190,8 @@ class ProjectModule {
   /// Provides the graph's toasts in the window's queue.
   @provides
   @singleton
+  // WHY: the provider scopes a singleton to the project subcomponent, one per open repository.
+  // ignore: inject_lints/prefer_inject_over_provides
   GraphToasts graphToasts(GraphViewModel model, ShellToasts toasts) => GraphToasts(model, toasts);
 
   /// Provides Fetch, Push and the remote-change poll.

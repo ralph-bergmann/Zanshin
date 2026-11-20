@@ -24,6 +24,8 @@ import '../../features/window/window_zoom.dart';
 import '../../l10n/strings.dart';
 import '../../links.dart';
 
+part 'app_menu.factory.dart';
+
 final _log = Logger('zanshin.menu');
 
 /// The channel the menu bar sends what the engine cannot express over (Story 11.17): checkmarks, the system items'
@@ -733,7 +735,8 @@ class AppMenuModel extends ChangeNotifier {
 /// same either way, so [child] (the window manager) is never rebuilt from scratch.
 class AppMenuBar extends StatelessWidget {
   /// The menu bar of [model] above [child].
-  const AppMenuBar({required this.model, required this.child, super.key});
+  @assistedInject
+  const AppMenuBar({@assisted required this.model, @assisted required this.child, @assisted super.key});
 
   static Future<void> _apply(Map<String, Object> state) async {
     try {

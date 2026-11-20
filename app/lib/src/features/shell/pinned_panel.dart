@@ -26,7 +26,7 @@ import 'shell_layout.dart';
 /// window beside the rail, its gap and the inset), beside the rail, over the
 /// graph, with no edge, in a backdrop group of its own (it may overlap the inspector) and a [TapRegion] in
 /// [railGroup], so a tap outside it and the rail closes it.
-class ShellPanels extends StatefulWidget {
+class ShellPanels extends StatelessWidget {
   /// The panels of [items] for [controller]'s pin in [layout].
   const ShellPanels({
     required this.controller,
@@ -36,7 +36,7 @@ class ShellPanels extends StatefulWidget {
     super.key,
   });
 
-  /// The shell's controller.
+  /// The shell's controller; it also keeps the last panel and flyout item for their exits.
   final ShellController controller;
 
   /// The shell's current layout.
@@ -49,33 +49,20 @@ class ShellPanels extends StatefulWidget {
   final Object railGroup;
 
   @override
-  State<ShellPanels> createState() => _ShellPanelsState();
-}
-
-class _ShellPanelsState extends State<ShellPanels> {
-  /// The item the panel showed last, kept for its exit.
-  ShellRailItem? _panel;
-
-  /// The item the flyout showed last, kept for its exit.
-  ShellRailItem? _flyout;
-
-  @override
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final ShellController controller = widget.controller;
-    final ShellLayout layout = widget.layout;
-    final ShellRailItem? pinned = _item(controller.pinnedId);
+    final ShellRailItem? pinned = _railItem(items, controller.pinnedId);
     final bool panelShown = pinned != null && !layout.collapsed;
     final bool flyoutShown = pinned != null && layout.collapsed && controller.flyoutOpen;
     if (panelShown) {
-      _panel = pinned;
+      controller.shownPanel = pinned;
     }
     if (flyoutShown) {
-      _flyout = pinned;
+      controller.shownFlyout = pinned;
     }
-    final ShellRailItem? panel = _panel;
-    final ShellRailItem? flyout = _flyout;
+    final ShellRailItem? panel = controller.shownPanel;
+    final ShellRailItem? flyout = controller.shownFlyout;
     return FocusTraversalGroup(
       policy: WidgetOrderTraversalPolicy(),
       child: Stack(
@@ -137,7 +124,7 @@ class _ShellPanelsState extends State<ShellPanels> {
                 open: flyoutShown,
                 exit: motion.durExitLg,
                 builder: (context, closing) => TapRegion(
-                  groupId: widget.railGroup,
+                  groupId: railGroup,
                   onTapOutside: (_) => controller.closeFlyout(),
                   child: BackdropGroup(
                     child: ShellPanelMotion(
@@ -153,15 +140,16 @@ class _ShellPanelsState extends State<ShellPanels> {
       ),
     );
   }
+}
 
-  ShellRailItem? _item(String? id) {
-    for (final ShellRailItem item in widget.items) {
-      if (item.id == id) {
-        return item;
-      }
+/// The item of [items] with [id], or null.
+ShellRailItem? _railItem(List<ShellRailItem> items, String? id) {
+  for (final item in items) {
+    if (item.id == id) {
+      return item;
     }
-    return null;
   }
+  return null;
 }
 
 /// A rail item's panel: the panel island (strong glass, clipped) with the header — the icon at lg in
@@ -170,6 +158,8 @@ class _ShellPanelsState extends State<ShellPanels> {
 ///
 /// VoiceOver reads it as a live region named after the item, so pinning announces it (DS
 /// components/surfaces/Callout.prompt.md:11).
+// WHY: Flutter needs a State for the body's ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class PinnedPanel extends StatefulWidget {
   /// The panel of [item]; [onClose] unpins it.
   const PinnedPanel({required this.item, required this.onClose, this.identifier = 'panel', super.key});
@@ -263,6 +253,8 @@ class _PinnedPanelState extends State<PinnedPanel> {
 /// `--motion` over `--dur-exit-lg` on `--ease-exit`. The glass fades through [ZsFade]; under reduce motion only the
 /// slide goes. It takes no pointer and no focus while it leaves. The inspector (Story 10.8) uses it with a [drift] of
 /// +12 px from the right.
+// WHY: Flutter needs a State for the AnimationController (vsync).
+// ignore: inject_lints/avoid_stateful_widget
 class ShellPanelMotion extends StatefulWidget {
   /// Animates [child] in, and out while [closing].
   const ShellPanelMotion({required this.closing, required this.child, this.drift = panelDrift, super.key});
@@ -284,29 +276,25 @@ class ShellPanelMotion extends StatefulWidget {
 }
 
 class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this);
-  var _started = false;
+  late final _motion = ShellEnterExit(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _run();
-    }
+    _motion.start(ZsMotion.of(context), closing: widget.closing);
   }
 
   @override
   void didUpdateWidget(ShellPanelMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.closing != oldWidget.closing) {
-      _run();
+      _motion.run(ZsMotion.of(context), closing: widget.closing);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
@@ -314,6 +302,7 @@ class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerPr
   Widget build(BuildContext context) {
     final ZsMotion motion = ZsMotion.of(context);
     final bool closing = widget.closing;
+    final AnimationController controller = _motion.controller;
     // The exit runs the controller back from 1; flipping its curve keeps the value the remaining opacity.
     final Curve curve = closing ? motion.easeExit.flipped : motion.easeGlide;
     return IgnorePointer(
@@ -321,9 +310,9 @@ class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerPr
       child: ExcludeFocus(
         excluding: closing,
         child: AnimatedBuilder(
-          animation: _controller,
+          animation: controller,
           builder: (context, child) {
-            final double shown = curve.transform(_controller.value);
+            final double shown = curve.transform(controller.value);
             return ZsFade(
               opacity: shown.clamp(0, 1),
               child: Transform.translate(
@@ -337,17 +326,40 @@ class _ShellPanelMotionState extends State<ShellPanelMotion> with SingleTickerPr
       ),
     );
   }
+}
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _controller
-        ..reverseDuration = motion.durExitLg
+/// The animation behind [ShellPanelMotion] and the stale notice's fade: in over `--dur-panel` from 0, out over
+/// `--dur-exit-lg` back from 1. Its owner is the vsync and disposes it.
+class ShellEnterExit {
+  /// An animation ticking on [vsync].
+  ShellEnterExit({required TickerProvider vsync}) : controller = AnimationController(vsync: vsync);
+
+  /// The value, 0 hidden to 1 shown.
+  final AnimationController controller;
+
+  var _started = false;
+
+  /// Runs the first time only: in, or out while [closing].
+  void start(ZsMotion tokens, {required bool closing}) {
+    if (!_started) {
+      _started = true;
+      run(tokens, closing: closing);
+    }
+  }
+
+  /// In, or out while [closing].
+  void run(ZsMotion tokens, {required bool closing}) {
+    if (closing) {
+      controller
+        ..reverseDuration = tokens.durExitLg
         ..reverse(from: 1);
     } else {
-      _controller
-        ..duration = motion.durPanel
+      controller
+        ..duration = tokens.durPanel
         ..forward(from: 0);
     }
   }
+
+  /// Disposes the animation.
+  void dispose() => controller.dispose();
 }

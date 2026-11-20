@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import 'package:zanshin/src/features/graph/graph_layout.dart';
@@ -50,7 +51,13 @@ import 'shell.dart' show FloatingShellDemo, ShellDemoState;
 /// Hands the catalogue's [AppWindows] and its [ActiveWindowTracker] to the use cases that open real windows.
 class CatalogueWindows extends InheritedWidget {
   /// Provides [windows] and [tracker] to [child].
-  const CatalogueWindows({required this.windows, required this.tracker, required super.child, super.key});
+  @assistedInject
+  const CatalogueWindows({
+    @assisted required this.windows,
+    @assisted required this.tracker,
+    @assisted required super.child,
+    @assisted super.key,
+  });
 
   /// The nearest windows (read from callbacks; they never change, so nothing depends on them).
   static AppWindows of(BuildContext context) => _scope(context).windows;
@@ -84,14 +91,15 @@ class CatalogueWindows extends InheritedWidget {
 /// [shellTheme] and the [tracker] it was opened with.
 class CatalogueWindowRoot extends StatelessWidget {
   /// The root of the catalogue window [windowKey] showing [child].
+  @assistedInject
   const CatalogueWindowRoot({
-    required this.windowKey,
-    required this.tracker,
-    required this.shellTheme,
-    required this.child,
-    this.theme,
-    this.sizeToContent = false,
-    super.key,
+    @assisted required this.windowKey,
+    @assisted required this.tracker,
+    @assisted required this.shellTheme,
+    @assisted required this.child,
+    @assisted this.theme,
+    @assisted this.sizeToContent = false,
+    @assisted super.key,
   });
 
   /// The window's key.
@@ -752,7 +760,7 @@ class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
     final session = ProjectSession(registry: ProjectRegistry(store), repos: DemoProjectRepos(_home));
     setState(() {
       _session = session;
-      _viewModel = SettingsViewModel(
+      _viewModel = SettingsViewModel.withReads(
         store: store,
         environment: DemoProjectsEnvironment(_home),
         session: session,

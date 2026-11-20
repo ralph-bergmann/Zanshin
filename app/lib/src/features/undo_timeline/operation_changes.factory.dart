@@ -12,3 +12,12 @@ part of 'operation_changes.dart';
 abstract class OperationChangesModelFactory {
   OperationChangesModel create({required String operation});
 }
+
+abstract class OperationChangesViewFactory {
+  OperationChangesView create({
+    required OperationChangesModel model,
+    required Operation operation,
+    required VoidCallback onBack,
+    Key? key,
+  });
+}

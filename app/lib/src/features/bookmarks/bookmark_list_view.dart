@@ -123,6 +123,8 @@ class BookmarkListPreview extends StatelessWidget {
 /// The bookmarks' (or tags') pinned panel (Stories 10.14, 10.44): the filter on top, then the stale notice or a failed
 /// read's note and the tree as a lazy list (the panel's scroll area); the DS empty sentence without rows, the no-match
 /// sentence when the filter keeps none. It stays pinned after a pick. It hosts the rename sheet of its row menus.
+// WHY: Flutter needs a State for the filter's text controller and the rename sheet's OverlayPortalController.
+// ignore: inject_lints/avoid_stateful_widget
 class BookmarkListPanel extends StatefulWidget {
   /// The panel of [model].
   const BookmarkListPanel({required this.model, super.key});
@@ -138,14 +140,17 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
   /// The tree's padding: `.zk-bl` 0 6, the panel body's 10 at the bottom (DS kit.css:73, 87).
   static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
 
-  late final _filter = ZsTextEditingController(text: widget.model.filter);
-  final _portal = OverlayPortalController();
-  String? _renaming;
-  var _closing = false;
+  late final _panel = _BookmarkListPanelController(widget.model);
+
+  @override
+  void didUpdateWidget(BookmarkListPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _panel.model = widget.model;
+  }
 
   @override
   void dispose() {
-    _filter.dispose();
+    _panel.dispose();
     super.dispose();
   }
 
@@ -154,33 +159,34 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
     final AppLocalizations strings = context.l10n;
     final ListModel model = widget.model;
     final tag = model.kind == RefKind.tag;
-    return OverlayPortal(
-      controller: _portal,
-      overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: (context) {
-        final String? name = _renaming;
-        if (name == null) {
-          return const SizedBox.shrink();
-        }
-        return Positioned.fill(
-          child: GraphNameSheet(
-            request: GraphNameRequest(
-              title: strings.nameSheetRenameTitle(name),
-              label: strings.nameSheetNameLabel,
-              confirm: strings.nameSheetRename,
-              action: (text, _) => GraphBookmarkRename(name, text),
+    return ListenableBuilder(
+      listenable: _panel,
+      builder: (context, child) => OverlayPortal(
+        controller: _panel.portal,
+        overlayLocation: OverlayChildLocation.rootOverlay,
+        overlayChildBuilder: (context) {
+          final String? name = _panel.renaming;
+          if (name == null) {
+            return const SizedBox.shrink();
+          }
+          return Positioned.fill(
+            child: GraphNameSheet(
+              request: GraphNameRequest(
+                title: strings.nameSheetRenameTitle(name),
+                label: strings.nameSheetNameLabel,
+                confirm: strings.nameSheetRename,
+                action: (text, _) => GraphBookmarkRename(name, text),
+              ),
+              id: name,
+              closing: _panel.closing,
+              onClosed: _panel.closed,
+              onCancel: _panel.close,
+              onConfirm: _panel.confirm,
             ),
-            id: name,
-            closing: _closing,
-            onClosed: _closed,
-            onCancel: _close,
-            onConfirm: (text) {
-              unawaited(model.graph.run(GraphBookmarkRename(name, text)));
-              _close();
-            },
-          ),
-        );
-      },
+          );
+        },
+        child: child,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -188,7 +194,7 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
             // The Refs Study's `.rs-filter`: margin 2 10 6.
             padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
             child: ZsSearchField(
-              controller: _filter,
+              controller: _panel.filter,
               placeholder: tag ? strings.tagsFilter : strings.bookmarksFilter,
               identifier: '${model.kind.name}-filter',
               onChanged: (text) => model.filter = text,
@@ -229,7 +235,7 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
                         label: leaf.label,
                         depth: leaf.depth,
                         query: model.filter,
-                        onRename: _rename,
+                        onRename: _panel.rename,
                       ),
                     };
                   },
@@ -241,20 +247,61 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
       ),
     );
   }
+}
 
-  void _rename(BookmarkRow row) {
-    setState(() {
-      _renaming = row.bookmark.name;
-      _closing = false;
-    });
-    _portal.show();
+/// The panel's filter text and its rename sheet: which bookmark it renames and whether it leaves. Notifies when the
+/// sheet opens, starts to leave or is gone, so the panel rebuilds its overlay child.
+class _BookmarkListPanelController extends ChangeNotifier {
+  _BookmarkListPanelController(this.model) : filter = ZsTextEditingController(text: model.filter);
+
+  /// The list's state; the panel's current one.
+  ListModel model;
+
+  /// The filter field's text.
+  final ZsTextEditingController filter;
+
+  /// The overlay that shows the rename sheet.
+  final portal = OverlayPortalController();
+
+  /// The bookmark the sheet renames, or null.
+  String? renaming;
+
+  /// Whether the rename sheet leaves.
+  var closing = false;
+
+  /// Opens the rename sheet of [row]'s bookmark.
+  void rename(BookmarkRow row) {
+    renaming = row.bookmark.name;
+    closing = false;
+    notifyListeners();
+    portal.show();
   }
 
-  void _close() => setState(() => _closing = true);
+  /// Renames the bookmark to [text], and lets the sheet leave.
+  void confirm(String text) {
+    if (renaming case final String name) {
+      unawaited(model.graph.run(GraphBookmarkRename(name, text)));
+    }
+    close();
+  }
 
-  void _closed() {
-    _portal.hide();
-    setState(() => _renaming = null);
+  /// Lets the sheet leave.
+  void close() {
+    closing = true;
+    notifyListeners();
+  }
+
+  /// The sheet's exit ended: the overlay hides.
+  void closed() {
+    portal.hide();
+    renaming = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    filter.dispose();
+    super.dispose();
   }
 }
 
@@ -330,6 +377,8 @@ List<InlineSpan> _highlighted(String text, String query, Color accent) {
 
 /// A folder of the tree (Refs Study `.rs-dir`): 28 high, indent 8 + 14 × depth, the open or closed folder glyph in
 /// `--text-faint`, the name with its `/` in mono 11.5 `--text-muted`, no chevron. Click, ↩ and Space fold it.
+// WHY: Flutter needs a State for the row's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class _FolderRow extends StatefulWidget {
   const _FolderRow({required this.folder, required this.query, required this.onToggle, super.key});
 
@@ -342,68 +391,69 @@ class _FolderRow extends StatefulWidget {
 }
 
 class _FolderRowState extends State<_FolderRow> {
-  final _focus = FocusNode(debugLabel: 'ref folder');
-  var _hovered = false;
-  var _focused = false;
+  final _row = _HoverFocus(debugLabel: 'ref folder');
 
   @override
   void dispose() {
-    _focus.dispose();
+    _row.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final bool inactive = ZsAppearance.of(context).inactive;
-    final RefFolderRow folder = widget.folder;
-    return Semantics(
-      container: true,
-      identifier: 'ref-folder-${folder.path}',
-      label: folder.name,
-      button: true,
-      expanded: folder.open,
-      onTap: widget.onToggle,
-      child: ExcludeSemantics(
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: Focus(
-            focusNode: _focus,
-            includeSemantics: false,
-            onKeyEvent: _key,
-            onFocusChange: (focused) => setState(() => _focused = focused),
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onToggle,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: _hovered && !inactive ? colors.flHover : null,
-                  borderRadius: BorderRadius.circular(7),
-                  border: _focused && !inactive ? Border.all(color: colors.focusRing, width: 2) : null,
-                ),
-                child: SizedBox(
-                  height: 28,
-                  child: Padding(
-                    padding: EdgeInsets.only(left: 8 + 14.0 * folder.depth, right: 8),
-                    child: Row(
-                      spacing: 6,
-                      children: <Widget>[
-                        ZanshinIcon(
-                          folder.open ? ZI.folderOpen : ZI.folder,
-                          size: ZsIconSize.md,
-                          color: colors.textFaint,
-                        ),
-                        Expanded(
-                          child: Text.rich(
-                            TextSpan(children: _highlighted(folder.name, widget.query, colors.accent)),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: ZsType.id.copyWith(color: colors.textMuted),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _row,
+    builder: (context, _) {
+      final ZsColors colors = ZsColors.of(context);
+      final bool inactive = ZsAppearance.of(context).inactive;
+      final RefFolderRow folder = widget.folder;
+      return Semantics(
+        container: true,
+        identifier: 'ref-folder-${folder.path}',
+        label: folder.name,
+        button: true,
+        expanded: folder.open,
+        onTap: widget.onToggle,
+        child: ExcludeSemantics(
+          child: MouseRegion(
+            onEnter: _row.enter,
+            onExit: _row.exit,
+            child: Focus(
+              focusNode: _row.focus,
+              includeSemantics: false,
+              onKeyEvent: (node, event) => _onActivateKey(event, widget.onToggle),
+              onFocusChange: _row.focusChanged,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onToggle,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: _row.hovered && !inactive ? colors.flHover : null,
+                    borderRadius: BorderRadius.circular(7),
+                    border: _row.focused && !inactive ? Border.all(color: colors.focusRing, width: 2) : null,
+                  ),
+                  child: SizedBox(
+                    height: 28,
+                    child: Padding(
+                      padding: EdgeInsets.only(left: 8 + 14.0 * folder.depth, right: 8),
+                      child: Row(
+                        spacing: 6,
+                        children: <Widget>[
+                          ZanshinIcon(
+                            folder.open ? ZI.folderOpen : ZI.folder,
+                            size: ZsIconSize.md,
+                            color: colors.textFaint,
                           ),
-                        ),
-                      ],
+                          Expanded(
+                            child: Text.rich(
+                              TextSpan(children: _highlighted(folder.name, widget.query, colors.accent)),
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: ZsType.id.copyWith(color: colors.textMuted),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -411,17 +461,57 @@ class _FolderRowState extends State<_FolderRow> {
             ),
           ),
         ),
-      ),
-    );
+      );
+    },
+  );
+}
+
+/// ↩ and Space run [activate]; other keys pass on.
+KeyEventResult _onActivateKey(KeyEvent event, VoidCallback activate) {
+  if (event is KeyDownEvent &&
+      (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+    activate();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
+/// A row's focus and whether the pointer is over it or the keyboard focus on it. Notifies on each change, so the row
+/// rebuilds its hover and focus look.
+class _HoverFocus extends ChangeNotifier {
+  _HoverFocus({required String debugLabel}) : focus = FocusNode(debugLabel: debugLabel);
+
+  /// The row's focus.
+  final FocusNode focus;
+
+  /// Whether the pointer is over the row.
+  var hovered = false;
+
+  /// Whether the row has the keyboard focus.
+  var focused = false;
+
+  /// The pointer entered the row.
+  void enter(PointerEnterEvent _) {
+    hovered = true;
+    notifyListeners();
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
-      widget.onToggle();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
+  /// The pointer left the row.
+  void exit(PointerExitEvent _) {
+    hovered = false;
+    notifyListeners();
+  }
+
+  /// The row gained or lost the keyboard focus.
+  void focusChanged(bool value) {
+    focused = value;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    focus.dispose();
+    super.dispose();
   }
 }
 
@@ -467,6 +557,8 @@ String bookmarkStateLong(AppLocalizations strings, BookmarkRow row) {
 /// (a remote row adds a dim `@remote`, its text at .6 while untracked) with [query] highlighted, the full name as
 /// its tooltip; on hover or keyboard focus its buttons ([BookmarkRow.actions]) replace the state, and a right-click
 /// opens its menu (the actions, Rename… for a local bookmark, Copy name).
+// WHY: Flutter needs a State for the row's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class BookmarkRowTile extends StatefulWidget {
   /// The row [row], the [index]th; [preview] rows take no focus and show no button.
   const BookmarkRowTile({
@@ -514,182 +606,252 @@ class BookmarkRowTile extends StatefulWidget {
 }
 
 class _BookmarkRowTileState extends State<BookmarkRowTile> {
-  /// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then
-  /// the subject or jj's "(no description set)"; the id alone while the subject is unknown.
-  static InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
-    final String? target = row.bookmark.target;
-    if (target == null) {
-      return const TextSpan();
-    }
-    final int shown = math.min(target.length, math.max(row.prefix, 8));
-    final int bold = math.min(row.prefix, shown);
-    final String? subject = row.subject;
-    return TextSpan(
-      children: <InlineSpan>[
-        TextSpan(
-          text: target.substring(0, bold),
-          style: mono.copyWith(
-            fontWeight: FontWeight.w600,
-            fontVariations: const <FontVariation>[FontVariation.weight(600)],
-            color: colors.textMuted,
-          ),
-        ),
-        TextSpan(text: target.substring(bold, shown), style: mono),
-        if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
-      ],
-    );
+  late final _tile = _RowTileController(widget, context: context);
+
+  @override
+  void didUpdateWidget(BookmarkRowTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _tile.tile = widget;
   }
-
-  final _focus = FocusNode(debugLabel: 'bookmark row');
-  var _hovered = false;
-  var _focused = false;
-
-  bool get _pickable => widget.row.pickable && !widget.model.pickBlocked(widget.row);
-
-  String get _kind => widget.model.kind.name;
-
-  /// The row's verbs; Delete… only where the model has a delete flow.
-  List<RefRowAction> get _actions => <RefRowAction>[
-    for (final RefRowAction action in widget.row.actions)
-      if (action != RefRowAction.delete || widget.model.deletes != null) action,
-  ];
 
   @override
   void dispose() {
-    _focus.dispose();
+    _tile.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final bool inactive = ZsAppearance.of(context).inactive;
-    final BookmarkRow row = widget.row;
-    final ListModel model = widget.model;
-    final BookmarkKind bookmarkKind = row.bookmark.kind;
-    final bool pickable = _pickable;
-    final bool blocked = row.pickable && !pickable;
-    final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
-    final bool ring = _focused && _focus.hasPrimaryFocus && !inactive;
-    final bool tree = !widget.preview;
-    final bool untracked = switch (bookmarkKind) {
-      RemoteBookmark(:final bool tracked) => !tracked,
-      LocalBookmark() => false,
-    };
-    final double opacity = (row.visible ? 1 : .55) * (tree && untracked ? .6 : 1);
-    final Widget body = Semantics(
-      container: true,
-      identifier: '$_kind-row-${widget.index}',
-      label: blocked ? '$label, ${strings.staleTitle}' : label,
-      button: true,
-      enabled: pickable,
-      onTap: pickable ? _pick : null,
-      child: ExcludeSemantics(
-        child: ZsTooltip(
-          message: blocked
-              ? strings.staleTitle
-              : tree
-              ? row.display
-              : label,
-          child: Opacity(opacity: opacity, child: _text(colors, row)),
-        ),
-      ),
-    );
-    final bool showActions = tree && (_hovered || _focused || widget.showActions) && _actions.isNotEmpty;
-    final Widget trailing = showActions
-        ? Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: _buttons(strings))
-        : Opacity(opacity: row.visible ? 1 : .55, child: _state(colors, strings, row));
-    final Widget content = Row(
-      spacing: 8,
-      children: <Widget>[
-        if (!tree)
-          SizedBox(
-            width: 14,
-            child: ZanshinIcon(
-              model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
-              size: ZsIconSize.sm,
-              color: colors.textDim,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _tile,
+    builder: (context, _) {
+      final AppLocalizations strings = context.l10n;
+      final ZsColors colors = ZsColors.of(context);
+      final bool inactive = ZsAppearance.of(context).inactive;
+      final BookmarkRow row = widget.row;
+      final ListModel model = widget.model;
+      final BookmarkKind bookmarkKind = row.bookmark.kind;
+      final bool pickable = _tile.pickable;
+      final bool blocked = row.pickable && !pickable;
+      final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
+      final bool ring = _tile.focused && _tile.focus.hasPrimaryFocus && !inactive;
+      final bool tree = !widget.preview;
+      final bool untracked = switch (bookmarkKind) {
+        RemoteBookmark(:final bool tracked) => !tracked,
+        LocalBookmark() => false,
+      };
+      final double opacity = (row.visible ? 1 : .55) * (tree && untracked ? .6 : 1);
+      final Widget body = Semantics(
+        container: true,
+        identifier: '${_tile.kind}-row-${widget.index}',
+        label: blocked ? '$label, ${strings.staleTitle}' : label,
+        button: true,
+        enabled: pickable,
+        onTap: pickable ? _tile.pick : null,
+        child: ExcludeSemantics(
+          child: ZsTooltip(
+            message: blocked
+                ? strings.staleTitle
+                : tree
+                ? row.display
+                : label,
+            child: Opacity(
+              opacity: opacity,
+              child: _RowText(row: row, label: widget.label, query: widget.query),
             ),
           ),
-        Expanded(child: body),
-        trailing,
-      ],
-    );
-    final String name = row.bookmark.name;
-    // Story 10.10: a local bookmark drags onto the change it should point to (not while the actions are disabled; the
-    // stale tooltip stays). Tags never drag.
-    final Widget tile = GraphDragSource(
-      drag: model.graph.drag,
-      payload: GraphBookmarkDrag(name),
-      enabled:
-          model.kind == RefKind.bookmark &&
-          bookmarkKind is LocalBookmark &&
-          graphBookmarkDraggable(name) &&
-          model.graph.actionsEnabled,
-      child: _tile(colors, inactive, pickable, ring, content),
-    );
-    if (!tree) {
-      return tile;
-    }
-    return ZsMenuAnchor(
-      entries: _menu(strings),
-      semanticLabel: strings.refsActions,
-      identifier: '$_kind-row-menu',
-      // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.
-      cmdMaxWidth: 200,
-      maxWidth: 360,
-      builder: (context, menu) => GestureDetector(
-        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
-        child: tile,
-      ),
-    );
-  }
+        ),
+      );
+      final bool showActions =
+          tree && (_tile.hovered || _tile.focused || widget.showActions) && _tile.actions.isNotEmpty;
+      final Widget trailing = showActions
+          ? _RowButtons(tile: _tile)
+          : Opacity(
+              opacity: row.visible ? 1 : .55,
+              child: _RowState(row: row),
+            );
+      final Widget content = Row(
+        spacing: 8,
+        children: <Widget>[
+          if (!tree)
+            SizedBox(
+              width: 14,
+              child: ZanshinIcon(
+                model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
+                size: ZsIconSize.sm,
+                color: colors.textDim,
+              ),
+            ),
+          Expanded(child: body),
+          trailing,
+        ],
+      );
+      final String name = row.bookmark.name;
+      // Story 10.10: a local bookmark drags onto the change it should point to (not while the actions are disabled; the
+      // stale tooltip stays). Tags never drag.
+      final Widget tile = GraphDragSource(
+        drag: model.graph.drag,
+        payload: GraphBookmarkDrag(name),
+        enabled:
+            model.kind == RefKind.bookmark &&
+            bookmarkKind is LocalBookmark &&
+            graphBookmarkDraggable(name) &&
+            model.graph.actionsEnabled,
+        child: _RowBox(tile: _tile, pickable: pickable, ring: ring, inactive: inactive, child: content),
+      );
+      if (!tree) {
+        return tile;
+      }
+      return ZsMenuAnchor(
+        entries: _tile.menu(strings),
+        semanticLabel: strings.refsActions,
+        identifier: '${_tile.kind}-row-menu',
+        // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.
+        cmdMaxWidth: 200,
+        maxWidth: 360,
+        builder: (context, menu) => GestureDetector(
+          onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+          child: tile,
+        ),
+      );
+    },
+  );
+}
 
-  void _pick() {
-    if (widget.preview) {
+/// What a [BookmarkRowTile] does beside showing its row: its focus and hover, the pick, the keys, the verbs and the
+/// right-click menu.
+class _RowTileController extends _HoverFocus {
+  _RowTileController(this.tile, {required this.context}) : super(debugLabel: 'bookmark row');
+
+  /// The tile's element; the shell scope is looked up from it, and Copy name announces through it.
+  final BuildContext context;
+
+  /// The tile; the State swaps it when it gets another one.
+  BookmarkRowTile tile;
+
+  /// Whether a pick can go anywhere now.
+  bool get pickable => tile.row.pickable && !tile.model.pickBlocked(tile.row);
+
+  /// `bookmark` or `tag`, for the identifiers.
+  String get kind => tile.model.kind.name;
+
+  /// The row's verbs; Delete… only where the model has a delete flow.
+  List<RefRowAction> get actions => <RefRowAction>[
+    for (final RefRowAction action in tile.row.actions)
+      if (action != RefRowAction.delete || tile.model.deletes != null) action,
+  ];
+
+  /// Picks the row; a preview row closes the preview first.
+  void pick() {
+    if (tile.preview) {
       ShellScope.maybeOf(context)?.closePreview();
     }
-    widget.model.pick(widget.row);
+    tile.model.pick(tile.row);
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        _focus.hasPrimaryFocus &&
-        _pickable &&
-        (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
-      _pick();
-      return KeyEventResult.handled;
+  /// ↩ and Space pick the row while it has the primary focus and a pick can go anywhere.
+  KeyEventResult key(FocusNode node, KeyEvent event) =>
+      focus.hasPrimaryFocus && pickable ? _onActivateKey(event, pick) : KeyEventResult.ignored;
+
+  /// Runs [action] on the row.
+  void run(RefRowAction action) {
+    switch (action) {
+      case RefRowAction.newHere:
+        unawaited(tile.model.newHere(tile.row));
+      case RefRowAction.delete:
+        tile.model.delete(tile.row);
+      case RefRowAction.track:
+        unawaited(tile.model.track(tile.row));
     }
-    return KeyEventResult.ignored;
   }
 
-  /// Why the verbs cannot run, or null.
-  String? _reason(AppLocalizations strings) => widget.model.graph.actionsEnabled
-      ? null
-      : widget.model.graph.stale != null
-      ? strings.staleTitle
-      : strings.bookmarksBusy;
+  /// Copies the row's name and announces it.
+  void copyName() {
+    unawaited(Clipboard.setData(ClipboardData(text: tile.row.display)));
+    announceCopied(context);
+  }
 
-  Widget _tile(ZsColors colors, bool inactive, bool pickable, bool ring, Widget content) {
-    final bool tree = !widget.preview;
+  /// The right-click menu: the row's actions, Rename… for a local bookmark, Copy name.
+  List<ZsMenuEntry> menu(AppLocalizations strings) {
+    final String? reason = _reason(strings, tile.model);
+    final BookmarkRow row = tile.row;
+    final ValueChanged<BookmarkRow>? rename = tile.onRename;
+    return <ZsMenuEntry>[
+      for (final RefRowAction action in actions)
+        ZsMenuItem(
+          label: _actionLabel(strings, row, action),
+          icon: switch (action) {
+            RefRowAction.newHere => ZI.plus,
+            RefRowAction.delete => ZI.abandon,
+            RefRowAction.track => null,
+          },
+          cmd: _command(row, tile.model.kind, action),
+          danger: action == RefRowAction.delete,
+          enabled: reason == null,
+          tooltip: reason,
+          identifier: '$kind-menu-${action.name}',
+          onSelected: () => run(action),
+        ),
+      if (row.renamable)
+        ZsMenuItem(
+          label: strings.refsRename,
+          icon: ZI.describe,
+          enabled: reason == null && rename != null,
+          tooltip: reason,
+          identifier: '$kind-menu-rename',
+          onSelected: rename == null ? null : () => rename(row),
+        ),
+      if (actions.isNotEmpty || row.renamable) const ZsMenuSeparator(),
+      ZsMenuItem(label: strings.refsCopyName, icon: ZI.copy, identifier: '$kind-menu-copy', onSelected: copyName),
+    ];
+  }
+}
+
+/// Why [model]'s verbs cannot run, or null.
+String? _reason(AppLocalizations strings, ListModel model) => model.graph.actionsEnabled
+    ? null
+    : model.graph.stale != null
+    ? strings.staleTitle
+    : strings.bookmarksBusy;
+
+/// A row's hover, focus and tap area around its [child]: the hover and focus fill, the focus ring, the padding.
+class _RowBox extends StatelessWidget {
+  const _RowBox({
+    required this.tile,
+    required this.pickable,
+    required this.ring,
+    required this.inactive,
+    required this.child,
+  });
+
+  final _RowTileController tile;
+  final bool pickable;
+  final bool ring;
+  final bool inactive;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool tree = !tile.tile.preview;
     return MouseRegion(
       cursor: pickable ? SystemMouseCursors.click : MouseCursor.defer,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: tile.enter,
+      onExit: tile.exit,
       child: Focus(
-        focusNode: _focus,
+        focusNode: tile.focus,
         canRequestFocus: tree,
         skipTraversal: !tree,
         includeSemantics: false,
-        onKeyEvent: _key,
-        onFocusChange: (focused) => setState(() => _focused = focused),
+        onKeyEvent: tile.key,
+        onFocusChange: tile.focusChanged,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: pickable ? _pick : null,
+          onTap: pickable ? tile.pick : null,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: (_hovered || (tree && (_focused || widget.showActions))) && !inactive ? colors.flHover : null,
+              color: (tile.hovered || (tree && (tile.focused || tile.tile.showActions))) && !inactive
+                  ? colors.flHover
+                  : null,
               borderRadius: BorderRadius.circular(6),
               border: ring ? Border.all(color: colors.focusRing, width: 2) : null,
             ),
@@ -697,9 +859,9 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
               constraints: BoxConstraints(minHeight: tree ? 40 : 0),
               child: Padding(
                 padding: tree
-                    ? EdgeInsets.only(left: 8 + 14.0 * widget.depth + 20, right: 8, top: 4, bottom: 4)
+                    ? EdgeInsets.only(left: 8 + 14.0 * tile.tile.depth + 20, right: 8, top: 4, bottom: 4)
                     : const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: content),
+                child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: child),
               ),
             ),
           ),
@@ -707,11 +869,25 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       ),
     );
   }
+}
 
-  /// The name over "id · subject".
-  Widget _text(ZsColors colors, BookmarkRow row) {
+/// The name over "id · subject".
+class _RowText extends StatelessWidget {
+  const _RowText({required this.row, required this.label, required this.query});
+
+  final BookmarkRow row;
+
+  /// The tree leaf's label; null shows the whole name.
+  final String? label;
+
+  /// The filter text highlighted in the label.
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
-    final String? label = widget.label;
+    final String? label = this.label;
     final String? remote = row.remote;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -721,7 +897,7 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
             children: label == null
                 ? <InlineSpan>[TextSpan(text: row.display)]
                 : <InlineSpan>[
-                    ..._highlighted(label, widget.query, colors.accent),
+                    ..._highlighted(label, query, colors.accent),
                     if (remote != null)
                       TextSpan(
                         text: '@$remote', // l10n-ignore: jj's symbol
@@ -744,11 +920,45 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       ],
     );
   }
+}
 
-  /// The state mark: `.zs-bm-state`, mono `--fs-xs`, `--add` ahead, `--rem` behind (DS graph.css:56-57); the
-  /// conflict glyph for a conflict.
-  Widget _state(ZsColors colors, AppLocalizations strings, BookmarkRow row) {
-    final String? short = bookmarkStateShort(strings, row);
+/// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then the
+/// subject or jj's "(no description set)"; the id alone while the subject is unknown.
+InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
+  final String? target = row.bookmark.target;
+  if (target == null) {
+    return const TextSpan();
+  }
+  final int shown = math.min(target.length, math.max(row.prefix, 8));
+  final int bold = math.min(row.prefix, shown);
+  final String? subject = row.subject;
+  return TextSpan(
+    children: <InlineSpan>[
+      TextSpan(
+        text: target.substring(0, bold),
+        style: mono.copyWith(
+          fontWeight: FontWeight.w600,
+          fontVariations: const <FontVariation>[FontVariation.weight(600)],
+          color: colors.textMuted,
+        ),
+      ),
+      TextSpan(text: target.substring(bold, shown), style: mono),
+      if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
+    ],
+  );
+}
+
+/// The state mark: `.zs-bm-state`, mono `--fs-xs`, `--add` ahead, `--rem` behind (DS graph.css:56-57); the conflict
+/// glyph for a conflict.
+class _RowState extends StatelessWidget {
+  const _RowState({required this.row});
+
+  final BookmarkRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? short = bookmarkStateShort(context.l10n, row);
     if (short == null) {
       return ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.conflict);
     }
@@ -764,108 +974,69 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       ),
     );
   }
+}
 
-  /// The command [action] of the row runs, as its tooltip and menu row show it.
-  String _command(RefRowAction action) => switch (action) {
-    RefRowAction.newHere => ListModel.newCommand(widget.row),
-    RefRowAction.track => widget.row.trackAction!.command,
-    RefRowAction.delete => switch (widget.model.kind) {
-      RefKind.bookmark => GraphBookmarkDelete(<String>[widget.row.bookmark.name]).command,
-      RefKind.tag => GraphTagDelete(<String>[widget.row.bookmark.name]).command,
-    },
-  };
+/// The command [action] of [row] (a [kind] row) runs, as its tooltip and menu row show it.
+String _command(BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => ListModel.newCommand(row),
+  RefRowAction.track => row.trackAction!.command,
+  RefRowAction.delete => switch (kind) {
+    RefKind.bookmark => GraphBookmarkDelete(<String>[row.bookmark.name]).command,
+    RefKind.tag => GraphTagDelete(<String>[row.bookmark.name]).command,
+  },
+};
 
-  String _actionLabel(AppLocalizations strings, RefRowAction action) => switch (action) {
-    RefRowAction.newHere => strings.refsNewHere,
-    RefRowAction.delete => strings.refsDelete,
-    RefRowAction.track =>
-      widget.row.trackAction is GraphBookmarkUntrack || widget.row.trackAction is GraphTagUntrack
-          ? strings.bookmarksUntrack
-          : strings.bookmarksTrack,
-  };
+/// [action]'s label on [row]'s button and menu row.
+String _actionLabel(AppLocalizations strings, BookmarkRow row, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => strings.refsNewHere,
+  RefRowAction.delete => strings.refsDelete,
+  RefRowAction.track =>
+    row.trackAction is GraphBookmarkUntrack || row.trackAction is GraphTagUntrack
+        ? strings.bookmarksUntrack
+        : strings.bookmarksTrack,
+};
 
-  void _runAction(RefRowAction action) {
-    switch (action) {
-      case RefRowAction.newHere:
-        unawaited(widget.model.newHere(widget.row));
-      case RefRowAction.delete:
-        widget.model.delete(widget.row);
-      case RefRowAction.track:
-        unawaited(widget.model.track(widget.row));
-    }
-  }
+/// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
+/// each tooltip carries its command, and while the runner cannot run they are disabled with the reason.
+class _RowButtons extends StatelessWidget {
+  const _RowButtons({required this.tile});
 
-  /// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
-  /// each tooltip carries its command, and while the runner cannot run they are disabled with the reason.
-  List<Widget> _buttons(AppLocalizations strings) {
-    final String? reason = _reason(strings);
-    final int i = widget.index;
-    return <Widget>[
-      for (final RefRowAction action in _actions)
-        ZsTooltip(
-          message: reason ?? _actionLabel(strings, action),
-          cmd: _command(action),
-          child: switch (action) {
-            RefRowAction.track => ZsButton(
-              label: _actionLabel(strings, action),
-              onPressed: reason == null ? () => _runAction(action) : null,
-              disabledReason: reason,
-              identifier: '$_kind-track-$i',
-            ),
-            RefRowAction.newHere || RefRowAction.delete => ZsIconButton(
-              icon: action == RefRowAction.newHere ? ZI.plus : ZI.abandon,
-              label: _actionLabel(strings, action),
-              size: ZsIconButtonSize.sm,
-              tooltip: false,
-              onPressed: reason == null ? () => _runAction(action) : null,
-              disabledReason: reason,
-              identifier: action == RefRowAction.newHere ? '$_kind-row-new-$i' : '$_kind-row-delete-$i',
-            ),
-          },
-        ),
-    ];
-  }
+  final _RowTileController tile;
 
-  /// The right-click menu: the row's actions, Rename… for a local bookmark, Copy name.
-  List<ZsMenuEntry> _menu(AppLocalizations strings) {
-    final String? reason = _reason(strings);
-    final BookmarkRow row = widget.row;
-    final ValueChanged<BookmarkRow>? rename = widget.onRename;
-    return <ZsMenuEntry>[
-      for (final RefRowAction action in _actions)
-        ZsMenuItem(
-          label: _actionLabel(strings, action),
-          icon: switch (action) {
-            RefRowAction.newHere => ZI.plus,
-            RefRowAction.delete => ZI.abandon,
-            RefRowAction.track => null,
-          },
-          cmd: _command(action),
-          danger: action == RefRowAction.delete,
-          enabled: reason == null,
-          tooltip: reason,
-          identifier: '$_kind-menu-${action.name}',
-          onSelected: () => _runAction(action),
-        ),
-      if (row.renamable)
-        ZsMenuItem(
-          label: strings.refsRename,
-          icon: ZI.describe,
-          enabled: reason == null && rename != null,
-          tooltip: reason,
-          identifier: '$_kind-menu-rename',
-          onSelected: rename == null ? null : () => rename(row),
-        ),
-      if (_actions.isNotEmpty || row.renamable) const ZsMenuSeparator(),
-      ZsMenuItem(
-        label: strings.refsCopyName,
-        icon: ZI.copy,
-        identifier: '$_kind-menu-copy',
-        onSelected: () {
-          unawaited(Clipboard.setData(ClipboardData(text: row.display)));
-          announceCopied(context);
-        },
-      ),
-    ];
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final BookmarkRow row = tile.tile.row;
+    final String kind = tile.kind;
+    final String? reason = _reason(strings, tile.tile.model);
+    final int i = tile.tile.index;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 2,
+      children: <Widget>[
+        for (final RefRowAction action in tile.actions)
+          ZsTooltip(
+            message: reason ?? _actionLabel(strings, row, action),
+            cmd: _command(row, tile.tile.model.kind, action),
+            child: switch (action) {
+              RefRowAction.track => ZsButton(
+                label: _actionLabel(strings, row, action),
+                onPressed: reason == null ? () => tile.run(action) : null,
+                disabledReason: reason,
+                identifier: '$kind-track-$i',
+              ),
+              RefRowAction.newHere || RefRowAction.delete => ZsIconButton(
+                icon: action == RefRowAction.newHere ? ZI.plus : ZI.abandon,
+                label: _actionLabel(strings, row, action),
+                size: ZsIconButtonSize.sm,
+                tooltip: false,
+                onPressed: reason == null ? () => tile.run(action) : null,
+                disabledReason: reason,
+                identifier: action == RefRowAction.newHere ? '$kind-row-new-$i' : '$kind-row-delete-$i',
+              ),
+            },
+          ),
+      ],
+    );
   }
 }

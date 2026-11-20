@@ -21,9 +21,6 @@ class SyncIsland extends StatelessWidget {
   /// The island of [sync] with Reload running [onReload].
   const SyncIsland({required this.onReload, this.sync, super.key});
 
-  static String? _disabledReason(AppLocalizations strings, SyncModel sync, {required bool hasRemote}) =>
-      sync.stale ? strings.staleTitle : (hasRemote ? null : strings.syncNoRemote);
-
   /// Reload; null while nothing can reload.
   final VoidCallback? onReload;
 
@@ -54,15 +51,29 @@ class SyncIsland extends StatelessWidget {
               listenable: sync,
               builder: (context, _) => Row(
                 mainAxisSize: MainAxisSize.min,
-                children: <Widget>[_fetch(context, sync), _push(context, sync)],
+                children: <Widget>[
+                  _FetchButton(sync: sync),
+                  _PushButton(sync: sync),
+                ],
               ),
             ),
         ],
       ),
     );
   }
+}
 
-  Widget _fetch(BuildContext context, SyncModel sync) {
+String? _disabledReason(AppLocalizations strings, SyncModel sync, {required bool hasRemote}) =>
+    sync.stale ? strings.staleTitle : (hasRemote ? null : strings.syncNoRemote);
+
+/// Fetch, with its progress and the bookmarks the poll found changed.
+class _FetchButton extends StatelessWidget {
+  const _FetchButton({required this.sync});
+
+  final SyncModel sync;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final double? progress = sync.fetchProgress;
     final String message;
@@ -90,8 +101,16 @@ class SyncIsland extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _push(BuildContext context, SyncModel sync) {
+/// Push…, which opens the Push sheet.
+class _PushButton extends StatelessWidget {
+  const _PushButton({required this.sync});
+
+  final SyncModel sync;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     return ZsTooltip(
       message: strings.syncPushTooltip(sync.pushRemotes.join(', ')),

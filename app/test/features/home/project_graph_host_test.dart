@@ -57,10 +57,7 @@ void main() {
 
     await tester.pumpWidget(
       shellHost(
-        ProjectGraphHost(
-          session: session,
-          scopes: component.projectScopes,
-          activeGraph: activeGraph,
+        component.graphHosts.create(
           toasts: toasts,
           builder: (context, slots) {
             lastSlots = slots;
@@ -176,10 +173,7 @@ void main() {
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pumpWidget(
       shellHost(
-        ProjectGraphHost(
-          session: session,
-          scopes: component.projectScopes,
-          activeGraph: activeGraph,
+        component.graphHosts.create(
           toasts: toasts,
           builder: (context, slots) => Stack(fit: StackFit.expand, children: <Widget>[?slots.graph, slots.sync]),
         ),
@@ -330,10 +324,7 @@ void main() {
       await tester.runAsync(() => registry.setRemotePoll('/r/zanshin', poll));
       await tester.pumpWidget(
         shellHost(
-          ProjectGraphHost(
-            session: session,
-            scopes: component.projectScopes,
-            activeGraph: activeGraph,
+          component.graphHosts.create(
             toasts: toasts,
             builder: (context, slots) => Stack(fit: StackFit.expand, children: <Widget>[?slots.graph, slots.sync]),
           ),

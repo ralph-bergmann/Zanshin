@@ -65,6 +65,8 @@ const _minimapResize = Duration(milliseconds: 200);
 ///   `commitInspectorWidth`, `edgeDragStarted`/`edgeDragEnded` and `itemDragging`. The slot open means non-null: the
 ///   inspector enters and leaves through [ShellPanelMotion] with a 12 px slide from the right; the shell keeps the
 ///   last one mounted for its exit and removes the edge as the exit starts.
+// WHY: Flutter needs a State for the shell's FocusNodes (the View island, the inspector, the bottom slot, Esc and F6).
+// ignore: inject_lints/avoid_stateful_widget
 class FloatingShell extends StatefulWidget {
   /// The shell over [controller]; every slot left null stays empty (an empty island in the bar).
   const FloatingShell({
@@ -161,29 +163,12 @@ class FloatingShell extends StatefulWidget {
 }
 
 class _FloatingShellState extends State<FloatingShell> {
-  static bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
-
-  final _viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
-  final _inspectorFocus = FocusNode(debugLabel: 'Inspector', canRequestFocus: false, skipTraversal: true);
-  final _bottomFocus = FocusNode(debugLabel: 'Bottom slot', canRequestFocus: false, skipTraversal: true);
-  final _escape = FocusNode(debugLabel: 'FloatingShell', skipTraversal: true);
-
-  /// The tap-region group of the rail and the flyout.
-  final _railGroup = Object();
-
-  ShellRailItem? _preview;
-  Widget? _stale;
-
-  /// The last inspector, kept for its exit.
-  Widget? _inspector;
-
-  /// Where focus was before F6, until it leaves the toast.
-  FocusNode? _beforeToast;
+  late final _view = _ShellView(widget);
 
   @override
   void initState() {
     super.initState();
-    _attach(widget.controller);
+    widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
   }
 
   @override
@@ -195,9 +180,10 @@ class _FloatingShellState extends State<FloatingShell> {
   @override
   void didUpdateWidget(FloatingShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _view.shell = widget;
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.calm.decideInspectorPinned = null;
-      _attach(widget.controller);
+      widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
       widget.controller.inactive = ZsAppearance.of(context).inactive;
     }
   }
@@ -205,10 +191,7 @@ class _FloatingShellState extends State<FloatingShell> {
   @override
   void dispose() {
     widget.controller.calm.decideInspectorPinned = null;
-    _viewFocus.dispose();
-    _inspectorFocus.dispose();
-    _bottomFocus.dispose();
-    _escape.dispose();
+    _view.dispose();
     super.dispose();
   }
 
@@ -217,35 +200,77 @@ class _FloatingShellState extends State<FloatingShell> {
     final ShellController controller = widget.controller;
     return BackdropGroup(
       child: Focus(
-        focusNode: _escape,
+        focusNode: _view.escape,
         autofocus: true,
         includeSemantics: false,
-        onKeyEvent: _key,
+        onKeyEvent: _view.key,
         child: LayoutBuilder(
           builder: (context, box) => ListenableBuilder(
-            listenable: Listenable.merge(<Listenable?>[controller, controller.calm, _viewFocus, widget.minimapWidth]),
-            builder: (context, _) => _layers(context, box.biggest),
+            listenable: Listenable.merge(<Listenable?>[
+              controller,
+              controller.calm,
+              _view.viewFocus,
+              widget.minimapWidth,
+            ]),
+            builder: (context, _) => _Layers(shell: widget, view: _view, size: box.biggest),
           ),
         ),
       ),
     );
   }
+}
 
-  void _attach(ShellController controller) {
-    controller.calm.decideInspectorPinned = _typingInInspector;
-  }
+/// Whether ⌃ is held: a scroll or pan with it is no user scrolling.
+bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
+
+/// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot and
+/// the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their exits,
+/// and where focus was before F6. Its handlers read the current [shell].
+class _ShellView {
+  _ShellView(this.shell);
+
+  /// The View island's focus: VIEW stays while focus is inside it.
+  final viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
+
+  /// The inspector slot's focus: typing in it pins the inspector for a calm phase.
+  final inspectorFocus = FocusNode(debugLabel: 'Inspector', canRequestFocus: false, skipTraversal: true);
+
+  /// The bottom slot's focus: F6 moves into it.
+  final bottomFocus = FocusNode(debugLabel: 'Bottom slot', canRequestFocus: false, skipTraversal: true);
+
+  /// The shell's own focus, which hears Esc and F6.
+  final escape = FocusNode(debugLabel: 'FloatingShell', skipTraversal: true);
+
+  /// The tap-region group of the rail and the flyout.
+  final railGroup = Object();
+
+  /// The shell; the State swaps it when it gets a new one.
+  FloatingShell shell;
+
+  /// The last preview item, kept for its exit.
+  ShellRailItem? shownPreview;
+
+  /// The last stale notice, kept for its exit.
+  Widget? shownStale;
+
+  /// The last inspector, kept for its exit.
+  Widget? shownInspector;
+
+  /// Where focus was before F6, until it leaves the toast.
+  FocusNode? _beforeToast;
 
   /// Whether a text field inside the inspector slot has focus (the phase pins the inspector, GV:944-946).
-  bool _typingInInspector() {
+  bool typingInInspector() {
     final FocusNode? primary = FocusManager.instance.primaryFocus;
     final BuildContext? context = primary?.context;
-    if (context == null || !_inspectorFocus.hasFocus) {
+    if (context == null || !inspectorFocus.hasFocus) {
       return false;
     }
     return context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
-  KeyEventResult _key(FocusNode node, KeyEvent event) {
+  /// Esc closes the preview, then the flyout; F6 moves to the toast.
+  KeyEventResult key(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
@@ -255,28 +280,11 @@ class _FloatingShellState extends State<FloatingShell> {
     if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    return widget.controller.handleEscape() ? KeyEventResult.handled : KeyEventResult.ignored;
-  }
-
-  /// F6 moves to the toast region (DS components/overlays/Toast.prompt.md:15): focus lands on its first button.
-  bool _focusToast() {
-    if (widget.toast == null) {
-      return false;
-    }
-    for (final FocusNode node in _bottomFocus.descendants) {
-      if (node.canRequestFocus) {
-        if (!_bottomFocus.hasFocus) {
-          _beforeToast = FocusManager.instance.primaryFocus;
-        }
-        node.requestFocus();
-        return true;
-      }
-    }
-    return false;
+    return shell.controller.handleEscape() ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Focus leaving the toast because it went (×, its action, the hold) returns to where F6 took it from.
-  void _bottomFocusChanged(bool focused) {
+  void bottomFocusChanged(bool focused) {
     if (focused) {
       return;
     }
@@ -291,55 +299,98 @@ class _FloatingShellState extends State<FloatingShell> {
     }
   }
 
-  void _signal(PointerSignalEvent event) {
+  /// Wheel scrolling counts as user scrolling.
+  void signal(PointerSignalEvent event) {
     if (event is PointerScrollEvent && !_controlHeld) {
-      widget.controller.reportUserScroll(event.scrollDelta.dx.abs() + event.scrollDelta.dy.abs());
+      shell.controller.reportUserScroll(event.scrollDelta.dx.abs() + event.scrollDelta.dy.abs());
     }
   }
 
-  void _panZoom(PointerPanZoomUpdateEvent event) {
+  /// The trackpad's pan counts as user scrolling while it neither zooms nor rotates.
+  void panZoom(PointerPanZoomUpdateEvent event) {
     if (event.scale == 1 && event.rotation == 0 && !_controlHeld) {
-      widget.controller.reportUserScroll(event.panDelta.dx.abs() + event.panDelta.dy.abs());
+      shell.controller.reportUserScroll(event.panDelta.dx.abs() + event.panDelta.dy.abs());
     }
   }
 
-  ShellRailItem? _item(String? id) {
-    for (final ShellRailItem item in widget.railItems) {
-      if (item.id == id) {
-        return item;
+  /// Disposes the focus nodes.
+  void dispose() {
+    viewFocus.dispose();
+    inspectorFocus.dispose();
+    bottomFocus.dispose();
+    escape.dispose();
+  }
+
+  /// F6 moves to the toast region (DS components/overlays/Toast.prompt.md:15): focus lands on its first button.
+  bool _focusToast() {
+    if (shell.toast == null) {
+      return false;
+    }
+    for (final FocusNode node in bottomFocus.descendants) {
+      if (node.canRequestFocus) {
+        if (!bottomFocus.hasFocus) {
+          _beforeToast = FocusManager.instance.primaryFocus;
+        }
+        node.requestFocus();
+        return true;
       }
     }
-    return null;
+    return false;
   }
+}
 
-  Widget _layers(BuildContext context, Size size) {
-    final ShellController controller = widget.controller;
+/// The item of [items] with [id], or null.
+ShellRailItem? _railItem(List<ShellRailItem> items, String? id) {
+  for (final item in items) {
+    if (item.id == id) {
+      return item;
+    }
+  }
+  return null;
+}
+
+/// The shell's layers in a [size] window: the canvas and the graph, the bar row, the chrome and the rail's preview.
+class _Layers extends StatelessWidget {
+  const _Layers({required this.shell, required this.view, required this.size});
+
+  final FloatingShell shell;
+  final _ShellView view;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShellController controller = shell.controller;
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final ShellLayout layout = controller.layoutFor(
       windowWidth: size.width,
       metrics: metrics,
-      inspectorOpen: widget.inspector != null,
-      minimapWidth: widget.minimap == null ? 0 : widget.minimapWidth?.value ?? metrics.minimapW,
+      inspectorOpen: shell.inspector != null,
+      minimapWidth: shell.minimap == null ? 0 : shell.minimapWidth?.value ?? metrics.minimapW,
     );
     final CalmPhase phase = controller.calm.value;
     final bool calm = phase.calm;
     final GraphInsets insets = layout.insets;
-    final List<ShellRailItem> items = widget.railItems;
-    final Widget? graph = widget.graph;
-    final Widget? barRow = widget.barRow;
-    final Widget? inspector = widget.inspector;
+    final List<ShellRailItem> items = shell.railItems;
+    final Widget? graph = shell.graph;
+    final Widget? barRow = shell.barRow;
+    final Widget? inspector = shell.inspector;
     if (inspector != null) {
-      _inspector = inspector;
+      view.shownInspector = inspector;
     }
-    final Widget? shownInspector = _inspector;
-    final Widget? minimap = widget.minimap;
-    final Widget? stale = widget.staleNotice;
+    final Widget? shownInspector = view.shownInspector;
+    final Widget? minimap = shell.minimap;
+    final Widget? stale = shell.staleNotice;
     if (stale != null) {
-      _stale = stale;
+      view.shownStale = stale;
     }
-    final Widget? shownStale = _stale;
-    final Widget? bottom = widget.toast ?? _bottomPill(calm, motion);
+    final Widget? shownStale = view.shownStale;
+    // The @ pill fades out on `--dur-exit` while calm and returns with the others (DS ui_kits/desktop/kit.css:185;
+    // Claude's proposal for the return); none while a toast shows.
+    final Widget? pill = shell.atPill;
+    final Widget? bottom =
+        shell.toast ??
+        (pill == null ? null : _CalmGroup(aside: calm, drift: Offset.zero, outDuration: motion.durExit, child: pill));
 
     // Every child is keyed: the conditional ones would otherwise shift the others' elements, and a rail or panel
     // matched to another slot's element loses its state (Story 11.3 review).
@@ -351,13 +402,13 @@ class _FloatingShellState extends State<FloatingShell> {
         top: metrics.chromeBarY,
         height: metrics.chromeH,
         child: ShellTopBar(
-          projectCapsule: widget.projectCapsule,
-          view: widget.view,
-          syncGroup: widget.syncGroup,
-          newChange: widget.newChange,
-          viewFocus: _viewFocus,
+          projectCapsule: shell.projectCapsule,
+          view: shell.view,
+          syncGroup: shell.syncGroup,
+          newChange: shell.newChange,
+          viewFocus: view.viewFocus,
           decorate: (group, child) => _CalmGroup(
-            aside: calm && !(group == TopBarGroup.view && _viewFocus.hasFocus),
+            aside: calm && !(group == TopBarGroup.view && view.viewFocus.hasFocus),
             drift: FloatingShell.barDrift,
             child: child,
           ),
@@ -371,7 +422,7 @@ class _FloatingShellState extends State<FloatingShell> {
           bottom: metrics.chromeInset,
           width: layout.inspectorWidth,
           child: Focus(
-            focusNode: _inspectorFocus,
+            focusNode: view.inspectorFocus,
             includeSemantics: false,
             child: _CalmGroup(
               aside: calm && !phase.inspectorPinned,
@@ -439,7 +490,7 @@ class _FloatingShellState extends State<FloatingShell> {
           left: metrics.chromeInset,
           top: metrics.chromeTop,
           child: TapRegion(
-            groupId: _railGroup,
+            groupId: view.railGroup,
             child: _CalmGroup(
               aside: calm,
               drift: FloatingShell.sideDrift,
@@ -452,7 +503,7 @@ class _FloatingShellState extends State<FloatingShell> {
           child: _CalmGroup(
             aside: calm,
             drift: FloatingShell.sideDrift,
-            child: ShellPanels(controller: controller, layout: layout, items: items, railGroup: _railGroup),
+            child: ShellPanels(controller: controller, layout: layout, items: items, railGroup: view.railGroup),
           ),
         ),
       ],
@@ -478,9 +529,9 @@ class _FloatingShellState extends State<FloatingShell> {
           right: insets.right,
           bottom: FloatingShell.bottomSlot,
           child: Focus(
-            focusNode: _bottomFocus,
+            focusNode: view.bottomFocus,
             includeSemantics: false,
-            onFocusChange: _bottomFocusChanged,
+            onFocusChange: view.bottomFocusChanged,
             child: Center(heightFactor: 1, child: bottom),
           ),
         ),
@@ -495,12 +546,12 @@ class _FloatingShellState extends State<FloatingShell> {
           Positioned.fill(
             key: const ValueKey<String>('shell-graph-layer'),
             child: Listener(
-              onPointerSignal: _signal,
-              onPointerPanZoomUpdate: _panZoom,
+              onPointerSignal: view.signal,
+              onPointerPanZoomUpdate: view.panZoom,
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  widget.canvas ?? ColoredBox(color: ZsColors.of(context).canvasBase),
+                  shell.canvas ?? ColoredBox(color: ZsColors.of(context).canvasBase),
                   ?graph,
                 ],
               ),
@@ -519,34 +570,31 @@ class _FloatingShellState extends State<FloatingShell> {
             key: const ValueKey<String>('shell-chrome'),
             child: Stack(fit: StackFit.expand, children: chrome),
           ),
-          if (items.isNotEmpty && !calm) _previewLayer(controller, metrics, motion, size, items),
+          if (items.isNotEmpty && !calm) _PreviewLayer(controller: controller, view: view, size: size, items: items),
         ],
       ),
     );
   }
+}
 
-  /// The @ pill in the bottom slot: it fades out on `--dur-exit` while calm and returns with the others (DS
-  /// ui_kits/desktop/kit.css:185; Claude's proposal for the return); none while a toast shows.
-  Widget? _bottomPill(bool calm, ZsMotion motion) {
-    final Widget? pill = widget.atPill;
-    if (pill == null) {
-      return null;
-    }
-    return _CalmGroup(aside: calm, drift: Offset.zero, outDuration: motion.durExit, child: pill);
-  }
+/// The rail's preview beside its button, kept mounted for its exit.
+class _PreviewLayer extends StatelessWidget {
+  const _PreviewLayer({required this.controller, required this.view, required this.size, required this.items});
 
-  Widget _previewLayer(
-    ShellController controller,
-    ZsMetrics metrics,
-    ZsMotion motion,
-    Size size,
-    List<ShellRailItem> items,
-  ) {
-    final ShellRailItem? open = _item(controller.previewId);
+  final ShellController controller;
+  final _ShellView view;
+  final Size size;
+  final List<ShellRailItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final ShellRailItem? open = _railItem(items, controller.previewId);
     if (open != null) {
-      _preview = open;
+      view.shownPreview = open;
     }
-    final ShellRailItem? shown = _preview;
+    final ShellRailItem? shown = view.shownPreview;
     if (shown == null || !items.contains(shown)) {
       return const SizedBox.shrink();
     }
@@ -613,7 +661,7 @@ class _CalmGroup extends StatelessWidget {
 /// The minimap's own motion (DS ui_kits/desktop/kit.css:147-148): in, a fade over `--dur-panel` on `--ease-state`
 /// and a slide from +18 px × `--motion` over `--dur-slide` on the glide; out, a fade over `--dur-exit-lg` on
 /// `--ease-exit` and the slide to +18 px, ignored by the pointer and gone once the slide has ended.
-class _MinimapMotion extends StatefulWidget {
+class _MinimapMotion extends StatelessWidget {
   const _MinimapMotion({required this.visible, required this.child});
 
   /// The slide (DS ui_kits/desktop/kit.css:148, `translateX(calc(18px * var(--motion)))`).
@@ -623,48 +671,28 @@ class _MinimapMotion extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_MinimapMotion> createState() => _MinimapMotionState();
-}
-
-class _MinimapMotionState extends State<_MinimapMotion> {
-  late bool _gone = !widget.visible;
-
-  @override
-  void didUpdateWidget(_MinimapMotion oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.visible) {
-      _gone = false;
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final ZsMotion motion = ZsMotion.of(context);
-    final bool visible = widget.visible;
-    return Offstage(
-      offstage: _gone,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: ExcludeSemantics(
-          excluding: !visible,
+    return IgnorePointer(
+      ignoring: !visible,
+      child: ExcludeSemantics(
+        excluding: !visible,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween<double>(end: visible ? 1 : 0),
+          duration: visible ? motion.durPanel : motion.durExitLg,
+          curve: visible ? motion.easeState : motion.easeExit,
+          builder: (context, shown, child) => ZsFade(opacity: shown.clamp(0, 1), child: child!),
           child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: visible ? 1 : 0),
-            duration: visible ? motion.durPanel : motion.durExitLg,
-            curve: visible ? motion.easeState : motion.easeExit,
-            builder: (context, shown, child) => ZsFade(opacity: shown.clamp(0, 1), child: child!),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(end: visible ? 0 : 1),
-              duration: motion.durSlide,
-              curve: motion.easeGlide,
-              onEnd: () {
-                if (!widget.visible) {
-                  setState(() => _gone = true);
-                }
-              },
-              builder: (context, slid, child) =>
-                  Transform.translate(offset: Offset(_MinimapMotion._slide * motion.motion * slid, 0), child: child),
-              child: widget.child,
+            tween: Tween<double>(end: visible ? 0 : 1),
+            duration: motion.durSlide,
+            curve: motion.easeGlide,
+            // Gone once hidden and slid all the way out: the slide's end value is exact, and a minimap mounted hidden
+            // starts there.
+            builder: (context, slid, child) => Offstage(
+              offstage: !visible && slid == 1,
+              child: Transform.translate(offset: Offset(_MinimapMotion._slide * motion.motion * slid, 0), child: child),
             ),
+            child: child,
           ),
         ),
       ),
@@ -675,6 +703,8 @@ class _MinimapMotionState extends State<_MinimapMotion> {
 /// A fade with no movement through [ZsFade]: in over `--dur-panel` on `--ease-state`, out while [closing] over
 /// `--dur-exit-lg` on `--ease-exit` (the stale notice; DS components/overlays/StaleNotice.prompt.md:13; decision
 /// 16.40).
+// WHY: Flutter needs a State for the AnimationController (vsync).
+// ignore: inject_lints/avoid_stateful_widget
 class _FadeMotion extends StatefulWidget {
   const _FadeMotion({required this.closing, required this.child});
 
@@ -686,57 +716,41 @@ class _FadeMotion extends StatefulWidget {
 }
 
 class _FadeMotionState extends State<_FadeMotion> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this);
-  var _started = false;
+  late final _motion = ShellEnterExit(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _run();
-    }
+    _motion.start(ZsMotion.of(context), closing: widget.closing);
   }
 
   @override
   void didUpdateWidget(_FadeMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.closing != oldWidget.closing) {
-      _run();
+      _motion.run(ZsMotion.of(context), closing: widget.closing);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final ZsMotion motion = ZsMotion.of(context);
+    final AnimationController controller = _motion.controller;
     // The exit runs the controller back from 1; flipping its curve keeps the value the remaining opacity.
     final Curve curve = widget.closing ? motion.easeExit.flipped : motion.easeState;
     return IgnorePointer(
       ignoring: widget.closing,
       child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) => ZsFade(opacity: curve.transform(_controller.value).clamp(0, 1), child: child!),
+        animation: controller,
+        builder: (context, child) => ZsFade(opacity: curve.transform(controller.value).clamp(0, 1), child: child!),
         child: widget.child,
       ),
     );
-  }
-
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
-      _controller
-        ..reverseDuration = motion.durExitLg
-        ..reverse(from: 1);
-    } else {
-      _controller
-        ..duration = motion.durPanel
-        ..forward(from: 0);
-    }
   }
 }
