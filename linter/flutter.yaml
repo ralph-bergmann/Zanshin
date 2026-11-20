@@ -16,6 +16,8 @@ plugins:
       avoid_widget_methods: true
       avoid_inline_qualifier: true
       avoid_manual_view_model_builder: true
+      member_ordering: true
+      prefer_single_widget_per_file: true
 
 dcm:
   rules:

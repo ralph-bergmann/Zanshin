@@ -15525,8 +15525,10 @@ Result: one correction per change and no feedback loop. A sampler after each com
 > **Update 2026-11-20, later the same session (Ralph).**
 > - **The config part of 12.1 is done** (console session, uncommitted at the time of writing): the plugin's `diagnostics` are a map, `always-remove-listener` is listed once, the options of `prefer-single-widget-per-file` are indented under it, `prefer-static-class` is gone, and `member-ordering` has the `order:` of decision 12.c. `dart analyze` no longer warns about the plugin's config.
 > - **DCM's plan limits the fixes.** On Ralph's plan DCM ignores rule options: `member-ordering` still reports fields before constructors (3,214), and `prefer-single-widget-per-file` (now 214 findings) also reports private widgets. Rule options need DCM Pro; `dcm fix` needs Teams, which is too expensive for Ralph (https://dcm.dev/pricing/). So 12.1 reorders by hand, and how the two rules apply is open until Ralph decides on the plan or the rules.
-> - **12.f Both rules go (Ralph, same session).** `member-ordering` and `prefer-single-widget-per-file` are removed from the DCM list; `sort_constructors_first` stays the ordering rule. This supersedes decision 12.c. 12.1 no longer reorders members, and 12.9 keeps only `prefer-match-file-name`.
+> - **12.f Both rules go (Ralph, same session; their scope came back with 12.g).** `member-ordering` and `prefer-single-widget-per-file` are removed from the DCM list; `sort_constructors_first` stays the ordering rule. This supersedes decision 12.c. 12.1 no longer reorders members, and 12.9 keeps only `prefer-match-file-name`.
 > - **More builder functions became constructors or getters** (Ralph, same session): `GraphLoggedOperation.of(operation)` (with `operationArgs`, which moved to `graph_ports.dart`), `RevsetRule.fresh(fn)` in `zanshin_settings`, `GraphMetrics.routeMetrics` (a getter, because `RouteMetrics` lives in `zanshin_core` and must not know an app type) and `GraphCardData.drag` (a getter, so `graph_drag.dart` does not import `graph_card.dart`). The FFI decoders in `zanshin_core` (`mapChangeTable`, `decode…Internal`), `tagRow` and `layoutContractFailure` build types of another package and stay functions.
+> - **12.g Own rules in `inject_lints` (Ralph, same session).** Since DCM's Free plan ignores rule options, the two rules are back as rules of Ralph's plugin, `inject_lints/member_ordering` and `inject_lints/prefer_single_widget_per_file` (lints README, section "Code structure"). `member_ordering` has a fixed order: constructors (the unnamed one first), static members, fields, getters and setters, in a widget or `State` the lifecycle methods `createState`, `initState`, `didChangeDependencies`, `didUpdateWidget`, `dispose`, then `build`, then other methods. It reports the first misplaced member of a class; its quick fix "Sort the members" sorts the class, keeps each member's comments and works on every class of a file at once in the IDE. `dart fix` does not apply it, because plugins cannot offer fixes in bulk; for a whole project the plugin has the tool `bin/sort_members.dart` (Ralph's request, same session). `prefer_single_widget_per_file` counts public widgets only, without `@visibleForTesting`. Findings with both rules on: `member_ordering` 340 (`app` 244: lib 188, widgetbook 30, test 24, integration_test 2; the other five packages 96, nearly all in `zanshin_ui/lib`), `prefer_single_widget_per_file` 47 (`app` 34, the others 13). 12.1 gets `member_ordering` back, 12.9 gets `prefer_single_widget_per_file` back.
+> - **A combined `dart analyze` over several packages drops `app`'s plugin findings** (seen in the same session, cause unknown): `dart analyze app packages/zanshin_ui` reports only `zanshin_ui`'s plugin findings, `dart analyze` in `app` alone reports all of them. The gate runs one package at a time and is not affected. To count findings, analyze each package on its own.
 > - **`ListModel` and the rail items** (Ralph's request, done in the same session): `BookmarkListModel` and `TagListModel` are one `ListModel` with the factory constructors `ListModel.bookmark` and `ListModel.tag`. The project graph tells the two apart through the qualifiers `bookmarkListModel` and `tagListModel`. The functions `bookmarksRailItem`, `tagsRailItem` and `undoTimelineRailItem` became the classes `ListRailItem` and `UndoTimelineRailItem`, subclasses of `ShellRailItem` in their feature folders. A constructor on `ShellRailItem` would make `shell` import `bookmarks` and `undo_timeline`, an import cycle that 11.24 rules out.
 
 **House rules for this epic.**
@@ -15545,14 +15547,15 @@ Result: one correction per change and no feedback loop. A sampler after each com
 
 ---
 
-### Story 12.1: The lint config fixed; the small DCM rules [lint]
-*(Added 2026-11-20, Ralph — console session.)*
+### Story 12.1: The lint config fixed; the members sorted; the small DCM rules [lint]
+*(Added 2026-11-20, Ralph — console session. `member_ordering` added the same day by decision 12.g.)*
 
-**Motivation.** The rule list had defects (see Findings), and two DCM rules contradicted active analyzer lints (decisions 12.b and 12.f). The config part is done; the small DCM rules are left.
+**Motivation.** The rule list had defects (see Findings), and two DCM rules contradicted active analyzer lints (decisions 12.b and 12.f). The config part is done. Left are the member order of the plugin's own `member_ordering` (decision 12.g) and the small DCM rules.
 
 **Scope.**
-1. *(Done 2026-11-20 in the console session.)* `linter/flutter.yaml`: the plugin's `diagnostics` as a map of `rule: true`, `always-remove-listener` once, `prefer-static-class` removed (decision 12.b), and `member-ordering` and `prefer-single-widget-per-file` removed (decision 12.f).
-2. The small DCM rules:
+1. *(Done 2026-11-20 in the console session.)* `linter/flutter.yaml`: the plugin's `diagnostics` as a map of `rule: true`, `always-remove-listener` once, `prefer-static-class` removed (decision 12.b), `member-ordering` and `prefer-single-widget-per-file` removed from DCM (decision 12.f), and `member_ordering` and `prefer_single_widget_per_file` on in the plugin (decision 12.g).
+2. `inject_lints/member_ordering` (340) in the six packages. `dart fix` cannot apply a plugin fix, so the plugin has a tool that sorts like its quick fix: `dart run /Users/ralph.bergmann/development/projects/privat/lints/bin/sort_members.dart app packages/zanshin_ui packages/zanshin_settings packages/zanshin_shell packages/zanshin_shell_macos packages/zanshin_shell_platform_interface` from the repo root, then `dart format` on the same folders. It skips the generated localizations (`ignore_for_file: type=lint`) and the files the analysis options exclude. A trial run on `f8845356` (console session, throwaway worktree) sorted 179 files in about 30 s; `dart format` then changed 1 file; per package `dart analyze` reported no `member_ordering` and otherwise the same findings as before. Members keep their comments and the space before them, so the diff is mostly moved blocks; review it for comments that described a neighbour.
+3. The small DCM rules:
    - `prefer-first` (89).
    - `prefer-commenting-analyzer-ignores` (7: `app/lib/main.dart:9`, `:106`; `app/integration_test/glass_profile.dart:68`, `:82`, `:168`; `app/test/features/graph/graph_focus_test.dart:45`; `app/test/helpers/test_component.dart:94`): add the reason.
    - `prefer-correct-test-file-name`: `app/integration_test/glass_profile.dart` becomes `glass_profile_test.dart`, and `docs/perf/glass-profile-2026-11-02.md` names the new file.
@@ -15564,7 +15567,7 @@ Result: one correction per change and no feedback loop. A sampler after each com
 **Depends on.** Nothing.
 
 **Witnesses.**
-- `dart analyze` shows no "Invalid format" warning in any Flutter package.
+- `dart analyze` shows no "Invalid format" warning in any Flutter package and no `member_ordering`, analyzed one package at a time.
 - `dcm analyze` reports none of `prefer-first`, `prefer-commenting-analyzer-ignores`, `prefer-correct-test-file-name`, `consistent-update-render-object`, `check-for-equals-in-render-object-setters` and `avoid-unnecessary-stateful-widgets`.
 - `flutter test` is green in the six packages.
 
@@ -15728,22 +15731,23 @@ Result: one correction per change and no feedback loop. A sampler after each com
 
 ---
 
-### Story 12.9: Each file named after its first class; DCM in the gate [lint]
-*(Added 2026-11-20, Ralph — console session. Narrowed the same day by decision 12.f: `prefer-single-widget-per-file` is out.)*
+### Story 12.9: One public widget per file, each file named after its first class; DCM in the gate [lint]
+*(Added 2026-11-20, Ralph — console session. The same day decision 12.f took DCM's `prefer-single-widget-per-file` out, and decision 12.g brought it back as `inject_lints/prefer_single_widget_per_file`.)*
 
-**Motivation.** `prefer-match-file-name` reports 161 files whose first class does not match the file name. It is done last because 12.3–12.8 split widgets and create new files. Then the gate gets DCM (decision 12.a).
+**Motivation.** `inject_lints/prefer_single_widget_per_file` reports 47 public widgets that share a file with another public widget (`app` 34, the most in `graph_card_menu.dart` 4, `settings_widgets.dart`, `inspector_diff.dart`, `graph_controls.dart` and `file_masks.dart` 3 each; the other packages 13). `prefer-match-file-name` reports 161 files whose first class does not match the file name. Both are done last because 12.3–12.8 split widgets and create new files. Then the gate gets DCM (decision 12.a).
 
 **Scope.**
-1. `prefer-match-file-name` in the six packages. Move or rename a file, or move a class to the top, whichever keeps the folder easier to read. Imports, exports, tests and docs that name a moved file follow it. For test files, check DCM's options first; if a test file cannot match by nature, ask Ralph with a proposal.
-2. The gate runs `dcm analyze --fatal-style --fatal-warnings` for each Flutter package, next to its `dart analyze` step (Makefile.toml). `cargo xtask gate-plan` maps the package's paths and `linter/flutter.yaml` to that step (`crates/xtask/src/tasks/gate_plan.rs`).
-3. docs that list the gate's steps (CLAUDE.md, `_bmad-output/project-context.md`) name the DCM step.
+1. `prefer_single_widget_per_file` in the six packages: a widget that only its file uses becomes private; any other moves to a file of its own. 12.3–12.8 add no new finding of this rule.
+2. `prefer-match-file-name` in the six packages. Move or rename a file, or move a class to the top, whichever keeps the folder easier to read. Imports, exports, tests and docs that name a moved file follow it. For test files, check DCM's options first; if a test file cannot match by nature, ask Ralph with a proposal.
+3. The gate runs `dcm analyze --fatal-style --fatal-warnings` for each Flutter package, next to its `dart analyze` step (Makefile.toml). `cargo xtask gate-plan` maps the package's paths and `linter/flutter.yaml` to that step (`crates/xtask/src/tasks/gate_plan.rs`).
+4. docs that list the gate's steps (CLAUDE.md, `_bmad-output/project-context.md`) name the DCM step.
 
 **Non-goals.** DCM for `packages/zanshin_core`, which uses `linter/dart.yaml`.
 
 **Depends on.** 12.1–12.8.
 
 **Witnesses.**
-- `dcm analyze` and `dart analyze` report no findings in the six Flutter packages.
+- `dcm analyze` and `dart analyze` report no findings in the six Flutter packages, analyzed one package at a time.
 - `cargo make test-full` is green.
 - A DCM finding planted in a scratch change fails the gate (checked, then removed).
 
