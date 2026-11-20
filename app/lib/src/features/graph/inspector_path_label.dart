@@ -128,7 +128,7 @@ class RenderInspectorPathLabel extends RenderBox
     }
     final double gap = _gapFor(natural);
     final double room = maxWidth.isFinite ? maxWidth : double.infinity;
-    final double name = math.min(natural[0], room);
+    final double name = math.min(natural.first, room);
     final double left = math.max(0, room - name - gap);
     final double tail = math.min(natural[2], left);
     final double head = math.min(natural[1], left - tail);

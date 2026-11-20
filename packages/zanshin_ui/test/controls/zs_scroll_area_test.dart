@@ -66,12 +66,14 @@ ShellTheme _shell({ScrollerStyle style = ScrollerStyle.overlay, bool jump = fals
 PaintPattern _thumb(Color color) => paints
   ..something(
     (method, arguments) =>
-        method == #drawRRect && (arguments[0] as RRect).width == 6 && sameColor((arguments[1] as Paint).color, color),
+        method == #drawRRect &&
+        (arguments.first as RRect).width == 6 &&
+        sameColor((arguments[1] as Paint).color, color),
   );
 
 /// Whether a pill [width] wide is painted (the thumb; the track is the 14 px gutter).
 PaintPattern _thumbOfWidth(double width) =>
-    paints..something((method, arguments) => method == #drawRRect && (arguments[0] as RRect).width == width);
+    paints..something((method, arguments) => method == #drawRRect && (arguments.first as RRect).width == width);
 
 ScrollController _controller() {
   final controller = ScrollController();

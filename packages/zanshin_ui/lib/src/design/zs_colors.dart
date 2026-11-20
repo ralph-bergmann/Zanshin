@@ -1175,6 +1175,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--skeleton-hi` (DS tokens/states.css:66; paper :98).
   final Color skeletonHi;
 
+  // ---- text selection · DS tokens/states.css:68-74 ----
+
   /// `--selection-text-alt` (DS tokens/states.css:72; paper :99).
   final Color selectionTextAlt;
 
@@ -1243,7 +1245,7 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--selection` = `--accent` (DS tokens/colors.css:76; paper :110).
   Color get selection => accent;
 
-  // ---- text selection · DS tokens/states.css:68-74 ----
+  // ---- text selection aliases · DS tokens/states.css:71 ----
 
   /// `--selection-text` = `--text` (DS tokens/states.css:71).
   Color get selectionText => text;

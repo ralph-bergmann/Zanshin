@@ -15,7 +15,7 @@ Recorded, not gated (epics.md Story 11.2 design status (a); deferred-work.md, "T
   so the islands never step aside — the glass's worst case.
 - Glass off: macOS Reduce transparency through `ZsAppearanceOverride(reduceTransparency: true)` — the token-level
   solid fallback (solid fills, no `BackdropFilter`); same islands, same content.
-- Harness: `app/integration_test/glass_profile.dart` (run line in its doc comment); it prints one `GLASS_PROFILE`
+- Harness: `app/integration_test/glass_profile_test.dart` (run line in its doc comment); it prints one `GLASS_PROFILE`
   JSON line and exits.
 
 ## Results (ms per frame; share of frames over 16.7 ms / 8.3 ms)

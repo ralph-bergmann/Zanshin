@@ -351,7 +351,7 @@ void main() {
           if (method != #drawPath) {
             return false;
           }
-          drawn = (arguments[0] as Path).computeMetrics().toList();
+          drawn = (arguments.first as Path).computeMetrics().toList();
           return true;
         }),
       );
@@ -620,11 +620,11 @@ void main() {
       );
       final GraphEdgePainter painter = painterOf(layout);
       final RouteGeometry g = painter.geometry;
-      expect(g.classes.slots[1], g.classes.slots[0]);
+      expect(g.classes.slots[1], g.classes.slots.first);
       final Offset stem = polyline(g, 0).last + const Offset(0, 3);
       expect(painter.edgesAt(stem), <int>[0, 1]);
       final List<Offset> first = polyline(g, 0);
-      expect(painter.edgesAt(Offset.lerp(first[0], first[1], .5)!), <int>[0]);
+      expect(painter.edgesAt(Offset.lerp(first.first, first[1], .5)!), <int>[0]);
       expect(painter.edgesAt(const Offset(-500, -500)), isEmpty);
     });
   });
@@ -721,7 +721,7 @@ void main() {
         harness.render(tester),
         paints..everything((method, args) {
           if (method == #drawPath) {
-            metrics.addAll((args[0] as Path).computeMetrics());
+            metrics.addAll((args.first as Path).computeMetrics());
           }
           return true;
         }),

@@ -539,7 +539,7 @@ void main() {
           hunks: HunkChoice(
             left: left,
             files: <FileSelection>[
-              FileSelection.hunks('x.txt', <HunkKey>[sections[0], sections[2]]),
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first, sections[2]]),
             ],
           ),
         ),
@@ -909,7 +909,7 @@ void main() {
           hunks: HunkChoice(
             left: const <String>['0000000000000000000000000000000000000000'],
             files: <FileSelection>[
-              FileSelection.hunks('x.txt', <HunkKey>[sections[0]]),
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first]),
             ],
           ),
         ),
@@ -971,7 +971,7 @@ void main() {
             files: <FileSelection>[
               const FileSelection.whole('new.txt'),
               const FileSelection.whole('old.txt'),
-              FileSelection.hunks('x.txt', <HunkKey>[sections[0]]),
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first]),
             ],
           ),
         ),

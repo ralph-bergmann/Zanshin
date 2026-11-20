@@ -172,7 +172,7 @@ List<(Symbol, List<dynamic>)> paintCalls(RenderGraphCard card) {
 /// The painted rrects with their colours as ARGB (a [Paint] stores its colour in 32 bits).
 List<(RRect, int)> rrects(List<(Symbol, List<dynamic>)> calls) => <(RRect, int)>[
   for (final (Symbol method, List<dynamic> args) in calls)
-    if (method == #drawRRect) (args[0] as RRect, (args[1] as Paint).color.toARGB32()),
+    if (method == #drawRRect) (args.first as RRect, (args[1] as Paint).color.toARGB32()),
 ];
 
 List<int> lineColors(List<(Symbol, List<dynamic>)> calls) => <int>[
@@ -729,7 +729,7 @@ void main() {
           // The pill paints after the card's content.
           final List<(Symbol, List<dynamic>)> calls = paintCalls(card);
           final int pill = calls.indexWhere(
-            (call) => call.$1 == #drawRRect && (call.$2[0] as RRect).outerRect == legend,
+            (call) => call.$1 == #drawRRect && (call.$2.first as RRect).outerRect == legend,
           );
           expect(pill, greaterThan(calls.indexWhere((call) => call.$1 == #drawParagraph)));
         }
@@ -916,7 +916,7 @@ void main() {
         paints..everything((method, arguments) {
           if (method == #drawLine) {
             expect((arguments[2] as Paint).color.toARGB32(), GraphTheme.night.hatchMark.toARGB32());
-            starts.add((arguments[0] as Offset).dx);
+            starts.add((arguments.first as Offset).dx);
           }
           return true;
         }),
@@ -1018,7 +1018,7 @@ void main() {
           final List<(Symbol, List<dynamic>)> calls = paintCalls(card);
           final scales = <double>[
             for (final (Symbol method, List<dynamic> args) in calls)
-              if (method == #scale) args[0] as double,
+              if (method == #scale) args.first as double,
           ];
           final ovals = <Color>[
             for (final (Symbol method, List<dynamic> args) in calls)

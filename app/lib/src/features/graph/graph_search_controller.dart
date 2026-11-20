@@ -127,16 +127,12 @@ class GraphSearchController extends ChangeNotifier {
   /// How the field takes focus; the field sets it (null on dispose).
   bool Function()? fieldFocus;
 
-  // ── Candidates ────────────────────────────────────────────────────────────
-
   String? _preparedOp;
   var _bookmarks = const <Bookmark>[];
   var _tags = const <Tag>[];
   var _files = const <String>[];
   String? _email;
   var _emailRead = false;
-
-  // ── Lookups and counts, per (operation, expression) ───────────────────────
 
   final _counts = <String, RevsetCount>{};
   final _countsAsked = <String>{};
@@ -321,6 +317,8 @@ class GraphSearchController extends ChangeNotifier {
         .toList();
   }
 
+  // ── Candidates ────────────────────────────────────────────────────────────
+
   /// Reads the bookmarks, the tags and @'s paths once per operation, and `user.email` once it answers (the field
   /// opened).
   Future<void> prepare() async {
@@ -362,6 +360,8 @@ class GraphSearchController extends ChangeNotifier {
       userEmail: _email,
     );
   }
+
+  // ── Lookups and counts, per (operation, expression) ───────────────────────
 
   /// Drops every cache and pending ask when the shown layout's operation moved on: they are per operation.
   void _sync(String op) {

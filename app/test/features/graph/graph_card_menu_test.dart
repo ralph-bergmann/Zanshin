@@ -170,7 +170,7 @@ Map<String, GraphSheetRequest> _requests() {
     item.onSelected!();
   }
   return <String, GraphSheetRequest>{
-    'rename': asked[0],
+    'rename': asked.first,
     'moveTo': asked[1],
     'create': asked[2],
     'moveHere': asked[3],
@@ -411,7 +411,7 @@ void main() {
         tag.onSelected!();
         expect(asked.map((r) => r.title), <String>['Create bookmark here', 'Create tag here']);
         expect(asked.map((r) => r.label), <String>['Bookmark name', 'Tag name']);
-        expect(asked[0].action('x', key), isA<GraphBookmarkCreate>().having((a) => a.revision, 'revision', key));
+        expect(asked.first.action('x', key), isA<GraphBookmarkCreate>().having((a) => a.revision, 'revision', key));
         expect(asked[1].action('v9', short).command, 'jj tag set v9 -r $short');
       }
       final ZsMenuItem without = _row(
@@ -664,7 +664,7 @@ void main() {
       final List<ZsMenuEntry> entries = tags(rows: tagRows, ask: asked.add);
       _row(entries, 'Create tag here…').onSelected!();
       _row(entries, 'Move existing here…').onSelected!();
-      final create = asked[0] as GraphNameRequest;
+      final create = asked.first as GraphNameRequest;
       expect((create.title, create.refName), ('Create tag here', true));
       expect(create.action('v9', 'kmnvxoqp').command, 'jj tag set v9 -r kmnvxoqp');
       expect(asked[1], isA<GraphMoveRequest>().having((r) => r.tag, 'tag', true));

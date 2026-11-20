@@ -247,15 +247,17 @@ void main() {
 
     test('below: the footer first, then top-down with hairlines between groups; above: bottom-up, the footer last', () {
       final ({Size size, List<Rect> rows, Rect footer}) below = graphDropMenuGeometry(rows, above: false, rowStep: 0);
-      expect(below.rows[0].top, lessThan(below.rows[1].top));
-      expect(below.rows[2].top - below.rows[1].bottom, greaterThan(below.rows[1].top - below.rows[0].bottom));
-      expect(below.footer.bottom, lessThanOrEqualTo(below.rows.first.top), reason: 'the footer on the card side');
+      final Rect belowFirst = below.rows.first;
+      expect(belowFirst.top, lessThan(below.rows[1].top));
+      expect(below.rows[2].top - below.rows[1].bottom, greaterThan(below.rows[1].top - belowFirst.bottom));
+      expect(below.footer.bottom, lessThanOrEqualTo(belowFirst.top), reason: 'the footer on the card side');
       final ({Size size, List<Rect> rows, Rect footer}) above = graphDropMenuGeometry(rows, above: true, rowStep: 0);
-      expect(above.rows[0].top, greaterThan(above.rows[1].top), reason: 'the default row nearest the card below');
-      expect(above.footer.top, greaterThanOrEqualTo(above.rows.first.bottom), reason: 'the footer on the card side');
+      final Rect aboveFirst = above.rows.first;
+      expect(aboveFirst.top, greaterThan(above.rows[1].top), reason: 'the default row nearest the card below');
+      expect(above.footer.top, greaterThanOrEqualTo(aboveFirst.bottom), reason: 'the footer on the card side');
       expect(above.size, below.size);
       final ({Size size, List<Rect> rows, Rect footer}) comfy = graphDropMenuGeometry(rows, above: false, rowStep: 6);
-      expect(comfy.rows.first.height, below.rows.first.height + 6, reason: 'a row gains the density step');
+      expect(comfy.rows.first.height, belowFirst.height + 6, reason: 'a row gains the density step');
     });
 
     test('12 px above the card when it fits under the area top, else below; centred and clamped', () {

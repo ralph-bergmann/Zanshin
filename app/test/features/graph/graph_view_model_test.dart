@@ -77,7 +77,7 @@ void main() {
       }
       expect(source.requests, hasLength(1));
       final RecordedGraphLayout stale = keysLayout(<String>['old'], at: 'old');
-      source.held[0].complete(GraphLoad(stale));
+      source.held.first.complete(GraphLoad(stale));
       async.flushMicrotasks();
       expect(model.layout, isNull, reason: 'superseded');
       expect(source.requests, hasLength(2));
@@ -387,7 +387,7 @@ void main() {
       fakeAsync((async) {
         source.hold = true;
         final GraphViewModel model = start(async)..setRevset('all()', reveal: 'k');
-        source.held[0].complete(GraphLoad(keysLayout(<String>['a', 'k'], at: 'a')));
+        source.held.first.complete(GraphLoad(keysLayout(<String>['a', 'k'], at: 'a')));
         async.flushMicrotasks();
         expect(model.layout, isNull);
         source.held[1].complete(GraphLoad(keysLayout(<String>['a', 'k'], at: 'a')));
@@ -1639,7 +1639,7 @@ void main() {
         source.hold = true;
         run(async, model, const GraphNew(parents: <String>['b']));
         model.setRevset('all()');
-        source.held[0].complete(GraphLoad(opLayout(<String>['n', 'a', 'b', 'c'], 'op1')));
+        source.held.first.complete(GraphLoad(opLayout(<String>['n', 'a', 'b', 'c'], 'op1')));
         async.flushMicrotasks();
         source.held[1].complete(GraphLoad(opLayout(<String>['n', 'a', 'b', 'c'], 'op1')));
         async.flushMicrotasks();

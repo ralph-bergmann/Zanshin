@@ -50,7 +50,7 @@ void main() {
               return false;
             }
             final paint = arguments[1] as Paint;
-            return arguments[0] == Offset.zero & Size.square(side) &&
+            return arguments.first == Offset.zero & Size.square(side) &&
                 paint.colorFilter == const ColorFilter.mode(red, BlendMode.srcIn);
           })
           ..scale(x: side / 16, y: side / 16)
@@ -80,7 +80,9 @@ void main() {
       find.byType(ZanshinIcon),
       paints
         ..translate(x: 4, y: 4)
-        ..something((method, arguments) => method == #saveLayer && arguments[0] == Offset.zero & const Size.square(16))
+        ..something(
+          (method, arguments) => method == #saveLayer && arguments.first == Offset.zero & const Size.square(16),
+        )
         ..scale(x: 1, y: 1)
         ..something(_isPicture),
     );

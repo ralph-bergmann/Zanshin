@@ -31,7 +31,7 @@ RRect _well(WidgetTester tester, Finder field) {
     paints..something((method, arguments) {
       if (!found && method == #drawRRect) {
         found = true;
-        well = arguments[0] as RRect;
+        well = arguments.first as RRect;
         return true;
       }
       return false;
@@ -155,7 +155,7 @@ void main() {
       final List<InlineSpan> parts = span().children!;
       expect(<String?>[for (final p in parts) (p as TextSpan).text], <String>['a ::', ':', ' b']);
       expect((parts[1] as TextSpan).style?.color, c.rem);
-      expect((parts[0] as TextSpan).style, isNull);
+      expect((parts.first as TextSpan).style, isNull);
       final TextSpan unfocused = controller.buildTextSpan(
         context: tester.element(find.byType(TextField)),
         withComposing: false,

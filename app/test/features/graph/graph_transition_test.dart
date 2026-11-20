@@ -373,7 +373,7 @@ void main() {
         viewport(tester),
         paints..everything((method, args) {
           if (method == #drawPath && (args[1] as Paint).strokeWidth == GraphEdgePainter.lineWidth) {
-            lengths.add((args[0] as Path).computeMetrics().fold<double>(0, (sum, m) => sum + m.length));
+            lengths.add((args.first as Path).computeMetrics().fold<double>(0, (sum, m) => sum + m.length));
           }
           return true;
         }),

@@ -682,8 +682,11 @@ void main() {
         'design-default free flip ${oldest[2]}',
       );
       expect(
-        stackRecordingFor('design-default', request(expanded: <String>{oldest[0]}, collapsed: <String>{oldest[0]})),
-        'design-default free flip ${oldest[0]}',
+        stackRecordingFor(
+          'design-default',
+          request(expanded: <String>{oldest.first}, collapsed: <String>{oldest.first}),
+        ),
+        'design-default free flip ${oldest.first}',
         reason: 'expanded wins over collapsed',
       );
       expect(stackRecordingFor('design-default', request(expanded: oldest.toSet())), 'design-default free expanded');

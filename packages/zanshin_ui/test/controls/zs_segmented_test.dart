@@ -54,7 +54,7 @@ Rect _thumb(WidgetTester tester) {
     find.byType(ZsSegmented<String>),
     paints..something((method, arguments) {
       if (method == #drawRRect && sameColor((arguments[1] as Paint).color, ZsColors.night.flOn)) {
-        thumb = (arguments[0] as RRect).outerRect;
+        thumb = (arguments.first as RRect).outerRect;
         return true;
       }
       return false;

@@ -202,8 +202,6 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
 
   GraphViewModel get _model => _search.model;
 
-  // ── State ─────────────────────────────────────────────────────────────────
-
   GraphShownView get _view => _search.view;
 
   /// The scope and value the shown view puts in the field.
@@ -305,8 +303,6 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     _scroll.dispose();
     super.dispose();
   }
-
-  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -468,6 +464,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       child: well,
     );
   }
+
+  // ── State ─────────────────────────────────────────────────────────────────
 
   void _revert() {
     final (GraphSearchScope scope, String value) = _shown;
@@ -875,6 +873,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     }
     return KeyEventResult.ignored;
   }
+
+  // ── Build helpers ─────────────────────────────────────────────────────────
 
   Widget _pill(
     BuildContext context,

@@ -41,7 +41,7 @@ PaintPatternPredicate rrectOf({required Color color, Size? size}) => (method, ar
   if (method != #drawRRect) {
     return false;
   }
-  final rrect = arguments[0] as RRect;
+  final rrect = arguments.first as RRect;
   final paint = arguments[1] as Paint;
   return sameColor(paint.color, color) && (size == null || rrect.outerRect.size == size);
 };
@@ -51,7 +51,7 @@ PaintPatternPredicate ringOf({required Color color, double? inset}) => (method, 
   if (method != #drawDRRect) {
     return false;
   }
-  final outer = arguments[0] as RRect;
+  final outer = arguments.first as RRect;
   final inner = arguments[1] as RRect;
   final paint = arguments[2] as Paint;
   return sameColor(paint.color, color) && (inset == null || (inner.left - outer.left - inset).abs() < 1e-6);
@@ -61,7 +61,7 @@ PaintPatternPredicate ringOf({required Color color, double? inset}) => (method, 
 PaintPatternPredicate rrectAt(RRect rrect, {Color? color}) =>
     (method, arguments) =>
         method == #drawRRect &&
-        arguments[0] == rrect &&
+        arguments.first == rrect &&
         (color == null || sameColor((arguments[1] as Paint).color, color));
 
 /// Matches a `drawCircle` of [radius], in [color] when given.

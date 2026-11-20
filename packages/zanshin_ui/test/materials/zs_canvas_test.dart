@@ -31,7 +31,7 @@ class _LinearOnly extends CustomPainter {
 
 /// Matches a rect filling [box] with a shader.
 PaintPatternPredicate _shaded(Rect box) =>
-    (method, arguments) => method == #drawRect && arguments[0] == box && (arguments[1] as Paint).shader != null;
+    (method, arguments) => method == #drawRect && arguments.first == box && (arguments[1] as Paint).shader != null;
 
 void main() {
   void useCanvasWindow(WidgetTester tester) {

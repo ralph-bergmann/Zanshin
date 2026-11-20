@@ -48,7 +48,7 @@ PaintPatternPredicate _fadedDrop(RRect outer, ZsShadow part, double fade) {
   final BoxShadow shadow = part.toBoxShadow();
   final RRect bounds = outer.shift(shadow.offset).inflate(shadow.spreadRadius);
   return (method, arguments) {
-    if (method != #drawRRect || arguments[0] != bounds) {
+    if (method != #drawRRect || arguments.first != bounds) {
       return false;
     }
     final Color color = (arguments[1] as Paint).color;

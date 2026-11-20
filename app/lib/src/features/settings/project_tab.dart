@@ -30,7 +30,7 @@ String immutableSummary(AppLocalizations s, ImmutableHeads heads) {
     if (all)
       s.settingsImmutableSummaryDefault
     else ...<String>[
-      if (heads.builtins.contains(immutableBuiltins[0])) s.settingsImmutableSummaryTrunk,
+      if (heads.builtins.contains(immutableBuiltins.first)) s.settingsImmutableSummaryTrunk,
       if (heads.builtins.contains(immutableBuiltins[1])) s.settingsImmutableSummaryTags,
       if (heads.builtins.contains(immutableBuiltins[2])) s.settingsImmutableSummaryRemoteBookmarks,
       if (heads.builtins.contains(immutableBuiltins[3])) s.settingsImmutableSummaryRemoteTags,

@@ -54,7 +54,7 @@ Map<String, List<String>> paintedWordMarks(WidgetTester tester, ZsColors colors)
       for (final Invocation call in part)
         if (call.memberName == #drawRect &&
             fillColors.contains((call.positionalArguments[1] as Paint).color.toARGB32()))
-          (call.positionalArguments[0] as Rect, (call.positionalArguments[1] as Paint).color.toARGB32()),
+          (call.positionalArguments.first as Rect, (call.positionalArguments[1] as Paint).color.toARGB32()),
     ];
     expect(fills(calls.take(glyphs)), blocks, reason: text);
     expect(fills(calls.skip(glyphs)), isEmpty, reason: text);

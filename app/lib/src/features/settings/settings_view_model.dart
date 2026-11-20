@@ -428,8 +428,6 @@ class SettingsViewModel extends ChangeNotifier {
   ImmutableHeads get immutableHeads =>
       ImmutableHeads.parse(stringValue(immutableHeadsKey, project: true), bookmarks: bookmarks);
 
-  // ---- app preferences ----
-
   /// Settings › General's preferences.
   AppSettings get preferences => store.value;
 
@@ -872,6 +870,8 @@ class SettingsViewModel extends ChangeNotifier {
       }
     }
   }
+
+  // ---- app preferences ----
 
   /// Writes [change] to the store; a failed write keeps the value for the session (the store logs it).
   void updatePreferences(AppSettings Function(AppSettings settings) change) =>

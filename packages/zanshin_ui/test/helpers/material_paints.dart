@@ -16,7 +16,7 @@ RRect outerShape(Size size, double radius) => RRect.fromRectAndRadius(Offset.zer
 
 /// Matches the sheen: the outer shape drawn with a shader.
 PaintPatternPredicate isSheen(RRect outer) =>
-    (method, arguments) => method == #drawRRect && arguments[0] == outer && (arguments[1] as Paint).shader != null;
+    (method, arguments) => method == #drawRRect && arguments.first == outer && (arguments[1] as Paint).shader != null;
 
 /// Matches one outer shadow part painted as 11.1's [BoxShadow]: the shape moved by its offset and grown by its
 /// spread, in its colour, blurred at σ = blur / 2.
@@ -26,7 +26,7 @@ PaintPatternPredicate isDrop(RRect outer, ZsShadow part) {
   // A paint keeps σ as a 32-bit float, so σ is compared as MaskFilter prints it.
   final blur = MaskFilter.blur(BlurStyle.normal, part.blur / 2).toString();
   return (method, arguments) {
-    if (method != #drawRRect || arguments[0] != bounds) {
+    if (method != #drawRRect || arguments.first != bounds) {
       return false;
     }
     final paint = arguments[1] as Paint;

@@ -2037,7 +2037,7 @@ class _HunkSelection extends StatelessWidget {
       _hunk(20, _lines(21, '    log("[-x-]{+y+}");'), 'run'),
       _hunk(40, _lines(41, '    exit([-0-]{+1+})'), 'stop'),
     ];
-    final picked = <HunkKey>{hunks[0].sections.single, hunks[2].sections.single};
+    final picked = <HunkKey>{hunks.first.sections.single, hunks[2].sections.single};
     final diff = FileDiff(
       path: 'src/main.rs',
       kind: FileChangeKind.modified,

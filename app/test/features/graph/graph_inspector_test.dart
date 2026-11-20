@@ -653,12 +653,12 @@ void main() {
                 as TextSpan)
             .children!;
     final List<InlineSpan> change = spansOf('inspector-id');
-    expect((change[0] as TextSpan).text, 'mmm');
-    expect((change[0] as TextSpan).style!.fontWeight, FontWeight.w600);
+    expect((change.first as TextSpan).text, 'mmm');
+    expect((change.first as TextSpan).style!.fontWeight, FontWeight.w600);
     expect((change[1] as TextSpan).text, 'mmmmm', reason: 'max(prefix, 8)');
     expect(find.text('jj'), findsOneWidget);
     final List<InlineSpan> commit = spansOf('inspector-commit-id');
-    expect((commit[0] as TextSpan).text, 'cmmmmmmm', reason: 'max(commit prefix, 8); no prefix in this layout');
+    expect((commit.first as TextSpan).text, 'cmmmmmmm', reason: 'max(commit prefix, 8); no prefix in this layout');
     expect(find.text('git'), findsOneWidget);
     final ZsColors colors = ZsColors.of(tester.element(find.text('git')));
     expect(tester.widget<Text>(find.text('git')).style!.color, colors.textFaint);
@@ -1546,7 +1546,7 @@ void main() {
     expect(details.held.map((h) => h.$1), <String>[_mutable, _at]);
     details.held[1].$2.complete(details.entryOf(_at));
     await tester.pump();
-    details.held[0].$2.complete(details.entryOf(_mutable));
+    details.held.first.$2.complete(details.entryOf(_mutable));
     await tester.pump();
     expect(inspector.entry?.change.id, _at);
     await unmount(tester);
@@ -2234,7 +2234,7 @@ void main() {
       expect(details.heldDiffs.map((h) => h.$2.single), <String>['src/a.dart', 'src/new.dart']);
       details.heldDiffs[1].$3.complete(details.diffOf(_mutable, paths: <String>['src/new.dart']));
       await settle(tester);
-      details.heldDiffs[0].$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
+      details.heldDiffs.first.$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
       await settle(tester);
       expect(find.text('b one'), findsOneWidget);
       expect(find.text('old a'), findsNothing);
@@ -2247,7 +2247,7 @@ void main() {
       details.holdDiff = true;
       await pump(tester);
       await settle(tester);
-      details.heldDiffs[0].$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
+      details.heldDiffs.first.$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
       await settle(tester);
       double opacityOf(String text) =>
           tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
@@ -2287,7 +2287,7 @@ void main() {
       graph.select(_at);
       await settle(tester);
       expect(details.heldDiffs.map((h) => h.$1), <String>[_mutable, _at]);
-      details.heldDiffs[0].$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
+      details.heldDiffs.first.$3.complete(details.diffOf(_mutable, paths: <String>['src/a.dart']));
       await settle(tester);
       expect(inspector.focusedDiff, isNull, reason: "the old change's reply is dropped");
       expect(find.text('old a'), findsNothing);

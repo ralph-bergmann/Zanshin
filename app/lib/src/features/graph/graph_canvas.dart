@@ -316,8 +316,6 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
 
   Object? _dragSeen;
 
-  // ---- gaps (Story 10.19) ----
-
   /// The placed gaps of the shown layout; null while a new layout is still being routed (the old placement's indices
   /// belong to the old layout).
   GraphGaps? get _currentGaps => identical(_gaps?.layout, widget.layout) ? _gaps : null;
@@ -1156,6 +1154,8 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
     setState(() => _tip = tip);
   }
 
+  // ---- gaps (Story 10.19) ----
+
   /// A hover over the canvas: the gap target under it (never over a card, while a menu is open or a pan runs).
   void _hoverAt(Offset local) {
     final GraphGaps? gaps = _currentGaps;
@@ -1509,7 +1509,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
     );
   }
 
-  // ---- build ----
+  // ---- build helpers ----
 
   // A viewport resize changes the window without changing an offset.
   bool _onMetrics(ScrollMetricsNotification notification) {

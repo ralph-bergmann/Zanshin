@@ -83,7 +83,7 @@ void main() {
     );
     expect(built.text, 'author(substring:"König") & ~mine()');
     expect(built.ranges[1], isNull);
-    final ({int start, int end}) first = built.ranges[0]!;
+    final ({int start, int end}) first = built.ranges.first!;
     final ({int start, int end}) last = built.ranges[2]!;
     expect(built.text.substring(first.start, first.end), 'author(substring:"König")');
     expect(built.text.substring(last.start, last.end), '~mine()');
@@ -102,7 +102,7 @@ void main() {
         _config(const <RevsetRule>[raw, lena]),
       );
       expect(built.text, '(trunk()..@) & author(substring:"lena")');
-      final ({int start, int end}) range = built.ranges[0]!;
+      final ({int start, int end}) range = built.ranges.first!;
       expect(built.text.substring(range.start, range.end), '(trunk()..@)');
       expect(
         revsetConfigText(

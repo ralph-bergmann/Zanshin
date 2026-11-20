@@ -184,8 +184,6 @@ class PushSheetModel extends ChangeNotifier {
 
   List<String>? get _remotesArg => setEquals(_chosen.toSet(), _defaults.toSet()) ? null : _chosen;
 
-  // ---- change ----
-
   Iterable<PushRef> get _changeRefs sync* {
     for (final PushRemote remote in _changePlan?.remotes ?? const <PushRemote>[]) {
       yield* remote.refs;
@@ -206,8 +204,6 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Whether the change row can be ticked.
   bool get changeTickable => change != null && changeRefusal == null && _allows(changeRejection);
-
-  // ---- the command ----
 
   /// The push the sheet would run.
   PushRequest get request {
@@ -471,6 +467,8 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
+  // ---- change ----
+
   /// Ticks or unticks the change row; ticking it turns the mode custom.
   void setChange(bool on) {
     if (_busy || (on && !changeTickable)) {
@@ -542,6 +540,8 @@ class PushSheetModel extends ChangeNotifier {
       await _replan();
     }
   }
+
+  // ---- the command ----
 
   void _changed() {
     _recheck();

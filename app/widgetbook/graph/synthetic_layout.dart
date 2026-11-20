@@ -205,7 +205,7 @@ RecordedGraphLayout syntheticLayout(
     bucketFirstRows: Int32List.fromList(bucketFirstRows),
     bucketLastRows: Int32List.fromList(bucketLastRows),
     rootIndex: nodeCount == 0 ? null : nodeCount - 1,
-    workingCopyIndex: nodeCount == 0 ? null : nodeCount - 1 - head[0],
+    workingCopyIndex: nodeCount == 0 ? null : nodeCount - 1 - head.first,
     // The root is in immutable() (GraphLayout.isImmutable).
     flags: nodeCount == 0 ? null : (Uint8List(nodeCount)..[nodeCount - 1] = RecordedGraphLayout.flagImmutable),
     contents: <GraphCommitContent?>[for (var i = 0; i < nodeCount; i++) fakeContent(i, keys[i])],

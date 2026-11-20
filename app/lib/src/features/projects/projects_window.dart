@@ -196,15 +196,11 @@ class ProjectsWindowState extends State<ProjectsWindow> {
   /// Whether the window was inactive at the last dependency change; null before the first.
   bool? _inactive;
 
-  // ---- flows ----
-
   /// While several dropped folders run their flows: the opens a confirmed offer made, which [ProjectsWindow.onOpened]
   /// hears once the whole batch is through, so a host that closes the window there never cuts it short.
   List<ProjectOpened>? _batchOpened;
 
   bool get _cloneBusy => _cloneTicket != null;
-
-  // ---- helpers ----
 
   /// The group the selection names, which new projects and groups go into; null for the top level.
   String? get _targetGroup {
@@ -302,8 +298,6 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     _cloneDestination.dispose();
     super.dispose();
   }
-
-  // ---- build ----
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -460,6 +454,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     }
   }
 
+  // ---- helpers ----
+
   /// The group [item] sits in now; null for the top level.
   String? _parentOfItem(ProjectsItem item) => switch (item) {
     ProjectsProjectItem(:final ProjectEntry entry) => entry.group,
@@ -469,6 +465,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 
   void _note(String title, [List<String?> lines = const <String?>[]]) =>
       setState(() => _notice = (title: title, lines: lines.nonNulls.where((line) => line.isNotEmpty).toList()));
+
+  // ---- flows ----
 
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
     final single = paths.length == 1;
@@ -823,6 +821,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
     }
     await _handle(outcome, destination, (group: _targetGroup, index: null), made: _OfferKind.clone);
   }
+
+  // ---- build helpers ----
 
   /// The sidebar's column; [ZsWindowScaffold] draws its hairline and its empty top. Settings… and Set identity… open
   /// Settings through the window's [windows]; without them Settings… is disabled and Set identity… left out.

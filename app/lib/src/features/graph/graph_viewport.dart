@@ -193,6 +193,9 @@ class _GraphViewportWidget extends TwoDimensionalViewport {
   );
 
   @override
+  // WHY: the child manager is the element itself, fixed for the render object's life, and the render object has no
+  // setter for it.
+  // ignore: consistent-update-render-object
   void updateRenderObject(BuildContext context, RenderGraphViewport renderObject) => renderObject
     ..graphLayout = owner.layout
     ..metrics = owner.metrics

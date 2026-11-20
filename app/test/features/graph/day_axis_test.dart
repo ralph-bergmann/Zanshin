@@ -44,7 +44,7 @@ Painted painted(WidgetTester tester, GraphHarness g) {
     paints..everything((method, arguments) {
       calls.add(method);
       if (method == #drawRRect && (arguments[1] as Paint).style == PaintingStyle.fill) {
-        pills.add(arguments[0] as RRect);
+        pills.add(arguments.first as RRect);
       }
       if (method == #drawRawPoints) {
         final points = arguments[1] as Float32List;
@@ -220,17 +220,18 @@ void main() {
         final axis = GraphDayAxis.of(withRoot, v);
         expect(axis.length, 4);
         expect(axis.guideYs, hasLength(3), reason: 'the oldest day has no divider');
-        expect(axis.guideYs[0], (v.top(4) + v.top(3) + h) / 2);
+        final double firstGuide = axis.guideYs.first;
+        expect(firstGuide, (v.top(4) + v.top(3) + h) / 2);
         expect(axis.guideYs[1], (v.top(3) + v.top(2) + h) / 2);
         expect(axis.guideYs[2], v.top(1) + h / 2, reason: 'a shared row puts the divider through the card');
-        expect(axis.labelYs[0], (v.top(6) + v.top(5) + h) / 2, reason: 'midway to the root');
-        expect(axis.labelYs[1], axis.guideYs[0]);
+        expect(axis.labelYs.first, (v.top(6) + v.top(5) + h) / 2, reason: 'midway to the root');
+        expect(axis.labelYs[1], firstGuide);
         expect(axis.guideYs[1], greaterThan(axis.labelYs[1] - GraphDayAxis.minLabelGap));
         expect(axis.labelYs[2], axis.labelYs[1] - GraphDayAxis.minLabelGap, reason: 'pushed up to exactly 22 px');
         expect(axis.labelYs[3], inInclusiveRange(v.top(1), v.top(1) + h), reason: 'inside the card (known limit)');
 
         final VerticalLayout bare = make(withoutRoot);
-        expect(GraphDayAxis.of(withoutRoot, bare).labelYs[0], bare.top(5) + h + metrics.gapY / 2);
+        expect(GraphDayAxis.of(withoutRoot, bare).labelYs.first, bare.top(5) + h + metrics.gapY / 2);
       });
     }
 

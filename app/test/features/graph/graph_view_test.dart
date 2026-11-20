@@ -1215,7 +1215,7 @@ void main() {
           viewportOf(tester),
           paints..everything((method, args) {
             if (method == #drawDRRect) {
-              found.add(args[0] as RRect);
+              found.add(args.first as RRect);
             }
             return true;
           }),

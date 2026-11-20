@@ -333,6 +333,9 @@ class _RenderSliderTrack extends RenderBox {
   _SliderTrack _config;
   _SliderTrack get config => _config;
   set config(_SliderTrack value) {
+    if (value == _config) {
+      return;
+    }
     if (value.width != _config.width) {
       _config = value;
       markNeedsLayout();

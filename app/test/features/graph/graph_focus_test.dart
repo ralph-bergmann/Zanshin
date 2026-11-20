@@ -42,6 +42,7 @@ void main() {
     final watch = Stopwatch()..start();
     final Uint8List set = graphFocusSet(layout, root);
     watch.stop();
+    // WHY: the benchmark reports its timing on stdout.
     // ignore: avoid_print
     print('graphFocusSet(100k, root): ${watch.elapsedMicroseconds} µs');
     expect(set.length, layout.nodeCount);

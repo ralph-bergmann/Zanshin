@@ -201,7 +201,7 @@ Path _rounded(Float64List p, double radius, double dx, double dy) {
   if (m == 0) {
     return path;
   }
-  path.moveTo(p[0] - dx, p[1] - dy);
+  path.moveTo(p.first - dx, p[1] - dy);
   for (var i = 1; i < m - 1; i++) {
     final double x0 = p[2 * i - 2];
     final double y0 = p[2 * i - 1];

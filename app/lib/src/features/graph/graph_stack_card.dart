@@ -341,8 +341,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   var _hovered = false;
   var _focused = false;
 
-  // ---- layout ----
-
   Rect _card = Rect.zero;
   var _detailed = true;
   final _texts = <TextPainter>[];
@@ -448,8 +446,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   bool get sizedByParent => true;
 
-  // ---- paint ----
-
   RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
 
   GraphCardHoverArea get _area => (part: GraphCardHoverPart.body, rect: _card.shift(-_card.topLeft), tooltip: null);
@@ -465,8 +461,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   bool get validForMouseTracker => attached;
-
-  // ---- semantics ----
 
   @override
   Rect get semanticBounds => _card;
@@ -534,6 +528,8 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     _disposeTexts();
     super.dispose();
   }
+
+  // ---- layout ----
 
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
@@ -695,6 +691,8 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
+  // ---- paint ----
+
   /// A box-shadow layer `0 [dy] 0 [spread]` of the card (CSS: the rect shifted, grown by the negative spread, its
   /// radius grown with it).
   RRect _layer(double dy, double spread) => RRect.fromRectAndRadius(
@@ -797,6 +795,8 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _area);
 
   void _exit(PointerExitEvent event) => _controller.leave(_data.key);
+
+  // ---- semantics ----
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {

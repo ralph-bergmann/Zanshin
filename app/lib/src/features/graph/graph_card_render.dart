@@ -169,8 +169,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       ..restore();
   }
 
-  // ---- hit testing and input ----
-
   static bool _inCircle(Rect rect, Offset p) => (p - rect.center).distance <= rect.width / 2;
 
   static bool _inPill(Rect? rect, Offset p) =>
@@ -209,8 +207,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   Animation<double> _reveal;
   GraphCardSkeleton? _skeleton;
 
-  // ---- interaction state, from the controller ----
-
   var _hovered = false;
   var _selected = false;
   var _focused = false;
@@ -220,8 +216,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   _Area? _downArea;
   String? _relative;
   String? _day;
-
-  // ---- layout ----
 
   Rect _card = Rect.zero;
   var _detailed = true;
@@ -412,8 +406,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   bool get sizedByParent => true;
 
-  // ---- paint ----
-
   RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
 
   String get _tagsLabel => _strings.cardTags(_data.tags.map((r) => r.display).join(', '));
@@ -430,10 +422,10 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   bool get validForMouseTracker => attached;
 
-  // ---- semantics ----
-
   @override
   Rect get semanticBounds => _card;
+
+  // ---- interaction state, from the controller ----
 
   void _sync() {
     final String key = _data.key;
@@ -585,6 +577,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _disposeTexts();
     super.dispose();
   }
+
+  // ---- layout ----
 
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
@@ -915,6 +909,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     return legend;
   }
 
+  // ---- paint ----
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas;
@@ -1142,6 +1138,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     canvas.restore();
   }
 
+  // ---- hit testing and input ----
+
   _Area? _areaAt(Offset p) {
     if (_inPill(_legend, p)) {
       return _Area.bookmarks;
@@ -1260,6 +1258,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.leave(_data.key);
     _pointerOnAdd = false;
   }
+
+  // ---- semantics ----
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {

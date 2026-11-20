@@ -91,6 +91,7 @@ class TestModule {
 /// the boot's values carry a real worker ([testWorker]), which the fakes keep from being called.
 @Component([ZanshinDiagnosticsModule, BootModule, ProjectsModule, AppModule, TestModule])
 abstract class TestComponent {
+  // WHY: the generated `create` has a long generated function type.
   // ignore: specify_nonobvious_property_types
   static const create = g.TestComponent$Component.create;
 

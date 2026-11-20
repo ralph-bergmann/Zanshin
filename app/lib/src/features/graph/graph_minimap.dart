@@ -661,8 +661,6 @@ class _GraphMinimapState extends State<GraphMinimap> {
     super.dispose();
   }
 
-  // ---- build ----
-
   @override
   Widget build(BuildContext context) {
     final GraphViewModel model = widget.model;
@@ -890,7 +888,7 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _out?.dispose();
     _in?.dispose();
     setState(() {
-      _out = images[0];
+      _out = images.first;
       _in = images[1];
       _shown = key;
     });
@@ -936,6 +934,8 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _scrollBy(frame.vertical, delta.dy);
     _report(delta.dx.abs() + delta.dy.abs());
   }
+
+  // ---- build helpers ----
 
   Widget _pills(BuildContext context, Size size) {
     final GraphMinimapFrame? frame = widget.model.minimapSource.frame;

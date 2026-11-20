@@ -62,7 +62,7 @@ void main() {
         mark,
         paints
           ..rrect(rrect: tile.shift(parts[1].offset).inflate(parts[1].spreadRadius), color: parts[1].color)
-          ..rrect(rrect: tile.shift(parts[0].offset).inflate(parts[0].spreadRadius), color: parts[0].color)
+          ..rrect(rrect: tile.shift(parts.first.offset).inflate(parts.first.spreadRadius), color: parts.first.color)
           ..rrect(rrect: tile),
       );
 

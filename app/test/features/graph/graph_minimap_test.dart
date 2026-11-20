@@ -110,10 +110,10 @@ void main() {
       );
       expect(labels.free, isTrue);
       expect(labels.texts, <String>[strings.dayToday, strings.dayYesterday, day(_today - 5 * _dayMs)]);
-      expect(labels.ys, <double>[axis.labelYs[2], axis.labelYs[1], axis.labelYs[0]]);
+      expect(labels.ys, <double>[axis.labelYs[2], axis.labelYs[1], axis.labelYs.first]);
 
       final double yesterday = labels.ys[1];
-      expect(minimapDayAt(labels, labels.ys[0] - 100), strings.dayToday);
+      expect(minimapDayAt(labels, labels.ys.first - 100), strings.dayToday);
       expect(minimapDayAt(labels, yesterday + 1), strings.dayYesterday);
       expect(minimapDayAt(labels, yesterday + 1.01), day(_today - 5 * _dayMs));
       expect(minimapDayAt(labels, labels.ys[2] + 500), day(_today - 5 * _dayMs), reason: 'below the last: the last');
@@ -153,7 +153,7 @@ void main() {
           nowMs: _noon.millisecondsSinceEpoch,
         );
         expect(c.years.map((y) => (y.year, y.below)), <(int, int?)>[(2024, 2023), (2023, null)]);
-        expect(c.years.first.y, (c.ys[0] + c.ys[1]) / 2);
+        expect(c.years.first.y, (c.ys.first + c.ys[1]) / 2);
       },
     );
 
@@ -221,7 +221,7 @@ void main() {
       expect(labels.texts, <String>[strings.dayToday, strings.dayYesterday]);
       expect(labels.ys, <double>[rows.topOfRow(4) + metrics.cardHeight / 2, rows.topOfRow(1) + metrics.cardHeight / 2]);
 
-      expect(minimapDayAt(labels, labels.ys[0] - 50), strings.dayToday, reason: 'above the first: the first');
+      expect(minimapDayAt(labels, labels.ys.first - 50), strings.dayToday, reason: 'above the first: the first');
       expect(minimapDayAt(labels, labels.ys[1] - 1.01), strings.dayToday);
       expect(minimapDayAt(labels, labels.ys[1] - 1), strings.dayYesterday);
       expect(minimapDayAt(MinimapLabels.empty, 0), isNull);
@@ -497,7 +497,7 @@ void main() {
             paints..everything((method, arguments) {
               // The pill's fill; a Paint keeps its colour as 32-bit ARGB.
               if (method == #drawRRect && (arguments[1] as Paint).color.toARGB32() == colors.flBgSolid.toARGB32()) {
-                pills.add(((arguments[0] as RRect).outerRect, element));
+                pills.add(((arguments.first as RRect).outerRect, element));
               }
               return true;
             }),

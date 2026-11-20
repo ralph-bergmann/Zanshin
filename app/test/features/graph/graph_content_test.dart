@@ -442,7 +442,7 @@ void main() {
       final RenderGraphCard r100 = _cards(tester).singleWhere((card) => card.data.key == 'r100');
       final Rect? bar = r100.debugSkeletonBar;
       expect(bar, isNotNull);
-      expect(r100, paints..something((method, args) => method == #drawRRect && (args[0] as RRect).outerRect == bar));
+      expect(r100, paints..something((method, args) => method == #drawRRect && (args.first as RRect).outerRect == bar));
       expect(find.bySemanticsLabel(RegExp('about c-r100')), findsNothing);
       final rects = <String, Rect>{
         for (final RenderGraphCard card in _cards(tester)) card.data.key: card.localToGlobal(Offset.zero) & card.size,

@@ -334,7 +334,7 @@ void main() {
       final _Placed p = _place(stubbed(parentEdge: true));
       final GraphGap stub = p.gaps.gaps.single;
       final ports = <double>[
-        for (int q = p.geometry.portStarts[0]; q < p.geometry.portStarts[1]; q++) p.geometry.portXs[q],
+        for (int q = p.geometry.portStarts.first; q < p.geometry.portStarts[1]; q++) p.geometry.portXs[q],
       ];
       expect(ports, isNotEmpty);
       for (final port in ports) {
@@ -724,7 +724,7 @@ void main() {
             tester.allRenderObjects.whereType<RenderGraphViewport>().single,
             paints..everything((method, args) {
               if (method == #drawDRRect) {
-                found.add(args[0] as RRect);
+                found.add(args.first as RRect);
               }
               return true;
             }),

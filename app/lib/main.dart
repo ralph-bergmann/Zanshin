@@ -6,6 +6,7 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/semantics.dart';
 
+// WHY: the windowing flag lives only in a framework-internal library.
 // ignore: implementation_imports, invalid_use_of_internal_member
 import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
 import 'package:flutter/widgets.dart';
@@ -103,6 +104,7 @@ Future<void> main() async {
   AppModule,
 ])
 abstract class MainComponent {
+  // WHY: the generated `create` has a long generated function type.
   // ignore: specify_nonobvious_property_types
   static const create = g.MainComponent$Component.create;
 

@@ -494,7 +494,7 @@ Object? parseCssValue(String name, String value) {
   }
   if (v.startsWith('cubic-bezier(')) {
     final List<double> c = v.substring(13, v.length - 1).split(',').map((p) => double.parse(p.trim())).toList();
-    return (c[0], c[1], c[2], c[3]);
+    return (c.first, c[1], c[2], c[3]);
   }
   if (v.startsWith('blur(')) {
     final RegExpMatch m = RegExp(r'^blur\(([\d.]+)px\) saturate\(([\d.]+)\)$').firstMatch(v)!;
@@ -536,7 +536,7 @@ Color _color(String v) {
     return Color(0xFF000000 | int.parse(v.substring(1), radix: 16));
   }
   final List<String> c = v.substring(5, v.length - 1).split(',').map((p) => p.trim()).toList();
-  return Color.fromRGBO(int.parse(c[0]), int.parse(c[1]), int.parse(c[2]), double.parse(c[3]));
+  return Color.fromRGBO(int.parse(c.first), int.parse(c[1]), int.parse(c[2]), double.parse(c[3]));
 }
 
 ZsShadow _shadow(String part) {
@@ -550,7 +550,7 @@ ZsShadow _shadow(String part) {
     lengths.add(0);
   }
   return ZsShadow(
-    dx: lengths[0],
+    dx: lengths.first,
     dy: lengths[1],
     blur: lengths[2],
     spread: lengths[3],

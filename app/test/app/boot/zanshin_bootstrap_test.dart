@@ -540,8 +540,8 @@ void main() {
     expect(versionSpan.style?.fontFamily, ZsType.monoFamily);
     expect(versionSpan.style?.fontSize, 13);
     final List<InlineSpan> parts = versionSpan.children!;
-    expect((parts[0] as TextSpan).text, '2026.9.1');
-    expect((parts[0] as TextSpan).style, isNull);
+    expect((parts.first as TextSpan).text, '2026.9.1');
+    expect((parts.first as TextSpan).style, isNull);
     expect((parts[1] as TextSpan).text, ' · Build 1');
     expect((parts[1] as TextSpan).style?.color, const Color(0xFF8792B4));
   });

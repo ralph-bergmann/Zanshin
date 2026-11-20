@@ -42,8 +42,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   var home = '/Users/me';
 
-  // ---- config (Settings, Story 11.7) ----
-
   /// What [configList] answers, by name; a missing name answers no entry.
   final configEntries = <String, List<ConfigEntry>>{};
 
@@ -72,8 +70,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   /// Every [configGet] read as `<name> <workspaceRoot>`.
   final configGetReads = <String>[];
-
-  // ---- config file (Story 11.19) ----
 
   /// What [configFileRead] answers as the text, by scope; a missing scope is an empty file.
   final configFileTexts = <ConfigScope, String>{};
@@ -120,6 +116,8 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<void> revealInFinder(String path) async => revealed.add(path);
+
+  // ---- config (Settings, Story 11.7) ----
 
   @override
   Future<String?> configGet(String name, {String? workspaceRoot}) async {
@@ -174,6 +172,8 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => configPaths[scope] ?? '';
+
+  // ---- config file (Story 11.19) ----
 
   @override
   Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async {

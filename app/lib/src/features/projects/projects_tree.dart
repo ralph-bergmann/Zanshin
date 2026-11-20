@@ -212,8 +212,6 @@ typedef _Ghost = ({String? target, bool hidden});
 
 /// The tree's state; [focusTabStop] moves the keyboard into the tree (↓ from the search).
 class ProjectsTreeState extends State<ProjectsTree> {
-  // ---- the name field ----
-
   /// What the name field names: a rename (`rename:<id>`), a new group, or nothing.
   static Object? _fieldOf(ProjectsTree tree) => tree.renaming != null ? 'rename:${tree.renaming}' : tree.newGroup;
 
@@ -255,8 +253,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
   @visibleForTesting
   ({String id, TreeDropPlacement placement, int depth})? get dropHover => _hover;
 
-  // ---- keys ----
-
   int? get _focusedRow {
     for (final (int i, ProjectsRow row) in _rows.indexed) {
       if (_rowFocus[row.node.content.id]?.hasPrimaryFocus ?? false) {
@@ -265,8 +261,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
     return null;
   }
-
-  // ---- build ----
 
   /// The row whose row or ••• holds focus.
   String? get _held {
@@ -494,6 +488,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
     return null;
   }
 
+  // ---- the name field ----
+
   /// Fills the field for what it now names — a rename's name, selected; a new group's nothing — and focuses it after
   /// the frame that mounts it. The blur rule is off until then: the one field moving from one row to another must not
   /// read as focus leaving it.
@@ -585,6 +581,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
       widget.onOpen(item.entry);
     }
   }
+
+  // ---- keys ----
 
   KeyEventResult _keys(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) {
@@ -847,6 +845,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
 
   /// Without a primary focus the focus manager hears no key; the keyboard's own handlers still do.
   bool _hardwareKey(KeyEvent event) => FocusManager.instance.primaryFocus == null && _cancelDragOn(event);
+
+  // ---- build helpers ----
 
   /// The empty space below the rows: a click clears the selection (Finder); a row dropped there goes last at the top
   /// level.

@@ -255,7 +255,7 @@ void main() {
         final RecordedGraphLayout layout = stackRecording(name, inlineContent: false);
         expect(checkLayoutInvariants(layout), isEmpty, reason: name);
         final List<String> parts = name.split(' ');
-        final RecordedGraphLayout ungrouped = recording('${parts[0]} ${parts[1]}');
+        final RecordedGraphLayout ungrouped = recording('${parts.first} ${parts[1]}');
         for (var i = 0; i < layout.nodeCount; i++) {
           if (layout.isFolded(i)) {
             continue;

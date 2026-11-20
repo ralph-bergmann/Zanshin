@@ -56,15 +56,17 @@ const _leg = Duration(seconds: 5);
 /// The glass profile harness (deferred-work.md, "The cost of glass"; epics.md Story 11.2 design status (a)): the
 /// floating shell over a synthetic 10k graph with its islands open (PLACE, VIEW, ACTION, the rail, the inspector; the
 /// minimap does not exist yet), on the catalogue's fakes — never a real repo. It scrolls a fixed path, records every
-/// frame's build and raster time, prints one `GLASS_PROFILE {json}` line and exits. Not a test and not in the gate:
+/// frame's build and raster time, prints one `GLASS_PROFILE {json}` line and exits. Not a test and not in the gate; the
+/// `_test` suffix only satisfies DCM's `prefer-correct-test-file-name`. Run it with `flutter run`, never `flutter test`:
 ///
-/// `flutter run --profile -d macos -t integration_test/glass_profile.dart --dart-define=GLASS=on|off` from `app/`.
+/// `flutter run --profile -d macos -t integration_test/glass_profile_test.dart --dart-define=GLASS=on|off` from `app/`.
 ///
 /// The scroll is programmatic, so calm scrolling never sends the islands aside: every island stays on screen, the
 /// glass's worst case.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final IconRegistry registry = await IconRegistry.load();
+  // WHY: the multi-window API is internal; this profile opens its window the way main.dart does.
   // ignore: invalid_use_of_internal_member
   final WindowEntry entry = await AppWindows().create(
     key: 'glass-profile',
@@ -79,6 +81,7 @@ Future<void> main() async {
   runWidget(
     IconRegistryScope(
       registry: registry,
+      // WHY: the multi-window API is internal; this profile runs its window the way main.dart does.
       // ignore: invalid_use_of_internal_member
       child: WindowManager(initialWindows: <WindowEntry>[entry]),
     ),
@@ -195,6 +198,7 @@ class _SceneState extends State<_Scene> {
       'build': _stats([for (final FrameTiming t in timings) t.buildDuration]),
       'raster': _stats([for (final FrameTiming t in timings) t.rasterDuration]),
     };
+    // WHY: the harness reports its one result line on stdout.
     // ignore: avoid_print
     print('GLASS_PROFILE ${jsonEncode(report)}');
     _dir.deleteSync(recursive: true);

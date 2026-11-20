@@ -20,7 +20,7 @@ PaintPatternPredicate _fill(Color color, double width) =>
     (method, arguments) =>
         method == #drawRRect &&
         sameColor((arguments[1] as Paint).color, color) &&
-        ((arguments[0] as RRect).width - width).abs() < 1;
+        ((arguments.first as RRect).width - width).abs() < 1;
 
 void main() {
   const ZsColors c = ZsColors.night;
@@ -78,7 +78,7 @@ void main() {
       paints..something(
         (method, arguments) =>
             method == #drawRRect &&
-            (arguments[0] as RRect).width == 200 &&
+            (arguments.first as RRect).width == 200 &&
             ((arguments[1] as Paint).color.a - c.accentLiveLine.a * .45).abs() < .02,
       ),
     );

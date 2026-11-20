@@ -288,8 +288,8 @@ void main() {
         anchors: <Hunk>[first, second],
         leftLineCount: 120,
       );
-      expect(shape(result[0].rows), <String>[for (var n = 1; n <= 8; n++) 'L$n']);
-      expect(result[0].gapBefore, isFalse);
+      expect(shape(result.first.rows), <String>[for (var n = 1; n <= 8; n++) 'L$n']);
+      expect(result.first.gapBefore, isFalse);
       expect(shape(result[1].rows), <String>['G8-15', for (var n = 16; n <= 24; n++) 'L$n', 'G24-120b']);
       expect(result[1].gapBefore, isTrue);
       final gap = result[1].rows.first as DiffUnchangedRow;
@@ -402,7 +402,7 @@ void main() {
       expect(rows[1].$2!.text, '        .map_err(|err| {\n');
       expect(rows[6].$2!.text, '        .map_err(GitResetHeadError::from_git)?;\n');
       expect((rows[1].$1!.kind, rows[1].$2!.kind), (HunkLineKind.removed, HunkLineKind.added));
-      expect(rows[0].$1!.kind, HunkLineKind.context);
+      expect(rows.first.$1!.kind, HunkLineKind.context);
       expect(rows[1].$1!.segments.map((s) => s.kind), [SegmentKind.equal, SegmentKind.removed, SegmentKind.equal]);
     });
 
@@ -426,7 +426,7 @@ void main() {
         _line('#         |>>>>>>> Conflict ends'),
         _line('~   2    2|[-x-]{+y+}'),
       ]);
-      expect(identical(rows[0].$1, header) && identical(rows[0].$2, header), isTrue);
+      expect(identical(rows.first.$1, header) && identical(rows.first.$2, header), isTrue);
       expect((rows[1].$1!.text, rows[1].$2!.text), ('b\n', 'z\n'));
       expect((rows[3].$1!.text, rows[3].$2!.text), ('x\n', 'y\n'));
     });
@@ -439,7 +439,7 @@ void main() {
     }
 
     test('a changed line always marks both sides\' runs, even without visible unchanged text', () {
-      expect(marks(_stepper[0]), <(String, SegmentKind)>[
+      expect(marks(_stepper.first), <(String, SegmentKind)>[
         ('s.functionWizard_save', SegmentKind.removed),
         ('saveLabel', SegmentKind.added),
       ]);
@@ -453,7 +453,7 @@ void main() {
     test('a removed or added line without visible unchanged text keeps only its fill (10.32)', () {
       expect(marks(_jj[2]), isEmpty);
       expect(marks(_block[3]), isEmpty);
-      expect(marks(_block[0]), <(String, SegmentKind)>[
+      expect(marks(_block.first), <(String, SegmentKind)>[
         ('// The', SegmentKind.removed),
         ('layout', SegmentKind.removed),
         ('device.', SegmentKind.removed),
@@ -461,7 +461,7 @@ void main() {
     });
 
     test('a context line, a header and a line without segments keep none', () {
-      expect(marks(_jj[0]), isEmpty);
+      expect(marks(_jj.first), isEmpty);
       expect(marks('#         |<<<<<<< Created conflict'), isEmpty);
       expect(
         diffWordMarks(const HunkLine(kind: HunkLineKind.added, text: 'x\n')),
@@ -812,7 +812,7 @@ void main() {
           if (method != #drawRect || (arguments[1] as Paint).color.toARGB32() != paragraph.selectionColor!.toARGB32()) {
             return false;
           }
-          final rect = arguments[0] as Rect;
+          final rect = arguments.first as Rect;
           return rect.left <= word.left && rect.right >= word.right;
         })
         ..paragraph(),
@@ -2055,7 +2055,7 @@ void main() {
         ignoring(<String>['+       12|{+n+}', '-  11     |[-o-]', '#         |%%%%%%%']),
       );
       expect(blocks.map((block) => block.exact), <Hunk>[first, second]);
-      expect(blocks[0].lines.map((line) => line.right), <int?>[12], reason: 'new 12 is before new 15');
+      expect(blocks.first.lines.map((line) => line.right), <int?>[12], reason: 'new 12 is before new 15');
       expect(blocks[1].lines.map((line) => line.kind), <HunkLineKind>[
         HunkLineKind.removed,
         HunkLineKind.conflictHeader,
