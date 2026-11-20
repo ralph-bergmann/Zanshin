@@ -278,16 +278,6 @@ String graphShortIdOf({required String key, required String changeId, required i
   return changeId.substring(0, math.min(changeId.length, math.max(prefix, 8)));
 }
 
-/// The drag of the change [d] shows (Story 10.10): its key, id, subject and @, and its id as a command shows it.
-GraphChangeDrag graphChangeDragOf(GraphCardData d) => GraphChangeDrag(
-  key: d.key,
-  changeId: d.changeId,
-  prefix: d.prefixLength,
-  short: graphShortIdOf(key: d.key, changeId: d.changeId, prefix: d.prefixLength),
-  subject: d.content?.subject ?? '',
-  workingCopy: d.isWorkingCopy,
-);
-
 /// The facts one card shows (Story 10.3), read from its layout once per build.
 @immutable
 class GraphCardData {
@@ -411,6 +401,16 @@ class GraphCardData {
     for (final String name in workingCopies)
       if (!isWorkingCopy || name != workspaceName) name,
   ]..sort();
+
+  /// The drag of this change (Story 10.10): its key, id, subject and @, and its id as a command shows it.
+  GraphChangeDrag get drag => GraphChangeDrag(
+    key: key,
+    changeId: changeId,
+    prefix: prefixLength,
+    short: graphShortIdOf(key: key, changeId: changeId, prefix: prefixLength),
+    subject: content?.subject ?? '',
+    workingCopy: isWorkingCopy,
+  );
 
   /// The id as the card shows it (jj's `shortest(n)`, commit_templater.rs:2295-2321 @ v0.46.0): the bold prefix, the
   /// dim rest up to max(prefix, 8) on a detailed non-@ card and max(prefix, 5) otherwise, then jj's `/offset`.

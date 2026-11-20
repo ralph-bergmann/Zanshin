@@ -121,7 +121,7 @@ GraphLayout bookmarkLayout(GraphRequest request, {List<String> extra = const <St
   );
 }
 
-/// The graph, its search, the delete flow and the list over [source] (a [TagListModel] for [RefKind.tag]), wired as
+/// The graph, its search, the delete flow and the list over [source] (a [ListModel.tag] for [RefKind.tag]), wired as
 /// the project window wires them; the flow's pushes land in [pushes].
 class BookmarkRig {
   BookmarkRig(this.source, {GraphLayout Function(GraphRequest request)? respond, RefKind kind = RefKind.bookmark}) {
@@ -136,8 +136,8 @@ class BookmarkRig {
       },
     );
     model = switch (kind) {
-      RefKind.bookmark => BookmarkListModel(source, search: search, deletes: deletes),
-      RefKind.tag => TagListModel(source, search: search, deletes: deletes),
+      RefKind.bookmark => ListModel.bookmark(source, search: search, deletes: deletes),
+      RefKind.tag => ListModel.tag(source, search: search, deletes: deletes),
     };
   }
 
@@ -149,7 +149,7 @@ class BookmarkRig {
   final pushes = <PushRequest>[];
   late final GraphSearchController search;
   late final RefDeleteFlow deletes;
-  late final BookmarkListModel model;
+  late final ListModel model;
 
   void dispose() {
     model.dispose();

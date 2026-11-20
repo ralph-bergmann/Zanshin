@@ -15,22 +15,25 @@ import '../shell/shell_controller.dart';
 import 'operation_changes.dart';
 import 'undo_timeline_model.dart';
 
-/// The rail's "Undo Timeline" item (Story 11.9): [model]'s hover preview and pinned panel; [actions] is the runner
-/// (the project window passes the graph's view model, Story 10.12; null shows every action disabled with its
-/// command). Show changes opens what [changes] builds. No count (design question (b)).
-ShellRailItem undoTimelineRailItem(
-  AppLocalizations strings,
-  UndoTimelineModel model, {
-  required OperationChangesOf changes,
-  UndoTimelineActions? actions,
-}) => ShellRailItem(
-  id: 'undo',
-  label: strings.undoTimelineTitle,
-  icon: ZI.undo,
-  scrolls: true,
-  preview: UndoTimelinePreview(model: model),
-  panel: UndoTimelinePanel(model: model, changes: changes, actions: actions),
-);
+/// The rail's "Undo Timeline" item (Story 11.9): the model's hover preview and pinned panel. No count (design question
+/// (b)).
+class UndoTimelineRailItem extends ShellRailItem {
+  /// The item of [model]; [actions] is the runner (the project window passes the graph's view model, Story 10.12;
+  /// null shows every action disabled with its command). Show changes opens what [changes] builds.
+  UndoTimelineRailItem(
+    AppLocalizations strings,
+    UndoTimelineModel model, {
+    required OperationChangesOf changes,
+    UndoTimelineActions? actions,
+  }) : super(
+         id: 'undo',
+         label: strings.undoTimelineTitle,
+         icon: ZI.undo,
+         scrolls: true,
+         preview: UndoTimelinePreview(model: model),
+         panel: UndoTimelinePanel(model: model, changes: changes, actions: actions),
+       );
+}
 
 /// The Undo Timeline's hover preview (DS ui_kits/desktop/kit.css:68-72, `.zk-ops`/`.zk-op`; chrome.jsx:133): the 3
 /// newest operations, "description · when" on one line — the description mono 11.5 in `--text-muted`, ellipsized, the
@@ -403,7 +406,7 @@ class _OperationRowState extends State<_OperationRow> {
         : strings.undoTimelineBusy;
     if (_newest) {
       final Operation undoTarget = model.undoTarget(operation);
-      final GraphLoggedOperation undone = loggedOperation(undoTarget);
+      final undone = GraphLoggedOperation.of(undoTarget);
       // Zanshin's own undo, else any undo-operation `jj redo` would take back (a CLI undo too).
       final Operation? redoTarget = actions?.redoable == null ? model.redoTarget(operation) : null;
       final String? undo =
@@ -431,7 +434,7 @@ class _OperationRowState extends State<_OperationRow> {
           () => unawaited(
             redoTarget == null
                 ? actions!.redoLast()
-                : actions!.redoOperation(operation.id, loggedOperation(redoTarget)),
+                : actions!.redoOperation(operation.id, GraphLoggedOperation.of(redoTarget)),
           ),
         ),
         show,

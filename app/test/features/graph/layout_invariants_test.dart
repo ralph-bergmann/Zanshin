@@ -142,7 +142,7 @@ void main() {
 
   group('route report (Story 10.4)', () {
     RouteGeometry routed(GraphLayout layout) =>
-        RouteGeometry.compute(graphRouteClasses(layout), graphRouteMetrics(GraphMetrics()));
+        RouteGeometry.compute(graphRouteClasses(layout), GraphMetrics().routeMetrics);
 
     for (final String name in graphRecordingNames) {
       final compact = name.split(' ')[1] == 'compact';

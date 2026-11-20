@@ -1205,7 +1205,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     final GraphCardData d = _data;
     switch (_areaAt(p)) {
       case _Area.body:
-        return d.isRoot ? null : graphChangeDragOf(d);
+        return d.isRoot ? null : d.drag;
       case _Area.bookmarks:
         final GraphRef? first = d.refs.firstOrNull;
         return _inPill(_legend, p) && first != null && graphBookmarkDraggable(first.name, remote: first.remote)

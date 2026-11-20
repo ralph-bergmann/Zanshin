@@ -384,12 +384,12 @@ void main() {
         expect(row(localRow('main', 'k1')).renamable, isTrue);
         expect(row(localRow('v1', 'k1'), kind: RefKind.tag).renamable, isFalse);
         // The shown command is the one that runs: on the ref's name, as jj resolves it.
-        expect(BookmarkListModel.newCommand(row(localRow('main', 'k1'))), 'jj new main');
-        expect(BookmarkListModel.newCommand(row(localRow('my topic', 'k1'))), 'jj new \'"my topic"\'');
-        expect(BookmarkListModel.newCommand(row(remoteRow('main', 'origin', 'k2'))), 'jj new main@origin');
-        expect(BookmarkListModel.newCommand(row(localRow('v1.0', 'k1'), kind: RefKind.tag)), 'jj new v1.0');
+        expect(ListModel.newCommand(row(localRow('main', 'k1'))), 'jj new main');
+        expect(ListModel.newCommand(row(localRow('my topic', 'k1'))), 'jj new \'"my topic"\'');
+        expect(ListModel.newCommand(row(remoteRow('main', 'origin', 'k2'))), 'jj new main@origin');
+        expect(ListModel.newCommand(row(localRow('v1.0', 'k1'), kind: RefKind.tag)), 'jj new v1.0');
         expect(
-          BookmarkListModel.newCommand(row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag)),
+          ListModel.newCommand(row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag)),
           'jj new v1@origin',
         );
         // A tag row's track verbs are jj tag's.
@@ -454,11 +454,11 @@ void main() {
       expect(bookmarkRowState(moved, <Bookmark>[moved], divergent: false).$1, BookmarkRowState.diverged);
     });
 
-    test('a TagListModel lists tags: its rows carry the tag kind', () async {
+    test('ListModel.tag lists tags: its rows carry the tag kind', () async {
       final rig = BookmarkRig(FakeBookmarkListSource(<Bookmark>[localRow('v1', 'k1')]), kind: RefKind.tag);
       addTearDown(rig.dispose);
       await pumpEventQueue();
-      expect(rig.model, isA<TagListModel>());
+      expect(rig.model.kind, RefKind.tag);
       expect(rig.model.rows.single.kind, RefKind.tag);
       rig.model.delete(rig.model.rows.single);
       await pumpEventQueue();

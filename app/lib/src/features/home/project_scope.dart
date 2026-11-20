@@ -35,6 +35,12 @@ import '../undo_timeline/undo_timeline_model.dart';
 /// Marks the open repository's root folder in the project graph.
 const projectRoot = Qualifier(#projectRoot);
 
+/// Marks the rail's bookmark list in the project graph.
+const bookmarkListModel = Qualifier(#bookmarkListModel);
+
+/// Marks the rail's tag list in the project graph.
+const tagListModel = Qualifier(#tagListModel);
+
 /// Opens the graph source of a repository. The app binds [RepoGraphSource]; tests bind a scripted source.
 typedef GraphSourceOf = GraphSource Function(ProjectRepo repo);
 
@@ -214,22 +220,24 @@ class ProjectModule {
   /// Provides the rail's bookmark list, its picks going through [search].
   @provides
   @singleton
-  BookmarkListModel bookmarkList(
+  @bookmarkListModel
+  ListModel bookmarkList(
     RefListSourceOf sourceOf,
     ProjectRepo repo,
     GraphSearchController search,
     RefDeleteFlow deletes,
-  ) => BookmarkListModel(sourceOf(repo, RefKind.bookmark), search: search, deletes: deletes);
+  ) => ListModel.bookmark(sourceOf(repo, RefKind.bookmark), search: search, deletes: deletes);
 
   /// Provides the rail's tag list, its picks going through [search].
   @provides
   @singleton
-  TagListModel tagList(
+  @tagListModel
+  ListModel tagList(
     RefListSourceOf sourceOf,
     ProjectRepo repo,
     GraphSearchController search,
     RefDeleteFlow deletes,
-  ) => TagListModel(sourceOf(repo, RefKind.tag), search: search, deletes: deletes);
+  ) => ListModel.tag(sourceOf(repo, RefKind.tag), search: search, deletes: deletes);
 
   /// Provides the rail's Undo Timeline.
   @provides
@@ -266,8 +274,8 @@ class ProjectScope {
     this._toasts,
     this.sync,
     this.refDelete,
-    this.bookmarks,
-    this.tags,
+    @bookmarkListModel this.bookmarks,
+    @tagListModel this.tags,
     this.undoTimeline,
     this.operationChanges,
     this._environment,
@@ -303,10 +311,10 @@ class ProjectScope {
   final RefDeleteFlow refDelete;
 
   /// The rail's bookmark list.
-  final BookmarkListModel bookmarks;
+  final ListModel bookmarks;
 
   /// The rail's tag list.
-  final TagListModel tags;
+  final ListModel tags;
 
   /// The rail's Undo Timeline.
   final UndoTimelineModel undoTimeline;

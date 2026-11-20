@@ -115,7 +115,7 @@ class _DemoHostState extends State<_DemoHost> {
     if (settings == null) {
       return const SizedBox.shrink();
     }
-    final ShellRailItem timeline = undoTimelineRailItem(
+    final ShellRailItem timeline = UndoTimelineRailItem(
       context.l10n,
       _model,
       changes: ({required operation}) => OperationChangesModel(_changes, operation: operation, settings: settings),

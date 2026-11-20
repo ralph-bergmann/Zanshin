@@ -160,6 +160,11 @@ abstract class RevsetRule with _$RevsetRule {
     @Default(false) bool not,
   }) = _RevsetRule;
 
+  /// A fresh rule of [fn] (DS RevsetDialog.jsx `zsNewRule`): `files` matches a path or folder, the text functions a
+  /// substring.
+  factory RevsetRule.fresh(RevsetRuleFunction fn) =>
+      RevsetRule(fn: fn, mode: fn == RevsetRuleFunction.files ? RevsetRuleMode.prefix : RevsetRuleMode.substring);
+
   /// Decodes from JSON; throws [CheckedFromJsonException] on a malformed document.
   factory RevsetRule.fromJson(Map<String, Object?> json) => _$RevsetRuleFromJson(json);
 }

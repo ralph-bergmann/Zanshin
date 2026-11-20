@@ -76,7 +76,7 @@ void main() {
       FakeTimelineSource(<Operation>[for (var i = 0; i < 3; i++) testOperation(i, now: _now)]),
       clock: () => _now,
     );
-    final ShellRailItem item = undoTimelineRailItem(
+    final ShellRailItem item = UndoTimelineRailItem(
       strings,
       model,
       changes: operationChangesOver(changes, settings),
@@ -830,7 +830,7 @@ void main() {
           width: 400,
           height: 700,
           child: PinnedPanel(
-            item: undoTimelineRailItem(strings, model, changes: operationChangesOver(changes, settings)),
+            item: UndoTimelineRailItem(strings, model, changes: operationChangesOver(changes, settings)),
             onClose: () {},
           ),
         ),

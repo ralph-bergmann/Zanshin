@@ -21,7 +21,7 @@ import 'graph_harness.dart';
 
 /// [layout]'s geometry, synchronously whatever its size: these tests look at the lines, not at where they are computed.
 RouteGeometry routed(GraphLayout layout, GraphMetrics metrics, {RouteClasses? classes}) =>
-    RouteGeometry.compute(classes ?? graphRouteClasses(layout), graphRouteMetrics(metrics));
+    RouteGeometry.compute(classes ?? graphRouteClasses(layout), metrics.routeMetrics);
 
 GraphEdgePainter painterOf(GraphLayout layout, {GraphMetrics? metrics}) =>
     GraphEdgePainter(layout: layout, geometry: routed(layout, metrics ?? GraphMetrics()), theme: GraphTheme.night);

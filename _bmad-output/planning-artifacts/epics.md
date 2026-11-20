@@ -15500,3 +15500,253 @@ Result: one correction per change and no feedback loop. A sampler after each com
 **Related:** 11.8, 11.22, 9.60.
 
 ---
+
+## Epic 12: The new lint rules — inject_lints and DCM
+
+> **Granularity:** backlog-level, like Epics 9–11. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
+>
+> **Tags:** `[UI]` means what it means in Epic 10. `[lint]`: the lint configuration, or code that changes only to satisfy a lint rule.
+>
+> **Added 2026-11-20 (Ralph, console session).** Commit `d2dc4c14` ("add more lint rules") added two rule sets to `linter/flutter.yaml`: Ralph's analyzer plugin `inject_lints` (`/Users/ralph.bergmann/development/projects/privat/lints`, rules in its README.md) and a `dcm:` rule list. All six Flutter packages include this file. `packages/zanshin_core` includes `linter/dart.yaml` and is not affected. Ralph's request: refactor the code to the new rules; `// ignore:` and `// ignore_for_file:` only in exceptional cases; split the work into stories.
+
+**Findings 2026-11-20** (on `d2dc4c14`; `dart analyze` and `dcm analyze` 1.40.4 over the six Flutter packages):
+- `dart analyze` warns in every package: "Invalid format for the 'plugins/inject_lints/diagnostics' section". The plugin wants a map of `rule: true`, and the file has a list. The rules run anyway. Findings: `avoid_widget_methods` 627, `avoid_stateful_widget` 140, `prefer_single_entry_point` 17 (all in test components), `prefer_injected_widget` 5, `prefer_inject_over_provides` 4, `comment_references` 1.
+- `dcm analyze` reports 8,477 findings: `prefer-moving-to-variable` 3,503 (2,823 of them in `app/test`), `member-ordering` 3,214, `prefer-static-class` 1,401, `prefer-match-file-name` 161, `prefer-first` 89, `prefer-extracting-callbacks` 85, `always-remove-listener` 13, `prefer-commenting-analyzer-ignores` 7, and one each of `prefer-correct-test-file-name`, `consistent-update-render-object`, `check-for-equals-in-render-object-setters` and `avoid-unnecessary-stateful-widgets`.
+- `prefer-single-widget-per-file` reports nothing: its two options are indented at the level of the rule name, so YAML reads them as keys beside it. The list names `always-remove-listener` twice.
+- The gate has been red since `d2dc4c14`. It runs `dart analyze --fatal-infos --fatal-warnings` per package (Makefile.toml), so the config warning fails all six Flutter packages, and the plugin findings fail `app`, `zanshin_ui` and `zanshin_shell`.
+
+**Decisions (Ralph, 2026-11-20):**
+- **12.a DCM counts.** The DCM findings are fixed too, and the gate gets a `dcm analyze` step so they do not come back (Story 12.9).
+- **12.b `prefer-static-class` goes.** It contradicts the active `avoid_classes_with_only_static_members` (linter/rules.yaml). Top-level functions stay, as Effective Dart recommends.
+- **12.c Constructors first** *(superseded by 12.f: the rule is out)*. `member-ordering` gets its own `order:` with `constructors` in front, matching the active `sort_constructors_first`. DCM's default `order` puts the fields first; that is where 1,151 of the member-ordering findings come from. The default `widgets-order` already starts with the constructors and stays (https://dcm.dev/docs/rules/common/member-ordering/).
+- **12.d `zanshin_ui` follows the widget rules, without DI.** The package has no inject.dart. A build helper becomes a widget of its own. Logic moves into a `ChangeNotifier` controller that the widget creates itself. A `State` stays only where Flutter needs one, with an ignore that says why.
+- **12.e Two cases confirmed.** A catalogue demo that only flips a state for its page may keep its `State` with an ignore when a view model would make it harder to read (12.8). The three providers in `project_scope.dart` keep their ignore when they scope a singleton to the project subcomponent (12.3).
+
+> **Update 2026-11-20, later the same session (Ralph).**
+> - **The config part of 12.1 is done** (console session, uncommitted at the time of writing): the plugin's `diagnostics` are a map, `always-remove-listener` is listed once, the options of `prefer-single-widget-per-file` are indented under it, `prefer-static-class` is gone, and `member-ordering` has the `order:` of decision 12.c. `dart analyze` no longer warns about the plugin's config.
+> - **DCM's plan limits the fixes.** On Ralph's plan DCM ignores rule options: `member-ordering` still reports fields before constructors (3,214), and `prefer-single-widget-per-file` (now 214 findings) also reports private widgets. Rule options need DCM Pro; `dcm fix` needs Teams, which is too expensive for Ralph (https://dcm.dev/pricing/). So 12.1 reorders by hand, and how the two rules apply is open until Ralph decides on the plan or the rules.
+> - **12.f Both rules go (Ralph, same session).** `member-ordering` and `prefer-single-widget-per-file` are removed from the DCM list; `sort_constructors_first` stays the ordering rule. This supersedes decision 12.c. 12.1 no longer reorders members, and 12.9 keeps only `prefer-match-file-name`.
+> - **More builder functions became constructors or getters** (Ralph, same session): `GraphLoggedOperation.of(operation)` (with `operationArgs`, which moved to `graph_ports.dart`), `RevsetRule.fresh(fn)` in `zanshin_settings`, `GraphMetrics.routeMetrics` (a getter, because `RouteMetrics` lives in `zanshin_core` and must not know an app type) and `GraphCardData.drag` (a getter, so `graph_drag.dart` does not import `graph_card.dart`). The FFI decoders in `zanshin_core` (`mapChangeTable`, `decode…Internal`), `tagRow` and `layoutContractFailure` build types of another package and stay functions.
+> - **`ListModel` and the rail items** (Ralph's request, done in the same session): `BookmarkListModel` and `TagListModel` are one `ListModel` with the factory constructors `ListModel.bookmark` and `ListModel.tag`. The project graph tells the two apart through the qualifiers `bookmarkListModel` and `tagListModel`. The functions `bookmarksRailItem`, `tagsRailItem` and `undoTimelineRailItem` became the classes `ListRailItem` and `UndoTimelineRailItem`, subclasses of `ShellRailItem` in their feature folders. A constructor on `ShellRailItem` would make `shell` import `bookmarks` and `undo_timeline`, an import cycle that 11.24 rules out.
+
+**House rules for this epic.**
+- **No change of behaviour.** These stories move code. They change nothing a user sees and nothing a test asserts. Existing tests change only where a symbol is renamed or a file moves. A story that touches a window checks it in the running catalogue with Marionette before it is done.
+- **Who owns which finding.** 12.1 and 12.2 own their rules in every file. 12.3–12.8 own every finding that is left in their files: the plugin rules, `prefer-extracting-callbacks` and `always-remove-listener`. 12.9 owns the file-structure rules in every file. A story leaves no finding it owns.
+- **`prefer-extracting-callbacks` and `avoid_widget_methods`.** DCM asks to move a long inline callback out of `build`; the plugin forbids widget methods. Both hold when the callback becomes a tear-off of a view model or controller method, for example `onPressed: model.save`.
+- **Ignores.** Every `// ignore:` and `// ignore_for_file:` names the rule and gives the reason in the same comment (`prefer-commenting-analyzer-ignores`). These reasons are accepted:
+  - Flutter needs a `State`: a `vsync`, a `FocusNode`, a text, scroll or animation controller.
+  - A test harness widget drives the widget under test through `setState`.
+  - A test component needs several entry points (the plugin's README, `prefer_single_entry_point`).
+  - A provider in a subcomponent's module scopes a singleton to that subcomponent (the plugin's README, `prefer_inject_over_provides`).
+  - Any other ignore is a question for Ralph, asked with a proposal.
+- **The gate between stories.** The gate stays red until 12.8 is done. Inside a `/story-loop`, the stories check with targeted runs and the full gate runs once at the end. Outside a loop, a story checks this: `dart analyze` and `dcm analyze` of the packages it touches report none of the findings it owns, and `flutter test` of those packages is green. 12.9 ends with a green `cargo make test-full`.
+
+**Sequencing.** 12.1 → 12.2 → 12.3–12.7 in any order → 12.8 → 12.9. 12.2 comes before the refactors because it touches nearly every test file. 12.8 follows the stories whose widgets its demos show.
+
+---
+
+### Story 12.1: The lint config fixed; the small DCM rules [lint]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** The rule list had defects (see Findings), and two DCM rules contradicted active analyzer lints (decisions 12.b and 12.f). The config part is done; the small DCM rules are left.
+
+**Scope.**
+1. *(Done 2026-11-20 in the console session.)* `linter/flutter.yaml`: the plugin's `diagnostics` as a map of `rule: true`, `always-remove-listener` once, `prefer-static-class` removed (decision 12.b), and `member-ordering` and `prefer-single-widget-per-file` removed (decision 12.f).
+2. The small DCM rules:
+   - `prefer-first` (89).
+   - `prefer-commenting-analyzer-ignores` (7: `app/lib/main.dart:9`, `:106`; `app/integration_test/glass_profile.dart:68`, `:82`, `:168`; `app/test/features/graph/graph_focus_test.dart:45`; `app/test/helpers/test_component.dart:94`): add the reason.
+   - `prefer-correct-test-file-name`: `app/integration_test/glass_profile.dart` becomes `glass_profile_test.dart`, and `docs/perf/glass-profile-2026-11-02.md` names the new file.
+   - `consistent-update-render-object` (`app/lib/src/features/graph/graph_viewport.dart:196`) and `check-for-equals-in-render-object-setters` (`packages/zanshin_ui/lib/src/controls/zs_slider.dart:335`).
+   - `avoid-unnecessary-stateful-widgets` (`packages/zanshin_ui/test/materials/zs_glass_test.dart:114`).
+
+**Non-goals.** The other rules; they belong to 12.2–12.9. The gate step for DCM (12.9).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- `dart analyze` shows no "Invalid format" warning in any Flutter package.
+- `dcm analyze` reports none of `prefer-first`, `prefer-commenting-analyzer-ignores`, `prefer-correct-test-file-name`, `consistent-update-render-object`, `check-for-equals-in-render-object-setters` and `avoid-unnecessary-stateful-widgets`.
+- `flutter test` is green in the six packages.
+
+**Related:** 12.2, 12.9.
+
+---
+
+### Story 12.2: Repeated calls in a variable — `prefer-moving-to-variable` [lint]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** 3,503 findings: 2,823 in `app/test`, 513 in `packages/zanshin_ui/test` and `packages/zanshin_settings/test`, the rest in `lib` and `app/widgetbook`. The change is mechanical, but in tests it can change what a test checks.
+
+**Scope.**
+1. Move a repeated call into a local variable in every file of the six packages.
+2. A repeated call after a `pump`, an `await` or a state change reads a new value. It must stay a new call: take a second variable named for the new state, for example `rectBefore` and `rectAfter`. If that does not work, write an ignore with its reason.
+3. A test that passes only because a call is repeated goes to Ralph as a finding; the story leaves it as it is.
+
+**Non-goals.** Other rules. Tests do not change what they check.
+
+**Depends on.** 12.1, because both touch nearly every test file.
+
+**Witnesses.**
+- `dcm analyze` reports no `prefer-moving-to-variable`.
+- `flutter test` is green in the six packages, with the same number of tests as before.
+
+**Related:** 12.1.
+
+---
+
+### Story 12.3: The widget rules in the app's frame, shell, home, bookmarks, sync and undo timeline; the DI rules [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** The plugin wants a `StatelessWidget` that gets its state from a view model through an injected `ViewModelFactory`, and no widget methods besides the lifecycle methods. This story covers the smaller feature folders and every finding of the DI rules.
+
+**Scope.**
+1. `avoid_stateful_widget`, `avoid_widget_methods`, `prefer-extracting-callbacks` and `always-remove-listener` in `app/lib/src/app/` and `app/lib/src/features/{shell,window,home,bookmarks,sync,undo_timeline}/` (about 100 plugin findings; the most in `push_sheet.dart` 18, `bookmark_list_view.dart` 18, `floating_shell.dart` 15, `shell_toast.dart` 9). Logic and state move to view models, a build helper becomes a widget of its own, and a `State` stays only for a reason the house rule Ignores accepts.
+2. `prefer_injected_widget` (5): `AppMenuBar` (`app_menu.dart:733`), `ProjectGraphHost` (`project_graph_host.dart:69`), `OperationChangesView` (`operation_changes.dart:700`), `CatalogueWindows` and `CatalogueWindowRoot` (`app/widgetbook/folders/windows.dart:51`, `:85`). Each gets `@assistedInject`.
+3. `prefer_inject_over_provides` (4): `settingsViewModel` (`app_module.dart:77`) becomes an `@inject` class. `graphViewModel`, `projectFiles` and `graphToasts` (`project_scope.dart:68`, `:131`, `:183`) are checked: a provider that scopes a singleton to the project subcomponent keeps it, with an ignore and the reason.
+4. `prefer_single_entry_point` (17, all in test components under `app/test`): an `ignore_for_file` with the reason, as the plugin's README advises.
+5. `comment_references` (`app/lib/src/features/window/splash_window_controller.dart:37`).
+
+**Non-goals.** The feature folders of 12.4–12.6. New features, new design.
+
+**Depends on.** 12.2.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `app` is green.
+- Marionette: the menu bar, the floating shell with a toast, the bookmarks panel, the push sheet and the undo timeline in the catalogue look and behave as before.
+
+**Related:** 12.4–12.8; the DI architecture of 11.24 and 11.25.
+
+---
+
+### Story 12.4: The widget rules in Projects and Settings [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** As in 12.3, for `app/lib/src/features/projects/` (90 plugin findings: `projects_window.dart` 43, `projects_tree.dart` 38) and `app/lib/src/features/settings/` (56: `config_file_page.dart` 16, `settings_window.dart` 13, `remotes_group.dart` 9).
+
+**Scope.** `avoid_stateful_widget`, `avoid_widget_methods`, `prefer-extracting-callbacks` and `always-remove-listener` (`settings_window.dart:177`) in these two folders, done as in 12.3 item 1.
+
+**Non-goals.** As in 12.3.
+
+**Depends on.** 12.2.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `app` is green.
+- Marionette: the Projects window (tree, drag and drop, filter) and every Settings tab, the config file page included, look and behave as before.
+
+**Related:** 12.3.
+
+---
+
+### Story 12.5: The widget rules in the graph, part 1 — canvas, minimap and graph chrome [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** As in 12.3, for the graph's canvas and its chrome: `graph_canvas.dart` 64, `graph_minimap.dart` 19, `graph_view.dart` 14, `graph_card_menu.dart` 13, `graph_gap_legend.dart` 10, `graph_card.dart` 7, `graph_controls.dart` 6, `graph_gap_callout.dart` 4, `graph_stack_popover.dart` 3, `at_pill.dart` 3, `graph_stack_card.dart` 2, `graph_drop_menu.dart` 1 (146 plugin findings).
+
+**Scope.** `avoid_stateful_widget`, `avoid_widget_methods`, `prefer-extracting-callbacks` and `always-remove-listener` (`graph_canvas.dart:477`, `graph_minimap.dart:714`, `graph_view.dart:135`, `:178`, `:340`) in these files, done as in 12.3 item 1. Gesture, scroll and drag code that needs a `State` for Flutter keeps it, with the reason in the ignore.
+
+**Non-goals.** As in 12.3. No change to the layout, the painting or the scroll performance.
+
+**Depends on.** 12.2.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `app` is green.
+- Marionette: the graph scrolls, zooms, selects, drags and opens the card menu as before; the minimap and the gap legend look as before.
+
+**Related:** 12.6.
+
+---
+
+### Story 12.6: The widget rules in the graph, part 2 — inspector, search, jj log Configurations and the sheets [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** As in 12.3, for `graph_search_field.dart` 41, `graph_inspector.dart` 36, `revset_configs/revset_configs_window.dart` 31, `inspector_diff.dart` 27, `graph_move_sheet.dart` 15, `file_masks.dart` 8 and `inspector_check_reveal.dart` 2 (160 plugin findings).
+
+**Scope.** `avoid_stateful_widget`, `avoid_widget_methods`, `prefer-extracting-callbacks` and `always-remove-listener` (`graph_search_field.dart:177`, `:179`) in these files, done as in 12.3 item 1. Any other file under `app/lib/src/features/graph/` that still has a finding after 12.5 belongs here.
+
+**Non-goals.** As in 12.3.
+
+**Depends on.** 12.2.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `app` is green.
+- Marionette: the inspector (files, diff, split layout), the graph search with its menu, the jj log Configurations window and the move sheet look and behave as before.
+
+**Related:** 12.5.
+
+---
+
+### Story 12.7: The widget rules in `zanshin_ui` and `zanshin_shell`, without DI [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** `packages/zanshin_ui/lib` has 156 plugin findings (31 `StatefulWidget`s, 125 widget methods; the most in `zs_menu.dart` 19, `zs_scroll_area.dart` 13, `zs_control_core.dart` 13, `zs_resize_edge.dart` 10, `zs_select.dart` 9, `zs_split_divider.dart` 8), and `packages/zanshin_shell/lib` has one. Neither package has inject.dart (decision 12.d).
+
+**Scope.**
+1. A build helper becomes a widget of its own.
+2. Logic and interaction state (hover, press, open, selection) move into a `ChangeNotifier` controller that the widget creates and disposes itself, where that keeps the control simple. Callbacks become tear-offs of controller methods.
+3. A `State` stays where Flutter needs one (a `vsync`, a `FocusNode`, a text, scroll or animation controller), with an ignore and the reason.
+4. `prefer-extracting-callbacks` (17) and `always-remove-listener` (`zs_control_core.dart:215`; `zs_text_field.dart:418`, `:422`, `:710`, `:714`) in these packages.
+5. The test harness widgets in `packages/zanshin_ui/test` (4, the `_Probe` widgets) get an ignore with the reason.
+
+**Non-goals.** DI in `zanshin_ui`. A change to a control's API, look or keyboard behaviour.
+
+**Depends on.** 12.2.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `zanshin_ui` and `zanshin_shell` is green.
+- Marionette: the catalogue's control pages (states matrix, menus, select, text field, scroll area, resize edge, split divider) look and behave as before, in Paper and Night.
+
+**Related:** 12.3; decisions 16.1 and 16.3 (the Zs control library).
+
+---
+
+### Story 12.8: The widget rules in the catalogue and the app's tests [UI]
+*(Added 2026-11-20, Ralph — console session.)*
+
+**Motivation.** `app/widgetbook` has 51 plugin findings (demo hosts that hold a demo state, for example `_GraphDemo`, `_DemoSettingsWindow`, `_IslandStates`, and `ZanshinCatalogue` itself), `app/integration_test` 5 and `app/test` 2.
+
+**Scope.**
+1. A demo that drives an app view model gets it the way the app does, through an injected `ViewModelFactory`.
+2. A demo that only flips a state for its catalogue page moves that state into a small view model or controller. If that makes the demo harder to read than the widget it shows, it keeps its `State` with an ignore and the reason. Such ignores are listed in the story for Ralph's review.
+3. Test harness widgets in `app/test` and `app/integration_test` get an ignore with the reason.
+4. `prefer-extracting-callbacks` in these folders.
+
+**Non-goals.** New catalogue pages.
+
+**Depends on.** 12.3–12.7, because the demos use the refactored widgets.
+
+**Witnesses.**
+- `dart analyze` and `dcm analyze` report none of the findings this story owns.
+- `flutter test` in `app` is green.
+- Marionette: every catalogue folder opens, and the demos touched here behave as before.
+
+**Related:** 12.3–12.7.
+
+---
+
+### Story 12.9: Each file named after its first class; DCM in the gate [lint]
+*(Added 2026-11-20, Ralph — console session. Narrowed the same day by decision 12.f: `prefer-single-widget-per-file` is out.)*
+
+**Motivation.** `prefer-match-file-name` reports 161 files whose first class does not match the file name. It is done last because 12.3–12.8 split widgets and create new files. Then the gate gets DCM (decision 12.a).
+
+**Scope.**
+1. `prefer-match-file-name` in the six packages. Move or rename a file, or move a class to the top, whichever keeps the folder easier to read. Imports, exports, tests and docs that name a moved file follow it. For test files, check DCM's options first; if a test file cannot match by nature, ask Ralph with a proposal.
+2. The gate runs `dcm analyze --fatal-style --fatal-warnings` for each Flutter package, next to its `dart analyze` step (Makefile.toml). `cargo xtask gate-plan` maps the package's paths and `linter/flutter.yaml` to that step (`crates/xtask/src/tasks/gate_plan.rs`).
+3. docs that list the gate's steps (CLAUDE.md, `_bmad-output/project-context.md`) name the DCM step.
+
+**Non-goals.** DCM for `packages/zanshin_core`, which uses `linter/dart.yaml`.
+
+**Depends on.** 12.1–12.8.
+
+**Witnesses.**
+- `dcm analyze` and `dart analyze` report no findings in the six Flutter packages.
+- `cargo make test-full` is green.
+- A DCM finding planted in a scratch change fails the gate (checked, then removed).
+
+**Related:** 12.1.
+
+---

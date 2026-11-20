@@ -27,17 +27,17 @@ import 'src/app/boot/boot_module.dart' as _i3;
 import 'src/app/menu/app_menu.dart' as _i14;
 import 'src/app/zanshin_app.dart' as _i54;
 import 'src/app/zanshin_application.dart' as _i6;
-import 'src/features/bookmarks/bookmark_list_model.dart' as _i24;
+import 'src/features/bookmarks/bookmark_list_model.dart' as _i32;
 import 'src/features/bookmarks/ref_delete.dart' as _i35;
 import 'src/features/graph/active_graph.dart' as _i11;
-import 'src/features/graph/graph_inspector.dart' as _i31;
-import 'src/features/graph/graph_ports.dart' as _i27;
-import 'src/features/graph/graph_preferences.dart' as _i25;
-import 'src/features/graph/graph_search_controller.dart' as _i26;
-import 'src/features/graph/graph_toasts.dart' as _i28;
-import 'src/features/graph/graph_view_model.dart' as _i29;
-import 'src/features/graph/immutable_reasons.dart' as _i30;
-import 'src/features/graph/inspector_viewed_store.dart' as _i32;
+import 'src/features/graph/graph_inspector.dart' as _i30;
+import 'src/features/graph/graph_ports.dart' as _i26;
+import 'src/features/graph/graph_preferences.dart' as _i24;
+import 'src/features/graph/graph_search_controller.dart' as _i25;
+import 'src/features/graph/graph_toasts.dart' as _i27;
+import 'src/features/graph/graph_view_model.dart' as _i28;
+import 'src/features/graph/immutable_reasons.dart' as _i29;
+import 'src/features/graph/inspector_viewed_store.dart' as _i31;
 import 'src/features/graph/project_files.dart' as _i34;
 import 'src/features/graph/revset_configs/revset_configs_window.dart' as _i45;
 import 'src/features/graph/view_state_cleanup.dart' as _i38;
@@ -266,10 +266,10 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
     this.root,
     this.toasts,
   ) {
-    _projectComponent$projectRepo$Provider =
-        _ProjectComponent$ProjectRepo$Provider(repo);
     final projectComponent$graphViewModel$Provider =
         _ProjectComponent$GraphViewModel$Provider(projectModule);
+    _projectComponent$projectRepo$Provider =
+        _ProjectComponent$ProjectRepo$Provider(repo);
     final projectComponent$graphSource$Provider =
         _ProjectComponent$GraphSource$Provider(
           _parent._graphSourceOf$Provider,
@@ -288,32 +288,6 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           _projectComponent$stringProjectRoot$Provider,
           projectModule,
         );
-    _projectComponent$shellToasts$Provider =
-        _ProjectComponent$ShellToasts$Provider(toasts);
-    final projectComponent$syncModel$Provider =
-        _ProjectComponent$SyncModel$Provider(
-          projectComponent$graphViewModel$Provider,
-          _parent._remoteSyncOf$Provider,
-          _projectComponent$projectRepo$Provider,
-          _projectComponent$shellToasts$Provider,
-          _parent._projectSession$Provider,
-          _projectComponent$stringProjectRoot$Provider,
-          projectModule,
-        );
-    final projectComponent$refDeleteFlow$Provider =
-        _ProjectComponent$RefDeleteFlow$Provider(
-          projectComponent$graphViewModel$Provider,
-          projectComponent$syncModel$Provider,
-          projectModule,
-        );
-    final projectComponent$bookmarkListModel$Provider =
-        _ProjectComponent$BookmarkListModel$Provider(
-          _parent._refListSourceOf$Provider,
-          _projectComponent$projectRepo$Provider,
-          projectComponent$graphSearchController$Provider,
-          projectComponent$refDeleteFlow$Provider,
-          projectModule,
-        );
     final projectComponent$graphStackStore$Provider =
         _ProjectComponent$GraphStackStore$Provider(
           _parent._settingsStore$Provider,
@@ -330,6 +304,8 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           projectComponent$graphStackStore$Provider,
           projectModule,
         );
+    _projectComponent$shellToasts$Provider =
+        _ProjectComponent$ShellToasts$Provider(toasts);
     final projectComponent$graphToasts$Provider =
         _ProjectComponent$GraphToasts$Provider(
           projectComponent$graphViewModel$Provider,
@@ -366,6 +342,38 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           projectComponent$projectFiles$Provider,
           projectModule,
         );
+    final projectComponent$syncModel$Provider =
+        _ProjectComponent$SyncModel$Provider(
+          projectComponent$graphViewModel$Provider,
+          _parent._remoteSyncOf$Provider,
+          _projectComponent$projectRepo$Provider,
+          _projectComponent$shellToasts$Provider,
+          _parent._projectSession$Provider,
+          _projectComponent$stringProjectRoot$Provider,
+          projectModule,
+        );
+    final projectComponent$refDeleteFlow$Provider =
+        _ProjectComponent$RefDeleteFlow$Provider(
+          projectComponent$graphViewModel$Provider,
+          projectComponent$syncModel$Provider,
+          projectModule,
+        );
+    final projectComponent$listModelBookmarkListModel$Provider =
+        _ProjectComponent$ListModelBookmarkListModel$Provider(
+          _parent._refListSourceOf$Provider,
+          _projectComponent$projectRepo$Provider,
+          projectComponent$graphSearchController$Provider,
+          projectComponent$refDeleteFlow$Provider,
+          projectModule,
+        );
+    final projectComponent$listModelTagListModel$Provider =
+        _ProjectComponent$ListModelTagListModel$Provider(
+          _parent._refListSourceOf$Provider,
+          _projectComponent$projectRepo$Provider,
+          projectComponent$graphSearchController$Provider,
+          projectComponent$refDeleteFlow$Provider,
+          projectModule,
+        );
     final projectComponent$operationChangesSource$Provider =
         _ProjectComponent$OperationChangesSource$Provider(
           _projectComponent$projectRepo$Provider,
@@ -391,14 +399,6 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           _projectComponent$projectRepo$Provider,
           projectModule,
         );
-    final projectComponent$tagListModel$Provider =
-        _ProjectComponent$TagListModel$Provider(
-          _parent._refListSourceOf$Provider,
-          _projectComponent$projectRepo$Provider,
-          projectComponent$graphSearchController$Provider,
-          projectComponent$refDeleteFlow$Provider,
-          projectModule,
-        );
     final projectComponent$undoTimelineModel$Provider =
         _ProjectComponent$UndoTimelineModel$Provider(
           _projectComponent$projectRepo$Provider,
@@ -415,8 +415,8 @@ class ProjectComponent$Subcomponent implements _i7.ProjectComponent {
           projectComponent$graphToasts$Provider,
           projectComponent$syncModel$Provider,
           projectComponent$refDeleteFlow$Provider,
-          projectComponent$bookmarkListModel$Provider,
-          projectComponent$tagListModel$Provider,
+          projectComponent$listModelBookmarkListModel$Provider,
+          projectComponent$listModelTagListModel$Provider,
           projectComponent$undoTimelineModel$Provider,
           projectComponent$operationChangesOf$Provider,
           _parent._projectsEnvironment$Provider,
@@ -756,44 +756,8 @@ class _OpenUrl$Provider implements _i10.Provider<_i23.OpenUrl> {
   _i23.OpenUrl get() => _module.openUrl();
 }
 
-class _ProjectComponent$BookmarkListModel$Provider
-    implements _i10.Provider<_i24.BookmarkListModel> {
-  _ProjectComponent$BookmarkListModel$Provider(
-    this._refListSourceOf$Provider,
-    this._projectComponent$projectRepo$Provider,
-    this._projectComponent$graphSearchController$Provider,
-    this._projectComponent$refDeleteFlow$Provider,
-    this._module,
-  );
-
-  final _RefListSourceOf$Provider _refListSourceOf$Provider;
-
-  final _ProjectComponent$ProjectRepo$Provider
-  _projectComponent$projectRepo$Provider;
-
-  final _ProjectComponent$GraphSearchController$Provider
-  _projectComponent$graphSearchController$Provider;
-
-  final _ProjectComponent$RefDeleteFlow$Provider
-  _projectComponent$refDeleteFlow$Provider;
-
-  final _i7.ProjectModule _module;
-
-  late final _i24.BookmarkListModel _singleton = _create();
-
-  _i24.BookmarkListModel _create() => _module.bookmarkList(
-    _refListSourceOf$Provider.get(),
-    _projectComponent$projectRepo$Provider.get(),
-    _projectComponent$graphSearchController$Provider.get(),
-    _projectComponent$refDeleteFlow$Provider.get(),
-  );
-
-  @override
-  _i24.BookmarkListModel get() => _singleton;
-}
-
 class _ProjectComponent$GraphPreferences$Provider
-    implements _i10.Provider<_i25.GraphPreferences> {
+    implements _i10.Provider<_i24.GraphPreferences> {
   _ProjectComponent$GraphPreferences$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$graphSource$Provider,
@@ -823,9 +787,9 @@ class _ProjectComponent$GraphPreferences$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i25.GraphPreferences _singleton = _create();
+  late final _i24.GraphPreferences _singleton = _create();
 
-  _i25.GraphPreferences _create() => _module.graphPreferences(
+  _i24.GraphPreferences _create() => _module.graphPreferences(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$graphSource$Provider.get(),
     _projectComponent$graphSearchController$Provider.get(),
@@ -835,11 +799,11 @@ class _ProjectComponent$GraphPreferences$Provider
   );
 
   @override
-  _i25.GraphPreferences get() => _singleton;
+  _i24.GraphPreferences get() => _singleton;
 }
 
 class _ProjectComponent$GraphSearchController$Provider
-    implements _i10.Provider<_i26.GraphSearchController> {
+    implements _i10.Provider<_i25.GraphSearchController> {
   _ProjectComponent$GraphSearchController$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$graphSource$Provider,
@@ -868,9 +832,9 @@ class _ProjectComponent$GraphSearchController$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i26.GraphSearchController _singleton = _create();
+  late final _i25.GraphSearchController _singleton = _create();
 
-  _i26.GraphSearchController _create() => _module.graphSearch(
+  _i25.GraphSearchController _create() => _module.graphSearch(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$graphSource$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
@@ -880,11 +844,11 @@ class _ProjectComponent$GraphSearchController$Provider
   );
 
   @override
-  _i26.GraphSearchController get() => _singleton;
+  _i25.GraphSearchController get() => _singleton;
 }
 
 class _ProjectComponent$GraphSource$Provider
-    implements _i10.Provider<_i27.GraphSource> {
+    implements _i10.Provider<_i26.GraphSource> {
   _ProjectComponent$GraphSource$Provider(
     this._graphSourceOf$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -898,19 +862,19 @@ class _ProjectComponent$GraphSource$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i27.GraphSource _singleton = _create();
+  late final _i26.GraphSource _singleton = _create();
 
-  _i27.GraphSource _create() => _module.graphSource(
+  _i26.GraphSource _create() => _module.graphSource(
     _graphSourceOf$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
   );
 
   @override
-  _i27.GraphSource get() => _singleton;
+  _i26.GraphSource get() => _singleton;
 }
 
 class _ProjectComponent$GraphStackStore$Provider
-    implements _i10.Provider<_i27.GraphStackStore> {
+    implements _i10.Provider<_i26.GraphStackStore> {
   _ProjectComponent$GraphStackStore$Provider(
     this._settingsStore$Provider,
     this._projectComponent$stringProjectRoot$Provider,
@@ -924,19 +888,19 @@ class _ProjectComponent$GraphStackStore$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i27.GraphStackStore _singleton = _create();
+  late final _i26.GraphStackStore _singleton = _create();
 
-  _i27.GraphStackStore _create() => _module.stackStore(
+  _i26.GraphStackStore _create() => _module.stackStore(
     _settingsStore$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i27.GraphStackStore get() => _singleton;
+  _i26.GraphStackStore get() => _singleton;
 }
 
 class _ProjectComponent$GraphToasts$Provider
-    implements _i10.Provider<_i28.GraphToasts> {
+    implements _i10.Provider<_i27.GraphToasts> {
   _ProjectComponent$GraphToasts$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$shellToasts$Provider,
@@ -951,33 +915,33 @@ class _ProjectComponent$GraphToasts$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i28.GraphToasts _singleton = _create();
+  late final _i27.GraphToasts _singleton = _create();
 
-  _i28.GraphToasts _create() => _module.graphToasts(
+  _i27.GraphToasts _create() => _module.graphToasts(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$shellToasts$Provider.get(),
   );
 
   @override
-  _i28.GraphToasts get() => _singleton;
+  _i27.GraphToasts get() => _singleton;
 }
 
 class _ProjectComponent$GraphViewModel$Provider
-    implements _i10.Provider<_i29.GraphViewModel> {
+    implements _i10.Provider<_i28.GraphViewModel> {
   _ProjectComponent$GraphViewModel$Provider(this._module);
 
   final _i7.ProjectModule _module;
 
-  late final _i29.GraphViewModel _singleton = _create();
+  late final _i28.GraphViewModel _singleton = _create();
 
-  _i29.GraphViewModel _create() => _module.graphViewModel();
+  _i28.GraphViewModel _create() => _module.graphViewModel();
 
   @override
-  _i29.GraphViewModel get() => _singleton;
+  _i28.GraphViewModel get() => _singleton;
 }
 
 class _ProjectComponent$ImmutableReasons$Provider
-    implements _i10.Provider<_i30.ImmutableReasons> {
+    implements _i10.Provider<_i29.ImmutableReasons> {
   _ProjectComponent$ImmutableReasons$Provider(
     this._projectComponent$projectRepo$Provider,
     this._projectsEnvironment$Provider,
@@ -995,20 +959,20 @@ class _ProjectComponent$ImmutableReasons$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i30.ImmutableReasons _singleton = _create();
+  late final _i29.ImmutableReasons _singleton = _create();
 
-  _i30.ImmutableReasons _create() => _module.immutableReasons(
+  _i29.ImmutableReasons _create() => _module.immutableReasons(
     _projectComponent$projectRepo$Provider.get(),
     _projectsEnvironment$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i30.ImmutableReasons get() => _singleton;
+  _i29.ImmutableReasons get() => _singleton;
 }
 
 class _ProjectComponent$InspectorViewModel$Provider
-    implements _i10.Provider<_i31.InspectorViewModel> {
+    implements _i10.Provider<_i30.InspectorViewModel> {
   _ProjectComponent$InspectorViewModel$Provider(
     this._projectComponent$graphViewModel$Provider,
     this._projectComponent$projectRepo$Provider,
@@ -1037,9 +1001,9 @@ class _ProjectComponent$InspectorViewModel$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i31.InspectorViewModel _singleton = _create();
+  late final _i30.InspectorViewModel _singleton = _create();
 
-  _i31.InspectorViewModel _create() => _module.inspector(
+  _i30.InspectorViewModel _create() => _module.inspector(
     _projectComponent$graphViewModel$Provider.get(),
     _projectComponent$projectRepo$Provider.get(),
     _settingsStore$Provider.get(),
@@ -1049,11 +1013,11 @@ class _ProjectComponent$InspectorViewModel$Provider
   );
 
   @override
-  _i31.InspectorViewModel get() => _singleton;
+  _i30.InspectorViewModel get() => _singleton;
 }
 
 class _ProjectComponent$InspectorViewedStore$Provider
-    implements _i10.Provider<_i32.InspectorViewedStore> {
+    implements _i10.Provider<_i31.InspectorViewedStore> {
   _ProjectComponent$InspectorViewedStore$Provider(
     this._settingsStore$Provider,
     this._projectComponent$stringProjectRoot$Provider,
@@ -1067,15 +1031,87 @@ class _ProjectComponent$InspectorViewedStore$Provider
 
   final _i7.ProjectModule _module;
 
-  late final _i32.InspectorViewedStore _singleton = _create();
+  late final _i31.InspectorViewedStore _singleton = _create();
 
-  _i32.InspectorViewedStore _create() => _module.viewedStore(
+  _i31.InspectorViewedStore _create() => _module.viewedStore(
     _settingsStore$Provider.get(),
     _projectComponent$stringProjectRoot$Provider.get(),
   );
 
   @override
-  _i32.InspectorViewedStore get() => _singleton;
+  _i31.InspectorViewedStore get() => _singleton;
+}
+
+class _ProjectComponent$ListModelBookmarkListModel$Provider
+    implements _i10.Provider<_i32.ListModel> {
+  _ProjectComponent$ListModelBookmarkListModel$Provider(
+    this._refListSourceOf$Provider,
+    this._projectComponent$projectRepo$Provider,
+    this._projectComponent$graphSearchController$Provider,
+    this._projectComponent$refDeleteFlow$Provider,
+    this._module,
+  );
+
+  final _RefListSourceOf$Provider _refListSourceOf$Provider;
+
+  final _ProjectComponent$ProjectRepo$Provider
+  _projectComponent$projectRepo$Provider;
+
+  final _ProjectComponent$GraphSearchController$Provider
+  _projectComponent$graphSearchController$Provider;
+
+  final _ProjectComponent$RefDeleteFlow$Provider
+  _projectComponent$refDeleteFlow$Provider;
+
+  final _i7.ProjectModule _module;
+
+  late final _i32.ListModel _singleton = _create();
+
+  _i32.ListModel _create() => _module.bookmarkList(
+    _refListSourceOf$Provider.get(),
+    _projectComponent$projectRepo$Provider.get(),
+    _projectComponent$graphSearchController$Provider.get(),
+    _projectComponent$refDeleteFlow$Provider.get(),
+  );
+
+  @override
+  _i32.ListModel get() => _singleton;
+}
+
+class _ProjectComponent$ListModelTagListModel$Provider
+    implements _i10.Provider<_i32.ListModel> {
+  _ProjectComponent$ListModelTagListModel$Provider(
+    this._refListSourceOf$Provider,
+    this._projectComponent$projectRepo$Provider,
+    this._projectComponent$graphSearchController$Provider,
+    this._projectComponent$refDeleteFlow$Provider,
+    this._module,
+  );
+
+  final _RefListSourceOf$Provider _refListSourceOf$Provider;
+
+  final _ProjectComponent$ProjectRepo$Provider
+  _projectComponent$projectRepo$Provider;
+
+  final _ProjectComponent$GraphSearchController$Provider
+  _projectComponent$graphSearchController$Provider;
+
+  final _ProjectComponent$RefDeleteFlow$Provider
+  _projectComponent$refDeleteFlow$Provider;
+
+  final _i7.ProjectModule _module;
+
+  late final _i32.ListModel _singleton = _create();
+
+  _i32.ListModel _create() => _module.tagList(
+    _refListSourceOf$Provider.get(),
+    _projectComponent$projectRepo$Provider.get(),
+    _projectComponent$graphSearchController$Provider.get(),
+    _projectComponent$refDeleteFlow$Provider.get(),
+  );
+
+  @override
+  _i32.ListModel get() => _singleton;
 }
 
 class _ProjectComponent$OperationChangesModelFactory$Factory
@@ -1219,8 +1255,8 @@ class _ProjectComponent$ProjectScope$Provider
     this._projectComponent$graphToasts$Provider,
     this._projectComponent$syncModel$Provider,
     this._projectComponent$refDeleteFlow$Provider,
-    this._projectComponent$bookmarkListModel$Provider,
-    this._projectComponent$tagListModel$Provider,
+    this._projectComponent$listModelBookmarkListModel$Provider,
+    this._projectComponent$listModelTagListModel$Provider,
     this._projectComponent$undoTimelineModel$Provider,
     this._projectComponent$operationChangesOf$Provider,
     this._projectsEnvironment$Provider,
@@ -1254,11 +1290,11 @@ class _ProjectComponent$ProjectScope$Provider
   final _ProjectComponent$RefDeleteFlow$Provider
   _projectComponent$refDeleteFlow$Provider;
 
-  final _ProjectComponent$BookmarkListModel$Provider
-  _projectComponent$bookmarkListModel$Provider;
+  final _ProjectComponent$ListModelBookmarkListModel$Provider
+  _projectComponent$listModelBookmarkListModel$Provider;
 
-  final _ProjectComponent$TagListModel$Provider
-  _projectComponent$tagListModel$Provider;
+  final _ProjectComponent$ListModelTagListModel$Provider
+  _projectComponent$listModelTagListModel$Provider;
 
   final _ProjectComponent$UndoTimelineModel$Provider
   _projectComponent$undoTimelineModel$Provider;
@@ -1283,8 +1319,8 @@ class _ProjectComponent$ProjectScope$Provider
     _projectComponent$graphToasts$Provider.get(),
     _projectComponent$syncModel$Provider.get(),
     _projectComponent$refDeleteFlow$Provider.get(),
-    _projectComponent$bookmarkListModel$Provider.get(),
-    _projectComponent$tagListModel$Provider.get(),
+    _projectComponent$listModelBookmarkListModel$Provider.get(),
+    _projectComponent$listModelTagListModel$Provider.get(),
     _projectComponent$undoTimelineModel$Provider.get(),
     _projectComponent$operationChangesOf$Provider.get(),
     _projectsEnvironment$Provider.get(),
@@ -1385,42 +1421,6 @@ class _ProjectComponent$SyncModel$Provider
 
   @override
   _i36.SyncModel get() => _singleton;
-}
-
-class _ProjectComponent$TagListModel$Provider
-    implements _i10.Provider<_i24.TagListModel> {
-  _ProjectComponent$TagListModel$Provider(
-    this._refListSourceOf$Provider,
-    this._projectComponent$projectRepo$Provider,
-    this._projectComponent$graphSearchController$Provider,
-    this._projectComponent$refDeleteFlow$Provider,
-    this._module,
-  );
-
-  final _RefListSourceOf$Provider _refListSourceOf$Provider;
-
-  final _ProjectComponent$ProjectRepo$Provider
-  _projectComponent$projectRepo$Provider;
-
-  final _ProjectComponent$GraphSearchController$Provider
-  _projectComponent$graphSearchController$Provider;
-
-  final _ProjectComponent$RefDeleteFlow$Provider
-  _projectComponent$refDeleteFlow$Provider;
-
-  final _i7.ProjectModule _module;
-
-  late final _i24.TagListModel _singleton = _create();
-
-  _i24.TagListModel _create() => _module.tagList(
-    _refListSourceOf$Provider.get(),
-    _projectComponent$projectRepo$Provider.get(),
-    _projectComponent$graphSearchController$Provider.get(),
-    _projectComponent$refDeleteFlow$Provider.get(),
-  );
-
-  @override
-  _i24.TagListModel get() => _singleton;
 }
 
 class _ProjectComponent$UndoTimelineModel$Provider

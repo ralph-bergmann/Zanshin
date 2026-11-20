@@ -31,32 +31,31 @@ const _createTagCommand = 'jj tag set <name>'; // l10n-ignore: jj command
 
 const _noDescription = '(no description set)'; // l10n-ignore: jj's text
 
-/// The rail's "Bookmarks" item (Story 10.14; DS chrome.jsx:8): [model]'s hover preview and pinned panel, the row count
-/// in the preview's header once the first read landed.
-ShellRailItem bookmarksRailItem(AppLocalizations strings, BookmarkListModel model) => ShellRailItem(
-  id: bookmarksRailId,
-  label: strings.bookmarksTitle,
-  icon: ZI.branch,
-  count: model.loaded ? '${model.rows.length}' : null,
-  scrolls: true,
-  preview: BookmarkListPreview(model: model),
-  // Keyed by the model: a project switch starts a fresh filter field and closes a rename sheet.
-  panel: BookmarkListPanel(key: ObjectKey(model), model: model),
-);
-
-/// The rail's "Tags" item (Story 10.44), right after Bookmarks: [model]'s preview and panel, as the bookmarks'.
-ShellRailItem tagsRailItem(AppLocalizations strings, TagListModel model) => ShellRailItem(
-  id: tagsRailId,
-  label: strings.tagsTitle,
-  icon: ZI.tag,
-  count: model.loaded ? '${model.rows.length}' : null,
-  scrolls: true,
-  preview: BookmarkListPreview(model: model),
-  panel: BookmarkListPanel(key: ObjectKey(model), model: model),
-);
+/// The rail's "Bookmarks" item (Story 10.14; DS chrome.jsx:8) or, right after it, its "Tags" item (Story 10.44): the
+/// list's hover preview and pinned panel, the row count in the preview's header once the first read landed.
+class ListRailItem extends ShellRailItem {
+  /// The item of [model]; its [ListModel.kind] picks the id, the label and the icon.
+  ListRailItem(AppLocalizations strings, ListModel model)
+    : super(
+        id: _railId(model),
+        label: switch (model.kind) {
+          RefKind.bookmark => strings.bookmarksTitle,
+          RefKind.tag => strings.tagsTitle,
+        },
+        icon: switch (model.kind) {
+          RefKind.bookmark => ZI.branch,
+          RefKind.tag => ZI.tag,
+        },
+        count: model.loaded ? '${model.rows.length}' : null,
+        scrolls: true,
+        preview: BookmarkListPreview(model: model),
+        // Keyed by the model: a project switch starts a fresh filter field and closes a rename sheet.
+        panel: BookmarkListPanel(key: ObjectKey(model), model: model),
+      );
+}
 
 /// The list's rail id.
-String _railId(BookmarkListModel model) => model.kind == RefKind.tag ? tagsRailId : bookmarksRailId;
+String _railId(ListModel model) => model.kind == RefKind.tag ? tagsRailId : bookmarksRailId;
 
 /// The bookmarks' (or tags') hover preview (DS chrome.jsx:112-131, `ZKBookmarkList` with `limit` 5): the first 5 rows
 /// and "+N more", which pins the panel; a row click closes the preview, then picks.
@@ -65,7 +64,7 @@ class BookmarkListPreview extends StatelessWidget {
   const BookmarkListPreview({required this.model, super.key});
 
   /// The list's state.
-  final BookmarkListModel model;
+  final ListModel model;
 
   /// The rows it shows.
   static const shown = 5;
@@ -129,7 +128,7 @@ class BookmarkListPanel extends StatefulWidget {
   const BookmarkListPanel({required this.model, super.key});
 
   /// The list's state.
-  final BookmarkListModel model;
+  final ListModel model;
 
   @override
   State<BookmarkListPanel> createState() => _BookmarkListPanelState();
@@ -168,7 +167,7 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final BookmarkListModel model = widget.model;
+    final ListModel model = widget.model;
     final tag = model.kind == RefKind.tag;
     return OverlayPortal(
       controller: _portal,
@@ -263,7 +262,7 @@ class _BookmarkListPanelState extends State<BookmarkListPanel> {
 Key _keyOf(BookmarkRow row) => ValueKey<(String, String?)>((row.bookmark.name, row.remote));
 
 /// The lines above the rows: "Working copy is stale" (the rows stay), a failed read, or the empty sentence.
-List<String> _notes(AppLocalizations strings, BookmarkListModel model) {
+List<String> _notes(AppLocalizations strings, ListModel model) {
   final tag = model.kind == RefKind.tag;
   final ZanshinFfiException? error = model.error;
   final String? failed = error == null ? null : error.context ?? error.code;
@@ -490,7 +489,7 @@ class BookmarkRowTile extends StatefulWidget {
   final int index;
 
   /// The list's state.
-  final BookmarkListModel model;
+  final ListModel model;
 
   /// Whether it is a hover preview's row.
   final bool preview;
@@ -766,7 +765,7 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
 
   /// The command [action] of the row runs, as its tooltip and menu row show it.
   String _command(RefRowAction action) => switch (action) {
-    RefRowAction.newHere => BookmarkListModel.newCommand(widget.row),
+    RefRowAction.newHere => ListModel.newCommand(widget.row),
     RefRowAction.track => widget.row.trackAction!.command,
     RefRowAction.delete => switch (widget.model.kind) {
       RefKind.bookmark => GraphBookmarkDelete(<String>[widget.row.bookmark.name]).command,

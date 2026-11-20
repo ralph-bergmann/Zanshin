@@ -777,11 +777,25 @@ final class GraphRedo extends GraphAction {
   Set<String> get pendingKeys => const <String>{};
 }
 
+/// The value of [operation]'s `args` tag (the command line that wrote it), or null.
+String? operationArgs(Operation operation) {
+  for (final OperationTag tag in operation.tags) {
+    if (tag.key == 'args') {
+      return tag.value;
+    }
+  }
+  return null;
+}
+
 /// An operation from the op log (Story 11.9), as a [GraphUndo] names what it undid: not a verb of its own — [command]
 /// is its `args` tag (the command line that wrote it) or else its description.
 final class GraphLoggedOperation extends GraphAction {
   /// The operation [id] (forward hex) with its [description] and `args` tag [args].
   const GraphLoggedOperation(this.id, this.description, {this.args});
+
+  /// [operation] from the op log: its first description line and its `args` tag.
+  factory GraphLoggedOperation.of(Operation operation) =>
+      GraphLoggedOperation(operation.id, operation.description.split('\n').first, args: operationArgs(operation));
 
   /// The operation's id.
   final String id;

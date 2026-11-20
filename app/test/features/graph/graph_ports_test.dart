@@ -1054,7 +1054,7 @@ void main() {
         final Operation before = (await source.opLog(limit: 1)).single;
         expect(await model.run(GraphDescribe(first, 'described')), isA<GraphActionDone>());
         final Operation head = (await source.opLog(limit: 1)).single;
-        expect(await model.undoOperation(head.id, loggedOperation(head)), isA<GraphActionDone>());
+        expect(await model.undoOperation(head.id, GraphLoggedOperation.of(head)), isA<GraphActionDone>());
         expect(await descriptionOf(repo, first), isEmpty);
 
         expect(await model.run(GraphDescribe(first, 'again')), isA<GraphActionDone>());

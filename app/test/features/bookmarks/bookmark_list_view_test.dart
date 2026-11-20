@@ -111,9 +111,7 @@ void main() {
               child: ListenableBuilder(
                 listenable: rig.model,
                 builder: (context, _) => PinnedPanel(
-                  item: kind == RefKind.tag
-                      ? tagsRailItem(strings, rig.model as TagListModel)
-                      : bookmarksRailItem(strings, rig.model),
+                  item: ListRailItem(strings, rig.model),
                   onClose: () {},
                 ),
               ),
@@ -144,12 +142,7 @@ void main() {
           listenable: rig.model,
           builder: (context, _) => FloatingShell(
             controller: shell,
-            railItems: <ShellRailItem>[
-              if (kind == RefKind.tag)
-                tagsRailItem(strings, rig.model as TagListModel)
-              else
-                bookmarksRailItem(strings, rig.model),
-            ],
+            railItems: <ShellRailItem>[ListRailItem(strings, rig.model)],
           ),
         ),
       ),

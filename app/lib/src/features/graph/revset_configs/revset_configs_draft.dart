@@ -107,7 +107,7 @@ class RevsetConfigsDraft extends ChangeNotifier {
     final c = RevsetConfiguration(
       id: _newId(),
       name: name,
-      rules: <RevsetRule>[newRevsetRule(RevsetRuleFunction.files)],
+      rules: <RevsetRule>[RevsetRule.fresh(RevsetRuleFunction.files)],
     );
     _configs = <RevsetConfiguration>[..._configs, c];
     _selected = c.id;
@@ -181,7 +181,7 @@ class RevsetConfigsDraft extends ChangeNotifier {
     if (old == null || old.fn == fn) {
       return;
     }
-    setRule(index, newRevsetRule(fn).copyWith(not: old.not, value: fn == RevsetRuleFunction.mine ? '' : old.value));
+    setRule(index, RevsetRule.fresh(fn).copyWith(not: old.not, value: fn == RevsetRuleFunction.mine ? '' : old.value));
   }
 
   /// Removes rule [index].
@@ -189,12 +189,5 @@ class RevsetConfigsDraft extends ChangeNotifier {
       edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules.take(index), ...c.rules.skip(index + 1)]));
 
   /// Adds an empty rule of [fn] last.
-  void addRule(RevsetRuleFunction fn) => edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules, newRevsetRule(fn)]));
+  void addRule(RevsetRuleFunction fn) => edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules, RevsetRule.fresh(fn)]));
 }
-
-/// A fresh rule of [fn] (DS RevsetDialog.jsx `zsNewRule`): `files` matches a path or folder, the text functions a
-/// substring.
-RevsetRule newRevsetRule(RevsetRuleFunction fn) => RevsetRule(
-  fn: fn,
-  mode: fn == RevsetRuleFunction.files ? RevsetRuleMode.prefix : RevsetRuleMode.substring,
-);

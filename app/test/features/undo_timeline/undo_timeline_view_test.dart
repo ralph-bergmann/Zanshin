@@ -62,7 +62,7 @@ void main() {
   }) async {
     useShellWindow(tester);
     final model = UndoTimelineModel(source, clock: () => _now);
-    final ShellRailItem item = undoTimelineRailItem(
+    final ShellRailItem item = UndoTimelineRailItem(
       strings,
       model,
       changes: operationChangesOver(
@@ -372,7 +372,7 @@ void main() {
           controller: controller,
           railItems: <ShellRailItem>[
             demoRailItems.first,
-            undoTimelineRailItem(
+            UndoTimelineRailItem(
               strings,
               model,
               changes: operationChangesOver(

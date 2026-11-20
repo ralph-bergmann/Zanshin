@@ -157,7 +157,7 @@ class _DemoHostState extends State<_DemoHost> {
   final _graph = GraphViewModel();
   late final FakeGraphSource _source;
   late final GraphSearchController _search;
-  late final BookmarkListModel _model;
+  late final ListModel _model;
   var _op = 'op1';
 
   @override
@@ -180,8 +180,8 @@ class _DemoHostState extends State<_DemoHost> {
       stale: widget.demo == _Demo.stale,
     );
     _model = widget.demo.tags
-        ? TagListModel(source, search: _search, deletes: _deletes)
-        : BookmarkListModel(source, search: _search, deletes: _deletes);
+        ? ListModel.tag(source, search: _search, deletes: _deletes)
+        : ListModel.bookmark(source, search: _search, deletes: _deletes);
     if (widget.demo == _Demo.filtered) {
       _model.filter = 'fe';
     }
@@ -230,9 +230,7 @@ class _DemoHostState extends State<_DemoHost> {
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[_model, _graph]),
       builder: (context, _) {
-        final ShellRailItem item = _model is TagListModel
-            ? tagsRailItem(context.l10n, _model)
-            : bookmarksRailItem(context.l10n, _model);
+        final ShellRailItem item = ListRailItem(context.l10n, _model);
         return Center(
           child: switch (widget.demo) {
             _Demo.preview || _Demo.tagsPreview => SizedBox(width: 290, child: RailPreview(item: item, closing: false)),

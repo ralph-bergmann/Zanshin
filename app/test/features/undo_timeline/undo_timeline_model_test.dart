@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_ports.dart' show GraphLoggedOperation, operationArgs;
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
@@ -159,7 +160,10 @@ void main() {
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
       expect(model.redoTarget(undoOfRedo)?.id, opId(3), reason: "the redo parent's original operation");
-      expect(loggedOperation(testOperation(0, now: now, description: 'line one\nline two')).command, 'line one');
+      expect(
+        GraphLoggedOperation.of(testOperation(0, now: now, description: 'line one\nline two')).command,
+        'line one',
+      );
       model.dispose();
     });
   });

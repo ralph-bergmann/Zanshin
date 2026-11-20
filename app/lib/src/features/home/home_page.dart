@@ -98,9 +98,9 @@ class HomePage extends StatelessWidget {
                       controller: vm.shell,
                       railItems: <ShellRailItem>[
                         if (scope != null) ...<ShellRailItem>[
-                          bookmarksRailItem(context.l10n, scope.bookmarks),
-                          tagsRailItem(context.l10n, scope.tags),
-                          undoTimelineRailItem(
+                          ListRailItem(context.l10n, scope.bookmarks),
+                          ListRailItem(context.l10n, scope.tags),
+                          UndoTimelineRailItem(
                             context.l10n,
                             scope.undoTimeline,
                             changes: scope.operationChanges,

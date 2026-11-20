@@ -19,15 +19,6 @@ import 'graph_metrics.dart';
 //
 // Edge identity: an edge is its index within one layout; across layouts it is (child key, parent key).
 
-/// The router metrics of [metrics]: W, H, gapX, gapY and pad.
-RouteMetrics graphRouteMetrics(GraphMetrics metrics) => RouteMetrics(
-  width: metrics.cardWidth,
-  height: metrics.cardHeight,
-  gapX: metrics.gapX,
-  gapY: metrics.gapY,
-  pad: metrics.pad,
-);
-
 /// The router's class-stage input, read from a [GraphLayout]'s accessors into typed arrays.
 typedef _RouteInput = ({
   Int32List rows,
@@ -89,7 +80,7 @@ RouteClasses graphRouteClasses(GraphLayout layout) => _classesOf(_routeInput(lay
 /// [routeSyncNodeLimit] nodes; above it both stages run in `Isolate.run` over typed arrays (docs/graph-layout.md
 /// §14.5), and the result's `classes` is a copy of [classes].
 FutureOr<RouteGeometry> routeGraph(GraphLayout layout, GraphMetrics metrics, {RouteClasses? classes}) {
-  final RouteMetrics route = graphRouteMetrics(metrics);
+  final RouteMetrics route = metrics.routeMetrics;
   if (layout.nodeCount <= routeSyncNodeLimit) {
     return RouteGeometry.compute(classes ?? graphRouteClasses(layout), route);
   }

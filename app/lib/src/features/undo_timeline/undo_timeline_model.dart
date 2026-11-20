@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-import '../graph/graph_ports.dart';
 import '../projects/project_repos.dart';
 
 final _log = Logger('zanshin.undo_timeline');
@@ -37,20 +36,6 @@ class RepoUndoTimelineSource implements UndoTimelineSource {
 
 /// [id] as jj shows and takes an operation id: its first 12 hex digits (`format_short_operation_id`).
 String shortOperationId(String id) => id.substring(0, math.min(12, id.length));
-
-/// The value of [operation]'s `args` tag (the command line that wrote it), or null.
-String? operationArgs(Operation operation) {
-  for (final OperationTag tag in operation.tags) {
-    if (tag.key == 'args') {
-      return tag.value;
-    }
-  }
-  return null;
-}
-
-/// [operation] as a [GraphUndo] names what it undid.
-GraphLoggedOperation loggedOperation(Operation operation) =>
-    GraphLoggedOperation(operation.id, operation.description.split('\n').first, args: operationArgs(operation));
 
 // `UNDO_OP_DESC_PREFIX` / `REDO_OP_DESC_PREFIX`, `../jj` v0.46.0 cli/src/commands/{undo,redo}.rs.
 const _undoPrefix = 'undo: restore to operation '; // l10n-ignore: jj's description

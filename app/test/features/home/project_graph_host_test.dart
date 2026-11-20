@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart' show RefKind, TagListModel;
+import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart' show RefKind;
 import 'package:zanshin/src/features/bookmarks/ref_delete.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
@@ -240,7 +240,8 @@ void main() {
     expect(one.bookmarks.graph, same(one.model));
     expect(one.bookmarks.search, same(one.search));
     // Story 10.44: one delete flow for both lists, over the graph's runner and the sync's push.
-    expect(one.tags, isA<TagListModel>());
+    expect(one.bookmarks.kind, RefKind.bookmark);
+    expect(one.tags.kind, RefKind.tag);
     expect(one.tags.search, same(one.search));
     expect(one.bookmarks.deletes, same(one.refDelete));
     expect(one.tags.deletes, same(one.refDelete));

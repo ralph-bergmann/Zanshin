@@ -269,7 +269,7 @@ final class RefLeafRow extends RefTreeRow {
   /// The list's row.
   final BookmarkRow row;
 
-  /// Its index in the flat list ([BookmarkListModel.rows]): the identifiers' number.
+  /// Its index in the flat list ([ListModel.rows]): the identifiers' number.
   final int index;
 
   /// The name's last segment (the whole name when that segment is empty).
@@ -329,15 +329,25 @@ class _Folder {
 /// layout, so they follow it without a read. A failed read keeps the rows; jj's refusal of a stale working copy sets
 /// [stale].
 ///
-/// Story 10.44: the [kind] of its refs ([TagListModel] lists tags), the views' [filter] and folded folders
-/// ([collapsed]) — both session-only — and the rows' verbs: [newHere], [track] and [delete] (through [deletes]).
-class BookmarkListModel extends ChangeNotifier {
-  /// The list of [_source], picking through [search]; Delete… goes through [deletes].
-  BookmarkListModel(BookmarkListSource source, {required this.search, this.kind = RefKind.bookmark, this.deletes})
-    : _source = source {
+/// Story 10.44: the [kind] of its refs ([ListModel.bookmark] or [ListModel.tag]), the views' [filter] and folded
+/// folders ([collapsed]) — both session-only — and the rows' verbs: [newHere], [track] and [delete] (through
+/// [deletes]).
+class ListModel extends ChangeNotifier {
+  ListModel._(BookmarkListSource source, {required this.kind, required this.search, this.deletes}) : _source = source {
     graph.addListener(_graphChanged);
     _graphChanged();
   }
+
+  /// The bookmarks of [source], picking through [search]; Delete… goes through [deletes].
+  factory ListModel.bookmark(
+    BookmarkListSource source, {
+    required GraphSearchController search,
+    RefDeleteFlow? deletes,
+  }) => ListModel._(source, kind: RefKind.bookmark, search: search, deletes: deletes);
+
+  /// The tags of [source] (Story 10.44), picking through [search]; Delete… goes through [deletes].
+  factory ListModel.tag(BookmarkListSource source, {required GraphSearchController search, RefDeleteFlow? deletes}) =>
+      ListModel._(source, kind: RefKind.tag, search: search, deletes: deletes);
 
   final BookmarkListSource _source;
 
@@ -611,13 +621,6 @@ class BookmarkListModel extends ChangeNotifier {
     graph.removeListener(_graphChanged);
     super.dispose();
   }
-}
-
-/// The rail's tag list (Story 10.44): [BookmarkListModel] over [RepoTagListSource]'s rows, a type of its own so the
-/// project graph provides both lists.
-class TagListModel extends BookmarkListModel {
-  /// The tags of [source], picking through [search]; Delete… goes through [deletes].
-  TagListModel(super.source, {required super.search, super.deletes}) : super(kind: RefKind.tag);
 }
 
 /// [bookmark]'s state among [rows] (the list it came in), from 9.29's flags and distances only — never by comparing
