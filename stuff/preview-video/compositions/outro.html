@@ -1,0 +1,281 @@
+<!-- The end card (film 52.8–67 s): the app's window sinks (lib/app-scene.js draws that, above this scene), the
+     mark and the name arrive on the music's strong bar, the last chord brings "A Jujutsu client" and "Coming soon".
+
+     The mark and the wordmark are the brand's own paths (assets/brand), drawn on stroke by stroke. Under them
+     lies a sea of the mark's three waves, drawn with Three.js (lib/three.module.min.js) from the scene's time. -->
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0e1224;
+    }
+    #outro-stage {
+      position: absolute;
+      inset: 0;
+    }
+    #outro-ground {
+      position: absolute;
+      inset: 0;
+      background: var(--canvas);
+      background-color: #0e1224;
+    }
+    #outro-sea {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      opacity: 0;
+    }
+    #outro-mark {
+      position: absolute;
+      left: 760px;
+      top: 96px;
+      width: 400px;
+      height: 204px;
+      overflow: visible;
+    }
+    #outro-word {
+      position: absolute;
+      left: 596px;
+      top: 338px;
+      width: 560px;
+      height: 108px;
+      overflow: visible;
+    }
+    #outro-kanji {
+      position: absolute;
+      left: 1190px;
+      top: 344px;
+      font-family: "Shippori Mincho", serif;
+      font-size: 84px;
+      font-weight: 600;
+      line-height: 96px;
+      color: #dca85b;
+      white-space: nowrap;
+    }
+    .outro-line {
+      position: absolute;
+      left: 0;
+      width: 1920px;
+      text-align: center;
+      font-family: "Inter", sans-serif;
+      white-space: nowrap;
+    }
+    .outro-line .w {
+      display: inline-block;
+    }
+    #outro-mind {
+      top: 476px;
+      font-size: 44px;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #aebcec;
+    }
+    #outro-what {
+      top: 560px;
+      font-size: 72px;
+      font-weight: 700;
+      line-height: 88px;
+      letter-spacing: -0.025em;
+      color: #f2f3f6;
+    }
+    #outro-soon {
+      position: absolute;
+      left: 0;
+      top: 686px;
+      width: 1920px;
+      height: 92px;
+    }
+    #outro-soon-box {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      height: 92px;
+      padding: 0 46px;
+      line-height: 92px;
+      border-radius: 28px;
+      background: linear-gradient(180deg, #f6d68e, #dca85b);
+      box-shadow:
+        0 18px 50px rgba(4, 6, 16, 0.55),
+        0 0 44px rgba(220, 168, 91, 0.3),
+        inset 0 1px 0 rgba(255, 246, 228, 0.7);
+      font-family: "Inter", sans-serif;
+      font-size: 50px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #12162a;
+      white-space: nowrap;
+    }
+    #outro-jj {
+      top: 818px;
+      font-size: 32px;
+      font-weight: 500;
+      color: #aab2cc;
+    }
+    #outro-black {
+      position: absolute;
+      inset: 0;
+      background: #05060c;
+      opacity: 0;
+    }
+  </style>
+
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div id="outro-stage" class="clip" data-start="0" data-duration="14.2" data-track-index="0">
+      <div id="outro-ground"></div>
+      <canvas id="outro-sea" width="1920" height="1080" data-layout-ignore></canvas>
+
+      <svg id="outro-mark" viewBox="14 76 228 116" aria-label="Zanshin mark">
+        <path class="outro-wave" d="M 28 92 Q 72 60, 116 92 T 196 92 Q 218 84, 228 90" stroke="#f4cf80" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="100" />
+        <path class="outro-wave" d="M 24 134 Q 76 100, 132 134 T 212 134 Q 226 130, 234 134" stroke="#dca85b" stroke-width="11" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="100" />
+        <path class="outro-wave" d="M 22 178 Q 88 138, 154 178 T 234 178" stroke="#b58346" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round" pathLength="100" />
+      </svg>
+      <svg id="outro-word" viewBox="-4.684 -4.684 571.368 109.368" aria-label="ZANSHIN">
+        <defs>
+          <linearGradient id="outro-word-gold" x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0" stop-color="#fff6e4" />
+            <stop offset="0.5" stop-color="#f4cf80" />
+            <stop offset="1" stop-color="#d9a755" />
+          </linearGradient>
+        </defs>
+        <path id="outro-word-path" d="M 0.00 0 L 62.00 0 L 0.00 100 L 62.00 100 M 94.00 100 L 126.00 0 L 158.00 100 M 190.00 100 L 190.00 0 L 252.00 100 L 252.00 0 M 339.00 19 A 27 22 0 1 0 313.00 50 A 27 22 0 1 1 287.00 81 M 374.00 0 L 374.00 100 M 436.00 0 L 436.00 100 M 374.00 50 L 436.00 50 M 468.00 0 L 468.00 100 M 500.00 100 L 500.00 0 L 562.00 100 L 562.00 0" fill="none" stroke="url(#outro-word-gold)" stroke-width="7.368" stroke-linecap="butt" stroke-linejoin="miter" pathLength="100" />
+      </svg>
+      <div id="outro-kanji">残心</div>
+    </div>
+
+    <div id="outro-mind" class="clip outro-line" data-start="4.8" data-duration="9.4" data-track-index="1">the remaining mind</div>
+    <div id="outro-what" class="clip outro-line" data-start="7.2" data-duration="7" data-track-index="2">A Jujutsu client</div>
+    <div id="outro-soon" class="clip" data-start="8.9" data-duration="5.3" data-track-index="3">
+      <div id="outro-soon-box"><span>Coming soon</span></div>
+    </div>
+    <div id="outro-jj" class="clip outro-line" data-start="9.9" data-duration="4.3" data-track-index="4">Jujutsu (jj) is a Git-compatible version control system</div>
+    <div id="outro-black" class="clip" data-start="12.2" data-duration="2" data-track-index="5"></div>
+  </div>
+
+  <script>
+    (function () {
+      const F = window.Film;
+      const DUR = 14.2;
+      const START = F.bar(23); // this scene's place in the film
+      const $ = (id) => document.getElementById(id);
+
+      // ---- when things happen (scene seconds) ------------------------------------------------------------------
+      const T = {
+        sea: 0.9, // the waves rise while the window sinks
+        mark: F.bar(24) - START - 0.35, // the three waves of the mark draw on, done on the strong bar
+        word: F.bar(24) - START + 0.1, // the wordmark draws on
+        mind: F.bar(25) - START, // 残心 and what it means
+        what: F.bar(26) - START, // the last chord: what the app is
+        black: 12.3,
+      };
+
+      const waves = [...document.querySelectorAll("#outro-mark .outro-wave")];
+      const word = $("outro-word-path");
+      const kanji = $("outro-kanji");
+      const seaCanvas = $("outro-sea");
+      const black = $("outro-black");
+
+      // ---- the sea: the mark's three waves, row behind row, to the horizon ------------------------------------------
+      let sea = null;
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady["outro-sea"] = import(new URL("lib/three.module.min.js", document.baseURI).href).then((THREE) => {
+        const renderer = new THREE.WebGLRenderer({ canvas: seaCanvas, antialias: true, alpha: true });
+        renderer.setPixelRatio(1);
+        renderer.setSize(1920, 1080, false);
+        renderer.setClearColor(0x000000, 0);
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.Fog(0x10142a, 5, 40);
+        const camera = new THREE.PerspectiveCamera(34, 1920 / 1080, 0.1, 200);
+        const ROWS = 26;
+        const SAMPLES = 120;
+        const HALF = 46;
+        const TONES = [0xf4cf80, 0xdca85b, 0xb58346];
+        const rows = [];
+        for (let row = 0; row < ROWS; row++) {
+          const positions = new Float32Array((SAMPLES + 1) * 2 * 3);
+          const index = [];
+          for (let s = 0; s < SAMPLES; s++) {
+            const a = s * 2;
+            index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+          }
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+          geometry.setIndex(index);
+          const material = new THREE.MeshBasicMaterial({ color: TONES[row % 3], transparent: true, opacity: 0.62, side: THREE.DoubleSide, fog: true, depthWrite: false });
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.frustumCulled = false;
+          scene.add(mesh);
+          rows.push({ positions, geometry, z: 4 - row * 1.6, width: 0.016 + (row % 3) * 0.006 });
+        }
+        // The camera looks up a little, so the horizon lies in the lower third and the end card stands above it.
+        sea = (t) => {
+          camera.position.set(0, 1.7, 9);
+          camera.lookAt(0, 4.5, -14);
+          const drift = t * 0.42;
+          rows.forEach((line, row) => {
+            for (let s = 0; s <= SAMPLES; s++) {
+              const x = -HALF + (2 * HALF * s) / SAMPLES;
+              // Long, slow swells: the sea is calm.
+              const y = 0.2 * Math.sin(x * 0.3 + row * 0.8 + drift) + 0.08 * Math.sin(x * 0.61 - row * 0.45 - drift * 1.2);
+              const base = s * 6;
+              line.positions[base] = x;
+              line.positions[base + 1] = y - line.width;
+              line.positions[base + 2] = line.z;
+              line.positions[base + 3] = x;
+              line.positions[base + 4] = y + line.width;
+              line.positions[base + 5] = line.z;
+            }
+            line.geometry.attributes.position.needsUpdate = true;
+          });
+          renderer.render(scene, camera);
+        };
+        sea(0);
+      });
+
+      function render(t) {
+        seaCanvas.style.opacity = (0.9 * F.ramp(t, T.sea, 1.6, "power2.inOut")).toFixed(3);
+        if (sea) sea(t);
+
+        // The mark: each wave is drawn from its start; the dash gap is longer than the path, so nothing shows before.
+        waves.forEach((wave, index) => {
+          const u = F.ramp(t, T.mark + index * 0.14, 0.85, "power2.inOut");
+          wave.style.strokeDasharray = "100 120";
+          wave.style.strokeDashoffset = (110 * (1 - u)).toFixed(3);
+          wave.style.opacity = u > 0 ? "1" : "0";
+        });
+        const w = F.ramp(t, T.word, 1.25, "power2.inOut");
+        word.style.strokeDasharray = "100 120";
+        word.style.strokeDashoffset = (100 * (1 - w)).toFixed(3);
+        word.style.opacity = w > 0 ? "1" : "0";
+        const k = F.ramp(t, T.mind, 0.5, "power2.out");
+        kanji.style.opacity = k.toFixed(3);
+        kanji.style.filter = k < 1 ? `blur(${((1 - k) * 8).toFixed(2)}px)` : "";
+        black.style.opacity = F.ramp(t, T.black, 1.5, "power1.inOut").toFixed(3);
+      }
+
+      const tl = gsap.timeline({ paused: true });
+      const clock = { t: 0 };
+      tl.to(clock, { t: DUR, duration: DUR, ease: "none", onUpdate: () => render(clock.t) }, 0);
+
+      F.title(tl, $("outro-mind"), T.mind, null, { stagger: 0.12 });
+      F.title(tl, $("outro-what"), T.what, null, { stagger: 0.1 });
+      F.title(tl, $("outro-jj"), 9.9, null, { stagger: 0.04 });
+      // The pill lands on the voice's "Coming soon".
+      tl.fromTo(
+        "#outro-soon-box",
+        { opacity: 0, xPercent: -50, y: 18, scale: 0.92 },
+        { opacity: 1, xPercent: -50, y: 0, scale: 1, duration: 0.32, ease: "back.out(1.8)" },
+        8.9,
+      );
+
+      render(0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["outro"] = tl;
+    })();
+  </script>
+</template>

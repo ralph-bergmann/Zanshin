@@ -1,0 +1,94 @@
+<!-- The opening (film 0–5.6 s): a terminal line creates the repository, then gives way to the app's first card.
+
+     It lies over the app scene, which shows its first card at 4.8 s where this scene's command line stood. -->
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #open-ground {
+      position: absolute;
+      inset: 0;
+      background: #080a12;
+    }
+    .open-line {
+      position: absolute;
+      left: 656px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 44px;
+      line-height: 60px;
+      font-weight: 500;
+      white-space: pre;
+      transform-origin: 304px 30px;
+    }
+    #open-cmd {
+      top: 531px;
+      color: #e7e9f2;
+    }
+    #open-cmd .p {
+      color: #6b7391;
+    }
+    #open-caret {
+      display: inline-block;
+      width: 22px;
+      height: 46px;
+      margin-left: 2px;
+      vertical-align: -9px;
+      background: #dca85b;
+    }
+    #open-out {
+      top: 605px;
+      color: #8f97b3;
+    }
+  </style>
+
+  <div id="root" data-composition-id="open" data-width="1920" data-height="1080">
+    <div id="open-stage" class="clip" data-start="0" data-duration="5.6" data-track-index="0">
+      <div id="open-ground"></div>
+    </div>
+    <div id="open-cmd" class="clip open-line" data-start="0" data-duration="5.2" data-track-index="1"><span class="p">$ </span><span id="open-typed"></span><i id="open-caret"></i></div>
+    <div id="open-out" class="clip open-line" data-start="2.4" data-duration="2.8" data-track-index="2">Initialized repo in "tidewatch"</div>
+  </div>
+
+  <script>
+    (function () {
+      const F = window.Film;
+      const DUR = 5.6;
+      const $ = (id) => document.getElementById(id);
+      const COMMAND = "jj git init tidewatch";
+      const T = {
+        type: 0.4, // the command is typed
+        enter: F.bar(2), // the music's second note: jj answers
+        leave: F.bar(3) - 0.1, // the third: the lines give way to the first card
+      };
+      const typed = $("open-typed");
+      const caret = $("open-caret");
+      const lines = [$("open-cmd"), $("open-out")];
+      const ground = $("open-ground");
+
+      function render(t) {
+        const letters = Math.floor(F.clamp01((t - T.type) / 1.4) * COMMAND.length);
+        typed.textContent = COMMAND.slice(0, letters);
+        // The caret blinks while it waits and leaves with the answer.
+        caret.style.opacity = t < T.enter && (letters < COMMAND.length ? t >= 0.1 : Math.floor(t * 2.5) % 2 === 0) ? "1" : "0";
+        const gone = F.ramp(t, T.leave, 0.32, "power2.in");
+        lines.forEach((line) => {
+          line.style.opacity = (1 - gone).toFixed(3);
+          line.style.transform = gone > 0 ? `scale(${(1 - 0.3 * gone).toFixed(4)})` : "";
+          line.style.filter = gone > 0 ? `blur(${(gone * 10).toFixed(2)}px)` : "";
+        });
+        $("open-out").style.opacity = (F.ramp(t, T.enter, 0.2) * (1 - gone)).toFixed(3);
+        ground.style.opacity = (1 - F.ramp(t, T.leave + 0.05, 0.7, "power1.inOut")).toFixed(3);
+      }
+
+      const tl = gsap.timeline({ paused: true });
+      const clock = { t: 0 };
+      tl.to(clock, { t: DUR, duration: DUR, ease: "none", onUpdate: () => render(clock.t) }, 0);
+      render(0);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["open"] = tl;
+    })();
+  </script>
+</template>

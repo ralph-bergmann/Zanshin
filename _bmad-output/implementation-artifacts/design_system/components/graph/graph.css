@@ -37,7 +37,7 @@
 .zs-range-sep{color:var(--text-faint);padding:0 1px}
 
 /* ChangeId — first two characters carry the identity */
-.zs-cid{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
+.zs-cid{display:inline-flex;align-items:center;flex-shrink:0;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
 .zs-cid b{color:var(--text);font-weight:700}
 
 /* AtBadge — @, the working copy */

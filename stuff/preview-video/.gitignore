@@ -1,0 +1,16 @@
+# Kept in git: everything needed to build the film again (scenes, kit, tools, fonts, audio, documents).
+# Ignored: what a build produces.
+
+# Rendered films.
+renders/
+
+# HyperFrames' working data: check reports, frame snapshots, the Studio's preview bundle, state and thumbnails.
+.hyperframes/
+.thumbnails/
+.waveform-cache/
+snapshots/
+
+# Locks of the media tools.
+.media/*.lock
+
+node_modules/

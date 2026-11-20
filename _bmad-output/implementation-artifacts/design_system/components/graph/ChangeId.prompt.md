@@ -1,7 +1,7 @@
-Renders a jj change id the way jj does — the unique two-character prefix bold, the rest faint. No ◆ for immutable (retired): the card's hatch says it.
+Renders a jj change id the way jj does — the unique two-character prefix bold, the rest faint, written as one word with no gap between them. No ◆ for immutable (retired): the card's hatch says it.
 
 ~~~jsx
-<ChangeId id="kmnvxoqp" />          {/* km nvx */}
+<ChangeId id="kmnvxoqp" />          {/* kmnvx — "km" bold, "nvx" faint */}
 <ChangeId id="wlyrtqpz" length={8} />
 ~~~
 

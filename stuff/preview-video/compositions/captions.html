@@ -1,0 +1,110 @@
+<!-- The text lines (film 0–53 s): the story in words, for a feed that plays without sound.
+
+     One line at a time on a gold pill, the colour of the app's working-copy badge; the conflict gets its own.
+     The lines say what the voice says (index.html, the vo-* clips) and start with it.
+     Each line is a clip: its start and length are film seconds, set to the music's bars (lib/film.js). -->
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    .cap {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    .cap-box {
+      position: absolute;
+      left: 50%;
+      top: 884px;
+      height: 86px;
+      line-height: 86px;
+      padding: 0 46px;
+      border-radius: 26px;
+      background: linear-gradient(180deg, #f6d68e, #dca85b);
+      box-shadow:
+        0 18px 50px rgba(4, 6, 16, 0.55),
+        0 0 44px rgba(220, 168, 91, 0.28),
+        inset 0 1px 0 rgba(255, 246, 228, 0.7);
+      font-family: "Inter", sans-serif;
+      font-size: 44px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #12162a;
+      white-space: nowrap;
+    }
+    .cap-box .w {
+      display: inline-block;
+    }
+    .cap.is-alert .cap-box {
+      background: linear-gradient(180deg, #fb923c, #e5484d);
+      box-shadow:
+        0 18px 50px rgba(4, 6, 16, 0.55),
+        0 0 54px rgba(239, 68, 68, 0.4),
+        inset 0 1px 0 rgba(255, 228, 210, 0.6);
+      color: #ffffff;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+  </style>
+
+  <div id="root" data-composition-id="captions" data-width="1920" data-height="1080">
+    <div id="cap-idea" class="clip cap" data-start="0" data-duration="4.6" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>It began with an idea</div></div>
+    <div id="cap-one" class="clip cap" data-start="7.5" data-duration="1.9" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>One change</div></div>
+    <div id="cap-two" class="clip cap" data-start="9.75" data-duration="1.1" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Then another</div></div>
+    <div id="cap-more" class="clip cap" data-start="10.95" data-duration="1.9" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>And another</div></div>
+    <div id="cap-grow" class="clip cap" data-start="14.5" data-duration="2.9" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>It grew, and branched out</div></div>
+    <div id="cap-team" class="clip cap" data-start="17.8" data-duration="2.2" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Then others joined in</div></div>
+    <div id="cap-weeks" class="clip cap" data-start="20.2" data-duration="2.1" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Week after week</div></div>
+    <div id="cap-marks" class="clip cap" data-start="22.5" data-duration="2.2" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Bookmarks keep track</div></div>
+    <div id="cap-read" class="clip cap" data-start="26.8" data-duration="2.6" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>You read their work</div></div>
+    <div id="cap-split" class="clip cap" data-start="30.2" data-duration="3.0" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Side by side, line by line</div></div>
+    <div id="cap-join" class="clip cap" data-start="36.1" data-duration="2.2" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>And you bring it all together</div></div>
+    <div id="cap-hit" class="clip cap is-alert" data-start="38.5" data-duration="2.2" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Conflict</div></div>
+    <div id="cap-calm" class="clip cap" data-start="41.0" data-duration="2.7" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>In Jujutsu, a conflict doesn't stop you</div></div>
+    <div id="cap-fix" class="clip cap" data-start="43.9" data-duration="1.6" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>Resolve it once</div></div>
+    <div id="cap-follow" class="clip cap" data-start="45.8" data-duration="2.1" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>And everything above follows</div></div>
+    <div id="cap-release" class="clip cap" data-start="48.9" data-duration="3.6" data-track-index="0"><div class="cap-box" data-layout-allow-occlusion>And one day: version one</div></div>
+  </div>
+
+  <script>
+    (function () {
+      const F = window.Film;
+      const tl = gsap.timeline({ paused: true });
+      // The pill lands with a small bounce, the words arrive one by one, then it leaves as one.
+      document.querySelectorAll('[data-composition-id="captions"] .cap').forEach((clip) => {
+        const box = clip.querySelector(".cap-box");
+        const start = parseFloat(clip.dataset.start);
+        const end = start + parseFloat(clip.dataset.duration);
+        const alert = clip.classList.contains("is-alert");
+        if (start === 0) {
+          // The film's first frame is its still in a feed: the first line stands there from the start.
+          gsap.set(box, { xPercent: -50 });
+        } else {
+          tl.fromTo(
+            box,
+            { opacity: 0, xPercent: -50, y: 18, scale: alert ? 1.5 : 0.92 },
+            { opacity: 1, xPercent: -50, y: 0, scale: 1, duration: alert ? 0.22 : 0.3, ease: alert ? "power4.out" : "back.out(1.8)" },
+            start,
+          );
+          F.words(box).forEach((word, index) => {
+            tl.fromTo(
+              word,
+              { opacity: 0, filter: "blur(8px)" },
+              { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" },
+              start + 0.08 + index * 0.06,
+            );
+          });
+        }
+        tl.to(box, { opacity: 0, y: -8, duration: 0.18, ease: "power2.in" }, end - 0.2);
+      });
+      tl.to({}, { duration: 0.01 }, 52.99);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["captions"] = tl;
+    })();
+  </script>
+</template>
