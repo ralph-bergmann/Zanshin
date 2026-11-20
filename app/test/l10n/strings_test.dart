@@ -8,8 +8,9 @@ void main() {
   test('slotSpans puts each slot\'s span in place and styles the text around them', () {
     const mono = TextStyle(fontFamily: 'mono');
     const dim = TextStyle(fontSize: 9);
+    final String slotZero = slot(0);
     final List<InlineSpan> spans = slotSpans(
-      'from ${slot(1)} into ${slot(0)}.',
+      'from ${slot(1)} into $slotZero.',
       const <InlineSpan>[TextSpan(text: 'B', style: mono), TextSpan(text: 'A', style: mono)],
       style: dim,
     );
@@ -23,7 +24,7 @@ void main() {
         ('.', dim),
       ],
     );
-    expect(slotSpans('${slot(0)} stays', const <InlineSpan>[TextSpan(text: '~/a')]).length, 2);
+    expect(slotSpans('$slotZero stays', const <InlineSpan>[TextSpan(text: '~/a')]).length, 2);
   });
 
   testWidgets('context.l10n falls back to the platform strings without the delegate', (tester) async {

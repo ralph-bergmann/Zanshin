@@ -75,8 +75,9 @@ void main() {
       final GraphInsets none = _layout(1440, pinned: false, inspector: false).insets;
       expect(none, const GraphInsets(top: 68, left: 76, right: 12, bottom: 12, inspectorWidth: 0, minimapWidth: 0));
       expect(_layout(1440, pinned: false).insets.inspectorWidth, 460, reason: 'the open inspector');
-      expect(_layout(1440, pinned: false, inspector: false, minimap: true).insets.right, 158);
-      expect(_layout(1440, pinned: false, inspector: false, minimap: true).insets.minimapWidth, 134);
+      final GraphInsets minimapOnly = _layout(1440, pinned: false, inspector: false, minimap: true).insets;
+      expect(minimapOnly.right, 158);
+      expect(minimapOnly.minimapWidth, 134);
       expect(_layout(1440, pinned: false, minimap: true).insets.right, 484, reason: 'the inspector wins');
       expect(_layout(1440, inspector: false).insets.left, 388);
       final fullScreen = ZsMetrics.resolve(const ZsAppearance(fullScreen: true));
@@ -119,18 +120,22 @@ void main() {
   });
 
   test('the drag limits keep 320 of graph and stop only at the minimums', () {
-    expect(_layout(1192).panelMax, 300);
+    final ShellLayout pinned1192 = _layout(1192);
+    expect(pinned1192.panelMax, 300);
     expect(_layout(2000).panelMax, 2000 - 88 - 484 - 320);
     expect(_layout(1000, pinned: false).panelMax, 240);
     expect(_layout(1440, pinned: false).inspectorMax, 1440 - 76 - 24 - 320);
     expect(_layout(2000, pinned: false).inspectorMax, 2000 - 76 - 24 - 320, reason: 'beyond 720');
-    expect(_layout(1192).inspectorMax, 1192 - 388 - 24 - 320);
+    expect(pinned1192.inspectorMax, 1192 - 388 - 24 - 320);
     expect(_layout(800, pinned: false).inspectorMax, 380);
   });
 
   test('equal layouts are equal; toString shows the widths', () {
+    // ignore: prefer-moving-to-variable, builds two layouts to show they are equal
     expect(_layout(1192), _layout(1192));
+    // ignore: prefer-moving-to-variable, builds two layouts to show they hash the same
     expect(_layout(1192).hashCode, _layout(1192).hashCode);
+    // ignore: prefer-moving-to-variable, builds a fresh layout to compare
     expect(_layout(1192), isNot(_layout(1150)));
     expect(_layout(1192).toString(), contains('panel: 300.0'));
   });

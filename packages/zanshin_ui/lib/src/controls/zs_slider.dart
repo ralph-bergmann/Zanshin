@@ -362,6 +362,7 @@ class _RenderSliderTrack extends RenderBox {
     final Canvas canvas = context.canvas;
     final _SliderTrack c = _config;
     final double midY = offset.dy + size.height / 2;
+    final double fraction = c.fraction.clamp(0, 1);
     final groove = RRect.fromRectAndRadius(
       Rect.fromLTWH(offset.dx, midY - _groove / 2, size.width, _groove),
       const Radius.circular(_groove / 2),
@@ -371,7 +372,7 @@ class _RenderSliderTrack extends RenderBox {
       ..drawDRRect(groove.inflate(1), groove, Paint()..color = c.edge)
       ..drawRRect(groove, Paint()..color = c.groove)
       ..save()
-      ..clipRect(Rect.fromLTWH(offset.dx, groove.top, size.width * c.fraction.clamp(0, 1), _groove))
+      ..clipRect(Rect.fromLTWH(offset.dx, groove.top, size.width * fraction, _groove))
       ..drawRRect(groove, Paint()..color = c.fill)
       ..restore();
     final double travel = size.width - ZsSlider._thumb;
@@ -379,7 +380,7 @@ class _RenderSliderTrack extends RenderBox {
       final double x = offset.dx + ZsSlider._thumb / 2 + travel * mark.clamp(0, 1);
       canvas.drawRect(Rect.fromLTWH(x, offset.dy + _tickTop, 1, _tickHeight), Paint()..color = c.tick);
     }
-    final centre = Offset(offset.dx + ZsSlider._thumb / 2 + travel * c.fraction.clamp(0, 1), midY);
+    final centre = Offset(offset.dx + ZsSlider._thumb / 2 + travel * fraction, midY);
     const double r = ZsSlider._thumb / 2;
     final Color? ring = c.ring;
     if (ring != null && ring.a > 0) {

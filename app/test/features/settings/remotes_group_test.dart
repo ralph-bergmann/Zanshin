@@ -50,10 +50,12 @@ extension on SettingsRig {
   /// Picks [item] (`rename`, `set-url`, `remove`) from [remote]'s ••• menu.
   Future<void> menu(String remote, String item) async {
     await tap('settings-remote-more-$remote');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(id('settings-remote-$item-$remote'));
     // The picked row blinks (a timer) before the menu closes and reports it.
     await tester.pump(const Duration(milliseconds: 500));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   }
 
@@ -198,7 +200,8 @@ void main() {
     expect(rig.reads.verbs, <String>['add fork https://github.com/ralph/x.git git@github.com:ralph/x.git']);
     expect(rig.id('settings-remote-form'), findsNothing);
     expect(rig.id('settings-remote-fork'), findsOneWidget);
-    expect(rig.sync!.hasRemote, isTrue, reason: 'the project window sync re-read the remotes');
+    final bool hasRemoteAfterRun = rig.sync!.hasRemote;
+    expect(hasRemoteAfterRun, isTrue, reason: 'the project window sync re-read the remotes');
   });
 
   testWidgets("a taken name: the form stays, jj's text under the command; the next edit clears it", (tester) async {
@@ -214,9 +217,10 @@ void main() {
     await rig.run();
 
     expect(rig.id('settings-remote-form'), findsOneWidget);
-    expect(find.text("Git remote named 'origin' already exists"), findsOneWidget);
+    final Finder takenName = find.text("Git remote named 'origin' already exists");
+    expect(takenName, findsOneWidget);
     await rig.type('Name', 'origin2');
-    expect(find.text("Git remote named 'origin' already exists"), findsNothing);
+    expect(takenName, findsNothing);
   });
 
   testWidgets('the reserved name: jj-lib\'s reason and the help sentence', (tester) async {
@@ -320,16 +324,18 @@ void main() {
   testWidgets('Remove asks on the window first; Cancel changes nothing; confirm removes the row', (tester) async {
     final SettingsRig rig = await _pump(tester);
     await rig.menu('upstream', 'remove');
-    expect(find.text('Remove upstream?'), findsOneWidget);
+    final Finder removeTitle = find.text('Remove upstream?');
+    expect(removeTitle, findsOneWidget);
     expect(find.text('jj git remote remove upstream'), findsOneWidget);
 
     await rig.answer('Cancel');
-    expect(find.text('Remove upstream?'), findsNothing);
+    expect(removeTitle, findsNothing);
     expect(rig.reads.verbs, isEmpty);
 
     await rig.menu('upstream', 'remove');
     await rig.answer('Remove remote');
-    expect(rig.reads.verbs, <String>['remove upstream']);
+    final List<String> verbsAfterRemove = rig.reads.verbs;
+    expect(verbsAfterRemove, <String>['remove upstream']);
     expect(rig.id('settings-remote-upstream'), findsNothing);
   });
 
@@ -359,7 +365,8 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await rig.settle();
-    expect(rig.reads.verbs, <String>['add fork https://x/y.git null']);
+    final List<String> verbsAfterUrl = rig.reads.verbs;
+    expect(verbsAfterUrl, <String>['add fork https://x/y.git null']);
   });
 
   testWidgets('a rename re-reads the trunk alias and recounts the immutable commits', (tester) async {

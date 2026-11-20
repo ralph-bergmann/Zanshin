@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
+import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_model.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/revset_configs/revset_configs_draft.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -439,13 +441,14 @@ void main() {
     await rig.tap(tester, 'revset-configs-default');
     expect(rig.enabled(tester, 'revset-configs-apply'), isFalse, reason: 'back to what is stored');
 
-    final int before = rig.source.requests.length;
+    final List<GraphRequest> requests = rig.source.requests;
+    final int before = requests.length;
     await rig.type(tester, 'revset-configs-rule-1-value', 'ralph');
     expect(rig.enabled(tester, 'revset-configs-apply'), isTrue);
     await rig.tap(tester, 'revset-configs-apply');
     expect(rig.store.value.graph.revsetConfigs[1].rules[1].value, 'ralph');
-    expect(rig.source.requests.length - before, 1);
-    expect(rig.source.requests.last.revset, 'description(substring:"fix") & author(substring:"ralph")');
+    expect(requests.length - before, 1);
+    expect(requests.last.revset, 'description(substring:"fix") & author(substring:"ralph")');
     expect(rig.enabled(tester, 'revset-configs-apply'), isFalse);
     expect(rig.windows.closed, isEmpty, reason: 'Apply keeps the window');
   });
@@ -453,12 +456,13 @@ void main() {
   _testWindow('OK saves, shows the selected entry in one request and closes; the default shows as the default '
       'search', (tester, rig) async {
     await rig.setUp(tester);
-    final int before = rig.source.requests.length;
+    final List<GraphRequest> requests = rig.source.requests;
+    final int before = requests.length;
     await rig.tap(tester, 'revset-configs-item-c1');
     await rig.tap(tester, 'revset-configs-rule-0-not');
     await rig.tap(tester, 'revset-configs-ok');
-    expect(rig.source.requests.length - before, 1);
-    expect(rig.source.requests.last.revset, '~mine()');
+    expect(requests.length - before, 1);
+    expect(requests.last.revset, '~mine()');
     expect(rig.search.view, const GraphConfigView('c1'));
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
     expect(rig.store.value.graph.revsetConfigs.first.rules.single.not, isTrue);
@@ -477,25 +481,31 @@ void main() {
     await rig.setUp(tester, view: const GraphConfigView('c2'), home: 'c2');
     List<String> names() => <String>[for (final RevsetConfiguration c in rig.state.draft.configs) c.name];
 
+    final RevsetConfigsDraft draft = rig.state.draft;
     await rig.tap(tester, 'revset-configs-add');
-    expect(names(), <String>['Mine', 'Lena', 'New configuration']);
-    expect(rig.state.draft.current!.rules.single.fn, RevsetRuleFunction.files);
+    final List<String> namesAfterAdd = names();
+    expect(namesAfterAdd, <String>['Mine', 'Lena', 'New configuration']);
+    expect(draft.current!.rules.single.fn, RevsetRuleFunction.files);
     await rig.tap(tester, 'revset-configs-up');
-    expect(names(), <String>['Mine', 'New configuration', 'Lena']);
+    final List<String> namesAfterUp = names();
+    expect(namesAfterUp, <String>['Mine', 'New configuration', 'Lena']);
     await rig.tap(tester, 'revset-configs-duplicate');
-    expect(names(), <String>['Mine', 'New configuration', 'New configuration copy', 'Lena']);
+    final List<String> namesAfterDuplicate = names();
+    expect(namesAfterDuplicate, <String>['Mine', 'New configuration', 'New configuration copy', 'Lena']);
     await rig.tap(tester, 'revset-configs-down');
-    expect(names(), <String>['Mine', 'New configuration', 'Lena', 'New configuration copy']);
+    final List<String> namesAfterDown = names();
+    expect(namesAfterDown, <String>['Mine', 'New configuration', 'Lena', 'New configuration copy']);
 
     await rig.tap(tester, 'revset-configs-item-c2');
     await rig.tap(tester, 'revset-configs-remove');
-    expect(rig.state.draft.home, revsetDefaultLog);
+    expect(draft.home, revsetDefaultLog);
     await rig.tap(tester, 'revset-configs-apply');
-    expect(rig.store.value.graph.effectiveRevsetDefault, revsetDefaultLog);
+    final GraphSettings saved = rig.store.value.graph;
+    expect(saved.effectiveRevsetDefault, revsetDefaultLog);
     expect(rig.search.view, GraphShownView.defaultSearch);
     expect(rig.source.requests.last.revset, 'L');
     expect(
-      <String>[for (final c in rig.store.value.graph.revsetConfigs) c.name],
+      <String>[for (final c in saved.revsetConfigs) c.name],
       <String>[
         'Mine',
         'New configuration',
@@ -516,54 +526,70 @@ void main() {
   _testWindow('a clean Esc closes without asking; a dirty Esc, ⌘W or red button asks "Discard changes?": Cancel '
       'keeps the window and the edits, Discard drops them and closes', (tester, rig) async {
     await rig.setUp(tester);
+    final RevsetConfigsDraft draft = rig.state.draft;
+    final List<String> closed = rig.windows.closed;
+    final Finder discardDialog = find.text('Discard changes?');
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await rig.settle(tester);
-    expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
-    expect(find.text('Discard changes?'), findsNothing);
-    rig.windows.closed.clear();
+    expect(closed, <String>[revsetConfigsWindowKey]);
+    expect(discardDialog, findsNothing);
+    closed.clear();
 
     await rig.tap(tester, 'revset-configs-item-c1');
     await rig.tap(tester, 'revset-configs-default');
     unawaited(rig.windows.redButton!());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsOneWidget);
+    expect(discardDialog, findsOneWidget);
     await tester.tap(find.text('Cancel').last);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsNothing);
-    expect(rig.windows.closed, isEmpty);
-    expect(rig.state.draft.dirty, isTrue);
+    expect(discardDialog, findsNothing);
+    expect(closed, isEmpty);
+    expect(draft.dirty, isTrue);
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.text('Discard changes?'), findsOneWidget);
+    expect(discardDialog, findsOneWidget);
     await tester.tap(find.text('Discard changes'));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
-    expect(rig.state.draft.dirty, isFalse);
+    expect(closed, <String>[revsetConfigsWindowKey]);
+    expect(draft.dirty, isFalse);
     expect(rig.store.value.graph.revsetDefault, revsetDefaultLog, reason: 'nothing was saved');
   });
 
   _testWindow('while dirty a close guard asks (project close, ⌘Q, switch): Cancel refuses, Discard lets it on; '
       'clean, it asks nothing', (tester, rig) async {
     await rig.setUp(tester);
+    final RevsetConfigsDraft draft = rig.state.draft;
+    // ignore: prefer-moving-to-variable, asks the close guard again after a state change
     expect(await rig.windows.mayClose(), isTrue);
 
     await rig.tap(tester, 'revset-configs-add');
     final Future<bool> refused = rig.windows.mayClose();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(rig.windows.activated, <String>[revsetConfigsWindowKey], reason: 'the window comes forward');
     expect(find.text('Discard changes?'), findsOneWidget);
     await tester.tap(find.text('Cancel').last);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await refused, isFalse);
-    expect(rig.state.draft.dirty, isTrue);
+    expect(draft.dirty, isTrue);
 
     final Future<bool> allowed = rig.windows.mayClose();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard changes'));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await allowed, isTrue);
-    expect(rig.state.draft.dirty, isFalse);
+    expect(draft.dirty, isFalse);
+    // ignore: prefer-moving-to-variable, asks the close guard again after a state change
     expect(await rig.windows.mayClose(), isTrue, reason: 'clean again: the guard is gone');
   });
 
@@ -591,8 +617,9 @@ void main() {
     await rig.tap(tester, 'revset-configs-default');
     await rig.tap(tester, 'revset-configs-ok');
     final SettingsStore reloaded = await rig.reloadSaved(tester);
-    expect(reloaded.value.graph.revsetConfigs, rig.store.value.graph.revsetConfigs);
-    expect(reloaded.value.graph.revsetDefault, 'c1');
+    final GraphSettings reloadedGraph = reloaded.value.graph;
+    expect(reloadedGraph.revsetConfigs, rig.store.value.graph.revsetConfigs);
+    expect(reloadedGraph.revsetDefault, 'c1');
 
     final second = GraphViewModel();
     final other = GraphSearchController(
@@ -716,8 +743,10 @@ void main() {
     expect(valueOf(tester, 'revset-configs-rule-1-value'), '');
 
     final Future<bool> discarded = rig.windows.mayClose();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard changes'));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await discarded, isTrue);
     expect(valueOf(tester, 'revset-configs-rule-1-value'), 'lena');
@@ -733,6 +762,7 @@ void main() {
         find.bySemanticsIdentifier(identifier).evaluate().any((e) => focused().debugGetDiagnosticChain().contains(e));
     expect(inEntry('revset-configs-item-log'), isTrue);
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(inEntry('revset-configs-item-all'), isTrue);
@@ -740,6 +770,7 @@ void main() {
     await tester.pump();
     expect(rig.state.draft.selected, revsetDefaultAll);
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(inEntry('revset-configs-item-c1'), isTrue);
@@ -764,7 +795,8 @@ void main() {
 
   _testWindow('↩ outside a text field runs OK: one request, the window closes', (tester, rig) async {
     await rig.setUp(tester, view: const GraphConfigView('c2'));
-    final int before = rig.source.requests.length;
+    final List<GraphRequest> requests = rig.source.requests;
+    final int before = requests.length;
     // Focus on the window itself, outside any field or entry.
     tester
         .widget<Focus>(
@@ -775,7 +807,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await rig.settle(tester);
-    expect(rig.source.requests.length - before, 1);
+    expect(requests.length - before, 1);
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
   });
 
@@ -784,7 +816,8 @@ void main() {
     await rig.setUp(tester, view: const GraphConfigView('c2'));
     expect(find.textContaining('2 of 3 changes match'), findsOneWidget);
     await rig.tap(tester, 'revset-configs-default');
-    expect(rig.state.draft.dirty, isTrue);
+    final RevsetConfigsDraft draft = rig.state.draft;
+    expect(draft.dirty, isTrue);
 
     final otherSource = ScriptedGraphSource(
       respond: (_) => handLayout(
@@ -808,9 +841,9 @@ void main() {
     rig.graph.value = GraphMenuBinding(model: otherModel, preferences: otherPreferences, search: otherSearch);
     await rig.settle(tester);
 
-    expect(rig.state.draft.dirty, isTrue);
-    expect(rig.state.draft.selected, 'c2');
-    expect(rig.state.draft.home, 'c2');
+    expect(draft.dirty, isTrue);
+    expect(draft.selected, 'c2');
+    expect(draft.home, 'c2');
     expect(find.textContaining('5 of 7 changes match'), findsOneWidget);
 
     rig.graph.value = null;
@@ -822,9 +855,9 @@ void main() {
 
   _testWindow('an unnamed configuration duplicates as "Unnamed copy"', (tester, rig) async {
     await rig.setUp(tester, view: const GraphConfigView('c1'));
-    rig.state.draft.edit((c) => c.copyWith(name: ''));
+    final RevsetConfigsDraft draft = rig.state.draft..edit((c) => c.copyWith(name: ''));
     await rig.settle(tester);
     await rig.tap(tester, 'revset-configs-duplicate');
-    expect(rig.state.draft.current!.name, 'Unnamed copy');
+    expect(draft.current!.name, 'Unnamed copy');
   });
 }

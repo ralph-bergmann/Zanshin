@@ -298,9 +298,10 @@ class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
       ZsTooltipPlacement.right => Offset(-drift, 0),
       ZsTooltipPlacement.left => Offset(drift, 0),
     };
-    final TextStyle label =
-        (widget.mono ? zsMono(ZsType.fsSm, height: 1.35) : zsSans(ZsType.fsId, weight: FontWeight.w500, height: 1.35))
-            .copyWith(color: colors.text);
+    final TextStyle mono = zsMono(ZsType.fsSm, height: 1.35);
+    final TextStyle label = (widget.mono ? mono : zsSans(ZsType.fsId, weight: FontWeight.w500, height: 1.35)).copyWith(
+      color: colors.text,
+    );
     final String? shortcut = widget.shortcut;
     final String? cmd = widget.cmd;
     return ExcludeSemantics(
@@ -347,7 +348,7 @@ class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
                       if (cmd != null)
                         Text(
                           cmd,
-                          style: zsMono(ZsType.fsSm, height: 1.35).copyWith(color: colors.textDim),
+                          style: mono.copyWith(color: colors.textDim),
                           softWrap: false,
                         ),
                     ],

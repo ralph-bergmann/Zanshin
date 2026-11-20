@@ -49,26 +49,30 @@ void main() {
     final CalmHold hold = calm.hold();
     expect(calm.held, isTrue);
     calm.addUserScroll(100);
-    expect(calm.value.calm, isFalse);
+    final bool calmWhileHeld = calm.value.calm;
+    expect(calmWhileHeld, isFalse);
     hold
       ..release()
       ..release();
     expect(calm.held, isFalse);
     calm.addUserScroll(31);
-    expect(calm.value.calm, isTrue);
+    final bool calmAfterRelease = calm.value.calm;
+    expect(calmAfterRelease, isTrue);
     final phases = <CalmPhase>[];
     calm.addListener(() => phases.add(calm.value));
     final CalmHold during = calm.hold();
     expect(calm.value, CalmPhase.rest);
     expect(phases, <CalmPhase>[CalmPhase.rest]);
     calm.addUserScroll(50);
-    expect(calm.value.calm, isFalse, reason: 'the held event is not counted');
+    final bool calmDuringHold = calm.value.calm;
+    expect(calmDuringHold, isFalse, reason: 'the held event is not counted');
     await _ms(tester, 650);
     expect(phases, <CalmPhase>[CalmPhase.rest], reason: 'the cancelled wait does not fire');
     during.release();
     expect(during.released, isTrue);
     calm.addUserScroll(31);
-    expect(calm.value.calm, isTrue, reason: 'counting resumes once released');
+    final bool calmAfterHoldEnds = calm.value.calm;
+    expect(calmAfterHoldEnds, isTrue, reason: 'counting resumes once released');
     await _ms(tester, 650);
   });
 
@@ -82,11 +86,13 @@ void main() {
 
   testWidgets('Hide controls off ignores scrolling; switching it off ends a phase', (tester) async {
     final CalmController calm = _calm(hideControls: false)..addUserScroll(100);
-    expect(calm.value.calm, isFalse);
+    final bool calmWithControlsShown = calm.value.calm;
+    expect(calmWithControlsShown, isFalse);
     calm
       ..hideControls = true
       ..addUserScroll(31);
-    expect(calm.value.calm, isTrue);
+    final bool calmWithControlsHidden = calm.value.calm;
+    expect(calmWithControlsHidden, isTrue);
     calm.hideControls = false;
     expect(calm.value, CalmPhase.rest);
     expect(calm.hideControls, isFalse);
@@ -111,6 +117,7 @@ void main() {
 
   test('a phase prints its flags', () {
     expect(const CalmPhase(calm: true).toString(), 'CalmPhase(calm: true, inspectorPinned: false)');
+    // ignore: prefer-moving-to-variable, compares the hash codes of two equal phases
     expect(const CalmPhase(calm: true).hashCode, const CalmPhase(calm: true).hashCode);
   });
 }

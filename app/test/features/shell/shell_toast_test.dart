@@ -86,23 +86,25 @@ void main() {
 
   testWidgets('a success hides after 6.5 s, then its exit plays and the @ pill returns', (tester) async {
     await pumpShell(tester);
-    expect(find.byKey(_pill), findsOneWidget);
+    final Finder pill = find.byKey(_pill);
+    expect(pill, findsOneWidget);
     toasts.show(_entry('Abandoned a'));
     await tester.pump();
-    expect(find.text('Abandoned a'), findsOneWidget);
-    expect(find.byKey(_pill), findsNothing, reason: 'the pill yields the slot');
+    final Finder toastText = find.text('Abandoned a');
+    expect(toastText, findsOneWidget);
+    expect(pill, findsNothing, reason: 'the pill yields the slot');
 
     await ms(tester, 6400);
     expect(toasts.current, isNotNull);
     await ms(tester, 200);
     expect(toasts.current, isNull);
     expect(toasts.occupied, isTrue, reason: 'the exit still plays');
-    expect(find.text('Abandoned a'), findsOneWidget);
+    expect(toastText, findsOneWidget);
 
     await ms(tester, 200);
     expect(toasts.occupied, isFalse);
-    expect(find.text('Abandoned a'), findsNothing);
-    expect(find.byKey(_pill), findsOneWidget);
+    expect(toastText, findsNothing);
+    expect(pill, findsOneWidget);
   });
 
   testWidgets('hovering pauses the hold; leaving resumes it', (tester) async {
@@ -211,23 +213,29 @@ void main() {
     await tester.pump();
     expect(graph.hasPrimaryFocus, isTrue);
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(_focused('undo'), isFalse);
-    expect(_focused('toast-dismiss'), isFalse);
+    final bool undoFocusedAfterTab = _focused('undo');
+    expect(undoFocusedAfterTab, isFalse);
+    final bool dismissFocusedAfterTab = _focused('toast-dismiss');
+    expect(dismissFocusedAfterTab, isFalse);
 
     graph.requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.f6);
     await tester.pump();
-    expect(_focused('undo'), isTrue);
+    final bool undoFocusedAfterF6 = _focused('undo');
+    expect(undoFocusedAfterF6, isTrue);
 
     await ms(tester, 10000);
     expect(toasts.current, isNotNull, reason: 'focus inside holds it');
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(_focused('toast-dismiss'), isTrue);
+    final bool dismissFocusedAfterSecondTab = _focused('toast-dismiss');
+    expect(dismissFocusedAfterSecondTab, isTrue);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();

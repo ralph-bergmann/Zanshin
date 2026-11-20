@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,11 +82,12 @@ void main() {
 
   testWidgets('the thumb lies under the chosen segment and slides there on --dur-toggle', (tester) async {
     await tester.pumpWidget(_segmented('free', (_) {}));
-    final Rect free = tester.getRect(find.byType(ZsControlCore).first);
+    final Finder segments = find.byType(ZsControlCore);
+    final Rect free = tester.getRect(segments.first);
     final Rect origin = tester.getRect(find.byType(ZsSegmented<String>));
     expect(_thumb(tester), free.shift(-origin.topLeft));
     await tester.pumpWidget(_segmented('compact', (_) {}));
-    final Rect compact = tester.getRect(find.byType(ZsControlCore).last).shift(-origin.topLeft);
+    final Rect compact = tester.getRect(segments.last).shift(-origin.topLeft);
     await tester.pump();
     await tester.pump(ZsMotion.full.durToggle ~/ 2);
     final Rect mid = _thumb(tester);
@@ -127,10 +129,13 @@ void main() {
 
   testWidgets('hover brightens only the label', (tester) async {
     await tester.pumpWidget(_segmented('free', (_) {}));
-    expect(tester.widget<Text>(find.text('Compact')).style?.color, ZsColors.night.textMuted);
-    await hover(tester, find.text('Compact'));
+    final Finder compact = find.text('Compact');
+    final Text atRest = tester.widget<Text>(compact);
+    expect(atRest.style?.color, ZsColors.night.textMuted);
+    await hover(tester, compact);
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('Compact')).style?.color, ZsColors.night.text);
+    final Text hovered = tester.widget<Text>(compact);
+    expect(hovered.style?.color, ZsColors.night.text);
   });
 
   testWidgets('one Tab stop; ←/→ choose and skip the disabled segment, wrapping', (tester) async {
@@ -138,19 +143,26 @@ void main() {
     final before = FocusNode();
     addTearDown(before.dispose);
     Widget build() => _segmented(value, (v) => value = v, before: before);
+    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     before.requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(value, 'compact', reason: 'past the disabled "Soon"');
+    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(value, 'free', reason: 'wrapping');
+    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot(startsWith('ZsSegment')), reason: 'one Tab stop');
@@ -170,14 +182,17 @@ void main() {
   testWidgets('VoiceOver: a radio group named by its label; tabs are selected tabs', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_segmented('free', (_) {}));
+    final Finder free = find.bySemanticsLabel('Free');
+    final SemanticsNode asRadio = tester.getSemantics(free);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Free')),
+      asRadio,
       isSemantics(isInMutuallyExclusiveGroup: true, hasCheckedState: true, isChecked: true),
     );
     expect(find.bySemanticsLabel('Layout'), findsOneWidget);
     await tester.pumpWidget(_segmented('free', (_) {}, variant: ZsSegmentedVariant.tabs));
+    final SemanticsNode asTab = tester.getSemantics(free);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Free')),
+      asTab,
       isSemantics(hasSelectedState: true, isSelected: true),
     );
     handle.dispose();
@@ -187,11 +202,12 @@ void main() {
     const contrast = ZsAppearance(increasedContrast: true);
     await tester.pumpWidget(_segmented('free', (_) {}, appearance: contrast));
     final Color edge = ZsColors.resolve(contrast).borderStrong;
+    final PaintPatternPredicate edgeRing = ringOf(color: edge, inset: 1);
     expect(
       find.byType(ZsSegmented<String>),
       paints
-        ..something(ringOf(color: edge, inset: 1))
-        ..something(ringOf(color: edge, inset: 1)),
+        ..something(edgeRing)
+        ..something(edgeRing),
     );
   });
 }

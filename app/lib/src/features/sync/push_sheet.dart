@@ -199,6 +199,22 @@ class _PushSheetState extends State<PushSheet> {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final ready = model.phase == PushSheetPhase.ready;
+    Widget remoteChip(String remote) {
+      final bool isDefault = model.defaultRemotes.contains(remote);
+      return ZsTooltip(
+        message: isDefault ? strings.pushSheetRemoteDefault : strings.pushSheetRemoteFlag,
+        cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
+        child: ZsChip(
+          label: remote,
+          mono: true,
+          size: ZsChipSize.sm,
+          on: model.chosen.contains(remote),
+          onChanged: ready ? (_) => model.toggleRemote(remote) : null,
+          identifier: 'push-remote-$remote',
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
       child: Row(
@@ -224,21 +240,7 @@ class _PushSheetState extends State<PushSheet> {
               runSpacing: 6,
               alignment: WrapAlignment.end,
               children: <Widget>[
-                for (final String remote in model.remoteNames)
-                  ZsTooltip(
-                    message: model.defaultRemotes.contains(remote)
-                        ? strings.pushSheetRemoteDefault
-                        : strings.pushSheetRemoteFlag,
-                    cmd: model.defaultRemotes.contains(remote) ? null : '--remote $remote', // l10n-ignore: jj flag
-                    child: ZsChip(
-                      label: remote,
-                      mono: true,
-                      size: ZsChipSize.sm,
-                      on: model.chosen.contains(remote),
-                      onChanged: ready ? (_) => model.toggleRemote(remote) : null,
-                      identifier: 'push-remote-$remote',
-                    ),
-                  ),
+                for (final String remote in model.remoteNames) remoteChip(remote),
               ],
             ),
           ),
@@ -641,10 +643,11 @@ class _PushSheetState extends State<PushSheet> {
 
   Widget _resultRow(BuildContext context, PushSheetModel model, PushRowKey key) {
     final AppLocalizations strings = context.l10n;
-    final bool multi = (model.result?.remotes.length ?? 0) > 1;
+    final List<PushRemote> remotes = model.result?.remotes ?? const <PushRemote>[];
+    final bool multi = remotes.length > 1;
     final lines = <Widget>[];
     final subs = <Widget>[];
-    for (final PushRemote remote in model.result?.remotes ?? const <PushRemote>[]) {
+    for (final remote in remotes) {
       final PushRef? ref = remote.refs.where((r) => r.kind == key.kind && r.name == key.name).firstOrNull;
       if (ref == null) {
         continue;
@@ -660,9 +663,10 @@ class _PushSheetState extends State<PushSheet> {
         subs.add(_Sub(text: reason, tone: ref.status == PushRefStatus.remoteRejected ? _Tone.error : _Tone.warn));
       }
     }
+    final identifier = 'push-result-${key.kind.name}-${key.name}';
     return _RowShell(
-      identifier: 'push-result-${key.kind.name}-${key.name}',
-      checkbox: ZsCheckbox(value: true, label: key.name, identifier: 'push-result-${key.kind.name}-${key.name}-check'),
+      identifier: identifier,
+      checkbox: ZsCheckbox(value: true, label: key.name, identifier: '$identifier-check'),
       name: _Name(name: key.name, tag: key.kind == PushRefKind.tag),
       subs: subs,
       lines: lines,

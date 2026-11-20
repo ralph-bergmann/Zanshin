@@ -422,8 +422,9 @@ void main() {
     });
 
     test('the root: New change on top only', () {
-      expect(_shape(_menu(_root)), <String>['New change on top']);
-      expect(_row(_menu(_root), 'New change on top').cmd, 'jj new zzzzzzzz');
+      final List<ZsMenuEntry> rootMenu = _menu(_root);
+      expect(_shape(rootMenu), <String>['New change on top']);
+      expect(_row(rootMenu, 'New change on top').cmd, 'jj new zzzzzzzz');
     });
 
     test('busy or stale: every jj row disabled with the reason; nothing runs; Copy stays on', () {
@@ -653,10 +654,12 @@ void main() {
     test('Track or Untrack the remote tag as the read says', () {
       final ran = <GraphAction>[];
       _row(_row(tags(rows: tagRows, run: ran.add), 'v1@origin').submenu!, 'Untrack').onSelected!();
-      expect(ran.last.command, 'jj tag untrack v1@origin');
+      final GraphAction untrack = ran.last;
+      expect(untrack.command, 'jj tag untrack v1@origin');
       final untracked = <Bookmark>[localRow('v1', 'c$_b'), remoteRow('v1', 'origin', 'c$_b', tracked: false)];
       _row(_row(tags(rows: untracked, run: ran.add), 'v1@origin').submenu!, 'Track').onSelected!();
-      expect(ran.last.command, 'jj tag track v1@origin');
+      final GraphAction track = ran.last;
+      expect(track.command, 'jj tag track v1@origin');
     });
 
     test('Create tag here… asks for a name (jj tag set -r), Move existing here… for the tag picker', () {
@@ -679,7 +682,8 @@ void main() {
 
   test('test-fixtures/commands/card-menu.txt holds the commands the menu, the popover and the sheets show', () {
     final List<ZsMenuEntry> menu = _menu(_b);
-    final ZsMenuItem local = _row(_popover(bookmarks: _rows(tracked: false)), 'b-mark');
+    final List<ZsMenuEntry> untrackedPopover = _popover(bookmarks: _rows(tracked: false));
+    final ZsMenuItem local = _row(untrackedPopover, 'b-mark');
     const short = 'kmnvxoqp';
     // Story 10.45: the card menu's Create tag here….
     final tagSheets = <GraphSheetRequest>[];
@@ -688,7 +692,7 @@ void main() {
       for (final ZsMenuItem item in _items(menu))
         if (item.cmd case final String cmd) cmd,
       _row(local.submenu!, 'Delete').cmd!,
-      _row(_row(_popover(bookmarks: _rows(tracked: false)), 'b-mark@origin').submenu!, 'Track').cmd!,
+      _row(_row(untrackedPopover, 'b-mark@origin').submenu!, 'Track').cmd!,
       _row(_row(_popover(bookmarks: _rows(tracked: true)), 'b-mark@origin').submenu!, 'Untrack').cmd!,
       _nameRequest('rename').action('feature/x', short).command,
       _nameRequest('moveTo').action('@', short).command,
@@ -778,31 +782,36 @@ void main() {
       final Offset at = tester.getCenter(card(_at));
       await tester.tapAt(at, buttons: kSecondaryButton);
       await settle(tester);
-      expect(cards(tester).menuOpen.value, _at);
-      expect(find.text('Insert before'), findsOneWidget);
+      final GraphCardController cardsOpen = cards(tester);
+      expect(cardsOpen.menuOpen.value, _at);
+      final Finder insertBefore = find.text('Insert before');
+      expect(insertBefore, findsOneWidget);
       expect(find.text('about $_at'), findsOneWidget, reason: 'the subject heads the menu');
       final Rect panel = tester.getRect(find.byType(ZsMenuMaterial));
       expect(panel.topLeft, at, reason: 'at the pointer');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
-      expect(find.text('Insert before'), findsNothing);
-      expect(cards(tester).menuOpen.value, isNull);
+      expect(insertBefore, findsNothing);
+      final GraphCardController cardsClosed = cards(tester);
+      expect(cardsClosed.menuOpen.value, isNull);
       await finish(tester);
     });
 
     testWidgets('openMenu twice opens then closes; a scroll and a new selection close it', (tester) async {
       await pump(tester);
       final GraphCardController c = cards(tester);
+      final ValueNotifier<String?> menuOpen = c.menuOpen;
+      final Finder insertBefore = find.text('Insert before');
       // @, the top card: its menu fits below the anchor.
       final more = Rect.fromCenter(center: tester.getCenter(card(_at)), width: 18, height: 18);
       c.openMenu(_b, more);
       await settle(tester);
-      expect(find.text('Insert before'), findsOneWidget);
+      expect(insertBefore, findsOneWidget);
       expect(tester.getRect(find.byType(ZsMenuMaterial)).top, more.bottom + 4, reason: 'below the anchor');
       c.openMenu(_b, more);
       await settle(tester);
-      expect(find.text('Insert before'), findsNothing);
-      expect(c.menuOpen.value, isNull);
+      expect(insertBefore, findsNothing);
+      expect(menuOpen.value, isNull);
 
       c.openMenu(_b, more);
       await settle(tester);
@@ -810,14 +819,14 @@ void main() {
       final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(more.bottomLeft + const Offset(-40, 60));
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 40)));
       await settle(tester);
-      expect(find.text('Insert before'), findsNothing);
-      expect(c.menuOpen.value, isNull);
+      expect(insertBefore, findsNothing);
+      expect(menuOpen.value, isNull);
 
       c.openMenu(_b, more);
       await settle(tester);
       c.select(_side);
       await settle(tester);
-      expect(find.text('Insert before'), findsNothing);
+      expect(insertBefore, findsNothing);
       await tester.pump(graphDoubleClickWindow);
       await finish(tester);
     });
@@ -899,25 +908,30 @@ void main() {
     testWidgets('an open menu closes when the window turns inactive and when the view size changes', (tester) async {
       await pump(tester);
       final GraphCardController c = cards(tester);
-      final more = Rect.fromCenter(center: tester.getCenter(card(_b)), width: 18, height: 18);
+      final ValueNotifier<String?> menuOpen = c.menuOpen;
+      final Finder menu = find.byType(ZsMenuMaterial);
+      final Finder bCard = card(_b);
+      final Offset bCentre = tester.getCenter(bCard);
+      final more = Rect.fromCenter(center: bCentre, width: 18, height: 18);
       c.openMenu(_b, more);
       await settle(tester);
-      expect(find.byType(ZsMenuMaterial), findsOneWidget);
+      expect(menu, findsOneWidget);
       await tester.pumpWidget(shellHost(view, appearance: const ZsAppearance(inactive: true)));
       await settle(tester);
-      expect(c.menuOpen.value, isNull);
-      expect(find.byType(ZsMenuMaterial), findsNothing);
+      expect(menuOpen.value, isNull);
+      expect(menu, findsNothing);
 
       await tester.pumpWidget(shellHost(view));
       await settle(tester);
-      c.openMenu(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 18, height: 18));
+      final Offset bCentreAfterRebuild = tester.getCenter(bCard);
+      c.openMenu(_b, Rect.fromCenter(center: bCentreAfterRebuild, width: 18, height: 18));
       await settle(tester);
-      expect(find.byType(ZsMenuMaterial), findsOneWidget);
+      expect(menu, findsOneWidget);
       tester.view.physicalSize = const Size(900, 640);
       await tester.pump();
       await settle(tester);
-      expect(c.menuOpen.value, isNull);
-      expect(find.byType(ZsMenuMaterial), findsNothing);
+      expect(menuOpen.value, isNull);
+      expect(menu, findsNothing);
       await finish(tester);
     });
 
@@ -926,7 +940,8 @@ void main() {
       final GraphCardController c = cards(tester)
         ..openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 18, height: 18));
       await settle(tester);
-      expect(find.byType(ZsMenuMaterial), findsOneWidget);
+      final Finder menu = find.byType(ZsMenuMaterial);
+      expect(menu, findsOneWidget);
       source
         ..respond = ((_) => handLayout(
           <(String, int, int)>[(_at, 1, 0), (_root, 0, 0)],
@@ -941,7 +956,7 @@ void main() {
       await tester.pump();
       await settle(tester);
       expect(c.menuOpen.value, isNull);
-      expect(find.byType(ZsMenuMaterial), findsNothing);
+      expect(menu, findsNothing);
       await finish(tester);
     });
 
@@ -956,14 +971,15 @@ void main() {
       final TestGesture mouse = await tester.startGesture(row, kind: PointerDeviceKind.mouse);
       await mouse.moveBy(const Offset(30, 30));
       await settle(tester);
-      expect(model.drag.payload, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'b-mark'));
+      final GraphDrag drag = model.drag;
+      expect(drag.payload, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'b-mark'));
       expect(c.bookmarksOpen.value, isNull, reason: 'the drag start closes the popover');
       await mouse.moveBy(const Offset(30, 30));
       await tester.pump();
-      expect(model.drag.active, isTrue, reason: 'the drag follows the mouse without its row');
+      expect(drag.active, isTrue, reason: 'the drag follows the mouse without its row');
       await mouse.up();
       await settle(tester);
-      expect(model.drag.payload, isNull);
+      expect(drag.payload, isNull);
       expect(actions.ran, isEmpty);
       await finish(tester);
     });
@@ -1067,7 +1083,8 @@ void main() {
       await tester.pump(m.durBlink);
       await tester.pump();
       await tester.pump(m.durPop);
-      expect(find.byType(GraphNameSheet), findsOneWidget);
+      final Finder nameSheet = find.byType(GraphNameSheet);
+      expect(nameSheet, findsOneWidget);
       final ZsButton confirm = tester.widget<ZsButton>(
         find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'name-sheet-confirm'),
       );
@@ -1088,7 +1105,7 @@ void main() {
             .having((a) => a.names, 'names', <String>['feature'])
             .having((a) => a.revision, 'revision', _b),
       );
-      expect(find.byType(GraphNameSheet), findsNothing);
+      expect(nameSheet, findsNothing);
       await finish(tester);
     });
 
@@ -1125,14 +1142,16 @@ void main() {
         reason: 'no command while the field is empty',
       );
       await confirmName(tester, 'v9');
-      expect(actions.ran.last.command, 'jj tag set v9 -r $_side');
+      final GraphAction tagSet = actions.ran.last;
+      expect(tagSet.command, 'jj tag set v9 -r $_side');
       expect(find.byType(GraphNameSheet), findsNothing);
 
       c.openMenu(_side, at);
       await settle(tester);
       await tapRow(tester, 'Create bookmark here…');
       await confirmName(tester, 'feat');
-      expect(actions.ran.last.command, 'jj bookmark create feat -r $_side');
+      final GraphAction bookmarkCreate = actions.ran.last;
+      expect(bookmarkCreate.command, 'jj bookmark create feat -r $_side');
       await finish(tester);
     });
 
@@ -1142,7 +1161,8 @@ void main() {
       final rows = <Bookmark>[localRow('v1', 'c$_b'), remoteRow('v1', 'origin', 'c$_b'), localRow('v2', 'c$_b')];
       await pump(tester, tags: () async => rows, deleteTag: (name, rows) => deleted.add((name, rows)));
       final GraphCardController c = cards(tester);
-      final RenderGraphCard render = tester.renderObject(card(_b));
+      final Finder bCard = card(_b);
+      final RenderGraphCard render = tester.renderObject(bCard);
       final Rect pill = render.debugSlots.firstWhere((s) => s.kind == GraphCardSlot.tagLegend).rect;
       await tester.tapAt(render.localToGlobal(pill.center));
       await settle(tester);
@@ -1159,11 +1179,12 @@ void main() {
       expect(deleted.single.$2, rows);
       expect(actions.ran, isEmpty, reason: 'the flow decides what runs');
 
-      c.openTags(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
+      c.openTags(_b, Rect.fromCenter(center: tester.getCenter(bCard), width: 40, height: 16));
       await settle(tester);
       await tapRow(tester, 'Move existing here…');
       // Story 10.46: the tag picker; v1 is on origin, so it warns before it moves.
-      expect(find.byType(GraphMoveSheet), findsOneWidget);
+      final Finder moveSheet = find.byType(GraphMoveSheet);
+      expect(moveSheet, findsOneWidget);
       await tester.enterText(find.byType(EditableText), 'v1');
       await tester.pump();
       expect(find.byKey(const ValueKey<String>('move-sheet-published')), findsOneWidget);
@@ -1172,7 +1193,7 @@ void main() {
       await tester.pump(m.durExitLg);
       await tester.pump();
       expect(actions.ran.last.command, 'jj tag set v1 -r $_b --allow-move');
-      expect(find.byType(GraphMoveSheet), findsNothing);
+      expect(moveSheet, findsNothing);
       await finish(tester);
     });
 
@@ -1219,33 +1240,36 @@ void main() {
 
       testWidgets('typed: refused characters become _ with the note; emptying the field hides it', (tester) async {
         await openCreate(tester);
-        expect(note(), findsNothing);
-        await tester.enterText(find.byType(EditableText), 'feature/my new:idea?');
+        final Finder replacedNote = note();
+        final Finder editable = find.byType(EditableText);
+        expect(replacedNote, findsNothing);
+        await tester.enterText(editable, 'feature/my new:idea?');
         await tester.pump();
         expect(field(tester), 'feature/my_new_idea_');
-        expect(note(), findsOneWidget);
+        expect(replacedNote, findsOneWidget);
         expect(find.text('Spaces and ~ ^ : ? * [ \\ become _'), findsOneWidget);
-        await tester.enterText(find.byType(EditableText), '');
+        await tester.enterText(editable, '');
         await tester.pump();
-        expect(note(), findsNothing);
-        await tester.enterText(find.byType(EditableText), 'feature');
+        expect(replacedNote, findsNothing);
+        await tester.enterText(editable, 'feature');
         await tester.pump();
-        expect(note(), findsNothing, reason: 'nothing replaced since the field was empty');
+        expect(replacedNote, findsNothing, reason: 'nothing replaced since the field was empty');
         await finish(tester);
       });
 
       testWidgets('a replacement that leaves the text as it was still shows the note', (tester) async {
         await openCreate(tester);
+        final Finder replacedNote = note();
         await tester.enterText(find.byType(EditableText), 'a_b');
         await tester.pump();
-        expect(note(), findsNothing);
+        expect(replacedNote, findsNothing);
         // A space typed over the selected `_`: the cleaned text equals the old one, so no onChanged fires.
         tester.testTextInput.updateEditingValue(
           const TextEditingValue(text: 'a b', selection: TextSelection.collapsed(offset: 2)),
         );
         await tester.pump();
         expect(field(tester), 'a_b');
-        expect(note(), findsOneWidget);
+        expect(replacedNote, findsOneWidget);
         await finish(tester);
       });
 
@@ -1277,21 +1301,24 @@ void main() {
 
       testWidgets('a broken rule shows as the error, hides the note and turns Create and ↩ off', (tester) async {
         await openCreate(tester);
-        await tester.enterText(find.byType(EditableText), 'release/1.5.');
+        final Finder editable = find.byType(EditableText);
+        await tester.enterText(editable, 'release/1.5.');
         await tester.pump();
         expect(find.text('Must not end with “.”'), findsOneWidget);
         expect(note(), findsNothing, reason: 'the error wins');
-        expect(confirm(tester).onPressed, isNull);
+        final ZsButton confirmOnError = confirm(tester);
+        expect(confirmOnError.onPressed, isNull);
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pump();
         expect(actions.ran, isEmpty);
         expect(find.byType(GraphNameSheet), findsOneWidget);
-        await tester.enterText(find.byType(EditableText), '@');
+        await tester.enterText(editable, '@');
         await tester.pump();
         expect(find.text('Must not be “@” alone'), findsOneWidget);
-        await tester.enterText(find.byType(EditableText), 'a@b');
+        await tester.enterText(editable, 'a@b');
         await tester.pump();
-        expect(confirm(tester).onPressed, isNotNull, reason: '@ inside a name stays allowed');
+        final ZsButton confirmOnValid = confirm(tester);
+        expect(confirmOnValid.onPressed, isNotNull, reason: '@ inside a name stays allowed');
         await finish(tester);
       });
 
@@ -1302,11 +1329,12 @@ void main() {
         await tester.tap(find.text('b-mark'));
         await settle(tester);
         await tapRow(tester, 'Move to…');
-        await tester.enterText(find.byType(EditableText), '@- ');
+        final Finder editable = find.byType(EditableText);
+        await tester.enterText(editable, '@- ');
         await tester.pump();
         expect(field(tester), '@- ');
         expect(note(), findsNothing);
-        await tester.enterText(find.byType(EditableText), '@');
+        await tester.enterText(editable, '@');
         await tester.pump();
         expect(find.text('Must not be “@” alone'), findsNothing);
         expect(confirm(tester).onPressed, isNotNull);

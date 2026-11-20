@@ -231,8 +231,9 @@ void main() {
 
   testWidgets('glass without a backdrop group still blurs, ungrouped', (tester) async {
     await tester.pumpWidget(zsHost(ZsIsland(child: _content('bar')), group: false));
-    expect(tester.widget<BackdropFilter>(find.byType(BackdropFilter)).filter, _glassFilter(18));
-    expect(tester.renderObject<RenderBackdropFilter>(find.byType(BackdropFilter)).backdropKey, isNull);
+    final Finder backdrop = find.byType(BackdropFilter);
+    expect(tester.widget<BackdropFilter>(backdrop).filter, _glassFilter(18));
+    expect(tester.renderObject<RenderBackdropFilter>(backdrop).backdropKey, isNull);
   });
 
   testWidgets('glass inside glass fails an assertion', (tester) async {
@@ -298,16 +299,20 @@ void main() {
           }
         }
 
-        await tester.pumpWidget(_everything(solid));
+        final Widget solidApp = _everything(solid);
+        await tester.pumpWidget(solidApp);
         await expectSolid(solidNow: true);
-        final List<State> probes = tester.stateList(find.byType(_Probe)).toList();
+        final Finder probe = find.byType(_Probe);
+        final Iterable<State> statesBefore = tester.stateList(probe);
+        final List<State> probes = statesBefore.toList();
         expect(probes, hasLength(2));
 
         await tester.pumpWidget(_everything(translucent));
         await expectSolid(solidNow: false);
-        await tester.pumpWidget(_everything(solid));
+        await tester.pumpWidget(solidApp);
         await expectSolid(solidNow: true);
-        expect(tester.stateList(find.byType(_Probe)).toList(), probes, reason: 'the content kept its state');
+        final Iterable<State> statesAfter = tester.stateList(probe);
+        expect(statesAfter.toList(), probes, reason: 'the content kept its state');
       });
     }
   }
@@ -343,9 +348,12 @@ void main() {
     await gesture.addPointer(location: island.center);
     addTearDown(gesture.removePointer);
     await tester.pump();
-    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.basic);
+    final MouseTracker tracker = RendererBinding.instance.mouseTracker;
+    final MouseCursor? overGlass = tracker.debugDeviceActiveCursor(1);
+    expect(overGlass, SystemMouseCursors.basic);
     await gesture.moveTo(island.topLeft + const Offset(1, 1));
-    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.grab);
+    final MouseCursor? inCorner = tracker.debugDeviceActiveCursor(1);
+    expect(inCorner, SystemMouseCursors.grab);
   });
 
   testWidgets('glass is a semantics container', (tester) async {

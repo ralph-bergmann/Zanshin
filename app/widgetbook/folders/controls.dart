@@ -129,6 +129,7 @@ class StateMatrix extends StatelessWidget {
         if (rows.any((row) => row.states.contains(state))) state,
     ];
     final TextStyle head = ZsType.capsLabel.copyWith(color: colors.textDim);
+    final TextStyle faint = ZsType.meta.copyWith(color: colors.textFaint);
     Widget pad(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: child);
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
@@ -169,7 +170,7 @@ class StateMatrix extends StatelessWidget {
                             row.name,
                             style: ZsType.control.copyWith(color: colors.text, fontWeight: FontWeight.w500),
                           ),
-                          Text(row.spec, style: ZsType.meta.copyWith(color: colors.textFaint)),
+                          Text(row.spec, style: faint),
                         ],
                       ),
                     ),
@@ -186,7 +187,7 @@ class StateMatrix extends StatelessWidget {
                                     child: _MatrixCell(state: state, build: row.build),
                                   ),
                                 )
-                              : Text('—', style: ZsType.meta.copyWith(color: colors.textFaint)),
+                              : Text('—', style: faint),
                         ),
                       ),
                   ],
@@ -297,13 +298,14 @@ Widget _buttonMatrix(BuildContext context) {
 
 Widget _buttonInteractive(BuildContext context) {
   final String label = context.knobs.string(label: 'label', initialValue: 'Commit');
-  final ZsButtonVariant variant = context.knobs.object.dropdown(
+  final ObjectKnobsBuilder objectKnobs = context.knobs.object;
+  final ZsButtonVariant variant = objectKnobs.dropdown(
     label: 'variant',
     options: ZsButtonVariant.values,
     initialOption: ZsButtonVariant.primary,
     labelBuilder: (value) => value.name,
   );
-  final ZsButtonSize size = context.knobs.object.dropdown(
+  final ZsButtonSize size = objectKnobs.dropdown(
     label: 'size',
     options: ZsButtonSize.values,
     labelBuilder: (value) => value.name,

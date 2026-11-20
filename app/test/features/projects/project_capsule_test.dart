@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/projects/project_capsule.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -145,34 +146,39 @@ void main() {
   ) async {
     useShellWindow(tester);
     await tester.pumpWidget(_Rig().host());
-    final Rect capsule = tester.getRect(find.byType(ZsGlass));
+    final Finder glass = find.byType(ZsGlass);
+    final Rect capsule = tester.getRect(glass);
     expect(capsule.topLeft, const Offset(91, 4));
     expect(capsule.height, 44);
-    expect(tester.widget<ZsGlass>(find.byType(ZsGlass)).radius, 14);
+    expect(tester.widget<ZsGlass>(glass).radius, 14);
 
-    final Rect mark = tester.getRect(find.byType(ZsNamiMark));
+    final Finder namiMark = find.byType(ZsNamiMark);
+    final Rect mark = tester.getRect(namiMark);
     expect(mark.size, const Size.square(28));
     expect(mark.left, capsule.left + ZsSurface.borderWidth + 8);
     expect(mark.center.dy, capsule.center.dy);
-    expect(tester.widget<ZsNamiMark>(find.byType(ZsNamiMark)).chip, isTrue);
+    expect(tester.widget<ZsNamiMark>(namiMark).chip, isTrue);
 
-    final Rect name = tester.getRect(find.text('zanshin'));
+    final Finder nameText = find.text('zanshin');
+    final Rect name = tester.getRect(nameText);
     expect(name.left, mark.right + 10);
-    final TextStyle style = tester.widget<Text>(find.text('zanshin')).style!;
+    final TextStyle style = tester.widget<Text>(nameText).style!;
     expect(style.fontSize, 13);
     expect(style.fontWeight, FontWeight.w600);
 
-    final Rect dot = tester.getRect(_dot());
+    final Finder statusDot = _dot();
+    final Rect dot = tester.getRect(statusDot);
     expect(dot.size, const Size.square(7));
     expect(dot.left, name.right + 10);
-    expect((tester.widget<DecoratedBox>(_dot()).decoration as BoxDecoration).color, ZsColors.night.projDirty);
+    expect((tester.widget<DecoratedBox>(statusDot).decoration as BoxDecoration).color, ZsColors.night.projDirty);
 
     final Finder chevron = find.byWidgetPredicate((widget) => widget is ZanshinIcon && widget.name == ZI.chevronDown);
     final Rect chevronRect = tester.getRect(chevron);
     expect(chevronRect.left, dot.right + 10);
     expect(chevronRect.right, capsule.right - ZsSurface.borderWidth - 12);
-    expect(tester.widget<ZanshinIcon>(chevron).color, ZsColors.night.textDim);
-    expect(tester.widget<ZanshinIcon>(chevron).size, ZsIconSize.md);
+    final ZanshinIcon chevronIcon = tester.widget<ZanshinIcon>(chevron);
+    expect(chevronIcon.color, ZsColors.night.textDim);
+    expect(chevronIcon.size, ZsIconSize.md);
   });
 
   testWidgets('a long name ends in an ellipsis at 220; without a status there is no dot', (tester) async {
@@ -183,8 +189,9 @@ void main() {
         project: const ProjectEntry(path: '/r/long', name: long),
       ),
     );
-    expect(tester.getSize(find.text(long)).width, 220);
-    expect(tester.renderObject<RenderParagraph>(find.text(long)).didExceedMaxLines, isTrue);
+    final Finder longName = find.text(long);
+    expect(tester.getSize(longName).width, 220);
+    expect(tester.renderObject<RenderParagraph>(longName).didExceedMaxLines, isTrue);
     expect(_dot(), findsNothing);
   });
 
@@ -194,8 +201,10 @@ void main() {
     useShellWindow(tester);
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_Rig().host());
+    final Finder capsuleNode = find.bySemanticsIdentifier('project-capsule');
+    final SemanticsNode capsuleClosed = tester.getSemantics(capsuleNode);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('project-capsule')),
+      capsuleClosed,
       isSemantics(
         isButton: true,
         label: 'zanshin',
@@ -226,8 +235,9 @@ void main() {
     await tester.pumpAndSettle();
 
     await _openByClick(tester);
+    final SemanticsNode capsuleOpen = tester.getSemantics(capsuleNode);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('project-capsule')),
+      capsuleOpen,
       isSemantics(
         hasExpandedState: true,
         isExpanded: true,
@@ -253,7 +263,10 @@ void main() {
     useShellWindow(tester);
     await tester.pumpWidget(_Rig().host());
     final Rect capsule = tester.getRect(find.byType(ZsGlass));
-    expect(find.byType(ProjectCapsule), isNot(paints..something(_fill(ZsColors.night.flOn))));
+    final Finder capsuleWidget = find.byType(ProjectCapsule);
+    final PaintPatternPredicate onFill = _fill(ZsColors.night.flOn);
+    final Matcher notFilledOn = isNot(paints..something(onFill));
+    expect(capsuleWidget, notFilledOn);
 
     await _openByClick(tester);
     final Rect menu = tester.getRect(_menu());
@@ -261,13 +274,13 @@ void main() {
     expect(menu.left, capsule.left);
     expect(menu.top, capsule.bottom + 10);
     await tester.pump(_m.durHover);
-    expect(find.byType(ProjectCapsule), paints..something(_fill(ZsColors.night.flOn)));
+    expect(capsuleWidget, paints..something(onFill));
 
     await tester.tap(find.text('zanshin').first);
     await _settleClose(tester);
     expect(_menu(), findsNothing);
     await tester.pump(_m.durHover);
-    expect(find.byType(ProjectCapsule), isNot(paints..something(_fill(ZsColors.night.flOn))));
+    expect(capsuleWidget, notFilledOn);
   });
 
   testWidgets('focus inside the open menu never shows the path tooltip over it', (tester) async {
@@ -344,8 +357,9 @@ void main() {
       expect(find.text('main'), findsOneWidget);
       expect(find.text('develop'), findsOneWidget);
       expect(find.text('—'), findsOneWidget);
-      expect(tester.getSize(find.text(_longBookmark)).width, lessThanOrEqualTo(130));
-      expect(tester.renderObject<RenderParagraph>(find.text(_longBookmark)).didExceedMaxLines, isTrue);
+      final Finder longBookmark = find.text(_longBookmark);
+      expect(tester.getSize(longBookmark).width, lessThanOrEqualTo(130));
+      expect(tester.renderObject<RenderParagraph>(longBookmark).didExceedMaxLines, isTrue);
       expect(find.text('⇧⌘O'), findsOneWidget);
       expect(find.text('⌘,'), findsOneWidget);
       for (final id in <String>['project-menu-all', 'project-menu-project-settings', 'project-menu-settings']) {
@@ -375,11 +389,12 @@ void main() {
     await tester.pumpWidget(_Rig().host());
     await _openByClick(tester);
 
-    expect(find.ancestor(of: _menu(), matching: find.bySemanticsLabel('Project')), findsOneWidget);
-    expect(find.descendant(of: _menu(), matching: find.text('Project')), findsNothing);
-    final double recent = tester.getTopLeft(find.descendant(of: _menu(), matching: find.text('RECENT'))).dy;
+    final Finder menu = _menu();
+    expect(find.ancestor(of: menu, matching: find.bySemanticsLabel('Project')), findsOneWidget);
+    expect(find.descendant(of: menu, matching: find.text('Project')), findsNothing);
+    final double recent = tester.getTopLeft(find.descendant(of: menu, matching: find.text('RECENT'))).dy;
     final above = <String>[
-      for (final Element text in find.descendant(of: _menu(), matching: find.byType(RichText)).evaluate())
+      for (final Element text in find.descendant(of: menu, matching: find.byType(RichText)).evaluate())
         if ((text.renderObject! as RenderBox).localToGlobal(Offset.zero).dy < recent)
           (text.widget as RichText).text.toPlainText(),
     ];
@@ -416,12 +431,13 @@ void main() {
       await tester.sendKeyEvent(key);
       await tester.pump();
       await tester.pump(_m.durMenu);
-      expect(_menu(), findsOneWidget);
+      final Finder menu = _menu();
+      expect(menu, findsOneWidget);
       expect(capsule.hasPrimaryFocus, isFalse, reason: 'focus moved into the menu');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await _settleClose(tester);
-      expect(_menu(), findsNothing);
+      expect(menu, findsNothing);
       expect(capsule.hasPrimaryFocus, isTrue);
       expect(rig.escapes, 0);
     });
@@ -434,6 +450,7 @@ void main() {
     final rig = _Rig();
     await tester.pumpWidget(rig.host());
     await _focusCapsule(tester);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump(_m.durMenu);
@@ -446,15 +463,18 @@ void main() {
             (arguments[2] as Paint).color.toARGB32() == ZsColors.night.accentInk.toARGB32(),
       );
 
-    expect(_menu(), isNot(ring()));
+    final Finder menu = _menu();
+    final PaintPattern dotRing = ring();
+    final Matcher noDotRing = isNot(dotRing);
+    expect(menu, noDotRing);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(_highlighted(tester, 'zanshin, uncommitted changes, main'), isTrue);
-    expect(_menu(), ring());
+    expect(menu, dotRing);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pump();
     expect(_highlighted(tester, 'tools, trunk'), isTrue, reason: 'the three window rows are disabled');
-    expect(_menu(), isNot(ring()), reason: 'tools has no dot');
+    expect(menu, noDotRing, reason: 'tools has no dot');
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pump();
     expect(_highlighted(tester, 'zanshin, uncommitted changes, main'), isTrue);
@@ -465,11 +485,12 @@ void main() {
     await tester.pump();
     expect(_highlighted(tester, 'web, conflict, $_longBookmark'), isTrue);
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump(_m.durBlink * 2);
     await _settleClose(tester);
     expect(rig.opened, <String>['/r/web']);
-    expect(_menu(), findsNothing);
+    expect(menu, findsNothing);
     await tester.pump(_m.durTypeahead);
     handle.dispose();
   });
@@ -489,18 +510,21 @@ void main() {
     );
     expect(tester.getTopLeft(find.byType(ZsGlass).first), const Offset(91, 12));
 
+    final CalmController calm = controller.calm;
     await _openByClick(tester);
-    expect(controller.calm.held, isTrue);
+    expect(calm.held, isTrue);
     await _wheel(tester, 100);
     await tester.pump(const Duration(milliseconds: 100));
-    expect(controller.calm.value.calm, isFalse, reason: 'the open menu holds calm');
+    final bool calmWhileOpen = calm.value.calm;
+    expect(calmWhileOpen, isFalse, reason: 'the open menu holds calm');
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _settleClose(tester);
     await tester.pump(const Duration(seconds: 1));
-    expect(controller.calm.held, isFalse);
+    expect(calm.held, isFalse);
     await _wheel(tester, 31);
-    expect(controller.calm.value.calm, isTrue);
+    final bool calmAfterClose = calm.value.calm;
+    expect(calmAfterClose, isTrue);
     await tester.pump(const Duration(seconds: 2));
   });
 }

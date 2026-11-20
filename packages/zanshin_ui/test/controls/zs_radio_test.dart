@@ -60,9 +60,11 @@ void main() {
     await tester.pumpWidget(_group(value, (v) => value = v));
     await tester.pump();
     await tester.pump(ZsMotion.full.durToggle ~/ 2);
-    expect(find.byType(ZsRadio<String>).at(1), isNot(paints..something(circleOf(radius: 3))));
+    final Finder second = find.byType(ZsRadio<String>).at(1);
+    final PaintPattern fullDot = paints..something(circleOf(radius: 3));
+    expect(second, isNot(fullDot));
     await tester.pump(ZsMotion.full.durToggle);
-    expect(find.byType(ZsRadio<String>).at(1), paints..something(circleOf(radius: 3)));
+    expect(second, fullDot);
   });
 
   testWidgets('under reduce motion the dot is there at full size on the next frame', (tester) async {

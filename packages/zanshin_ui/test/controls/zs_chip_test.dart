@@ -62,13 +62,14 @@ void main() {
     expect(removed, 1);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
+    final Finder remove = find.bySemanticsLabel('Remove author: ralph');
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Remove author: ralph')),
+      tester.getSemantics(remove),
       isSemantics(isButton: true, isFocused: true),
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     expect(removed, 2);
-    await tester.tap(find.bySemanticsLabel('Remove author: ralph'));
+    await tester.tap(remove);
     expect(removed, 3);
     handle.dispose();
   });
@@ -100,7 +101,8 @@ void main() {
         appearance: contrast,
       ),
     );
-    expect(find.byType(ZsChip), paints..something(ringOf(color: cc.borderStrong, inset: 1)));
+    final Finder chip = find.byType(ZsChip);
+    expect(chip, paints..something(ringOf(color: cc.borderStrong, inset: 1)));
     await tester.pumpWidget(
       _host(
         ZsChip(label: 'Aa', on: true, onChanged: (_) {}),
@@ -108,7 +110,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ZsChip), paints..something(ringOf(color: cc.accentLine, inset: 1)));
+    expect(chip, paints..something(ringOf(color: cc.accentLine, inset: 1)));
   });
 
   testWidgets('VoiceOver: a toggle is a button with its toggled state', (tester) async {

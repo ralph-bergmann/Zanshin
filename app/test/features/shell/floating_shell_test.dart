@@ -163,21 +163,27 @@ void main() {
     tester,
   ) async {
     final _Rig rig = await _pump(tester, _Rig());
+    final CalmController calm = rig.controller.calm;
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final rest = <Key, Offset>{
       for (final (Key key, _) in _aside) key: tester.getTopLeft(find.byKey(key)),
     };
-    final Offset button = tester.getTopLeft(_button('bookmarks'));
-    final Offset panel = tester.getTopLeft(find.byType(PinnedPanel));
+    final Finder bookmarksButton = _button('bookmarks');
+    final Finder pinnedPanel = find.byType(PinnedPanel);
+    final Offset button = tester.getTopLeft(bookmarksButton);
+    final Offset panel = tester.getTopLeft(pinnedPanel);
     expect(_fade(tester, _minimap), 0, reason: 'the minimap hides behind the inspector');
 
     await _wheel(tester, 30);
     await tester.pump();
-    expect(rig.controller.calm.value.calm, isFalse);
+    final bool calmAfter30 = calm.value.calm;
+    expect(calmAfter30, isFalse);
     await _wheel(tester, 1);
     await tester.pump();
-    expect(rig.controller.calm.value.calm, isTrue);
+    final bool calmAfter31 = calm.value.calm;
+    expect(calmAfter31, isTrue);
     await _ms(tester, 120);
     expect(_fade(tester, _pill), 0, reason: 'the @ pill fades out in 120 ms');
     await _ms(tester, 60);
@@ -186,17 +192,18 @@ void main() {
       expect(tester.getTopLeft(find.byKey(key)), rest[key]! + drift, reason: '$key');
       expect(_ignored(tester, key), isTrue, reason: '$key ignores the pointer');
     }
-    expect(tester.getTopLeft(_button('bookmarks')), button + const Offset(-8, 0));
-    expect(tester.getTopLeft(find.byType(PinnedPanel)), panel + const Offset(-8, 0));
-    expect(ZsFade.of(tester.element(find.byType(PinnedPanel))), 0);
+    expect(tester.getTopLeft(bookmarksButton), button + const Offset(-8, 0));
+    expect(tester.getTopLeft(pinnedPanel), panel + const Offset(-8, 0));
+    expect(ZsFade.of(tester.element(pinnedPanel)), 0);
     await _ms(tester, 200);
     expect(_fade(tester, _minimap), 1, reason: 'the minimap comes forward while the inspector is aside');
 
     // The last counted event was at 0: calm ends at 650, the return runs from 710 to 1050.
     await _ms(tester, 650 - 380 - 1);
-    expect(rig.controller.calm.value.calm, isTrue);
+    final bool calmJustBeforeEnd = calm.value.calm;
+    expect(calmJustBeforeEnd, isTrue);
     await _ms(tester, 1);
-    expect(rig.controller.calm.value, CalmPhase.rest);
+    expect(calm.value, CalmPhase.rest);
     await _ms(tester, 59);
     expect(_fade(tester, _place), 0, reason: 'the return waits --delay-calm-in');
     await _ms(tester, 170);
@@ -207,6 +214,7 @@ void main() {
       expect(tester.getTopLeft(find.byKey(key)), rest[key], reason: '$key');
       expect(_ignored(tester, key), isFalse);
     }
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   });
 
@@ -226,32 +234,43 @@ void main() {
     tester,
   ) async {
     final _Rig rig = await _pump(tester, _Rig());
+    final CalmController calm = rig.controller.calm;
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final trackpad = TestPointer(2, PointerDeviceKind.trackpad);
+    // ignore: prefer-moving-to-variable, each call starts a new trackpad gesture
     await tester.sendEventToBinding(trackpad.panZoomStart(const Offset(700, 500)));
     await tester.sendEventToBinding(
       trackpad.panZoomUpdate(const Offset(700, 500), pan: const Offset(0, 20), scale: 1.5),
     );
     await tester.sendEventToBinding(trackpad.panZoomUpdate(const Offset(700, 500), pan: const Offset(0, 60), scale: 2));
+    // ignore: prefer-moving-to-variable, each call ends the current trackpad gesture
     await tester.sendEventToBinding(trackpad.panZoomEnd());
     await tester.pump();
-    expect(rig.controller.calm.value.calm, isFalse, reason: 'a pinch is never counted');
+    final bool calmAfterPinch = calm.value.calm;
+    expect(calmAfterPinch, isFalse, reason: 'a pinch is never counted');
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await _wheel(tester, 100);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    expect(rig.controller.calm.value.calm, isFalse, reason: 'a ⌃-wheel is never counted');
+    final bool calmAfterControlWheel = calm.value.calm;
+    expect(calmAfterControlWheel, isFalse, reason: 'a ⌃-wheel is never counted');
 
     rig.scroll.animateTo(2000, duration: const Duration(milliseconds: 300), curve: Curves.linear);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(rig.scroll.offset, 2000);
-    expect(rig.controller.calm.value.calm, isFalse, reason: 'a programmatic scroll is never counted');
+    final bool calmAfterProgrammaticScroll = calm.value.calm;
+    expect(calmAfterProgrammaticScroll, isFalse, reason: 'a programmatic scroll is never counted');
 
+    // ignore: prefer-moving-to-variable, each call starts a new trackpad gesture
     await tester.sendEventToBinding(trackpad.panZoomStart(const Offset(700, 500)));
     await tester.sendEventToBinding(trackpad.panZoomUpdate(const Offset(700, 500), pan: const Offset(0, 31)));
     await tester.pump();
-    expect(rig.controller.calm.value.calm, isTrue);
+    final bool calmAfterPan = calm.value.calm;
+    expect(calmAfterPan, isTrue);
+    // ignore: prefer-moving-to-variable, each call ends the current trackpad gesture
     await tester.sendEventToBinding(trackpad.panZoomEnd());
     await _ms(tester, 1100);
   });
@@ -260,8 +279,10 @@ void main() {
     'blocking states: Hide controls off, an open preview, the flyout, a surface, an edge drag, an item drag',
     (tester) async {
       final _Rig rig = await _pump(tester, _Rig());
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final ShellController shell = rig.controller;
+      final CalmController calm = shell.calm;
       Future<void> expectStill(String reason) async {
         await _wheel(tester, 100);
         await _ms(tester, 200);
@@ -280,13 +301,16 @@ void main() {
       shell.closePreview();
 
       useShellWindow(tester, const Size(1000, 900));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       shell.activate('undo');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(shell.flyoutOpen, isTrue);
       await expectStill('the flyout');
       shell.unpin();
       useShellWindow(tester);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
 
       final CalmHold menu = shell.openSurface();
@@ -294,6 +318,7 @@ void main() {
       menu.release();
 
       shell.activate('bookmarks');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final TestGesture drag = await tester.startGesture(
         tester.getCenter(_edge('panel-edge')),
@@ -303,15 +328,16 @@ void main() {
       await tester.pump();
       // The drag's window-wide cursor region swallows a wheel, so the scrolling comes the way Epic 10's pans do.
       expect(shell.edgeDragging, isTrue);
-      expect(shell.calm.held, isTrue);
+      expect(calm.held, isTrue);
       ShellScope.of(tester.element(find.byKey(_graph))).reportUserScroll(100);
       await _ms(tester, 200);
-      expect(shell.calm.value.calm, isFalse, reason: 'an edge drag');
+      final bool calmDuringEdgeDrag = calm.value.calm;
+      expect(calmDuringEdgeDrag, isFalse, reason: 'an edge drag');
       expect(_fade(tester, _place), 1, reason: 'an edge drag');
       await drag.up();
       await tester.pump(const Duration(milliseconds: 500));
       expect(shell.edgeDragging, isFalse);
-      expect(shell.calm.held, isFalse);
+      expect(calm.held, isFalse);
 
       final CalmHold item = shell.startItemDrag();
       await tester.pump();
@@ -327,7 +353,8 @@ void main() {
 
       await _wheel(tester, 31);
       await tester.pump();
-      expect(shell.calm.value.calm, isTrue, reason: 'with every hold released calm starts again');
+      final bool calmAfterRelease = calm.value.calm;
+      expect(calmAfterRelease, isTrue, reason: 'with every hold released calm starts again');
       await _ms(tester, 1100);
     },
   );
@@ -335,14 +362,17 @@ void main() {
   testWidgets('under reduce motion the groups fade out and back with no translation', (tester) async {
     final _Rig rig = await _pump(tester, _Rig(), appearance: const ZsAppearance(reduceMotion: true));
     await tester.pumpAndSettle();
-    final Offset rest = tester.getTopLeft(find.byKey(_place));
+    final Finder place = find.byKey(_place);
+    final Offset rest = tester.getTopLeft(place);
     await _wheel(tester, 40);
     await _ms(tester, 90);
     expect(_fade(tester, _place), allOf(greaterThan(0), lessThan(1)));
-    expect(tester.getTopLeft(find.byKey(_place)), rest);
+    final Offset placeMidFade = tester.getTopLeft(place);
+    expect(placeMidFade, rest);
     await _ms(tester, 90);
     expect(_fade(tester, _place), 0);
-    expect(tester.getTopLeft(find.byKey(_place)), rest);
+    final Offset placeFaded = tester.getTopLeft(place);
+    expect(placeFaded, rest);
     expect(rig.controller.calm.value.calm, isTrue);
     await _ms(tester, 1100);
   });
@@ -362,16 +392,21 @@ void main() {
               ),
             )
             .any((widget) => widget.excluding);
-        expect(excluded(), isTrue, reason: 'hidden behind the inspector');
+        final bool excludedBehindInspector = excluded();
+        expect(excludedBehindInspector, isTrue, reason: 'hidden behind the inspector');
 
         await _wheel(tester, 40);
         await _ms(tester, 60);
         expect(_fade(tester, _minimap), allOf(greaterThan(0), lessThan(1)));
-        expect(excluded(), isFalse);
-        final double moving = tester.getTopLeft(find.byKey(_minimap)).dx;
+        final bool excludedWhileReturning = excluded();
+        expect(excludedWhileReturning, isFalse);
+        final Finder minimapBox = find.byKey(_minimap);
+        final Offset movingTopLeft = tester.getTopLeft(minimapBox);
+        final double moving = movingTopLeft.dx;
         await _ms(tester, 400);
         expect(_fade(tester, _minimap), 1);
-        final double rest = tester.getTopLeft(find.byKey(_minimap)).dx;
+        final Offset restTopLeft = tester.getTopLeft(minimapBox);
+        final double rest = restTopLeft.dx;
         expect(moving, reduce ? rest : greaterThan(rest));
         await _ms(tester, 1100);
       },
@@ -396,12 +431,13 @@ void main() {
     focus.requestFocus();
     // The caret blinks while the field has focus, so the test steps the clock instead of settling.
     await tester.pump();
-    final Offset rest = tester.getTopLeft(find.byKey(_inspector));
+    final Finder inspector = find.byKey(_inspector);
+    final Offset rest = tester.getTopLeft(inspector);
     await _wheel(tester, 40);
     await _ms(tester, 200);
     expect(rig.controller.calm.value, const CalmPhase(calm: true, inspectorPinned: true));
     expect(_fade(tester, _inspector), 1);
-    expect(tester.getTopLeft(find.byKey(_inspector)), rest);
+    expect(tester.getTopLeft(inspector), rest);
     expect(_fade(tester, _minimap), 0, reason: 'the pinned inspector keeps the minimap behind it');
     focus.unfocus();
     await tester.pump();
@@ -455,12 +491,13 @@ void main() {
     await _ms(tester, 250);
     focus.requestFocus();
     await tester.pump();
-    final Offset rest = tester.getTopLeft(find.byKey(_inspector));
+    final Finder inspector = find.byKey(_inspector);
+    final Offset rest = tester.getTopLeft(inspector);
     await _wheel(tester, 40);
     await _ms(tester, 200);
     expect(rig.controller.calm.value, const CalmPhase(calm: true));
     expect(_fade(tester, _inspector), 0);
-    expect(tester.getTopLeft(find.byKey(_inspector)), rest + const Offset(16, 0));
+    expect(tester.getTopLeft(inspector), rest + const Offset(16, 0));
     await _ms(tester, 100);
     expect(_fade(tester, _minimap), 1, reason: 'the minimap comes forward where the inspector was');
     await _ms(tester, 1100);
@@ -469,17 +506,26 @@ void main() {
   testWidgets('the inspector coming and going keeps the rail and the pinned panel as they are', (tester) async {
     final _Rig rig = await _pump(tester, _Rig(minimap: false));
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    final State<StatefulWidget> panels = tester.state(find.byType(ShellPanels));
-    final State<StatefulWidget> panel = tester.state(find.byType(PinnedPanel));
+    final Finder shellPanels = find.byType(ShellPanels);
+    final Finder pinnedPanel = find.byType(PinnedPanel);
+    final State<StatefulWidget> panels = tester.state(shellPanels);
+    final State<StatefulWidget> panel = tester.state(pinnedPanel);
+    final Matcher samePanel = same(panel);
     rig.inspector = false;
-    await tester.pumpWidget(rig.shell());
-    expect(tester.state(find.byType(ShellPanels)), same(panels));
-    expect(tester.state(find.byType(PinnedPanel)), same(panel), reason: 'no remount, so no replayed entrance');
-    expect(ZsFade.of(tester.element(find.byType(PinnedPanel))), 1);
+    final Widget withoutInspector = rig.shell();
+    await tester.pumpWidget(withoutInspector);
+    expect(tester.state(shellPanels), same(panels));
+    final State<StatefulWidget> panelWithoutInspector = tester.state(pinnedPanel);
+    expect(panelWithoutInspector, samePanel, reason: 'no remount, so no replayed entrance');
+    expect(ZsFade.of(tester.element(pinnedPanel)), 1);
     rig.inspector = true;
-    await tester.pumpWidget(rig.shell());
-    expect(tester.state(find.byType(PinnedPanel)), same(panel));
+    final Widget withInspector = rig.shell();
+    await tester.pumpWidget(withInspector);
+    final State<StatefulWidget> panelWithInspector = tester.state(pinnedPanel);
+    expect(panelWithInspector, samePanel);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   });
 
@@ -494,15 +540,18 @@ void main() {
     await tester.pump();
     double edgeOpacity() =>
         tester.widget<Opacity>(find.ancestor(of: _edge('panel-edge'), matching: find.byType(Opacity)).first).opacity;
-    expect(edgeOpacity(), 1);
+    final double edgeOpacityAtRest = edgeOpacity();
+    expect(edgeOpacityAtRest, 1);
     await _wheel(tester, 40);
     await _ms(tester, 200);
     expect(rig.controller.calm.value.calm, isTrue);
-    expect(edgeOpacity(), 0, reason: 'its line and focus ring leave with the panel');
+    final double edgeOpacityDuringCalm = edgeOpacity();
+    expect(edgeOpacityDuringCalm, 0, reason: 'its line and focus ring leave with the panel');
     // Calm ends at 650; the frame that sees it starts the return, which takes 60 + 340.
     await _ms(tester, 700);
     await _ms(tester, 500);
-    expect(edgeOpacity(), 1);
+    final double edgeOpacityAfterReturn = edgeOpacity();
+    expect(edgeOpacityAfterReturn, 1);
   });
 
   testWidgets('the stale notice fades in over 200 ms with no movement at top 68, centred, and out over 180', (
@@ -511,22 +560,26 @@ void main() {
     final rig = _Rig(stale: true);
     await _pump(tester, rig);
     await tester.pump();
-    final Rect rect = tester.getRect(find.byKey(_stale));
-    final Rect island = tester.getRect(find.ancestor(of: find.byKey(_stale), matching: find.byType(ZsIsland)));
+    final Finder staleNotice = find.byKey(_stale);
+    final Matcher midFade = allOf(greaterThan(0), lessThan(1));
+    final Rect rect = tester.getRect(staleNotice);
+    final Rect island = tester.getRect(find.ancestor(of: staleNotice, matching: find.byType(ZsIsland)));
     expect(island.top, 68);
     expect(island.center.dx, 720);
     await _ms(tester, 100);
-    expect(_fade(tester, _stale), allOf(greaterThan(0), lessThan(1)));
-    expect(tester.getRect(find.byKey(_stale)), rect);
+    expect(_fade(tester, _stale), midFade);
+    final Rect rectFadingIn = tester.getRect(staleNotice);
+    expect(rectFadingIn, rect);
     await _ms(tester, 100);
     expect(_fade(tester, _stale), 1);
     rig.stale = false;
     await tester.pumpWidget(rig.shell());
     await _ms(tester, 90);
-    expect(_fade(tester, _stale), allOf(greaterThan(0), lessThan(1)));
-    expect(tester.getRect(find.byKey(_stale)), rect);
+    expect(_fade(tester, _stale), midFade);
+    final Rect rectFadingOut = tester.getRect(staleNotice);
+    expect(rectFadingOut, rect);
     await _ms(tester, 91);
-    expect(find.byKey(_stale), findsNothing);
+    expect(staleNotice, findsNothing);
   });
 
   testWidgets('without a canvas the shell fills the window with a plain --canvas-base box', (tester) async {
@@ -548,6 +601,7 @@ void main() {
 
   testWidgets('below the bar row a press between islands reaches the graph; on an island it does not', (tester) async {
     final _Rig rig = await _pump(tester, _Rig());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(600, 400), const Offset(40, -40));
     expect(rig.presses, 1);
@@ -555,6 +609,7 @@ void main() {
     await tester.dragFrom(tester.getCenter(find.byKey(_inspector)), const Offset(40, 40));
     await tester.dragFrom(tester.getCenter(find.byKey(_place)), const Offset(0, 40));
     expect(rig.presses, 1);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   });
 
@@ -567,19 +622,25 @@ void main() {
       const GraphInsets(top: 68, left: 76, right: 484, bottom: 12, inspectorWidth: 460, minimapWidth: 0),
     );
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(rig.insets.last.left, 388);
     rig
       ..inspector = false
       ..minimap = true;
-    await tester.pumpWidget(rig.shell());
-    expect(rig.insets.last.right, 158);
-    expect(rig.insets.last.minimapWidth, 134);
+    final Widget minimapOnly = rig.shell();
+    await tester.pumpWidget(minimapOnly);
+    final GraphInsets insetsMinimapOnly = rig.insets.last;
+    expect(insetsMinimapOnly.right, 158);
+    expect(insetsMinimapOnly.minimapWidth, 134);
     rig.minimap = false;
-    await tester.pumpWidget(rig.shell());
-    expect(rig.insets.last.right, 12);
+    final Widget bare = rig.shell();
+    await tester.pumpWidget(bare);
+    final GraphInsets insetsBare = rig.insets.last;
+    expect(insetsBare.right, 12);
     await tester.pumpWidget(rig.shell(appearance: const ZsAppearance(fullScreen: true)));
     expect(rig.insets.last.top, 68);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   });
 
@@ -590,11 +651,13 @@ void main() {
       (tester) async {
         final _Rig rig = await _pump(tester, _Rig()..inspector = false, appearance: ZsAppearance(reduceMotion: reduce));
         expect(_cardWidth(tester), 134);
-        expect(rig.insets.last.right, 158);
+        final GraphInsets insetsBefore = rig.insets.last;
+        expect(insetsBefore.right, 158);
         rig.minimapWidth.value = 234;
         await tester.pump();
-        expect(rig.insets.last.right, 258, reason: 'the graph keeps its right inset beside the new column');
-        expect(rig.insets.last.minimapWidth, 234);
+        final GraphInsets insetsAfter = rig.insets.last;
+        expect(insetsAfter.right, 258, reason: 'the graph keeps its right inset beside the new column');
+        expect(insetsAfter.minimapWidth, 234);
         await tester.pump(const Duration(milliseconds: 100));
         final double midway = _cardWidth(tester);
         if (reduce) {
@@ -618,14 +681,16 @@ void main() {
     await tester.pumpAndSettle();
     final GraphInsets insets = rig.insets.last;
     final Rect visible = insets.visibleRect(shellWindow);
-    final Rect pill = tester.getRect(find.ancestor(of: find.byKey(_pill), matching: find.byType(ZsIsland)));
-    expect(pill.center.dx, visible.center.dx);
+    final double visibleCentre = visible.center.dx;
+    final Finder island = find.byType(ZsIsland);
+    final Rect pill = tester.getRect(find.ancestor(of: find.byKey(_pill), matching: island));
+    expect(pill.center.dx, visibleCentre);
     expect(pill.bottom, 900 - 20);
     rig.toast = true;
     await tester.pumpWidget(rig.shell());
     expect(find.byKey(_pill), findsNothing);
-    final Rect toast = tester.getRect(find.ancestor(of: find.byKey(_toast), matching: find.byType(ZsIsland)));
-    expect(toast.center.dx, visible.center.dx);
+    final Rect toast = tester.getRect(find.ancestor(of: find.byKey(_toast), matching: island));
+    expect(toast.center.dx, visibleCentre);
     expect(toast.bottom, 900 - 20);
   });
 
@@ -649,16 +714,19 @@ void main() {
       }
 
       final _Rig rig = await _pump(tester, _Rig());
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       rig.controller.activate('bookmarks');
       await _ms(tester, 100);
       expectNoFadedFilter('the panel entrance');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await _wheel(tester, 40);
       await _ms(tester, 90);
       expectNoFadedFilter('calm');
       await _ms(tester, 1100);
       useShellWindow(tester, const Size(1000, 900));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       rig.controller
         ..unpin()
@@ -666,6 +734,7 @@ void main() {
       await _ms(tester, 100);
       expect(rig.controller.flyoutOpen, isTrue);
       expectNoFadedFilter('the flyout');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     },
   );
@@ -675,16 +744,20 @@ void main() {
   ) async {
     final _Rig rig = await _pump(tester, _Rig(toast: true, stale: true));
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     rig.controller.railEnter('undo');
     await _ms(tester, 90);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(find.byType(RailPreview), findsOneWidget);
     expect(tester.takeException(), isNull);
     useShellWindow(tester, const Size(1000, 900));
     rig.controller.closePreview();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     rig.controller.activate('undo');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(rig.controller.flyoutOpen, isTrue);
     expect(tester.takeException(), isNull);
@@ -698,10 +771,11 @@ void main() {
       await _pump(tester, _Rig(minimap: false));
       await tester.pumpAndSettle();
       expect(island(tester), const Rect.fromLTRB(1440 - 12 - 460, 68, 1440 - 12, 900 - 12));
-      final Rect edge = tester.getRect(_edge('inspector-edge'));
+      final Finder inspectorEdge = _edge('inspector-edge');
+      final Rect edge = tester.getRect(inspectorEdge);
       expect(edge.left, 1440 - 12 - 460 - 7, reason: '7 in the gap, 3 over the island');
       expect(edge.width, 10);
-      expect(tester.widget<ZsResizeEdge>(_edge('inspector-edge')).side, ZsResizeSide.left);
+      expect(tester.widget<ZsResizeEdge>(inspectorEdge).side, ZsResizeSide.left);
     });
 
     testWidgets('a drag on its edge sets the width from 380 to where 320 of graph remain (no 720 maximum), commits on '
@@ -710,81 +784,95 @@ void main() {
     ) async {
       final _Rig rig = await _pump(tester, _Rig(minimap: false));
       final commits = <double>[];
-      rig.controller.onInspectorWidthCommitted = commits.add;
+      final ShellController controller = rig.controller..onInspectorWidthCommitted = commits.add;
+      final Finder inspectorEdge = _edge('inspector-edge');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final TestGesture drag = await tester.startGesture(
-        tester.getCenter(_edge('inspector-edge')),
+        tester.getCenter(inspectorEdge),
         kind: PointerDeviceKind.mouse,
       );
       await drag.moveBy(const Offset(-60, 0));
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 520, reason: 'dragging left widens it');
+      expect(controller.inspectorWidth, 520, reason: 'dragging left widens it');
       expect(island(tester).width, 520);
       await drag.moveBy(const Offset(-900, 0));
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 1440 - 76 - 24 - 320);
+      expect(controller.inspectorWidth, 1440 - 76 - 24 - 320);
       await drag.moveBy(const Offset(2000, 0));
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 380);
+      expect(controller.inspectorWidth, 380);
       expect(commits, isEmpty);
       await drag.up();
       await tester.pump();
       expect(commits, <double>[380]);
       await tester.pump(const Duration(milliseconds: 500));
 
-      await tester.tap(_edge('inspector-edge'), kind: PointerDeviceKind.mouse);
+      await tester.tap(inspectorEdge, kind: PointerDeviceKind.mouse);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(_edge('inspector-edge'), kind: PointerDeviceKind.mouse);
+      await tester.tap(inspectorEdge, kind: PointerDeviceKind.mouse);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(rig.controller.inspectorWidth, 460);
+      expect(controller.inspectorWidth, 460);
       expect(commits.last, 460);
     });
 
     testWidgets('a narrow window stops the drag where 320 px of graph stay', (tester) async {
       final _Rig rig = await _pump(tester, _Rig(minimap: false));
       useShellWindow(tester, const Size(1000, 900));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(tester.widget<ZsResizeEdge>(_edge('inspector-edge')).max, 1000 - 76 - 24 - 320);
+      final Finder inspectorEdge = _edge('inspector-edge');
+      expect(tester.widget<ZsResizeEdge>(inspectorEdge).max, 1000 - 76 - 24 - 320);
       final TestGesture drag = await tester.startGesture(
-        tester.getCenter(_edge('inspector-edge')),
+        tester.getCenter(inspectorEdge),
         kind: PointerDeviceKind.mouse,
       );
       await drag.moveBy(const Offset(-400, 0));
       await tester.pump();
       expect(rig.controller.inspectorWidth, 580);
       await drag.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     });
 
     testWidgets('keys on the edge: ← 10 wider, ⇧← 50, Home 380, End the graph limit, ↩ 460', (tester) async {
       final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final ShellController controller = rig.controller;
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Element inner = tester.element(
         find.descendant(of: _edge('inspector-edge'), matching: find.byType(MouseRegion)).last,
       );
       Focus.of(inner).requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 470);
+      expect(controller.inspectorWidth, 470);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 520);
+      expect(controller.inspectorWidth, 520);
       await tester.sendKeyEvent(LogicalKeyboardKey.home);
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 380);
+      expect(controller.inspectorWidth, 380);
       await tester.sendKeyEvent(LogicalKeyboardKey.end);
       await tester.pump();
-      expect(rig.controller.inspectorWidth, 1440 - 76 - 24 - 320);
+      expect(controller.inspectorWidth, 1440 - 76 - 24 - 320);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(rig.controller.inspectorWidth, 460);
+      expect(controller.inspectorWidth, 460);
     });
 
     testWidgets('closing during an edge drag ends the drag: no edge dragging, calm released (I3)', (tester) async {
       final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final ShellController controller = rig.controller;
+      final CalmController calm = controller.calm;
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final TestGesture drag = await tester.startGesture(
         tester.getCenter(_edge('inspector-edge')),
@@ -792,15 +880,16 @@ void main() {
       );
       await drag.moveBy(const Offset(-20, 0));
       await tester.pump();
-      expect(rig.controller.edgeDragging, isTrue);
-      expect(rig.controller.calm.held, isTrue);
+      expect(controller.edgeDragging, isTrue);
+      expect(calm.held, isTrue);
       rig.inspector = false;
       await tester.pumpWidget(rig.shell());
       await tester.pump();
       expect(_edge('inspector-edge'), findsNothing, reason: 'the edge goes as the exit starts');
-      expect(rig.controller.edgeDragging, isFalse);
-      expect(rig.controller.calm.held, isFalse);
+      expect(controller.edgeDragging, isFalse);
+      expect(calm.held, isFalse);
       await drag.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     });
 
@@ -810,25 +899,31 @@ void main() {
       final rig = _Rig(minimap: false)..inspector = false;
       await _pump(tester, rig);
       rig.inspector = true;
-      await tester.pumpWidget(rig.shell());
+      final Widget withInspector = rig.shell();
+      await tester.pumpWidget(withInspector);
       const double rest = 1440 - 12 - 460;
+      final Matcher midFade = allOf(greaterThan(0), lessThan(1));
       expect(_fade(tester, _inspector), 0);
-      expect(island(tester).left, rest + 12);
+      final Rect islandEntering = island(tester);
+      expect(islandEntering.left, rest + 12);
       await _ms(tester, 100);
-      expect(_fade(tester, _inspector), allOf(greaterThan(0), lessThan(1)));
+      expect(_fade(tester, _inspector), midFade);
       await _ms(tester, 110);
       expect(_fade(tester, _inspector), 1);
-      expect(island(tester).left, rest);
+      final Rect islandEntered = island(tester);
+      expect(islandEntered.left, rest);
 
       rig.inspector = false;
-      await tester.pumpWidget(rig.shell());
+      final Widget withoutInspector = rig.shell();
+      await tester.pumpWidget(withoutInspector);
       await _ms(tester, 90);
-      expect(find.byKey(_inspector), findsOneWidget, reason: 'kept for the exit');
-      expect(_fade(tester, _inspector), allOf(greaterThan(0), lessThan(1)));
+      final Finder inspector = find.byKey(_inspector);
+      expect(inspector, findsOneWidget, reason: 'kept for the exit');
+      expect(_fade(tester, _inspector), midFade);
       expect(_ignored(tester, _inspector), isTrue);
       await _ms(tester, 100);
       await tester.pump();
-      expect(find.byKey(_inspector), findsNothing);
+      expect(inspector, findsNothing);
     });
 
     testWidgets('under reduce motion it fades in and out without a slide', (tester) async {
@@ -836,25 +931,34 @@ void main() {
       const appearance = ZsAppearance(reduceMotion: true);
       await _pump(tester, rig, appearance: appearance);
       rig.inspector = true;
-      await tester.pumpWidget(rig.shell(appearance: appearance));
+      final Widget withInspector = rig.shell(appearance: appearance);
+      await tester.pumpWidget(withInspector);
       const double rest = 1440 - 12 - 460;
       await _ms(tester, 100);
       expect(_fade(tester, _inspector), allOf(greaterThan(0), lessThan(1)));
-      expect(island(tester).left, rest);
+      final Rect islandEntering = island(tester);
+      expect(islandEntering.left, rest);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       rig.inspector = false;
-      await tester.pumpWidget(rig.shell(appearance: appearance));
+      final Widget withoutInspector = rig.shell(appearance: appearance);
+      await tester.pumpWidget(withoutInspector);
       await _ms(tester, 90);
-      expect(island(tester).left, rest);
+      final Rect islandLeaving = island(tester);
+      expect(islandLeaving.left, rest);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     });
   });
 
   testWidgets('ShellScope.maybeOf finds the controller in a slot and nothing outside a shell', (tester) async {
     final _Rig rig = await _pump(tester, _Rig());
-    expect(ShellScope.maybeOf(tester.element(find.byKey(_place))), same(rig.controller));
+    final Finder place = find.byKey(_place);
+    final Element placeInShell = tester.element(place);
+    expect(ShellScope.maybeOf(placeInShell), same(rig.controller));
 
     await tester.pumpWidget(const SizedBox(key: _place));
-    expect(ShellScope.maybeOf(tester.element(find.byKey(_place))), isNull);
+    final Element placeOutsideShell = tester.element(place);
+    expect(ShellScope.maybeOf(placeOutsideShell), isNull);
   });
 }

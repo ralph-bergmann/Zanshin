@@ -58,16 +58,17 @@ void main() {
       await tester.pumpWidget(zsHost(const ZsNamiMark(chip: true), appearance: ZsAppearance(theme: theme)));
       final Finder mark = find.byType(ZsNamiMark);
       final tile = RRect.fromRectAndRadius(Offset.zero & const Size.square(28), const Radius.circular(28 * 58 / 256));
+      final BoxShadow back = parts[1];
       expect(
         mark,
         paints
-          ..rrect(rrect: tile.shift(parts[1].offset).inflate(parts[1].spreadRadius), color: parts[1].color)
+          ..rrect(rrect: tile.shift(back.offset).inflate(back.spreadRadius), color: back.color)
           ..rrect(rrect: tile.shift(parts.first.offset).inflate(parts.first.spreadRadius), color: parts.first.color)
           ..rrect(rrect: tile),
       );
 
       await tester.pumpWidget(zsHost(const ZsNamiMark(), appearance: ZsAppearance(theme: theme)));
-      expect(mark, isNot(paints..rrect(color: parts[1].color)));
+      expect(mark, isNot(paints..rrect(color: back.color)));
     });
   }
 
@@ -91,8 +92,9 @@ void main() {
   testWidgets('VoiceOver reads the image "Zanshin"; the box reports its size as its intrinsic width', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(zsHost(const ZsNamiMark(size: 40)));
-    expect(tester.getSemantics(find.byType(ZsNamiMark)), isSemantics(label: 'Zanshin', isImage: true));
-    final RenderBox box = tester.renderObject(find.byType(ZsNamiMark));
+    final Finder mark = find.byType(ZsNamiMark);
+    expect(tester.getSemantics(mark), isSemantics(label: 'Zanshin', isImage: true));
+    final RenderBox box = tester.renderObject(mark);
     expect(box.getMaxIntrinsicWidth(double.infinity), 40);
     expect(box.getMinIntrinsicHeight(double.infinity), 40);
     handle.dispose();

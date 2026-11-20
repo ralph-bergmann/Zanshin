@@ -49,7 +49,7 @@ List<String> splitRevsetUnion(String revset) {
   terms.add(current.toString());
   return <String>[
     for (final String term in terms)
-      if (term.trim().isNotEmpty) term.trim(),
+      if (term.trim() case final String trimmed when trimmed.isNotEmpty) trimmed,
   ];
 }
 

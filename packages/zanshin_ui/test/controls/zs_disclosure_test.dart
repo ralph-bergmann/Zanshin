@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,21 +48,26 @@ void main() {
     addTearDown(inside.dispose);
     final toggles = <bool>[];
     await tester.pumpWidget(_disclosure(inside: inside, onToggle: toggles.add));
-    expect(tester.getSize(find.byType(ZsDisclosure)).height, 30);
-    expect(find.bySemanticsLabel('body'), findsNothing);
+    final Finder disclosure = find.byType(ZsDisclosure);
+    final Size closed = tester.getSize(disclosure);
+    expect(closed.height, 30);
+    final Finder body = find.bySemanticsLabel('body');
+    expect(body, findsNothing);
     inside.requestFocus();
     await tester.pump();
     expect(inside.hasFocus, isFalse);
     await tester.tap(find.text('Conflicts'));
     await tester.pump();
     await tester.pump(ZsMotion.full.durExpand ~/ 2);
-    final double half = tester.getSize(find.byType(ZsDisclosure)).height;
+    final Size halfway = tester.getSize(disclosure);
+    final double half = halfway.height;
     expect(half, greaterThan(30));
     expect(half, lessThan(150));
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(ZsDisclosure)).height, 150);
+    final Size open = tester.getSize(disclosure);
+    expect(open.height, 150);
     expect(toggles, <bool>[true]);
-    expect(find.bySemanticsLabel('body'), findsOneWidget);
+    expect(body, findsOneWidget);
     handle.dispose();
   });
 
@@ -70,7 +76,9 @@ void main() {
     await tester.pumpWidget(_disclosure(onToggle: toggles.add));
     Focus.of(tester.element(find.text('Conflicts'))).requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -87,24 +95,30 @@ void main() {
 
   testWidgets('hover is --fl-hover with the label --text', (tester) async {
     await tester.pumpWidget(_disclosure());
-    expect(tester.widget<Text>(find.text('Conflicts')).style?.color, c.textMuted);
-    await hover(tester, find.text('Conflicts'));
+    final Finder title = find.text('Conflicts');
+    final Text atRest = tester.widget<Text>(title);
+    expect(atRest.style?.color, c.textMuted);
+    await hover(tester, title);
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('Conflicts')).style?.color, c.text);
+    final Text hovered = tester.widget<Text>(title);
+    expect(hovered.style?.color, c.text);
     expect(find.byType(ZsDisclosure), paints..something(rrectOf(color: c.flHover)));
   });
 
   testWidgets('VoiceOver: a button, collapsed then expanded, with its count', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_disclosure());
+    final Finder disclosure = find.bySemanticsIdentifier('disclosure');
+    final SemanticsNode collapsed = tester.getSemantics(disclosure);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('disclosure')),
+      collapsed,
       isSemantics(label: 'Conflicts', value: '3', isButton: true, hasExpandedState: true, isExpanded: false),
     );
     await tester.tap(find.text('Conflicts'));
     await tester.pumpAndSettle();
+    final SemanticsNode expanded = tester.getSemantics(disclosure);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('disclosure')),
+      expanded,
       isSemantics(isExpanded: true),
     );
     handle.dispose();

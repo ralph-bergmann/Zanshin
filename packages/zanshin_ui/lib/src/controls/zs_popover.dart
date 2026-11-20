@@ -219,6 +219,7 @@ class ZsOptionLink extends StatelessWidget implements ZsControl {
         const clear = Color(0x00000000);
         final String? action = this.action;
         final String? shortcut = this.shortcut;
+        final TextStyle sansMd = zsSans(ZsType.fsMd);
         return ZsLerpBuilder<(Color, Color)>(
           value: (
             status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
@@ -247,8 +248,8 @@ class ZsOptionLink extends StatelessWidget implements ZsControl {
                         mainAxisSize: MainAxisSize.min,
                         spacing: 6,
                         children: <Widget>[
-                          if (action != null) Text(action, style: zsSans(ZsType.fsMd).copyWith(color: rung.dim)),
-                          if (shortcut != null) Text(shortcut, style: zsSans(ZsType.fsMd).copyWith(color: rung.faint)),
+                          if (action != null) Text(action, style: sansMd.copyWith(color: rung.dim)),
+                          if (shortcut != null) Text(shortcut, style: sansMd.copyWith(color: rung.faint)),
                         ],
                       ),
                   ],

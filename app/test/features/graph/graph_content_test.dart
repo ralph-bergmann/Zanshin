@@ -346,12 +346,13 @@ void main() {
       source.contentRespond = (_, _) => throw const ZanshinFfiException('jj.operation_not_found', 'gone');
       await pump(tester);
       await settle(tester);
-      expect(source.contentRequests, hasLength(1));
+      final Matcher onePage = hasLength(1);
+      expect(source.contentRequests, onePage);
       // Nothing asks again on its own.
       for (var i = 0; i < 4; i++) {
         await tester.pump(graphContentSettle);
       }
-      expect(source.contentRequests, hasLength(1));
+      expect(source.contentRequests, onePage);
       source
         ..contentRespond = ((_, ids) => <String, GraphCommitContent>{
           for (final String id in ids) id: GraphCommitContent(subject: 'about $id'),
@@ -443,7 +444,8 @@ void main() {
       final Rect? bar = r100.debugSkeletonBar;
       expect(bar, isNotNull);
       expect(r100, paints..something((method, args) => method == #drawRRect && (args.first as RRect).outerRect == bar));
-      expect(find.bySemanticsLabel(RegExp('about c-r100')), findsNothing);
+      final Finder subjectLabel = find.bySemanticsLabel(RegExp('about c-r100'));
+      expect(subjectLabel, findsNothing);
       final rects = <String, Rect>{
         for (final RenderGraphCard card in _cards(tester)) card.data.key: card.localToGlobal(Offset.zero) & card.size,
       };
@@ -454,7 +456,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(r100.debugSkeletonBar, isNull);
-      expect(find.bySemanticsLabel(RegExp('about c-r100')), findsOneWidget);
+      expect(subjectLabel, findsOneWidget);
       for (final RenderGraphCard card in _cards(tester)) {
         expect(card.localToGlobal(Offset.zero) & card.size, rects[card.data.key], reason: card.data.key);
       }
@@ -476,14 +478,16 @@ void main() {
       source.holdContent = true;
       await pump(tester, mode: GraphMode.compact);
       await settle(tester);
-      expect(model.request?.mode, GraphMode.compact);
+      final GraphMode? modeBefore = model.request?.mode;
+      expect(modeBefore, GraphMode.compact);
       expect(source.heldContent, hasLength(1));
       final GraphLayout before = model.layout!;
       model.setMode(GraphMode.free);
       await tester.pump();
       await tester.pump();
       expect(model.layout, isNot(same(before)));
-      expect(model.request?.mode, GraphMode.free);
+      final GraphMode? modeAfter = model.request?.mode;
+      expect(modeAfter, GraphMode.free);
       final GraphCanvas canvas = tester.widget<GraphCanvas>(find.byType(GraphCanvas));
       expect(canvas.layout, same(model.layout));
       expect(_cardOf('r100'), findsOneWidget);

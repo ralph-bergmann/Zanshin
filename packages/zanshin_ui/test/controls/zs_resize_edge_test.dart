@@ -104,13 +104,16 @@ void main() {
     await drag.moveBy(const Offset(25, 0));
     await tester.pump();
     expect(log.events, <String>['start']);
-    expect(log.changes.last, 325);
+    final double afterMove = log.changes.last;
+    expect(afterMove, 325);
     await drag.moveBy(const Offset(400, 0));
     await tester.pump();
-    expect(log.changes.last, 440, reason: 'clamped to the maximum');
+    final double pastMax = log.changes.last;
+    expect(pastMax, 440, reason: 'clamped to the maximum');
     await drag.moveBy(const Offset(-900, 0));
     await tester.pump();
-    expect(log.changes.last, 240, reason: 'clamped to the minimum');
+    final double pastMin = log.changes.last;
+    expect(pastMin, 240, reason: 'clamped to the minimum');
     expect(log.ends, isEmpty, reason: 'nothing is committed during the drag');
     await drag.up();
     await tester.pump();
@@ -153,6 +156,7 @@ void main() {
   ) async {
     final log = _Log();
     await tester.pumpWidget(_edge(log));
+    // ignore: prefer-moving-to-variable, each call starts a new gesture
     TestGesture drag = await tester.startGesture(tester.getCenter(_strip), kind: PointerDeviceKind.mouse);
     await drag.moveBy(const Offset(20, 0));
     await tester.pump();
@@ -166,6 +170,7 @@ void main() {
 
     final held = _Log();
     await tester.pumpWidget(_edge(held, start: 280, max: 280));
+    // ignore: prefer-moving-to-variable, each call starts a new gesture
     drag = await tester.startGesture(tester.getCenter(_strip), kind: PointerDeviceKind.mouse);
     await drag.moveBy(const Offset(40, 0));
     await tester.pump();
@@ -233,13 +238,16 @@ void main() {
     await tester.pump();
     await drag.moveTo(Offset(tester.getCenter(_strip).dx + 20, 5));
     await tester.pump();
-    expect(activeCursor(), SystemMouseCursors.resizeColumn, reason: 'held far from the strip');
+    final MouseCursor? heldAway = activeCursor();
+    expect(heldAway, SystemMouseCursors.resizeColumn, reason: 'held far from the strip');
     await drag.moveTo(const Offset(5, 5));
     await tester.pump();
-    expect(activeCursor(), SystemMouseCursors.resizeRight, reason: 'clamped at the minimum');
+    final MouseCursor? atMinimum = activeCursor();
+    expect(atMinimum, SystemMouseCursors.resizeRight, reason: 'clamped at the minimum');
     await drag.up();
     await tester.pump();
-    expect(activeCursor(), isNot(SystemMouseCursors.resizeRight));
+    final MouseCursor? released = activeCursor();
+    expect(released, isNot(SystemMouseCursors.resizeRight));
     await _settleTaps(tester);
   });
 
@@ -251,10 +259,12 @@ void main() {
     await tester.tap(_strip);
     await tester.pump();
     await _pumpMs(tester, 100);
-    expect(log.changes.last, allOf(greaterThan(300), lessThan(400)));
+    final double midway = log.changes.last;
+    expect(midway, allOf(greaterThan(300), lessThan(400)));
     expect(log.ends, isEmpty);
     await _pumpMs(tester, 120);
-    expect(log.changes.last, 300);
+    final double done = log.changes.last;
+    expect(done, 300);
     expect(log.ends, <double>[300]);
 
     final reduced = _Log();
@@ -273,25 +283,34 @@ void main() {
   ) async {
     final log = _Log();
     await _tabTo(tester, (before) => _edge(log, before: before));
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    expect(log.changes.last, 310);
+    final double afterRight = log.changes.last;
+    expect(afterRight, 310);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
-    expect(log.changes.last, 300);
+    final double afterLeft = log.changes.last;
+    expect(afterLeft, 300);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    expect(log.changes.last, 350);
+    final double afterShiftRight = log.changes.last;
+    expect(afterShiftRight, 350);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
-    expect(log.changes.last, 440);
+    final double afterEnd = log.changes.last;
+    expect(afterEnd, 440);
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
-    expect(log.changes.last, 240);
+    final double afterHome = log.changes.last;
+    expect(afterHome, 240);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
-    expect(log.changes.last, 300);
+    final double afterEnter = log.changes.last;
+    expect(afterEnter, 300);
     expect(log.ends, <double>[310, 300, 350, 440, 240, 300]);
 
     final left = _Log();
     await _tabTo(tester, (before) => _edge(left, side: ZsResizeSide.left, before: before));
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(left.changes.last, 290, reason: 'on the left side → narrows: the edge follows the arrow');
   });
@@ -307,38 +326,49 @@ void main() {
   ) async {
     await tester.pumpWidget(_edge(_Log()));
     final TestGesture mouse = await hover(tester, _strip);
+    final PaintPattern line = _line(c);
+    final Matcher noLine = isNot(line);
     await _pumpMs(tester, 149);
-    expect(_strip, isNot(_line(c)));
+    expect(_strip, noLine);
     await _pumpMs(tester, 1);
     await _pumpMs(tester, 120);
-    expect(_strip, _line(c));
+    expect(_strip, line);
     await mouse.moveTo(Offset.zero);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(_strip, isNot(_line(c)));
+    expect(_strip, noLine);
 
-    await mouse.moveTo(tester.getCenter(_strip));
+    final Offset centerToHover = tester.getCenter(_strip);
+    await mouse.moveTo(centerToHover);
     await tester.pump();
-    await mouse.down(tester.getCenter(_strip));
+    final Offset centerToPress = tester.getCenter(_strip);
+    await mouse.down(centerToPress);
     await mouse.moveBy(const Offset(20, 0));
     await tester.pump();
     await _pumpMs(tester, 60);
-    expect(_strip, _line(c), reason: 'no wait while dragging');
+    expect(_strip, line, reason: 'no wait while dragging');
     await mouse.up();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(_edge(_Log(), appearance: const ZsAppearance(inactive: true)));
     await mouse.moveTo(Offset.zero);
-    await mouse.moveTo(tester.getCenter(_strip));
+    final Offset centerInactive = tester.getCenter(_strip);
+    await mouse.moveTo(centerInactive);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(_strip, isNot(_line(c)), reason: 'an inactive window paints no hover');
+    expect(_strip, noLine, reason: 'an inactive window paints no hover');
 
     final inert = _Log();
     await tester.pumpWidget(_edge(inert, inert: true));
     await mouse.moveTo(Offset.zero);
-    await mouse.moveTo(tester.getCenter(_strip));
+    final Offset centerInert = tester.getCenter(_strip);
+    await mouse.moveTo(centerInert);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(_strip, isNot(_line(c)));
-    await mouse.down(tester.getCenter(_strip));
+    expect(_strip, noLine);
+    final Offset centerInertToPress = tester.getCenter(_strip);
+    await mouse.down(centerInertToPress);
     await mouse.moveBy(const Offset(20, 0));
     await mouse.up();
     await tester.pump();

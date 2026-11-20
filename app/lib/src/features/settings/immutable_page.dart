@@ -63,6 +63,8 @@ class SettingsImmutablePage extends StatelessWidget {
       final List<String> labels => nameList(labels, 8, s.settingsImmutableMore).join(' · '),
     };
     final String trunk = vm.stringValue(trunkKey, project: true) ?? s.settingsTrunkDefault;
+    final String? tagNames = names(1);
+    final String? remoteBookmarkNames = names(2);
     final choices = <String>[
       for (final String name in vm.bookmarks)
         if (!heads.bookmarks.contains(name)) name,
@@ -84,15 +86,15 @@ class SettingsImmutablePage extends StatelessWidget {
             builtin(
               1,
               s.settingsImmutableTags,
-              names(1) == null ? s.settingsImmutableTagsHint : s.settingsImmutableTagsNamed(names(1)!),
+              tagNames == null ? s.settingsImmutableTagsHint : s.settingsImmutableTagsNamed(tagNames),
               'settings-immutable-tags',
             ),
             builtin(
               2,
               s.settingsImmutableRemoteBookmarks,
-              names(2) == null
+              remoteBookmarkNames == null
                   ? s.settingsImmutableRemoteBookmarksHint
-                  : s.settingsImmutableRemoteBookmarksNamed(names(2)!),
+                  : s.settingsImmutableRemoteBookmarksNamed(remoteBookmarkNames),
               'settings-immutable-remote-bookmarks',
             ),
             builtin(

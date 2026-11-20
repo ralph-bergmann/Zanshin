@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -253,11 +254,14 @@ void main() {
       await rig.pump(openUnderHome: 'code/work/mobile/myapp');
 
       expect(tester.getRect(rig.id('projects-window')), const Rect.fromLTWH(0, 0, 900, 640));
-      expect(tester.getTopLeft(find.text('Projects').last).dx, 212, reason: 'the title at sidebar + 12');
-      expect(tester.getCenter(find.text('Projects').last).dy, moreOrLessEquals(26), reason: 'on the block line');
-      expect(tester.getSize(rig.id('projects-search')).width, 230);
-      expect(tester.getRect(rig.id('projects-search')).center.dy, 26, reason: 'centred in the 52 pt header row');
-      expect(tester.getCenter(rig.id('projects-add-directory')).dy, moreOrLessEquals(26));
+      final Finder title = find.text('Projects').last;
+      final Finder search = rig.id('projects-search');
+      final Matcher onBlockLine = moreOrLessEquals(26);
+      expect(tester.getTopLeft(title).dx, 212, reason: 'the title at sidebar + 12');
+      expect(tester.getCenter(title).dy, onBlockLine, reason: 'on the block line');
+      expect(tester.getSize(search).width, 230);
+      expect(tester.getRect(search).center.dy, 26, reason: 'centred in the 52 pt header row');
+      expect(tester.getCenter(rig.id('projects-add-directory')).dy, onBlockLine);
       expect(find.text('Add directory'), findsOneWidget);
       expect(find.text('Clone…'), findsOneWidget);
       expect(find.text('New group'), findsNothing, reason: 'New group is icon-only');
@@ -279,18 +283,24 @@ void main() {
       expect(find.text('1 · 1 group'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
       expect(find.text('OPEN'), findsOneWidget);
-      expect(tester.getSemantics(rig.row('MyApp')), isSemantics(label: 'MyApp', value: 'uncommitted changes, open'));
+      final Finder myApp = rig.row('MyApp');
+      final Finder work = rig.row('WORK');
+      expect(tester.getSemantics(myApp), isSemantics(label: 'MyApp', value: 'uncommitted changes, open'));
       expect(find.text('feature/new-ui'), findsOneWidget);
       expect(find.text('~/code/work/mobile/myapp'), findsOneWidget);
       expect(find.text('now'), findsOneWidget, reason: 'opened just now');
-      expect(tester.getSize(rig.row('MyApp')).height, ProjectsTree.projectHeight);
-      expect(tester.getSize(rig.row('WORK')).height, ProjectsTree.groupHeight);
+      final Size myAppCompact = tester.getSize(myApp);
+      expect(myAppCompact.height, ProjectsTree.projectHeight);
+      final Size workCompact = tester.getSize(work);
+      expect(workCompact.height, ProjectsTree.groupHeight);
       // Story 11.20: at comfy density both rows gain the step.
       await rig.showIn(const ZsAppearance(density: ZsDensity.comfy));
-      expect(tester.getSize(rig.row('MyApp')).height, 50);
-      expect(tester.getSize(rig.row('WORK')).height, 34);
+      final Size myAppComfy = tester.getSize(myApp);
+      expect(myAppComfy.height, 50);
+      final Size workComfy = tester.getSize(work);
+      expect(workComfy.height, 34);
       await rig.showIn(const ZsAppearance());
-      expect(tester.getTopLeft(rig.row('MyApp')).dx - tester.getTopLeft(rig.row('WORK')).dx, 0);
+      expect(tester.getTopLeft(myApp).dx - tester.getTopLeft(work).dx, 0);
       expect(
         tester.getTopLeft(find.text('MOBILE')).dx - tester.getTopLeft(find.text('WORK')).dx,
         ProjectsTree.indent,
@@ -306,7 +316,8 @@ void main() {
     ) async {
       final rig = _Rig(tester);
       await rig.pump(appearance: const ZsAppearance(trafficLights: Rect.fromLTWH(20, 20, 60, 14)));
-      final ZsColors colors = ZsColors.of(tester.element(find.text('Projects').last));
+      final Finder title = find.text('Projects').last;
+      final ZsColors colors = ZsColors.of(tester.element(title));
       final Finder header = find.byWidgetPredicate(
         (widget) =>
             widget is DecoratedBox &&
@@ -314,10 +325,10 @@ void main() {
             (widget.decoration as BoxDecoration).border == Border(bottom: BorderSide(color: colors.flBorder)),
       );
 
-      expect(tester.getTopLeft(find.text('Projects').last).dx, 212, reason: 'the title still at sidebar + 12');
+      expect(tester.getTopLeft(title).dx, 212, reason: 'the title still at sidebar + 12');
       expect(tester.getRect(header.first), const Rect.fromLTWH(200, 0, 700, 52), reason: 'the header still 52');
       for (final (String label, Finder item) in <(String, Finder)>[
-        ('the title', find.text('Projects').last),
+        ('the title', title),
         ('the search', rig.id('projects-search')),
         ('Add directory', rig.id('projects-add-directory')),
         ('Clone…', rig.id('projects-clone')),
@@ -383,7 +394,10 @@ void main() {
         find.byWidgetPredicate((w) => w is ZanshinIcon && (w.name == ZI.chevronRight || w.name == ZI.chevronDown)),
         findsNothing,
       );
-      expect(glyphs(rig.row('MOBILE')), contains(ZI.folderOpen));
+      final Finder mobile = rig.row('MOBILE');
+      final Finder myApp = find.text('MyApp');
+      final Iterable<String> glyphsAtStart = glyphs(mobile);
+      expect(glyphsAtStart, contains(ZI.folderOpen));
       await rig.focusSearch();
       await rig.key(LogicalKeyboardKey.arrowDown);
       expect(rig.focused, 'projects row group:g1', reason: 'without a selection the first row');
@@ -391,17 +405,19 @@ void main() {
       await rig.key(LogicalKeyboardKey.arrowRight);
       expect(rig.focused, 'projects row group:g2', reason: 'expanded: → steps in');
       await rig.key(LogicalKeyboardKey.arrowLeft);
-      expect(find.text('MyApp'), findsNothing, reason: '← collapses Mobile');
-      expect(tester.getSemantics(rig.row('MOBILE')), isSemantics(isExpanded: false, hasExpandedState: true));
-      expect(glyphs(rig.row('MOBILE')), allOf(contains(ZI.folder), isNot(contains(ZI.folderOpen))));
+      expect(myApp, findsNothing, reason: '← collapses Mobile');
+      expect(tester.getSemantics(mobile), isSemantics(isExpanded: false, hasExpandedState: true));
+      final Iterable<String> glyphsCollapsed = glyphs(mobile);
+      expect(glyphsCollapsed, allOf(contains(ZI.folder), isNot(contains(ZI.folderOpen))));
       await rig.key(LogicalKeyboardKey.arrowLeft);
       expect(rig.focused, 'projects row group:g1', reason: 'collapsed: ← steps to the parent');
       await rig.key(LogicalKeyboardKey.arrowDown);
       await rig.key(LogicalKeyboardKey.arrowRight);
-      expect(find.text('MyApp'), findsOneWidget, reason: '→ expands');
-      expect(glyphs(rig.row('MOBILE')), contains(ZI.folderOpen));
+      expect(myApp, findsOneWidget, reason: '→ expands');
+      final Iterable<String> glyphsExpanded = glyphs(mobile);
+      expect(glyphsExpanded, contains(ZI.folderOpen));
       await rig.key(LogicalKeyboardKey.enter);
-      expect(find.text('MyApp'), findsNothing, reason: '↩ toggles a group');
+      expect(myApp, findsNothing, reason: '↩ toggles a group');
       await rig.key(LogicalKeyboardKey.arrowDown);
       await rig.key(LogicalKeyboardKey.arrowLeft);
       expect(rig.focused, 'projects row group:g1', reason: 'from a project, ← steps to its group');
@@ -531,14 +547,15 @@ void main() {
       expect(find.text('design-kit'), findsOneWidget);
       expect(find.text('MyApp'), findsNothing);
       expect(find.text('WORK'), findsOneWidget, reason: 'its groups stay, expanded');
-      expect(find.text('top'), findsNothing);
+      final Finder top = find.text('top');
+      expect(top, findsNothing);
 
       await tester.enterText(field, 'zzz');
       await tester.pump();
       expect(find.text('No projects match “zzz”'), findsOneWidget);
 
       await rig.key(LogicalKeyboardKey.escape);
-      expect(find.text('top'), findsOneWidget);
+      expect(top, findsOneWidget);
       expect(rig.focused, 'projects search', reason: 'Esc clears and keeps focus; it closes nothing');
     });
 
@@ -567,22 +584,24 @@ void main() {
     ) async {
       final rig = _Rig(tester);
       await rig.pump();
-      expect(rig.searchFocus.focus, tester.state<ProjectsWindowState>(find.byType(ProjectsWindow)).focusSearch);
+      final ProjectsSearchFocus searchFocus = rig.searchFocus;
+      expect(searchFocus.focus, tester.state<ProjectsWindowState>(find.byType(ProjectsWindow)).focusSearch);
       await tester.pumpWidget(const SizedBox.shrink());
-      expect(rig.searchFocus.focus, isNull, reason: 'the content went');
+      expect(searchFocus.focus, isNull, reason: 'the content went');
 
       await rig.pump();
       void other() {}
-      rig.searchFocus.register(other);
+      searchFocus.register(other);
       await tester.pumpWidget(const SizedBox.shrink());
-      expect(rig.searchFocus.focus, other, reason: "another content's registration stays");
+      expect(searchFocus.focus, other, reason: "another content's registration stays");
     });
 
     testWidgets('a rebuild over another search focus moves the registration there', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      final ProjectsWindow shown = tester.widget<ProjectsWindow>(find.byType(ProjectsWindow));
-      final ProjectsWindowState state = tester.state<ProjectsWindowState>(find.byType(ProjectsWindow));
+      final Finder window = find.byType(ProjectsWindow);
+      final ProjectsWindow shown = tester.widget<ProjectsWindow>(window);
+      final ProjectsWindowState state = tester.state<ProjectsWindowState>(window);
       final moved = ProjectsSearchFocus();
 
       await tester.pumpWidget(
@@ -600,7 +619,7 @@ void main() {
           ),
         ),
       );
-      expect(tester.state<ProjectsWindowState>(find.byType(ProjectsWindow)), same(state), reason: 'the same content');
+      expect(tester.state<ProjectsWindowState>(window), same(state), reason: 'the same content');
       expect(rig.searchFocus.focus, isNull);
       expect(moved.focus, state.focusSearch);
     });
@@ -662,9 +681,11 @@ void main() {
         ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.'),
       ];
       final ProjectsSettings before = rig.registry.value;
+      final List<String?> pickerAnswers = rig.env.pickerAnswers;
+      final Finder addDirectory = rig.id('projects-add-directory');
 
-      rig.env.pickerAnswers.add(git);
-      await tester.tap(rig.id('projects-add-directory'));
+      pickerAnswers.add(git);
+      await tester.tap(addDirectory);
       await tester.pump();
       await rig.sheetIn();
       expect(find.text('Convert legacy to a jj repository?'), findsOneWidget);
@@ -679,8 +700,8 @@ void main() {
       expect(rig.registry.value, before);
       expect(rig.repos.log, <String>['detect $git']);
 
-      rig.env.pickerAnswers.add(git);
-      await tester.tap(rig.id('projects-add-directory'));
+      pickerAnswers.add(git);
+      await tester.tap(addDirectory);
       await tester.pump();
       await rig.sheetIn();
       await tester.tap(find.text('Convert'));
@@ -773,23 +794,26 @@ void main() {
     testWidgets('a path that is gone says so; a failed conversion shows its context and warnings', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
-      rig.repos.detections['${rig.home}/gone2'] = const RepoDetectResult(kind: RepoKind.pathNotFound);
-      rig.env.pickerAnswers.add('${rig.home}/gone2');
-      await tester.tap(rig.id('projects-add-directory'));
+      final Map<String, RepoDetectResult> detections = rig.repos.detections;
+      final List<String?> pickerAnswers = rig.env.pickerAnswers;
+      final Finder addDirectory = rig.id('projects-add-directory');
+      detections['${rig.home}/gone2'] = const RepoDetectResult(kind: RepoKind.pathNotFound);
+      pickerAnswers.add('${rig.home}/gone2');
+      await tester.tap(addDirectory);
       await tester.pump();
       await tester.pump();
       expect(find.text('${rig.home}/gone2 does not exist.'), findsOneWidget);
 
       final git = '${rig.home}/broken';
-      rig.repos.detections[git] = const RepoDetectResult(kind: RepoKind.git);
+      detections[git] = const RepoDetectResult(kind: RepoKind.git);
       rig.repos.creationFailures[git] = const ZanshinFfiException.withReport(
         'jj.convert_failed',
         'the import failed',
         precondition: null,
         warnings: <ZanshinWarning>[ZanshinWarning(code: 'jj.git_import_failed', message: 'Failed to import refs.')],
       );
-      rig.env.pickerAnswers.add(git);
-      await tester.tap(rig.id('projects-add-directory'));
+      pickerAnswers.add(git);
+      await tester.tap(addDirectory);
       await tester.pump();
       await rig.sheetIn();
       await tester.tap(find.text('Convert'));
@@ -873,16 +897,17 @@ void main() {
         final Offset mobile = tester.getCenter(rig.row('MOBILE'));
         final int view = tester.view.viewId;
 
-        expect(find.text('Drop to add directory'), findsNothing);
+        final Finder dropHint = find.text('Drop to add directory');
+        expect(dropHint, findsNothing);
         shell.folderDragHandler!(FolderDragEntered(viewId: view, position: mobile, paths: <String>[jj, git, listed]));
         await tester.pump();
-        expect(find.text('Drop to add directory'), findsOneWidget, reason: 'the hint shows only during a drag');
+        expect(dropHint, findsOneWidget, reason: 'the hint shows only during a drag');
         expect(rig.row('MOBILE'), paints..drrect(color: ZsColors.of(tester.element(rig.row('MOBILE'))).accentLiveLine));
 
         shell.folderDragHandler!(FolderDropped(viewId: view, position: mobile, paths: <String>[jj, git, listed]));
         await rig.settle(() => find.text('Convert dropped-git to a jj repository?').evaluate().isNotEmpty);
         await rig.sheetIn();
-        expect(find.text('Drop to add directory'), findsNothing);
+        expect(dropHint, findsNothing);
         expect(rig.registry.entry(jj)!.group, 'g2');
         expect(rig.session.current, isNull, reason: 'several folders are registered, not opened');
         expect(find.text('Convert dropped-git to a jj repository?'), findsOneWidget);
@@ -897,16 +922,17 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump();
       final jj = '${rig.home}/one';
-      final Rect top = tester.getRect(rig.row('top'));
+      final Finder topRow = rig.row('top');
+      final Rect top = tester.getRect(topRow);
       final int view = tester.view.viewId;
 
       shell.folderDragHandler!(
         FolderDragEntered(viewId: view, position: top.topCenter + const Offset(0, 2), paths: <String>[jj]),
       );
       await tester.pump();
-      final Color line = ZsColors.of(tester.element(rig.row('top'))).accentLiveLine;
+      final Color line = ZsColors.of(tester.element(topRow)).accentLiveLine;
       expect(
-        rig.row('top'),
+        topRow,
         paints..something(
           (method, arguments) => method == #drawRRect && (arguments[1] as Paint).color.toARGB32() == line.toARGB32(),
         ),
@@ -928,18 +954,23 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump();
 
+      final Finder mobileRow = rig.row('MOBILE');
+      final Offset topCentre = tester.getCenter(rig.row('top'));
+      final Offset mobileBeforeMove = tester.getCenter(mobileRow);
       await tester.timedDragFrom(
-        tester.getCenter(rig.row('top')),
-        tester.getCenter(rig.row('MOBILE')) - tester.getCenter(rig.row('top')),
+        topCentre,
+        mobileBeforeMove - topCentre,
         const Duration(milliseconds: 300),
       );
       await rig.settle(() => rig.registry.entry('${rig.home}/code/top')!.group == 'g2');
       expect(rig.registry.entry('${rig.home}/code/top')!.order, 2, reason: 'last inside Mobile');
 
       final ProjectsSettings before = rig.registry.value;
+      final Offset workCentre = tester.getCenter(rig.row('WORK'));
+      final Offset mobileAfterMove = tester.getCenter(mobileRow);
       await tester.timedDragFrom(
-        tester.getCenter(rig.row('WORK')),
-        tester.getCenter(rig.row('MOBILE')) - tester.getCenter(rig.row('WORK')),
+        workCentre,
+        mobileAfterMove - workCentre,
         const Duration(milliseconds: 300),
       );
       await tester.pump();
@@ -992,13 +1023,14 @@ void main() {
 
       shell.folderDragHandler!(FolderDragEntered(viewId: view, position: middle, paths: <String>[path]));
       await tester.pump();
-      expect(find.text('Drop to add directory'), findsOneWidget);
+      final Finder dropHint = find.text('Drop to add directory');
+      expect(dropHint, findsOneWidget);
       shell.folderDragHandler!(FolderDropped(viewId: view, position: middle, paths: <String>[path]));
       await rig.settle(() => rig.session.current != null);
 
       expect(rig.repos.log, <String>['detect $path', 'open $path', 'read $path']);
       expect(rig.registry.entry(path), isA<ProjectEntry>().having((e) => e.group, 'group', isNull));
-      expect(find.text('Drop to add directory'), findsNothing);
+      expect(dropHint, findsNothing);
     });
 
     testWidgets('a row dragged before another takes its place; below the last row it goes last at the top level', (
@@ -1010,18 +1042,23 @@ void main() {
       final gone = '${rig.home}/code/gone';
       final myApp = '${rig.home}/code/work/mobile/myapp';
 
+      final Finder topRow = rig.row('top');
+      final Offset goneCentre = tester.getCenter(rig.row('gone'));
+      final Rect topBeforeMove = tester.getRect(topRow);
       await tester.timedDragFrom(
-        tester.getCenter(rig.row('gone')),
-        tester.getRect(rig.row('top')).topCenter + const Offset(0, 6) - tester.getCenter(rig.row('gone')),
+        goneCentre,
+        topBeforeMove.topCenter + const Offset(0, 6) - goneCentre,
         const Duration(milliseconds: 300),
       );
       await rig.settle(() => rig.registry.entry(gone)!.order == 1);
       expect(rig.registry.entry(top)!.order, 2);
 
-      final Offset below = tester.getRect(rig.row('top')).bottomCenter + const Offset(0, 20);
+      final Rect topAfterMove = tester.getRect(topRow);
+      final Offset below = topAfterMove.bottomCenter + const Offset(0, 20);
+      final Offset myAppCentre = tester.getCenter(rig.row('MyApp'));
       await tester.timedDragFrom(
-        tester.getCenter(rig.row('MyApp')),
-        below - tester.getCenter(rig.row('MyApp')),
+        myAppCentre,
+        below - myAppCentre,
         const Duration(milliseconds: 300),
       );
       await rig.settle(() => rig.registry.entry(myApp)!.group == null);
@@ -1091,13 +1128,14 @@ void main() {
       await choose(tester, 'projects-menu-move-g1');
       await rig.settle(() => rig.registry.entry(path)!.group == 'g1');
 
-      final int index = rig.repos.log.length;
+      final List<String> log = rig.repos.log;
+      final int index = log.length;
       await tester.tap(find.text('top'), buttons: kSecondaryButton);
       await tester.pump();
       await tester.pump(_m.durMenu);
       await choose(tester, 'projects-menu-open');
       await rig.settle(() => rig.session.current?.path == path);
-      expect(rig.repos.log.sublist(index).first, 'detect $path');
+      expect(log.sublist(index).first, 'detect $path');
     });
 
     testWidgets('Open and Reveal are disabled for a missing project, Remove for the open one', (tester) async {
@@ -1107,30 +1145,36 @@ void main() {
       await tester.pump();
 
       await openMenu(tester, rig, 6);
-      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-open')), isSemantics(isEnabled: false));
-      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-reveal')), isSemantics(isEnabled: false));
-      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-remove')), isSemantics(isEnabled: true));
+      final Matcher disabled = isSemantics(isEnabled: false);
+      final Finder removeItem = find.bySemanticsIdentifier('projects-menu-remove');
+      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-open')), disabled);
+      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-reveal')), disabled);
+      final SemanticsNode removeForMissing = tester.getSemantics(removeItem);
+      expect(removeForMissing, isSemantics(isEnabled: true));
       await rig.key(LogicalKeyboardKey.escape);
       await tester.pump(_m.durExit);
 
       await openMenu(tester, rig, 5);
-      expect(tester.getSemantics(find.bySemanticsIdentifier('projects-menu-remove')), isSemantics(isEnabled: false));
+      final SemanticsNode removeForOpen = tester.getSemantics(removeItem);
+      expect(removeForOpen, disabled);
     });
 
     testWidgets('a double-click opens a project; a missing one does not', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
 
-      await tester.tap(find.text('gone'));
+      final Finder gone = find.text('gone');
+      final Finder top = find.text('top');
+      await tester.tap(gone);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('gone'));
+      await tester.tap(gone);
       await tester.pump();
       expect(rig.repos.log, isEmpty);
 
       await tester.pump(kDoubleTapTimeout);
-      await tester.tap(find.text('top'));
+      await tester.tap(top);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('top'));
+      await tester.tap(top);
       await rig.settle(() => rig.session.current != null);
       expect(rig.session.current?.path, '${rig.home}/code/top');
     });
@@ -1141,31 +1185,34 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump();
       final Finder field = find.descendant(of: rig.id('projects-new-group-name'), matching: find.byType(EditableText));
+      final Finder newGroup = rig.id('projects-new-group');
 
-      await tester.tap(rig.id('projects-new-group'));
+      await tester.tap(newGroup);
       await tester.pump();
       await tester.pump();
       expect(field, findsOneWidget);
       await rig.key(LogicalKeyboardKey.escape);
       expect(field, findsNothing);
 
-      await tester.tap(rig.id('projects-new-group'));
+      await tester.tap(newGroup);
       await tester.pump();
       await tester.pump();
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(field, findsNothing, reason: 'an empty name cancels');
-      expect(rig.registry.value.groups, hasLength(2));
+      final ProjectsSettings afterEmptyName = rig.registry.value;
+      expect(afterEmptyName.groups, hasLength(2));
 
       await tester.tap(find.text('WORK'));
       await tester.pump();
-      await tester.tap(rig.id('projects-new-group'));
+      await tester.tap(newGroup);
       await tester.pump();
       await tester.pump();
       await tester.enterText(field, 'Clients');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await rig.settle(() => rig.registry.value.groups.length == 3);
-      expect(rig.registry.value.groups.last, const ProjectGroup(id: 'g3', name: 'Clients', parent: 'g1', order: 2));
+      final ProjectsSettings afterCreate = rig.registry.value;
+      expect(afterCreate.groups.last, const ProjectGroup(id: 'g3', name: 'Clients', parent: 'g1', order: 2));
       expect(find.text('CLIENTS'), findsOneWidget);
     });
 
@@ -1242,24 +1289,30 @@ void main() {
       await rig.pump();
       await tester.tap(find.text('top'));
       await tester.pump(kDoubleTapTimeout);
-      expect(tester.getSemantics(rig.id('projects-row-5')), selected(true));
+      final Finder topRow = rig.id('projects-row-5');
+      final Finder goneRow = rig.row('gone');
+      final SemanticsNode topClicked = tester.getSemantics(topRow);
+      expect(topClicked, selected(true));
 
-      await tester.tapAt(tester.getRect(rig.row('gone')).bottomCenter + const Offset(0, 30));
+      final Rect goneBeforeDeselect = tester.getRect(goneRow);
+      await tester.tapAt(goneBeforeDeselect.bottomCenter + const Offset(0, 30));
       await tester.pump();
-      expect(tester.getSemantics(rig.id('projects-row-5')), selected(false));
+      final SemanticsNode topAfterDeselect = tester.getSemantics(topRow);
+      expect(topAfterDeselect, selected(false));
       tree(tester).focusTabStop();
       await tester.pump();
       expect(rig.focused, 'projects row group:g1', reason: 'the Tab stop is the first row');
 
       await tester.tap(find.text('gone'));
       await tester.pump(kDoubleTapTimeout);
-      await tester.tapAt(tester.getRect(rig.row('gone')).bottomCenter + const Offset(0, 30));
+      final Rect goneSelected = tester.getRect(goneRow);
+      await tester.tapAt(goneSelected.bottomCenter + const Offset(0, 30));
       await tester.pump();
       await tester.tap(rig.id('projects-new-group'));
       await tester.pump();
       await tester.pump();
       final Finder field = find.descendant(of: rig.id('projects-new-group-name'), matching: find.byType(EditableText));
-      expect(tester.getTopLeft(field).dy, greaterThan(tester.getBottomLeft(rig.row('gone')).dy));
+      expect(tester.getTopLeft(field).dy, greaterThan(tester.getBottomLeft(goneRow).dy));
       await tester.enterText(field, 'Last');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await rig.settle(() => rig.registry.value.groups.length == 3);
@@ -1275,8 +1328,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       final Finder field = find.descendant(of: rig.id('projects-new-group-name'), matching: find.byType(EditableText));
-      expect(tester.getTopLeft(field).dy, greaterThan(tester.getBottomLeft(rig.row('design-kit')).dy));
-      expect(tester.getTopLeft(field).dy, lessThan(tester.getTopLeft(rig.row('api-server')).dy));
+      final double fieldTop = tester.getTopLeft(field).dy;
+      expect(fieldTop, greaterThan(tester.getBottomLeft(rig.row('design-kit')).dy));
+      expect(fieldTop, lessThan(tester.getTopLeft(rig.row('api-server')).dy));
       await tester.enterText(field, 'X');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await rig.settle(
@@ -1295,13 +1349,15 @@ void main() {
             find.descendant(of: rig.id('projects-row-1-more'), matching: find.byType(AnimatedOpacity)),
           )
           .opacity;
-      expect(more(), 0);
+      final double moreAtRest = more();
+      expect(moreAtRest, 0);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
       await mouse.moveTo(tester.getCenter(rig.row('MOBILE')));
       await tester.pump();
-      expect(more(), 1);
+      final double moreOnHover = more();
+      expect(moreOnHover, 1);
       await mouse.moveTo(Offset.zero);
       await tester.pump();
 
@@ -1329,11 +1385,14 @@ void main() {
         await tester.pump();
       }
 
-      final double mobileTop = tester.getTopLeft(rig.row('MOBILE')).dy;
+      final Finder mobileRow = rig.row('MOBILE');
+      final Offset mobileBeforeRename = tester.getTopLeft(mobileRow);
+      final double mobileTop = mobileBeforeRename.dy;
       await rename();
       expect(field, findsOneWidget);
+      final Offset mobileWhileRenaming = tester.getTopLeft(mobileRow);
       expect(
-        tester.getTopLeft(rig.row('MOBILE')).dy - mobileTop,
+        mobileWhileRenaming.dy - mobileTop,
         ProjectsTree.newGroupHeight - ProjectsTree.groupHeight,
         reason: 'the row is the 34 high field row',
       );
@@ -1342,14 +1401,16 @@ void main() {
       expect(value.selection, const TextSelection(baseOffset: 0, extentOffset: 4), reason: 'the name selected');
       await rig.key(LogicalKeyboardKey.escape);
       expect(field, findsNothing);
-      expect(rig.registry.group('g1')!.name, 'Work');
+      final ProjectGroup? afterEscape = rig.registry.group('g1');
+      expect(afterEscape!.name, 'Work');
 
       await rename();
       await tester.enterText(field, '  ');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(field, findsNothing);
-      expect(rig.registry.group('g1')!.name, 'Work', reason: 'an empty name keeps the old one');
+      final ProjectGroup? afterEmptyName = rig.registry.group('g1');
+      expect(afterEmptyName!.name, 'Work', reason: 'an empty name keeps the old one');
 
       await rename();
       await tester.enterText(field, 'Clients');
@@ -1383,8 +1444,9 @@ void main() {
       await rig.settle(() => rig.registry.group('g1') == null);
 
       final ProjectsSettings value = rig.registry.value;
-      expect(rig.registry.group('g2')!.parent, isNull);
-      expect(rig.registry.group('g2')!.order, 0);
+      final ProjectGroup mobile = rig.registry.group('g2')!;
+      expect(mobile.parent, isNull);
+      expect(mobile.order, 0);
       expect(
         rig.registry.entry('${rig.home}/code/work/api-server'),
         isA<ProjectEntry>().having((e) => e.order, 'order', 1),
@@ -1403,13 +1465,18 @@ void main() {
       await tester.runAsync(() => rig.registry.addGroup('Empty'));
       await tester.pump();
       Matcher open(bool expanded) => isSemantics(isExpanded: expanded, hasExpandedState: true);
-      expect(tester.getSemantics(rig.row('EMPTY')), open(true), reason: 'open by default, showing it holds nothing');
-      await tester.tap(rig.row('EMPTY'));
+      final Finder emptyRow = rig.row('EMPTY');
+      final Matcher opened = open(true);
+      final SemanticsNode emptyAtStart = tester.getSemantics(emptyRow);
+      expect(emptyAtStart, opened, reason: 'open by default, showing it holds nothing');
+      await tester.tap(emptyRow);
       await tester.pump();
-      expect(tester.getSemantics(rig.row('EMPTY')), open(false));
-      await tester.tap(rig.row('EMPTY'));
+      final SemanticsNode emptyAfterClose = tester.getSemantics(emptyRow);
+      expect(emptyAfterClose, open(false));
+      await tester.tap(emptyRow);
       await tester.pump();
-      expect(tester.getSemantics(rig.row('EMPTY')), open(true));
+      final SemanticsNode emptyAfterReopen = tester.getSemantics(emptyRow);
+      expect(emptyAfterReopen, opened);
     });
 
     testWidgets('Move to group › of a group lists neither itself nor what it holds; its place is checked', (
@@ -1487,7 +1554,9 @@ void main() {
       await rig.pump();
       final ProjectsSettings before = rig.registry.value;
       final TestGesture gesture = await grab(tester, tester.getCenter(rig.row('gone')));
-      await hoverAt(tester, gesture, tester.getRect(rig.row('top')).topCenter + const Offset(0, 6));
+      final Finder topRow = rig.row('top');
+      final Rect topBeforeEsc = tester.getRect(topRow);
+      await hoverAt(tester, gesture, topBeforeEsc.topCenter + const Offset(0, 6));
       expect(ghostText(tester), _en.treeTopLevel);
       expect(tree(tester).dropHover?.placement, TreeDropPlacement.before);
       final String? focusedBefore = rig.focused;
@@ -1502,16 +1571,21 @@ void main() {
                 .first,
           )
           .opacity;
-      expect(goneOpacity(), .4);
+      final double goneInHand = goneOpacity();
+      expect(goneInHand, .4);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(find.byType(ZsDragGhost), findsNothing);
-      expect(tree(tester).dropHover, isNull);
+      final ProjectsTreeState treeAfterEsc = tree(tester);
+      expect(treeAfterEsc.dropHover, isNull);
       expect(rig.focused, focusedBefore);
-      expect(goneOpacity(), 1, reason: 'the row in hand is back once Esc cancelled the drag');
-      await hoverAt(tester, gesture, tester.getRect(rig.row('top')).topCenter + const Offset(0, 8));
-      expect(tree(tester).dropHover, isNull);
+      final double goneAfterEsc = goneOpacity();
+      expect(goneAfterEsc, 1, reason: 'the row in hand is back once Esc cancelled the drag');
+      final Rect topAfterEsc = tester.getRect(topRow);
+      await hoverAt(tester, gesture, topAfterEsc.topCenter + const Offset(0, 8));
+      final ProjectsTreeState treeAfterHover = tree(tester);
+      expect(treeAfterHover.dropHover, isNull);
       await gesture.up();
       await tester.pump();
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
@@ -1524,7 +1598,8 @@ void main() {
       await rig.pump();
       final myApp = '${rig.home}/code/work/mobile/myapp';
       final gone = '${rig.home}/code/gone';
-      final TestGesture gesture = await grab(tester, tester.getCenter(rig.row('MyApp')));
+      final Finder myAppRow = rig.row('MyApp');
+      final TestGesture gesture = await grab(tester, tester.getCenter(myAppRow));
       expect(find.byType(ZsDragGhost), findsOneWidget);
       expect(
         tester
@@ -1549,16 +1624,19 @@ void main() {
         paints..drrect(color: ZsColors.of(tester.element(rig.row('WORK'))).accentLiveLine),
       );
 
-      await hoverAt(tester, gesture, tester.getRect(rig.row('gone')).topCenter + const Offset(0, 6));
+      final Finder goneRow = rig.row('gone');
+      final Rect goneOverWork = tester.getRect(goneRow);
+      await hoverAt(tester, gesture, goneOverWork.topCenter + const Offset(0, 6));
       expect(ghostText(tester), _en.treeTopLevel, reason: 'between top and gone');
 
-      await hoverAt(tester, gesture, tester.getRect(rig.row('gone')).bottomCenter + const Offset(0, 30));
+      final Rect goneBetween = tester.getRect(goneRow);
+      await hoverAt(tester, gesture, goneBetween.bottomCenter + const Offset(0, 30));
       expect(ghostText(tester), _en.treeTopLevel, reason: 'below the last row');
       expect(tree(tester).dropHover, (id: 'project:$gone', placement: TreeDropPlacement.after, depth: 0));
       await gesture.up();
       await rig.settle(() => rig.registry.entry(myApp)!.group == null);
       expect(rig.registry.entry(myApp)!.order, 3, reason: 'last at the top level');
-      expect(tester.getSemantics(rig.row('MyApp')), selected(true), reason: 'the moved row ends selected');
+      expect(tester.getSemantics(myAppRow), selected(true), reason: 'the moved row ends selected');
     });
 
     testWidgets('over the dragged group’s own subtree the ghost gives the hint and a drop changes nothing', (
@@ -1587,7 +1665,10 @@ void main() {
       expect(tree(tester).dropHover?.placement, TreeDropPlacement.before);
       expect(ghostText(tester), _en.treeTopLevel);
       await gesture.up();
-      await rig.settle(() => rig.registry.entry(gone)!.group == null && rig.registry.entry(gone)!.order == 0);
+      await rig.settle(() {
+        final ProjectEntry goneEntry = rig.registry.entry(gone)!;
+        return goneEntry.group == null && goneEntry.order == 0;
+      });
     });
 
     testWidgets('a row moved into a collapsed group expands it and ends selected', (tester) async {
@@ -1596,13 +1677,14 @@ void main() {
       final top = '${rig.home}/code/top';
       await tester.tap(find.text('MOBILE'));
       await tester.pump();
-      expect(find.text('MyApp'), findsNothing, reason: 'Mobile collapsed');
+      final Finder myApp = find.text('MyApp');
+      expect(myApp, findsNothing, reason: 'Mobile collapsed');
 
       await openMenu(tester, rig, 3);
       await openSubmenu(tester);
       await choose(tester, 'projects-menu-move-g2');
       await rig.settle(() => rig.registry.entry(top)!.group == 'g2');
-      expect(find.text('MyApp'), findsOneWidget, reason: 'Mobile expanded');
+      expect(myApp, findsOneWidget, reason: 'Mobile expanded');
       expect(tester.getSemantics(rig.row('top')), selected(true));
     });
 
@@ -1616,8 +1698,9 @@ void main() {
       await openSubmenu(tester);
       await choose(tester, 'projects-menu-move-new');
       await tester.pump();
-      expect(tester.getTopLeft(field).dy, greaterThan(tester.getBottomLeft(rig.row('api-server')).dy));
-      expect(tester.getTopLeft(field).dy, lessThan(tester.getTopLeft(rig.row('top')).dy));
+      final double fieldTop = tester.getTopLeft(field).dy;
+      expect(fieldTop, greaterThan(tester.getBottomLeft(rig.row('api-server')).dy));
+      expect(fieldTop, lessThan(tester.getTopLeft(rig.row('top')).dy));
 
       await tester.enterText(field, 'Phones');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -1632,13 +1715,14 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump();
       final top = '${rig.home}/code/top';
-      final TestGesture gesture = await grab(tester, tester.getCenter(rig.row('top')));
+      final Finder topRow = rig.row('top');
+      final TestGesture gesture = await grab(tester, tester.getCenter(topRow));
       await hoverAt(tester, gesture, tester.getCenter(rig.row('MOBILE')));
       expect(ghostText(tester), 'Into Mobile');
       await gesture.up();
       await rig.settle(() => rig.registry.entry(top)!.group == 'g2');
       expect(find.text('MyApp'), findsOneWidget, reason: 'Mobile stays expanded');
-      expect(tester.getSemantics(rig.row('top')), selected(true));
+      expect(tester.getSemantics(topRow), selected(true));
     });
 
     group('closing — focus', () {
@@ -1647,7 +1731,8 @@ void main() {
 
       void expectNothingSelected(WidgetTester tester, _Rig rig) {
         var checked = 0;
-        for (var i = 0; i < rig.registry.value.groups.length + rig.registry.value.projects.length; i++) {
+        final ProjectsSettings value = rig.registry.value;
+        for (var i = 0; i < value.groups.length + value.projects.length; i++) {
           if (rig.id('projects-row-$i').evaluate().isNotEmpty) {
             expect(tester.getSemantics(rig.id('projects-row-$i')), selected(false), reason: 'row $i');
             checked++;
@@ -1915,29 +2000,34 @@ void main() {
       await rig.pump();
       await tester.tap(rig.id('projects-clone'));
       await tester.pump();
-      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      final Finder editable = find.byType(EditableText);
+      final Finder submit = rig.id('projects-clone-submit');
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: editable);
       final Finder destination = find.descendant(
         of: rig.id('projects-clone-destination'),
-        matching: find.byType(EditableText),
+        matching: editable,
       );
 
       await tester.enterText(url, 'https://example.com/team/repo.git');
       await tester.pump();
       expect(tester.widget<EditableText>(destination).controller.text, '${rig.home}/repo');
       final ZsTooltip tooltip = tester.widget<ZsTooltip>(
-        find.ancestor(of: rig.id('projects-clone-submit'), matching: find.byType(ZsTooltip)).first,
+        find.ancestor(of: submit, matching: find.byType(ZsTooltip)).first,
       );
       expect(tooltip.cmd, "jj git clone --no-colocate 'https://example.com/team/repo.git' '${rig.home}/repo'");
 
       rig.repos.cloneGate = Completer<void>();
-      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.tap(submit);
       await tester.pump();
       expect(tester.widget<ZsButton>(find.widgetWithText(ZsButton, 'Clone')).busy, isTrue);
       expect(tester.widget<ZsTextField>(find.ancestor(of: url, matching: find.byType(ZsTextField))).enabled, isFalse);
-      expect(tester.widget<ZsProgressBar>(rig.progress()).value, isNull);
+      final Finder progress = rig.progress();
+      final ZsProgressBar progressAtStart = tester.widget<ZsProgressBar>(progress);
+      expect(progressAtStart.value, isNull);
       rig.repos.cloneProgress!.add(const ProgressEvent(1, 'clone', 0.25, ''));
       await tester.pump();
-      expect(tester.widget<ZsProgressBar>(rig.progress()).value, 0.25);
+      final ZsProgressBar progressAfterEvent = tester.widget<ZsProgressBar>(progress);
+      expect(progressAfterEvent.value, 0.25);
       rig.repos.cloneGate!.complete();
       await rig.settle(() => rig.session.current != null);
       expect(rig.session.current?.path, '${rig.home}/repo');
@@ -2002,10 +2092,11 @@ void main() {
       await rig.pump();
       await tester.tap(rig.id('projects-clone'));
       await tester.pump();
-      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText));
+      final Finder editable = find.byType(EditableText);
+      final Finder url = find.descendant(of: rig.id('projects-clone-url'), matching: editable);
       final Finder destination = find.descendant(
         of: rig.id('projects-clone-destination'),
-        matching: find.byType(EditableText),
+        matching: editable,
       );
 
       await tester.enterText(url, 'plain');
@@ -2016,11 +2107,12 @@ void main() {
       await tester.enterText(destination, '~/elsewhere/repo');
       await tester.enterText(url, 'https://example.com/repo.git');
       await tester.pump();
+      final Finder submit = rig.id('projects-clone-submit');
       final ZsTooltip tooltip = tester.widget<ZsTooltip>(
-        find.ancestor(of: rig.id('projects-clone-submit'), matching: find.byType(ZsTooltip)).first,
+        find.ancestor(of: submit, matching: find.byType(ZsTooltip)).first,
       );
       expect(tooltip.cmd, "jj git clone --no-colocate 'https://example.com/repo.git' '${rig.home}/elsewhere/repo'");
-      await tester.tap(rig.id('projects-clone-submit'));
+      await tester.tap(submit);
       await rig.settle(() => rig.session.current != null);
       expect(rig.repos.log.first, 'clone https://example.com/repo.git ${rig.home}/elsewhere/repo');
     });
@@ -2030,7 +2122,8 @@ void main() {
       await rig.pump();
       await tester.tap(find.text('MOBILE'));
       await tester.pump();
-      await tester.tap(rig.id('projects-clone'));
+      final Finder cloneButton = rig.id('projects-clone');
+      await tester.tap(cloneButton);
       await tester.pump();
       await tester.enterText(
         find.descendant(of: rig.id('projects-clone-url'), matching: find.byType(EditableText)),
@@ -2041,8 +2134,8 @@ void main() {
       rig.repos.cloneGate = Completer<void>();
       await tester.tap(rig.id('projects-clone-submit'));
       await tester.pump();
-      expect(tester.getSemantics(rig.id('projects-clone')), isSemantics(isEnabled: false));
-      await tester.tap(rig.id('projects-clone'), warnIfMissed: false);
+      expect(tester.getSemantics(cloneButton), isSemantics(isEnabled: false));
+      await tester.tap(cloneButton, warnIfMissed: false);
       await tester.pump();
       expect(rig.id('projects-clone-url'), findsOneWidget, reason: 'the running clone keeps its form');
 
@@ -2060,8 +2153,9 @@ void main() {
       final Rect zanshin = tester.getRect(find.text('Zanshin'));
       final Rect app = tester.getRect(find.text('2026.9.1 · Build 1'));
       final Rect jjLib = tester.getRect(find.text('jj-lib 0.46.0'));
-      expect(app.top - zanshin.bottom, moreOrLessEquals(1));
-      expect(jjLib.top - app.bottom, moreOrLessEquals(1));
+      final Matcher onePoint = moreOrLessEquals(1);
+      expect(app.top - zanshin.bottom, onePoint);
+      expect(jjLib.top - app.bottom, onePoint);
       expect(jjLib.left, app.left);
     });
 
@@ -2069,13 +2163,14 @@ void main() {
       final rig = _Rig(tester);
       rig.env.jjLib = null;
       await rig.pump();
-      expect(find.text('2026.9.1 · Build 1'), findsOneWidget);
+      final Finder appVersion = find.text('2026.9.1 · Build 1');
+      expect(appVersion, findsOneWidget);
       expect(find.textContaining('jj-lib'), findsNothing);
 
       final rig2 = _Rig(tester);
       rig2.env.version = null;
       await rig2.pump();
-      expect(find.text('2026.9.1 · Build 1'), findsNothing);
+      expect(appVersion, findsNothing);
       expect(
         tester.getRect(find.text('jj-lib 0.46.0')).top - tester.getRect(find.text('Zanshin')).bottom,
         moreOrLessEquals(1),
@@ -2090,12 +2185,13 @@ void main() {
       rig.env.identityAnswer = JjIdentity(name: '', email: '');
       await rig.pump(callbacks: false);
 
-      expect(tester.getSemantics(rig.id('projects-settings')), isSemantics(isEnabled: false, label: 'Settings…'));
+      final Finder settingsButton = rig.id('projects-settings');
+      expect(tester.getSemantics(settingsButton), isSemantics(isEnabled: false, label: 'Settings…'));
       expect(find.text('Name and email not configured.'), findsOneWidget);
       expect(find.text('Set identity…'), findsNothing);
 
       await rig.pump();
-      await tester.tap(rig.id('projects-settings'));
+      await tester.tap(settingsButton);
       await tester.tap(find.text('Set identity…'));
       await tester.pump();
       expect(rig.actions.settings, <SettingsTarget?>[null, SettingsTarget.general], reason: 'last tab, then General');
@@ -2132,14 +2228,15 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump(openUnderHome: 'code/top');
       final top = '${rig.home}/code/top';
-      expect(rig.env.identityReads, <String?>[top]);
+      final List<String?> identityReads = rig.env.identityReads;
+      expect(identityReads, <String?>[top]);
 
       rig.env.identityAnswer = JjIdentity(name: 'Ralph', email: 'ralph@work.example');
       await tester.runAsync(() => rig.env.configSet(ConfigScope.user, 'user.email', 'ralph@work.example'));
       await tester.pump();
       await tester.pump();
 
-      expect(rig.env.identityReads, <String?>[top, top]);
+      expect(identityReads, <String?>[top, top]);
       expect(find.text('ralph@work.example'), findsOneWidget);
     });
 
@@ -2147,19 +2244,20 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump(openUnderHome: 'code/top', appearance: const ZsAppearance(inactive: true));
       final top = '${rig.home}/code/top';
-      expect(rig.env.identityReads, <String?>[top]);
+      final List<String?> identityReads = rig.env.identityReads;
+      expect(identityReads, <String?>[top]);
 
       rig.env.identityAnswer = JjIdentity(name: 'Ralph', email: 'ralph@elsewhere.example');
       await rig.showIn(const ZsAppearance());
-      expect(rig.env.identityReads, <String?>[top, top], reason: 'inactive → active: the window became key');
+      expect(identityReads, <String?>[top, top], reason: 'inactive → active: the window became key');
       expect(find.text('ralph@elsewhere.example'), findsOneWidget);
 
       await rig.showIn(const ZsAppearance(inactive: true));
       await rig.showIn(const ZsAppearance(theme: ZsTheme.paper));
-      expect(rig.env.identityReads, <String?>[top, top, top]);
+      expect(identityReads, <String?>[top, top, top]);
 
       await rig.showIn(const ZsAppearance(theme: ZsTheme.paper, increasedContrast: true));
-      expect(rig.env.identityReads, hasLength(3), reason: 'another appearance change, still key');
+      expect(identityReads, hasLength(3), reason: 'another appearance change, still key');
     });
 
     test('JjIdentity: an empty value is null; the phrases are the CLI\'s', () {
@@ -2175,8 +2273,9 @@ void main() {
     final rig = _Rig(tester);
     await rig.pump(openUnderHome: 'code/top', appearance: const ZsAppearance(inactive: true));
 
-    final Text title = tester.widget<Text>(find.text('Projects').last);
-    final ZsColors colors = ZsColors.of(tester.element(find.text('Projects').last));
+    final Finder titleText = find.text('Projects').last;
+    final Text title = tester.widget<Text>(titleText);
+    final ZsColors colors = ZsColors.of(tester.element(titleText));
     expect(title.style?.color, colors.textDim);
     expect(colors.accentSoft, isNot(ZsColors.night.accentSoft), reason: 'the inactive delta');
   });

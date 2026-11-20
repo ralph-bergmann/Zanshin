@@ -95,9 +95,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final ProjectSession session = graph.session;
-    final HomePage home = tester.widget<HomePage>(find.byType(HomePage));
-    expect(home.projects, same(session));
-    expect(graph.session, same(session), reason: 'a singleton');
+    final Finder homePage = find.byType(HomePage);
+    final Matcher sameSession = same(session);
+    final HomePage home = tester.widget<HomePage>(homePage);
+    expect(home.projects, sameSession);
+    expect(graph.session, sameSession, reason: 'a singleton');
     expect(home.activeGraph, same(graph.activeGraph));
     expect(
       home.activeGraph,
@@ -106,7 +108,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey<String>('window:main')), findsOneWidget, reason: "the project window's root key");
     expect(
-      find.descendant(of: find.byKey(const ValueKey<String>('window:main')), matching: find.byType(HomePage)),
+      find.descendant(of: find.byKey(const ValueKey<String>('window:main')), matching: homePage),
       findsOneWidget,
     );
   });
@@ -115,6 +117,7 @@ void main() {
     final TestComponent graph = await component(tester);
     void onOpened(ProjectOpened outcome) {}
 
+    // ignore: prefer-moving-to-variable, builds twice to show both builds share one search focus
     final Widget root = graph.coordinator.buildProjects(onOpened);
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', projectsWindowKey));
@@ -124,6 +127,7 @@ void main() {
     expect(content.session, same(graph.session));
     expect(content.registry, same(graph.registry));
     expect(content.environment, same(graph.environment));
+    // ignore: prefer-moving-to-variable, builds twice to show both builds share one search focus
     final next = (graph.coordinator.buildProjects(onOpened) as ZanshinWindowRoot).child as ProjectsWindow;
     expect(next.searchFocus, same(content.searchFocus), reason: "one ProjectsSearchFocus: the menu bar's Find");
     expect(content.searchFocus, same(graph.searchFocus));
@@ -151,6 +155,7 @@ void main() {
     final windows = AppWindows(exitProcess: () async {});
     final TestComponent graph = await component(tester, windows: windows);
 
+    // ignore: prefer-moving-to-variable, builds twice to show each window owns its view model
     final Widget root = graph.coordinator.buildSettings();
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', settingsWindowKey));
@@ -164,6 +169,7 @@ void main() {
     expect(content.viewModel.graph, same(graph.activeGraph));
     expect(content.windows, same(windows));
     expect(content.windowKey, settingsWindowKey);
+    // ignore: prefer-moving-to-variable, builds twice to show each window owns its view model
     final next = (graph.coordinator.buildSettings() as ZanshinWindowRoot).child as SettingsWindow;
     expect(next.viewModel, isNot(same(content.viewModel)), reason: 'each window owns its view model');
     expect(next.state, same(content.state), reason: 'the tab survives a close');
@@ -240,10 +246,11 @@ void main() {
       final BuildContext probe = await pumpApp(tester, '{"appearance": {"themeMode": "$mode"}}', _shell());
 
       expect(ZsAppearance.of(probe).theme, expected);
-      final ZsColors? colors = Theme.of(probe).extension<ZsColors>();
+      final ThemeData theme = Theme.of(probe);
+      final ZsColors? colors = theme.extension<ZsColors>();
       expect(colors, expected == ZsTheme.paper ? ZsColors.paper : ZsColors.night);
-      expect(Theme.of(probe).extension<ZsElevation>(), isNotNull);
-      expect(Theme.of(probe).brightness, expected.brightness);
+      expect(theme.extension<ZsElevation>(), isNotNull);
+      expect(theme.brightness, expected.brightness);
     });
   }
 
@@ -336,40 +343,54 @@ void main() {
   ) async {
     const block = WindowChrome(trafficLights: Rect.fromLTWH(19, 19, 60, 14));
     await pumpApp(tester, '{}', _shell(), chrome: const WindowChrome(fullScreen: true));
-    BuildContext probe() => tester.element(find.byType(FloatingShell));
+    ZsAppearance appearance() => ZsAppearance.of(tester.element(find.byType(FloatingShell)));
+    final Finder dragArea = find.byType(WindowDragArea);
 
-    expect(ZsAppearance.of(probe()).fullScreen, isTrue);
-    expect(firstIsland(tester).topLeft, const Offset(12, 12));
-    expect(tester.getRect(find.byType(WindowDragArea)), const Rect.fromLTWH(0, 0, 1440, 68));
+    final ZsAppearance inFullScreen = appearance();
+    expect(inFullScreen.fullScreen, isTrue);
+    final Rect islandInFullScreen = firstIsland(tester);
+    expect(islandInFullScreen.topLeft, const Offset(12, 12));
+    final Rect dragAreaInFullScreen = tester.getRect(dragArea);
+    expect(dragAreaInFullScreen, const Rect.fromLTWH(0, 0, 1440, 68));
 
     final int viewId = tester.view.viewId;
     shell.chromeChanges.add((viewId: viewId, chrome: block));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(ZsAppearance.of(probe()).fullScreen, isFalse);
-    expect(firstIsland(tester).topLeft, const Offset(91, 12));
-    expect(tester.getRect(find.byType(WindowDragArea)), const Rect.fromLTWH(0, 0, 1440, 68));
+    final ZsAppearance withBlock = appearance();
+    expect(withBlock.fullScreen, isFalse);
+    final Rect islandWithBlock = firstIsland(tester);
+    expect(islandWithBlock.topLeft, const Offset(91, 12));
+    final Rect dragAreaWithBlock = tester.getRect(dragArea);
+    expect(dragAreaWithBlock, const Rect.fromLTWH(0, 0, 1440, 68));
 
     shell.chromeChanges.add((viewId: viewId, chrome: const WindowChrome(fullScreen: true)));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(ZsAppearance.of(probe()).fullScreen, isTrue);
-    expect(firstIsland(tester).topLeft, const Offset(12, 12));
+    final ZsAppearance backInFullScreen = appearance();
+    expect(backInFullScreen.fullScreen, isTrue);
+    final Rect islandBackInFullScreen = firstIsland(tester);
+    expect(islandBackInFullScreen.topLeft, const Offset(12, 12));
   });
 
   testWidgets('a chrome report for another view changes nothing in this window', (tester) async {
     await pumpApp(tester, '{}', _shell());
-    BuildContext probe() => tester.element(find.byType(FloatingShell));
-    expect(ZsAppearance.of(probe()).fullScreen, isFalse);
+    ZsAppearance appearance() => ZsAppearance.of(tester.element(find.byType(FloatingShell)));
+    final ZsAppearance before = appearance();
+    expect(before.fullScreen, isFalse);
 
     shell.chromeChanges.add((viewId: tester.view.viewId + 1, chrome: const WindowChrome(fullScreen: true)));
     await tester.pumpAndSettle();
 
-    expect(ZsAppearance.of(probe()).fullScreen, isFalse);
+    final ZsAppearance afterOtherReport = appearance();
+    expect(afterOtherReport.fullScreen, isFalse);
     expect(firstIsland(tester).topLeft, const Offset(91, 12));
   });
 
+  final ShellTheme appleBlue = _shell(appleAccentColor: 4);
   for (final (String label, String settingsJson, ShellTheme theme, Color accent)
       in <(String, String, ShellTheme, Color)>[
-        ('AppleAccentColor 4 shows Blue', '{}', _shell(appleAccentColor: 4), const Color(0xFF67AFFD)),
+        ('AppleAccentColor 4 shows Blue', '{}', appleBlue, const Color(0xFF67AFFD)),
         (
           'no key and the app accent shows moon',
           '{}',
@@ -385,7 +406,7 @@ void main() {
         (
           'the setting Zanshin shows moon whatever the shell reports',
           '{"appearance": {"accentSource": "zanshin"}}',
-          _shell(appleAccentColor: 4),
+          appleBlue,
           const Color(0xFFAEBCEC),
         ),
       ]) {

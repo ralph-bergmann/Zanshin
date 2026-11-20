@@ -37,7 +37,8 @@ void main() {
       addTearDown(list.dispose);
       final activated = <int>[];
       list.attach(count: 4, enabled: (i) => i != 0 && i != 3, onActivate: activated.add);
-      expect(list.activate(), isFalse, reason: 'no keyboard row yet');
+      final bool ranWithoutRow = list.activate();
+      expect(ranWithoutRow, isFalse, reason: 'no keyboard row yet');
       list.next();
       expect(list.active, 1);
       list
@@ -50,7 +51,8 @@ void main() {
       expect(list.active, 1);
       list.last();
       expect(list.active, 2);
-      expect(list.activate(), isTrue);
+      final bool ranOnRow = list.activate();
+      expect(ranOnRow, isTrue);
       expect(activated, <int>[2]);
       list.detach();
       expect(list.attached, isFalse);
@@ -103,9 +105,12 @@ void main() {
         icons: true,
       );
       await tester.pumpWidget(listed(ZsDensity.compact));
-      expect(tester.getSize(find.byType(ZsFieldListRow)).height, 34);
+      final Finder row = find.byType(ZsFieldListRow);
+      final Size compact = tester.getSize(row);
+      expect(compact.height, 34);
       await tester.pumpWidget(listed(ZsDensity.comfy));
-      expect(tester.getSize(find.byType(ZsFieldListRow)).height, 40);
+      final Size comfy = tester.getSize(row);
+      expect(comfy.height, 40);
     });
 
     testWidgets('hover is --fl-hover and never the keyboard row', (tester) async {

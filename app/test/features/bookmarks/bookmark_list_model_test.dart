@@ -48,33 +48,38 @@ void main() {
     () async {
       final BookmarkRig rig = await _rig(_rows());
       expect(rig.model.loaded, isTrue);
-      expect(rig.model.rows.map((r) => r.display), <String>[
+      final List<BookmarkRow> rows = rig.model.rows;
+      expect(rows.map((r) => r.display), <String>[
         'feat',
         'feat@origin',
         'main',
         'main@origin',
         'release/1.5.x@origin',
       ]);
-      expect(rig.model.rows.map((r) => r.remote), <String?>[null, 'origin', null, 'origin', 'origin']);
-      expect(_row(rig, 'main').key, 'k1');
-      expect(_row(rig, 'main').visible, isTrue);
-      expect(_row(rig, 'release/1.5.x@origin').visible, isFalse);
+      expect(rows.map((r) => r.remote), <String?>[null, 'origin', null, 'origin', 'origin']);
+      final BookmarkRow main = _row(rig, 'main');
+      final BookmarkRow release = _row(rig, 'release/1.5.x@origin');
+      expect(main.key, 'k1');
+      expect(main.visible, isTrue);
+      expect(release.visible, isFalse);
       // One lookup and one content page, both at the layout's operation.
       expect(rig.source.finds.single.operationId, 'op1');
       expect(rig.source.finds.single.expression, 'change_id(k2) | change_id(k1) | change_id(hid)');
       expect(rig.source.contents.single.commitIds, <String>['ck2', 'ck1', 'chid']);
-      expect(_row(rig, 'release/1.5.x@origin').subject, 'about chid');
-      expect(_row(rig, 'release/1.5.x@origin').commitId, 'chid');
-      expect(_row(rig, 'release/1.5.x@origin').prefix, 3, reason: 'a hidden target takes the lookup\'s prefix');
-      expect(_row(rig, 'main').prefix, 2, reason: 'a shown one the layout\'s');
+      expect(release.subject, 'about chid');
+      expect(release.commitId, 'chid');
+      expect(release.prefix, 3, reason: 'a hidden target takes the lookup\'s prefix');
+      expect(main.prefix, 2, reason: 'a shown one the layout\'s');
     },
   );
 
   test('the state comes from 9.29\'s flags and distances only, never from pairing the targets', () async {
     final BookmarkRig rig = await _rig(_rows());
     // feat and feat@origin share a change id but synced is false: arrows, no ✓.
+    final BookmarkRow feat = _row(rig, 'feat');
+    final BookmarkRow featOrigin = _row(rig, 'feat@origin');
     expect(
-      (_row(rig, 'feat').state, _row(rig, 'feat').count, _row(rig, 'feat').other),
+      (feat.state, feat.count, feat.other),
       (
         BookmarkRowState.ahead,
         '1',
@@ -82,7 +87,7 @@ void main() {
       ),
     );
     expect(
-      (_row(rig, 'feat@origin').state, _row(rig, 'feat@origin').count, _row(rig, 'feat@origin').other),
+      (featOrigin.state, featOrigin.count, featOrigin.other),
       (
         BookmarkRowState.behind,
         '1',
@@ -142,8 +147,9 @@ void main() {
     await pumpEventQueue();
     expect(rig.graphSource.requests, hasLength(requests + 1));
     expect(rig.graphSource.requests.last.revset, 'all()');
-    expect(rig.search.view, isA<GraphAllView>());
-    expect(rig.store.loadView(), isA<GraphAllView>());
+    final Matcher allView = isA<GraphAllView>();
+    expect(rig.search.view, allView);
+    expect(rig.store.loadView(), allView);
     expect(rig.graph.selected, 'hid');
     expect(rig.graph.reveal?.key, 'hid');
     expect(rig.search.recent, isEmpty);
@@ -209,7 +215,8 @@ void main() {
     final int requests = rig.graphSource.requests.length;
     rig.model.pick(hidden);
     expect(rig.graphSource.requests, hasLength(requests));
-    rig.model.pick(_row(rig, 'main'));
+    final BookmarkRow main = _row(rig, 'main');
+    rig.model.pick(main);
     expect(rig.graph.selected, 'k1');
   });
 
@@ -232,7 +239,8 @@ void main() {
     rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op3');
     rig.graph.reload();
     await pumpEventQueue();
-    expect(rig.model.stale, isFalse);
+    final bool staleAfterRetry = rig.model.stale;
+    expect(staleAfterRetry, isFalse);
   });
 
   test('another failure keeps the rows with the error; the next operation retries', () async {
@@ -260,7 +268,8 @@ void main() {
     rig.graphSource.respond = (request) => bookmarkLayout(request, op: 'op2');
     rig.graphSource.emit(const OpHeadsChangedEvent(0, <String>[]));
     await pumpEventQueue();
-    expect(rig.source.reads, 2);
+    final int readsAfterNewOp = rig.source.reads;
+    expect(readsAfterNewOp, 2);
     expect(rig.model.rows.last.display, 'new');
   });
 
@@ -276,7 +285,8 @@ void main() {
     rig.source.gate!.complete();
     rig.source.gate = null;
     await pumpEventQueue();
-    expect(rig.source.reads, 3);
+    final int readsAfterGate = rig.source.reads;
+    expect(readsAfterGate, 3);
   });
 
   test(
@@ -286,11 +296,12 @@ void main() {
       await rig.model.track(_row(rig, 'release/1.5.x@origin'));
       await rig.model.track(_row(rig, 'main@origin'));
       expect(rig.model.track(_row(rig, 'main')), isNull);
-      expect(rig.actions.ran.map((a) => a.command), <String>[
+      final List<GraphAction> ran = rig.actions.ran;
+      expect(ran.map((a) => a.command), <String>[
         'jj bookmark track release/1.5.x@origin',
         'jj bookmark untrack main@origin',
       ]);
-      expect(rig.actions.ran.first, isA<GraphBookmarkTrack>());
+      expect(ran.first, isA<GraphBookmarkTrack>());
     },
   );
 
@@ -339,8 +350,9 @@ void main() {
       expect(refTree(rows, filter: 'ONB').map(show), <String>['onboarding/', '  step-1', '  step-2@origin']);
       expect(refTree(rows, filter: 'step-2@orig').map(show), <String>['onboarding/', '  step-2@origin']);
       expect(refTree(rows, filter: 'x'), isEmpty);
-      expect(refTree(rows, collapsed: <String>{'onboarding/'}).map(show), contains('onboarding/ +'));
-      expect(refTree(rows, collapsed: <String>{'onboarding/'}).map(show), isNot(contains('  step-1')));
+      final Iterable<String> folded = refTree(rows, collapsed: <String>{'onboarding/'}).map(show);
+      expect(folded, contains('onboarding/ +'));
+      expect(folded, isNot(contains('  step-1')));
       expect(
         refTree(rows, filter: 'step', collapsed: <String>{'onboarding/'}).map(show),
         <String>['onboarding/', '  step-1', '  step-2@origin'],
@@ -352,7 +364,8 @@ void main() {
       final BookmarkRig rig = await _rig(_rows());
       var notified = 0;
       rig.model.addListener(() => notified++);
-      expect(rig.model.tree.map(show), <String>[
+      final List<RefTreeRow> treeOpen = rig.model.tree;
+      expect(treeOpen.map(show), <String>[
         'release/',
         '  1.5.x@origin',
         'feat',
@@ -361,9 +374,11 @@ void main() {
         'main@origin',
       ]);
       rig.model.toggleFolder('release/');
-      expect(rig.model.tree.map(show), <String>['release/ +', 'feat', 'feat@origin', 'main', 'main@origin']);
+      final List<RefTreeRow> treeFolded = rig.model.tree;
+      expect(treeFolded.map(show), <String>['release/ +', 'feat', 'feat@origin', 'main', 'main@origin']);
       rig.model.filter = 'mai';
-      expect(rig.model.tree.map(show), <String>['main', 'main@origin']);
+      final List<RefTreeRow> treeFiltered = rig.model.tree;
+      expect(treeFiltered.map(show), <String>['main', 'main@origin']);
       rig.model.filter = 'mai';
       rig.model.toggleFolder('release/');
       expect(rig.model.collapsed, isEmpty);
@@ -373,28 +388,31 @@ void main() {
     test(
       'row verbs: New and Delete… on a local row, Track or Untrack then New on a remote one, none without target',
       () {
-        expect(row(localRow('main', 'k1')).actions, <RefRowAction>[RefRowAction.newHere, RefRowAction.delete]);
+        final BookmarkRow main = row(localRow('main', 'k1'));
+        expect(main.actions, <RefRowAction>[RefRowAction.newHere, RefRowAction.delete]);
         expect(row(remoteRow('main', 'origin', 'k1')).actions, <RefRowAction>[
           RefRowAction.track,
           RefRowAction.newHere,
         ]);
         expect(row(localRow('gone', null)).actions, isEmpty);
-        expect(row(remoteRow('new', 'origin', null)).actions, <RefRowAction>[RefRowAction.track]);
-        expect(row(remoteRow('new', 'origin', null)).trackAction?.command, 'jj bookmark untrack new@origin');
-        expect(row(localRow('main', 'k1')).renamable, isTrue);
+        final BookmarkRow untargeted = row(remoteRow('new', 'origin', null));
+        expect(untargeted.actions, <RefRowAction>[RefRowAction.track]);
+        expect(untargeted.trackAction?.command, 'jj bookmark untrack new@origin');
+        expect(main.renamable, isTrue);
         expect(row(localRow('v1', 'k1'), kind: RefKind.tag).renamable, isFalse);
         // The shown command is the one that runs: on the ref's name, as jj resolves it.
-        expect(ListModel.newCommand(row(localRow('main', 'k1'))), 'jj new main');
+        expect(ListModel.newCommand(main), 'jj new main');
         expect(ListModel.newCommand(row(localRow('my topic', 'k1'))), 'jj new \'"my topic"\'');
         expect(ListModel.newCommand(row(remoteRow('main', 'origin', 'k2'))), 'jj new main@origin');
         expect(ListModel.newCommand(row(localRow('v1.0', 'k1'), kind: RefKind.tag)), 'jj new v1.0');
+        final BookmarkRow remoteTag = row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag);
         expect(
-          ListModel.newCommand(row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag)),
+          ListModel.newCommand(remoteTag),
           'jj new v1@origin',
         );
         // A tag row's track verbs are jj tag's.
         expect(
-          row(remoteRow('v1', 'origin', 'k1'), kind: RefKind.tag).trackAction?.command,
+          remoteTag.trackAction?.command,
           'jj tag untrack v1@origin',
         );
         expect(
@@ -412,17 +430,20 @@ void main() {
           remoteRow('wip', 'origin', 'k0', tracked: false, synced: false),
           remoteRow('wip', 'git', 'k0'),
         ]);
-        await rig.model.newHere(_row(rig, 'wip'));
-        await rig.model.newHere(_row(rig, 'wip@origin'));
+        final BookmarkRow wip = _row(rig, 'wip');
+        await rig.model.newHere(wip);
+        final BookmarkRow wipOrigin = _row(rig, 'wip@origin');
+        await rig.model.newHere(wipOrigin);
         rig.model.delete(_row(rig, 'wip@origin'));
         rig.model.delete(_row(rig, 'wip'));
         await pumpEventQueue();
-        expect(rig.actions.ran.map((a) => a.command), <String>[
+        final List<GraphAction> ran = rig.actions.ran;
+        expect(ran.map((a) => a.command), <String>[
           'jj new wip',
           'jj new wip@origin',
           'jj bookmark delete wip',
         ]);
-        final List<GraphNew> news = rig.actions.ran.whereType<GraphNew>().toList();
+        final List<GraphNew> news = ran.whereType<GraphNew>().toList();
         expect(news.map((a) => '${a.parents} ${a.revsets} ${a.revsetTarget}'), <String>[
           '[] [wip] k0',
           '[] [wip@origin] k0',
@@ -459,8 +480,9 @@ void main() {
       addTearDown(rig.dispose);
       await pumpEventQueue();
       expect(rig.model.kind, RefKind.tag);
-      expect(rig.model.rows.single.kind, RefKind.tag);
-      rig.model.delete(rig.model.rows.single);
+      final BookmarkRow v1 = rig.model.rows.single;
+      expect(v1.kind, RefKind.tag);
+      rig.model.delete(v1);
       await pumpEventQueue();
       expect(rig.actions.ran.single.command, 'jj tag delete v1');
     });

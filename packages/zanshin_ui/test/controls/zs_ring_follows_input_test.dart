@@ -41,23 +41,28 @@ void main() {
     FocusHighlightMode mode() => FocusManager.instance.highlightMode;
 
     await tester.tapAt(const Offset(5, 5));
-    expect(mode(), FocusHighlightMode.touch);
+    final FocusHighlightMode afterTap = mode();
+    expect(afterTap, FocusHighlightMode.touch);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    expect(mode(), FocusHighlightMode.traditional);
+    final FocusHighlightMode afterArrow = mode();
+    expect(afterArrow, FocusHighlightMode.traditional);
 
     await tester.tapAt(const Offset(5, 5));
     await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    expect(mode(), FocusHighlightMode.touch, reason: 'Shift alone and ⌘C move no focus');
+    final FocusHighlightMode afterCopy = mode();
+    expect(afterCopy, FocusHighlightMode.touch, reason: 'Shift alone and ⌘C move no focus');
 
     field.requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(mode(), FocusHighlightMode.touch, reason: 'typing and ↩ in a text field are no navigation');
+    final FocusHighlightMode afterTyping = mode();
+    expect(afterTyping, FocusHighlightMode.touch, reason: 'typing and ↩ in a text field are no navigation');
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    expect(mode(), FocusHighlightMode.traditional, reason: 'Tab leaves the field');
+    final FocusHighlightMode afterTab = mode();
+    expect(afterTab, FocusHighlightMode.traditional, reason: 'Tab leaves the field');
   });
 }

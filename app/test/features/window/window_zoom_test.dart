@@ -73,10 +73,11 @@ void main() {
 
     expect(laidOut, const Size(400, 320));
     expect(tester.getSize(find.byType(WindowZoomBox)), const Size(500, 400));
-    expect(tester.getRect(find.byType(GestureDetector)), const Rect.fromLTWH(0, 0, 500, 400), reason: 'drawn scaled');
+    final Finder gestureDetector = find.byType(GestureDetector);
+    expect(tester.getRect(gestureDetector), const Rect.fromLTWH(0, 0, 500, 400), reason: 'drawn scaled');
     await tester.tapAt(const Offset(250, 125));
     expect(taps, <Offset>[const Offset(200, 100)]);
-    final RenderBox inner = tester.renderObject(find.byType(GestureDetector));
+    final RenderBox inner = tester.renderObject(gestureDetector);
     expect(inner.localToGlobal(const Offset(40, 40)), const Offset(50, 50));
   });
 
@@ -165,12 +166,15 @@ void main() {
       }
 
       await press();
-      expect(store.value.appearance.zoom, 110);
+      final AppSettings afterPress = store.value;
+      expect(afterPress.appearance.zoom, 110);
       await press(shift: true);
-      expect(store.value.appearance.zoom, 110);
+      final AppSettings afterShiftPress = store.value;
+      expect(afterShiftPress.appearance.zoom, 110);
       dispose();
       await press();
-      expect(store.value.appearance.zoom, 110);
+      final AppSettings afterDispose = store.value;
+      expect(afterDispose.appearance.zoom, 110);
     });
   });
 }

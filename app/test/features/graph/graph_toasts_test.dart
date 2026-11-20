@@ -312,7 +312,8 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(actions.ran.whereType<GraphUndo>(), hasLength(1));
+    final Matcher once = hasLength(1);
+    expect(actions.ran.whereType<GraphUndo>(), once);
     expect(text(tester), 'Undid jj abandon ovknlmrozz');
     expect(buttons(tester), <String>['Redo']);
     expect(shown(tester)!.actions.single.tooltip, 'jj redo');
@@ -321,7 +322,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(actions.ran.whereType<GraphRedo>(), hasLength(1));
+    expect(actions.ran.whereType<GraphRedo>(), once);
     expect(text(tester), 'Redid jj abandon ovknlmrozz');
     expect(buttons(tester), <String>['Undo']);
   });
@@ -443,6 +444,7 @@ void main() {
     tester,
   ) async {
     actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    // ignore: prefer-moving-to-variable, runs the verb again after a state change
     await tester.runAsync(() => model.run(const GraphAbandon(<String>[_c])));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -455,6 +457,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     actions.refuse = staleError('stale');
+    // ignore: prefer-moving-to-variable, runs the verb again after a state change
     await tester.runAsync(() => model.run(const GraphAbandon(<String>[_c])));
     await tester.pump();
     expect(toasts.current, isNull);

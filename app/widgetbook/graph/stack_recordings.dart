@@ -38,17 +38,18 @@ List<_Run> _runsOf(String name) => _runs.putIfAbsent(name, () {
 // shortcut: recorded states only (the default, all expanded, each run flipped alone); deeper combinations take the
 // nearest state until 10.12 brings the engine.
 String? stackRecordingFor(String sample, GraphRequest request) {
-  final String? defaults = graphStackDefaults['$sample ${request.mode.name}'];
+  final String mode = request.mode.name;
+  final String? defaults = graphStackDefaults['$sample $mode'];
   if (!request.stacks || defaults == null) {
     return null;
   }
   final wanted = <bool>[
-    for (final _Run run in _runsOf(defaults))
-      run.members.any(request.keepOpenKeys.contains) ||
-          request.expandedKeys.contains(run.members.first) ||
-          (!request.collapsedKeys.contains(run.members.first) && run.expanded),
+    for (final (:List<String> members, :bool expanded) in _runsOf(defaults))
+      members.any(request.keepOpenKeys.contains) ||
+          request.expandedKeys.contains(members.first) ||
+          (!request.collapsedKeys.contains(members.first) && expanded),
   ];
-  final prefix = '$sample ${request.mode.name} ';
+  final prefix = '$sample $mode ';
   String? best;
   int fewest = wanted.length + 1;
   for (final String name in graphStackRecordings.keys) {

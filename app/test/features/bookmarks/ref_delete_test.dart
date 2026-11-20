@@ -82,20 +82,26 @@ void main() {
       addTearDown(rig.dispose);
       await pumpEventQueue();
       const tag = RefDeleteRequest(kind: RefKind.tag, name: 'v1', remotes: <String>['origin', 'upstream']);
+      // The recorder's lists: each read below sees the steps run so far.
+      final List<GraphAction> ran = rig.actions.ran;
+      final Set<String> refuse = rig.actions.refuse;
+      // ignore: prefer-moving-to-variable, runs the delete again after a state change
       expect(await rig.deletes.run(tag, RefDeleteChoice.onlyHere), isTrue);
-      expect(rig.actions.ran.map((a) => a.command), <String>[
+      expect(ran.map((a) => a.command), <String>[
         'jj tag untrack v1@origin',
         'jj tag untrack v1@upstream',
         'jj tag delete v1',
       ]);
 
-      rig.actions.ran.clear();
-      rig.actions.refuse.add('jj tag untrack v1@origin');
+      ran.clear();
+      refuse.add('jj tag untrack v1@origin');
+      // ignore: prefer-moving-to-variable, runs the delete again after a state change
       expect(await rig.deletes.run(tag, RefDeleteChoice.onlyHere), isFalse);
-      expect(rig.actions.ran.map((a) => a.command), <String>['jj tag untrack v1@origin']);
+      final Iterable<String> commandsAfterRefusal = ran.map((a) => a.command);
+      expect(commandsAfterRefusal, <String>['jj tag untrack v1@origin']);
 
-      rig.actions.ran.clear();
-      rig.actions.refuse.add('jj tag delete v1');
+      ran.clear();
+      refuse.add('jj tag delete v1');
       expect(await rig.deletes.run(tag, RefDeleteChoice.now), isFalse);
       expect(rig.pushes, isEmpty, reason: 'the delete was refused: nothing pushes');
     });
@@ -124,7 +130,8 @@ void main() {
       rig.deletes.delete(asked);
       expect(rig.deletes.pending, same(asked));
       rig.deletes.cancel();
-      expect(rig.deletes.pending, isNull);
+      final RefDeleteRequest? pendingAfterCancel = rig.deletes.pending;
+      expect(pendingAfterCancel, isNull);
       rig.deletes.delete(asked);
       rig.deletes.confirm(RefDeleteChoice.onlyHere);
       await pumpEventQueue();
@@ -222,12 +229,13 @@ void main() {
     a.deletes.delete(const RefDeleteRequest(kind: RefKind.bookmark, name: 'feat', remotes: <String>['origin']));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.bySemanticsIdentifier('ref-delete-sheet'), findsOneWidget);
+    final Finder sheet = find.bySemanticsIdentifier('ref-delete-sheet');
+    expect(sheet, findsOneWidget);
 
     await tester.pumpWidget(host(b.deletes));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.bySemanticsIdentifier('ref-delete-sheet'), findsNothing);
+    expect(sheet, findsNothing);
     semantics.dispose();
   });
 }

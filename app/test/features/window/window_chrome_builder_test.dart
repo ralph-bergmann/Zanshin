@@ -68,22 +68,27 @@ void main() {
   ) async {
     shell.chrome = _block;
     final List<WindowChrome?> reports = await pumpBuilder(tester);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final int viewId = tester.view.viewId;
     expect(reports.last, _block);
     final int builds = reports.length;
 
     shell.chromeChanges.add((viewId: viewId + 1, chrome: const WindowChrome(fullScreen: true)));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     shell.chromeChanges.add((viewId: viewId, chrome: _block));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(reports, hasLength(builds), reason: 'a foreign view and an equal report do not rebuild');
 
     shell.chromeChanges.add((viewId: viewId, chrome: const WindowChrome(fullScreen: true)));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(reports.last, const WindowChrome(fullScreen: true));
 
     shell.chromeChanges.add((viewId: viewId, chrome: _block));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(reports.last, _block, reason: 'after full screen the block is back');
   });

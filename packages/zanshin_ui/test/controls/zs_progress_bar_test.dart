@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_progress_bar.dart';
@@ -28,22 +29,25 @@ void main() {
   testWidgets('a 4 px --progress-track groove with an --accent-live-line fill that moves on --dur-expand', (
     tester,
   ) async {
+    final Duration expand = ZsMotion.full.durExpand;
     await tester.pumpWidget(_bar(value: .25));
     await tester.pump();
-    await tester.pump(ZsMotion.full.durExpand + const Duration(milliseconds: 1));
-    expect(tester.getSize(find.byType(ZsProgressBar)), const Size(200, 4));
+    await tester.pump(expand + const Duration(milliseconds: 1));
+    final Finder bar = find.byType(ZsProgressBar);
+    expect(tester.getSize(bar), const Size(200, 4));
     expect(
-      find.byType(ZsProgressBar),
+      bar,
       paints
         ..something(_fill(c.progressTrack, 200))
         ..something(_fill(c.accentLiveLine, 50)),
     );
     await tester.pumpWidget(_bar(value: .75));
     await tester.pump();
-    await tester.pump(ZsMotion.full.durExpand ~/ 2);
-    expect(find.byType(ZsProgressBar), isNot(paints..something(_fill(c.accentLiveLine, 150))));
-    await tester.pump(ZsMotion.full.durExpand);
-    expect(find.byType(ZsProgressBar), paints..something(_fill(c.accentLiveLine, 150)));
+    await tester.pump(expand ~/ 2);
+    final PaintPatternPredicate threeQuarters = _fill(c.accentLiveLine, 150);
+    expect(bar, isNot(paints..something(threeQuarters)));
+    await tester.pump(expand);
+    expect(bar, paints..something(threeQuarters));
   });
 
   testWidgets('an inactive window keeps the live line', (tester) async {
@@ -94,12 +98,15 @@ void main() {
   testWidgets('VoiceOver: its name and the value in percent, or "in progress"', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_bar(value: .42));
+    final Finder bar = find.bySemanticsIdentifier('bar');
+    final SemanticsNode determinate = tester.getSemantics(bar);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('bar')),
+      determinate,
       isSemantics(label: 'Fetching', value: '42%'),
     );
     await tester.pumpWidget(_bar());
-    expect(tester.getSemantics(find.bySemanticsIdentifier('bar')), isSemantics(value: 'in progress'));
+    final SemanticsNode indeterminate = tester.getSemantics(bar);
+    expect(indeterminate, isSemantics(value: 'in progress'));
     handle.dispose();
   });
 }

@@ -511,15 +511,18 @@ void main() {
   testWidgets('the splash card lays its footer out on the design grid', (tester) async {
     await _pumpCard(tester, status: 'Loading settings…', version: (version: '2026.9.1', build: '1'));
 
+    final Finder versionLine = find.byKey(splashVersionKey);
+    final Finder statusLine = find.byKey(splashStatusKey);
     expect(tester.getSize(find.byType(SplashCardBody)), splashWindowSize);
-    expect(tester.getTopLeft(find.byKey(splashVersionKey)).dx, _cardPadding);
-    expect(tester.getTopRight(find.byKey(splashStatusKey)).dx, _statusRight);
+    final Offset versionTopLeft = tester.getTopLeft(versionLine);
+    expect(versionTopLeft.dx, _cardPadding);
+    expect(tester.getTopRight(statusLine).dx, _statusRight);
     expect(
-      tester.getTopLeft(find.byKey(splashVersionKey)).dy,
+      versionTopLeft.dy,
       closeTo(_topForBaseline(const TextSpan(text: '2026.9.1 · Build 1', style: splashVersionStyle)), 0.01),
     );
     expect(
-      tester.getTopLeft(find.byKey(splashStatusKey)).dy,
+      tester.getTopLeft(statusLine).dy,
       closeTo(_topForBaseline(const TextSpan(text: 'Loading settings…', style: splashStatusStyle)), 0.01),
     );
 
@@ -534,7 +537,7 @@ void main() {
     );
 
     // The version line is two spans: the version, then the dimmer build.
-    final versionSpan = tester.widget<RichText>(find.byKey(splashVersionKey)).text as TextSpan;
+    final versionSpan = tester.widget<RichText>(versionLine).text as TextSpan;
     expect(versionSpan.style, splashVersionStyle);
     expect(versionSpan.style?.color, const Color(0xFFE7DCC4));
     expect(versionSpan.style?.fontFamily, ZsType.monoFamily);
@@ -567,8 +570,9 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(_statusText(tester), isEmpty);
-    expect(tester.getSize(find.byKey(splashStatusKey)).width, 0);
-    expect(tester.getTopRight(find.byKey(splashStatusKey)).dx, _statusRight);
+    final Finder statusLine = find.byKey(splashStatusKey);
+    expect(tester.getSize(statusLine).width, 0);
+    expect(tester.getTopRight(statusLine).dx, _statusRight);
     expect(tester.getSize(find.byKey(splashVersionKey)).width, 0);
     // The dot hangs off the status box, so a zero-width one still places it.
     expect(
@@ -583,12 +587,14 @@ void main() {
     tester,
   ) async {
     await _pumpCard(tester, status: 'Loading settings…', version: null);
-    expect(SchedulerBinding.instance.transientCallbackCount, 1);
+    final int callbacksAnimated = SchedulerBinding.instance.transientCallbackCount;
+    expect(callbacksAnimated, 1);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await _pumpCard(tester, status: 'Loading settings…', version: null, reduceMotion: true);
 
-    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+    final int callbacksReduced = SchedulerBinding.instance.transientCallbackCount;
+    expect(callbacksReduced, 0);
     // Frozen means lit: the dot keeps the full opacity its pulse peaks at.
     expect(
       find.byType(SplashCardBody),
@@ -606,13 +612,15 @@ void main() {
     final reduceMotion = ValueNotifier<bool>(false);
     addTearDown(reduceMotion.dispose);
     await _pumpCardWith(tester, status: status, version: version, reduceMotion: reduceMotion);
-    expect(SchedulerBinding.instance.transientCallbackCount, 1);
+    final int callbacksAnimated = SchedulerBinding.instance.transientCallbackCount;
+    expect(callbacksAnimated, 1);
 
     reduceMotion.value = true;
     await tester.pump();
 
     // Reaches the mounted render box through `set animate`, not a fresh one.
-    expect(SchedulerBinding.instance.transientCallbackCount, 0);
+    final int callbacksReduced = SchedulerBinding.instance.transientCallbackCount;
+    expect(callbacksReduced, 0);
     expect(
       find.byType(SplashCardBody),
       paints

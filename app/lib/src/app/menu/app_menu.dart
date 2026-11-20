@@ -370,6 +370,7 @@ class AppMenuModel extends ChangeNotifier {
     final GraphPreferences? preferences = ready?.preferences;
     final bool canReload = (_session.repo != null || graph.value != null) && !projectSheet;
     final int zoom = zoomStepOf(_settings.value.appearance.zoom);
+    final VoidCallback openProjects = _run(_actions.openProjects);
 
     return <PlatformMenuItem>[
       _appMenu(s, onSettings: _run(_actions.openSettings)),
@@ -381,7 +382,7 @@ class AppMenuModel extends ChangeNotifier {
               PlatformMenuItem(
                 label: s.capsuleAllProjects,
                 shortcut: const SingleActivator(LogicalKeyboardKey.keyO, meta: true, shift: true),
-                onSelected: _run(_actions.openProjects),
+                onSelected: openProjects,
               ),
               _openRecent(s, projectSheet ? null : _actions),
               PlatformMenuItem(
@@ -643,7 +644,7 @@ class AppMenuModel extends ChangeNotifier {
             members: <PlatformMenuItem>[
               PlatformMenuItem(
                 label: s.projectsTitle,
-                onSelected: _run(_actions.openProjects),
+                onSelected: openProjects,
               ),
             ],
           ),

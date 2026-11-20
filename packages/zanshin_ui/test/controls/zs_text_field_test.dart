@@ -79,9 +79,11 @@ void main() {
       addTearDown(states.dispose);
       await tester.pumpWidget(_field(ZsTextField(statesController: states)));
       final Finder field = find.byType(ZsTextField);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.borderStrong, inset: 1)));
       states.value = <WidgetState>{WidgetState.focused};
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.accentLine, inset: 1)));
     });
@@ -123,18 +125,26 @@ void main() {
       final controller = ZsTextEditingController();
       addTearDown(controller.dispose);
       Widget field(String? error) => _field(ZsTextField(controller: controller, error: error));
-      await tester.pumpWidget(field(null));
-      await tester.tap(find.byType(TextField));
+      final Widget noMessage = field(null);
+      await tester.pumpWidget(noMessage);
+      final Finder textField = find.byType(TextField);
+      await tester.tap(textField);
       await tester.pump();
-      await tester.enterText(find.byType(TextField), 'a :');
-      final EditableTextState editable = tester.state<EditableTextState>(find.byType(EditableText));
+      await tester.enterText(textField, 'a :');
+      final Finder editableText = find.byType(EditableText);
+      final EditableTextState editable = tester.state<EditableTextState>(editableText);
+      final Matcher sameState = same(editable);
 
       await tester.pumpWidget(field('Syntax error at 3: expected <EOI>'));
-      expect(tester.state<EditableTextState>(find.byType(EditableText)), same(editable), reason: 'state kept');
-      expect(editable.widget.focusNode.hasFocus, isTrue);
-      await tester.pumpWidget(field(null));
-      expect(tester.state<EditableTextState>(find.byType(EditableText)), same(editable));
-      expect(editable.widget.focusNode.hasFocus, isTrue);
+      final EditableTextState withMessage = tester.state<EditableTextState>(editableText);
+      expect(withMessage, sameState, reason: 'state kept');
+      final EditableText widgetWithMessage = editable.widget;
+      expect(widgetWithMessage.focusNode.hasFocus, isTrue);
+      await tester.pumpWidget(noMessage);
+      final EditableTextState withoutMessage = tester.state<EditableTextState>(editableText);
+      expect(withoutMessage, sameState);
+      final EditableText widgetWithoutMessage = editable.widget;
+      expect(widgetWithoutMessage.focusNode.hasFocus, isTrue);
       expect(controller.selection, const TextSelection.collapsed(offset: 3), reason: 'caret kept');
       tester.testTextInput.enterText('a :: b');
       await tester.pump();
@@ -152,7 +162,8 @@ void main() {
         ),
       );
       TextSpan span() => controller.buildTextSpan(context: tester.element(find.byType(TextField)), withComposing: true);
-      final List<InlineSpan> parts = span().children!;
+      final TextSpan collapsed = span();
+      final List<InlineSpan> parts = collapsed.children!;
       expect(<String?>[for (final p in parts) (p as TextSpan).text], <String>['a ::', ':', ' b']);
       expect((parts[1] as TextSpan).style?.color, c.rem);
       expect((parts.first as TextSpan).style, isNull);
@@ -163,7 +174,8 @@ void main() {
       expect((unfocused.children![1] as TextSpan).style?.color, c.rem, reason: 'an unfocused field marks too');
 
       controller.selection = const TextSelection(baseOffset: 3, extentOffset: 5);
-      final List<InlineSpan> selected = span().children!;
+      final TextSpan withSelection = span();
+      final List<InlineSpan> selected = withSelection.children!;
       expect(<String?>[for (final p in selected) (p as TextSpan).text], <String>['a :', ':', ':', ' b']);
       expect((selected[1] as TextSpan).style?.color, c.selectionText);
       expect((selected[2] as TextSpan).style?.color, c.selectionText, reason: 'the selection wins');
@@ -256,6 +268,7 @@ void main() {
           buttons: kSecondaryMouseButton,
         );
         await mouse.up();
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         for (final label in <String>['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select all']) {
           expect(find.text(label), findsOneWidget);
@@ -264,6 +277,7 @@ void main() {
         await tester.tap(find.text('Select all'));
         // The activation blink: off, then on, then the command.
         await tester.pump(const Duration(milliseconds: 200));
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(controller.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
       },
@@ -293,16 +307,20 @@ void main() {
         for (final label in <String>['Undo', 'Redo', 'Cut', 'Copy']) {
           expect(tester.getSemantics(find.bySemanticsLabel(label)), enabled(on: false), reason: label);
         }
-        expect(tester.getSemantics(find.bySemanticsLabel('Select all')), enabled(on: true));
+        final Matcher isOn = enabled(on: true);
+        final Finder selectAll = find.bySemanticsLabel('Select all');
+        final SemanticsNode selectAllCollapsed = tester.getSemantics(selectAll);
+        expect(selectAllCollapsed, isOn);
         await tester.tap(find.text('Select all'));
         await tester.pump(const Duration(milliseconds: 200));
         await tester.pumpAndSettle();
         await openMenu();
         expect(controller.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
         for (final label in <String>['Cut', 'Copy']) {
-          expect(tester.getSemantics(find.bySemanticsLabel(label)), enabled(on: true), reason: label);
+          expect(tester.getSemantics(find.bySemanticsLabel(label)), isOn, reason: label);
         }
-        expect(tester.getSemantics(find.bySemanticsLabel('Select all')), enabled(on: false));
+        final SemanticsNode selectAllSelected = tester.getSemantics(selectAll);
+        expect(selectAllSelected, enabled(on: false));
         handle.dispose();
       },
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
@@ -320,10 +338,13 @@ void main() {
       await tester.pumpWidget(_field(ZsTextField(focusNode: focus, fieldList: list)));
       focus.requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 0);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 2, reason: 'the disabled row is skipped');
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 0, reason: 'wrapping');
       await tester.sendKeyEvent(LogicalKeyboardKey.end);
@@ -344,11 +365,14 @@ void main() {
       final Finder field = find.byType(ZsSearchField);
       expect(tester.getSize(field).height, 30);
       expect(field, paints..something(rrectOf(color: c.flHover)));
-      expect(tester.widget<Text>(find.text('Search projects')).style?.color, c.textFaint);
+      final Finder placeholder = find.text('Search projects');
+      final Text placeholderAtRest = tester.widget<Text>(placeholder);
+      expect(placeholderAtRest.style?.color, c.textFaint);
       await hover(tester, field);
       await tester.pumpAndSettle();
       expect(field, paints..something(rrectOf(color: c.flOn)));
-      expect(tester.widget<Text>(find.text('Search projects')).style?.color, c.textDim);
+      final Text placeholderHovered = tester.widget<Text>(placeholder);
+      expect(placeholderHovered.style?.color, c.textDim);
     });
 
     testWidgets('a forced states controller adds hover and focus', (tester) async {
@@ -356,9 +380,11 @@ void main() {
       addTearDown(states.dispose);
       await tester.pumpWidget(_field(ZsSearchField(statesController: states)));
       final Finder field = find.byType(ZsSearchField);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(rrectOf(color: c.flOn)));
       states.value = <WidgetState>{WidgetState.focused};
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.accentLine)));
     });
@@ -374,11 +400,13 @@ void main() {
       final controller = ZsTextEditingController();
       addTearDown(controller.dispose);
       await tester.pumpWidget(_field(ZsSearchField(controller: controller, shortcutLabel: '/')));
-      expect(find.byType(ZsKbd), findsOneWidget);
-      await tester.tap(find.byType(TextField));
+      final Finder keyCap = find.byType(ZsKbd);
+      expect(keyCap, findsOneWidget);
+      final Finder textField = find.byType(TextField);
+      await tester.tap(textField);
       await tester.pump();
-      expect(find.byType(ZsKbd), findsNothing);
-      await tester.enterText(find.byType(TextField), 'zan');
+      expect(keyCap, findsNothing);
+      await tester.enterText(textField, 'zan');
       await tester.pump();
       expect(find.bySemanticsLabel('Clear'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('Clear'));
@@ -394,10 +422,12 @@ void main() {
       await tester.pumpWidget(_field(ZsSearchField(controller: controller, focusNode: focus)));
       focus.requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(controller.text, isEmpty);
       expect(focus.hasFocus, isTrue);
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(focus.hasFocus, isFalse);
@@ -408,8 +438,9 @@ void main() {
     ) async {
       const contrast = ZsAppearance(increasedContrast: true);
       await tester.pumpWidget(_field(const ZsSearchField(), appearance: contrast));
+      final Finder field = find.byType(ZsSearchField);
       expect(
-        find.byType(ZsSearchField),
+        field,
         paints..something(ringOf(color: ZsColors.resolve(contrast).borderStrong, inset: 1)),
       );
       final focus = FocusNode();
@@ -417,7 +448,7 @@ void main() {
       await tester.pumpWidget(_field(ZsSearchField(focusNode: focus), appearance: const ZsAppearance(inactive: true)));
       focus.requestFocus();
       await tester.pumpAndSettle();
-      expect(find.byType(ZsSearchField), isNot(paints..something(ringOf(color: c.accentLine))));
+      expect(field, isNot(paints..something(ringOf(color: c.accentLine))));
       expect(tester.widget<TextField>(find.byType(TextField)).cursorColor, const Color(0x00000000));
     });
   });

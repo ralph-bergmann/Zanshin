@@ -754,14 +754,15 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     }
     final Rect view = Offset.zero & last.view;
     for (final int old in last.nodes) {
-      if (!(was(old) & card).overlaps(view)) {
+      final Offset oldOrigin = was(old);
+      if (!(oldOrigin & card).overlaps(view)) {
         continue;
       }
       final int? node = _layout.placeOfKey(from.keyOf(old));
       if (node == null || laidOut.contains(node) || effects.containsKey(node)) {
         continue;
       }
-      if (was(old) - now(node) case final delta when delta != Offset.zero) {
+      if (oldOrigin - now(node) case final delta when delta != Offset.zero) {
         effects[node] = (kind: _FxKind.glide, delta: delta);
         glideOut.add(node);
       }
@@ -981,8 +982,9 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     _paintEdges?.call(context, origin, visible);
     for (final RenderBox child in paintOrder) {
       final TwoDimensionalViewportParentData data = parentDataOf(child);
-      final ({Offset shift, double scale, double alpha})? fx = _fxOf(data.vicinity.yIndex);
-      final double opacity = _opacity(data.vicinity.yIndex) * (fx?.alpha ?? 1);
+      final int node = data.vicinity.yIndex;
+      final ({Offset shift, double scale, double alpha})? fx = _fxOf(node);
+      final double opacity = _opacity(node) * (fx?.alpha ?? 1);
       final Offset at = offset + data.paintOffset! + (fx?.shift ?? Offset.zero);
       void draw(PaintingContext context, Offset offset) {
         if (fx == null || fx.scale == 1) {
@@ -1055,9 +1057,10 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     final card = Rect.fromLTWH(graphCardOverhang, graphCardOverhang, _metrics.cardWidth, _metrics.cardHeight);
     for (final RenderBox child in paintOrder.reversed) {
       final TwoDimensionalViewportParentData data = parentDataOf(child);
-      final Matrix4? inverse = Matrix4.tryInvert(_childTransform(child, _fxOf(data.vicinity.yIndex)));
+      final int node = data.vicinity.yIndex;
+      final Matrix4? inverse = Matrix4.tryInvert(_childTransform(child, _fxOf(node)));
       if (inverse != null && card.contains(MatrixUtils.transformPoint(inverse, local))) {
-        return _layout.keyOf(data.vicinity.yIndex);
+        return _layout.keyOf(node);
       }
     }
     return null;
@@ -1094,10 +1097,11 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   }
 
   void _updatePan(DragUpdateDetails details) {
-    onUserPan?.call(details.delta.dx.abs() + details.delta.dy.abs());
+    final Offset panDelta = details.delta;
+    onUserPan?.call(panDelta.dx.abs() + panDelta.dy.abs());
     for (final (ViewportOffset offset, double delta) in <(ViewportOffset, double)>[
-      (horizontalOffset, details.delta.dx),
-      (verticalOffset, details.delta.dy),
+      (horizontalOffset, panDelta.dx),
+      (verticalOffset, panDelta.dy),
     ]) {
       final position = offset as ScrollPosition;
       offset.jumpTo(clampDouble(offset.pixels - delta, position.minScrollExtent, position.maxScrollExtent));

@@ -14,16 +14,17 @@ import '../helpers/zs_host.dart';
 void main() {
   testWidgets('a ring at .22 and a quarter arc, one turn per --dur-spin', (tester) async {
     await tester.pumpWidget(zsHost(const ZsSpinner(color: Color(0xFFFFFFFF))));
-    expect(tester.getSize(find.byType(ZsSpinner)), const Size.square(14));
+    final Finder spinner = find.byType(ZsSpinner);
+    expect(tester.getSize(spinner), const Size.square(14));
     expect(
-      find.byType(ZsSpinner),
+      spinner,
       paints
         ..rotate(angle: 0)
         ..circle(radius: 6, color: const Color(0xFFFFFFFF).withValues(alpha: .22))
         ..arc(startAngle: -math.pi / 2, sweepAngle: math.pi / 2),
     );
     await tester.pump(ZsMotion.full.durSpin ~/ 4);
-    expect(find.byType(ZsSpinner), paints..rotate(angle: math.pi / 2));
+    expect(spinner, paints..rotate(angle: math.pi / 2));
     await tester.pumpWidget(const SizedBox());
   });
 

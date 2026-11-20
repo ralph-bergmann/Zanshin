@@ -3289,3 +3289,25 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The section dividers (`// ---- name ----`) no longer fit a class sorted by `inject_lints/member_ordering`.** Low.
   - The sort groups members by kind, so one topic spreads over fields, getters and methods; Story 12.1 moved each divider to the methods it names (e.g. `graph_card_render.dart`, `graph_stack_card.dart`, `projects_window.dart`), and fields and getters lost their labels. Stories 12.3–12.9 move code again and will strand dividers again.
   - **Follow-up:** Ralph decides the rule — drop topic dividers in sorted classes, or keep them on method blocks only — and it goes into `_bmad-output/project-context.md`; or "leave it".
+
+## Surfaced in Story 12.2 (bmad-build-auto, 2026-11-20)
+
+- **Question for Ralph: 275 ignores on repeated actions — `pumpAndSettle` (184) and `sendKeyEvent` / `sendKeyDownEvent` / `sendKeyUpEvent` / `sendKeyRepeatEvent` (91).** Medium.
+  - DCM flags a repeated call whose result is not `void`, also as an awaited statement: `await tester.pumpAndSettle();` returns `Future<int>`, `sendKeyEvent` `Future<bool>`. A variable does not fit (it would be unused), so each occurrence carries `// ignore: prefer-moving-to-variable, settles again after a state change` or `… presses the key again after a state change`. This stretches the spec's accepted reason ("re-read after a state change on purpose, separate variables do not fit") from a value to an action. In most widget test files: `git grep -n 'settles again after a state change\|presses the key again after a state change'`.
+  - **Follow-up:** Ralph picks one: accept the reason as written; or replace the ignores with one `Future<void>` test helper per package (an extension on `WidgetTester` that awaits `pumpAndSettle` / `sendKeyEvent` and drops the result — DCM skips `void` calls); or "leave it". The reason text sits on the first occurrence too, where "again" does not fit; reword it if the ignores stay.
+- **Question for Ralph: 177 more ignores for awaited reads and for calls that must run again.** Low.
+  - DCM also flags `final T x = await call();`, `final T x = call()!;` and the inner part of a chain kept whole as an initializer (`shell.calm.value.calm`), so per-state locals do not clear an awaited re-read. These got ignores with a reason: the real-repo reads in `app/test/features/graph/graph_ports_test.dart` (config, bookmarks, status, tags, remote bookmarks …, about 50), `await windows.mayClose()`, `await sync.pushConfig()`, `pushNow`, undo/delete re-runs, random draws (18; `graph_gaps_test.dart`, `graph_edges_test.dart`, `vertical_layout_test.dart`, `app/widgetbook/graph/synthetic_layout.dart`), `pumpWidget(g.build())` in `graph_anchor_test.dart` (17), and gesture starts. Full list: `git grep -n 'ignore: prefer-moving-to-variable' | grep -v 'settles again\|presses the key again'`. Two tests (`app/test/app/app_exit_handler_test.dart`, `app_window_coordinator_test.dart`) clear the rule instead by keeping the un-awaited `Future` in a local and awaiting it in the `expect`; the call runs at the same point.
+  - **Follow-up:** Ralph confirms these reasons, or "leave it".
+- **Tests that check what they check only because a call repeats (code unchanged, reasoned ignore on each call).** Low.
+  - None of them passes by accident: in each the repeat is the point of the check (a cache, a fresh instance, a rebuild). No test was found that passes only because a value is read twice.
+  - `app/test/features/graph/immutable_reasons_test.dart:57-65` — `reasons.reasonOf('op1', 'c1')` twice proves the cache, again after `invalidate()`.
+  - `app/test/features/graph/graph_edges_test.dart:643-653` — `cache.geometryFor(...)` again for the request in flight and after routing.
+  - `app/test/features/graph/graph_peek_test.dart:87`, `:98` — `peek(reasons)` builds a new widget each time; one instance would let Flutter skip the rebuild and the "cached per operation" check pass untested.
+  - `app/test/features/graph/graph_gaps_test.dart:690`, `:697` — `canvasOf(tall())` builds a new `RecordedGraphLayout`; the new layout is what closes the callout.
+  - `app/test/features/graph/graph_transition_test.dart:220`, `:226` — two `chainLayout(6, cols: 3)` calls: an equal but distinct layout lands.
+  - `app/test/features/graph/recorded_graph_layout_test.dart:82` — two `recording(...)` calls show two layouts never share a version.
+  - `app/test/features/graph/graph_search_index_test.dart:95`, `:97` — two equal `remoteBookmark(...)` rows from separate calls; one instance could hide a dedupe that works by identity only.
+  - `app/test/features/graph/repo_graph_source_test.dart:211`, `:221` — the request is built again after the repo changed.
+  - `app/test/features/projects/project_window_title_test.dart:49`, `:53` — a new `titled(...)` widget makes `ProjectWindowTitle` run its update.
+  - `app/test/features/shell/shell_layout_test.dart:134`, `:136` — `_layout(1192)` built twice to show two builds are equal and hash the same.
+  - **Follow-up:** none; listed so Ralph knows these ignores guard what the test checks.

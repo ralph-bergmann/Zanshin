@@ -25,6 +25,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/vertical_layout.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart' show CalmPhase;
 import 'package:zanshin/src/features/shell/graph_insets.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_layout.dart';
@@ -249,7 +250,8 @@ void main() {
   testWidgets('insets come from the ShellScope; pinning and an edge drag move no card', (tester) async {
     create(shell: ShellController());
     await pump(tester);
-    expect(viewportOf(tester).insets, const EdgeInsets.fromLTRB(76, 60, 158, 12));
+    final RenderGraphViewport render = viewportOf(tester);
+    expect(render.insets, const EdgeInsets.fromLTRB(76, 60, 158, 12));
     final Map<String, Offset> before = onScreen(tester);
     expect(before, isNotEmpty);
     for (final left in <double>[388, 400, 420, 76]) {
@@ -283,6 +285,7 @@ void main() {
     await tester.pump();
     host.insets = open;
     await tester.pumpWidget(host.build());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     // A covered card is centred in the rect the open inspector leaves (`GraphRevealAlignment.covered`).
     expect(rectOf(covered).center.dx, moreOrLessEquals(openArea.center.dx, epsilon: 1));
@@ -291,6 +294,7 @@ void main() {
     final Map<String, Offset> before = onScreen(tester);
     host.insets = const GraphInsets(top: 60, left: 76, right: 544, bottom: 12, inspectorWidth: 520, minimapWidth: 0);
     await tester.pumpWidget(host.build());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
       expect(tester.getTopLeft(cardOf(key)), value, reason: key);
@@ -299,6 +303,7 @@ void main() {
     // Closed again, then opened over an uncovered selection: nothing moves.
     host.insets = closed;
     await tester.pumpWidget(host.build());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Map<String, Offset> rest = onScreen(tester);
     // Uncovered: the card itself (inside its overhang) lies wholly in the open visible rect.
@@ -310,6 +315,7 @@ void main() {
     await tester.pump();
     host.insets = open;
     await tester.pumpWidget(host.build());
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final MapEntry<String, Offset>(:key, :value) in rest.entries) {
       expect(tester.getTopLeft(cardOf(key)), value, reason: key);
@@ -381,13 +387,15 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    expect(cardsOf(tester).now.value, noon.millisecondsSinceEpoch);
+    final GraphCardController cardsAtStart = cardsOf(tester);
+    expect(cardsAtStart.now.value, noon.millisecondsSinceEpoch);
     final int requests = source.requests.length;
     clock = noon.add(const Duration(minutes: 7));
     host.appearance = const ZsAppearance(inactive: true);
     await tester.pumpWidget(host.build());
     await tester.pump();
-    expect(cardsOf(tester).now.value, noon.millisecondsSinceEpoch);
+    final GraphCardController cardsInactive = cardsOf(tester);
+    expect(cardsInactive.now.value, noon.millisecondsSinceEpoch);
     expect(source.requests, hasLength(requests), reason: 'turning inactive reloads nothing');
     host.appearance = const ZsAppearance();
     await tester.pumpWidget(host.build());
@@ -404,7 +412,8 @@ void main() {
     expect(model.selected, 'r101');
     model.select(null);
     await tester.pump();
-    expect(cardsOf(tester).selected.value, isNull);
+    final GraphCardController cardsCleared = cardsOf(tester);
+    expect(cardsCleared.selected.value, isNull);
     model.select('r99');
     await tester.pump();
     expect(cardsOf(tester).selected.value, 'r99');
@@ -415,12 +424,13 @@ void main() {
     await pump(tester);
     model.select('r99');
     await tester.pump();
-    final Offset selected = tester.getTopLeft(cardOf('r99'));
-    expect(tester.getCenter(cardOf('r99')), isNot(visible(EdgeInsets.zero).center));
+    final Finder selectedCard = cardOf('r99');
+    final Offset selected = tester.getTopLeft(selectedCard);
+    expect(tester.getCenter(selectedCard), isNot(visible(EdgeInsets.zero).center));
     // The centre card (@, r100) moves to column 0, the selection does not: the selection is the anchor.
     source.respond = (_) => chainAt(200, at: 'r100', colOf: const <String, int>{'r100': 0});
     await heads(tester);
-    expect(tester.getTopLeft(cardOf('r99')), selected);
+    expect(tester.getTopLeft(selectedCard), selected);
 
     final RenderGraphViewport render = viewportOf(tester);
     render.verticalOffset.jumpTo(render.verticalOffset.pixels + 3000);
@@ -450,12 +460,16 @@ void main() {
   ) async {
     await pump(tester);
     final RenderGraphViewport render = viewportOf(tester);
-    render.verticalOffset.jumpTo(render.verticalOffset.pixels + 2000);
+    final double startPixels = render.verticalOffset.pixels;
+    render.verticalOffset.jumpTo(startPixels + 2000);
     await tester.pump();
     model.setRevset('all()');
     await tester.pump();
     await tester.pump();
-    expect(tester.getCenter(cardOf('r100')), visible(EdgeInsets.zero).center);
+    final Finder workingCopy = cardOf('r100');
+    final Offset viewCentre = visible(EdgeInsets.zero).center;
+    final Offset afterSwitch = tester.getCenter(workingCopy);
+    expect(afterSwitch, viewCentre);
 
     render.verticalOffset.jumpTo(render.verticalOffset.pixels - 250);
     await tester.pump();
@@ -463,9 +477,11 @@ void main() {
     host.options = const GraphViewOptions(cardWidth: 300);
     await tester.pumpWidget(host.build());
     expect(source.requests, hasLength(requests), reason: 'a card size needs no layout request');
-    expect(tester.getCenter(cardOf('r100')), isNot(visible(EdgeInsets.zero).center));
+    final Matcher offCentre = isNot(viewCentre);
+    final Offset afterWidth = tester.getCenter(workingCopy);
+    expect(afterWidth, offCentre);
     await heads(tester);
-    expect(tester.getCenter(cardOf('r100')), isNot(visible(EdgeInsets.zero).center));
+    expect(tester.getCenter(workingCopy), offCentre);
     await finish(tester);
   });
 
@@ -520,7 +536,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(source.requests, hasLength(2));
-    expect(find.text('No changes match this revset.'), findsOneWidget);
+    final Finder emptyCaption = find.text('No changes match this revset.');
+    expect(emptyCaption, findsOneWidget);
 
     // A revset error after the empty layout keeps that layout but drops the empty caption (10.21 shows the error).
     source.respond = (_) => throw const ZanshinFfiException('jj.revset_parse_error', 'bad');
@@ -528,7 +545,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(model.revsetError, isNotNull);
-    expect(find.text('No changes match this revset.'), findsNothing);
+    expect(emptyCaption, findsNothing);
     await finish(tester);
   });
 
@@ -544,8 +561,10 @@ void main() {
     clock = DateTime.utc(2026, 10, 30, 23, 59);
     await tester.pump(const Duration(seconds: 30));
     await tester.pump();
-    expect(cardsOf(tester).now.value, clock.millisecondsSinceEpoch, reason: 'the minute tick reached the cards');
-    expect(viewportOf(tester).paintBackground, before, reason: 'the same day keeps the painter');
+    final GraphCardController cardsSameDay = cardsOf(tester);
+    expect(cardsSameDay.now.value, clock.millisecondsSinceEpoch, reason: 'the minute tick reached the cards');
+    final RenderGraphViewport sameDay = viewportOf(tester);
+    expect(sameDay.paintBackground, before, reason: 'the same day keeps the painter');
 
     clock = DateTime.utc(2026, 10, 31);
     await tester.pump(const Duration(minutes: 1));
@@ -607,20 +626,29 @@ void main() {
     testWidgets('Esc closes an open menu, then clears the selection, only while the graph has focus', (tester) async {
       await pump(tester);
       final GraphCardController cards = cardsOf(tester)..select('r104');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       cards.menuOpen.value = 'r104';
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      expect(cards.menuOpen.value, 'r104', reason: 'the graph has no focus yet');
+      final String? menuWithoutFocus = cards.menuOpen.value;
+      expect(menuWithoutFocus, 'r104', reason: 'the graph has no focus yet');
       graphFocus(tester).requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(cards.menuOpen.value, isNull);
       expect(model.selected, 'r104');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphViewport render = viewportOf(tester);
-      final scroll = Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels);
+      final double scrollX = render.horizontalOffset.pixels;
+      final double scrollY = render.verticalOffset.pixels;
+      final scroll = Offset(scrollX, scrollY);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(model.selected, isNull);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(cards.focused.value, 'r104', reason: 'the focus card stays, it does not fall back to @');
       expect(
@@ -631,6 +659,7 @@ void main() {
 
       // A click still in its double-click window does not select after Esc.
       await tester.tapAt(tester.getCenter(cardOf('r100')));
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(graphDoubleClickWindow * 2);
       expect(model.selected, isNull);
@@ -649,15 +678,18 @@ void main() {
       node.requestFocus();
       await tester.pump();
       expect(node.hasFocus, isTrue);
-      expect(cards.focused.value, 'r100');
+      final String? focusOnTab = cards.focused.value;
+      expect(focusOnTab, 'r100');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       expect(model.selected, 'r100');
       model.select('r99');
       await tester.pump();
-      expect(cards.focused.value, 'r99');
+      final String? focusAfterSelect = cards.focused.value;
+      expect(focusAfterSelect, 'r99');
       model.select(null);
       await tester.pump();
-      expect(cards.focused.value, 'r99', reason: 'a cleared selection keeps the focus card');
+      final String? focusAfterClear = cards.focused.value;
+      expect(focusAfterClear, 'r99', reason: 'a cleared selection keeps the focus card');
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       expect(model.selected, 'r99', reason: 'Space selects the focus card');
       graphFocus(tester).unfocus();
@@ -678,26 +710,35 @@ void main() {
       final Rect card = tester.getRect(cardOf('r100')).deflate(graphCardOverhang);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(cards.menuOpen.value, 'r100');
+      final String? menuOnKey = cards.menuOpen.value;
+      expect(menuOnKey, 'r100');
       expect(cards.menuAnchor, card);
       expect(find.bySemanticsIdentifier('card-menu'), findsWidgets);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(cards.menuOpen.value, isNull);
+      final String? menuAfterEscape = cards.menuOpen.value;
+      expect(menuAfterEscape, isNull);
 
       graphFocus(tester).requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await tester.pump();
-      expect(cards.menuOpen.value, isNull, reason: 'F10 without ⇧');
+      final String? menuOnF10 = cards.menuOpen.value;
+      expect(menuOnF10, isNull, reason: 'F10 without ⇧');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(cards.menuOpen.value, 'r100');
       expect(cards.menuAnchor, card);
       cards.closeMenus();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });
@@ -718,7 +759,8 @@ void main() {
         return r.left >= area.left && r.top >= area.top && r.right <= area.right && r.bottom <= area.bottom;
       }
 
-      expect(inside(), isFalse, reason: 'r150 starts off screen');
+      final bool startsInside = inside();
+      expect(startsInside, isFalse, reason: 'r150 starts off screen');
       graphFocus(tester).requestFocus();
       await tester.pumpAndSettle();
       expect(cardsOf(tester).focused.value, 'r150');
@@ -731,17 +773,23 @@ void main() {
       (tester) async {
         await pump(tester);
         model.select('r150');
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final RenderGraphViewport render = viewportOf(tester);
-        final scroll = Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels);
+        final double scrollX = render.horizontalOffset.pixels;
+        final double scrollY = render.verticalOffset.pixels;
+        final scroll = Offset(scrollX, scrollY);
         final TestGesture mouse = await tester.startGesture(const Offset(790, 590), kind: PointerDeviceKind.mouse);
         await mouse.up();
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(graphFocus(tester).hasFocus, isTrue);
         expect(FocusManager.instance.highlightMode, FocusHighlightMode.traditional);
-        expect(cardsOf(tester).focused.value, isNull, reason: 'no keyboard ring after a press');
+        final GraphCardController cardsAfterPress = cardsOf(tester);
+        expect(cardsAfterPress.focused.value, isNull, reason: 'no keyboard ring after a press');
         expect(Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels), scroll);
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(cardsOf(tester).focused.value, 'r150', reason: 'a key shows the focus card again');
         await finish(tester);
@@ -773,7 +821,8 @@ void main() {
       unawaited(model.run(const GraphAbandon(<String>['r100'])));
       await tester.pump();
       expect(model.anchorHint, 'r99');
-      expect(viewportOf(tester).anchorKey, model.anchorHint);
+      final RenderGraphViewport duringAction = viewportOf(tester);
+      expect(duringAction.anchorKey, model.anchorHint);
       actions.gate!.complete(
         const MutationResult(
           newOpId: 'op9',
@@ -807,9 +856,11 @@ void main() {
       await tester.pump();
       final GraphLayout layout = model.layout!;
       final double disabled = ZsMetrics.of(tester.element(find.byType(GraphCanvas))).disabledOpacity;
-      expect(viewportOf(tester).opacityOf!(layout.indexOfKey('r100')!), disabled);
-      expect(viewportOf(tester).opacityOf!(layout.indexOfKey('r99')!), 1);
-      expect(cardsOf(tester).actionsEnabled.value, isFalse);
+      final RenderGraphViewport render = viewportOf(tester);
+      expect(render.opacityOf!(layout.indexOfKey('r100')!), disabled);
+      expect(render.opacityOf!(layout.indexOfKey('r99')!), 1);
+      final GraphCardController cardsWhileRunning = cardsOf(tester);
+      expect(cardsWhileRunning.actionsEnabled.value, isFalse);
       await doubleClick('r100');
       await doubleClick('r99');
       expect(actions.ran, hasLength(1));
@@ -839,20 +890,25 @@ void main() {
       final RenderGraphViewport render = viewportOf(tester);
       final Rect area = visible(render.insets);
       // @ (r100) lies centred, wholly visible: selecting it scrolls nothing.
-      final scroll = Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels);
+      final double scrollX = render.horizontalOffset.pixels;
+      final double scrollY = render.verticalOffset.pixels;
+      final scroll = Offset(scrollX, scrollY);
       await tester.tapAt(tester.getCenter(cardOf('r100')));
       await tester.pump(graphDoubleClickWindow);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.selected, 'r100');
       expect(Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels), scroll);
 
-      final Rect r99 = tester.getRect(cardOf('r99')).deflate(graphCardOverhang);
+      final Finder r99Card = cardOf('r99');
+      final Rect r99 = tester.getRect(r99Card).deflate(graphCardOverhang);
       expect(r99.left < area.left && r99.right > area.left, isTrue, reason: 'r99 sits half under the rail');
       await tester.tapAt(Offset(r99.right - 20, r99.center.dy));
       await tester.pump(graphDoubleClickWindow);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.selected, 'r99');
-      expect(tester.getCenter(cardOf('r99')), area.center);
+      expect(tester.getCenter(r99Card), area.center);
       await finish(tester);
     });
 
@@ -862,19 +918,24 @@ void main() {
       await pump(tester);
       final GraphCardController cards = cardsOf(tester);
       final TestGesture mouse = await hover(tester, tester.getCenter(cardOf('r100')));
-      expect(cards.hovered.value, 'r100');
+      final String? hoverOnEnter = cards.hovered.value;
+      expect(hoverOnEnter, 'r100');
       shell.calm.addUserScroll(40);
       await tester.pump();
-      expect(shell.calm.value.calm, isTrue);
-      expect(cards.hovered.value, isNull);
+      final CalmPhase onScroll = shell.calm.value;
+      expect(onScroll.calm, isTrue);
+      final String? hoverOnScroll = cards.hovered.value;
+      expect(hoverOnScroll, isNull);
       await mouse.moveBy(const Offset(1, 0));
       await tester.pump();
-      expect(cards.hovered.value, isNull, reason: 'ignored while calm');
+      final String? hoverWhileCalm = cards.hovered.value;
+      expect(hoverWhileCalm, isNull, reason: 'ignored while calm');
       await tester.pump(const Duration(seconds: 2));
       expect(shell.calm.value.calm, isFalse);
       await mouse.moveBy(const Offset(1, 0));
       await tester.pump();
-      expect(cards.hovered.value, 'r100');
+      final String? hoverAfterCalm = cards.hovered.value;
+      expect(hoverAfterCalm, 'r100');
       host.appearance = const ZsAppearance(inactive: true);
       await tester.pumpWidget(host.build());
       expect(cards.hovered.value, isNull);
@@ -903,21 +964,26 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(model.workingCopyDirection.value, isNull);
+      final GraphDirection? atStart = model.workingCopyDirection.value;
+      expect(atStart, isNull);
       expect(find.text('Working copy'), findsNothing);
       model.select('r150');
       final RenderGraphViewport render = viewportOf(tester);
       render.verticalOffset.jumpTo(render.verticalOffset.pixels - 1000);
       await tester.pump();
-      expect(model.workingCopyDirection.value, GraphDirection.down);
+      final GraphDirection? afterScroll = model.workingCopyDirection.value;
+      expect(afterScroll, GraphDirection.down);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Finder pill = find.bySemanticsLabel('Working copy, below');
       expect(pill, findsOneWidget);
       await tester.tap(find.text('Working copy'));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(tester.getCenter(cardOf('r100')), visible(viewportOf(tester).insets).center);
       expect(model.selected, 'r150');
       expect(model.workingCopyDirection.value, isNull);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.text('Working copy'), findsNothing, reason: 'the pill fades out');
       semantics.dispose();
@@ -955,7 +1021,8 @@ void main() {
       testWidgets('@ wholly ${direction.name} of the visible rect: the pill reads "$label"', (tester) async {
         final SemanticsHandle semantics = tester.ensureSemantics();
         await pumpWithPill(tester, at);
-        expect(model.workingCopyDirection.value, isNull);
+        final GraphDirection? atStart = model.workingCopyDirection.value;
+        expect(atStart, isNull);
         final RenderGraphViewport render = viewportOf(tester);
         render.horizontalOffset.jumpTo(render.horizontalOffset.pixels + by.dx);
         render.verticalOffset.jumpTo(render.verticalOffset.pixels + by.dy);
@@ -971,12 +1038,16 @@ void main() {
     testWidgets('@ within 8 px of the visible rect still has a direction; deeper inside it has none', (tester) async {
       await pumpWithPill(tester, 'r100');
       final RenderGraphViewport render = viewportOf(tester);
-      final double top = tester.getRect(cardOf('r100')).top + graphCardOverhang;
+      final Finder workingCopy = cardOf('r100');
+      final Rect atStart = tester.getRect(workingCopy);
+      final double top = atStart.top + graphCardOverhang;
       // The card's top 4 px below the bottom edge minus the margin (592): it still overlaps the viewport.
-      render.verticalOffset.jumpTo(render.verticalOffset.pixels - (596 - top));
+      final double startPixels = render.verticalOffset.pixels;
+      render.verticalOffset.jumpTo(startPixels - (596 - top));
       await tester.pump();
-      expect(tester.getRect(cardOf('r100')).top + graphCardOverhang, 596);
-      expect(model.workingCopyDirection.value, GraphDirection.down);
+      expect(tester.getRect(workingCopy).top + graphCardOverhang, 596);
+      final GraphDirection? nearEdge = model.workingCopyDirection.value;
+      expect(nearEdge, GraphDirection.down);
       render.verticalOffset.jumpTo(render.verticalOffset.pixels + 16);
       await tester.pump();
       expect(model.workingCopyDirection.value, isNull, reason: 'its top lies 12 px inside the margin');
@@ -1074,8 +1145,9 @@ void main() {
         );
         await tester.pumpAndSettle();
         // The run is over, the hover stays: only the dim is left.
-        expect(viewportOf(tester).opacityOf!(model.layout!.indexOfKey('c')!), closeTo(.4, 1e-9));
-        expect(viewportOf(tester).opacityOf!(model.layout!.indexOfKey('a')!), 1);
+        final RenderGraphViewport afterRun = viewportOf(tester);
+        expect(afterRun.opacityOf!(model.layout!.indexOfKey('c')!), closeTo(.4, 1e-9));
+        expect(afterRun.opacityOf!(model.layout!.indexOfKey('a')!), 1);
         await leaveAll(tester, mouse);
         await finish(tester);
       },
@@ -1088,19 +1160,21 @@ void main() {
         tester,
       ) async {
         await pump(tester);
-        final TestGesture mouse = await hover(tester, tester.getCenter(cardOf('mzvqrstklnwp')));
+        final Finder mutableCard = cardOf('mzvqrstklnwp');
+        final Finder peekWidget = find.byType(GraphPeek);
+        final TestGesture mouse = await hover(tester, tester.getCenter(mutableCard));
         await tester.pump(ZsMotion.full.delayPeek - const Duration(milliseconds: 1));
-        expect(find.byType(GraphPeek), findsNothing);
+        expect(peekWidget, findsNothing);
         await tester.pump(const Duration(milliseconds: 1));
         await tester.pump();
-        expect(find.byType(GraphPeek), findsOneWidget);
+        expect(peekWidget, findsOneWidget);
         expect(find.text('feat(onboarding): swipe gestures'), findsOneWidget);
         expect(find.text('Lena König'), findsOneWidget);
         expect(find.text('1h'), findsOneWidget);
         expect(find.text('Click: details · Double-click: jj edit'), findsOneWidget);
         expect(find.textContaining('IMMUTABLE'), findsNothing);
         final RichText id = tester
-            .widgetList<RichText>(find.descendant(of: find.byType(GraphPeek), matching: find.byType(RichText)))
+            .widgetList<RichText>(find.descendant(of: peekWidget, matching: find.byType(RichText)))
             .firstWhere((t) => t.text.toPlainText() == 'mzvqrstk');
         final runs = <(String, FontWeight?)>[];
         id.text.visitChildren((span) {
@@ -1111,8 +1185,8 @@ void main() {
         });
         expect(runs, <(String, FontWeight?)>[('mzv', FontWeight.w700), ('qrstk', null)], reason: 'jj prefix bold');
         expect(viewportOf(tester).pinnedKeys, contains('mzvqrstklnwp'));
-        final Rect peek = tester.getRect(find.byType(GraphPeek));
-        final Rect card = tester.getRect(cardOf('mzvqrstklnwp')).deflate(graphCardOverhang);
+        final Rect peek = tester.getRect(peekWidget);
+        final Rect card = tester.getRect(mutableCard).deflate(graphCardOverhang);
         expect(peek.left, card.right + 8);
         expect(peek.top, card.top);
         // Across the 8 px gap into the peek: the hover and the peek stay.
@@ -1120,14 +1194,15 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
         await mouse.moveTo(peek.center);
         await tester.pump(graphHoverIntent * 2);
-        expect(cardsOf(tester).hovered.value, 'mzvqrstklnwp');
-        expect(find.byType(GraphPeek), findsOneWidget);
+        final GraphCardController cardsInPeek = cardsOf(tester);
+        expect(cardsInPeek.hovered.value, 'mzvqrstklnwp');
+        expect(peekWidget, findsOneWidget);
         // Out of the peek onto empty canvas: both clear after the intent.
         await mouse.moveTo(Offset(peek.right + 20, peek.center.dy));
         await tester.pump(graphHoverIntent + const Duration(milliseconds: 1));
         expect(cardsOf(tester).hovered.value, isNull);
         await tester.pumpAndSettle();
-        expect(find.byType(GraphPeek), findsNothing);
+        expect(peekWidget, findsNothing);
         await leaveAll(tester, mouse);
         await finish(tester);
       }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
@@ -1135,9 +1210,11 @@ void main() {
       testWidgets('the eyebrow on an immutable change only; @ and the root have their own hints', (tester) async {
         await pump(tester);
         final TestGesture mouse = await hover(tester, tester.getCenter(cardOf('ivxzkqlmtnrw')));
-        await tester.pump(ZsMotion.full.delayPeek);
+        final Duration peekDelay = ZsMotion.full.delayPeek;
+        final Finder eyebrow = find.text('IMMUTABLE');
+        await tester.pump(peekDelay);
         await tester.pump();
-        expect(find.text('IMMUTABLE'), findsOneWidget);
+        expect(eyebrow, findsOneWidget);
         expect(find.text('Click: details'), findsOneWidget);
         expect(find.text('bob@example.com'), findsOneWidget);
 
@@ -1146,9 +1223,9 @@ void main() {
           ('zzzzzzzz', null),
         ]) {
           await mouse.moveTo(tester.getCenter(cardOf(key)));
-          await tester.pump(ZsMotion.full.delayPeek);
+          await tester.pump(peekDelay);
           await tester.pump();
-          expect(find.text('IMMUTABLE'), findsNothing, reason: key);
+          expect(eyebrow, findsNothing, reason: key);
           if (hint == null) {
             expect(find.text('root()'), findsNWidgets(1));
             expect(find.textContaining('Click'), findsNothing);
@@ -1167,16 +1244,21 @@ void main() {
         await pump(tester);
         final GraphCardController cards = cardsOf(tester);
         final Finder card = cardOf('mzvqrstklnwp');
-        final TestGesture mouse = await hover(tester, tester.getCenter(card));
+        final Offset onCard = tester.getCenter(card);
+        final TestGesture mouse = await hover(tester, onCard);
         await tester.pump(const Duration(milliseconds: 200));
         final Rect box = tester.getRect(card);
         // The add circle sits 10 px from the right, its centre 1 px above the card's top edge.
         await mouse.moveTo(Offset(box.right - graphCardOverhang - 20, box.top + graphCardOverhang - 1));
-        await tester.pump(ZsMotion.full.delayTooltip);
+        final Duration tooltipDelay = ZsMotion.full.delayTooltip;
+        final Duration peekDelay = ZsMotion.full.delayPeek;
+        final Finder peekWidget = find.byType(GraphPeek);
+        final Finder addBookmark = find.text('Add bookmark');
+        await tester.pump(tooltipDelay);
         await tester.pump();
         expect(cards.hoverArea.value?.part, GraphCardHoverPart.bookmarks);
-        expect(find.byType(GraphPeek), findsNothing);
-        expect(find.text('Add bookmark'), findsOneWidget);
+        expect(peekWidget, findsNothing);
+        expect(addBookmark, findsOneWidget);
 
         // @'s `+N` tag: its bubble names the folded workspaces.
         final RenderGraphCard at = tester.renderObject(cardOf('wkmnvxoqrstl'));
@@ -1184,23 +1266,23 @@ void main() {
           (slot) => slot.kind == GraphCardSlot.moreTag,
         );
         await mouse.moveTo(at.localToGlobal(tag.rect.center));
-        await tester.pump(ZsMotion.full.delayTooltip);
+        await tester.pump(tooltipDelay);
         await tester.pump();
         expect(cards.hoverArea.value?.part, GraphCardHoverPart.moreTag);
         final int folded = int.parse(tag.text!.substring(1));
         final others = <String>['ci', 'docs', 'release', 'scratch'];
         expect(find.text(others.sublist(others.length - folded).join(', ')), findsOneWidget);
-        expect(find.text('Add bookmark'), findsNothing);
+        expect(addBookmark, findsNothing);
 
         cards.menuOpen.value = 'mzvqrstklnwp';
         await mouse.moveTo(tester.getCenter(card));
-        await tester.pump(ZsMotion.full.delayPeek * 2);
-        expect(find.byType(GraphPeek), findsNothing, reason: 'a card menu is open');
-        expect(find.text('Add bookmark'), findsNothing);
+        await tester.pump(peekDelay * 2);
+        expect(peekWidget, findsNothing, reason: 'a card menu is open');
+        expect(addBookmark, findsNothing);
         cards.menuOpen.value = null;
         shell.calm.addUserScroll(40);
-        await tester.pump(ZsMotion.full.delayPeek * 2);
-        expect(find.byType(GraphPeek), findsNothing, reason: 'calm');
+        await tester.pump(peekDelay * 2);
+        expect(peekWidget, findsNothing, reason: 'calm');
         await tester.pump(const Duration(seconds: 2));
         await leaveAll(tester, mouse);
         await finish(tester);
@@ -1235,7 +1317,8 @@ void main() {
             model.goTo('r104');
             await tester.pump();
             expect(model.selected, 'r104');
-            expect(viewportOf(tester).pinnedKeys, contains('r104'));
+            final RenderGraphViewport pulsing = viewportOf(tester);
+            expect(pulsing.pinnedKeys, contains('r104'));
             await tester.pump(graphPulseCycle ~/ 2);
             final RRect outer = rings(tester).single;
             final double spread = (outer.width - 240) / 2;
@@ -1245,16 +1328,18 @@ void main() {
               expect(spread, greaterThan(10));
             }
             await tester.pump(graphPulseCycle);
-            expect(rings(tester), hasLength(1), reason: 'the second pulse');
+            final Matcher oneRing = hasLength(1);
+            expect(rings(tester), oneRing, reason: 'the second pulse');
             // A repeat restarts it.
             model.goTo('r104');
             await tester.pump();
             await tester.pump(graphPulseCycle * 2 + graphPulseCycle ~/ 2);
-            expect(rings(tester), hasLength(1));
+            expect(rings(tester), oneRing);
             await tester.pumpAndSettle();
             expect(rings(tester), isEmpty);
-            expect(viewportOf(tester).pinnedKeys, isNot(contains('r104')));
-            expect(tester.getCenter(cardOf('r104')), visible(viewportOf(tester).insets).center);
+            final RenderGraphViewport settled = viewportOf(tester);
+            expect(settled.pinnedKeys, isNot(contains('r104')));
+            expect(tester.getCenter(cardOf('r104')), visible(settled.insets).center);
             await finish(tester);
           },
         );

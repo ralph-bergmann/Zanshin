@@ -280,8 +280,9 @@ void main() {
         expect(settingsWindowSpec.keepsAppAlive, isFalse);
         expect(rig.settingsContents, 1);
         expect((rig.windows.controllerOf(settingsWindowKey)! as DialogWindowController).isActivated, isTrue);
-        expect(rig.coordinator.settingsState.tab, SettingsTab.project);
-        expect(rig.coordinator.settingsState.page, SettingsPage.immutableCommits);
+        final SettingsWindowState settingsState = rig.coordinator.settingsState;
+        expect(settingsState.tab, SettingsTab.project);
+        expect(settingsState.page, SettingsPage.immutableCommits);
       },
     );
 
@@ -296,32 +297,33 @@ void main() {
 
     test('no project open: ⌘, on the Project tab shown last opens General, Project disabled', () async {
       final _Rig rig = await launched(project: false);
-      rig.coordinator.settingsState
+      final SettingsWindowState settingsState = rig.coordinator.settingsState
         ..projectOpen = true
         ..selectTab(SettingsTab.project);
 
       await rig.coordinator.openSettings();
 
-      expect(rig.coordinator.settingsState.tab, SettingsTab.general);
-      expect(rig.coordinator.settingsState.projectOpen, isFalse);
+      expect(settingsState.tab, SettingsTab.general);
+      expect(settingsState.projectOpen, isFalse);
       expect(settingsRequests(rig).single.title, 'General');
     });
 
     test('a target switches: Project titles the window with the project; General, then the project closes', () async {
       final _Rig rig = await launched();
+      final SettingsWindowState settingsState = rig.coordinator.settingsState;
 
       await rig.coordinator.openSettings(target: SettingsTarget.project);
       expect(settingsRequests(rig).single.title, 'zanshin');
-      expect(rig.coordinator.settingsState.tab, SettingsTab.project);
+      expect(settingsState.tab, SettingsTab.project);
       await rig.coordinator.openSettings(target: SettingsTarget.general);
-      expect(rig.coordinator.settingsState.tab, SettingsTab.general);
+      expect(settingsState.tab, SettingsTab.general);
       await rig.coordinator.openSettings(target: SettingsTarget.project);
 
       await rig.session.closeProject();
       await rig.until(() => !rig.windows.isOpen(mainWindowKey));
 
-      expect(rig.coordinator.settingsState.tab, SettingsTab.general);
-      expect(rig.coordinator.settingsState.projectOpen, isFalse);
+      expect(settingsState.tab, SettingsTab.general);
+      expect(settingsState.projectOpen, isFalse);
     });
   });
 
@@ -394,23 +396,31 @@ void main() {
       expect(await rig.session.open('/r/plain'), isA<ProjectNotARepo>());
       expect(asked, 0, reason: 'a path that is no workspace asks nothing');
 
-      expect(await rig.session.open('/r/jj'), isA<ProjectSwitchCancelled>());
+      final Matcher cancelled = isA<ProjectSwitchCancelled>();
+      final Matcher opened = isA<ProjectOpened>();
+      final ProjectSession session = rig.session;
+      final Future<ProjectOpenOutcome> jjWhileRefused = session.open('/r/jj');
+      expect(await jjWhileRefused, cancelled);
       expect(asked, 1);
-      expect(rig.session.current?.path, '/r/zanshin');
-      expect(await rig.session.initRepo('/r/new'), isA<ProjectSwitchCancelled>());
-      expect(await rig.session.convert('/r/git'), isA<ProjectSwitchCancelled>());
+      final String? openAfterOneRefusal = session.current?.path;
+      expect(openAfterOneRefusal, '/r/zanshin');
+      expect(await session.initRepo('/r/new'), cancelled);
+      expect(await session.convert('/r/git'), cancelled);
       final clone = '${rig.dir.path}/clone';
       expect(
-        await rig.session.clone(url: 'https://example.org/r.git', destination: clone),
-        isA<ProjectSwitchCancelled>(),
+        await session.clone(url: 'https://example.org/r.git', destination: clone),
+        cancelled,
       );
       expect(Directory(clone).existsSync(), isFalse, reason: 'refused before the destination is made');
-      expect(rig.session.current?.path, '/r/zanshin');
-      expect(await rig.session.open('/r/zanshin'), isA<ProjectOpened>(), reason: 'the open project asks nothing');
+      final String? openAfterAllRefusals = session.current?.path;
+      expect(openAfterAllRefusals, '/r/zanshin');
+      expect(await session.open('/r/zanshin'), opened, reason: 'the open project asks nothing');
 
       refuse = false;
-      expect(await rig.session.open('/r/jj'), isA<ProjectOpened>());
-      expect(rig.session.current?.path, '/r/jj');
+      final Future<ProjectOpenOutcome> jjWhileAllowed = session.open('/r/jj');
+      expect(await jjWhileAllowed, opened);
+      final String? openAfterAllowed = session.current?.path;
+      expect(openAfterAllowed, '/r/jj');
     });
 
     test('a close guard that refuses keeps the project and the window', () async {

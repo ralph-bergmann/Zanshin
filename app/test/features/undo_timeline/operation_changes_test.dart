@@ -119,8 +119,9 @@ void main() {
   testWidgets('Show changes opens the view; the source saw exactly one opShow of the 12-hex id', (tester) async {
     final FakeOperationChangesSource changes = rewriteSource();
     await withView(tester, changes, () async {
-      expect(changes.opShows, <String>[shortOperationId(opId(1))]);
-      expect(find.text('jj op show ${shortOperationId(opId(1))}'), findsOneWidget);
+      final String shortId = shortOperationId(opId(1));
+      expect(changes.opShows, <String>[shortId]);
+      expect(find.text('jj op show $shortId'), findsOneWidget);
       expect(find.text('operation 1'), findsOneWidget, reason: "the operation's first line");
       expect(find.text('Changed commits:'), findsOneWidget);
       expect(find.text('operation 2'), findsNothing, reason: 'the list is swapped out');
@@ -147,7 +148,8 @@ void main() {
       expect(files.paths, isEmpty);
       expect(changes.diffs[1].paths, <String>['a.txt']);
       expect(changes.diffs[1].interdiff, isTrue);
-      final InspectorDiffView view = tester.widget(find.byType(InspectorDiffView));
+      final Finder diffView = find.byType(InspectorDiffView);
+      final InspectorDiffView view = tester.widget(diffView);
       expect(view.path, 'a.txt');
       expect(view.diff, isNotNull);
       expect(view.onViewedChanged, isNull);
@@ -159,7 +161,7 @@ void main() {
       await tester.tap(_id('operation-changes-file-1'));
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'b.txt');
+      expect(tester.widget<InspectorDiffView>(diffView).path, 'b.txt');
     });
   });
 
@@ -259,11 +261,12 @@ void main() {
       await tester.tap(_id('inspector-masked-masks'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(_id('file-masks-popover'), findsOneWidget);
+      final Finder popover = _id('file-masks-popover');
+      expect(popover, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(_id('file-masks-popover'), findsNothing);
+      expect(popover, findsNothing);
     });
   });
 
@@ -280,13 +283,14 @@ void main() {
       await tester.tap(_id('inspector-masked-masks'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(_id('file-masks-popover'), findsOneWidget);
+      final Finder popover = _id('file-masks-popover');
+      expect(popover, findsOneWidget);
       await tester.tap(_id('file-mask-0'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(settings.value.general.fileMasks.first.active, isFalse);
       expect(_id('inspector-masked-hint'), findsNothing);
-      expect(_id('file-masks-popover'), findsOneWidget, reason: 'the popover survives');
+      expect(popover, findsOneWidget, reason: 'the popover survives');
       expect(find.text('a.g.dart'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
@@ -302,16 +306,19 @@ void main() {
       diff: (call) => testDiff(call.paths.isEmpty ? const <String>['a.txt', 'b.g.dart', 'c.txt'] : call.paths),
     );
     await withView(tester, changes, () async {
-      await tester.tap(_id('inspector-masked-show'));
+      final Finder showMasked = _id('inspector-masked-show');
+      final Finder diffView = find.byType(InspectorDiffView);
+      await tester.tap(showMasked);
       await tester.pump();
       await tester.tap(_id('operation-changes-file-1'), warnIfMissed: false);
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'b.g.dart');
-      await tester.tap(_id('inspector-masked-show'));
+      expect(tester.widget<InspectorDiffView>(diffView).path, 'b.g.dart');
+      await tester.tap(showMasked);
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'c.txt');
+      final InspectorDiffView afterHide = tester.widget<InspectorDiffView>(diffView);
+      expect(afterHide.path, 'c.txt');
       expect(find.textContaining('b.g.dart', findRichText: true), findsNothing);
     });
   });
@@ -330,8 +337,9 @@ void main() {
       ),
     );
     await withView(tester, changes, () async {
+      final Finder maskedText = find.byKey(const ValueKey<String>('inspector-masked-text'));
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-masked-text'))).data,
+        tester.widget<Text>(maskedText).data,
         '1 file hidden',
       );
       await tester.tap(_id('inspector-masked-show'));
@@ -342,8 +350,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.textContaining('c.g.dart', findRichText: true), findsNothing);
+      final Text maskedTextOfOther = tester.widget<Text>(maskedText);
       expect(
-        tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-masked-text'))).data,
+        maskedTextOfOther.data,
         '1 file hidden',
       );
     });
@@ -356,19 +365,22 @@ void main() {
       diff: (call) => testDiff(call.paths.isEmpty ? const <String>['a.txt', 'b.txt'] : call.paths),
     );
     await withView(tester, changes, () async {
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'a.txt');
+      final Finder diffView = find.byType(InspectorDiffView);
+      expect(tester.widget<InspectorDiffView>(diffView).path, 'a.txt');
       settings.addFileMask('a.txt');
       await tester.pump();
       await tester.pump();
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'b.txt');
+      final InspectorDiffView afterFirstMask = tester.widget<InspectorDiffView>(diffView);
+      expect(afterFirstMask.path, 'b.txt');
       settings.addFileMask('b.txt');
       await tester.pump();
-      expect(find.byType(InspectorDiffView), findsNothing, reason: 'every file hidden: no diff');
+      expect(diffView, findsNothing, reason: 'every file hidden: no diff');
       await tester.tap(_id('inspector-masked-show'));
       await tester.pump();
       await tester.pump();
+      final InspectorDiffView afterShow = tester.widget<InspectorDiffView>(diffView);
       expect(
-        tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path,
+        afterShow.path,
         'a.txt',
         reason: 'files shown again: the first one',
       );
@@ -399,12 +411,14 @@ void main() {
       diff: (call) => testDiff(call.revision == null ? const <String>['x.txt'] : const <String>['gone.txt']),
     );
     await withView(tester, changes, () async {
-      expect(find.text('x.txt'), findsNWidgets(2));
+      final Finder xFile = find.text('x.txt');
+      final Matcher twoWidgets = findsNWidgets(2);
+      expect(xFile, twoWidgets);
       await tester.tap(_id('operation-changes-commit-1'));
       await tester.pump();
       await tester.pump();
-      expect(find.text('gone.txt'), findsNWidgets(2));
-      expect(find.text('x.txt'), findsNothing);
+      expect(find.text('gone.txt'), twoWidgets);
+      expect(xFile, findsNothing);
     });
   });
 
@@ -623,7 +637,8 @@ void main() {
       await withView(tester, changes, () async {
         expect(find.textContaining('@@'), findsNothing, reason: 'no hunk header');
         expect(find.byWidgetPredicate((w) => w is ZsCheckbox), findsNothing, reason: 'no boxes');
-        expect(find.text('39 unchanged lines'), findsOneWidget, reason: 'the bottom gap');
+        final Finder bottomGap = find.text('39 unchanged lines');
+        expect(bottomGap, findsOneWidget, reason: 'the bottom gap');
         await showAll(tester);
         final LineReadCall read = changes.lineReads.single;
         expect(
@@ -631,7 +646,7 @@ void main() {
           (null, _p, _x, true, 'a.txt', 1, 40, DiffWhitespace.exact),
           reason: 'from the first predecessor to the commit, as its diff',
         );
-        expect(find.text('39 unchanged lines'), findsNothing);
+        expect(bottomGap, findsNothing);
         expect(find.text('line 40'), findsOneWidget);
       });
     });
@@ -750,12 +765,14 @@ void main() {
       );
       expect(focused.whitespace, DiffWhitespaceSetting.ignoreAll);
       expect(focused.ignoring, isNotNull);
-      expect(row('diff-options-whitespace-ignoreAll').checked, isTrue);
+      final ZsMenuItem ignoreAllAfterPick = row('diff-options-whitespace-ignoreAll');
+      expect(ignoreAllAfterPick.checked, isTrue);
       // The rows come from the ignoring read: here only a gap row for the whitespace-only line.
       expect(find.text('1 more line with only whitespace changes'), findsOneWidget);
-      await tester.ensureVisible(find.bySemanticsIdentifier('inspector-gap-show'));
+      final Finder gapShow = find.bySemanticsIdentifier('inspector-gap-show');
+      await tester.ensureVisible(gapShow);
       await tester.pump();
-      await tester.tap(find.bySemanticsIdentifier('inspector-gap-show'));
+      await tester.tap(gapShow);
       await tester.pump();
       expect(find.text('1 line with only whitespace changes'), findsOneWidget);
       expect(find.text('new '), findsOneWidget);
@@ -765,7 +782,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(changes.contextWrites, <int>[5]);
-      expect(row('diff-options-context-5').checked, isTrue);
+      final ZsMenuItem contextAfterPick = row('diff-options-context-5');
+      expect(contextAfterPick.checked, isTrue);
       expect(changes.diffs.length, greaterThan(before), reason: 'the config write reloads');
     });
   });
@@ -783,16 +801,17 @@ void main() {
           ..contextFromRepo = true;
     await withView(tester, changes, () async {
       final Finder menu = find.byWidgetPredicate((w) => w is ZsMenuButton && w.identifier == 'inspector-diff-options');
-      List<ZsMenuEntry> entries() => tester.widget<ZsMenuButton>(menu).entries;
+      final List<ZsMenuEntry> entries = tester.widget<ZsMenuButton>(menu).entries;
+      final Iterable<ZsMenuItem> items = entries.whereType<ZsMenuItem>();
       expect(
-        entries().whereType<ZsMenuItem>().singleWhere((i) => i.identifier == 'diff-options-context-7').checked,
+        items.singleWhere((i) => i.identifier == 'diff-options-context-7').checked,
         isTrue,
       );
       expect(
-        entries().whereType<ZsMenuNote>().map((note) => note.label),
+        entries.whereType<ZsMenuNote>().map((note) => note.label),
         contains("Set in this repository's config, which wins"),
       );
-      entries().whereType<ZsMenuItem>().singleWhere((i) => i.identifier == 'diff-options-context-5').onSelected!();
+      items.singleWhere((i) => i.identifier == 'diff-options-context-5').onSelected!();
       await tester.pump();
       expect(changes.contextWrites, <int>[5]);
     });
@@ -838,15 +857,18 @@ void main() {
     );
     final UndoTimelineModel first = timeline();
     final UndoTimelineModel second = timeline();
+    // ignore: prefer-moving-to-variable, each call builds a separate source
     await tester.pumpWidget(host(first, rewriteSource()));
     await tester.pump();
     await tester.tap(_button('undo-timeline-show-0'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Changed commits:'), findsOneWidget);
+    final Finder changedCommits = find.text('Changed commits:');
+    expect(changedCommits, findsOneWidget);
+    // ignore: prefer-moving-to-variable, each call builds a separate source
     await tester.pumpWidget(host(second, rewriteSource()));
     await tester.pump();
-    expect(find.text('Changed commits:'), findsNothing);
+    expect(changedCommits, findsNothing);
     expect(find.text('operation 2'), findsOneWidget, reason: 'the list is back');
     await tester.pumpWidget(const SizedBox.shrink());
     first.dispose();
@@ -855,6 +877,7 @@ void main() {
 
   testWidgets('the working copy, a remote bookmark and a conflicted bookmark render as jj writes them', (tester) async {
     OpRefTarget one(String id) => OpRefTarget(adds: <String>[id], removes: const <String>[], conflicted: false);
+    final OpRefTarget onP = one(_p);
     final changes = FakeOperationChangesSource(
       OpShow(
         operation: testOperation(1, now: _now),
@@ -864,7 +887,7 @@ void main() {
           localBookmarks: <OpRefChange>[
             OpRefChange(
               name: 'main',
-              from: one(_p),
+              from: onP,
               to: OpRefTarget(adds: <String>[_x, _abandoned], removes: <String>[_p], conflicted: true),
             ),
           ],
@@ -873,7 +896,7 @@ void main() {
             OpRemoteRefChange(
               name: 'main',
               remote: 'origin',
-              from: one(_p),
+              from: onP,
               fromTracked: false,
               to: one(_x),
               toTracked: true,
@@ -899,11 +922,12 @@ void main() {
     final FakeOperationChangesSource changes = rewriteSource()..diffGate = Completer<void>();
     final model = OperationChangesModel(changes, operation: opId(1), settings: settings);
     await pumpEventQueue();
-    expect(changes.diffs, hasLength(1), reason: 'the summary read is pending');
+    final Matcher oneRead = hasLength(1);
+    expect(changes.diffs, oneRead, reason: 'the summary read is pending');
     model.dispose();
     changes.diffGate!.complete();
     await pumpEventQueue();
-    expect(changes.diffs, hasLength(1), reason: 'no focused-file read after dispose');
+    expect(changes.diffs, oneRead, reason: 'no focused-file read after dispose');
   });
 
   test('the elided line is jj\'s: exact, bounded and unknown counts, nothing when none', () {
@@ -920,14 +944,15 @@ void main() {
 
   test('summaries: change id, commit id, first line; the commit id alone after a refused show', () async {
     final FakeOperationChangesSource changes = rewriteSource();
-    final model = OperationChangesModel(changes, operation: opId(1), settings: settings);
+    final String operation = opId(1);
+    final model = OperationChangesModel(changes, operation: operation, settings: settings);
     await pumpEventQueue();
     expect(model.summaryOf(_x), 'kxyzkxyz aaaaaaaa New');
     model.dispose();
 
     final FakeOperationChangesSource refused = rewriteSource()
       ..refuseShow = const ZanshinFfiException('jj.jj_lib_error');
-    final fallback = OperationChangesModel(refused, operation: opId(1), settings: settings);
+    final fallback = OperationChangesModel(refused, operation: operation, settings: settings);
     await pumpEventQueue();
     expect(fallback.summaryOf(_x), _x);
     fallback.dispose();

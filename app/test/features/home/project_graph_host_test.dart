@@ -17,6 +17,7 @@ import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChangeTarget;
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
@@ -77,11 +78,12 @@ void main() {
     await tester.pump();
     expect(source.requests, hasLength(1));
     expect(activeGraph.value?.model.layout, isNotNull);
-    final GraphView view = tester.widget<GraphView>(find.byType(GraphView));
+    final Finder graphView = find.byType(GraphView);
+    final GraphView view = tester.widget<GraphView>(graphView);
     expect(view.inspectorModel, isNotNull, reason: "the card menu's Describe… opens the inspector");
     expect(view.bookmarks, isNotNull, reason: "the bookmark popover's Track / Untrack read");
     // Story 10.44: the popover's Delete goes to the project's delete flow, whose sheet sits above the graph.
-    expect(find.ancestor(of: find.byType(GraphView), matching: find.byType(RefDeleteHost)), findsOneWidget);
+    expect(find.ancestor(of: graphView, matching: find.byType(RefDeleteHost)), findsOneWidget);
     final ProjectScope scope = lastSlots!.scope!;
     expect(view.deleteBookmark, isNotNull);
     view.deleteBookmark!('feat', <Bookmark>[
@@ -94,8 +96,9 @@ void main() {
         synced: true,
       ),
     ]);
-    expect(scope.refDelete.pending?.name, 'feat');
-    expect(scope.refDelete.pending?.remotes, <String>['origin']);
+    final RefDeleteRequest? pendingBookmark = scope.refDelete.pending;
+    expect(pendingBookmark?.name, 'feat');
+    expect(pendingBookmark?.remotes, <String>['origin']);
     scope.refDelete.cancel();
     await tester.pump();
     // Story 10.45: the tag popover reads the project's tags and deletes through the same flow, as a tag.
@@ -111,19 +114,20 @@ void main() {
         synced: true,
       ),
     ]);
-    expect(scope.refDelete.pending?.kind, RefKind.tag);
-    expect(scope.refDelete.pending?.name, 'v1');
-    expect(scope.refDelete.pending?.remotes, <String>['origin']);
+    final RefDeleteRequest? pendingTag = scope.refDelete.pending;
+    expect(pendingTag?.kind, RefKind.tag);
+    expect(pendingTag?.name, 'v1');
+    expect(pendingTag?.remotes, <String>['origin']);
     scope.refDelete.cancel();
     await tester.pump();
 
     // Story 10.16: the minimap slot follows View › Show Minimap (default on).
     expect(lastSlots?.minimap, isA<GraphMinimap>());
-    activeGraph.value!.preferences.setShowMinimap(false);
+    final GraphPreferences preferences = activeGraph.value!.preferences..setShowMinimap(false);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     expect(lastSlots?.minimap, isNull);
-    activeGraph.value!.preferences.setShowMinimap(true);
+    preferences.setShowMinimap(true);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
 
@@ -149,7 +153,8 @@ void main() {
       await tester.pump();
     }
     expect(closed, isTrue);
-    expect(repos.repoAt('/r/zanshin').reads, greaterThan(reads), reason: 'the presses refreshed the session');
+    final FakeProjectRepo repoAfterPresses = repos.repoAt('/r/zanshin');
+    expect(repoAfterPresses.reads, greaterThan(reads), reason: 'the presses refreshed the session');
     expect(activeGraph.value, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     semantics.dispose();
@@ -235,27 +240,31 @@ void main() {
     expect(source.requests, hasLength(2), reason: 'each scope started its own graph');
     expect(other.model, isNot(same(one.model)));
     expect(other.search, isNot(same(one.search)));
-    expect(one.search.model, same(one.model));
-    expect(one.inspector.graph, same(one.model));
-    expect(one.bookmarks.graph, same(one.model));
-    expect(one.bookmarks.search, same(one.search));
+    final Matcher isOneModel = same(one.model);
+    final Matcher isOneSearch = same(one.search);
+    final Matcher isOneRefDelete = same(one.refDelete);
+    final Matcher isAppSettings = same(component.settings);
+    expect(one.search.model, isOneModel);
+    expect(one.inspector.graph, isOneModel);
+    expect(one.bookmarks.graph, isOneModel);
+    expect(one.bookmarks.search, isOneSearch);
     // Story 10.44: one delete flow for both lists, over the graph's runner and the sync's push.
     expect(one.bookmarks.kind, RefKind.bookmark);
     expect(one.tags.kind, RefKind.tag);
-    expect(one.tags.search, same(one.search));
-    expect(one.bookmarks.deletes, same(one.refDelete));
-    expect(one.tags.deletes, same(one.refDelete));
-    expect(one.refDelete.graph, same(one.model));
+    expect(one.tags.search, isOneSearch);
+    expect(one.bookmarks.deletes, isOneRefDelete);
+    expect(one.tags.deletes, isOneRefDelete);
+    expect(one.refDelete.graph, isOneModel);
     expect(one.refDelete.push, isNotNull);
     expect(other.refDelete, isNot(same(one.refDelete)));
-    expect(one.binding.model, same(one.model));
+    expect(one.binding.model, isOneModel);
     expect(one.binding.sync, same(one.sync));
-    expect(one.inspector.settings, same(component.settings));
-    expect(other.inspector.settings, same(component.settings), reason: 'one store for the app');
+    expect(one.inspector.settings, isAppSettings);
+    expect(other.inspector.settings, isAppSettings, reason: 'one store for the app');
 
     final OperationChangesModel changes = one.operationChanges(operation: 'an operation');
     expect(changes.operation, 'an operation');
-    expect(changes.settings, same(component.settings));
+    expect(changes.settings, isAppSettings);
 
     changes.dispose();
     one.dispose();
@@ -279,20 +288,22 @@ void main() {
     var notified = 0;
     void count() => notified++;
     one.inspector.addListener(count);
-    final int listening = env.writes.listeners;
+    // One notifier for the test: each read of its count below is live.
+    final _CountingWrites writes = env.writes;
+    final int listening = writes.listeners;
 
-    env.writes.fire();
+    writes.fire();
     expect(notified, 1);
 
     // The operation view listens to the same writes.
     final OperationChangesModel changes = one.operationChanges(operation: 'an operation');
-    expect(env.writes.listeners, listening + 1);
+    expect(writes.listeners, listening + 1);
     changes.dispose();
-    expect(env.writes.listeners, listening);
+    expect(writes.listeners, listening);
 
     one.inspector.removeListener(count);
     one.dispose();
-    expect(env.writes.listeners, listening - 2, reason: 'the reasons and the inspector stop listening');
+    expect(writes.listeners, listening - 2, reason: 'the reasons and the inspector stop listening');
   });
 
   group('sync wiring (Story 11.8)', () {
@@ -355,7 +366,8 @@ void main() {
       remotes.fetchGate!.complete();
       await settle(() => !sync.fetching && session.current?.status == ProjectStatus.clean);
       expect(sync.fetching, isFalse);
-      expect(session.current?.status, ProjectStatus.clean);
+      final ProjectStatus? statusAfterFetch = session.current?.status;
+      expect(statusAfterFetch, ProjectStatus.clean);
       await unmount(tester);
     });
 
@@ -391,7 +403,8 @@ void main() {
 
       model.select('b');
       sync.openPush();
-      expect(sync.pushSheet?.change, (id: 'b', rev: 'b'));
+      final PushChangeTarget? changeAfterSelect = sync.pushSheet?.change;
+      expect(changeAfterSelect, (id: 'b', rev: 'b'));
       sync.pushSheetClosed();
       await unmount(tester);
     });

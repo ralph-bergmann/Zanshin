@@ -184,26 +184,28 @@ void main() {
       expect(_textOf(tester, 'main').style?.fontFamily, ZsType.monoFamily);
       expect(find.text('↑1'), findsOneWidget);
       expect(find.text('↓1'), findsOneWidget);
-      expect(find.text('✓'), findsNWidgets(2));
+      final Matcher twoWidgets = findsNWidgets(2);
+      expect(find.text('✓'), twoWidgets);
       expect(tester.widget<Text>(find.text('↑1')).style?.color, ZsColors.night.add);
       // An untracked remote row is marked by its dim text alone.
       expect(_stateOf(tester, '1.5.x@origin'), '');
       // Outside the layout (.55) and untracked (.6).
       expect(_opacityOf(tester, '1.5.x@origin'), closeTo(.55 * .6, 1e-9));
       expect(_opacityOf(tester, 'main'), 1);
-      expect(find.text('k1 · about ck1', findRichText: true), findsNWidgets(2));
+      expect(find.text('k1 · about ck1', findRichText: true), twoWidgets);
       expect(find.text('hid · about chid', findRichText: true), findsOneWidget);
       // The row's long state is its VoiceOver label; the full name its tooltip.
       expect(tester.getSemantics(_row(4)).label, 'release/1.5.x@origin — remote only, not tracked');
       expect(tester.getSemantics(_row(0)).label, 'feat — ahead of origin by 1');
+      final Finder releaseName = _text('1.5.x@origin');
       expect(
-        tester.widget<ZsTooltip>(find.ancestor(of: _text('1.5.x@origin'), matching: find.byType(ZsTooltip))).message,
+        tester.widget<ZsTooltip>(find.ancestor(of: releaseName, matching: find.byType(ZsTooltip))).message,
         'release/1.5.x@origin',
       );
       // No leading glyph in the panel; leaves sit 20 deeper than their folder.
       expect(find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.bookmarkFilled), findsNothing);
       expect(
-        tester.getTopLeft(_text('1.5.x@origin')).dx - tester.getTopLeft(_text('main')).dx,
+        tester.getTopLeft(releaseName).dx - tester.getTopLeft(_text('main')).dx,
         14,
         reason: 'one folder deeper',
       );
@@ -214,15 +216,17 @@ void main() {
     final SemanticsHandle handle = tester.ensureSemantics();
     await withPanel(tester, _rows(), (rig) async {
       expect(tester.getSemantics(find.bySemanticsIdentifier('ref-folder-release/')), isSemantics(isExpanded: true));
-      await tester.tap(_text('release/'));
+      final Finder folder = _text('release/');
+      final Finder leaf = _text('1.5.x@origin');
+      await tester.tap(folder);
       await tester.pump();
       expect(rig.model.collapsed, <String>{'release/'});
-      expect(_text('1.5.x@origin'), findsNothing);
+      expect(leaf, findsNothing);
       expect(find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.folder), findsOneWidget);
       tester
           .widget<Focus>(
             find.ancestor(
-              of: _text('release/'),
+              of: folder,
               matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == 'ref folder'),
             ),
           )
@@ -231,10 +235,10 @@ void main() {
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
-      expect(_text('1.5.x@origin'), findsOneWidget);
+      expect(leaf, findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
-      expect(_text('1.5.x@origin'), findsNothing);
+      expect(leaf, findsNothing);
     });
     handle.dispose();
   });
@@ -249,7 +253,8 @@ void main() {
       // A folded folder opens while the filter keeps it.
       rig.model.toggleFolder('onboarding/');
       await tester.pump();
-      await tester.enterText(find.byType(EditableText), 'onb');
+      final Finder filterField = find.byType(EditableText);
+      await tester.enterText(filterField, 'onb');
       await tester.pump();
       expect(rig.model.filter, 'onb');
       expect(_text('onboarding/'), findsOneWidget);
@@ -263,7 +268,7 @@ void main() {
       expect(hit.style?.decoration, TextDecoration.underline);
       expect(hit.style?.color, ZsColors.night.accent);
 
-      await tester.enterText(find.byType(EditableText), 'nothing');
+      await tester.enterText(filterField, 'nothing');
       await tester.pump();
       expect(find.text('No bookmark matches “nothing”.'), findsOneWidget);
     });
@@ -282,13 +287,15 @@ void main() {
         await tester.pump();
       }
 
+      // The graph's one drag: each payload read below is live.
+      final GraphDrag graphDrag = rig.graph.drag;
       await drag('main');
-      expect(rig.graph.drag.payload, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'main'));
-      rig.graph.drag.cancel();
+      expect(graphDrag.payload, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'main'));
+      graphDrag.cancel();
       await tester.pump();
       expect(rig.graph.selected, isNull, reason: 'the drag swallowed the pick');
       await drag('1.5.x@origin');
-      expect(rig.graph.drag.payload, isNull);
+      expect(graphDrag.payload, isNull);
       await tester.pump();
     });
   });
@@ -303,7 +310,8 @@ void main() {
       await tester.pump();
       expect(rig.graphSource.requests.last.revset, 'all()');
       expect(rig.search.view, isA<GraphAllView>());
-      expect(rig.graph.selected, 'hid');
+      final String? selectedHidden = rig.graph.selected;
+      expect(selectedHidden, 'hid');
       expect(_opacityOf(tester, '1.5.x@origin'), closeTo(.6, 1e-9), reason: 'all() shows it now; still untracked');
     });
   });
@@ -315,12 +323,13 @@ void main() {
       shell.railEnter('bookmarks');
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<RailPreview>(find.byType(RailPreview)).item.count, '7');
-      final Finder inPreview = find.descendant(of: find.byType(RailPreview), matching: find.byType(BookmarkRowTile));
+      final Finder preview = find.byType(RailPreview);
+      expect(tester.widget<RailPreview>(preview).item.count, '7');
+      final Finder inPreview = find.descendant(of: preview, matching: find.byType(BookmarkRowTile));
       expect(inPreview, findsNWidgets(5));
       expect(find.text('+2 more'), findsOneWidget);
 
-      await tester.tap(find.descendant(of: find.byType(RailPreview), matching: _text('main')));
+      await tester.tap(find.descendant(of: preview, matching: _text('main')));
       await tester.pump();
       expect(shell.previewId, isNull);
       expect(rig.graph.selected, 'k1');
@@ -336,7 +345,8 @@ void main() {
 
       await tester.tap(find.descendant(of: find.byType(PinnedPanel), matching: _text('feat')));
       await tester.pump();
-      expect(rig.graph.selected, 'k2');
+      final String? selectedFromPanel = rig.graph.selected;
+      expect(selectedFromPanel, 'k2');
       expect(shell.pinnedId, 'bookmarks', reason: 'the panel stays pinned after a pick');
     });
   });
@@ -349,10 +359,11 @@ void main() {
       shell.railEnter('tags');
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<RailPreview>(find.byType(RailPreview)).item.label, 'Tags');
+      final Finder preview = find.byType(RailPreview);
+      expect(tester.widget<RailPreview>(preview).item.label, 'Tags');
       expect(
         find.descendant(
-          of: find.byType(RailPreview),
+          of: preview,
           matching: find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.tag),
         ),
         findsWidgets,
@@ -408,18 +419,19 @@ void main() {
       await tester.pump();
       expect(rig.graph.stale, isNotNull);
       expect(find.text(strings.staleTitle), findsOneWidget);
-      expect(_text('main'), findsOneWidget);
+      final Finder main = _text('main');
+      expect(main, findsOneWidget);
 
       final int requests = rig.graphSource.requests.length;
       await tester.tap(_text('1.5.x@origin'));
       await tester.pump();
       expect(rig.graphSource.requests, hasLength(requests), reason: 'a hidden pick needs all(): disabled');
       expect(tester.getSemantics(_row(4)).label, endsWith(', ${strings.staleTitle}'));
-      await tester.tap(_text('main'));
+      await tester.tap(main);
       await tester.pump();
       expect(rig.graph.selected, 'k1', reason: 'a visible pick still works');
       final TestGesture mouse = await tester.startGesture(
-        tester.getCenter(_text('main')),
+        tester.getCenter(main),
         kind: PointerDeviceKind.mouse,
       );
       await mouse.moveBy(const Offset(30, 0));
@@ -435,7 +447,7 @@ void main() {
       final ZsButton track = tester.widget<ZsButton>(_button('bookmark-track-4'));
       expect(track.onPressed, isNull);
       expect(track.disabledReason, strings.staleTitle);
-      await hover(tester, _text('main'));
+      await hover(tester, main);
       expect(tester.widget<ZsIconButton>(_iconButton('bookmark-row-new-2')).disabledReason, strings.staleTitle);
     });
   });
@@ -444,14 +456,16 @@ void main() {
       'untracked Track + New', (tester) async {
     await withPanel(tester, _rows(), (rig) async {
       expect(_button('bookmark-track-4'), findsNothing, reason: 'shown only on hover or focus');
-      final double height = tester.getSize(_tileOf('1.5.x@origin')).height;
+      final Finder releaseTile = _tileOf('1.5.x@origin');
+      final double height = tester.getSize(releaseTile).height;
       expect(height, greaterThanOrEqualTo(40));
 
       await hover(tester, _text('1.5.x@origin'));
-      expect(tester.getSize(_tileOf('1.5.x@origin')).height, height);
+      final Size sizeOnHover = tester.getSize(releaseTile);
+      expect(sizeOnHover.height, height);
       expect(
         find.descendant(
-          of: _tileOf('1.5.x@origin'),
+          of: releaseTile,
           matching: find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == ZsType.fsXs),
         ),
         findsNothing,
@@ -464,8 +478,10 @@ void main() {
       expect(_iconButton('bookmark-row-delete-4'), findsNothing);
       await tester.tap(_button('bookmark-track-4'));
       await tester.pump();
-      expect(rig.actions.ran.single, isA<GraphBookmarkTrack>());
-      expect(rig.actions.ran.single.command, 'jj bookmark track release/1.5.x@origin');
+      // The recorder's list: each read below sees the actions run so far.
+      final List<GraphAction> ran = rig.actions.ran;
+      expect(ran.single, isA<GraphBookmarkTrack>());
+      expect(ran.single.command, 'jj bookmark track release/1.5.x@origin');
 
       await hover(tester, _text('main@origin'));
       expect(tester.widget<ZsButton>(_button('bookmark-track-3')).label, 'Untrack');
@@ -478,7 +494,7 @@ void main() {
       await tester.tap(_iconButton('bookmark-row-new-2'));
       await tester.pump();
       expect(
-        rig.actions.ran.last,
+        ran.last,
         isA<GraphNew>()
             .having((a) => a.revsets, 'revsets', <String>['main'])
             .having((a) => a.revsetTarget, 'revsetTarget', 'k1'),
@@ -560,32 +576,37 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Undo works. origin keeps it; it stays here as an untracked remote bookmark.'), findsOneWidget);
+      // The recorder's list: each read below sees the actions run so far.
+      final List<GraphAction> ran = rig.actions.ran;
       // The default is the middle choice.
       await confirm();
-      expect(rig.actions.ran.map((a) => a.command), <String>['jj bookmark delete feature/auth-flow']);
+      final Iterable<String> onPush = ran.map((a) => a.command);
+      expect(onPush, <String>['jj bookmark delete feature/auth-flow']);
       expect(rig.pushes, isEmpty);
 
-      rig.actions.ran.clear();
+      ran.clear();
       await open();
       await tester.tap(find.text('Only here — keep it on origin', findRichText: true));
       await tester.pump();
       await confirm();
-      expect(rig.actions.ran.map((a) => a.command), <String>['jj bookmark forget feature/auth-flow']);
+      final Iterable<String> onlyHere = ran.map((a) => a.command);
+      expect(onlyHere, <String>['jj bookmark forget feature/auth-flow']);
 
-      rig.actions.ran.clear();
+      ran.clear();
       await open();
       await tester.tap(find.text('Here and on origin now', findRichText: true));
       await tester.pump();
       await confirm();
-      expect(rig.actions.ran.map((a) => a.command), <String>['jj bookmark delete feature/auth-flow']);
+      final Iterable<String> now = ran.map((a) => a.command);
+      expect(now, <String>['jj bookmark delete feature/auth-flow']);
       expect(rig.pushes.single.command, 'jj git push --remote origin --bookmark feature/auth-flow');
 
-      rig.actions.ran.clear();
+      ran.clear();
       await open();
       await tester.tap(find.text('Cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      expect(rig.actions.ran, isEmpty);
+      expect(ran, isEmpty);
       expect(find.bySemanticsIdentifier('ref-delete-sheet'), findsNothing);
     });
     handle.dispose();

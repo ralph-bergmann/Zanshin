@@ -48,13 +48,15 @@ Set<(int, double, double, bool)> oracleCuts(RouteGeometry g, List<int> edges, Re
   for (final k in edges) {
     final List<Offset> p = polyline(g, k);
     for (var i = 1; i < p.length; i++) {
-      if (p[i] == p[i - 1]) {
+      final Offset from = p[i - 1];
+      final Offset to = p[i];
+      if (to == from) {
         continue;
       }
-      if (p[i].dy == p[i - 1].dy) {
-        h.add((k, p[i].dy, math.min(p[i].dx, p[i - 1].dx), math.max(p[i].dx, p[i - 1].dx)));
+      if (to.dy == from.dy) {
+        h.add((k, to.dy, math.min(to.dx, from.dx), math.max(to.dx, from.dx)));
       } else {
-        v.add((k, p[i].dx, math.min(p[i].dy, p[i - 1].dy), math.max(p[i].dy, p[i - 1].dy)));
+        v.add((k, to.dx, math.min(to.dy, from.dy), math.max(to.dy, from.dy)));
       }
     }
   }
@@ -126,25 +128,22 @@ void main() {
               // From the parent's top edge to the child's bottom edge, inside both cards.
               expect(p.first.dy, closeTo(rows.top(parent), 1e-6));
               expect(p.last.dy, closeTo(rows.top(child) + metrics.cardHeight, 1e-6));
-              expect(
-                p.first.dx,
-                inInclusiveRange(metrics.x(layout.colOf(parent)), metrics.x(layout.colOf(parent)) + width),
-              );
-              expect(
-                p.last.dx,
-                inInclusiveRange(metrics.x(layout.colOf(child)), metrics.x(layout.colOf(child)) + width),
-              );
+              final double parentX = metrics.x(layout.colOf(parent));
+              expect(p.first.dx, inInclusiveRange(parentX, parentX + width));
+              final double childX = metrics.x(layout.colOf(child));
+              expect(p.last.dx, inInclusiveRange(childX, childX + width));
               final Path path = painter.edgePath(k);
               final (Offset from, Offset to, _) = contours(path).single;
               expect(from, near(p.first));
               expect(to, near(p.last));
               final Path expected = graphRoundedPath(g.points, g.pointStarts[k], g.pointStarts[k + 1]);
-              expect(path.computeMetrics().single.length, expected.computeMetrics().single.length);
+              final double expectedLength = expected.computeMetrics().single.length;
+              expect(path.computeMetrics().single.length, expectedLength);
               // A solid edge without cuts strokes its path as is.
               if (layout.kindOf(k) == GraphEdgeKind.direct) {
                 expect(
                   contours(painter.strokePath(k, painter.edgePath(k).getBounds())).single.$3,
-                  closeTo(expected.computeMetrics().single.length, 1e-6),
+                  closeTo(expectedLength, 1e-6),
                 );
               }
             }
@@ -385,7 +384,9 @@ void main() {
       var total = 0;
       for (var w = 0; w < 40; w++) {
         final window = Rect.fromLTWH(
+          // ignore: prefer-moving-to-variable, each call draws a new random number
           rng.nextDouble() * math.max(0, plane.width - 800),
+          // ignore: prefer-moving-to-variable, each call draws a new random number
           rng.nextDouble() * math.max(0, plane.height - 600),
           800,
           600,
@@ -598,6 +599,7 @@ void main() {
       final windows = <Rect>[
         Rect.fromCenter(center: bounds[longest].center, width: 800, height: 600),
         for (var i = 0; i < 5; i++)
+          // ignore: prefer-moving-to-variable, each call draws a new random number
           Rect.fromLTWH(rng.nextDouble() * 4000, rng.nextDouble() * geometry.points.reduce(math.max), 800, 600),
       ];
       for (final window in windows) {
@@ -620,7 +622,8 @@ void main() {
       );
       final GraphEdgePainter painter = painterOf(layout);
       final RouteGeometry g = painter.geometry;
-      expect(g.classes.slots[1], g.classes.slots.first);
+      final Int32List slots = g.classes.slots;
+      expect(slots[1], slots.first);
       final Offset stem = polyline(g, 0).last + const Offset(0, 3);
       expect(painter.edgesAt(stem), <int>[0, 1]);
       final List<Offset> first = polyline(g, 0);
@@ -637,7 +640,9 @@ void main() {
       final cache = GraphRouteCache(onRouted: () => routed++);
       final first = GraphMetrics();
       final latest = GraphMetrics(cardWidth: 300);
+      // ignore: prefer-moving-to-variable, the test asks again to check the request in flight
       expect(cache.geometryFor(layout, first), isNull);
+      // ignore: prefer-moving-to-variable, the test asks again to check the request in flight
       expect(cache.geometryFor(layout, first), isNull, reason: 'still in flight');
       expect(cache.geometryFor(layout, latest), isNull, reason: 'supersedes the first request');
       await cache.settled();
@@ -645,6 +650,7 @@ void main() {
       final RouteGeometry? geometry = cache.geometryFor(layout, latest);
       expect(geometry?.metrics.width, 300);
       // After dispose a result is dropped.
+      // ignore: prefer-moving-to-variable, asks the cache again after it routed
       expect(cache.geometryFor(layout, first), isNull);
       cache.dispose();
       await cache.settled();

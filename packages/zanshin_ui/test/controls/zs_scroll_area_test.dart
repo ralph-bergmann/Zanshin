@@ -151,9 +151,11 @@ void main() {
     expect(controller.offset, 40);
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     expect(controller.offset, 200);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(controller.offset, 360);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(controller.offset, 200);
@@ -223,15 +225,18 @@ void main() {
       final ScrollController controller = _controller();
       await tester.pumpWidget(_area(controller));
       await tester.pump();
-      expect(find.byType(ZsScrollArea), isNot(_thumb(_c.scrollThumb)));
+      final Finder area = find.byType(ZsScrollArea);
+      final PaintPattern thumb = _thumb(_c.scrollThumb);
+      final Matcher noThumb = isNot(thumb);
+      expect(area, noThumb);
       controller.jumpTo(100);
       await tester.pump();
       await tester.pump(ZsMotion.full.durHover + const Duration(milliseconds: 1));
-      expect(find.byType(ZsScrollArea), _thumb(_c.scrollThumb));
+      expect(area, thumb);
       await tester.pump(ZsMotion.full.delayScrollHide);
       await tester.pump();
       await tester.pump(ZsMotion.full.durExitLg + const Duration(milliseconds: 1));
-      expect(find.byType(ZsScrollArea), isNot(_thumb(_c.scrollThumb)));
+      expect(area, noThumb);
     });
 
     testWidgets('the legacy scroller style ("Show scroll bars: Always") shows it at rest', (tester) async {
@@ -364,7 +369,9 @@ void main() {
         ),
       ),
     );
-    expect(tester.getSize(find.byType(ZsScrollArea)).height, 50);
+    final Finder area = find.byType(ZsScrollArea);
+    final Size short = tester.getSize(area);
+    expect(short.height, 50);
     final ScrollController long = _controller();
     await tester.pumpWidget(
       zsHost(
@@ -380,10 +387,12 @@ void main() {
         ),
       ),
     );
-    expect(tester.getSize(find.byType(ZsScrollArea)).height, 200, reason: 'longer content stops at the max');
+    final Size atMax = tester.getSize(area);
+    expect(atMax.height, 200, reason: 'longer content stops at the max');
     expect(long.position.maxScrollExtent, 300, reason: 'and scrolls');
     await tester.pumpWidget(_area(_controller(), content: 50));
-    expect(tester.getSize(find.byType(ZsScrollArea)), const Size(300, 200));
+    final Size tight = tester.getSize(area);
+    expect(tight, const Size(300, 200));
   });
 
   testWidgets('VoiceOver: a region named by its label', (tester) async {

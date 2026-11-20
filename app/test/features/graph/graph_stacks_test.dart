@@ -312,7 +312,8 @@ void main() {
       await tester.pumpWidget(shellHost(GraphCanvas(layout: layout, cards: cards, onExpandStack: expanded.add)));
       final int stack = layout.stackNodeOf(0)!;
       final List<int> members = layout.runMembersOf(0);
-      final RenderGraphStackCard render = _stackRender(tester, layout.keyOf(stack))!;
+      final String stackKey = layout.keyOf(stack);
+      final RenderGraphStackCard render = _stackRender(tester, stackKey)!;
       final SemanticsNode node = render.debugSemantics!;
       final SemanticsData data = node.getSemanticsData();
       final GraphCommitContent newest = fakeContent(members.last, layout.keyOf(members.last));
@@ -322,10 +323,10 @@ void main() {
         '${render.data.range}',
       );
       expect(data.flagsCollection.isButton, isTrue);
-      expect(data.identifier, 'graph-stack-${layout.keyOf(stack)}');
+      expect(data.identifier, 'graph-stack-$stackKey');
       node.owner!.performAction(node.id, SemanticsAction.tap);
       node.owner!.performAction(node.id, SemanticsAction.expand);
-      expect(expanded, <String>[layout.keyOf(stack), layout.keyOf(stack)]);
+      expect(expanded, <String>[stackKey, stackKey]);
       semantics.dispose();
     });
   });
@@ -360,8 +361,9 @@ void main() {
       expect(model.anchorHint, before.keyOf(members.last), reason: 'free anchors on the newest member');
       await tester.pump();
       expect(source.requests.length, requests + 1);
-      expect(source.requests.last.expandedKeys, contains(oldest));
-      expect(source.requests.last.collapsedKeys, isNot(contains(oldest)));
+      final GraphRequest request = source.requests.last;
+      expect(request.expandedKeys, contains(oldest));
+      expect(request.collapsedKeys, isNot(contains(oldest)));
       expect(model.entering, <String>{for (final int m in members.take(members.length - 1)) before.keyOf(m)});
       final GraphLayout after = model.layout!;
       expect(after.isFolded(after.indexOfKey(oldest)!), isFalse);
@@ -372,7 +374,8 @@ void main() {
       tester,
     ) async {
       await create(tester, mode: GraphMode.compact);
-      final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(0).first);
+      final List<int> folded = model.layout!.runMembersOf(0);
+      final String oldest = model.layout!.keyOf(folded.first);
       model.expandStack(oldest);
       await tester.pump();
       final String member = model.layout!.keyOf(model.layout!.runMembersOf(0).last);
@@ -383,9 +386,10 @@ void main() {
       expect(model.anchorHint, oldest, reason: 'compact anchors on the oldest member');
       await tester.pump();
       expect(source.requests.length, requests + 1);
-      expect(source.requests.last.collapsedKeys, contains(oldest));
-      expect(source.requests.last.expandedKeys, isNot(contains(oldest)));
-      expect(source.requests.last.keepOpenKeys, isNot(contains(member)));
+      final GraphRequest request = source.requests.last;
+      expect(request.collapsedKeys, contains(oldest));
+      expect(request.expandedKeys, isNot(contains(oldest)));
+      expect(request.keepOpenKeys, isNot(contains(member)));
       expect(model.layout!.isFolded(model.layout!.indexOfKey(member)!), isTrue);
       expect(model.entering, isNull, reason: 'a collapse is instant');
       model.dispose();
@@ -401,7 +405,8 @@ void main() {
         ..setStacks(true);
       await tester.pump();
       expect(source.requests.last.keepOpenKeys, contains(member));
-      expect(model.layout!.isFolded(model.layout!.indexOfKey(member)!), isFalse);
+      final GraphLayout afterToggle = model.layout!;
+      expect(afterToggle.isFolded(afterToggle.indexOfKey(member)!), isFalse);
       model.reload();
       await tester.pump();
       expect(model.layout!.isFolded(model.layout!.indexOfKey(member)!), isFalse);
@@ -435,7 +440,8 @@ void main() {
       await tester.pump();
       final int requests = source.requests.length;
       model.goTo(member);
-      source.held.single.complete(GraphLoad(_respond(source.requests.last)));
+      final GraphRequest reload = source.requests.last;
+      source.held.single.complete(GraphLoad(_respond(reload)));
       await tester.pump();
       expect(source.requests.length, requests + 1);
       expect(source.requests.last.keepOpenKeys, contains(member));
@@ -449,7 +455,8 @@ void main() {
 
     testWidgets('a collapse while a request is in flight notifies at once: the inspector closes', (tester) async {
       await create(tester, mode: GraphMode.compact);
-      final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(0).first);
+      final List<int> folded = model.layout!.runMembersOf(0);
+      final String oldest = model.layout!.keyOf(folded.first);
       model.expandStack(oldest);
       await tester.pump();
       final String member = model.layout!.keyOf(model.layout!.runMembersOf(0).last);
@@ -463,7 +470,8 @@ void main() {
         ..collapseStack(member);
       expect(model.selected, isNull);
       expect(notified, greaterThan(0), reason: 'before the held request lands');
-      source.held.single.complete(GraphLoad(_respond(source.requests.last)));
+      final GraphRequest reload = source.requests.last;
+      source.held.single.complete(GraphLoad(_respond(reload)));
       await tester.pump();
       source.held.last.complete(GraphLoad(_respond(source.requests.last)));
       await tester.pump();
@@ -540,8 +548,9 @@ void main() {
         addTearDown(() => settleSettingsWrites(tester, store));
         final String settingsBefore = file.readAsStringSync();
         await create(tester, store: ProjectStackStore(store, '/r/a'));
-        expect(source.requests.first.expandedKeys, <String>{'tqwmlnxz'});
-        expect(source.requests.first.collapsedKeys, <String>{'gone0000'});
+        final GraphRequest first = source.requests.first;
+        expect(first.expandedKeys, <String>{'tqwmlnxz'});
+        expect(first.collapsedKeys, <String>{'gone0000'});
         final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(1).first);
         model.expandStack(oldest);
         await tester.pump();
@@ -552,8 +561,9 @@ void main() {
         final other = ScriptedGraphSource(respond: _respond);
         final b = GraphViewModel()..init(other, stacks: true, stackStore: ProjectStackStore(store, '/r/b'));
         await tester.pump();
-        expect(other.requests.first.expandedKeys, isEmpty);
-        expect(other.requests.first.collapsedKeys, isEmpty);
+        final GraphRequest otherFirst = other.requests.first;
+        expect(otherFirst.expandedKeys, isEmpty);
+        expect(otherFirst.collapsedKeys, isEmpty);
         b.dispose();
         model.dispose();
       });
@@ -575,11 +585,14 @@ void main() {
         addTearDown(() => settleSettingsWrites(tester, store));
         await create(tester, store: ProjectStackStore(store, '/r/a'));
         final int requests = source.requests.length;
-        unawaited(store.projectStates.of('/r/a')!.update((_) => const ProjectState()));
+        final ProjectStateStore? state = store.projectStates.of('/r/a');
+        unawaited(state!.update((_) => const ProjectState()));
         await tester.pump();
-        expect(source.requests.length, requests + 1);
-        expect(source.requests.last.expandedKeys, isEmpty);
-        expect(source.requests.last.collapsedKeys, isEmpty);
+        final int afterReset = source.requests.length;
+        expect(afterReset, requests + 1);
+        final GraphRequest reset = source.requests.last;
+        expect(reset.expandedKeys, isEmpty);
+        expect(reset.collapsedKeys, isEmpty);
         final GraphLayout defaults = stackRecording('design-default free default');
         for (var run = 0; run < model.layout!.runCount; run++) {
           expect(model.layout!.stackNodeOf(run) == null, defaults.stackNodeOf(run) == null);
@@ -600,10 +613,11 @@ void main() {
             ),
           );
         final GraphStackToggles kept = stacks.load();
-        expect(kept.expanded, hasLength(500));
+        final Matcher newest500 = hasLength(500);
+        expect(kept.expanded, newest500);
         expect(kept.expanded.first, 'e3');
         expect(kept.expanded.last, 'e502');
-        expect(kept.collapsed, hasLength(500));
+        expect(kept.collapsed, newest500);
         expect(kept.collapsed.first, 'c1');
       });
 
@@ -670,9 +684,10 @@ void main() {
       final oldest = <String>[
         for (var r = 0; r < defaults.runCount; r++) defaults.keyOf(defaults.runMembersOf(r).first),
       ];
-      expect(stackRecordingFor('design-default', request()), 'design-default free default');
+      final GraphRequest defaultRequest = request();
+      expect(stackRecordingFor('design-default', defaultRequest), 'design-default free default');
       expect(stackRecordingFor('design-default', request(stacks: false)), isNull);
-      expect(stackRecordingFor('medium-narrow', request()), isNull);
+      expect(stackRecordingFor('medium-narrow', defaultRequest), isNull);
       expect(
         stackRecordingFor('design-default', request(expanded: <String>{oldest[1]})),
         'design-default free flip ${oldest[1]}',
@@ -739,8 +754,8 @@ void main() {
       final Rect inside = (Offset.zero & window).deflate(80);
       final shown = <RenderGraphStackCard>[
         for (final RenderGraphStackCard r in tester.allRenderObjects.whereType<RenderGraphStackCard>())
-          if (inside.contains(_globalCard(r, r.cardRect).topLeft) &&
-              inside.contains(_globalCard(r, r.cardRect).bottomRight))
+          if (_globalCard(r, r.cardRect) case final Rect card
+              when inside.contains(card.topLeft) && inside.contains(card.bottomRight))
             r,
       ];
       expect(shown, isNotEmpty);
@@ -819,7 +834,8 @@ void main() {
       final int requests = source.requests.length;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump();
-      expect(source.requests.length, requests);
+      final int afterLeft = source.requests.length;
+      expect(afterLeft, requests);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
       expect(source.requests.length, requests + 1);
@@ -850,7 +866,8 @@ void main() {
       tester,
     ) async {
       await pumpView(tester);
-      final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(0).first);
+      final List<int> folded = model.layout!.runMembersOf(0);
+      final String oldest = model.layout!.keyOf(folded.first);
       model.expandStack(oldest);
       await tester.pump();
       await tester.pump();
@@ -862,7 +879,8 @@ void main() {
       final int requests = source.requests.length;
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pump();
-      expect(source.requests.length, requests);
+      final int afterRight = source.requests.length;
+      expect(afterRight, requests);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await tester.pump();
       await tester.pump();
@@ -878,18 +896,21 @@ void main() {
       'after a mouse press on a selected member of an expanded run, ← collapses it (macOS)',
       (tester) async {
         await pumpView(tester);
-        final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(0).first);
+        final List<int> folded = model.layout!.runMembersOf(0);
+        final String oldest = model.layout!.keyOf(folded.first);
         model.expandStack(oldest);
         await tester.pump();
         await tester.pump();
         final String member = model.layout!.keyOf(model.layout!.runMembersOf(0).last);
         model.select(member);
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final TestGesture mouse = await tester.startGesture(
           tester.getCenter(_cardOf(member)),
           kind: PointerDeviceKind.mouse,
         );
         await mouse.up();
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final GraphCardController cards = tester.widget<GraphCanvas>(find.byType(GraphCanvas)).cards;
         expect(cards.focused.value, isNull, reason: 'a press hides the focus card');
@@ -899,6 +920,7 @@ void main() {
         await tester.pump();
         expect(source.requests.length, requests + 1);
         expect(source.requests.last.collapsedKeys, contains(oldest));
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         await finish(tester);
       },
@@ -928,7 +950,8 @@ void main() {
 
     testWidgets('a collapse moves the keyboard focus from a folded member to its stack card', (tester) async {
       await pumpView(tester);
-      final String oldest = model.layout!.keyOf(model.layout!.runMembersOf(0).first);
+      final List<int> folded = model.layout!.runMembersOf(0);
+      final String oldest = model.layout!.keyOf(folded.first);
       model.expandStack(oldest);
       await tester.pump();
       await tester.pump();
@@ -951,13 +974,14 @@ void main() {
       final RenderGraphStackCard stack = visibleStack(tester, const Size(1600, 1200));
       final GraphLayout grouped = model.layout!;
       final int run = grouped.runOf(grouped.indexOfKey(stack.data.key)!)!;
-      final String oldest = grouped.keyOf(grouped.runMembersOf(run).first);
+      final List<int> members = grouped.runMembersOf(run);
+      final String oldest = grouped.keyOf(members.first);
       model.expandStack(oldest);
       await tester.pump();
       await tester.pump();
       final String anchor = graphStackAnchorKey(model.layout!, run);
       final SemanticsNode node = tester.getSemantics(_cardOf(anchor));
-      final String label = platformStrings().stackCollapseTooltip(grouped.runMembersOf(run).length);
+      final String label = platformStrings().stackCollapseTooltip(members.length);
       final int action = node.getSemanticsData().customSemanticsActionIds!.firstWhere(
         (id) => CustomSemanticsAction.getAction(id)!.label == label,
       );
@@ -983,12 +1007,16 @@ void main() {
           tester.widget<Transform>(find.ancestor(of: _cardOf(entering), matching: find.byType(Transform)).first);
       Opacity opacity() =>
           tester.widget<Opacity>(find.ancestor(of: _cardOf(entering), matching: find.byType(Opacity)).first);
-      expect(opacity().opacity, lessThan(.05));
-      expect(transform().transform.getTranslation().y, closeTo(6, .3));
-      expect(transform().transform.entry(0, 0), closeTo(.98, .002));
-      expect(transform().transform.entry(1, 1), closeTo(.98, .002));
+      final Opacity atStart = opacity();
+      expect(atStart.opacity, lessThan(.05));
+      final Transform startTransform = transform();
+      expect(startTransform.transform.getTranslation().y, closeTo(6, .3));
+      final Matcher scaledDown = closeTo(.98, .002);
+      expect(startTransform.transform.entry(0, 0), scaledDown);
+      expect(startTransform.transform.entry(1, 1), scaledDown);
       await tester.pump(const Duration(milliseconds: 130));
-      expect(opacity().opacity, inExclusiveRange(0, 1));
+      final Opacity midway = opacity();
+      expect(midway.opacity, inExclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 131));
       expect(opacity().opacity, 1);
       expect(transform().transform.getTranslation().y, 0);
@@ -1001,13 +1029,14 @@ void main() {
       await tester.pump();
       await tester.pump();
       final String entering = model.entering!.firstWhere((key) => _cardOf(key).evaluate().isNotEmpty);
+      final Finder enteringCard = _cardOf(entering);
       final Transform transform = tester.widget<Transform>(
-        find.ancestor(of: _cardOf(entering), matching: find.byType(Transform)).first,
+        find.ancestor(of: enteringCard, matching: find.byType(Transform)).first,
       );
       expect(transform.transform.getTranslation().y, 0);
       expect(transform.transform.entry(0, 0), 1);
       expect(
-        tester.widget<Opacity>(find.ancestor(of: _cardOf(entering), matching: find.byType(Opacity)).first).opacity,
+        tester.widget<Opacity>(find.ancestor(of: enteringCard, matching: find.byType(Opacity)).first).opacity,
         lessThan(.05),
       );
       await tester.pumpAndSettle();
@@ -1024,6 +1053,7 @@ void main() {
       await tester.tapAt(_globalCard(stack, stack.cardRect).center);
       await tester.pump();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphLayout expanded = model.layout!;
       final String anchor = graphStackAnchorKey(expanded, run);
@@ -1037,13 +1067,15 @@ void main() {
       await tester.pump();
       expect(button, findsOneWidget);
       // To the button: the card's hover intent passes, the bracket's strip keeps it hot.
-      await mouse.moveTo(tester.getCenter(button));
+      final Offset buttonOnHover = tester.getCenter(button);
+      await mouse.moveTo(buttonOnHover);
       await tester.pump(graphHoverIntent * 2);
       expect(button, findsOneWidget);
 
       final ScrollPosition vertical = verticalOf(tester);
       final double offset = vertical.pixels;
-      final TestGesture drag = await tester.startGesture(tester.getCenter(button), kind: PointerDeviceKind.mouse);
+      final Offset buttonOnPress = tester.getCenter(button);
+      final TestGesture drag = await tester.startGesture(buttonOnPress, kind: PointerDeviceKind.mouse);
       await drag.moveBy(const Offset(0, -80));
       await tester.pump();
       await drag.up();
@@ -1062,6 +1094,7 @@ void main() {
       final RenderGraphStackCard back = _stackRender(tester, graphStackKey(oldest))!;
       expect(collapsed.stackNodeOf(run), isNotNull);
       expect(_globalCard(back, back.cardRect), anchorRect);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });
@@ -1099,6 +1132,7 @@ void main() {
       model.expandStack(oldest);
       await tester.pump();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphLayout expanded = model.layout!;
       final members = <String>[for (final int m in expanded.runMembersOf(run)) expanded.keyOf(m)];
@@ -1121,6 +1155,7 @@ void main() {
       final Finder button = find.byKey(ValueKey<String>('graph-stack-collapse-$oldest'));
       expect(button, findsOneWidget);
       expect(tester.getCenter(button).dy, inInclusiveRange(first.top, height));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });
@@ -1135,13 +1170,15 @@ void main() {
       addTearDown(mouse.removePointer);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 370));
-      expect(find.byType(GraphStackPopover), findsNothing);
+      final Finder popover = find.byType(GraphStackPopover);
+      expect(popover, findsNothing);
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.byType(GraphStackPopover), findsOneWidget);
-      expect(find.byType(GraphPeek), findsNothing, reason: 'no peek on a stack');
+      expect(popover, findsOneWidget);
+      final Finder peek = find.byType(GraphPeek);
+      expect(peek, findsNothing, reason: 'no peek on a stack');
       final Rect list = tester.getRect(
-        find.descendant(of: find.byType(GraphStackPopover), matching: find.byType(ZsMenuMaterial)).first,
+        find.descendant(of: popover, matching: find.byType(ZsMenuMaterial)).first,
       );
       expect(list.top, card.bottom + 12);
       expect(list.left, card.left);
@@ -1154,20 +1191,20 @@ void main() {
       final Finder row = find.byKey(ValueKey<String>('graph-stack-row-$newest'));
       await mouse.moveTo(tester.getCenter(row));
       await tester.pump(const Duration(milliseconds: 170));
-      expect(find.byType(GraphPeek), findsNothing);
+      expect(peek, findsNothing);
       await tester.pump(const Duration(milliseconds: 20));
       final Finder callout = find.byKey(ValueKey<String>('graph-stack-callout-$newest'));
       expect(callout, findsOneWidget);
       await mouse.moveTo(tester.getCenter(callout));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byType(GraphStackPopover), findsOneWidget);
+      expect(popover, findsOneWidget);
       expect(callout, findsOneWidget);
 
       await mouse.moveTo(const Offset(5, 1195));
       await tester.pump(graphHoverIntent);
       await tester.pumpAndSettle();
-      expect(find.byType(GraphStackPopover), findsNothing);
-      expect(find.byType(GraphPeek), findsNothing);
+      expect(popover, findsNothing);
+      expect(peek, findsNothing);
       await finish(tester);
     });
   });
@@ -1210,14 +1247,18 @@ void main() {
       final Finder rows = find.byWidgetPredicate(
         (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('graph-stack-row-'),
       );
-      expect(rows.evaluate().length, lessThan(20));
-      final double height = tester.getSize(find.byType(ListView)).height;
+      final Iterable<Element> builtAtTop = rows.evaluate();
+      final Matcher fewRows = lessThan(20);
+      expect(builtAtTop.length, fewRows);
+      final Finder listView = find.byType(ListView);
+      final double height = tester.getSize(listView).height;
       expect(height, graphStackMaxRows * graphStackRowHeight);
-      expect(find.byKey(const ValueKey<String>('graph-stack-row-m499')), findsOneWidget, reason: 'newest first');
-      await tester.drag(find.byType(ListView), const Offset(0, -2000));
+      final Finder newestRow = find.byKey(const ValueKey<String>('graph-stack-row-m499'));
+      expect(newestRow, findsOneWidget, reason: 'newest first');
+      await tester.drag(listView, const Offset(0, -2000));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey<String>('graph-stack-row-m499')), findsNothing);
-      expect(rows.evaluate().length, lessThan(20));
+      expect(newestRow, findsNothing);
+      expect(rows.evaluate().length, fewRows);
       expect(find.text(platformStrings().stackExpandHint(500)), findsOneWidget);
     });
 

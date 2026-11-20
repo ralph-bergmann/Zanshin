@@ -34,7 +34,9 @@ void main() {
     WidgetsBinding.instance
       ..handleViewFocusChanged(_focus(1, ViewFocusState.unfocused))
       ..handleViewFocusChanged(_focus(2, ViewFocusState.focused));
-    expect((tracker.isActive(1), tracker.isActive(2)), (false, true));
+    final bool firstAfterSwitch = tracker.isActive(1);
+    final bool secondAfterSwitch = tracker.isActive(2);
+    expect((firstAfterSwitch, secondAfterSwitch), (false, true));
     expect(tracker.keyView, 2);
     expect(notified, 3);
   });
@@ -44,7 +46,8 @@ void main() {
   ) async {
     final tracker = ActiveWindowTracker();
     addTearDown(tracker.dispose);
-    tracker.didChangeViewFocus(_focus(1, ViewFocusState.focused));
+    final ViewFocusEvent focusFirst = _focus(1, ViewFocusState.focused);
+    tracker.didChangeViewFocus(focusFirst);
     var notified = 0;
     tracker
       ..addListener(() => notified++)
@@ -56,9 +59,9 @@ void main() {
     expect((tracker.isActive(1), tracker.isActive(2)), (false, false));
     expect(notified, 1);
 
-    tracker.didChangeViewFocus(_focus(1, ViewFocusState.focused));
+    tracker.didChangeViewFocus(focusFirst);
     expect(tracker.isActive(1), isTrue);
-    tracker.didChangeViewFocus(_focus(1, ViewFocusState.focused));
+    tracker.didChangeViewFocus(focusFirst);
     expect(notified, 2, reason: 'a repeated focus changes nothing');
   });
 

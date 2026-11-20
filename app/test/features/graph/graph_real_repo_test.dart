@@ -74,18 +74,19 @@ void main() {
     // A describe through the handle: the watcher's event reloads, the anchored (selected) card keeps its place.
     model.select(first);
     await tester.pump();
-    final Offset before = tester.getTopLeft(_cardOf(first));
+    final Finder firstCard = _cardOf(first);
+    final Offset before = tester.getTopLeft(firstCard);
     final int version = model.layout!.version;
     await tester.runAsync(() => repo.handle.describe(changeId: first, description: 'first, described again'));
     await _settle(tester, () => model.layout!.version != version && !model.loading);
-    expect(tester.getTopLeft(_cardOf(first)), before, reason: 'the anchored node keeps its place');
+    expect(tester.getTopLeft(firstCard), before, reason: 'the anchored node keeps its place');
     final int node = model.layout!.indexOfKey(first)!;
     await _settle(tester, () => model.content.of(model.layout!, node)?.subject == 'first, described again');
 
     // A double-click on first runs `jj edit` through the model: @ moves there, and so does the gold lineage.
     model.select(null);
     await tester.pump();
-    final Offset at = tester.getCenter(_cardOf(first));
+    final Offset at = tester.getCenter(firstCard);
     await tester.tapAt(at);
     await tester.pump(const Duration(milliseconds: 50));
     await tester.tapAt(at);

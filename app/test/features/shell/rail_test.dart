@@ -67,7 +67,8 @@ void main() {
   ) async {
     await _pump(tester);
     final TestGesture mouse = await _mouse(tester);
-    await mouse.moveTo(tester.getCenter(_button('bookmarks')));
+    final Finder bookmarksButton = _button('bookmarks');
+    await mouse.moveTo(tester.getCenter(bookmarksButton));
     await _ms(tester, 89);
     expect(_preview, findsNothing);
     await _ms(tester, 1);
@@ -76,10 +77,11 @@ void main() {
     final Rect callout = tester.getRect(find.descendant(of: _preview, matching: find.byType(ZsMenuMaterial)));
     expect(callout.left, 76);
     expect(callout.width, 290);
-    expect(callout.top + 22, tester.getCenter(_button('bookmarks')).dy, reason: 'the arrow tip is 22 below the top');
+    expect(callout.top + 22, tester.getCenter(bookmarksButton).dy, reason: 'the arrow tip is 22 below the top');
     final Finder header = find.descendant(of: _preview, matching: find.byType(ZanshinIcon));
-    expect(tester.widget<ZanshinIcon>(header).name, ZI.branch);
-    expect(tester.widget<ZanshinIcon>(header).size, ZsIconSize.md);
+    final ZanshinIcon headerIcon = tester.widget<ZanshinIcon>(header);
+    expect(headerIcon.name, ZI.branch);
+    expect(headerIcon.size, ZsIconSize.md);
     expect(find.descendant(of: _preview, matching: find.text('Bookmarks')), findsOneWidget);
     expect(find.descendant(of: _preview, matching: find.text('3')), findsOneWidget);
   });
@@ -89,17 +91,23 @@ void main() {
     final TestGesture mouse = await _mouse(tester);
     await mouse.moveTo(tester.getCenter(_button('bookmarks')));
     await _ms(tester, 90);
-    await mouse.moveTo(tester.getCenter(_button('undo')));
+    final Finder undoButton = _button('undo');
+    await mouse.moveTo(tester.getCenter(undoButton));
     await tester.pump();
-    expect(tester.widget<RailPreview>(_preview).item.id, 'undo');
-    final double undoCentre = tester.getCenter(_button('undo')).dy;
+    final RailPreview previewOnUndo = tester.widget<RailPreview>(_preview);
+    expect(previewOnUndo.item.id, 'undo');
+    final double undoCentre = tester.getCenter(undoButton).dy;
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(tester.getRect(find.descendant(of: _preview, matching: find.byType(ZsMenuMaterial))).top + 22, undoCentre);
     await mouse.moveTo(const Offset(700, 500));
     await _ms(tester, 199);
-    expect(tester.widget<RailPreview>(_preview).closing, isFalse);
+    final RailPreview previewAt199 = tester.widget<RailPreview>(_preview);
+    expect(previewAt199.closing, isFalse);
     await _ms(tester, 1);
-    expect(tester.widget<RailPreview>(_preview).closing, isTrue);
+    final RailPreview previewAt200 = tester.widget<RailPreview>(_preview);
+    expect(previewAt200.closing, isTrue);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_preview, findsNothing);
   });
@@ -109,11 +117,13 @@ void main() {
     final TestGesture mouse = await _mouse(tester);
     await mouse.moveTo(tester.getCenter(_button('bookmarks')));
     await _ms(tester, 90);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await mouse.moveTo(tester.getCenter(find.descendant(of: _preview, matching: find.byType(ZsMenuMaterial))));
     await _ms(tester, 400);
     expect(tester.widget<RailPreview>(_preview).closing, isFalse);
     await mouse.moveTo(const Offset(700, 500));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_preview, findsNothing);
   });
@@ -123,26 +133,36 @@ void main() {
   ) async {
     final ShellController controller = await _pump(tester);
     final TestGesture mouse = await _mouse(tester);
-    await mouse.moveTo(tester.getCenter(_button('bookmarks')));
+    final Finder bookmarksButton = _button('bookmarks');
+    final Finder undoButton = _button('undo');
+    final Finder pinnedPanel = find.byType(PinnedPanel);
+    final Offset bookmarksCentreBeforePin = tester.getCenter(bookmarksButton);
+    await mouse.moveTo(bookmarksCentreBeforePin);
     await _ms(tester, 90);
-    await tester.tap(_button('bookmarks'));
+    await tester.tap(bookmarksButton);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(_buttonOf(tester, 'bookmarks').active, isTrue);
-    expect(find.byType(PinnedPanel), findsOneWidget);
+    final ZsIconButton bookmarksWhenPinned = _buttonOf(tester, 'bookmarks');
+    expect(bookmarksWhenPinned.active, isTrue);
+    expect(pinnedPanel, findsOneWidget);
     expect(_preview, findsNothing);
-    await mouse.moveTo(tester.getCenter(_button('undo')));
-    await mouse.moveTo(tester.getCenter(_button('bookmarks')));
+    await mouse.moveTo(tester.getCenter(undoButton));
+    final Offset bookmarksCentreWhenPinned = tester.getCenter(bookmarksButton);
+    await mouse.moveTo(bookmarksCentreWhenPinned);
     await _ms(tester, 300);
     expect(_preview, findsNothing, reason: 'the pinned item shows no preview');
-    await tester.tap(_button('undo'));
+    await tester.tap(undoButton);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(controller.pinnedId, 'undo');
-    expect(_buttonOf(tester, 'bookmarks').active, isFalse);
+    final ZsIconButton bookmarksAfterMove = _buttonOf(tester, 'bookmarks');
+    expect(bookmarksAfterMove.active, isFalse);
     expect(_buttonOf(tester, 'undo').active, isTrue);
-    await tester.tap(_button('undo'));
+    await tester.tap(undoButton);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(controller.pinnedId, isNull);
-    expect(find.byType(PinnedPanel), findsNothing);
+    expect(pinnedPanel, findsNothing);
   });
 
   testWidgets('Tab reaches each button with its ring inside and opens no preview; ↩ and Space toggle the pin', (
@@ -150,10 +170,12 @@ void main() {
   ) async {
     final ShellController controller = await _pump(tester);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Finder ring = find.descendant(of: _button('bookmarks'), matching: find.byType(ZsFocusRing));
-    expect(tester.widget<ZsFocusRing>(ring).visible, isTrue);
-    expect(tester.widget<ZsFocusRing>(ring).placement, ZsRingPlacement.inside);
+    final ZsFocusRing focusRing = tester.widget<ZsFocusRing>(ring);
+    expect(focusRing.visible, isTrue);
+    expect(focusRing.placement, ZsRingPlacement.inside);
     await _ms(tester, 300);
     expect(_preview, findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -162,6 +184,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump();
     expect(controller.pinnedId, isNull);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
   });
 
@@ -171,21 +194,23 @@ void main() {
     final SemanticsHandle handle = tester.ensureSemantics();
     final ShellController controller = await _pump(tester);
     expect(find.bySemanticsLabel('Panels'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.bySemanticsIdentifier('rail-bookmarks')),
-      isSemantics(label: 'Bookmarks', isButton: true),
-    );
+    final Finder bookmarksNode = find.bySemanticsIdentifier('rail-bookmarks');
+    final SemanticsNode bookmarksBeforePin = tester.getSemantics(bookmarksNode);
+    expect(bookmarksBeforePin, isSemantics(label: 'Bookmarks', isButton: true));
     final TestGesture mouse = await _mouse(tester);
     await mouse.moveTo(tester.getCenter(_button('undo')));
     await _ms(tester, 90);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(find.descendant(of: _preview, matching: find.text('jj new · jj squash')), findsOneWidget);
     expect(find.bySemanticsLabel('jj new · jj squash'), findsNothing);
     controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(tester.getSemantics(find.byType(PinnedPanel)), isSemantics(label: 'Bookmarks', isLiveRegion: true));
+    final SemanticsNode bookmarksWhenPinned = tester.getSemantics(bookmarksNode);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('rail-bookmarks')),
+      bookmarksWhenPinned,
       isSemantics(label: 'Bookmarks', isButton: true, hasToggledState: true, isToggled: true),
     );
     handle.dispose();
@@ -201,7 +226,8 @@ void main() {
       FloatingShell(controller: controller, railItems: demoRailItems),
       appearance: ZsAppearance(inactive: inactive),
     );
-    await tester.pumpWidget(shell(inactive: true));
+    final Widget inactiveShell = shell(inactive: true);
+    await tester.pumpWidget(inactiveShell);
     final TestGesture mouse = await _mouse(tester);
     await mouse.moveTo(tester.getCenter(_button('bookmarks')));
     await _ms(tester, 300);
@@ -210,7 +236,7 @@ void main() {
     await mouse.moveTo(tester.getCenter(_button('undo')));
     await _ms(tester, 90);
     expect(_preview, findsOneWidget);
-    await tester.pumpWidget(shell(inactive: true));
+    await tester.pumpWidget(inactiveShell);
     await tester.pumpAndSettle();
     expect(_preview, findsNothing);
   });

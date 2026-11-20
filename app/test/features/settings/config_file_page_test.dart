@@ -183,7 +183,8 @@ void main() {
         (w) => w is RichText && w.text.toPlainText().endsWith('10\n11'),
       );
       final RichText numbers = tester.widget<RichText>(numbersText);
-      expect((numbers.text.style!.fontFamily, numbers.text.style!.fontSize), ('Menlo', 40));
+      final TextStyle numbersStyle = numbers.text.style!;
+      expect((numbersStyle.fontFamily, numbersStyle.fontSize), ('Menlo', 40));
       expect(numbers.strutStyle, strut, reason: 'the numbers stay level with their lines');
       expect(gutter(), greaterThan(narrow), reason: 'two digits at 40 are wider than 44 px');
       final RenderParagraph paragraph = tester.renderObject<RenderParagraph>(numbersText);
@@ -231,19 +232,21 @@ void main() {
       await rig.openConfig();
 
       await rig.edit('[user]\nname = "Ralph"\n');
-      expect(find.text('Edited'), findsOneWidget);
+      final Finder edited = find.text('Edited');
+      expect(edited, findsOneWidget);
       await rig.tap('settings-config-save');
 
       expect(rig.env.configFileWrites, <String>['$_userPath [user]\nname = "Ralph"\n']);
-      expect(find.text('Saved'), findsOneWidget);
-      expect(find.text('Edited'), findsNothing);
+      final Finder saved = find.text('Saved');
+      expect(saved, findsOneWidget);
+      expect(edited, findsNothing);
       expect(writes, 1, reason: 'other windows read again');
       expect(rig.model.configChanges, 1);
       expect(rig.content.viewModel.stringValue('user.name', project: false), 'Ralph');
       expect(rig.state.editing, isFalse);
 
       await rig.afterSaved();
-      expect(find.text('Saved'), findsNothing);
+      expect(saved, findsNothing);
     });
 
     testWidgets(
@@ -263,6 +266,7 @@ void main() {
           buttons: kSecondaryMouseButton,
         );
         await mouse.up();
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         for (final label in <String>['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select all']) {
           expect(find.text(label), findsOneWidget, reason: label);
@@ -270,6 +274,7 @@ void main() {
         await tester.tap(find.text('Undo'));
         // The activation blink, then the command.
         await tester.pump(const Duration(milliseconds: 200));
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(rig.editorText, 'a = 1\n');
       },
@@ -310,18 +315,20 @@ void main() {
         find.text('jj only writes a file it can read back. Fix the marked spot, or Revert to the saved file.'),
         findsOneWidget,
       );
-      expect(rig.id('settings-config-error'), findsOneWidget);
+      final Finder errorRow = rig.id('settings-config-error');
+      expect(errorRow, findsOneWidget);
       final EditableText editor = tester.widget<EditableText>(rig.editor);
       expect(editor.focusNode.hasFocus, isTrue, reason: 'the caret goes to the spot');
       expect(editor.controller.selection, const TextSelection.collapsed(offset: 8));
 
       editor.controller.selection = const TextSelection.collapsed(offset: 0);
       await rig.tap('settings-config-show');
-      expect(editor.controller.selection, const TextSelection.collapsed(offset: 8));
+      final TextSelection selectionAfterShow = editor.controller.selection;
+      expect(selectionAfterShow, const TextSelection.collapsed(offset: 8));
 
       await rig.tap('settings-config-revert');
       expect(rig.editorText, _userText);
-      expect(rig.id('settings-config-error'), findsNothing);
+      expect(errorRow, findsNothing);
     });
 
     testWidgets('a parse error without a span and another failure show "Not saved" and the text, nothing marked', (
@@ -333,13 +340,14 @@ void main() {
       await rig.edit('a = 1 2');
 
       await rig.tap('settings-config-save');
-      expect(find.text('Not saved'), findsOneWidget);
+      final Finder notSaved = find.text('Not saved');
+      expect(notSaved, findsOneWidget);
       expect(find.text('expected newline'), findsOneWidget);
       expect(rig.id('settings-config-show'), findsNothing);
 
       rig.env.configFileWriteFailure = const ZanshinFfiException('jj.config_error', 'Permission denied');
       await rig.tap('settings-config-save');
-      expect(find.text('Not saved'), findsOneWidget);
+      expect(notSaved, findsOneWidget);
       expect(find.text('Permission denied'), findsOneWidget);
     });
 
@@ -357,7 +365,8 @@ void main() {
 
       await rig.tap('settings-page-back');
       await rig.answer('Discard edits');
-      expect(rig.state.page, isNull);
+      final SettingsPage? pageAfterDiscard = rig.state.page;
+      expect(pageAfterDiscard, isNull);
       expect(rig.env.configFileWrites, isEmpty);
     });
 
@@ -392,7 +401,8 @@ void main() {
       await rig.settle();
       await rig.answer('Discard edits');
       await closing;
-      expect(rig.state.page, isNull);
+      final SettingsPage? pageAfterDiscard = rig.state.page;
+      expect(pageAfterDiscard, isNull);
     });
 
     testWidgets('closing the project or quitting (the close guard) asks with edits, and only then', (tester) async {
@@ -400,12 +410,13 @@ void main() {
       await rig.openConfig();
 
       expect(await rig.windows.mayClose(), isTrue, reason: 'no edits');
-      expect(find.text('Discard your edits to config.toml?'), findsNothing);
+      final Finder discardQuestion = find.text('Discard your edits to config.toml?');
+      expect(discardQuestion, findsNothing);
 
       await rig.edit('a = 1\n');
       Future<bool> asking = rig.windows.mayClose();
       await rig.settle();
-      expect(find.text('Discard your edits to config.toml?'), findsOneWidget);
+      expect(discardQuestion, findsOneWidget);
       await rig.answer('Cancel');
       expect(await asking, isFalse);
 
@@ -421,10 +432,11 @@ void main() {
       await rig.openConfig();
       await rig.edit('pager = less');
       await rig.tap('settings-config-save');
-      expect(rig.id('settings-config-show'), findsOneWidget);
+      final Finder show = rig.id('settings-config-show');
+      expect(show, findsOneWidget);
 
       await rig.edit('pager = lesss');
-      expect(rig.id('settings-config-show'), findsNothing);
+      expect(show, findsNothing);
       expect(find.text('invalid string'), findsOneWidget);
     });
 
@@ -436,7 +448,8 @@ void main() {
 
       await tester.runAsync(rig.session.closeProject);
       await rig.settle();
-      expect(rig.state.editing, isFalse);
+      final bool editingAfterSwitch = rig.state.editing;
+      expect(editingAfterSwitch, isFalse);
     });
 
     testWidgets('a change on disk shows without edits, and raises the notice with Reload over edits', (tester) async {
@@ -445,14 +458,16 @@ void main() {
       final StreamController<void> disk = rig.env.fileChangeControllers[_userPath]!;
       addTearDown(disk.close);
 
-      rig.env.configFileTexts[ConfigScope.user] = 'b = 2\n';
+      final Map<ConfigScope, String> texts = rig.env.configFileTexts;
+      texts[ConfigScope.user] = 'b = 2\n';
       disk.add(null);
       await rig.settle();
       expect(rig.editorText, 'b = 2\n');
-      expect(rig.id('settings-config-stale'), findsNothing);
+      final Finder staleNotice = rig.id('settings-config-stale');
+      expect(staleNotice, findsNothing);
 
       await rig.edit('c = 3\n');
-      rig.env.configFileTexts[ConfigScope.user] = 'd = 4\n';
+      texts[ConfigScope.user] = 'd = 4\n';
       disk.add(null);
       await rig.settle();
       expect(find.text('The file changed on disk while you edited it.'), findsOneWidget);
@@ -460,7 +475,7 @@ void main() {
 
       await rig.tap('settings-config-reload');
       expect(rig.editorText, 'd = 4\n');
-      expect(rig.id('settings-config-stale'), findsNothing);
+      expect(staleNotice, findsNothing);
       expect(find.text('Edited'), findsNothing);
     });
 
@@ -485,7 +500,8 @@ void main() {
       await rig.tap('settings-config-save');
       await rig.afterSaved();
       await rig.tap('settings-page-back');
-      expect(rig.state.page, isNull, reason: 'saved: no question');
+      final SettingsPage? pageAfterBack = rig.state.page;
+      expect(pageAfterBack, isNull, reason: 'saved: no question');
       rig.state.openPage(SettingsPage.immutableCommits);
       await rig.settle();
 

@@ -65,11 +65,14 @@ void main() {
 
   testWidgets('ghost and danger stay quiet until hover; danger tints red, never a solid fill', (tester) async {
     await tester.pumpWidget(_button(variant: ZsButtonVariant.ghost));
-    expect(tester.widget<Text>(find.text('Describe…')).style?.color, night.textDim);
+    final Finder label = find.text('Describe…');
+    final Text ghostLabel = tester.widget<Text>(label);
+    expect(ghostLabel.style?.color, night.textDim);
     await tester.pumpWidget(_button(variant: ZsButtonVariant.danger, states: <WidgetState>{WidgetState.hovered}));
     await tester.pumpAndSettle();
     expect(find.byType(ZsButton), paints..something(rrectOf(color: night.dangerHover)));
-    expect(tester.widget<Text>(find.text('Describe…')).style?.color, night.rem);
+    final Text dangerLabel = tester.widget<Text>(label);
+    expect(dangerLabel.style?.color, night.rem);
   });
 
   testWidgets('the gold primary steps fill and inset ring together, in paper too', (tester) async {
@@ -79,7 +82,8 @@ void main() {
         appearance: const ZsAppearance(theme: ZsTheme.paper),
       ),
     );
-    expect(find.byType(ZsButton), paints..something(ringOf(color: paper.primaryRing, inset: 1)));
+    final Finder button = find.byType(ZsButton);
+    expect(button, paints..something(ringOf(color: paper.primaryRing, inset: 1)));
     await tester.pumpWidget(
       _button(
         variant: ZsButtonVariant.primary,
@@ -88,7 +92,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(ZsButton), paints..something(ringOf(color: paper.primaryRingHover, inset: 1)));
+    expect(button, paints..something(ringOf(color: paper.primaryRingHover, inset: 1)));
     expect(tester.widget<ZanshinIcon>(find.byType(ZanshinIcon)).color, paper.primaryIcon);
   });
 
@@ -109,10 +113,12 @@ void main() {
     const contrast = ZsAppearance(increasedContrast: true);
     final c = ZsColors.resolve(contrast);
     await tester.pumpWidget(_button(appearance: contrast));
-    expect(find.byType(ZsButton), paints..something(ringOf(color: c.borderStrong, inset: 1)));
+    final Finder button = find.byType(ZsButton);
+    final PaintPatternPredicate edge = ringOf(color: c.borderStrong, inset: 1);
+    expect(button, paints..something(edge));
     await tester.pumpWidget(_button(variant: ZsButtonVariant.primary, appearance: contrast));
     await tester.pumpAndSettle();
-    expect(find.byType(ZsButton), isNot(paints..something(ringOf(color: c.borderStrong, inset: 1))));
+    expect(button, isNot(paints..something(edge)));
   });
 
   testWidgets('lg is 44 high on --radius-island; the large primary lays the gold over the island glass', (
@@ -125,13 +131,15 @@ void main() {
 
   testWidgets('busy: a spinner in the icon slot, the label and width hold, the progress cursor', (tester) async {
     await tester.pumpWidget(_button());
-    final Size idle = tester.getSize(find.byType(ZsButton));
+    final Finder button = find.byType(ZsButton);
+    final Size idle = tester.getSize(button);
     await tester.pumpWidget(_button(busy: true));
     expect(find.byType(ZsSpinner), findsOneWidget);
     expect(find.byType(ZanshinIcon), findsNothing);
     expect(find.text('Describe…'), findsOneWidget);
-    expect(tester.getSize(find.byType(ZsButton)), idle);
-    await hover(tester, find.byType(ZsButton));
+    final Size busy = tester.getSize(button);
+    expect(busy, idle);
+    await hover(tester, button);
     expect(activeCursor(), SystemMouseCursors.progress);
     await tester.pumpWidget(const SizedBox());
   });
@@ -258,10 +266,11 @@ void main() {
       );
       expect(find.byType(ZsSpinner), findsOneWidget);
       expect(find.byType(ZanshinIcon), findsNothing);
-      expect(tester.getSize(find.byType(ZsIconButton)), const Size.square(36));
-      await tester.tap(find.byType(ZsIconButton));
+      final Finder button = find.byType(ZsIconButton);
+      expect(tester.getSize(button), const Size.square(36));
+      await tester.tap(button);
       expect(presses, 0);
-      await hover(tester, find.byType(ZsIconButton));
+      await hover(tester, button);
       expect(activeCursor(), SystemMouseCursors.progress);
       await tester.pumpWidget(const SizedBox());
     });

@@ -94,7 +94,9 @@ void main() {
       expect(_opacity(tester), 0);
       expect(_transform(tester), _near(row.from));
       expect(tester.widget<Transform>(_inside(Transform)).alignment, row.origin);
-      expect(tester.widget<IgnorePointer>(_inside(IgnorePointer)).ignoring, isFalse);
+      final Finder ignorePointer = _inside(IgnorePointer);
+      final IgnorePointer entering = tester.widget<IgnorePointer>(ignorePointer);
+      expect(entering.ignoring, isFalse);
 
       await _pumpMs(tester, row.enter ~/ 2);
       expect(_opacity(tester), closeTo(ZsMotion.full.easeGlide.transform(.5), 1e-6), reason: 'the glide curve');
@@ -108,7 +110,8 @@ void main() {
       await tester.pumpWidget(_surface(row.motion, closing: true, onClosed: () => closed++));
       expect(_opacity(tester), 1, reason: 'the exit starts from rest');
       expect(_transform(tester), Matrix4.identity());
-      expect(tester.widget<IgnorePointer>(_inside(IgnorePointer)).ignoring, isTrue);
+      final IgnorePointer leaving = tester.widget<IgnorePointer>(ignorePointer);
+      expect(leaving.ignoring, isTrue);
       await _pumpMs(tester, row.exit ~/ 2);
       expect(_opacity(tester), closeTo(1 - ZsMotion.full.easeExit.transform(.5), 1e-6), reason: 'the exit curve');
       await _pumpMs(tester, row.exit - row.exit ~/ 2 - 1);
@@ -127,7 +130,8 @@ void main() {
       expect(_opacity(tester), 0);
       expect(_transform(tester), Matrix4.identity());
       await _pumpMs(tester, row.enter ~/ 2);
-      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+      final Matcher midway = allOf(greaterThan(0), lessThan(1));
+      expect(_opacity(tester), midway);
       expect(_transform(tester), Matrix4.identity());
       await _pumpMs(tester, row.enter - row.enter ~/ 2 - 1);
       expect(_opacity(tester), lessThan(1));
@@ -136,7 +140,7 @@ void main() {
 
       await tester.pumpWidget(_surface(row.motion, closing: true, reduceMotion: true));
       await _pumpMs(tester, row.exit ~/ 2);
-      expect(_opacity(tester), allOf(greaterThan(0), lessThan(1)));
+      expect(_opacity(tester), midway);
       expect(_transform(tester), Matrix4.identity());
       await _pumpMs(tester, row.exit - row.exit ~/ 2);
       expect(_opacity(tester), 0);

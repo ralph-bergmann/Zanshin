@@ -423,24 +423,38 @@ void main() {
       await tester.pump();
     }
 
+    int zoom() => rig.store.value.appearance.zoom;
+
     // At 100: Actual Size is grey.
-    expect(rig.enabled('Actual Size'), isFalse);
-    expect(rig.enabled('Zoom In'), isTrue);
-    expect(rig.enabled('Zoom Out'), isTrue);
+    final bool actualSizeAt100 = rig.enabled('Actual Size');
+    expect(actualSizeAt100, isFalse);
+    final bool zoomInAt100 = rig.enabled('Zoom In');
+    expect(zoomInAt100, isTrue);
+    final bool zoomOutAt100 = rig.enabled('Zoom Out');
+    expect(zoomOutAt100, isTrue);
     await select('Zoom In');
-    expect(rig.store.value.appearance.zoom, 110);
-    expect(rig.enabled('Actual Size'), isTrue);
+    final int zoomAfterOneIn = zoom();
+    expect(zoomAfterOneIn, 110);
+    final bool actualSizeAt110 = rig.enabled('Actual Size');
+    expect(actualSizeAt110, isTrue);
     await select('Zoom In');
     await select('Zoom In');
-    expect(rig.store.value.appearance.zoom, 150);
-    expect(rig.enabled('Zoom In'), isFalse, reason: 'grey at 150');
-    expect(rig.enabled('Zoom Out'), isTrue);
-    expect(rig.enabled('Actual Size'), isTrue);
+    final int zoomAfterThreeIns = zoom();
+    expect(zoomAfterThreeIns, 150);
+    final bool zoomInAt150 = rig.enabled('Zoom In');
+    expect(zoomInAt150, isFalse, reason: 'grey at 150');
+    final bool zoomOutAt150 = rig.enabled('Zoom Out');
+    expect(zoomOutAt150, isTrue);
+    final bool actualSizeAt150 = rig.enabled('Actual Size');
+    expect(actualSizeAt150, isTrue);
     await select('Actual Size');
-    expect(rig.store.value.appearance.zoom, 100);
+    final int zoomAfterActualSize = zoom();
+    expect(zoomAfterActualSize, 100);
     await select('Zoom Out');
-    expect(rig.store.value.appearance.zoom, 90);
-    expect(rig.enabled('Zoom Out'), isFalse, reason: 'grey at 90');
+    final int zoomAfterOut = zoom();
+    expect(zoomAfterOut, 90);
+    final bool zoomOutAt90 = rig.enabled('Zoom Out');
+    expect(zoomOutAt90, isFalse, reason: 'grey at 90');
   });
 
   testWidgets(
@@ -455,14 +469,18 @@ void main() {
 
       rig.select('Settings…');
       await tester.pump();
-      expect(rig.actions.settings, <SettingsTarget?>[null]);
-      expect(rig.enabled('Project Settings…'), isFalse);
+      final List<SettingsTarget?> openedBySettings = rig.actions.settings;
+      expect(openedBySettings, <SettingsTarget?>[null]);
+      final bool projectSettingsWithoutProject = rig.enabled('Project Settings…');
+      expect(projectSettingsWithoutProject, isFalse);
 
       rig.session.openRepo = await tester.runAsync(() => FakeProjectRepos().open('/r/zanshin'));
-      expect(rig.enabled('Project Settings…'), isTrue);
+      final bool projectSettingsWithProject = rig.enabled('Project Settings…');
+      expect(projectSettingsWithProject, isTrue);
       rig.select('Project Settings…');
       await tester.pump();
-      expect(rig.actions.settings, <SettingsTarget?>[null, SettingsTarget.project]);
+      final List<SettingsTarget?> openedByProjectSettings = rig.actions.settings;
+      expect(openedByProjectSettings, <SettingsTarget?>[null, SettingsTarget.project]);
     },
   );
 
@@ -485,14 +503,16 @@ void main() {
     );
     await tester.runAsync(sync.reloadRemotes);
     await tester.pump();
-    expect(rig.enabled('Fetch'), isTrue);
+    final bool fetchBound = rig.enabled('Fetch');
+    expect(fetchBound, isTrue);
     expect(rig.item('Fetch').shortcut, isNull);
     expect(rig.enabled('Push…'), isTrue);
 
     rig.select('Push…');
     await tester.pump();
     expect(sync.pushSheet, isNotNull);
-    expect(rig.enabled('Fetch'), isFalse, reason: 'not while the sheet is open');
+    final bool fetchWhileSheetOpen = rig.enabled('Fetch');
+    expect(fetchWhileSheetOpen, isFalse, reason: 'not while the sheet is open');
     sync.pushSheetClosed();
     rig.select('Fetch');
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -620,10 +640,11 @@ void main() {
       'jj new $_mid',
     ]);
 
+    final GraphViewModel model = rig.model!;
     rig.select('Parent');
-    expect(rig.model!.selected, _base);
+    expect(model.selected, _base);
     rig.select('Child');
-    expect(rig.model!.selected, _mid);
+    expect(model.selected, _mid);
     rig.unbindGraph();
   });
 
@@ -633,10 +654,13 @@ void main() {
     await rig.bindGraph(tester);
     rig.model!.select(_mid);
 
+    (String?, String?) revealAndSelection() => (rig.model!.reveal?.key, rig.model!.selected);
     rig.select('Selection');
-    expect((rig.model!.reveal?.key, rig.model!.selected), (_mid, _mid));
+    final (String?, String?) afterSelection = revealAndSelection();
+    expect(afterSelection, (_mid, _mid));
     rig.select('Working Copy (@)');
-    expect((rig.model!.reveal?.key, rig.model!.selected), (_wc, _mid));
+    final (String?, String?) afterWorkingCopy = revealAndSelection();
+    expect(afterWorkingCopy, (_wc, _mid));
     rig.unbindGraph();
   });
 
@@ -711,7 +735,8 @@ void main() {
     final rig = _Rig();
     await rig.setUp(tester);
     await rig.bindGraph(tester);
-    expect(rig.enabled('Undo'), isFalse, reason: 'no own operation yet');
+    final bool undoBeforeAnyOperation = rig.enabled('Undo');
+    expect(undoBeforeAnyOperation, isFalse, reason: 'no own operation yet');
     rig.model!.select(_mid);
     rig.select('Abandon kmnvxoqp');
     await tester.pump();
@@ -726,7 +751,8 @@ void main() {
     rig.source!.emit(const OpHeadsChangedEvent(0, <String>[]));
     await tester.pump();
     expect(rig.enabled('Redo'), isFalse);
-    expect(rig.enabled('Undo'), isFalse);
+    final bool undoAfterForeignOperation = rig.enabled('Undo');
+    expect(undoAfterForeignOperation, isFalse);
     rig.unbindGraph();
   });
 
@@ -778,7 +804,8 @@ void main() {
     );
     await rig.bindGraph(tester);
     rig.focus(mainWindowKey);
-    expect(rig.item('Open Recent'), isA<PlatformMenu>());
+    final PlatformMenuItem openRecentWithoutSheet = rig.item('Open Recent');
+    expect(openRecentWithoutSheet, isA<PlatformMenu>());
     expect(rig.enabled('Find'), isTrue);
 
     rig.mainSheet.value = true;
@@ -799,15 +826,18 @@ void main() {
     ]) {
       expect(rig.enabled(label), isFalse, reason: label);
     }
-    expect(rig.item('Open Recent'), isNot(isA<PlatformMenu>()));
+    final PlatformMenuItem openRecentUnderSheet = rig.item('Open Recent');
+    expect(openRecentUnderSheet, isNot(isA<PlatformMenu>()));
     expect(rig.enabled('All Projects…'), isTrue);
     expect(rig.enabled('Projects'), isTrue);
 
     rig.focus(projectsWindowKey);
-    expect(rig.enabled('Close Window'), isTrue, reason: 'the sheet is not in the key window');
+    final bool closeWindowSheetElsewhere = rig.enabled('Close Window');
+    expect(closeWindowSheetElsewhere, isTrue, reason: 'the sheet is not in the key window');
     rig.projectsSheet.value = true;
     await tester.pump();
-    expect(rig.enabled('Close Window'), isFalse);
+    final bool closeWindowUnderSheet = rig.enabled('Close Window');
+    expect(closeWindowUnderSheet, isFalse);
     rig.unbindGraph();
   });
 
@@ -857,13 +887,15 @@ void main() {
 
     rig.projectsSheet.value = true;
     await tester.pump();
-    expect(rig.enabled('Find'), isFalse, reason: 'a sheet shows in Projects');
+    final bool findUnderSheet = rig.enabled('Find');
+    expect(findUnderSheet, isFalse, reason: 'a sheet shows in Projects');
     rig.projectsSheet.value = false;
     await tester.pump();
 
     // No Projects content registered: the graph search, as from any other window.
     rig.projectsSearch.unregister(focus);
-    expect(rig.enabled('Find'), isFalse, reason: 'no graph bound either');
+    final bool findWithoutSearch = rig.enabled('Find');
+    expect(findWithoutSearch, isFalse, reason: 'no graph bound either');
     await rig.bindGraph(tester);
     rig.select('Find');
     expect((projectsFinds, rig.searches), (1, 1));
@@ -934,8 +966,10 @@ void main() {
     rig.field.requestFocus();
     await tester.pump();
     expect(rig.item('Undo').onSelected, isNotNull, reason: 'plain "Undo" for the text field');
-    expect(rig.enabled('Select All'), isTrue);
-    expect(rig.enabled('Copy'), isTrue);
+    final bool selectAllInField = rig.enabled('Select All');
+    expect(selectAllInField, isTrue);
+    final bool copyInField = rig.enabled('Copy');
+    expect(copyInField, isTrue);
     final int ran = rig.graphActions!.ran.length;
     rig.select('Undo');
     await tester.pump();
@@ -943,8 +977,10 @@ void main() {
 
     rig.field.unfocus();
     await tester.pump();
-    expect(rig.enabled('Select All'), isFalse);
-    expect(rig.enabled('Copy'), isFalse);
+    final bool selectAllAfterField = rig.enabled('Select All');
+    expect(selectAllAfterField, isFalse);
+    final bool copyAfterField = rig.enabled('Copy');
+    expect(copyAfterField, isFalse);
     rig.unbindGraph();
   });
 
@@ -958,16 +994,21 @@ void main() {
     PlatformMenuItem close() =>
         _all(last()).firstWhere((item) => item.label == 'Close Window' && item is! PlatformMenuItemGroup);
 
-    expect(last().map((m) => m.label), <String>['Zanshin', 'File', 'Edit', 'View', 'Change', 'Go', 'Window', 'Help']);
-    expect(close().onSelected, isNull);
+    int setCount() => rig.delegate!.sets.length;
 
-    final int sets = rig.delegate!.sets.length;
+    expect(last().map((m) => m.label), <String>['Zanshin', 'File', 'Edit', 'View', 'Change', 'Go', 'Window', 'Help']);
+    final PlatformMenuItem closeWithoutKeyWindow = close();
+    expect(closeWithoutKeyWindow.onSelected, isNull);
+
+    final int sets = setCount();
     rig.focus(mainWindowKey);
     // The model tells its listeners after a microtask, so the rebuild lands on the next frame.
     await tester.pump();
     await tester.pump();
-    expect(rig.delegate!.sets.length, greaterThan(sets));
-    expect(close().onSelected, isNotNull);
+    final int setsAfterFocus = setCount();
+    expect(setsAfterFocus, greaterThan(sets));
+    final PlatformMenuItem closeInMainWindow = close();
+    expect(closeInMainWindow.onSelected, isNotNull);
   });
 
   test('windowItemsEnabled follows the key window (Story 11.17)', () {
@@ -976,13 +1017,15 @@ void main() {
       'performZoom:': zoom,
       'toggleFullScreen:': fullScreen,
     };
-    expect(AppMenuModel.windowItemsEnabled(null), e(minimize: false, zoom: false, fullScreen: false));
+    final Map<String, bool> allGrey = e(minimize: false, zoom: false, fullScreen: false);
+    final Map<String, bool> zoomOnly = e(minimize: false, zoom: true, fullScreen: false);
+    expect(AppMenuModel.windowItemsEnabled(null), allGrey);
     expect(AppMenuModel.windowItemsEnabled(mainWindowKey), e(minimize: true, zoom: true, fullScreen: true));
-    expect(AppMenuModel.windowItemsEnabled(projectsWindowKey), e(minimize: false, zoom: true, fullScreen: false));
-    expect(AppMenuModel.windowItemsEnabled(settingsWindowKey), e(minimize: false, zoom: false, fullScreen: false));
+    expect(AppMenuModel.windowItemsEnabled(projectsWindowKey), zoomOnly);
+    expect(AppMenuModel.windowItemsEnabled(settingsWindowKey), allGrey);
     expect(
       AppMenuModel.windowItemsEnabled(revsetConfigsWindowKey),
-      e(minimize: false, zoom: true, fullScreen: false),
+      zoomOnly,
     );
 
     // Story 11.28: in full screen Minimize and Zoom are grey; the full-screen item keeps its rule.
@@ -990,10 +1033,10 @@ void main() {
       AppMenuModel.windowItemsEnabled(mainWindowKey, fullScreen: true),
       e(minimize: false, zoom: false, fullScreen: true),
     );
-    expect(AppMenuModel.windowItemsEnabled(null, fullScreen: true), e(minimize: false, zoom: false, fullScreen: false));
+    expect(AppMenuModel.windowItemsEnabled(null, fullScreen: true), allGrey);
     expect(
       AppMenuModel.windowItemsEnabled(settingsWindowKey, fullScreen: true),
-      e(minimize: false, zoom: false, fullScreen: false),
+      allGrey,
     );
   });
 
@@ -1014,8 +1057,9 @@ void main() {
     await tester.pump();
     Map<String, Object> state() => rig.menu.nativeState(platformStrings());
     void expectState({required String title, required bool minimize, required bool zoom, required bool full}) {
-      expect(state()['titles'], <String, String>{'toggleFullScreen:': title});
-      expect(state()['enabled'], <String, bool>{
+      final Map<String, Object> current = state();
+      expect(current['titles'], <String, String>{'toggleFullScreen:': title});
+      expect(current['enabled'], <String, bool>{
         'performMiniaturize:': minimize,
         'performZoom:': zoom,
         'toggleFullScreen:': full,
@@ -1064,16 +1108,19 @@ void main() {
       for (final entry in rig.menu.nativeState(platformStrings())['checked']! as List<Map<String, Object>>)
         if (entry['menu'] == 'View') entry['item']! as String: entry['checked']! as bool,
     };
-    expect(checked(), <String, bool>{'Detailed Cards': true, 'Group Stacks': false, 'Show Minimap': true});
+    final Map<String, bool> checkedAtStart = checked();
+    expect(checkedAtStart, <String, bool>{'Detailed Cards': true, 'Group Stacks': false, 'Show Minimap': true});
 
     // Story 10.16: View › Show Minimap flips the stored preference, and its check follows.
     rig.select('Show Minimap');
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     expect(rig.store.value.graph.showMinimap, isFalse);
-    expect(checked(), <String, bool>{'Detailed Cards': true, 'Group Stacks': false, 'Show Minimap': false});
+    final Map<String, bool> checkedAfterMinimap = checked();
+    expect(checkedAfterMinimap, <String, bool>{'Detailed Cards': true, 'Group Stacks': false, 'Show Minimap': false});
 
     rig.unbindGraph();
-    expect(checked(), <String, bool>{'Detailed Cards': false, 'Group Stacks': false, 'Show Minimap': false});
+    final Map<String, bool> checkedUnbound = checked();
+    expect(checkedUnbound, <String, bool>{'Detailed Cards': false, 'Group Stacks': false, 'Show Minimap': false});
   });
 
   testWidgets('AppMenuBar applies the native state after each build, following the key window', (tester) async {
@@ -1096,18 +1143,27 @@ void main() {
                 entry['item']: entry['checked'],
             }['Detailed Cards']
             as bool?;
-    expect(enabled().values, everyElement(isFalse), reason: 'no key window yet');
+    int setCount() => rig.delegate!.sets.length;
+    final Map<Object?, Object?> enabledWithoutKeyWindow = enabled();
+    expect(enabledWithoutKeyWindow.values, everyElement(isFalse), reason: 'no key window yet');
 
     rig.focus(mainWindowKey);
     await tester.pump();
     await tester.pump();
-    expect(enabled(), <String, bool>{'performMiniaturize:': true, 'performZoom:': true, 'toggleFullScreen:': true});
+    final Map<Object?, Object?> enabledInMain = enabled();
+    expect(enabledInMain, <String, bool>{'performMiniaturize:': true, 'performZoom:': true, 'toggleFullScreen:': true});
 
     rig.focus(projectsWindowKey);
     await tester.pump();
     await tester.pump();
-    expect(enabled(), <String, bool>{'performMiniaturize:': false, 'performZoom:': true, 'toggleFullScreen:': false});
-    expect(rig.events.lastIndexOf('apply'), greaterThan(rig.events.lastIndexOf('setMenus')), reason: 'after setMenus');
+    final Map<Object?, Object?> enabledInProjects = enabled();
+    expect(
+      enabledInProjects,
+      <String, bool>{'performMiniaturize:': false, 'performZoom:': true, 'toggleFullScreen:': false},
+    );
+    final int applyInProjects = rig.events.lastIndexOf('apply');
+    final int setMenusInProjects = rig.events.lastIndexOf('setMenus');
+    expect(applyInProjects, greaterThan(setMenusInProjects), reason: 'after setMenus');
 
     await rig.bindGraph(tester);
     for (final on in <bool>[true, false]) {
@@ -1121,38 +1177,54 @@ void main() {
     // Story 11.28: the full-screen item's title and the greyed items follow the key window's full screen, and every
     // apply after a new setMenus carries them again.
     Object? titles() => applied.last['titles'];
-    expect(titles(), <String, String>{'toggleFullScreen:': 'Enter Full Screen'});
+    final Object? titlesBeforeFullScreen = titles();
+    expect(titlesBeforeFullScreen, <String, String>{'toggleFullScreen:': 'Enter Full Screen'});
     rig
       ..focus(mainWindowKey)
       ..fullScreen(mainWindowKey, on: true);
     await tester.pump();
     await tester.pump();
-    expect(titles(), <String, String>{'toggleFullScreen:': 'Exit Full Screen'});
-    expect(enabled(), <String, bool>{'performMiniaturize:': false, 'performZoom:': false, 'toggleFullScreen:': true});
+    final Object? titlesInFullScreen = titles();
+    expect(titlesInFullScreen, <String, String>{'toggleFullScreen:': 'Exit Full Screen'});
+    final Map<Object?, Object?> enabledInFullScreen = enabled();
+    expect(
+      enabledInFullScreen,
+      <String, bool>{'performMiniaturize:': false, 'performZoom:': false, 'toggleFullScreen:': true},
+    );
 
-    final int sets = rig.delegate!.sets.length;
+    final int sets = setCount();
     rig.preferences!.setShowMinimap(!rig.preferences!.showMinimap);
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pump();
     await tester.pump();
-    expect(rig.delegate!.sets.length, greaterThan(sets), reason: 'the toggle rebuilt the menus');
-    expect(rig.events.lastIndexOf('apply'), greaterThan(rig.events.lastIndexOf('setMenus')), reason: 'after setMenus');
-    expect(titles(), <String, String>{'toggleFullScreen:': 'Exit Full Screen'});
+    final int setsAfterToggle = setCount();
+    expect(setsAfterToggle, greaterThan(sets), reason: 'the toggle rebuilt the menus');
+    final int applyAfterToggle = rig.events.lastIndexOf('apply');
+    final int setMenusAfterToggle = rig.events.lastIndexOf('setMenus');
+    expect(applyAfterToggle, greaterThan(setMenusAfterToggle), reason: 'after setMenus');
+    final Object? titlesAfterToggle = titles();
+    expect(titlesAfterToggle, <String, String>{'toggleFullScreen:': 'Exit Full Screen'});
 
     // Reports that leave the full-screen set as it is rebuild nothing.
-    final int unchanged = rig.delegate!.sets.length;
+    final int unchanged = setCount();
     rig
       ..fullScreen(mainWindowKey, on: true)
       ..fullScreen(projectsWindowKey, on: false);
     await tester.pump();
     await tester.pump();
-    expect(rig.delegate!.sets.length, unchanged);
+    final int setsAfterSameReports = setCount();
+    expect(setsAfterSameReports, unchanged);
 
     rig.fullScreen(mainWindowKey, on: false);
     await tester.pump();
     await tester.pump();
-    expect(titles(), <String, String>{'toggleFullScreen:': 'Enter Full Screen'});
-    expect(enabled(), <String, bool>{'performMiniaturize:': true, 'performZoom:': true, 'toggleFullScreen:': true});
+    final Object? titlesAfterFullScreen = titles();
+    expect(titlesAfterFullScreen, <String, String>{'toggleFullScreen:': 'Enter Full Screen'});
+    final Map<Object?, Object?> enabledAfterFullScreen = enabled();
+    expect(
+      enabledAfterFullScreen,
+      <String, bool>{'performMiniaturize:': true, 'performZoom:': true, 'toggleFullScreen:': true},
+    );
     rig.unbindGraph();
   });
 }

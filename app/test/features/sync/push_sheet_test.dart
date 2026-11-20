@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toast.dart';
 import 'package:zanshin/src/features/sync/push_sheet.dart';
+import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
@@ -87,9 +89,11 @@ void main() {
   testWidgets('Push opens the sheet, which holds calm; Esc while pushing and a scrim click do nothing', (tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     final _Rig rig = await open(tester);
-    expect(_id('push-sheet'), findsOneWidget);
+    final Finder sheet = _id('push-sheet');
+    expect(sheet, findsOneWidget);
     expect(rig.sync.pushes, isEmpty, reason: 'nothing pushes before the sheet\'s Push');
-    expect(rig.shell.calm.held, isTrue);
+    final CalmController calm = rig.shell.calm;
+    expect(calm.held, isTrue);
     expect(find.text('jj git push'), findsOneWidget);
 
     rig.sync
@@ -106,13 +110,13 @@ void main() {
     await tester.tapAt(const Offset(20, 880));
     await tester.pump();
     expect(rig.model.pushSheet?.closing, isFalse);
-    expect(_id('push-sheet'), findsOneWidget);
+    expect(sheet, findsOneWidget);
 
     rig.sync.pushGate!.complete();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(_id('push-sheet'), findsNothing);
-    expect(rig.shell.calm.held, isFalse, reason: 'the hold ends with the sheet');
+    expect(sheet, findsNothing);
+    expect(calm.held, isFalse, reason: 'the hold ends with the sheet');
     expect(rig.toasts.current, isNotNull, reason: 'the result toast');
     rig.dispose();
     semantics.dispose();
@@ -122,11 +126,12 @@ void main() {
     final _Rig rig = await open(tester);
     await tester.tapAt(const Offset(20, 880));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(PushSheet), findsOneWidget);
+    final Finder sheet = find.byType(PushSheet);
+    expect(sheet, findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(PushSheet), findsNothing);
+    expect(sheet, findsNothing);
     expect(rig.shell.calm.held, isFalse);
     rig.dispose();
   });
@@ -248,6 +253,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText)));
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(rig.sync.pushes, isEmpty);
@@ -258,11 +264,14 @@ void main() {
         .focusNode!
         .requestFocus();
     await tester.pump();
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Push');
+    final FocusNode? focusOnPush = FocusManager.instance.primaryFocus;
+    expect(focusOnPush?.debugLabel, 'Push');
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(rig.sync.pushes, hasLength(1));
+    final List<String> pushesAfterEnter = rig.sync.pushes;
+    expect(pushesAfterEnter, hasLength(1));
     rig.dispose();
   });
 
@@ -373,7 +382,8 @@ void main() {
       await tester.tap(_id('push-row-bookmark-fresh-check'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(rig.model.pushSheet!.mode, PushMode.custom);
+      final PushSheetModel? sheetAfterTick = rig.model.pushSheet;
+      expect(sheetAfterTick?.mode, PushMode.custom);
       expect(text(tester, 'push-row-bookmark-main-refused'), refused);
       rig.dispose();
       semantics.dispose();
@@ -416,10 +426,11 @@ void main() {
         }),
       );
       const line = 'move forward from qpvuntsm aaaaaaaaaaaa to ksxypqwm bbbbbbbbbbbb';
-      expect(find.text(line), findsOneWidget);
-      final Text text = tester.widget<Text>(find.text(line));
+      final Finder moveLine = find.text(line);
+      expect(moveLine, findsOneWidget);
+      final Text text = tester.widget<Text>(moveLine);
       final List<TextSpan> spans = (text.textSpan! as TextSpan).children!.cast<TextSpan>();
-      final ZsColors colors = ZsColors.of(tester.element(find.text(line)));
+      final ZsColors colors = ZsColors.of(tester.element(moveLine));
       TextSpan span(String s) => spans.singleWhere((span) => span.text == s);
       for (final prefix in <String>['qp', 'ks']) {
         expect(span(prefix).style?.fontWeight, FontWeight.w600, reason: prefix);
@@ -575,12 +586,13 @@ void main() {
     final rig = _Rig();
     await tester.pumpWidget(rig.host());
     await tester.pump();
+    final Finder fetchButton = _id('sync-fetch');
     final ZsTooltip fetch = tester.widget<ZsTooltip>(
-      find.ancestor(of: _id('sync-fetch'), matching: find.byType(ZsTooltip)).first,
+      find.ancestor(of: fetchButton, matching: find.byType(ZsTooltip)).first,
     );
     expect(fetch.shortcut, isNull);
     expect(fetch.cmd, 'jj git fetch');
-    expect(tester.getSemantics(_id('sync-fetch')), isSemantics(isEnabled: true));
+    expect(tester.getSemantics(fetchButton), isSemantics(isEnabled: true));
 
     rig.graph.init(ScriptedGraphSource()..respond = (_) => throw staleError('stale'));
     await tester.pump();
@@ -620,20 +632,25 @@ void main() {
     await tester.pump();
     await rig.model.poll();
     await tester.pump();
-    expect(button('sync-fetch').badge, 2);
-    expect(tip('sync-fetch').message, 'Fetch from origin\nmain, x changed on origin');
+    final ZsIconButton fetchAfterPoll = button('sync-fetch');
+    expect(fetchAfterPoll.badge, 2);
+    final ZsTooltip tipAfterPoll = tip('sync-fetch');
+    expect(tipAfterPoll.message, 'Fetch from origin\nmain, x changed on origin');
 
     rig.sync.fetchGate = Completer<void>();
     final Future<void> fetch = rig.model.fetch();
     await tester.pump();
     rig.sync.emitProgress(const ProgressEvent(1, 'fetch', 0.4, ''));
     await tester.pump();
-    expect(button('sync-fetch').busy, isTrue);
-    expect(tip('sync-fetch').message, 'Fetching… 40%');
+    final ZsIconButton fetchWhileFetching = button('sync-fetch');
+    expect(fetchWhileFetching.busy, isTrue);
+    final ZsTooltip tipWhileFetching = tip('sync-fetch');
+    expect(tipWhileFetching.message, 'Fetching… 40%');
     rig.sync.fetchGate!.complete();
     await fetch;
     await tester.pump();
-    expect(button('sync-fetch').busy, isFalse);
+    final ZsIconButton fetchAfterFetch = button('sync-fetch');
+    expect(fetchAfterFetch.busy, isFalse);
     rig.dispose();
     await tester.pumpWidget(const SizedBox());
 
@@ -646,8 +663,9 @@ void main() {
     await tester.pumpWidget(none.host());
     await tester.pump();
     for (final id in <String>['sync-fetch', 'sync-push']) {
-      expect(button(id).onPressed, isNull, reason: id);
-      expect(button(id).disabledReason, 'No remote', reason: id);
+      final ZsIconButton disabled = button(id);
+      expect(disabled.onPressed, isNull, reason: id);
+      expect(disabled.disabledReason, 'No remote', reason: id);
     }
     none.dispose();
   });

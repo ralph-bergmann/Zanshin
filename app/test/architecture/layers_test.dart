@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('the rule', () {
     test('reports a feature file importing the frame, by a relative or a package URI', () {
+      final Matcher namesAppMenu = contains('lib/src/app/menu/app_menu.dart');
       expect(
         layerViolations(<String, List<String>>{
           'lib/src/features/home/home_page.dart': <String>[
@@ -23,8 +24,8 @@ void main() {
         }),
         <Matcher>[
           allOf(contains('lib/src/features/graph/view.dart'), contains('lib/src/app/boot/host.dart')),
-          allOf(contains('lib/src/features/home/home_page.dart'), contains('lib/src/app/menu/app_menu.dart')),
-          allOf(contains('lib/src/features/loose.dart'), contains('lib/src/app/menu/app_menu.dart')),
+          allOf(contains('lib/src/features/home/home_page.dart'), namesAppMenu),
+          allOf(contains('lib/src/features/loose.dart'), namesAppMenu),
         ],
       );
     });

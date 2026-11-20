@@ -105,12 +105,13 @@ void main() {
     );
     await tester.pumpWidget(sheet());
     await _pumpMs(tester, 80);
-    expect(_scrimOpacity(tester), allOf(greaterThan(0), lessThan(1)));
+    final Matcher midway = allOf(greaterThan(0), lessThan(1));
+    expect(_scrimOpacity(tester), midway);
     await _pumpMs(tester, 80);
     expect(_scrimOpacity(tester), 1);
     await tester.pumpWidget(sheet(closing: true));
     await _pumpMs(tester, 90);
-    expect(_scrimOpacity(tester), allOf(greaterThan(0), lessThan(1)));
+    expect(_scrimOpacity(tester), midway);
     await _pumpMs(tester, 90);
     expect(_scrimOpacity(tester), 0);
   });
@@ -124,8 +125,9 @@ void main() {
         beneath: const <Widget>[ZsIsland(child: SizedBox(width: 100, height: 20))],
       ),
     );
-    final Finder scrim = find.descendant(of: find.byType(ZsSheet), matching: find.byType(BackdropFilter));
-    final Finder island = find.descendant(of: find.byType(ZsIsland), matching: find.byType(BackdropFilter));
+    final Finder backdrop = find.byType(BackdropFilter);
+    final Finder scrim = find.descendant(of: find.byType(ZsSheet), matching: backdrop);
+    final Finder island = find.descendant(of: find.byType(ZsIsland), matching: backdrop);
     const blur = ZsGlassFilter(blur: 12, saturate: 1.2);
 
     await _pumpMs(tester, 80);
@@ -133,16 +135,18 @@ void main() {
     expect(fade, allOf(greaterThan(0), lessThan(1)));
     // CSS opacity over the whole scrim: the blur's share is a·(1 − Lα) / (1 − a·Lα).
     final double scrimAlpha = ZsColors.night.scrim.a;
+    final BackdropFilter fading = tester.widget<BackdropFilter>(scrim);
     expect(
-      tester.widget<BackdropFilter>(scrim).filter,
+      fading.filter,
       blur.toImageFilter(alpha: fade * (1 - scrimAlpha) / (1 - fade * scrimAlpha)),
     );
     expect(find.ancestor(of: scrim, matching: find.byType(FadeTransition)), findsNothing);
     expect(find.ancestor(of: scrim, matching: find.byType(Opacity)), findsNothing);
 
     await tester.pumpAndSettle();
+    final BackdropFilter settled = tester.widget<BackdropFilter>(scrim);
     expect(
-      tester.widget<BackdropFilter>(scrim).filter,
+      settled.filter,
       ImageFilter.compose(
         outer: ColorFilter.matrix(ZsGlassFilter.saturateMatrix(1.2)),
         inner: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
@@ -168,8 +172,10 @@ void main() {
         ],
       ),
     );
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 10));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(taps, 0);
     expect(cancels, 0);
@@ -212,13 +218,18 @@ void main() {
     final int view = tester.view.viewId;
     Widget sheet({bool closing = false}) =>
         _window(ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, closing: closing, child: const SizedBox()));
-    expect(ZsSheet.openViews.value, isNot(contains(view)));
+    final Set<int> viewsBefore = ZsSheet.openViews.value;
+    expect(viewsBefore, isNot(contains(view)));
     await tester.pumpWidget(sheet());
-    expect(ZsSheet.openViews.value, <int>{view});
+    final Set<int> viewsOpen = ZsSheet.openViews.value;
+    expect(viewsOpen, <int>{view});
     await tester.pumpWidget(sheet(closing: true));
-    expect(ZsSheet.openViews.value, <int>{view});
-    await tester.pumpWidget(_window(null));
-    expect(ZsSheet.openViews.value, isEmpty);
+    final Set<int> viewsClosing = ZsSheet.openViews.value;
+    expect(viewsClosing, <int>{view});
+    final Widget noSheet = _window(null);
+    await tester.pumpWidget(noSheet);
+    final Set<int> viewsDisposed = ZsSheet.openViews.value;
+    expect(viewsDisposed, isEmpty);
     // Two sheets in one view: the first to go leaves the view counted.
     await tester.pumpWidget(
       _window(
@@ -233,9 +244,11 @@ void main() {
     await tester.pumpWidget(
       _window(ZsSheet(key: const ValueKey<String>('b'), semanticLabel: 'B', onCancel: () {}, child: const SizedBox())),
     );
-    expect(ZsSheet.openViews.value, <int>{view});
-    await tester.pumpWidget(_window(null));
-    expect(ZsSheet.openViews.value, isEmpty);
+    final Set<int> viewsOneLeft = ZsSheet.openViews.value;
+    expect(viewsOneLeft, <int>{view});
+    await tester.pumpWidget(noSheet);
+    final Set<int> viewsBothGone = ZsSheet.openViews.value;
+    expect(viewsBothGone, isEmpty);
   });
 
   testWidgets('focus starts on the initial focus after the first frame', (tester) async {
@@ -262,10 +275,12 @@ void main() {
     expect(a.hasPrimaryFocus, isTrue);
     c.requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(a.hasPrimaryFocus, isTrue, reason: 'Tab from the last control reaches the first');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
@@ -282,19 +297,29 @@ void main() {
     final FocusNode? scope = FocusManager.instance.primaryFocus;
     expect(scope, isA<FocusScopeNode>());
     expect(find.descendant(of: find.byType(ZsSheet), matching: find.byWidget(scope!.context!.widget)), findsOne);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    expect(FocusManager.instance.primaryFocus, scope, reason: 'Tab stays on the sheet');
+    final FocusNode? focusAfterTab = FocusManager.instance.primaryFocus;
+    expect(focusAfterTab, scope, reason: 'Tab stays on the sheet');
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
-    expect(FocusManager.instance.primaryFocus, scope, reason: 'Shift+Tab stays on the sheet');
+    final FocusNode? focusAfterShiftTab = FocusManager.instance.primaryFocus;
+    expect(focusAfterShiftTab, scope, reason: 'Shift+Tab stays on the sheet');
 
     await tester.pumpWidget(sheet(<FocusNode>[a, b]));
-    expect(FocusManager.instance.primaryFocus, scope);
+    final FocusNode? focusWithControls = FocusManager.instance.primaryFocus;
+    expect(focusWithControls, scope);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
     expect(a.hasPrimaryFocus || b.hasPrimaryFocus, isTrue);
@@ -487,14 +512,17 @@ void main() {
       ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, closing: closing, onClosed: () => closed++, child: _control(a)),
       beneath: <Widget>[_control(opener)],
     );
-    await tester.pumpWidget(window());
+    final Widget open = window();
+    await tester.pumpWidget(open);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.pumpWidget(window(closing: true));
     await _pumpMs(tester, 60);
     expect(a.hasFocus, isFalse);
-    await tester.pumpWidget(window());
+    await tester.pumpWidget(open);
     await tester.pump();
     expect(a.hasPrimaryFocus, isTrue);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_scrimOpacity(tester), 1);
     expect(closed, 0);
@@ -531,7 +559,9 @@ void main() {
         child: const SizedBox(width: 300, height: 200),
       ),
     );
-    await tester.pumpWidget(window(closing: false));
+    final Widget open = window(closing: false);
+    await tester.pumpWidget(open);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (var cycle = 1; cycle <= 2; cycle++) {
       await tester.pumpWidget(window(closing: true));
@@ -539,7 +569,8 @@ void main() {
       expect(closed, cycle);
       await _pumpMs(tester, 500);
       expect(closed, cycle, reason: 'once per exit');
-      await tester.pumpWidget(window(closing: false));
+      await tester.pumpWidget(open);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(closed, cycle, reason: 'reopening reports nothing');
     }
@@ -563,12 +594,14 @@ void main() {
     ];
     await tester.pumpWidget(window());
     await tester.pumpAndSettle();
-    expect(labels(), isNot(contains('Opener')));
+    final List<String> labelsOpen = labels();
+    expect(labelsOpen, isNot(contains('Opener')));
     await tester.pumpWidget(window(closing: true));
     await tester.pump();
-    expect(labels(), contains('Opener'));
-    expect(labels(), isNot(contains('Inside')));
-    expect(labels(), isNot(contains('Discard changes?')));
+    final List<String> labelsClosing = labels();
+    expect(labelsClosing, contains('Opener'));
+    expect(labelsClosing, isNot(contains('Inside')));
+    expect(labelsClosing, isNot(contains('Discard changes?')));
     semantics.dispose();
   });
 
@@ -588,8 +621,11 @@ void main() {
     await gesture.addPointer(location: const Offset(10, 10));
     addTearDown(gesture.removePointer);
     await tester.pump();
-    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.basic);
+    final MouseTracker tracker = RendererBinding.instance.mouseTracker;
+    final MouseCursor? overScrim = tracker.debugDeviceActiveCursor(1);
+    expect(overScrim, SystemMouseCursors.basic);
     await gesture.moveTo(tester.getCenter(find.byType(ZsSurface)));
-    expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.basic);
+    final MouseCursor? overSheet = tracker.debugDeviceActiveCursor(1);
+    expect(overSheet, SystemMouseCursors.basic);
   });
 }

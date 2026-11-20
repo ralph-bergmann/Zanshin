@@ -218,8 +218,9 @@ void main() {
       expect(repos.repoAt('/r/a').closed, isFalse);
       expect(session.lastFailure?.code, 'jj.repo_not_found');
       expect(registry.value, before);
-      expect(warnings.single.message, contains('jj.repo_not_found'));
-      expect(warnings.single.message, isNot(contains('/r/')));
+      final String warning = warnings.single.message;
+      expect(warning, contains('jj.repo_not_found'));
+      expect(warning, isNot(contains('/r/')));
 
       await session.open('/r/a');
       expect(session.lastFailure, isNotNull, reason: 'the open project again changes nothing');
@@ -260,13 +261,15 @@ void main() {
       await register(<String>['/r/a', '/r/b']);
       await session.open('/r/b');
       await session.open('/r/a');
-      expect(session.recent.map((project) => project.path), <String>['/r/a', '/r/b']);
+      final Iterable<String> recentBefore = session.recent.map((project) => project.path);
+      expect(recentBefore, <String>['/r/a', '/r/b']);
       repos.detections['/r/b'] = const RepoDetectResult(kind: RepoKind.pathNotFound);
 
       expect(await session.open('/r/b'), isA<ProjectNotARepo>().having((o) => o.kind, 'kind', RepoKind.pathNotFound));
       expect(registry.entry('/r/b')!.status, ProjectStatus.missing);
       expect(session.current?.path, '/r/a');
-      expect(session.recent.map((project) => project.path), <String>['/r/a']);
+      final Iterable<String> recentAfterGone = session.recent.map((project) => project.path);
+      expect(recentAfterGone, <String>['/r/a']);
 
       repos.detections['/r/unregistered'] = const RepoDetectResult(kind: RepoKind.pathNotFound);
       await session.open('/r/unregistered');
@@ -528,8 +531,9 @@ void main() {
       final ProjectOpenOutcome added = await session.add('/r/a', group: group, index: 0);
       final ProjectOpenOutcome again = await session.add('/r/a/');
 
-      expect(added, isA<ProjectAdded>().having((o) => o.path, 'path', '/r/a'));
-      expect(again, isA<ProjectAdded>().having((o) => o.path, 'path', '/r/a'));
+      final TypeMatcher<ProjectAdded> addedA = isA<ProjectAdded>().having((o) => o.path, 'path', '/r/a');
+      expect(added, addedA);
+      expect(again, addedA);
       expect(repos.log, <String>['detect /r/a']);
       expect(registry.entry('/r/a')!.group, group);
       expect(session.current, isNull);
@@ -574,23 +578,27 @@ void main() {
       expect(report?.name, registry.entry('/r/git')!.name);
       expect(report?.warnings, <ZanshinWarning>[identityMissing]);
       expect(session.takeOpenReport(), same(report));
-      expect(session.openReport.value, isNull);
+      final ProjectOpenReport? reportAfterTake = session.openReport.value;
+      expect(reportAfterTake, isNull);
       expect(session.takeOpenReport(), isNull);
 
       await session.initRepo('/r/plain');
       await session.open('/r/a');
-      expect(session.openReport.value, isNull);
+      final ProjectOpenReport? reportAfterOpen = session.openReport.value;
+      expect(reportAfterOpen, isNull);
       expect(reports, 2, reason: 'set once, cleared once');
     });
 
     test("a later open without warnings drops a pending report: no window shows the earlier project's", () async {
       repos.creationWarnings['/r/git'] = const <ZanshinWarning>[identityMissing];
       await session.convert('/r/git');
-      expect(session.openReport.value, isNotNull);
+      final ProjectOpenReport? reportAfterConvert = session.openReport.value;
+      expect(reportAfterConvert, isNotNull);
 
       await session.open('/r/a');
 
-      expect(session.openReport.value, isNull);
+      final ProjectOpenReport? reportAfterOpen = session.openReport.value;
+      expect(reportAfterOpen, isNull);
     });
 
     test('a failed conversion registers nothing, keeps the open project and carries the failure', () async {
@@ -723,15 +731,18 @@ void main() {
         return 7;
       });
       await pumpEventQueue();
-      expect(session.current?.status, ProjectStatus.syncing);
+      final ProjectStatus? statusWhileSyncing = session.current?.status;
+      expect(statusWhileSyncing, ProjectStatus.syncing);
       session.refresh();
       await pumpEventQueue();
-      expect(session.current?.status, ProjectStatus.syncing);
+      final ProjectStatus? statusAfterRefresh = session.current?.status;
+      expect(statusAfterRefresh, ProjectStatus.syncing);
 
       gate.complete();
       expect(await run, 7);
       await drain();
-      expect(session.current?.status, ProjectStatus.dirty);
+      final ProjectStatus? statusAfterRun = session.current?.status;
+      expect(statusAfterRun, ProjectStatus.dirty);
       expect(session.current?.bookmark, 'main');
     });
 
@@ -743,11 +754,13 @@ void main() {
 
       final Future<void> run = session.syncing(() => gate.future);
       await pumpEventQueue();
-      expect(registry.entry('/r/a')?.status, ProjectStatus.syncing);
+      final ProjectStatus? statusWhileSyncing = registry.entry('/r/a')?.status;
+      expect(statusWhileSyncing, ProjectStatus.syncing);
       await session.open('/r/b');
       gate.complete();
       await run;
-      expect(registry.entry('/r/a')?.status, ProjectStatus.ahead);
+      final ProjectStatus? statusAfterSwitch = registry.entry('/r/a')?.status;
+      expect(statusAfterSwitch, ProjectStatus.ahead);
       expect(session.current?.status, ProjectStatus.clean);
     });
 

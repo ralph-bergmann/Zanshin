@@ -79,6 +79,7 @@ void main() {
   });
 
   test('two layouts never share a version', () {
+    // ignore: prefer-moving-to-variable, two separate layouts so their versions can differ
     expect(recording('design-default free').version, isNot(recording('design-default free').version));
   });
 
@@ -115,7 +116,8 @@ void main() {
       'engine never groups a member with a Missing parent, docs/graph-layout.md §4.8)', () {
     final RecordedGraphLayout base = hugeStackLayout(3);
     final int stack = base.stackNodeOf(0)!;
-    final int oldest = base.runMembersOf(0).first;
+    final List<int> members = base.runMembersOf(0);
+    final int oldest = members.first;
     final layout = RecordedGraphLayout(
       mode: base.mode,
       unit: base.unit,
@@ -130,7 +132,7 @@ void main() {
       edgeParents: Int32List.fromList(<int>[for (var k = 0; k < base.edgeCount; k++) base.parentOf(k)]),
       edgeKinds: <GraphEdgeKind>[for (var k = 0; k < base.edgeCount; k++) base.kindOf(k)],
       edgeShapes: <GraphEdgeShape>[for (var k = 0; k < base.edgeCount; k++) base.shapeOf(k)],
-      runMembers: <List<int>>[base.runMembersOf(0)],
+      runMembers: <List<int>>[members],
       runStackNodes: <int?>[stack],
     );
     expect(layout.missingCountOf(stack), 2);
@@ -160,8 +162,9 @@ void main() {
         expect(members, <int>[for (final Object? m in run['members']! as List<Object?>) m! as int]);
         final int stack = layout.stackNodeOf(r)!;
         expect(stack, run['node']);
-        expect(layout.keyOf(stack), graphStackKey(layout.keyOf(members.first)));
-        expect(layout.indexOfKey(graphStackKey(layout.keyOf(members.first))), stack);
+        final String stackKey = graphStackKey(layout.keyOf(members.first));
+        expect(layout.keyOf(stack), stackKey);
+        expect(layout.indexOfKey(stackKey), stack);
         expect(layout.isStackNode(stack), isTrue);
         expect(layout.isFolded(stack), isFalse);
         expect(layout.runOf(stack), r);
@@ -173,7 +176,8 @@ void main() {
           expect(layout.isFolded(m), isTrue);
           expect((layout.rowOf(m), layout.colOf(m)), (-1, -1));
           expect(layout.placeOfKey(layout.keyOf(m)), stack);
-          expect(layout.parentEdges(m), (start: layout.parentEdges(m).start, end: layout.parentEdges(m).start));
+          final ({int start, int end}) up = layout.parentEdges(m);
+          expect(up, (start: up.start, end: up.start));
         }
       }
       expect(layout.placeOfKey('srkvzmop'), layout.indexOfKey('srkvzmop'), reason: 'a visible key is its own place');

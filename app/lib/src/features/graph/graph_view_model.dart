@@ -629,7 +629,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (expand) {
       _enteringNext = <String>{
         for (final int member in members)
-          if (layout.keyOf(member) != anchor) layout.keyOf(member),
+          if (layout.keyOf(member) case final String key when key != anchor) key,
       };
     } else {
       _enteringNext = null;
@@ -1229,9 +1229,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       _selected = null;
     }
     final ({String? key, GraphRevealAlignment alignment})? explicit = _explicit;
-    String? target = explicit != null
-        ? explicit.key ?? _workingCopyKey(layout)
-        : (_recentre ? _workingCopyKey(layout) : null);
+    final String? workingCopy = _workingCopyKey(layout);
+    String? target = explicit != null ? explicit.key ?? workingCopy : (_recentre ? workingCopy : null);
     if (target != null && target == _transition?.born && !_transition!.isContinued) {
       // The canvas reveals it after the glide.
       target = null;

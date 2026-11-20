@@ -36,10 +36,11 @@ void main() {
 
   test('each sweep crosses the whole bar: the band starts and ends off it, so the loop does not jump', () {
     const size = Size(120, 10);
-    expect(zsSkeletonBand(size, 0, 1).right, lessThanOrEqualTo(0));
+    final Matcher offTheLeft = lessThanOrEqualTo(0);
+    expect(zsSkeletonBand(size, 0, 1).right, offTheLeft);
     expect(zsSkeletonBand(size, 1, 1).left, greaterThanOrEqualTo(size.width));
     expect(zsSkeletonBand(size, .5, 1).center.dx, size.width / 2);
-    expect(zsSkeletonBand(size, .7, 0).right, lessThanOrEqualTo(0), reason: 'reduce motion: no sweep');
+    expect(zsSkeletonBand(size, .7, 0).right, offTheLeft, reason: 'reduce motion: no sweep');
   });
 
   testWidgets('the card stands on --card-solid with a --border-strong edge, 240 × 62', (tester) async {
@@ -73,12 +74,13 @@ void main() {
     await tester.pumpWidget(_skeleton(appearance: const ZsAppearance(reduceMotion: true)));
     await tester.pump(delay + const Duration(milliseconds: 1));
     await tester.pump(ZsMotion.full.durShimmer ~/ 2);
+    final Finder skeleton = find.byType(ZsSkeleton);
     expect(
-      find.byType(ZsSkeleton),
+      skeleton,
       isNot(paints..something((method, arguments) => method == #drawRect && (arguments[1] as Paint).shader != null)),
     );
     expect(
-      find.byType(ZsSkeleton),
+      skeleton,
       paints..something(
         (method, arguments) =>
             method == #drawRRect && ((arguments[1] as Paint).color.a - c.skeleton.a * .55).abs() < .02,
@@ -95,11 +97,12 @@ void main() {
       );
       bool band(Symbol method, List<dynamic> arguments) =>
           method == #drawRect && (arguments[1] as Paint).shader != null;
-      expect(find.byType(CustomPaint), paints..something(rrectOf(color: c.skeleton, size: const Size(80, 9))));
+      final Finder canvas = find.byType(CustomPaint);
+      expect(canvas, paints..something(rrectOf(color: c.skeleton, size: const Size(80, 9))));
       if (motion == 0) {
-        expect(find.byType(CustomPaint), isNot(paints..something(band)));
+        expect(canvas, isNot(paints..something(band)));
       } else {
-        expect(find.byType(CustomPaint), paints..something(band));
+        expect(canvas, paints..something(band));
       }
     });
   }

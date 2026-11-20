@@ -80,13 +80,14 @@ void main() {
       source.held.first.complete(GraphLoad(stale));
       async.flushMicrotasks();
       expect(model.layout, isNull, reason: 'superseded');
-      expect(source.requests, hasLength(2));
+      final Matcher twoRequests = hasLength(2);
+      expect(source.requests, twoRequests);
       final RecordedGraphLayout fresh = keysLayout(<String>['new'], at: 'new');
       source.held[1].complete(GraphLoad(fresh));
       async.flushMicrotasks();
       expect(model.layout, same(fresh));
       expect(model.reveal?.key, 'new', reason: 'the re-centre of the first layout survived the dropped result');
-      expect(source.requests, hasLength(2));
+      expect(source.requests, twoRequests);
       model.dispose();
     });
   });
@@ -310,9 +311,11 @@ void main() {
           source.respond = (_) => keysLayout(<String>['a', 'k'], at: 'a');
           model.setRevset('all()', reveal: 'k');
           async.flushMicrotasks();
-          expect(source.requests.last.revset, 'all()');
-          expect(source.requests.last.keepOpenKeys, <String>{'k'});
-          expect(model.reveal?.key, 'k');
+          final GraphRequest request = source.requests.last;
+          expect(request.revset, 'all()');
+          expect(request.keepOpenKeys, <String>{'k'});
+          final String? revealedAfterSwitch = model.reveal?.key;
+          expect(revealedAfterSwitch, 'k');
 
           model.setRevset('L', reveal: 'gone');
           async.flushMicrotasks();
@@ -338,7 +341,8 @@ void main() {
       fakeAsync((async) {
         final GraphViewModel model = start(async)..setMode(GraphMode.compact);
         async.flushMicrotasks();
-        expect(source.requests.last.mode, GraphMode.compact);
+        final GraphRequest compactRequest = source.requests.last;
+        expect(compactRequest.mode, GraphMode.compact);
         expect(model.reveal?.key, 'a');
         source.respond = (_) => keysLayout(<String>['x', 'y']);
         model.setMode(GraphMode.free);
@@ -360,13 +364,14 @@ void main() {
         expect(model.stacks, isFalse);
         model.setStacks(true);
         async.flushMicrotasks();
-        expect(source.requests, hasLength(2));
+        final Matcher twoRequests = hasLength(2);
+        expect(source.requests, twoRequests);
         expect(source.requests.last.stacks, isTrue);
         expect(model.stacks, isTrue);
         expect(model.reveal, isNull, reason: 'no re-centre on @');
         model.setStacks(true);
         async.flushMicrotasks();
-        expect(source.requests, hasLength(2));
+        expect(source.requests, twoRequests);
         model.dispose();
       });
     });
@@ -375,8 +380,9 @@ void main() {
       fakeAsync((async) {
         final model = GraphViewModel()..init(source, clock: () => noon, mode: GraphMode.compact, stacks: true);
         async.flushMicrotasks();
-        expect(source.requests.single.mode, GraphMode.compact);
-        expect(source.requests.single.stacks, isTrue);
+        final GraphRequest request = source.requests.single;
+        expect(request.mode, GraphMode.compact);
+        expect(request.stacks, isTrue);
         expect(model.mode, GraphMode.compact);
         expect(model.reveal?.key, 'a', reason: 'the first layout still re-centres on @');
         model.dispose();
@@ -403,14 +409,17 @@ void main() {
     test('scroll targets apply at once without a pending request and leave the selection alone', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async)..scrollToSelection();
-        expect(model.reveal?.key, 'a', reason: 'nothing without a selection: the first reveal stays');
+        final String? firstReveal = model.reveal?.key;
+        expect(firstReveal, 'a', reason: 'nothing without a selection: the first reveal stays');
         model
           ..select('c')
           ..scrollToWorkingCopy();
-        expect(model.reveal?.key, 'a');
+        final String? onWorkingCopy = model.reveal?.key;
+        expect(onWorkingCopy, 'a');
         expect(model.reveal?.animate, isTrue);
         model.scrollToSelection();
-        expect(model.reveal?.key, 'c');
+        final String? onSelection = model.reveal?.key;
+        expect(onSelection, 'c');
         expect(model.selected, 'c');
         model.revealKey('b');
         expect(model.reveal?.key, 'b');
@@ -515,8 +524,9 @@ void main() {
       final GraphViewModel model = start(async)..goToHidden('h');
       async.flushMicrotasks();
       expect(source.requests, hasLength(2));
-      expect(source.requests.last.revset, 'all()');
-      expect(source.requests.last.keepOpenKeys, contains('h'));
+      final GraphRequest request = source.requests.last;
+      expect(request.revset, 'all()');
+      expect(request.keepOpenKeys, contains('h'));
       expect(model.selected, 'h');
       expect(model.reveal?.key, 'h');
       expect(model.pulse.value?.key, 'h');
@@ -539,8 +549,9 @@ void main() {
       async.flushMicrotasks();
       expect(source.defaultsReads, 2);
       expect(source.requests, hasLength(2));
-      expect(source.requests.last.revset, 'L2');
-      expect(source.requests.last.prioritize, 'P2');
+      final GraphRequest afterConfig = source.requests.last;
+      expect(afterConfig.revset, 'L2');
+      expect(afterConfig.prioritize, 'P2');
       expect(model.reveal, isNull);
 
       model.setRevset('all()');
@@ -572,7 +583,8 @@ void main() {
       );
       model.configChanged();
       async.flushMicrotasks();
-      expect(source.requests.last.revset, old);
+      final GraphRequest afterLogChange = source.requests.last;
+      expect(afterLogChange.revset, old);
       model.setRevset(null);
       async.flushMicrotasks();
       expect(source.requests.last.revset, 'L2');
@@ -584,17 +596,22 @@ void main() {
     final start0 = DateTime(2026, 10, 30, 23, 59, 30);
     fakeAsync((async) {
       final GraphViewModel model = start(async, clock: () => start0.add(async.elapsed));
-      expect(model.now.value, start0.millisecondsSinceEpoch);
+      final int atStart = model.now.value;
+      expect(atStart, start0.millisecondsSinceEpoch);
       async.elapse(const Duration(seconds: 29));
-      expect(model.now.value, start0.millisecondsSinceEpoch);
+      final int beforeMidnight = model.now.value;
+      expect(beforeMidnight, start0.millisecondsSinceEpoch);
       async.elapse(const Duration(seconds: 1));
-      expect(model.now.value, DateTime(2026, 10, 31).millisecondsSinceEpoch);
+      final int atMidnight = model.now.value;
+      expect(atMidnight, DateTime(2026, 10, 31).millisecondsSinceEpoch);
       async.elapse(const Duration(seconds: 10));
       model.refreshNow();
-      expect(model.now.value, DateTime(2026, 10, 31, 0, 0, 10).millisecondsSinceEpoch);
+      final int afterRefresh = model.now.value;
+      expect(afterRefresh, DateTime(2026, 10, 31, 0, 0, 10).millisecondsSinceEpoch);
       async.elapse(const Duration(seconds: 5));
       heads(async);
-      expect(model.now.value, DateTime(2026, 10, 31, 0, 0, 15).millisecondsSinceEpoch);
+      final int afterLayout = model.now.value;
+      expect(afterLayout, DateTime(2026, 10, 31, 0, 0, 15).millisecondsSinceEpoch);
       async.elapse(const Duration(seconds: 45));
       expect(model.now.value, DateTime(2026, 10, 31, 0, 1).millisecondsSinceEpoch);
       model.dispose();
@@ -656,8 +673,9 @@ void main() {
           expect(model.selected, 'n');
           expect(model.reveal?.key, 'n');
           expect(model.reveal?.alignment, GraphRevealAlignment.covered);
-          expect(model.outcome.value?.born, <String>['n']);
-          expect(model.outcome.value?.anchor, 'b');
+          final GraphOutcome? outcome = model.outcome.value;
+          expect(outcome?.born, <String>['n']);
+          expect(outcome?.anchor, 'b');
           model.dispose();
         });
       },
@@ -708,8 +726,9 @@ void main() {
         actions.abandoned = <String>['b'];
         run(async, model, const GraphSquash(revision: 'b'));
         expect(model.selected, 'c');
-        expect(model.outcome.value?.anchor, 'c');
-        expect(model.outcome.value?.flash, <String>['c']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'c');
+        expect(outcome?.flash, <String>['c']);
         model.dispose();
       });
     });
@@ -720,8 +739,9 @@ void main() {
         actions.abandoned = <String>['b'];
         run(async, model, const GraphSquash(from: <String>['b'], into: 'a'));
         expect(model.selected, 'a');
-        expect(model.outcome.value?.anchor, 'a');
-        expect(model.outcome.value?.flash, <String>['a']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'a');
+        expect(outcome?.flash, <String>['a']);
 
         // A kept source keeps the selection.
         actions.abandoned = const <String>[];
@@ -737,8 +757,9 @@ void main() {
         actions.abandoned = <String>['a'];
         run(async, model, const GraphSquash());
         expect(model.selected, 'b');
-        expect(model.outcome.value?.anchor, 'b');
-        expect(model.outcome.value?.flash, <String>['b']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'b');
+        expect(outcome?.flash, <String>['b']);
         model.dispose();
       });
     });
@@ -747,8 +768,9 @@ void main() {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);
         run(async, model, const GraphSquash(from: <String>['b']));
-        expect(model.outcome.value?.anchor, 'a');
-        expect(model.outcome.value?.flash, <String>['a']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'a');
+        expect(outcome?.flash, <String>['a']);
         model.dispose();
       });
     });
@@ -760,10 +782,11 @@ void main() {
         final GraphActionResult? result = run(async, model, const GraphAbsorb('b'));
         expect(result, isA<GraphActionDone>());
         expect(actions.ran.single.command, 'jj absorb --from b');
-        expect(model.outcome.value?.anchor, 'c');
-        expect(model.outcome.value?.flash, <String>['c', 'd']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'c');
+        expect(outcome?.flash, <String>['c', 'd']);
         expect(model.selected, 'b', reason: 'the source kept its other hunks');
-        expect(model.undoable, same(model.outcome.value));
+        expect(model.undoable, same(outcome));
         model.dispose();
       });
     });
@@ -792,8 +815,9 @@ void main() {
           ..noOp = true
           ..sourceAbandoned = true;
         run(async, model, const GraphAbsorb('b'));
-        expect(model.outcome.value?.undoable, isFalse);
-        expect(model.outcome.value?.flash, isEmpty);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.undoable, isFalse);
+        expect(outcome?.flash, isEmpty);
         expect(model.undoable, isNull);
         expect(model.selected, 'b');
         model.dispose();
@@ -835,8 +859,9 @@ void main() {
         actions.born = <String>['n'];
         run(async, model, const GraphRevert('b'));
         expect(actions.ran.single.command, 'jj revert -r b -B @');
-        expect(model.outcome.value?.anchor, 'b');
-        expect(model.outcome.value?.born, <String>['n']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'b');
+        expect(outcome?.born, <String>['n']);
         expect(model.reveal?.key, 'n');
         expect(model.reveal?.alignment, GraphRevealAlignment.covered);
         expect(model.selected, isNull);
@@ -861,9 +886,10 @@ void main() {
         final GraphViewModel model = start(async, actions: actions)..select('a');
         actions.born = <String>['n'];
         run(async, model, const GraphCommit('a', message: <String>['Fix']));
-        expect(model.outcome.value?.anchor, 'a');
-        expect(model.outcome.value?.flash, <String>['a']);
-        expect(model.outcome.value?.born, <String>['n']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'a');
+        expect(outcome?.flash, <String>['a']);
+        expect(outcome?.born, <String>['n']);
         expect(model.selected, 'n');
         expect(model.reveal?.key, 'n');
         expect(model.reveal?.alignment, GraphRevealAlignment.covered);
@@ -889,9 +915,10 @@ void main() {
         actions.born = <String>['r'];
         run(async, model, const GraphSplit('b', message: <String>['Part'], paths: <String>['x.txt']));
         expect(actions.ran.single.pendingKeys, <String>{'b'});
-        expect(model.outcome.value?.anchor, 'b');
-        expect(model.outcome.value?.flash, <String>['b']);
-        expect(model.outcome.value?.born, <String>['r']);
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'b');
+        expect(outcome?.flash, <String>['b']);
+        expect(outcome?.born, <String>['r']);
         expect(model.selected, 'b');
         model.dispose();
       });
@@ -909,9 +936,11 @@ void main() {
         );
         actions.refuse = refusal;
         final GraphActionResult? result = run(async, model, const GraphEdit('c'));
-        expect(result, isA<GraphActionRefused>().having((r) => r.error, 'error', same(refusal)));
-        expect(model.outcome.value?.error, same(refusal));
-        expect(model.outcome.value?.warnings, refusal.warnings);
+        final Matcher isRefusal = same(refusal);
+        expect(result, isA<GraphActionRefused>().having((r) => r.error, 'error', isRefusal));
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.error, isRefusal);
+        expect(outcome?.warnings, refusal.warnings);
         expect(source.requests, hasLength(1));
         expect(model.actionsEnabled, isTrue);
         expect(model.anchorHint, isNull);
@@ -997,6 +1026,7 @@ void main() {
         final GraphViewModel model = start(async, actions: actions);
         expect(model.undoable, isNull);
         GraphActionResult? result;
+        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(result, isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.nothingToUndo));
@@ -1005,23 +1035,29 @@ void main() {
         final GraphOutcome? own = model.undoable;
         expect(own?.action, isA<GraphEdit>());
         expect(own?.undoable, isTrue);
+        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(result, isA<GraphActionDone>());
-        expect(actions.ran.last, isA<GraphUndo>().having((a) => a.of, 'of', same(own!.action)));
-        expect(model.outcome.value?.action, isA<GraphUndo>());
+        final Matcher ofOwnAction = same(own!.action);
+        final TypeMatcher<GraphUndo> undo = isA<GraphUndo>();
+        final Matcher undoOfOwn = undo.having((a) => a.of, 'of', ofOwnAction);
+        final GraphAction undoRan = actions.ran.last;
+        expect(undoRan, undoOfOwn);
+        expect(model.outcome.value?.action, undo);
         expect(model.undoable, isNull);
-        expect(model.redoable?.action, isA<GraphUndo>());
+        expect(model.redoable?.action, undo);
         expect(source.requests, hasLength(3));
 
         unawaited(model.redoLast());
         async.flushMicrotasks();
-        expect(actions.ran.last, isA<GraphRedo>().having((a) => a.of, 'of', same(own.action)));
+        final GraphAction redoRan = actions.ran.last;
+        expect(redoRan, isA<GraphRedo>().having((a) => a.of, 'of', ofOwnAction));
         expect(model.redoable, isNull);
         expect(model.undoable?.action, isA<GraphRedo>());
         unawaited(model.undoLast());
         async.flushMicrotasks();
-        expect(actions.ran.last, isA<GraphUndo>().having((a) => a.of, 'of', same(own.action)), reason: 'unwrapped');
+        expect(actions.ran.last, undoOfOwn, reason: 'unwrapped');
         model.dispose();
       });
     });
@@ -1035,18 +1071,21 @@ void main() {
         heads(async);
         expect(model.undoable, isNull);
         GraphActionResult? result;
+        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
-        expect(result, isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.nothingToUndo));
+        final TypeMatcher<GraphActionDisabled> disabled = isA<GraphActionDisabled>();
+        expect(result, disabled.having((r) => r.reason, 'reason', GraphDisabledReason.nothingToUndo));
 
         run(async, model, const GraphEdit('c'));
         expect(model.undoable, isNotNull);
         actions.head = 'foreign2';
+        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(
           result,
-          isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.foreignOperation),
+          disabled.having((r) => r.reason, 'reason', GraphDisabledReason.foreignOperation),
         );
         expect(model.undoable, isNull);
         expect(actions.ran.whereType<GraphUndo>(), isEmpty);
@@ -1061,14 +1100,19 @@ void main() {
           final GraphViewModel model = start(async, actions: actions);
           const head = GraphLoggedOperation('op0', 'describe commit 1', args: 'jj describe -m wip');
           GraphActionResult? result;
+          // ignore: prefer-moving-to-variable, runs the undo again after a state change
           unawaited(model.undoOperation('op0', head).then((r) => result = r));
           async.flushMicrotasks();
           expect(result, isA<GraphActionDone>());
-          expect(actions.ran, hasLength(1));
-          expect(actions.ran.single, isA<GraphUndo>().having((a) => a.of, 'of', same(head)));
-          expect(model.outcome.value?.action, isA<GraphUndo>().having((a) => a.of.command, 'of', 'jj describe -m wip'));
-          expect(model.redoable?.action, isA<GraphUndo>());
+          final Matcher oneRun = hasLength(1);
+          expect(actions.ran, oneRun);
+          final TypeMatcher<GraphUndo> undo = isA<GraphUndo>();
+          expect(actions.ran.single, undo.having((a) => a.of, 'of', same(head)));
+          final GraphOutcome? undone = model.outcome.value;
+          expect(undone?.action, undo.having((a) => a.of.command, 'of', 'jj describe -m wip'));
+          expect(model.redoable?.action, undo);
 
+          // ignore: prefer-moving-to-variable, runs the undo again after a state change
           unawaited(model.undoOperation('op0', head).then((r) => result = r));
           async.flushMicrotasks();
           expect(
@@ -1076,7 +1120,7 @@ void main() {
             isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.foreignOperation),
             reason: 'op0 is no longer the head',
           );
-          expect(actions.ran, hasLength(1));
+          expect(actions.ran, oneRun);
 
           actions.refuse = const ZanshinFfiException('jj.user_error', 'Cannot undo a merge operation');
           unawaited(
@@ -1207,7 +1251,8 @@ void main() {
       final GraphPulse? first = model.pulse.value;
       expect(first?.key, 'c');
       model.goTo('c');
-      expect(model.pulse.value, isNot(first), reason: 'a repeat is a new pulse');
+      final GraphPulse? repeated = model.pulse.value;
+      expect(repeated, isNot(first), reason: 'a repeat is a new pulse');
       final GraphPulse? second = model.pulse.value;
       model.goTo('zzz');
       expect(model.pulse.value, second);
@@ -1219,7 +1264,8 @@ void main() {
   test('workingCopyDirection is what the view reports', () {
     fakeAsync((async) {
       final GraphViewModel model = start(async);
-      expect(model.workingCopyDirection.value, isNull);
+      final GraphDirection? atStart = model.workingCopyDirection.value;
+      expect(atStart, isNull);
       model.setWorkingCopyDirection(GraphDirection.down);
       expect(model.workingCopyDirection.value, GraphDirection.down);
       model.dispose();
@@ -1281,8 +1327,9 @@ void main() {
         async.flushMicrotasks();
         expect(source.shows, <String>['c']);
         expect(source.requests, hasLength(2));
-        expect(source.requests.last.revset, 'all()');
-        expect(source.requests.last.keepOpenKeys, contains('h1'));
+        final GraphRequest request = source.requests.last;
+        expect(request.revset, 'all()');
+        expect(request.keepOpenKeys, contains('h1'));
         expect(model.reveal?.key, 'h1');
         expect(model.reveal?.alignment, GraphRevealAlignment.centre);
         expect(model.flash.value?.keys, <String>{'h1', 'h2'});
@@ -1353,13 +1400,14 @@ void main() {
           parentCounts: <int>[1, 0],
           workingCopy: 0,
         );
+        final String stackKey = graphStackKey('h3');
         // All: c → h1 → [h2 (newest), h3 (oldest) folded] → a; h1 stays open (it is in keepOpenKeys).
         final all = RecordedGraphLayout(
           mode: GraphMode.compact,
           unit: 1,
           rows: 4,
           colCount: 1,
-          keys: <String>['c', 'h1', 'h2', 'h3', 'a', graphStackKey('h3')],
+          keys: <String>['c', 'h1', 'h2', 'h3', 'a', stackKey],
           cols: Int32List.fromList(<int>[0, 0, -1, -1, 0, 0]),
           nodeRows: Int32List.fromList(<int>[3, 2, -1, -1, 0, 1]),
           parentCounts: Int32List.fromList(<int>[1, 1, 1, 1, 0, 1]),
@@ -1382,7 +1430,7 @@ void main() {
         unawaited(model.showGap(const GraphGapTarget(child: 'c', commitId: 'c', targets: <String>['a'])));
         async.flushMicrotasks();
         expect(model.reveal?.key, 'h1');
-        expect(model.flash.value?.keys, <String>{'h1', graphStackKey('h3')});
+        expect(model.flash.value?.keys, <String>{'h1', stackKey});
         model.dispose();
       });
     });
@@ -1508,9 +1556,10 @@ void main() {
         final GraphViewModel model = opModel(async);
         source.respond = (_) => opLayout(<String>['x', 'a', 'b', 'c'], 'ext');
         heads(async);
-        expect(model.transition, isNotNull);
-        expect(model.transition?.anchor, isNull);
-        expect(model.transition?.born, isNull);
+        final GraphTransition? external = model.transition;
+        expect(external, isNotNull);
+        expect(external?.anchor, isNull);
+        expect(external?.born, isNull);
 
         actions.born = <String>['n'];
         source.respond = (_) => opLayout(<String>['n', 'x', 'a', 'b', 'c'], 'op1');
@@ -1588,8 +1637,9 @@ void main() {
         expect(landed.isContinued, isFalse, reason: 'a new operation that moves cards');
         model.reload();
         async.flushMicrotasks();
-        expect(model.transition?.continues(landed), isTrue, reason: 'the same operation continues it');
-        expect(model.transition?.isContinued, isTrue);
+        final GraphTransition? afterReload = model.transition;
+        expect(afterReload?.continues(landed), isTrue, reason: 'the same operation continues it');
+        expect(afterReload?.isContinued, isTrue);
         model.setStacks(true);
         async.flushMicrotasks();
         expect(model.transition?.continues(landed), isTrue, reason: 'a stack toggle writes no operation');

@@ -122,7 +122,8 @@ void main() {
     final source = FakeTimelineSource(_log(1000));
     await withTimeline(tester, source, (model) async {
       expect(source.limits, <int>[50]);
-      expect(tester.widgetList(_rows).length, lessThan(40), reason: 'only the rows in view and the cache extent');
+      final Matcher fewRows = lessThan(40);
+      expect(tester.widgetList(_rows).length, fewRows, reason: 'only the rows in view and the cache extent');
       for (var i = 0; i < 200 && find.text('operation 999').evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView), const Offset(0, -4000));
         await tester.pump();
@@ -132,7 +133,8 @@ void main() {
       // A full page of 1000 cannot tell it was the last: one more read (1050) finds no more.
       expect(source.limits, <int>[for (var limit = 50; limit <= 1050; limit += 50) limit]);
       expect(find.text('operation 0'), findsNothing);
-      expect(tester.widgetList(_rows).length, lessThan(40));
+      final Iterable<Widget> rowsAtEnd = tester.widgetList(_rows);
+      expect(rowsAtEnd.length, fewRows);
     });
   });
 
@@ -149,7 +151,8 @@ void main() {
         for (final DecoratedBox box in tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)))
           if (box.decoration case BoxDecoration(shape: BoxShape.circle, :final color)) color,
       ];
-      expect(dots, <Color?>[ZsColors.night.accentLine, ZsColors.night.textFaint, ZsColors.night.textFaint]);
+      final Color faint = ZsColors.night.textFaint;
+      expect(dots, <Color?>[ZsColors.night.accentLine, faint, faint]);
       Opacity opacityOf(String text) =>
           tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first);
       expect(opacityOf('snapshot working copy').opacity, .55);
@@ -188,7 +191,8 @@ void main() {
       expect(_buttonOf(tester, 'undo-timeline-redo').disabledReason, strings.undoTimelineNothingToRedo);
       await tester.tap(_button('undo-timeline-undo'));
       await tester.pump();
-      expect(actions.undone, hasLength(1));
+      final Matcher oneUndo = hasLength(1);
+      expect(actions.undone, oneUndo);
       expect(actions.undone.single.$1, opId(0));
       expect(actions.undone.single.$2.command, 'jj new');
 
@@ -205,7 +209,7 @@ void main() {
         ..notifyListeners();
       await tester.pump();
       expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, strings.undoTimelineBusy);
-      expect(actions.undone, hasLength(1));
+      expect(actions.undone, oneUndo);
     });
   });
 
@@ -221,14 +225,15 @@ void main() {
     await withTimeline(tester, source, actions: actions, (model) async {
       await tester.tap(_button('undo-timeline-undo'));
       await tester.pump();
-      expect(actions.undone.single.$1, opId(0), reason: 'the head it expects');
+      final String headId = opId(0);
+      expect(actions.undone.single.$1, headId, reason: 'the head it expects');
       expect(actions.undone.single.$2.id, opId(2), reason: 'jj undo takes back what the undo restored to');
 
       expect(_buttonOf(tester, 'undo-timeline-redo').onPressed, isNotNull);
       await tester.tap(_button('undo-timeline-redo'));
       await tester.pump();
       expect(actions.redos, 0);
-      expect(actions.redone.single.$1, opId(0));
+      expect(actions.redone.single.$1, headId);
       expect(actions.redone.single.$2.command, 'jj new main', reason: "redo restores the undo's parent");
     });
   });
@@ -262,7 +267,8 @@ void main() {
     tester,
   ) async {
     await withTimeline(tester, FakeTimelineSource(_log(3)), actions: FakeTimelineActions(), (model) async {
-      expect(_button('undo-timeline-restore-1'), findsNothing);
+      final Finder restore = _button('undo-timeline-restore-1');
+      expect(restore, findsNothing);
       // The test host has no WidgetsApp traversal shortcuts: focus the node Tab lands on directly.
       final FocusNode row = Focus.of(tester.element(find.text('operation 1')));
       expect(row.canRequestFocus, isTrue, reason: 'Tab can land on the row');
@@ -270,12 +276,12 @@ void main() {
       row.requestFocus();
       await tester.pump(); // the focus change, then the row's rebuild
       await tester.pump();
-      expect(_button('undo-timeline-restore-1'), findsOneWidget, reason: 'focus shows the row actions');
+      expect(restore, findsOneWidget, reason: 'focus shows the row actions');
       expect(_button('undo-timeline-show-1'), findsOneWidget);
       row.unfocus();
       await tester.pump();
       await tester.pump();
-      expect(_button('undo-timeline-restore-1'), findsNothing);
+      expect(restore, findsNothing);
     });
   });
 
@@ -385,21 +391,28 @@ void main() {
       ),
     );
     controller.activate('undo');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(panel().width, 350);
+    final Rect panelAtStart = panel();
+    expect(panelAtStart.width, 350);
     final Finder edge = find.byWidgetPredicate((w) => w is ZsResizeEdge && w.identifier == 'panel-edge');
     final TestGesture drag = await tester.startGesture(tester.getCenter(edge), kind: PointerDeviceKind.mouse);
     await drag.moveBy(const Offset(400, 0));
     await tester.pump();
-    expect(panel().width, 750, reason: 'no maximum: only 320 of graph must remain');
+    final Rect panelWidened = panel();
+    expect(panelWidened.width, 750, reason: 'no maximum: only 320 of graph must remain');
     await drag.moveBy(const Offset(-800, 0));
     await tester.pump();
-    expect(panel().width, 240);
+    final Rect panelNarrowed = panel();
+    expect(panelNarrowed.width, 240);
     await drag.up();
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(panel().width, 240, reason: 'one width for both panels');
+    final Rect panelInBookmarks = panel();
+    expect(panelInBookmarks.width, 240, reason: 'one width for both panels');
     await tester.pumpWidget(const SizedBox.shrink());
     model.dispose();
     controller.dispose();

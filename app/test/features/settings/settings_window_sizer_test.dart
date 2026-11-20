@@ -98,10 +98,13 @@ void main() {
       expect(window.follower.following, isTrue);
 
       window.follower.zoom = .9;
-      expect(window.constraints.last, const BoxConstraints(minWidth: 558, minHeight: 378));
-      expect(window.sizes.last, const Size(558, 450));
+      final BoxConstraints shrunkConstraints = window.constraints.last;
+      expect(shrunkConstraints, const BoxConstraints(minWidth: 558, minHeight: 378));
+      final Size shrunkSize = window.sizes.last;
+      expect(shrunkSize, const Size(558, 450));
       window.follower.windowSized(const Size(558, 450));
-      expect(window.follower.following, isTrue);
+      final bool followingAfterShrink = window.follower.following;
+      expect(followingAfterShrink, isTrue);
     });
 
     test('a zoom change after a resize keeps the frame, growing it only to a larger minimum', () {

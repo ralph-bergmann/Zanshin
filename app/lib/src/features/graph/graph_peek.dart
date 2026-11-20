@@ -119,15 +119,16 @@ class GraphPeek extends StatelessWidget {
             style: subjectStyle.copyWith(fontStyle: FontStyle.italic, color: colors.textDim),
           )
         : Text(content.subject, style: subjectStyle);
-    final int prefix = d.prefixLength.clamp(0, d.changeId.length);
-    final int shown = math.max(prefix, 8).clamp(0, d.changeId.length);
-    final String? author = content == null
+    final int idLength = d.changeId.length;
+    final int prefix = d.prefixLength.clamp(0, idLength);
+    final int shown = math.max(prefix, 8).clamp(0, idLength);
+    final String authorName = content?.authorName.trim() ?? '';
+    final String authorEmail = content?.authorEmail.trim() ?? '';
+    final String? author = authorName.isNotEmpty
+        ? authorName
+        : authorEmail.isEmpty
         ? null
-        : content.authorName.trim().isNotEmpty
-        ? content.authorName.trim()
-        : content.authorEmail.trim().isEmpty
-        ? null
-        : content.authorEmail.trim();
+        : authorEmail;
     // The body below the subject: the description after its first line.
     final String body = switch (content?.description) {
       final String text when text.contains('\n') => text.substring(text.indexOf('\n') + 1).trim(),
@@ -136,6 +137,7 @@ class GraphPeek extends StatelessWidget {
     final String? commitId = d.commitId;
     final int? ts = d.timestampMs;
     final TextStyle meta = ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textDim);
+    final TextStyle faintId = ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint);
     final String? hint = d.isRoot
         ? null
         : d.isWorkingCopy
@@ -223,13 +225,13 @@ class GraphPeek extends StatelessWidget {
                   Text(
                     commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),
                     key: const ValueKey<String>('peek-commit'),
-                    style: ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
+                    style: faintId,
                   ),
                 if (author != null) Text(author, style: meta),
                 if (ts != null)
                   Text(
                     graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
-                    style: ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
+                    style: faintId,
                   ),
               ],
             ),

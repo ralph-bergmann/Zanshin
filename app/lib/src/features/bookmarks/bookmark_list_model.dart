@@ -287,13 +287,14 @@ List<RefTreeRow> refTree(List<BookmarkRow> rows, {String filter = '', Set<String
     if (query.isNotEmpty && !row.display.toLowerCase().contains(query)) {
       continue;
     }
-    final List<String> segments = row.bookmark.name.split('/');
+    final String name = row.bookmark.name;
+    final List<String> segments = name.split('/');
     var folder = root;
     for (final String segment in segments.sublist(0, segments.length - 1)) {
       folder = folder.folders.putIfAbsent(segment, () => _Folder('${folder.path}$segment/'));
     }
     final String last = segments.last;
-    folder.leaves.add((index: i, label: last.isEmpty ? row.bookmark.name : last));
+    folder.leaves.add((index: i, label: last.isEmpty ? name : last));
   }
   final out = <RefTreeRow>[];
   void walk(_Folder folder, int depth) {

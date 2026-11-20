@@ -35,10 +35,12 @@ void main() {
   test('add: one empty files path rule, last, selected; duplicate: "<name> copy" right after; move up and down', () {
     final RevsetConfigsDraft draft = _draft(selected: 'a');
     final String id = draft.add('New configuration');
-    expect(_ids(draft), <String>['a', 'b', id]);
+    final List<String> idsAfterAdd = _ids(draft);
+    expect(idsAfterAdd, <String>['a', 'b', id]);
     expect(draft.selected, id);
     expect(draft.current!.name, 'New configuration');
-    expect(draft.current!.rules, const <RevsetRule>[
+    final List<RevsetRule> rulesOfNew = draft.current!.rules;
+    expect(rulesOfNew, const <RevsetRule>[
       RevsetRule(fn: RevsetRuleFunction.files, mode: RevsetRuleMode.prefix),
     ]);
 
@@ -46,15 +48,20 @@ void main() {
       ..select('a')
       ..duplicate('A copy');
     final String copy = draft.selected!;
-    expect(_ids(draft), <String>['a', copy, 'b', id]);
-    expect(draft.current!.rules, _a.rules);
+    final List<String> idsAfterDuplicate = _ids(draft);
+    expect(idsAfterDuplicate, <String>['a', copy, 'b', id]);
+    final List<RevsetRule> rulesOfCopy = draft.current!.rules;
+    expect(rulesOfCopy, _a.rules);
 
     draft.move(-1);
-    expect(_ids(draft), <String>[copy, 'a', 'b', id]);
+    final List<String> idsAfterMoveUp = _ids(draft);
+    expect(idsAfterMoveUp, <String>[copy, 'a', 'b', id]);
     draft.move(-1);
-    expect(_ids(draft), <String>[copy, 'a', 'b', id], reason: 'the first stays first');
+    final List<String> idsAfterMoveUpAtTop = _ids(draft);
+    expect(idsAfterMoveUpAtTop, <String>[copy, 'a', 'b', id], reason: 'the first stays first');
     draft.move(1);
-    expect(_ids(draft), <String>['a', copy, 'b', id]);
+    final List<String> idsAfterMoveDown = _ids(draft);
+    expect(idsAfterMoveDown, <String>['a', copy, 'b', id]);
   });
 
   test('remove selects the neighbour; removing the default returns it to jj log', () {
@@ -112,12 +119,14 @@ void main() {
     final RevsetConfigsDraft draft = _draft(selected: 'a')
       ..setRule(0, const RevsetRule(fn: RevsetRuleFunction.subject, value: 'fix', not: true, ci: true))
       ..setRuleFunction(0, RevsetRuleFunction.files);
+    final List<RevsetRule> rulesAsFiles = draft.current!.rules;
     expect(
-      draft.current!.rules.single,
+      rulesAsFiles.single,
       const RevsetRule(fn: RevsetRuleFunction.files, mode: RevsetRuleMode.prefix, value: 'fix', not: true),
     );
     draft.setRuleFunction(0, RevsetRuleFunction.mine);
-    expect(draft.current!.rules.single, const RevsetRule(fn: RevsetRuleFunction.mine, not: true));
+    final List<RevsetRule> rulesAsMine = draft.current!.rules;
+    expect(rulesAsMine.single, const RevsetRule(fn: RevsetRuleFunction.mine, not: true));
     draft.removeRule(0);
     expect(draft.current!.rules, isEmpty);
   });

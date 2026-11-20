@@ -114,8 +114,9 @@ void main() {
       expect(fired, 2);
 
       worker.failure = const ZanshinFfiException('jj.config_error', 'nope');
-      await expectLater(environment.configSet(ConfigScope.user, 'user.name', 'x'), throwsA(isA<ZanshinFfiException>()));
-      await expectLater(environment.configUnset(ConfigScope.user, 'user.name'), throwsA(isA<ZanshinFfiException>()));
+      final Matcher throwsFfiError = throwsA(isA<ZanshinFfiException>());
+      await expectLater(environment.configSet(ConfigScope.user, 'user.name', 'x'), throwsFfiError);
+      await expectLater(environment.configUnset(ConfigScope.user, 'user.name'), throwsFfiError);
       expect(fired, 2);
 
       await environment.configList(name: 'git.fetch', workspaceRoot: '/r/a');

@@ -35,9 +35,11 @@ void main() {
     expect(_color(tester), c.accentLiveText);
     expect(_underlined(tester), isFalse);
     await hover(tester, find.byType(ZsLink));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_underlined(tester), isTrue);
     final TestGesture press = await tester.startGesture(tester.getCenter(find.byType(ZsLink)));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_color(tester), c.text);
     await press.up();
@@ -46,8 +48,9 @@ void main() {
   testWidgets('an inactive window keeps the live accent', (tester) async {
     const inactive = ZsAppearance(inactive: true);
     await tester.pumpWidget(_link(appearance: inactive));
-    expect(_color(tester), ZsColors.resolve(inactive).accentLiveText);
-    expect(ZsColors.resolve(inactive).accentLiveText, c.accentLiveText);
+    final Color inactiveLiveText = ZsColors.resolve(inactive).accentLiveText;
+    expect(_color(tester), inactiveLiveText);
+    expect(inactiveLiveText, c.accentLiveText);
   });
 
   testWidgets('quiet: --text-dim to --text on hover, never underlined', (tester) async {

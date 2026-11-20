@@ -126,23 +126,24 @@ void main() {
   });
 
   test('a wrongly typed or missing field throws CheckedFromJsonException', () {
+    final Matcher throwsCheckedFromJson = throwsA(isA<CheckedFromJsonException>());
     expect(
       () => ProjectEntry.fromJson(<String, Object?>{'path': 5, 'name': 'a'}),
-      throwsA(isA<CheckedFromJsonException>()),
+      throwsCheckedFromJson,
     );
-    expect(() => ProjectEntry.fromJson(<String, Object?>{'path': '/r/a'}), throwsA(isA<CheckedFromJsonException>()));
+    expect(() => ProjectEntry.fromJson(<String, Object?>{'path': '/r/a'}), throwsCheckedFromJson);
     expect(
       () => ProjectEntry.fromJson(<String, Object?>{'path': '/r/a', 'name': 'a', 'lastOpened': 7}),
-      throwsA(isA<CheckedFromJsonException>()),
+      throwsCheckedFromJson,
     );
     expect(
       () => ProjectGroup.fromJson(<String, Object?>{'id': 'g1', 'name': 'G', 'order': 'x'}),
-      throwsA(isA<CheckedFromJsonException>()),
+      throwsCheckedFromJson,
     );
     expect(
       () => ProjectsSettings.fromJson(<String, Object?>{'projects': 'none'}),
-      throwsA(isA<CheckedFromJsonException>()),
+      throwsCheckedFromJson,
     );
-    expect(() => AppSettings.fromJson(<String, Object?>{'projects': 5}), throwsA(isA<CheckedFromJsonException>()));
+    expect(() => AppSettings.fromJson(<String, Object?>{'projects': 5}), throwsCheckedFromJson);
   });
 }

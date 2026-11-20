@@ -131,7 +131,8 @@ void main() {
     expect(model.mode, PushMode.custom);
     expect(model.request.command, 'jj git push --tag v1', reason: 'main unticked, v1 still named');
     model.toggle(_main);
-    expect(model.request.command, 'jj git push --bookmark main --tag v1');
+    final String commandAfterRetick = model.request.command;
+    expect(commandAfterRetick, 'jj git push --bookmark main --tag v1');
 
     final gate = Completer<void>();
     sync.pushAnswer = (request) {
@@ -139,7 +140,8 @@ void main() {
       return _plans(request);
     };
     model.setMode(PushMode.tracked);
-    expect(model.request.command, 'jj git push --tracked');
+    final String commandTracked = model.request.command;
+    expect(commandTracked, 'jj git push --tracked');
     expect(model.canPush, isFalse, reason: 'its dry run is still out');
     await pumpEventQueue();
     expect(sync.log.last, 'jj git push --tracked --dry-run');
@@ -195,13 +197,16 @@ void main() {
     expect(model.request.command, 'jj git push --tracked', reason: 'no sent ref needs the flag yet');
     model.setChange(true);
     expect(model.mode, PushMode.custom, reason: 'the change is named, so the refs are too');
-    expect(model.request.command, 'jj git push --bookmark main --change @ --allow-empty-description');
+    final String commandWithChange = model.request.command;
+    expect(commandWithChange, 'jj git push --bookmark main --change @ --allow-empty-description');
 
     model.setName('mine');
-    expect(model.request.command, 'jj git push --bookmark main --named mine=@ --allow-empty-description');
+    final String commandNamed = model.request.command;
+    expect(commandNamed, 'jj git push --bookmark main --named mine=@ --allow-empty-description');
     model.setName('push-ovknlmro');
     expect(model.named, isFalse, reason: 'the generated name typed back stays generated');
-    expect(model.request.command, 'jj git push --bookmark main --change @ --allow-empty-description');
+    final String commandGeneratedAgain = model.request.command;
+    expect(commandGeneratedAgain, 'jj git push --bookmark main --change @ --allow-empty-description');
   });
 
   test('Push runs the command once; a full success finishes and reports', () async {
@@ -226,6 +231,7 @@ void main() {
   });
 
   test('reloadRemotes reads the remotes again while idle, never while a push runs', () async {
+    // ignore: prefer-moving-to-variable, each call builds a separate sheet
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     sync
       ..names = <String>['origin', 'fork']
@@ -238,6 +244,7 @@ void main() {
     sync.pushGate!.complete();
     await push;
 
+    // ignore: prefer-moving-to-variable, each call builds a separate sheet
     final (PushSheetModel idle, FakeRemoteSync idleSync, _) = await _sheet();
     idleSync.names = <String>['origin', 'fork'];
     await idle.reloadRemotes();
@@ -334,9 +341,11 @@ void main() {
 
       await model.track(_main, 'main@origin');
       expect(sync.log, contains('track main@origin'));
-      expect(model.sent(_main), isTrue);
+      final bool sentAfterTrack = model.sent(_main);
+      expect(sentAfterTrack, isTrue);
       expect(model.refOn(_main, 'origin')?.action, 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb');
-      expect(model.explicitRefusalOf(_main), isNull);
+      final PushRemoteRefusal? refusalAfterTrack = model.explicitRefusalOf(_main);
+      expect(refusalAfterTrack, isNull);
     });
 
     test('a failed Track keeps the sheet ready with jj\'s text on the row', () async {
@@ -366,7 +375,8 @@ void main() {
         expect(model.fixErrorOf(_main), 'refused');
         model.toggleRemote('upstream');
         await pumpEventQueue();
-        expect(model.fixErrorOf(_main), isNull, reason: 'the plans changed');
+        final String? errorAfterReplan = model.fixErrorOf(_main);
+        expect(errorAfterReplan, isNull, reason: 'the plans changed');
         model.toggleRemote('upstream');
         await pumpEventQueue();
 
@@ -382,7 +392,8 @@ void main() {
         sync.trackGate!.complete();
         await first;
         expect(model.fixing, isNull);
-        expect(model.fixErrorOf(_main), isNull);
+        final String? errorAfterTrack = model.fixErrorOf(_main);
+        expect(errorAfterTrack, isNull);
       },
     );
 

@@ -151,16 +151,22 @@ void main() {
 
   testWidgets('only the key window is active; a hovered control in the other paints no hover', (tester) async {
     final _TwoWindows windows = await pumpTwoWindows(tester);
+    final int mainViewId = tester.view.viewId;
+    final int secondViewId = windows.second.viewId;
 
-    WidgetsBinding.instance.handleViewFocusChanged(_focus(tester.view.viewId, ViewFocusState.focused));
+    WidgetsBinding.instance.handleViewFocusChanged(_focus(mainViewId, ViewFocusState.focused));
     await tester.pump();
-    expect((appearanceIn(tester, 'main').inactive, appearanceIn(tester, 'projects').inactive), (false, true));
+    final ZsAppearance mainWhenMainKey = appearanceIn(tester, 'main');
+    final ZsAppearance projectsWhenMainKey = appearanceIn(tester, 'projects');
+    expect((mainWhenMainKey.inactive, projectsWhenMainKey.inactive), (false, true));
 
     WidgetsBinding.instance
-      ..handleViewFocusChanged(_focus(tester.view.viewId, ViewFocusState.unfocused))
-      ..handleViewFocusChanged(_focus(windows.second.viewId, ViewFocusState.focused));
+      ..handleViewFocusChanged(_focus(mainViewId, ViewFocusState.unfocused))
+      ..handleViewFocusChanged(_focus(secondViewId, ViewFocusState.focused));
     await tester.pump();
-    expect((appearanceIn(tester, 'main').inactive, appearanceIn(tester, 'projects').inactive), (true, false));
+    final ZsAppearance mainWhenProjectsKey = appearanceIn(tester, 'main');
+    final ZsAppearance projectsWhenProjectsKey = appearanceIn(tester, 'projects');
+    expect((mainWhenProjectsKey.inactive, projectsWhenProjectsKey.inactive), (true, false));
 
     final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
@@ -173,22 +179,25 @@ void main() {
     // The test gesture adds its pointer to the test view; a mouse over the second view is a device of its own there.
     final Offset over = tester.getCenter(find.bySemanticsIdentifier('probe-projects'));
     void secondMouse(PointerEvent event) => tester.binding.handlePointerEvent(event);
-    secondMouse(PointerAddedEvent(viewId: windows.second.viewId, kind: PointerDeviceKind.mouse, device: 7));
+    secondMouse(PointerAddedEvent(viewId: secondViewId, kind: PointerDeviceKind.mouse, device: 7));
     addTearDown(
       () => secondMouse(
-        PointerRemovedEvent(viewId: windows.second.viewId, kind: PointerDeviceKind.mouse, device: 7, position: over),
+        PointerRemovedEvent(viewId: secondViewId, kind: PointerDeviceKind.mouse, device: 7, position: over),
       ),
     );
     secondMouse(
-      PointerHoverEvent(viewId: windows.second.viewId, kind: PointerDeviceKind.mouse, device: 7, position: over),
+      PointerHoverEvent(viewId: secondViewId, kind: PointerDeviceKind.mouse, device: 7, position: over),
     );
     await tester.pump();
     expect(windows.statuses['projects']!.hovered, isTrue, reason: 'Projects is key');
 
-    WidgetsBinding.instance.handleViewFocusChanged(_focus(windows.second.viewId, ViewFocusState.unfocused));
+    WidgetsBinding.instance.handleViewFocusChanged(_focus(secondViewId, ViewFocusState.unfocused));
     await tester.pump();
-    expect((appearanceIn(tester, 'main').inactive, appearanceIn(tester, 'projects').inactive), (true, true));
-    expect(windows.statuses['projects']!.hovered, isFalse, reason: 'the hover goes with the key status');
+    final ZsAppearance mainWhenNoneKey = appearanceIn(tester, 'main');
+    final ZsAppearance projectsWhenNoneKey = appearanceIn(tester, 'projects');
+    expect((mainWhenNoneKey.inactive, projectsWhenNoneKey.inactive), (true, true));
+    final bool projectsHoveredWhenNoneKey = windows.statuses['projects']!.hovered;
+    expect(projectsHoveredWhenNoneKey, isFalse, reason: 'the hover goes with the key status');
   });
 
   testWidgets('each root registers the app\'s and zanshin_ui\'s strings (Story 11.16)', (tester) async {
@@ -235,8 +244,10 @@ void main() {
     await tester.runAsync(() => windows.store.update((s) => s.copyWith.appearance(themeMode: ThemeMode.light)));
     await tester.pumpAndSettle();
 
-    expect(appearanceIn(tester, 'main').theme, ZsTheme.paper);
-    expect(appearanceIn(tester, 'projects').theme, ZsTheme.paper);
+    final ZsAppearance mainAfterSwitch = appearanceIn(tester, 'main');
+    final ZsAppearance projectsAfterSwitch = appearanceIn(tester, 'projects');
+    expect(mainAfterSwitch.theme, ZsTheme.paper);
+    expect(projectsAfterSwitch.theme, ZsTheme.paper);
   });
 
   /// A content-sized root from the component's factory over a 300 × 200 box (key `content`), over the settings [json];
@@ -279,8 +290,9 @@ void main() {
 
   testWidgets('the root provides the saved code style and follows the store', (tester) async {
     final SettingsStore store = await pumpContentSized(tester, '{"general": {"codeSize": 14}}');
-    expect(CodeStyleScope.of(content(tester)).fontSize, 14);
-    expect(CodeStyleScope.of(content(tester)).fontFamily, ZsType.monoFamily);
+    final TextStyle savedStyle = CodeStyleScope.of(content(tester));
+    expect(savedStyle.fontSize, 14);
+    expect(savedStyle.fontFamily, ZsType.monoFamily);
     expect(
       find.ancestor(of: find.byType(CodeStyleScope), matching: find.byType(WindowZoomBox)),
       findsOneWidget,
@@ -289,7 +301,8 @@ void main() {
 
     await tester.runAsync(() => store.update((s) => s.copyWith.general(codeSize: 12)));
     await tester.pumpAndSettle();
-    expect(CodeStyleScope.of(content(tester)).fontSize, 12);
+    final TextStyle styleAfterUpdate = CodeStyleScope.of(content(tester));
+    expect(styleAfterUpdate.fontSize, 12);
   });
 
   testWidgets('the zoom scales the content and its MediaQuery, and divides the traffic-light block (Story 11.20)', (
@@ -300,9 +313,11 @@ void main() {
     final MediaQueryData window = MediaQuery.of(tester.element(find.byType(ZanshinWindowRoot)));
 
     // Drawn 1.25 × larger: the window takes 375 × 250 for the 300 × 200 content.
-    expect(tester.getSize(find.byType(WindowZoomBox)), const Size(375, 250));
-    expect(tester.getSize(find.byKey(const ValueKey<String>('content'))), const Size(300, 200));
-    expect(tester.getBottomRight(find.byKey(const ValueKey<String>('content'))), const Offset(375, 250));
+    final Finder zoomBox = find.byType(WindowZoomBox);
+    expect(tester.getSize(zoomBox), const Size(375, 250));
+    final Finder contentBox = find.byKey(const ValueKey<String>('content'));
+    expect(tester.getSize(contentBox), const Size(300, 200));
+    expect(tester.getBottomRight(contentBox), const Offset(375, 250));
     final MediaQueryData zoomed = MediaQuery.of(content(tester));
     expect(zoomed.size, window.size / 1.25);
     expect(zoomed.devicePixelRatio, window.devicePixelRatio * 1.25);
@@ -313,13 +328,15 @@ void main() {
     // Whatever the block's y, the bar stays 12 and the content 68 in zoomed units, centred on the line the runner puts
     // the project window's lights on: 42.5 native at 125 % (Story 11.27).
     expect((metrics.chromeBarY, metrics.chromeTop), (12, 68));
-    expect((metrics.chromeBarY + metrics.chromeH / 2) * 1.25, projectButtonMidY(1.25));
-    expect(projectButtonMidY(1.25), 42.5);
+    final double lineAtZoom = projectButtonMidY(1.25);
+    expect((metrics.chromeBarY + metrics.chromeH / 2) * 1.25, lineAtZoom);
+    expect(lineAtZoom, 42.5);
 
     // A stored value off the steps snaps; 95 is a tie and goes to 90.
     await tester.runAsync(() => store.update((s) => s.copyWith.appearance(zoom: 95)));
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(WindowZoomBox)), const Size(270, 180));
+    final Size boxAfterSnap = tester.getSize(zoomBox);
+    expect(boxAfterSnap, const Size(270, 180));
   });
 }
 

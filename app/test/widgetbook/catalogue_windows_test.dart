@@ -117,17 +117,23 @@ void main() {
   testWidgets("full screen reaches the window's shell; leaving it brings the block back", (tester) async {
     shell.chrome = _block;
     await openFloatingShell(tester);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final int viewId = tester.view.viewId;
+    ZsAppearance appearance() => ZsAppearance.of(tester.element(find.byType(FloatingShell)));
 
     shell.chromeChanges.add((viewId: viewId, chrome: const WindowChrome(fullScreen: true)));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(ZsAppearance.of(tester.element(find.byType(FloatingShell))).fullScreen, isTrue);
+    final ZsAppearance inFullScreen = appearance();
+    expect(inFullScreen.fullScreen, isTrue);
     expect(shellLayout(tester), (const Offset(12, 12), 68.0));
 
     shell.chromeChanges.add((viewId: viewId, chrome: _block));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(ZsAppearance.of(tester.element(find.byType(FloatingShell))).fullScreen, isFalse);
+    final ZsAppearance afterFullScreen = appearance();
+    expect(afterFullScreen.fullScreen, isFalse);
     expect(chromeOf(tester), <double>[92, 12, 68]);
     expect(shellLayout(tester), (const Offset(92, 12), 68.0));
   });
@@ -278,18 +284,25 @@ void main() {
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620, maxHeight: 740), child: window),
       ),
     );
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Finder root = find.byType(CatalogueWindowRoot);
-    final double before = tester.getSize(root).height;
-    expect(tester.getSize(root).width, 620);
+    final Finder scaffold = find.byType(ZsWindowScaffold);
+    final Size rootBefore = tester.getSize(root);
+    final double before = rootBefore.height;
+    expect(rootBefore.width, 620);
     expect(before, lessThan(740));
-    expect(tester.getSize(root), tester.getSize(find.byType(ZsWindowScaffold)));
+    final Size scaffoldBefore = tester.getSize(scaffold);
+    expect(rootBefore, scaffoldBefore);
 
     await tester.tap(find.bySemanticsIdentifier('scaffold-more-rows'));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
 
-    expect(tester.getSize(root).height, greaterThan(before));
-    expect(tester.getSize(root), tester.getSize(find.byType(ZsWindowScaffold)));
+    final Size rootAfter = tester.getSize(root);
+    expect(rootAfter.height, greaterThan(before));
+    final Size scaffoldAfter = tester.getSize(scaffold);
+    expect(rootAfter, scaffoldAfter);
     handle.dispose();
   });
 
@@ -299,7 +312,8 @@ void main() {
     await openWindow(tester, 'windows/window-scaffold/resizable', 'open-window-scaffold-resizable', tracker: tracker);
     await tester.pumpAndSettle();
     bool inactive() => ZsAppearance.of(tester.element(find.byType(ZsWindowScaffold))).inactive;
-    expect(inactive(), isFalse, reason: 'before any focus event');
+    final bool inactiveAtStart = inactive();
+    expect(inactiveAtStart, isFalse, reason: 'before any focus event');
 
     tracker.didChangeViewFocus(
       ViewFocusEvent(
@@ -309,7 +323,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(inactive(), isTrue);
+    final bool inactiveWhileOtherKey = inactive();
+    expect(inactiveWhileOtherKey, isTrue);
 
     tracker.didChangeViewFocus(
       ViewFocusEvent(
@@ -319,7 +334,8 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(inactive(), isFalse);
+    final bool inactiveWhenKeyAgain = inactive();
+    expect(inactiveWhenKeyAgain, isFalse);
   });
 
   for (final (String path, String? button) in const <(String, String?)>[

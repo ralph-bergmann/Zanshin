@@ -184,8 +184,9 @@ void main() {
       await store.update((s) => s.copyWith.general(diffFileList: DiffFileListSetting.tree, editor: 'idea'));
 
       final SettingsStore restarted = await SettingsStore.load(file);
-      expect(restarted.value.general.diffFileList, DiffFileListSetting.tree);
-      expect(restarted.value.general.editor, 'idea');
+      final GeneralSettings general = restarted.value.general;
+      expect(general.diffFileList, DiffFileListSetting.tree);
+      expect(general.editor, 'idea');
     });
 
     test('edited file masks and their ticks come back in a new store on the same file', () async {
@@ -243,9 +244,10 @@ void main() {
       for (final key in ['viewedFiles', 'expandedStacks', 'collapsedStacks']) {
         expect(written, isNot(contains(key)));
       }
-      final String id = store.value.projects.projects.first.stateId!;
+      final List<ProjectEntry> projects = store.value.projects.projects;
+      final String id = projects.first.stateId!;
       expect(id, matches(RegExp(r'^[0-9a-f]{16}$')));
-      expect(store.value.projects.projects.last.stateId, isNull, reason: 'b had no view state');
+      expect(projects.last.stateId, isNull, reason: 'b had no view state');
       final stateFile = File('${dir.path}/projects/$id.json');
       expect(ProjectState.fromJson(jsonDecode(stateFile.readAsStringSync()) as Map<String, Object?>), state);
       expect(store.projectStates.of('/r/a')!.value, state);
@@ -280,14 +282,18 @@ void main() {
       final ProjectStateStore? a = store.projectStates.of('/r/a');
       expect(a!.value, const ProjectState());
       expect(notified, 0, reason: 'the id is written in a microtask');
-      expect(store.projectStates.of('/r/a'), same(a));
+      final Matcher sameA = same(a);
+      final ProjectStateStore? aAgain = store.projectStates.of('/r/a');
+      expect(aAgain, sameA);
 
       await flushMicrotasks();
       await store.settled;
-      final String id = store.value.projects.projects.single.stateId!;
+      final AppSettings afterFirstWrite = store.value;
+      final String id = afterFirstWrite.projects.projects.single.stateId!;
       expect(a.file.path, '${store.projectStates.directory.path}/$id.json');
-      expect(jsonDecode(file.readAsStringSync()), store.value.toJson());
-      expect(store.projectStates.of('/r/a'), same(a));
+      expect(jsonDecode(file.readAsStringSync()), afterFirstWrite.toJson());
+      final ProjectStateStore? aAfterWrite = store.projectStates.of('/r/a');
+      expect(aAfterWrite, sameA);
 
       // Removed and added again: the entry gets a new id, and it is written.
       await store.projectStates.delete(id);
@@ -298,10 +304,12 @@ void main() {
           ),
         ),
       );
-      expect(store.projectStates.of('/r/a'), isNot(same(a)));
+      final ProjectStateStore? aReadded = store.projectStates.of('/r/a');
+      expect(aReadded, isNot(sameA));
       await flushMicrotasks();
       await store.settled;
-      expect(store.value.projects.projects.single.stateId, allOf(isNotNull, isNot(id)));
+      final AppSettings afterReadd = store.value;
+      expect(afterReadd.projects.projects.single.stateId, allOf(isNotNull, isNot(id)));
     });
 
     test('update notifies at once and writes the state file, never settings.json', () async {
@@ -385,10 +393,12 @@ void main() {
 
       unawaited(a.update((s) => s.copyWith(viewedFiles: ['k'])));
       await store.projectStates.delete('a1');
-      expect(stateFile.existsSync(), isFalse);
+      final bool existsAfterDelete = stateFile.existsSync();
+      expect(existsAfterDelete, isFalse);
 
       await a.update((s) => s.copyWith(viewedFiles: ['j']));
-      expect(stateFile.existsSync(), isFalse);
+      final bool existsAfterLateUpdate = stateFile.existsSync();
+      expect(existsAfterLateUpdate, isFalse);
 
       await store.projectStates.delete('never-written');
       expect(warnings, isEmpty);

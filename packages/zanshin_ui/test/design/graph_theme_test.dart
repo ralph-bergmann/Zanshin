@@ -72,15 +72,17 @@ void main() {
     for (final MapEntry(key: name, value: (role, token)) in cardRoles.entries) {
       expect(role(half), Color.lerp(token(ZsColors.night), token(ZsColors.paper), .5), reason: name);
     }
+    final Color paperEdgeHover = ZsColors.paper.edgeHov;
+    final Color paperCo = ZsColors.paper.co;
     final GraphTheme all = GraphTheme.night.copyWith(
       cardFill: ZsColors.paper.cardSolid,
       cardFillHover: ZsColors.paper.cardSolidHi,
       cardBorder: ZsColors.paper.borderStrong,
-      cardBorderHover: ZsColors.paper.edgeHov,
+      cardBorderHover: paperEdgeHover,
       cardSelectedBorder: ZsColors.paper.accentLine,
-      workingCopyLine: ZsColors.paper.co,
+      workingCopyLine: paperCo,
       workingCopyTint: ZsColors.paper.coSoft,
-      atBadgeFill: ZsColors.paper.co,
+      atBadgeFill: paperCo,
       atBadgeText: ZsColors.paper.coInk,
       cardText: ZsColors.paper.text,
       cardTextMuted: ZsColors.paper.textMuted,
@@ -91,8 +93,8 @@ void main() {
       hatchMark: ZsColors.paper.hatchMark,
       focusRing: ZsColors.paper.focusRing,
       edge: ZsColors.paper.edge,
-      edgeHover: ZsColors.paper.edgeHov,
-      lineage: ZsColors.paper.co,
+      edgeHover: paperEdgeHover,
+      lineage: paperCo,
       lineageGlow: ZsColors.paper.coGlow,
     );
     for (final MapEntry(key: name, value: (role, token)) in cardRoles.entries) {
@@ -156,20 +158,24 @@ void main() {
     expect(GraphTheme.night.lerp(null, .5), GraphTheme.night);
     expect(GraphTheme.night.copyWith(canvasBase: ZsColors.paper.canvasBase).canvasBase, ZsColors.paper.canvasBase);
     final GraphTheme half = GraphTheme.night.lerp(GraphTheme.paper, .5);
-    expect(half.dayGuide, Color.lerp(ZsColors.night.borderStrong, ZsColors.paper.borderStrong, .5));
-    expect(half.dayLabelText, Color.lerp(ZsColors.night.textMuted, ZsColors.paper.textMuted, .5));
-    expect(half.dayLabelFill, Color.lerp(ZsColors.night.cardSolid, ZsColors.paper.cardSolid, .5));
-    expect(half.dayLabelBorder, Color.lerp(ZsColors.night.border, ZsColors.paper.border, .5));
+    final Color paperBorderStrong = ZsColors.paper.borderStrong;
+    final Color paperTextMuted = ZsColors.paper.textMuted;
+    final Color paperCardSolid = ZsColors.paper.cardSolid;
+    final Color paperBorder = ZsColors.paper.border;
+    expect(half.dayGuide, Color.lerp(ZsColors.night.borderStrong, paperBorderStrong, .5));
+    expect(half.dayLabelText, Color.lerp(ZsColors.night.textMuted, paperTextMuted, .5));
+    expect(half.dayLabelFill, Color.lerp(ZsColors.night.cardSolid, paperCardSolid, .5));
+    expect(half.dayLabelBorder, Color.lerp(ZsColors.night.border, paperBorder, .5));
     final GraphTheme swapped = GraphTheme.night.copyWith(
-      dayGuide: ZsColors.paper.borderStrong,
-      dayLabelText: ZsColors.paper.textMuted,
-      dayLabelFill: ZsColors.paper.cardSolid,
-      dayLabelBorder: ZsColors.paper.border,
+      dayGuide: paperBorderStrong,
+      dayLabelText: paperTextMuted,
+      dayLabelFill: paperCardSolid,
+      dayLabelBorder: paperBorder,
     );
-    expect(swapped.dayGuide, ZsColors.paper.borderStrong);
-    expect(swapped.dayLabelText, ZsColors.paper.textMuted);
-    expect(swapped.dayLabelFill, ZsColors.paper.cardSolid);
-    expect(swapped.dayLabelBorder, ZsColors.paper.border);
+    expect(swapped.dayGuide, paperBorderStrong);
+    expect(swapped.dayLabelText, paperTextMuted);
+    expect(swapped.dayLabelFill, paperCardSolid);
+    expect(swapped.dayLabelBorder, paperBorder);
     expect(swapped, isNot(GraphTheme.night));
     expect(swapped.hashCode, isNot(GraphTheme.night.hashCode));
   });

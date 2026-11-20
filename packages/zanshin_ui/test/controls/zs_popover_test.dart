@@ -42,8 +42,9 @@ void main() {
   ) async {
     await tester.pumpWidget(_popover());
     await tester.pumpAndSettle();
-    expect(tester.getSize(find.byType(ZsMenuMaterial)).width, 340);
-    expect(tester.widget<ZsMenuMaterial>(find.byType(ZsMenuMaterial)).padding, const EdgeInsets.fromLTRB(8, 6, 8, 10));
+    final Finder material = find.byType(ZsMenuMaterial);
+    expect(tester.getSize(material).width, 340);
+    expect(tester.widget<ZsMenuMaterial>(material).padding, const EdgeInsets.fromLTRB(8, 6, 8, 10));
     final Text header = tester.widget<Text>(find.text(ZsType.caps('View')));
     expect(header.style?.color, c.textDim);
     expect(tester.getSize(find.byType(ZsOptionRow)).height, 36);
@@ -60,16 +61,25 @@ void main() {
   testWidgets('the option link: hover --fl-hover with --text; its faint shortcut steps up a rung', (tester) async {
     var opened = 0;
     await tester.pumpWidget(_popover(onSettings: () => opened++));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('Settings…')).style?.color, c.textDim);
-    expect(tester.widget<Text>(find.text('⌘,')).style?.color, c.textFaint);
-    await hover(tester, find.byType(ZsOptionLink));
+    final Finder settings = find.text('Settings…');
+    final Finder shortcut = find.text('⌘,');
+    final Text settingsAtRest = tester.widget<Text>(settings);
+    expect(settingsAtRest.style?.color, c.textDim);
+    final Text shortcutAtRest = tester.widget<Text>(shortcut);
+    expect(shortcutAtRest.style?.color, c.textFaint);
+    final Finder link = find.byType(ZsOptionLink);
+    await hover(tester, link);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.byType(ZsOptionLink), paints..something(rrectOf(color: c.flHover)));
+    expect(link, paints..something(rrectOf(color: c.flHover)));
     expect(tester.widget<Text>(find.text('More options')).style?.color, c.text);
-    expect(tester.widget<Text>(find.text('Settings…')).style?.color, c.textDim);
-    expect(tester.widget<Text>(find.text('⌘,')).style?.color, c.textDim, reason: 'faint steps up to dim');
-    await tester.tap(find.byType(ZsOptionLink));
+    final Text settingsHovered = tester.widget<Text>(settings);
+    expect(settingsHovered.style?.color, c.textDim);
+    final Text shortcutHovered = tester.widget<Text>(shortcut);
+    expect(shortcutHovered.style?.color, c.textDim, reason: 'faint steps up to dim');
+    await tester.tap(link);
     expect(opened, 1);
   });
 

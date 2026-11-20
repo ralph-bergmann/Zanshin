@@ -122,8 +122,8 @@ class CssTokenSheet {
   static Map<String, String> readFiles([String root = dsRoot]) {
     final String styles = File('$root/styles.css').readAsStringSync();
     return <String, String>{
-      for (final RegExpMatch match in RegExp(r'@import "(tokens/[^"]+)"').allMatches(styles))
-        match.group(1)!: File('$root/${match.group(1)}').readAsStringSync(),
+      for (final String path in RegExp(r'@import "(tokens/[^"]+)"').allMatches(styles).map((match) => match.group(1)!))
+        path: File('$root/$path').readAsStringSync(),
     };
   }
 
@@ -568,9 +568,8 @@ ZsGradientStop _stop(String text) {
     return ZsGradientStop(_color(t));
   }
   final double at = double.parse(m.group(2)!);
-  return m.group(3) == 'px'
-      ? ZsGradientStop(_color(m.group(1)!), px: at)
-      : ZsGradientStop(_color(m.group(1)!), percent: at);
+  final Color color = _color(m.group(1)!);
+  return m.group(3) == 'px' ? ZsGradientStop(color, px: at) : ZsGradientStop(color, percent: at);
 }
 
 ZsLinearGradient _linear(String text) {

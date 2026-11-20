@@ -111,7 +111,8 @@ void main() {
     ) async {
       final h = GraphHarness(chainLayout(6, cols: 3))..anchorKey = 'r5';
       await pumpGraph(tester, h);
-      final Offset anchor = tester.getCenter(card('r5'));
+      final Finder anchorCard = card('r5');
+      final Offset anchor = tester.getCenter(anchorCard);
       await land(
         tester,
         h,
@@ -120,16 +121,21 @@ void main() {
         born: 'n',
       );
       final RenderGraphViewport render = h.render(tester);
-      expect(render.transitionEffectOf('n')?.scale, moreOrLessEquals(graphBirthScale));
-      expect(render.transitionEffectOf('n')?.alpha, 0);
-      expect(tester.getCenter(card('n')), offsetMoreOrLessEquals(anchor));
-      expect(tester.getRect(card('n')).width, moreOrLessEquals((240 + 2 * graphCardOverhang) * graphBirthScale));
-      expect(tester.getCenter(card('r5')), anchor, reason: 'the anchor stays');
+      final ({Offset shift, double scale, double alpha})? effectAtLanding = render.transitionEffectOf('n');
+      expect(effectAtLanding?.scale, moreOrLessEquals(graphBirthScale));
+      expect(effectAtLanding?.alpha, 0);
+      final Finder bornCard = card('n');
+      expect(tester.getCenter(bornCard), offsetMoreOrLessEquals(anchor));
+      final Rect bornAtLanding = tester.getRect(bornCard);
+      expect(bornAtLanding.width, moreOrLessEquals((240 + 2 * graphCardOverhang) * graphBirthScale));
+      expect(tester.getCenter(anchorCard), anchor, reason: 'the anchor stays');
       await at(tester, h, 162);
-      expect(render.transitionEffectOf('n')?.alpha, moreOrLessEquals(1));
+      final ({Offset shift, double scale, double alpha})? effectAt162 = render.transitionEffectOf('n');
+      expect(effectAt162?.alpha, moreOrLessEquals(1));
       await at(tester, h, 540);
       expect(render.transitionEffectOf('n'), isNull);
-      expect(tester.getRect(card('n')).width, 240 + 2 * graphCardOverhang);
+      final Rect bornAtRest = tester.getRect(bornCard);
+      expect(bornAtRest.width, 240 + 2 * graphCardOverhang);
     });
 
     testWidgets('another new card waits 220 ms, then fades in over 240 ms; a born card without an old anchor too', (
@@ -147,10 +153,12 @@ void main() {
         );
         final RenderGraphViewport render = h.render(tester);
         await at(tester, h, 219);
-        expect(render.transitionEffectOf('n')?.alpha, 0);
+        final ({Offset shift, double scale, double alpha})? effectAt219 = render.transitionEffectOf('n');
+        expect(effectAt219?.alpha, 0);
         await at(tester, h, 340);
-        expect(render.transitionEffectOf('n')?.alpha, allOf(greaterThan(0), lessThan(1)));
-        expect(render.transitionEffectOf('n')?.shift, Offset.zero);
+        final ({Offset shift, double scale, double alpha})? effectAt340 = render.transitionEffectOf('n');
+        expect(effectAt340?.alpha, allOf(greaterThan(0), lessThan(1)));
+        expect(effectAt340?.shift, Offset.zero);
         await at(tester, h, 460);
         expect(render.transitionEffectOf('n'), isNull);
         await tester.pumpWidget(const SizedBox());
@@ -170,15 +178,16 @@ void main() {
       await pumpGraph(tester, h);
       final Offset r10 = h.screenOf(tester, 'r10');
       await land(tester, h, chainLayout(12, cols: 3, colOf: const <String, int>{'r10': 40}));
-      expect(h.mounted(tester), contains('r10'));
+      final Matcher withR10 = contains('r10');
+      expect(h.mounted(tester), withR10);
       expect(h.screenOf(tester, 'r10'), r10);
       // Painted and hit at its old rect, though laid out off screen.
       await tester.tapAt(r10 + const Offset(graphCardOverhang + 20, graphCardOverhang + 20));
       expect(h.log.taps, <String>['r10']);
       await at(tester, h, 459);
-      expect(h.mounted(tester), contains('r10'));
+      expect(h.mounted(tester), withR10);
       await at(tester, h, 460);
-      expect(h.mounted(tester), isNot(contains('r10')));
+      expect(h.mounted(tester), isNot(withR10));
     });
 
     testWidgets('a card gliding out of the window stays laid out through a continuation until it lands', (
@@ -194,24 +203,27 @@ void main() {
         ..transition = GraphTransition.continued(h.transition!, again)
         ..layout = again;
       await tester.pumpWidget(h.build());
-      expect(h.mounted(tester), contains('r10'));
+      final Matcher withR10 = contains('r10');
+      expect(h.mounted(tester), withR10);
       expect(h.screenOf(tester, 'r10'), r10);
       await tester.tapAt(r10 + const Offset(graphCardOverhang + 20, graphCardOverhang + 20));
       expect(h.log.taps, <String>['r10']);
       await at(tester, h, 200);
-      expect(h.mounted(tester), contains('r10'));
+      expect(h.mounted(tester), withR10);
       await at(tester, h, 459);
-      expect(h.mounted(tester), contains('r10'));
+      expect(h.mounted(tester), withR10);
       await at(tester, h, 460);
-      expect(h.mounted(tester), isNot(contains('r10')));
+      expect(h.mounted(tester), isNot(withR10));
     });
 
     testWidgets('a describe (same keys, same rects) moves nothing', (tester) async {
+      // ignore: prefer-moving-to-variable, a separate layout with the same keys and rects lands on it
       final h = GraphHarness(chainLayout(6, cols: 3));
       await pumpGraph(tester, h);
       final before = <String, Offset>{
         for (final key in h.mounted(tester)) key: h.screenOf(tester, key),
       };
+      // ignore: prefer-moving-to-variable, a separate layout with the same keys and rects lands on it
       await land(tester, h, chainLayout(6, cols: 3));
       for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
         expect(h.render(tester).transitionEffectOf(key), isNull, reason: key);
@@ -286,10 +298,12 @@ void main() {
         born: 'n',
       );
       final RenderGraphViewport render = b.render(tester);
-      expect(render.transitionEffectOf('n'), (shift: Offset.zero, scale: 1.0, alpha: 0.0));
+      final ({Offset shift, double scale, double alpha})? effectAtLanding = render.transitionEffectOf('n');
+      expect(effectAtLanding, (shift: Offset.zero, scale: 1.0, alpha: 0.0));
       await at(tester, b, 270);
-      expect(render.transitionEffectOf('n')?.alpha, moreOrLessEquals(.5));
-      expect(render.transitionEffectOf('n')?.scale, 1);
+      final ({Offset shift, double scale, double alpha})? effectAt270 = render.transitionEffectOf('n');
+      expect(effectAt270?.alpha, moreOrLessEquals(.5));
+      expect(effectAt270?.scale, 1);
       await at(tester, b, 540);
       expect(render.transitionEffectOf('n'), isNull);
     });
@@ -391,7 +405,8 @@ void main() {
       expect(edgeStrokes(tester), isEmpty, reason: 'the layer hidden, the born edges not started');
       await tester.pump(const Duration(milliseconds: 200));
       final List<double> partial = edgeStrokes(tester);
-      expect(partial, hasLength(1), reason: 'only the born edge');
+      final Matcher oneStroke = hasLength(1);
+      expect(partial, oneStroke, reason: 'only the born edge');
       await tester.pump(const Duration(milliseconds: 290));
       expect(
         opacities(tester),
@@ -403,7 +418,7 @@ void main() {
       expect(drawn.last, greaterThan(partial.single), reason: 'the born edge fully drawn at 660 ms');
       expect(partial.single, moreOrLessEquals(drawn.last * full.easeState.transform(160 / 520), epsilon: 1));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(edgeStrokes(tester), hasLength(1), reason: 'at rest: one stroke for every edge');
+      expect(edgeStrokes(tester), oneStroke, reason: 'at rest: one stroke for every edge');
       expect(edgeStrokes(tester).single, greaterThan(drawn.last));
     });
 
@@ -432,9 +447,11 @@ void main() {
         return count;
       }
 
-      expect(rings(), 2);
+      final int ringsAt500 = rings();
+      expect(ringsAt500, 2);
       await tester.pump(const Duration(milliseconds: 1950));
-      expect(rings(), 0);
+      final int ringsAfter = rings();
+      expect(ringsAfter, 0);
     });
 
     testWidgets('the peek waits for the transition to end', (tester) async {
@@ -449,10 +466,11 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byType(GraphPeek), findsNothing, reason: 'past --delay-peek, inside the transition');
+      final Finder peek = find.byType(GraphPeek);
+      expect(peek, findsNothing, reason: 'past --delay-peek, inside the transition');
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump();
-      expect(find.byType(GraphPeek), findsOneWidget);
+      expect(peek, findsOneWidget);
       await mouse.moveTo(Offset.zero);
       await tester.pumpAndSettle();
     });
@@ -462,16 +480,19 @@ void main() {
     ) async {
       final GraphTransition t = await bornOperation(tester);
       await tester.pump();
-      final double landed = viewport(tester).verticalOffset.pixels;
+      final RenderGraphViewport atLanding = viewport(tester);
+      final double landed = atLanding.verticalOffset.pixels;
       await tester.pump(const Duration(milliseconds: 300));
       final GraphLayout again = chainLayout(6, cols: 3, head: 'n');
       await tester.pumpWidget(canvasOf(again, transition: GraphTransition.continued(t, again)));
-      expect(viewport(tester).transition?.to, same(again), reason: 'still running');
+      final RenderGraphViewport continued = viewport(tester);
+      expect(continued.transition?.to, same(again), reason: 'still running');
       expect(edgeStrokes(tester), hasLength(1), reason: 'the layer hidden, only the born edge');
-      expect(viewport(tester).verticalOffset.pixels, landed);
+      expect(continued.verticalOffset.pixels, landed);
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
-      expect(viewport(tester).verticalOffset.pixels, 0, reason: 'revealed once the glide landed');
+      final RenderGraphViewport settled = viewport(tester);
+      expect(settled.verticalOffset.pixels, 0, reason: 'revealed once the glide landed');
     });
 
     testWidgets('a continuation that brings a reveal of another key ends at that key, not the born card', (
@@ -491,10 +512,12 @@ void main() {
     testWidgets('a continuation after the end animates nothing', (tester) async {
       final GraphTransition t = await bornOperation(tester);
       await tester.pumpAndSettle();
-      expect(viewport(tester).transition, isNull);
+      final RenderGraphViewport atEnd = viewport(tester);
+      expect(atEnd.transition, isNull);
       final GraphLayout again = chainLayout(6, cols: 3, head: 'n');
       await tester.pumpWidget(canvasOf(again, transition: GraphTransition.continued(t, again)));
-      expect(viewport(tester).transition, isNull);
+      final RenderGraphViewport afterContinuation = viewport(tester);
+      expect(afterContinuation.transition, isNull);
       expect(tester.hasRunningAnimations, isFalse);
     });
 
@@ -547,19 +570,22 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 450));
         await tester.pump(const Duration(milliseconds: 5));
-        expect(find.byType(GraphPeek), findsNothing, reason: 'waiting');
-        final double landed = viewport(tester).verticalOffset.pixels;
+        final Finder peek = find.byType(GraphPeek);
+        expect(peek, findsNothing, reason: 'waiting');
+        final RenderGraphViewport waiting = viewport(tester);
+        final double landed = waiting.verticalOffset.pixels;
         await tester.pumpWidget(canvasOf(chainLayout(6, cols: 3, head: 'n')));
         expect(viewport(tester).transition, isNull);
         final List<double> strokes = edgeStrokes(tester);
-        expect(find.byType(GraphPeek), findsOneWidget);
+        expect(peek, findsOneWidget);
         await tester.pump(const Duration(seconds: 1));
         await mouse.moveTo(Offset.zero);
         await tester.pumpAndSettle();
         expect(landed, greaterThan(0));
-        expect(viewport(tester).verticalOffset.pixels, 0, reason: 'the covered born card is still revealed');
+        final RenderGraphViewport settled = viewport(tester);
+        expect(settled.verticalOffset.pixels, 0, reason: 'the covered born card is still revealed');
         // Back to the scroll the strokes were taken at.
-        viewport(tester).verticalOffset.jumpTo(landed);
+        settled.verticalOffset.jumpTo(landed);
         await tester.pump();
         expect(strokes, hasLength(1));
         expect(strokes.single, moreOrLessEquals(edgeStrokes(tester).single), reason: 'every edge, at once');
@@ -570,13 +596,16 @@ void main() {
     testWidgets('a covered born card is revealed after the glide, not with the layout', (tester) async {
       await bornOperation(tester);
       await tester.pump();
-      final double landed = viewport(tester).verticalOffset.pixels;
+      final RenderGraphViewport atLanding = viewport(tester);
+      final double landed = atLanding.verticalOffset.pixels;
       expect(landed, greaterThan(0), reason: 'the anchor kept r5 still, n sits above the window');
       await tester.pump(const Duration(milliseconds: 400));
-      expect(viewport(tester).verticalOffset.pixels, landed);
+      final RenderGraphViewport gliding = viewport(tester);
+      expect(gliding.verticalOffset.pixels, landed);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
-      expect(viewport(tester).verticalOffset.pixels, 0);
+      final RenderGraphViewport settled = viewport(tester);
+      expect(settled.verticalOffset.pixels, 0);
     });
 
     testWidgets('reduce motion: a covered born card is revealed after its landing frame', (tester) async {

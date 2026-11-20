@@ -80,10 +80,11 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_switch(value: true, states: <WidgetState>{WidgetState.hovered}));
-    expect(find.byType(ZsSwitch), paints..something(rrectAt(_pill.deflate(1), color: c.fillOnHover)));
+    final Finder toggle = find.byType(ZsSwitch);
+    expect(toggle, paints..something(rrectAt(_pill.deflate(1), color: c.fillOnHover)));
     await tester.pumpWidget(_switch(value: true, states: <WidgetState>{WidgetState.pressed}));
     await tester.pumpAndSettle();
-    expect(find.byType(ZsSwitch), paints..something(rrectAt(_knob(12, width: 15), color: c.accentInk)));
+    expect(toggle, paints..something(rrectAt(_knob(12, width: 15), color: c.accentInk)));
   });
 
   testWidgets('the knob slides on --dur-toggle; under reduce motion it lands on the next frame', (tester) async {
@@ -91,18 +92,20 @@ void main() {
     await tester.pumpWidget(_switch(value: true));
     await tester.pump();
     await tester.pump(ZsMotion.full.durToggle ~/ 2);
-    expect(find.byType(ZsSwitch), isNot(paints..something(rrectAt(_knob(15)))));
+    final Finder toggle = find.byType(ZsSwitch);
+    final PaintPattern knobOn = paints..something(rrectAt(_knob(15)));
+    expect(toggle, isNot(knobOn));
     await tester.pump(ZsMotion.full.durToggle);
-    expect(find.byType(ZsSwitch), paints..something(rrectAt(_knob(15))));
+    expect(toggle, knobOn);
 
     const reduced = ZsAppearance(reduceMotion: true);
     await tester.pumpWidget(_switch(value: false, appearance: reduced));
     await tester.pumpAndSettle();
     await tester.pumpWidget(_switch(value: true, appearance: reduced));
     await tester.pump();
-    expect(find.byType(ZsSwitch), paints..something(rrectAt(_knob(15))), reason: 'movement is 0');
+    expect(toggle, knobOn, reason: 'movement is 0');
     expect(
-      find.byType(ZsSwitch),
+      toggle,
       isNot(paints..something(rrectAt(_pill, color: c.accent))),
       reason: 'the colour still fades on --dur-hover',
     );

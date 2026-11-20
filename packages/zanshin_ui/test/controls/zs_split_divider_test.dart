@@ -79,14 +79,17 @@ void main() {
     final TestGesture drag = await tester.startGesture(tester.getCenter(_band), kind: PointerDeviceKind.mouse);
     await drag.moveBy(const Offset(30, 0));
     await tester.pump();
-    expect(log.changes.last, 230);
+    final double afterMove = log.changes.last;
+    expect(afterMove, 230);
     expect(_band, _paints(c.accent), reason: 'the accent line while dragging');
     await drag.moveBy(const Offset(900, 0));
     await tester.pump();
-    expect(log.changes.last, 400, reason: 'clamped to the maximum');
+    final double pastMax = log.changes.last;
+    expect(pastMax, 400, reason: 'clamped to the maximum');
     await drag.moveBy(const Offset(-1100, 0));
     await tester.pump();
-    expect(log.changes.last, 100, reason: 'clamped to the minimum');
+    final double pastMin = log.changes.last;
+    expect(pastMin, 100, reason: 'clamped to the minimum');
     expect(log.ends, isEmpty, reason: 'nothing is committed during the drag');
     await drag.up();
     await tester.pump();
@@ -156,11 +159,14 @@ void main() {
     await tester.pumpWidget(_divider(log, before: before));
     before.requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
@@ -174,10 +180,13 @@ void main() {
     await tester.pumpWidget(_divider(stacked, axis: Axis.vertical, before: before));
     before.requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
     expect(stacked.ends, <double>[210, 200, 190]);

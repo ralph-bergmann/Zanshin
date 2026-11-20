@@ -55,9 +55,11 @@ Uint8List _png(Uint8List pixels) {
   }
 
   final out = BytesBuilder()..add(const <int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  // The tile is square: width and height are the same four bytes.
+  final List<int> side = _be32(tileSize);
   _chunk(out, 'IHDR', <int>[
-    ..._be32(tileSize),
-    ..._be32(tileSize),
+    ...side,
+    ...side,
     8, // bit depth
     0, // colour type: greyscale
     0, // compression: deflate

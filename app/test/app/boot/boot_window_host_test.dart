@@ -88,8 +88,9 @@ void main() {
     await tester.pump();
 
     expect(factory.requests.map((request) => request.key), <String>[projectsWindowKey, mainWindowKey]);
-    expect(factory.requests.last.title, mainWindowTitle);
-    expect(factory.requests.last.dialog, isNull);
+    final AppWindowRequest mainRequest = factory.requests.last;
+    expect(mainRequest.title, mainWindowTitle);
+    expect(mainRequest.dialog, isNull);
     expect(
       registry.windows.map((entry) => entry.controller),
       <BaseWindowController?>[windows.controllerOf(projectsWindowKey), windows.controllerOf(mainWindowKey)],
@@ -137,11 +138,13 @@ void main() {
       for (final PlatformMenuItem menu in tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar)).menus)
         menu.label,
     ];
-    expect(labels(), <String>['Zanshin', 'Window'], reason: "the boot's system items");
+    final List<String> bootLabels = labels();
+    expect(bootLabels, <String>['Zanshin', 'Window'], reason: "the boot's system items");
 
     host.showMenu(model);
     await tester.pump();
 
-    expect(labels(), <String>['Zanshin', 'File', 'Edit', 'View', 'Change', 'Go', 'Window', 'Help']);
+    final List<String> appLabels = labels();
+    expect(appLabels, <String>['Zanshin', 'File', 'Edit', 'View', 'Change', 'Go', 'Window', 'Help']);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

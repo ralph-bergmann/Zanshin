@@ -24,9 +24,10 @@ ZsToast openReportToast(
   final String track = jjCommand(<String>['bookmark', 'track', ...untracked]); // l10n-ignore: jj command
   // The CLI prints the hint after the conversion's other warnings and before the linked-worktree one (`init.rs:285`).
   bool afterHint(ZanshinWarning w) => w.code == ZanshinWarningCode.colocatedInGitWorktree;
+  final String slot = toastSlot(0);
   final InlineSpan opened = toastWithWarnings(
     colors,
-    toastSpan(strings.toastOpened(toastSlot(0)), <InlineSpan>[TextSpan(text: report.name)]),
+    toastSpan(strings.toastOpened(slot), <InlineSpan>[TextSpan(text: report.name)]),
     report.warnings,
   );
   return ZsToast(
@@ -38,7 +39,7 @@ ZsToast openReportToast(
               opened,
               const TextSpan(text: ' · '), // l10n-ignore: separator
               if (untracked.length == 1)
-                toastSpan(strings.toastOpenedUntrackedOne(toastSlot(0)), <InlineSpan>[
+                toastSpan(strings.toastOpenedUntrackedOne(slot), <InlineSpan>[
                   toastMono(colors, untracked.single),
                 ])
               else

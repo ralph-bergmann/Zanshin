@@ -67,10 +67,11 @@ void main() {
     await tester.pumpWidget(_window(at: const Offset(300, 200)));
     final TestGesture mouse = await hover(tester, find.byType(ZsControlCore));
     await tester.pump(_m.delayTooltip - const Duration(milliseconds: 10));
-    expect(find.text('New change'), findsNothing);
+    final Finder label = find.text('New change');
+    expect(label, findsNothing);
     await tester.pump(const Duration(milliseconds: 10));
     await tester.pump(_m.durHover);
-    expect(find.text('New change'), findsOneWidget);
+    expect(label, findsOneWidget);
     expect(find.text('⌘N'), findsOneWidget);
     expect(find.text('jj new'), findsOneWidget);
     await mouse.moveTo(Offset.zero);
@@ -115,11 +116,12 @@ void main() {
     await tester.pump(_m.durHover);
     await mouse.moveTo(Offset.zero);
     await _fade(tester, _m.durExit);
-    expect(find.text('New change'), findsNothing);
+    final Finder label = find.text('New change');
+    expect(label, findsNothing);
     await mouse.moveTo(tester.getCenter(find.byType(ZsControlCore)));
     await tester.pump();
     await tester.pump(_m.durHover);
-    expect(find.text('New change'), findsOneWidget, reason: 'warm: no --delay-tooltip');
+    expect(label, findsOneWidget, reason: 'warm: no --delay-tooltip');
     await mouse.moveTo(Offset.zero);
     await tester.pump(_m.durExit);
     await tester.pump(_m.durTooltipWarm);
@@ -127,22 +129,26 @@ void main() {
 
   testWidgets('Esc hides it; pressing the control hides it', (tester) async {
     await tester.pumpWidget(_window(at: const Offset(300, 200)));
-    final TestGesture mouse = await hover(tester, find.byType(ZsControlCore));
+    final Finder control = find.byType(ZsControlCore);
+    final TestGesture mouse = await hover(tester, control);
     await tester.pump(_m.delayTooltip);
     await tester.pump(_m.durHover);
-    expect(find.text('New change'), findsOneWidget);
+    final Finder label = find.text('New change');
+    expect(label, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await _fade(tester, _m.durExit);
-    expect(find.text('New change'), findsNothing);
+    expect(label, findsNothing);
     await tester.pump(_m.durTooltipWarm);
     await mouse.moveTo(Offset.zero);
-    await mouse.moveTo(tester.getCenter(find.byType(ZsControlCore)));
+    final Offset centerToHover = tester.getCenter(control);
+    await mouse.moveTo(centerToHover);
     await tester.pump(_m.delayTooltip);
     await tester.pump(_m.durHover);
-    expect(find.text('New change'), findsOneWidget);
-    await mouse.down(tester.getCenter(find.byType(ZsControlCore)));
+    expect(label, findsOneWidget);
+    final Offset centerToPress = tester.getCenter(control);
+    await mouse.down(centerToPress);
     await _fade(tester, _m.durExit);
-    expect(find.text('New change'), findsNothing, reason: 'a press hides it');
+    expect(label, findsNothing, reason: 'a press hides it');
     await mouse.up();
     await tester.pump(_m.durTooltipWarm);
   });
@@ -191,11 +197,12 @@ void main() {
     await tester.pump();
     await tester.pump(_m.delayTooltip);
     await tester.pump(_m.durHover);
-    expect(find.text('New change'), findsOneWidget);
+    final Finder label = find.text('New change');
+    expect(label, findsOneWidget);
     node.unfocus();
     await tester.pump();
     await _fade(tester, _m.durExit);
-    expect(find.text('New change'), findsNothing);
+    expect(label, findsNothing);
     await tester.pump(_m.durTooltipWarm);
   });
 

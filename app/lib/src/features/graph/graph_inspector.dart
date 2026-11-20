@@ -13,7 +13,14 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show SelectionArea;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart'
-    show DiffFileListSetting, DiffLayoutSetting, DiffWhitespaceSetting, FileMask, LayoutSettings, SettingsStore;
+    show
+        DiffFileListSetting,
+        DiffLayoutSetting,
+        DiffWhitespaceSetting,
+        FileMask,
+        GeneralSettings,
+        LayoutSettings,
+        SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -632,39 +639,41 @@ class InspectorViewModel extends ChangeNotifier {
 
   void _settingsChanged() {
     var changed = false;
-    final DiffLayoutSetting layout = settings.value.general.diffLayout;
+    final GeneralSettings general = settings.value.general;
+    final DiffLayoutSetting layout = general.diffLayout;
     if (layout != _layout) {
       _layout = layout;
       changed = true;
     }
-    final DiffFileListSetting fileList = settings.value.general.diffFileList;
+    final DiffFileListSetting fileList = general.diffFileList;
     if (fileList != _fileList) {
       _fileList = fileList;
       changed = true;
     }
-    final List<FileMask> masks = settings.value.general.fileMasks;
+    final List<FileMask> masks = general.fileMasks;
     if (!listEquals(masks, _masks.masks)) {
       _masks = FileMaskMatcher(masks);
       _focusShown();
       changed = true;
     }
     // Another window (or a reset) moved a split.
+    final LayoutSettings layoutSettings = settings.value.layout;
     final ({double narrow, double wide}) shares = (
-      narrow: settings.value.layout.inspectorFilesNarrow,
-      wide: settings.value.layout.inspectorFilesWide,
+      narrow: layoutSettings.inspectorFilesNarrow,
+      wide: layoutSettings.inspectorFilesWide,
     );
     if (shares != _shares) {
       _shares = shares;
       changed = true;
     }
     // The switch only changes the drawing, so the loaded diff stays.
-    final bool wordMarks = settings.value.general.diffWordMarks;
+    final bool wordMarks = general.diffWordMarks;
     if (wordMarks != _wordMarks) {
       _wordMarks = wordMarks;
       changed = true;
     }
     // The mode changes the reads: the focused diff loads again, the old one stays meanwhile.
-    final DiffWhitespaceSetting whitespace = settings.value.general.diffWhitespace;
+    final DiffWhitespaceSetting whitespace = general.diffWhitespace;
     if (whitespace != _whitespace) {
       _whitespace = whitespace;
       _reloadFocus();
@@ -1490,6 +1499,7 @@ class _GraphInspectorState extends State<GraphInspector> {
     final ShowEntry? editing = _editing(layout, node);
     final bool mutable = node != layout.rootIndex && !layout.isImmutable(node) && graph.stale == null;
     final InspectorDraft? squashing = mutable ? _model.squashFormOf(data.key) : null;
+    final String? blocked = graphBlockedReason(strings, graph);
     final ZsMotion motion = ZsMotion.of(context);
     void refocus() {
       // A save can end after the inspector went (a reload dropped the selection, Close).
@@ -1537,7 +1547,7 @@ class _GraphInspectorState extends State<GraphInspector> {
                                         model: _model,
                                         changeKey: data.key,
                                         initial: squashing,
-                                        blocked: graphBlockedReason(strings, graph),
+                                        blocked: blocked,
                                         squashCommand: GraphSquash(revision: graphShortId(layout, node)).command,
                                         onClosed: refocus,
                                       )
@@ -1549,7 +1559,7 @@ class _GraphInspectorState extends State<GraphInspector> {
                                         initial:
                                             _model.draftOf(data.key) ??
                                             InspectorViewModel.draftFrom(editing.change.description),
-                                        blocked: graphBlockedReason(strings, graph),
+                                        blocked: blocked,
                                         onClosed: refocus,
                                       )
                                     else
@@ -2717,13 +2727,14 @@ class _Actions extends StatelessWidget {
           identifier: identifier,
           onSelected: run,
         );
+    final String newCommand = GraphNew(parents: <String>[short]).command;
     // The verbs wrap (`flex-wrap:wrap`, DS kit.css:112); Abandon stays right-aligned beside them.
     final verbs = data.immutable
         ? <Widget>[
             button(
               strings.inspectorNewOnTop,
               GraphNew(parents: <String>[key]),
-              GraphNew(parents: <String>[short]).command,
+              newCommand,
               variant: ZsButtonVariant.primary,
               icon: ZI.plus,
               identifier: 'inspector-new',
@@ -2734,7 +2745,7 @@ class _Actions extends StatelessWidget {
               button(
                 strings.newChange,
                 GraphNew(parents: <String>[key]),
-                GraphNew(parents: <String>[short]).command,
+                newCommand,
                 variant: ZsButtonVariant.primary,
                 identifier: 'inspector-new',
               )
@@ -3136,6 +3147,7 @@ class _ChangesState extends State<_Changes> {
           ],
         ),
       );
+      final String? previousPath = model.previousDiff?.path;
       final Widget diffPane = focused != null && model.hasSummary
           // While another file's diff loads the previous one stays, dimmed.
           ? Opacity(
@@ -3144,8 +3156,8 @@ class _ChangesState extends State<_Changes> {
                 child: InspectorDiffView(
                   // Keyed by the change too: another change's diff of the same path starts at the top and the left.
                   key: ValueKey<String>(widget.data.key),
-                  path: model.previousDiff?.path ?? focused,
-                  copyPath: model.files?.absolute(model.previousDiff?.path ?? focused),
+                  path: previousPath ?? focused,
+                  copyPath: model.files?.absolute(previousPath ?? focused),
                   lineMenu: switch (model.files) {
                     final ProjectFiles files => (context, line) => inspectorPathMenu(
                       context,

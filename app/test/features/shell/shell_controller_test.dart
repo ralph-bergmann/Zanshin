@@ -114,7 +114,8 @@ void main() {
     _lay(shell, 1000);
     shell.activate('bookmarks');
     expect(shell.flyoutOpen, isTrue);
-    expect(_lay(shell, 1000).collapsed, isTrue);
+    final ShellLayout narrowAfterPin = _lay(shell, 1000);
+    expect(narrowAfterPin.collapsed, isTrue);
     expect(_lay(shell, 1200).collapsed, isFalse);
     expect(shell.flyoutOpen, isFalse);
     expect(shell.pinnedId, 'bookmarks');
@@ -128,12 +129,15 @@ void main() {
       ..railEnter('undo');
     await _ms(tester, 90);
     expect(shell.previewId, 'undo');
-    expect(shell.handleEscape(), isTrue);
+    final bool firstEscHandled = shell.handleEscape();
+    expect(firstEscHandled, isTrue);
     expect(shell.previewId, isNull);
     expect(shell.flyoutOpen, isTrue);
-    expect(shell.handleEscape(), isTrue);
+    final bool secondEscHandled = shell.handleEscape();
+    expect(secondEscHandled, isTrue);
     expect(shell.flyoutOpen, isFalse);
-    expect(shell.handleEscape(), isFalse);
+    final bool thirdEscHandled = shell.handleEscape();
+    expect(thirdEscHandled, isFalse);
   });
 
   testWidgets('an inactive window opens no preview, and turning inactive closes an open one', (tester) async {
@@ -154,20 +158,24 @@ void main() {
 
   testWidgets('an open preview and an open flyout hold calm', (tester) async {
     final ShellController shell = _controller()..railEnter('bookmarks');
+    final CalmController calm = shell.calm;
     await _ms(tester, 90);
     shell.reportUserScroll(100);
-    expect(shell.calm.value.calm, isFalse);
+    final bool calmWithPreview = calm.value.calm;
+    expect(calmWithPreview, isFalse);
     shell.closePreview();
     _lay(shell, 1000);
     shell
       ..activate('undo')
       ..reportUserScroll(100);
     expect(shell.flyoutOpen, isTrue);
-    expect(shell.calm.value.calm, isFalse);
+    final bool calmWithFlyout = calm.value.calm;
+    expect(calmWithFlyout, isFalse);
     shell
       ..closeFlyout()
       ..reportUserScroll(31);
-    expect(shell.calm.value.calm, isTrue);
+    final bool calmAfterClose = calm.value.calm;
+    expect(calmAfterClose, isTrue);
     await _ms(tester, 650);
   });
 
@@ -185,30 +193,35 @@ void main() {
 
   testWidgets('an edge drag and an item drag block previews and calm until they end', (tester) async {
     final ShellController shell = _controller()..edgeDragStarted();
+    final CalmController calm = shell.calm;
     expect(shell.edgeDragging, isTrue);
     shell
       ..railEnter('bookmarks')
       ..reportUserScroll(100);
     await _ms(tester, 100);
     expect(shell.previewId, isNull);
-    expect(shell.calm.value.calm, isFalse);
+    final bool calmDuringEdgeDrag = calm.value.calm;
+    expect(calmDuringEdgeDrag, isFalse);
     shell.edgeDragEnded();
     expect(shell.edgeDragging, isFalse);
 
     final CalmHold drag = shell.startItemDrag();
     expect(shell.itemDragging, isTrue);
     shell.reportUserScroll(100);
-    expect(shell.calm.value.calm, isFalse);
+    final bool calmDuringItemDrag = calm.value.calm;
+    expect(calmDuringItemDrag, isFalse);
     drag
       ..release()
       ..release();
     expect(shell.itemDragging, isFalse);
     final CalmHold menu = shell.openSurface();
     shell.reportUserScroll(100);
-    expect(shell.calm.value.calm, isFalse);
+    final bool calmWithMenu = calm.value.calm;
+    expect(calmWithMenu, isFalse);
     menu.release();
     shell.reportUserScroll(31);
-    expect(shell.calm.value.calm, isTrue);
+    final bool calmAfterRelease = calm.value.calm;
+    expect(calmAfterRelease, isTrue);
     await _ms(tester, 650);
   });
 

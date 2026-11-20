@@ -17,6 +17,7 @@ import 'package:zanshin/src/features/graph/graph_search_model.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -209,12 +210,13 @@ void main() {
       tester,
     ) async {
       await _start(tester, view: const GraphAllView());
-      final ZsColors colors = ZsColors.of(tester.element(find.text(r'$')));
+      final Finder dollar = find.text(r'$');
+      final ZsColors colors = ZsColors.of(tester.element(dollar));
       final DecoratedBox box = tester.widget<DecoratedBox>(
         find.descendant(of: _pill(), matching: find.byType(DecoratedBox)).first,
       );
       expect((box.decoration as BoxDecoration).color, const Color(0x00000000));
-      expect(tester.widget<Text>(find.text(r'$')).style!.color, colors.textDim, reason: "the default's any-scope text");
+      expect(tester.widget<Text>(dollar).style!.color, colors.textDim, reason: "the default's any-scope text");
     });
 
     _testWidgets('stale: the field is disabled with the reason', (tester) async {
@@ -239,12 +241,13 @@ void main() {
     ]) {
       _testWidgets('at a ${width.toInt()} px window the input is ${input.toInt()}', (tester) async {
         await _start(tester, window: Size(width, 900));
-        final double w = tester.getSize(find.ancestor(of: _field(), matching: find.byType(SizedBox)).first).width;
+        final Finder field = _field();
+        final double w = tester.getSize(find.ancestor(of: field, matching: find.byType(SizedBox)).first).width;
         expect(w, input);
         expect(graphSearchInputWidth(width), input);
         expect(find.text('⌘F'), hint ? findsOneWidget : findsNothing);
         expect(find.text(hint ? 'Search changes, bookmarks, tags, authors, files…' : 'Search…'), findsOneWidget);
-        await tester.enterText(_field(), 'a:');
+        await tester.enterText(field, 'a:');
         await tester.pump();
         expect(find.descendant(of: _pill(), matching: find.text('Author')), label ? findsOneWidget : findsNothing);
       });
@@ -254,7 +257,9 @@ void main() {
   group('the menu', () {
     _testWidgets('order, Default tag, the check on what the graph shows; variants send their revset', (tester) async {
       final _Rig rig = await _start(tester);
-      await tester.tap(_pill());
+      final Finder pill = _pill();
+      final CalmController calm = rig.shell.calm;
+      await tester.tap(pill);
       await tester.pump();
       expect(_rows(tester).map((r) => r.identifier), <String>[
         'graph-search-menu-log',
@@ -268,22 +273,27 @@ void main() {
         'graph-search-menu-edit',
       ]);
       expect(find.text('Default'), findsOneWidget);
-      expect(_rows(tester).where((r) => r.shown).single.identifier, 'graph-search-menu-log');
+      final List<ZsFieldListRow> rowsOnOpen = _rows(tester);
+      expect(rowsOnOpen.where((r) => r.shown).single.identifier, 'graph-search-menu-log');
       expect(_rows(tester).first.active, isTrue, reason: 'the keyboard row starts on the current row');
-      expect(rig.shell.calm.held, isTrue);
+      expect(calm.held, isTrue);
       await _key(tester, LogicalKeyboardKey.arrowDown);
       await _key(tester, LogicalKeyboardKey.enter);
-      expect(rig.source.requests.last.revset, 'all()');
-      expect(rig.shell.calm.held, isFalse);
-      await tester.tap(_pill());
+      final List<GraphRequest> requests = rig.source.requests;
+      final GraphRequest toAll = requests.last;
+      expect(toAll.revset, 'all()');
+      expect(calm.held, isFalse);
+      await tester.tap(pill);
       await tester.pump();
-      expect(_rows(tester).where((r) => r.shown).single.identifier, 'graph-search-menu-all');
+      final List<ZsFieldListRow> rowsOnReopen = _rows(tester);
+      expect(rowsOnReopen.where((r) => r.shown).single.identifier, 'graph-search-menu-all');
       await _key(tester, LogicalKeyboardKey.end);
       expect(_rows(tester).where((r) => r.active).single.identifier, 'graph-search-menu-description');
       await _key(tester, LogicalKeyboardKey.home);
       await _key(tester, LogicalKeyboardKey.enter);
-      expect(rig.source.requests.last.revset, rig.source.defaults.log);
-      expect(rig.source.requests, hasLength(3));
+      final GraphRequest toDefault = requests.last;
+      expect(toDefault.revset, rig.source.defaults.log);
+      expect(requests, hasLength(3));
     });
 
     _testWidgets('Story 10.22: the default search first, tagged Default, then jj log, all() and the configurations '
@@ -315,8 +325,11 @@ void main() {
         ),
         onEdit: () => edits++,
       );
-      expect(rig.source.requests.single.revset, 'all()', reason: 'c2 has no rules: all()');
-      await tester.tap(_pill());
+      final List<GraphRequest> requests = rig.source.requests;
+      final GraphSearchController search = rig.search;
+      final Finder pill = _pill();
+      expect(requests.single.revset, 'all()', reason: 'c2 has no rules: all()');
+      await tester.tap(pill);
       await tester.pump();
       expect(_rows(tester).map((r) => r.identifier), <String>[
         'graph-search-menu-config-c2',
@@ -343,16 +356,18 @@ void main() {
 
       await tester.tap(find.bySemanticsIdentifier('graph-search-menu-config-c1'));
       await tester.pump();
-      expect(rig.search.view, const GraphConfigView('c1'));
-      expect(rig.source.requests.last.revset, 'mine()');
+      expect(search.view, const GraphConfigView('c1'));
+      final GraphRequest toMine = requests.last;
+      expect(toMine.revset, 'mine()');
       expect(find.text('Mine'), findsOneWidget, reason: 'the field reads `\$ Mine`');
 
       await tester.tap(_tooltip('Back to the default search — Locks'));
       await tester.pump();
-      expect(rig.search.view, GraphShownView.defaultSearch);
-      expect(rig.source.requests.last.revset, 'all()');
+      expect(search.view, GraphShownView.defaultSearch);
+      final GraphRequest backToDefault = requests.last;
+      expect(backToDefault.revset, 'all()');
 
-      await tester.tap(_pill());
+      await tester.tap(pill);
       await tester.pump();
       await tester.tap(find.bySemanticsIdentifier('graph-search-menu-edit'));
       await tester.pump();
@@ -361,13 +376,15 @@ void main() {
 
     _testWidgets('Esc closes the menu and restores the field; a scope pick keeps focus in the field', (tester) async {
       final _Rig rig = await _start(tester);
-      await tester.tap(_pill());
+      final Finder pill = _pill();
+      final Finder bookmark = find.text('Bookmark');
+      await tester.tap(pill);
       await tester.pump();
-      await tester.tap(find.text('Bookmark'));
+      await tester.tap(bookmark);
       await tester.pump();
-      expect(find.descendant(of: _pill(), matching: find.text('Bookmark')), findsOneWidget);
+      expect(find.descendant(of: pill, matching: bookmark), findsOneWidget);
       expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isTrue);
-      await tester.tap(_pill());
+      await tester.tap(pill);
       await tester.pump();
       await _key(tester, LogicalKeyboardKey.escape);
       expect(find.byType(ZsFieldListRow), findsNothing);
@@ -414,9 +431,10 @@ void main() {
       await tester.tap(_field());
       await _type(tester, 'a:l');
       expect(find.text('Authors containing “l”'), findsOneWidget);
-      final Finder initial = find.descendant(of: find.byType(ZsFieldListRow), matching: find.text('R'));
+      final Finder rows = find.byType(ZsFieldListRow);
+      final Finder initial = find.descendant(of: rows, matching: find.text('R'));
       final ZsColors colors = ZsColors.of(tester.element(initial));
-      final ZsFieldListRow row = tester.widget(find.ancestor(of: initial, matching: find.byType(ZsFieldListRow)));
+      final ZsFieldListRow row = tester.widget(find.ancestor(of: initial, matching: rows));
       expect(row.active, isFalse);
       expect(tester.widget<Text>(initial).style!.color, colors.textMuted);
       final decoration =
@@ -447,19 +465,22 @@ void main() {
       tester,
     ) async {
       await _start(tester);
-      await tester.tap(_field());
+      final Finder field = _field();
+      final Finder fileScope = find.descendant(of: _pill(), matching: find.text('File'));
+      final Finder rows = find.byType(ZsFieldListRow);
+      await tester.tap(field);
       await _type(tester, 'f: ');
-      expect(find.descendant(of: _pill(), matching: find.text('File')), findsOneWidget);
+      expect(fileScope, findsOneWidget);
       await _key(tester, LogicalKeyboardKey.backspace);
-      expect(find.descendant(of: _pill(), matching: find.text('File')), findsNothing);
+      expect(fileScope, findsNothing);
       await _type(tester, 'xyz');
-      expect(find.byType(ZsFieldListRow), findsWidgets);
+      expect(rows, findsWidgets);
       await _key(tester, LogicalKeyboardKey.escape);
-      expect(find.byType(ZsFieldListRow), findsNothing);
+      expect(rows, findsNothing);
       expect(_fieldText(tester), 'xyz');
       await _key(tester, LogicalKeyboardKey.escape);
       expect(_fieldText(tester), isEmpty);
-      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isFalse);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
     });
 
     _testWidgets('a visible go-to target is selected and pulsed, without a request', (tester) async {
@@ -540,19 +561,22 @@ void main() {
       expect(rig.search.recentFor(GraphSearchScope.bookmark).single, const GraphRecentGoTo('k1', bookmark: 'main'));
       expect(rig.search.recentFor(GraphSearchScope.change).single, const GraphRecentGoTo('k2'));
       expect(rig.search.recentFor(GraphSearchScope.file), isEmpty);
-      await tester.tap(_field());
+      final Finder field = _field();
+      await tester.tap(field);
       await tester.pump();
       expect(find.text('RECENT'), findsOneWidget);
       expect(find.text('main'), findsOneWidget);
       expect(rig.shell.calm.held, isTrue);
       await tester.tap(find.text('Clear'));
       await tester.pump();
-      expect(rig.store.loadRecent(), isEmpty);
-      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isTrue);
+      final List<GraphRecent> cleared = rig.store.loadRecent();
+      expect(cleared, isEmpty);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
       for (var i = 0; i < 12; i++) {
         rig.search.apply(GraphFilter.author('B$i'));
       }
-      expect(rig.store.loadRecent(), hasLength(GraphSearchController.maxRecent));
+      final List<GraphRecent> capped = rig.store.loadRecent();
+      expect(capped, hasLength(GraphSearchController.maxRecent));
     });
   });
 
@@ -568,7 +592,8 @@ void main() {
           localBookmark('mangled', null),
         ]
         ..email = 'lena@x.org';
-      await tester.tap(_field());
+      final Finder field = _field();
+      await tester.tap(field);
       await tester.pump();
       await _type(tester, 'b: ma');
       expect(find.text('main'), findsOneWidget);
@@ -577,7 +602,7 @@ void main() {
       await _key(tester, LogicalKeyboardKey.enter);
       expect(rig.store.loadRecent().first, const GraphRecentGoTo('k1', bookmark: 'main'));
       expect(rig.model.selected, 'k1');
-      await tester.tap(_field());
+      await tester.tap(field);
       await tester.pump();
       await _type(tester, 'a: lena');
       expect(find.text('you · mine()'), findsOneWidget);
@@ -750,15 +775,10 @@ void main() {
       await tester.tap(_pill());
       await tester.pump();
       await tester.pump();
+      final Finder c1Row = find.bySemanticsIdentifier('graph-search-menu-config-c1');
+      expect(find.descendant(of: c1Row, matching: find.text('Fails: Failed to parse revset')), findsOneWidget);
       expect(
-        find.descendant(
-          of: find.bySemanticsIdentifier('graph-search-menu-config-c1'),
-          matching: find.text('Fails: Failed to parse revset'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: find.bySemanticsIdentifier('graph-search-menu-config-c1'), matching: find.text('mine()')),
+        find.descendant(of: c1Row, matching: find.text('mine()')),
         findsNothing,
         reason: 'the message replaces the expression in the row',
       );
@@ -786,11 +806,12 @@ void main() {
       await tester.tap(_field());
       await _type(tester, 'lena');
       await _key(tester, LogicalKeyboardKey.escape);
-      expect(find.byType(ZsFieldListRow), findsNothing);
+      final Finder rows = find.byType(ZsFieldListRow);
+      expect(rows, findsNothing);
       // The menu's ⌘F runs GraphMenuBinding.focusSearch, the search's focusField (Story 10.12).
       expect(rig.search.focusField(), isTrue);
       await tester.pump();
-      expect(find.byType(ZsFieldListRow), findsWidgets);
+      expect(rows, findsWidgets);
     });
   });
 
@@ -855,12 +876,14 @@ void main() {
 
     _testWidgets('the menu lists Tag after Bookmark; picking it switches the scope', (tester) async {
       await _start(tester);
-      await tester.tap(_pill());
+      final Finder pill = _pill();
+      final Finder tagRow = id('graph-search-menu-tag');
+      await tester.tap(pill);
       await tester.pump();
-      expect(find.descendant(of: id('graph-search-menu-tag'), matching: find.text('t:')), findsOneWidget);
-      await tester.tap(id('graph-search-menu-tag'));
+      expect(find.descendant(of: tagRow, matching: find.text('t:')), findsOneWidget);
+      await tester.tap(tagRow);
       await tester.pump();
-      expect(find.descendant(of: _pill(), matching: find.text('Tag')), findsOneWidget);
+      expect(find.descendant(of: pill, matching: find.text('Tag')), findsOneWidget);
       expect(find.text('Tag name'), findsOneWidget, reason: "the scope's placeholder");
     });
 
@@ -870,27 +893,33 @@ void main() {
       await tester.tap(_field());
       await tester.pump();
       await _type(tester, 'b:feat');
-      expect(_rows(tester).first.active, isTrue);
+      final List<ZsFieldListRow> typed = _rows(tester);
+      expect(typed.first.active, isTrue);
       expect(buttons(tester), <String>['graph-search-new-0']);
 
+      final Finder row2 = id('graph-search-row-2');
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       await mouse.addPointer(location: Offset.zero);
-      await mouse.moveTo(tester.getCenter(id('graph-search-row-2')));
+      final Offset row2First = tester.getCenter(row2);
+      await mouse.moveTo(row2First);
       await tester.pump();
       expect(buttons(tester), <String>['graph-search-new-2']);
-      expect(_rows(tester).first.active, isTrue, reason: 'hover never moves the keyboard row');
+      final List<ZsFieldListRow> hovered = _rows(tester);
+      expect(hovered.first.active, isTrue, reason: 'hover never moves the keyboard row');
 
       await mouse.moveTo(Offset.zero);
       await tester.pump();
       expect(buttons(tester), <String>['graph-search-new-0'], reason: 'the pointer left: back to the keyboard row');
 
-      await mouse.moveTo(tester.getCenter(id('graph-search-row-2')));
+      final Offset row2Second = tester.getCenter(row2);
+      await mouse.moveTo(row2Second);
       await tester.pump();
       await _key(tester, LogicalKeyboardKey.arrowDown);
       expect(buttons(tester), <String>['graph-search-new-1'], reason: 'a keyboard move ends the hover claim');
 
-      await mouse.moveTo(tester.getCenter(id('graph-search-row-2')));
+      final Offset row2Third = tester.getCenter(row2);
+      await mouse.moveTo(row2Third);
       await tester.pump();
       expect(buttons(tester), <String>['graph-search-new-2']);
       await _type(tester, 'feature/a');
@@ -925,7 +954,8 @@ void main() {
     _testWidgets('⌘↩ runs jj new on the keyboard ref row and closes; the footer shows both keys', (tester) async {
       final _Rig rig = await _start(tester);
       rig.searchSource.bookmarkList = features;
-      await tester.tap(_field());
+      final Finder field = _field();
+      await tester.tap(field);
       await tester.pump();
       await _type(tester, 'b:feat');
       expect(find.text('Select'), findsOneWidget);
@@ -943,7 +973,7 @@ void main() {
       expect(action.revsets, <String>['feature/auth-flow']);
       expect(action.revsetTarget, 'k1');
       expect(find.byType(ZsFieldListRow), findsNothing);
-      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isFalse);
+      expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
       expect(rig.model.selected, isNull, reason: 'not a pick');
     });
 
@@ -1006,9 +1036,10 @@ void main() {
       await tester.tap(_field());
       await tester.pump();
       await _type(tester, 'b:feat');
-      final ZsIconButton add = tester.widget(
-        find.ancestor(of: id('graph-search-new-0'), matching: find.byType(ZsIconButton)),
-      );
+      final Finder new0 = id('graph-search-new-0');
+      final Finder rows = find.byType(ZsFieldListRow);
+      final List<GraphAction> ran = rig.actions.ran;
+      final ZsIconButton add = tester.widget(find.ancestor(of: new0, matching: find.byType(ZsIconButton)));
       expect(add.onPressed, isNull);
       expect(add.disabledReason, 'Another action is running');
       expect(
@@ -1017,14 +1048,14 @@ void main() {
       );
       expect(find.text('⌘↵'), findsNothing, reason: '⌘↩ runs nothing while busy: the footer offers no ⌘↵');
       await metaEnter(tester);
-      expect(rig.actions.ran, isEmpty);
-      expect(find.byType(ZsFieldListRow), findsWidgets, reason: 'nothing ran: the list stays open');
+      expect(ran, isEmpty);
+      expect(rows, findsWidgets, reason: 'nothing ran: the list stays open');
       final String? selected = rig.model.selected;
-      await tester.tap(id('graph-search-new-0'));
+      await tester.tap(new0);
       await tester.pump();
       expect(rig.model.selected, selected, reason: "a click on the disabled button does not reach the row's pick");
-      expect(find.byType(ZsFieldListRow), findsWidgets);
-      expect(rig.actions.ran, isEmpty);
+      expect(rows, findsWidgets);
+      expect(ran, isEmpty);
       rig.actions.gate!.complete();
       await tester.pump();
     });
@@ -1087,8 +1118,9 @@ void main() {
       final _Rig rig = await _start(tester);
       rig.searchSource.count = (e) =>
           RevsetCount(n: e.startsWith('author') ? 0 : 12000, capped: !e.startsWith('author'), error: null);
-      await tester.tap(_field());
-      await tester.enterText(_field(), 'lena');
+      final Finder field = _field();
+      await tester.tap(field);
+      await tester.enterText(field, 'lena');
       await tester.pump();
       expect(rig.searchSource.countCalls, isEmpty, reason: 'rows render before their counts');
       expect(find.text('Lena König'), findsOneWidget);
@@ -1116,11 +1148,13 @@ void main() {
       await tester.pump();
       await _type(tester, 'f: lib');
       List<String> counted() => rig.searchSource.countCalls.expand((c) => c.expressions).toList();
-      expect(counted(), <String>['files(cwd:"lib/")']);
+      final List<String> onType = counted();
+      expect(onType, <String>['files(cwd:"lib/")']);
       await _key(tester, LogicalKeyboardKey.arrowDown);
       await tester.pump(_pause);
       await tester.pump();
-      expect(counted(), <String>['files(cwd:"lib/")', 'files(file:"lib/cache.dart")']);
+      final List<String> onArrowDown = counted();
+      expect(onArrowDown, <String>['files(cwd:"lib/")', 'files(file:"lib/cache.dart")']);
     });
   });
 
@@ -1179,25 +1213,31 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
       await tester.pump();
       final TextField field = tester.widget<TextField>(_field());
-      expect(field.focusNode!.hasFocus, isFalse, reason: 'the menu bar owns ⌘F (Story 10.12)');
+      final FocusNode focus = field.focusNode!;
+      expect(focus.hasFocus, isFalse, reason: 'the menu bar owns ⌘F (Story 10.12)');
       expect(rig.search.focusField(), isTrue);
       await tester.pump();
-      expect(field.focusNode!.hasFocus, isTrue);
+      expect(focus.hasFocus, isTrue);
       expect(field.controller!.selection, const TextSelection(baseOffset: 0, extentOffset: 10));
     });
 
     _testWidgets('/ outside a text field focuses the field; inside one it does not', (tester) async {
       final _Rig rig = await _start(tester);
+      final Finder field = _field();
       await tester.tap(find.byType(ZsTextField));
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
       await tester.pump();
-      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isFalse);
+      final TextField fromTextField = tester.widget<TextField>(field);
+      expect(fromTextField.focusNode!.hasFocus, isFalse);
       rig.plain.requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
       await tester.pump();
-      expect(tester.widget<TextField>(_field()).focusNode!.hasFocus, isTrue);
+      final TextField fromOutside = tester.widget<TextField>(field);
+      expect(fromOutside.focusNode!.hasFocus, isTrue);
     });
   });
 

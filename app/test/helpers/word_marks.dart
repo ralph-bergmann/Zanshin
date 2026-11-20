@@ -52,9 +52,10 @@ Map<String, List<String>> paintedWordMarks(WidgetTester tester, ZsColors colors)
     final fillColors = <int>{colors.addWordBg.toARGB32(), colors.remWordBg.toARGB32()};
     List<(Rect, int)> fills(Iterable<Invocation> part) => <(Rect, int)>[
       for (final Invocation call in part)
-        if (call.memberName == #drawRect &&
-            fillColors.contains((call.positionalArguments[1] as Paint).color.toARGB32()))
-          (call.positionalArguments.first as Rect, (call.positionalArguments[1] as Paint).color.toARGB32()),
+        if (call.memberName == #drawRect)
+          if ((call.positionalArguments[1] as Paint).color.toARGB32() case final int color
+              when fillColors.contains(color))
+            (call.positionalArguments.first as Rect, color),
     ];
     expect(fills(calls.take(glyphs)), blocks, reason: text);
     expect(fills(calls.skip(glyphs)), isEmpty, reason: text);

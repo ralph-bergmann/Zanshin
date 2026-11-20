@@ -226,12 +226,15 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
         transition.anchor != null &&
         transition.from.placeOfKey(transition.anchor!) != null;
     final int? born = grows ? layout.placeOfKey(key) : null;
-    return born == null
-        ? const <int>{}
-        : <int>{
-            for (int e = layout.parentEdges(born).start; e < layout.parentEdges(born).end; e++) e,
-            for (int s = layout.childEdges(born).start; s < layout.childEdges(born).end; s++) layout.childEdgeAt(s),
-          };
+    if (born == null) {
+      return const <int>{};
+    }
+    final ({int start, int end}) parents = layout.parentEdges(born);
+    final ({int start, int end}) children = layout.childEdges(born);
+    return <int>{
+      for (int e = parents.start; e < parents.end; e++) e,
+      for (int s = children.start; s < children.end; s++) layout.childEdgeAt(s),
+    };
   }
 
   final _vertical = ScrollController();
@@ -383,7 +386,8 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
       oldWidget.flash?.removeListener(_flashChanged);
       widget.flash?.addListener(_flashChanged);
     }
-    if (!identical(oldWidget.layout, widget.layout)) {
+    final bool newLayout = !identical(oldWidget.layout, widget.layout);
+    if (newLayout) {
       // A gap index belongs to its layout.
       _closeGap();
       _updateFocus();
@@ -396,7 +400,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
       // Before this build lays the new layout's cards out: they read the set.
       _enterKeys = entering;
       _enter.forward(from: 0);
-    } else if (!identical(oldWidget.layout, widget.layout)) {
+    } else if (newLayout) {
       _enterKeys = const <String>{};
     }
     final GraphTransition? transition = widget.transition;
@@ -411,7 +415,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
       if (widget.reveal != null && !identical(oldWidget.reveal, widget.reveal)) {
         _bornReveal = null; // The layout's own reveal (a go-to, an expand) wins over the born card's.
       }
-    } else if (!identical(oldWidget.layout, widget.layout) && _moving != null) {
+    } else if (newLayout && _moving != null) {
       // A layout without a transition ends the running one; its covered born card is still revealed, unless the
       // layout brings a new reveal of its own.
       final String? born = _bornReveal;
@@ -438,7 +442,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
       });
     }
     // A reveal or an anchor jump corrects the offset without notifying its listeners.
-    if (!identical(oldWidget.layout, widget.layout) ||
+    if (newLayout ||
         !identical(oldWidget.reveal, widget.reveal) ||
         !identical(oldWidget.content, widget.content) ||
         oldWidget.options.cardWidth != widget.options.cardWidth ||

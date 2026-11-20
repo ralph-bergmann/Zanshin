@@ -43,13 +43,14 @@ void main() {
         appearance: const ZsAppearance(reduceMotion: true),
       ),
     );
+    final Finder surface = find.byType(ZsSurface);
     expect(
-      tester.getTopLeft(find.text('no dot')).dx - tester.getTopLeft(find.byType(ZsSurface)).dx,
+      tester.getTopLeft(find.text('no dot')).dx - tester.getTopLeft(surface).dx,
       ZsSurface.borderWidth + 12,
       reason: 'without a dot the label starts at the 12 px padding inside the border, no gap before it',
     );
     await tester.pumpWidget(_ghost(ZsDragGhost(kind: ZsDragGhostKind.project, label: 'x' * 200)));
-    expect(tester.getSize(find.byType(ZsSurface)).width, lessThanOrEqualTo(ZsDragGhost.maxWidth));
+    expect(tester.getSize(surface).width, lessThanOrEqualTo(ZsDragGhost.maxWidth));
   });
 
   testWidgets('a group: the folder glyph instead of a dot', (tester) async {
@@ -68,9 +69,10 @@ void main() {
     expect(find.text('h'), findsNothing);
     expect(_surfaceAround(tester, 'To the top level').border, night.accentLine);
     expect(_surfaceAround(tester, 'To the top level').fill, night.tooltipBg);
-    expect(tester.widget<Text>(find.text('To the top level')).style?.color, night.text);
+    final Finder target = find.text('To the top level');
+    expect(tester.widget<Text>(target).style?.color, night.text);
     expect(
-      tester.getTopLeft(find.text('To the top level')).dy - tester.getBottomLeft(find.text('a')).dy,
+      tester.getTopLeft(target).dy - tester.getBottomLeft(find.text('a')).dy,
       greaterThan(8),
     );
 
@@ -89,15 +91,17 @@ void main() {
   testWidgets('tilted −1.5° at full motion, upright under Reduce motion', (tester) async {
     Matrix4 tilt() => tester.widget<Transform>(find.byType(Transform).first).transform;
     await tester.pumpWidget(_ghost(const ZsDragGhost(kind: ZsDragGhostKind.group, label: 'Work')));
-    expect(tilt(), isNot(Matrix4.identity()));
-    expect(tilt(), Matrix4.rotationZ(ZsDragGhost.tilt));
+    final Matrix4 fullMotion = tilt();
+    expect(fullMotion, isNot(Matrix4.identity()));
+    expect(fullMotion, Matrix4.rotationZ(ZsDragGhost.tilt));
     await tester.pumpWidget(
       _ghost(
         const ZsDragGhost(kind: ZsDragGhostKind.group, label: 'Work'),
         appearance: const ZsAppearance(reduceMotion: true),
       ),
     );
-    expect(tilt(), Matrix4.identity());
+    final Matrix4 reducedMotion = tilt();
+    expect(reducedMotion, Matrix4.identity());
   });
 
   testWidgets('a change (Story 10.10): @ badge, the id bold to its prefix and max(prefix, 8) long, the subject', (
@@ -131,8 +135,9 @@ void main() {
     // The command words: mono, --accent-line border, --text.
     final Finder words = find.text('jj rebase -s ovknlmro -o vruxwmqv');
     expect(_surfaceAround(tester, 'jj rebase -s ovknlmro -o vruxwmqv').border, night.accentLine);
-    expect(tester.widget<Text>(words).style?.fontFamily, contains('JetBrainsMono'));
-    expect(tester.widget<Text>(words).style?.color, night.text);
+    final Text wordsText = tester.widget<Text>(words);
+    expect(wordsText.style?.fontFamily, contains('JetBrainsMono'));
+    expect(wordsText.style?.color, night.text);
   });
 
   testWidgets('a bookmark: the 28 px pill with the glyph and the mono name; a hint as words', (tester) async {
@@ -156,8 +161,9 @@ void main() {
     );
     await tester.pumpWidget(_ghost(ghost));
     final Finder warning = find.text('Moves main back');
-    expect(tester.widget<Text>(warning).style?.color, night.warn);
-    expect(tester.widget<Text>(warning).style?.fontFamily, isNot(contains('JetBrainsMono')));
+    final Text warningText = tester.widget<Text>(warning);
+    expect(warningText.style?.color, night.warn);
+    expect(warningText.style?.fontFamily, isNot(contains('JetBrainsMono')));
     expect(_surfaceAround(tester, 'Moves main back'), same(_surfaceAround(tester, 'jj x')));
     expect(tester.getTopLeft(warning).dy, greaterThanOrEqualTo(tester.getBottomLeft(find.text('jj x')).dy));
     await tester.pumpWidget(
@@ -179,9 +185,12 @@ void main() {
       _ghost(const ZsDragGhost(kind: ZsDragGhostKind.bookmark, label: 'main', command: 'jj x', hideWords: true)),
     );
     expect(find.text('jj x'), findsNothing);
-    expect(tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 1);
+    final Finder fade = find.byType(AnimatedOpacity);
+    final AnimatedOpacity unmuted = tester.widget<AnimatedOpacity>(fade);
+    expect(unmuted.opacity, 1);
     await tester.pumpWidget(_ghost(const ZsDragGhost(kind: ZsDragGhostKind.bookmark, label: 'main', muted: true)));
-    expect(tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, ZsDragGhost.mutedOpacity);
+    final AnimatedOpacity muted = tester.widget<AnimatedOpacity>(fade);
+    expect(muted.opacity, ZsDragGhost.mutedOpacity);
   });
 
   testWidgets('hidden from VoiceOver and takes no pointer', (tester) async {

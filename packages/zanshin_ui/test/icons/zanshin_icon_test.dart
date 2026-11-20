@@ -61,11 +61,14 @@ void main() {
 
   testWidgets('a mounted icon takes a new size token', (tester) async {
     await tester.pumpWidget(_host(testIconRegistry, const ZanshinIcon(ZI.branch, size: ZsIconSize.lg)));
-    expect(tester.getSize(find.byType(ZanshinIcon)), const Size.square(16));
+    final Finder icon = find.byType(ZanshinIcon);
+    final Size large = tester.getSize(icon);
+    expect(large, const Size.square(16));
 
     await tester.pumpWidget(_host(testIconRegistry, const ZanshinIcon(ZI.branch, size: ZsIconSize.sm)));
-    expect(tester.getSize(find.byType(ZanshinIcon)), const Size.square(12));
-    expect(find.byType(ZanshinIcon), paints..scale(x: 12 / 16, y: 12 / 16));
+    final Size small = tester.getSize(icon);
+    expect(small, const Size.square(12));
+    expect(icon, paints..scale(x: 12 / 16, y: 12 / 16));
   });
 
   testWidgets('in a box forced larger than the token the glyph keeps its size, centred', (tester) async {

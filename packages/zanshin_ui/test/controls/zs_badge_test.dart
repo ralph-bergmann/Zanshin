@@ -22,10 +22,12 @@ void main() {
   testWidgets('accent: --accent with an inset --accent-line edge and a 2 px --fl-bg-solid cut-out', (tester) async {
     await tester.pumpWidget(_badge(3));
     await tester.pump(ZsMotion.full.durPop);
-    expect(tester.getSize(find.byType(ZsBadge)).height, 15);
-    expect(tester.getSize(find.byType(ZsBadge)).width, greaterThanOrEqualTo(15));
+    final Finder badge = find.byType(ZsBadge);
+    final Size size = tester.getSize(badge);
+    expect(size.height, 15);
+    expect(size.width, greaterThanOrEqualTo(15));
     expect(
-      find.byType(ZsBadge),
+      badge,
       paints
         ..something(ringOf(color: night.flBgSolid))
         ..something(rrectOf(color: night.accent))
@@ -37,8 +39,9 @@ void main() {
   testWidgets('neutral: --fl-on with --text-muted and no ring', (tester) async {
     await tester.pumpWidget(_badge(12, tone: ZsBadgeTone.neutral));
     await tester.pump(ZsMotion.full.durPop);
-    expect(find.byType(ZsBadge), paints..something(rrectOf(color: night.flOn)));
-    expect(find.byType(ZsBadge), isNot(paints..something(ringOf(color: night.flBgSolid))));
+    final Finder badge = find.byType(ZsBadge);
+    expect(badge, paints..something(rrectOf(color: night.flOn)));
+    expect(badge, isNot(paints..something(ringOf(color: night.flBgSolid))));
     expect(tester.widget<Text>(find.text('12')).style?.color, night.textMuted);
   });
 
@@ -63,9 +66,10 @@ void main() {
     await tester.pumpWidget(_badge(0));
     await tester.pump();
     await tester.pump(ZsMotion.full.durExit ~/ 2);
-    expect(find.text('3'), findsOneWidget, reason: 'the last value stays for the exit');
+    final Finder three = find.text('3');
+    expect(three, findsOneWidget, reason: 'the last value stays for the exit');
     await tester.pump(ZsMotion.full.durExit);
-    expect(find.text('3'), findsNothing);
+    expect(three, findsNothing);
   });
 
   testWidgets('under reduce motion it only fades: no scale', (tester) async {

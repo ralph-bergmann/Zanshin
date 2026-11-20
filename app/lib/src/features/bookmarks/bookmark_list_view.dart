@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show LocalBookmark, RemoteBookmark, ZanshinFfiException;
+import 'package:zanshin_core/zanshin_core.dart' show BookmarkKind, LocalBookmark, RemoteBookmark, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -566,12 +566,14 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
     final ZsColors colors = ZsColors.of(context);
     final bool inactive = ZsAppearance.of(context).inactive;
     final BookmarkRow row = widget.row;
+    final ListModel model = widget.model;
+    final BookmarkKind bookmarkKind = row.bookmark.kind;
     final bool pickable = _pickable;
     final bool blocked = row.pickable && !pickable;
     final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
     final bool ring = _focused && _focus.hasPrimaryFocus && !inactive;
     final bool tree = !widget.preview;
-    final bool untracked = switch (row.bookmark.kind) {
+    final bool untracked = switch (bookmarkKind) {
       RemoteBookmark(:final bool tracked) => !tracked,
       LocalBookmark() => false,
     };
@@ -605,7 +607,7 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
           SizedBox(
             width: 14,
             child: ZanshinIcon(
-              widget.model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
+              model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
               size: ZsIconSize.sm,
               color: colors.textDim,
             ),
@@ -618,13 +620,13 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
     // Story 10.10: a local bookmark drags onto the change it should point to (not while the actions are disabled; the
     // stale tooltip stays). Tags never drag.
     final Widget tile = GraphDragSource(
-      drag: widget.model.graph.drag,
+      drag: model.graph.drag,
       payload: GraphBookmarkDrag(name),
       enabled:
-          widget.model.kind == RefKind.bookmark &&
-          row.bookmark.kind is LocalBookmark &&
+          model.kind == RefKind.bookmark &&
+          bookmarkKind is LocalBookmark &&
           graphBookmarkDraggable(name) &&
-          widget.model.graph.actionsEnabled,
+          model.graph.actionsEnabled,
       child: _tile(colors, inactive, pickable, ring, content),
     );
     if (!tree) {

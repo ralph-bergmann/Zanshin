@@ -228,22 +228,27 @@ void main() {
       final ProjectRepo repo = await openRepo('context');
       final env = FakeProjectsEnvironment();
       final details = RepoGraphDetails(repo, env, root: pathOf('context'));
+      // ignore: prefer-moving-to-variable, reads the config again after each change
       expect(await details.diffContext(), (lines: 3, fromRepo: false), reason: "no entry: jj's default");
       ConfigEntry entry(String value, ConfigValueSource source) =>
           ConfigEntry(name: diffContextKey, value: value, source: source, path: null, overridden: false);
       for (final (String value, int? lines) in <(String, int?)>[('5', 5), ('"many"', null), ('-1', null)]) {
         env.configEntries[diffContextKey] = <ConfigEntry>[entry(value, ConfigValueSource.user)];
+        // ignore: prefer-moving-to-variable, reads the config again after each change
         expect(await details.diffContext(), (lines: lines, fromRepo: false), reason: value);
       }
+      final ConfigEntry userThree = entry('3', ConfigValueSource.user);
       // The repo layer wins, as in `jj diff` inside the workspace.
       env.configEntries[diffContextKey] = <ConfigEntry>[
-        entry('3', ConfigValueSource.user),
+        userThree,
         entry('7', ConfigValueSource.repo),
       ];
+      // ignore: prefer-moving-to-variable, reads the config again after each change
       expect(await details.diffContext(), (lines: 7, fromRepo: true));
       env.configEntries[diffContextKey] = <ConfigEntry>[entry('4', ConfigValueSource.workspace)];
+      // ignore: prefer-moving-to-variable, reads the config again after each change
       expect(await details.diffContext(), (lines: 4, fromRepo: true));
-      env.configEntries[diffContextKey] = <ConfigEntry>[entry('3', ConfigValueSource.user)];
+      env.configEntries[diffContextKey] = <ConfigEntry>[userThree];
       var writes = 0;
       void count() => writes++;
       env.configWrites.addListener(count);
@@ -251,6 +256,7 @@ void main() {
       env.configWrites.removeListener(count);
       expect(env.configCalls, <String>['set user diff.color-words.context 10']);
       expect(writes, 1, reason: 'the open diff reloads on it');
+      // ignore: prefer-moving-to-variable, reads the config again after each change
       expect(await details.diffContext(), (lines: 10, fromRepo: false));
     },
   );
@@ -263,10 +269,12 @@ void main() {
       final env = FakeProjectsEnvironment();
       final details = RepoGraphDetails(repo, env, root: pathOf('legacy'));
       const key = 'split.legacy-bookmark-behavior';
+      // ignore: prefer-moving-to-variable, reads the config again after each change
       expect(await details.splitLegacyBookmarks(), isNull, reason: 'a missing name');
       expect(env.configGetReads.single, '$key ${pathOf('legacy')}');
       for (final (String value, bool? legacy) in <(String, bool?)>[('true', true), ('false', false), ('"yes"', null)]) {
         env.configValues[key] = value;
+        // ignore: prefer-moving-to-variable, reads the config again after each change
         expect(await details.splitLegacyBookmarks(), legacy, reason: value);
       }
       env.configGetFailure = const ZanshinFfiException('jj.config_error', 'bad config');
@@ -280,23 +288,28 @@ void main() {
     final source = RepoOperationChangesSource(repo, environment: env, root: pathOf('op-context'));
     ConfigEntry entry(String value, ConfigValueSource source) =>
         ConfigEntry(name: diffContextKey, value: value, source: source, path: null, overridden: false);
+    // ignore: prefer-moving-to-variable, reads the config again after each change
     expect(await source.diffContext(), (lines: 3, fromRepo: false), reason: "no entry: jj's default");
     env.configEntries[diffContextKey] = <ConfigEntry>[
       entry('3', ConfigValueSource.user),
       entry('7', ConfigValueSource.repo),
     ];
+    // ignore: prefer-moving-to-variable, reads the config again after each change
     expect(await source.diffContext(), (lines: 7, fromRepo: true));
     env.configEntries[diffContextKey] = <ConfigEntry>[entry('4', ConfigValueSource.workspace)];
+    // ignore: prefer-moving-to-variable, reads the config again after each change
     expect(await source.diffContext(), (lines: 4, fromRepo: true));
     env.configEntries[diffContextKey] = <ConfigEntry>[entry('5', ConfigValueSource.user)];
+    // ignore: prefer-moving-to-variable, reads the config again after each change
     expect(await source.diffContext(), (lines: 5, fromRepo: false));
   });
 
   test("Story 10.24: RepoGraphDetails.diff reads the summary and a focused file's hunks", () async {
     final ProjectRepo repo = await openRepo('diff');
-    File('${pathOf('diff')}/a.txt').writeAsStringSync('one\ntwo\n');
-    File('${pathOf('diff')}/b.txt').writeAsStringSync('x\n');
-    final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf('diff'));
+    final String root = pathOf('diff');
+    File('$root/a.txt').writeAsStringSync('one\ntwo\n');
+    File('$root/b.txt').writeAsStringSync('x\n');
+    final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: root);
     // A commit id, as the inspector passes it (`show` snapshots the new files first).
     final String commitId = (await details.show('@')).change.commitId;
     final Diff summary = await details.diff(commitId, summary: true);
@@ -321,6 +334,7 @@ void main() {
     'GraphEdit through RepoGraphActions and the model moves @, then requests a layout; its undo moves it back',
     () async {
       final ProjectRepo repo = await openRepo('action');
+      // ignore: prefer-moving-to-variable, reads the status again after each change
       final String first = (await repo.handle.status()).workingCopyChangeId!;
       final String second = (await repo.handle.newChange(<String>[first])).newChangeIds.single;
       final source = _Counting(repo);
@@ -330,15 +344,19 @@ void main() {
       await until(() => model.layout != null);
       await settle();
       final int before = requests.length;
+      final Matcher done = isA<GraphActionDone>();
 
-      expect(await model.run(GraphEdit(first)), isA<GraphActionDone>());
+      expect(await model.run(GraphEdit(first)), done);
+      // ignore: prefer-moving-to-variable, reads the status again after each change
       expect((await repo.handle.status()).workingCopyChangeId, first);
       await until(() => requests.length > before);
 
       expect(model.undoable?.action, isA<GraphEdit>());
-      expect(await model.undoLast(), isA<GraphActionDone>());
+      expect(await model.undoLast(), done);
+      // ignore: prefer-moving-to-variable, reads the status again after each change
       expect((await repo.handle.status()).workingCopyChangeId, second);
-      expect(await model.redoLast(), isA<GraphActionDone>());
+      expect(await model.redoLast(), done);
+      // ignore: prefer-moving-to-variable, reads the status again after each change
       expect((await repo.handle.status()).workingCopyChangeId, first);
     },
   );
@@ -401,12 +419,15 @@ void main() {
       await repo.handle.show(revset: second);
       final String third = (await repo.handle.newChange(<String>[first])).newChangeIds.single;
       final GraphActionResult moved = await model.run(GraphRebase(source: <String>[second], onto: <String>[third]));
-      expect(moved, isA<GraphActionDone>(), reason: moved is GraphActionRefused ? '${moved.error}' : null);
+      final Matcher done = isA<GraphActionDone>();
+      expect(moved, done, reason: moved is GraphActionRefused ? '${moved.error}' : null);
+      // ignore: prefer-moving-to-variable, reads the parents again after each rebase
       expect(await parentsOf(repo, second), <String>[third]);
       expect(
         await model.run(GraphRebase(revisions: <String>[second], insertAfter: <String>[first])),
-        isA<GraphActionDone>(),
+        done,
       );
+      // ignore: prefer-moving-to-variable, reads the parents again after each rebase
       expect(await parentsOf(repo, second), <String>[first]);
       expect(await parentsOf(repo, third), <String>[second], reason: '-A inserts it between first and third');
     });
@@ -452,14 +473,17 @@ void main() {
 
     test('Story 10.25: commit of one of two files leaves the other in the new @', () async {
       final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo('commit');
-      File('${pathOf('commit')}/b.txt').writeAsStringSync('b\n');
-      File('${pathOf('commit')}/c.txt').writeAsStringSync('c\n');
+      final String root = pathOf('commit');
+      File('$root/b.txt').writeAsStringSync('b\n');
+      File('$root/c.txt').writeAsStringSync('c\n');
+      // ignore: prefer-moving-to-variable, snapshots the new files before the commit
       await repo.handle.show(revset: second);
       final GraphActionResult result = await model.run(
         GraphCommit(second, message: const <String>['Fix', 'Body'], paths: const <String>['b.txt']),
       );
       final String born = (result as GraphActionDone).outcome.born.single;
       expect((await repo.handle.status()).workingCopyChangeId, born);
+      // ignore: prefer-moving-to-variable, reads the change again after the commit
       final ShowEntry committed = (await repo.handle.show(revset: second)).single;
       expect(committed.change.description, 'Fix\n\nBody\n');
       expect(filesOf(committed), <String>['b.txt']);
@@ -468,9 +492,11 @@ void main() {
 
     test('Story 10.25: split through the runner keeps the selected files on the change, the rest on a new @', () async {
       final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo('split');
-      File('${pathOf('split')}/b.txt').writeAsStringSync('b\n');
-      File('${pathOf('split')}/c.txt').writeAsStringSync('c\n');
+      final String root = pathOf('split');
+      File('$root/b.txt').writeAsStringSync('b\n');
+      File('$root/c.txt').writeAsStringSync('c\n');
       // `show` snapshots the new files into @ first, as the inspector's read does.
+      // ignore: prefer-moving-to-variable, snapshots the new files before the split
       await repo.handle.show(revset: second);
       final GraphActionResult result = await model.run(
         GraphSplit(second, message: const <String>['Part'], paths: const <String>['b.txt']),
@@ -478,6 +504,7 @@ void main() {
       final String rest = (result as GraphActionDone).outcome.born.single;
       expect(result.outcome.undoable, isTrue, reason: 'the split copy carries committed');
       expect(model.undoable?.action, isA<GraphSplit>());
+      // ignore: prefer-moving-to-variable, reads the change again after the split
       final ShowEntry selected = (await repo.handle.show(revset: second)).single;
       expect(selected.change.description, 'Part\n');
       expect(filesOf(selected), <String>['b.txt']);
@@ -510,7 +537,8 @@ void main() {
         ..[1] = 'one\n'
         ..[14] = 'two\n'
         ..[27] = 'three\n';
-      file.writeAsStringSync(lines.join());
+      final String edited = lines.join();
+      file.writeAsStringSync(edited);
       final ShowEntry entry = (await repo.handle.show(revset: at)).single;
       final List<HunkKey> sections = (await repo.handle.diff(revision: at)).files.single.sections;
       expect(sections, hasLength(3));
@@ -566,7 +594,8 @@ void main() {
           ..[1] = 'one\n'
           ..[5] = 'two\n'
           ..[9] = 'three\n';
-        file.writeAsStringSync(lines.join());
+        final String edited = lines.join();
+        file.writeAsStringSync(edited);
         final ShowEntry entry = (await repo.handle.show(revset: at)).single;
         final FileDiff diff = (await repo.handle.diff(revision: at)).files.single;
         final Hunk hunk = diff.hunks.single;
@@ -640,18 +669,21 @@ void main() {
         line.segments.where((s) => s.kind != SegmentKind.removed).map((s) => s.text).join();
 
     /// The new texts (trimmed) of the changed rows and of the context rows, the gap rows and the folds among them.
-    _RowSummary summaryOf(List<DiffRow> rows) => (
-      changed: <String>[
-        for (final DiffRow row in rows)
-          if (row case DiffLineRow(:final HunkLine line) when line.kind != HunkLineKind.context) newText(line).trim(),
-      ],
-      context: <String>[
-        for (final DiffRow row in rows)
-          if (row case DiffLineRow(:final HunkLine line) when line.kind == HunkLineKind.context) newText(line).trim(),
-      ],
-      gaps: rows.whereType<DiffGapRow>().length,
-      folds: rows.whereType<DiffGapRow>().where((gap) => gap.part != null).length,
-    );
+    _RowSummary summaryOf(List<DiffRow> rows) {
+      final Iterable<DiffGapRow> gapRows = rows.whereType<DiffGapRow>();
+      return (
+        changed: <String>[
+          for (final DiffRow row in rows)
+            if (row case DiffLineRow(:final HunkLine line) when line.kind != HunkLineKind.context) newText(line).trim(),
+        ],
+        context: <String>[
+          for (final DiffRow row in rows)
+            if (row case DiffLineRow(:final HunkLine line) when line.kind == HunkLineKind.context) newText(line).trim(),
+        ],
+        gaps: gapRows.length,
+        folds: gapRows.where((gap) => gap.part != null).length,
+      );
+    }
 
     test(
       'Story 10.33: a Padding wrap at -b: only the new lines stay changed, the re-indented ones read as context',
@@ -699,7 +731,8 @@ void main() {
         <HunkLine>[for (final Hunk hunk in ignoring.hunks) ...hunk.lines],
       );
       final DiffGapRow gap = rows.whereType<DiffGapRow>().single;
-      expect((gap.count, gap.lines.length, gap.lines.first.left, gap.lines.first.right), (21, 21, 9, 11));
+      final HunkLine firstSkipped = gap.lines.first;
+      expect((gap.count, gap.lines.length, firstSkipped.left, firstSkipped.right), (21, 21, 9, 11));
       expect(
         rows.whereType<DiffLineRow>().where((row) => row.line.kind == HunkLineKind.removed && row.line.left! > 25),
         isEmpty,
@@ -813,14 +846,15 @@ void main() {
           DiffWhitespace.ignoreAllSpace,
         );
         final HunkKey part = exact.hunks.single.sections.single;
-        expect(summaryOf(rows).changed, contains('new'));
-        expect(summaryOf(rows).changed, isNot(contains('keep')), reason: 'it reads as context');
+        final _RowSummary summary = summaryOf(rows);
+        expect(summary.changed, contains('new'));
+        expect(summary.changed, isNot(contains('keep')), reason: 'it reads as context');
         final HunkLine keep = rows
             .whereType<DiffLineRow>()
             .map((row) => row.line)
             .singleWhere((line) => line.text == '  keep\n');
         expect(keep.segments.map((s) => (s.kind, s.text)), contains((SegmentKind.added, '  ')), reason: "jj's mark");
-        expect(summaryOf(rows).gaps, 0, reason: 'inside the context: no gap row');
+        expect(summary.gaps, 0, reason: 'inside the context: no gap row');
 
         final GraphActionResult result = await model.run(
           GraphCommit(
@@ -858,8 +892,9 @@ void main() {
       expect(summary.folds, 1);
       expect(summary.changed, <String>['three']);
       // The fold is the first block's row; its part indexes that block's parts.
-      final List<HunkKey> part = blocks.first.parts[blocks.first.foldParts.single];
-      expect(diffBlockRows(blocks.first).whereType<DiffGapRow>().single.part, blocks.first.foldParts.single);
+      final int fold = blocks.first.foldParts.single;
+      final List<HunkKey> part = blocks.first.parts[fold];
+      expect(diffBlockRows(blocks.first).whereType<DiffGapRow>().single.part, fold);
 
       final GraphActionResult result = await model.run(
         GraphCommit(
@@ -919,11 +954,14 @@ void main() {
 
     test('Story 10.26 (I1): committing a rename with its source path leaves no removal in the new @', () async {
       final ProjectRepo repo = await openRepo('rename', git: true);
-      File('${pathOf('rename')}/old.txt').writeAsStringSync('content to rename\n');
+      final String root = pathOf('rename');
+      File('$root/old.txt').writeAsStringSync('content to rename\n');
+      // ignore: prefer-moving-to-variable, reads the status again after the rename
       final String first = (await repo.handle.status()).workingCopyChangeId!;
       await repo.handle.newChange(<String>[first]);
-      File('${pathOf('rename')}/old.txt').renameSync('${pathOf('rename')}/new.txt');
-      File('${pathOf('rename')}/other.txt').writeAsStringSync('other\n');
+      File('$root/old.txt').renameSync('$root/new.txt');
+      File('$root/other.txt').writeAsStringSync('other\n');
+      // ignore: prefer-moving-to-variable, reads the status again after the rename
       final WorkingCopyStatus status = await repo.handle.status();
       final String at = status.workingCopyChangeId!;
       expect(
@@ -945,13 +983,16 @@ void main() {
       final lines = <String>[for (var i = 1; i <= 30; i++) 'line $i\n'];
       File('$root/old.txt').writeAsStringSync('content to rename\n');
       File('$root/x.txt').writeAsStringSync(lines.join());
+      // ignore: prefer-moving-to-variable, reads the status again after the edits
       final String first = (await repo.handle.status()).workingCopyChangeId!;
       await repo.handle.newChange(<String>[first]);
       File('$root/old.txt').renameSync('$root/new.txt');
       lines
         ..[1] = 'one\n'
         ..[27] = 'three\n';
-      File('$root/x.txt').writeAsStringSync(lines.join());
+      final String edited = lines.join();
+      File('$root/x.txt').writeAsStringSync(edited);
+      // ignore: prefer-moving-to-variable, reads the status again after the edits
       final String at = (await repo.handle.status()).workingCopyChangeId!;
       final ShowEntry entry = (await repo.handle.show(revset: at)).single;
       expect(entry.fileChanges.map((f) => (f.path, f.kind)), contains(('new.txt', FileChangeKind.renamed)));
@@ -988,8 +1029,10 @@ void main() {
       File('${pathOf('squash-plan')}/b.txt').writeAsStringSync('b\n');
       await repo.handle.describe(changeId: first, description: 'parent text\n');
       final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf('squash-plan'));
+      // ignore: prefer-moving-to-variable, reads the plan again after the child is described
       expect((await details.squashPlan(second)).combinedDescription, isNull);
       await repo.handle.describe(changeId: second, description: 'child text\n');
+      // ignore: prefer-moving-to-variable, reads the plan again after the child is described
       final String? combined = (await details.squashPlan(second)).combinedDescription;
       expect(combined, allOf(contains('parent text'), contains('child text')));
     });
@@ -1018,16 +1061,20 @@ void main() {
 
     test('bookmark create -r, move of a glob-like name, rename', () async {
       final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo('bookmarks');
+      final Matcher done = isA<GraphActionDone>();
       expect(
         await model.run(GraphBookmarkCreate(const <String>['f*', 'foo'], revision: first)),
-        isA<GraphActionDone>(),
+        done,
       );
+      // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
       expect(await bookmarksOf(repo), <String, String?>{'f*': first, 'foo': first});
 
-      expect(await model.run(GraphBookmarkMove(const <String>['f*'], to: second)), isA<GraphActionDone>());
+      expect(await model.run(GraphBookmarkMove(const <String>['f*'], to: second)), done);
+      // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
       expect(await bookmarksOf(repo), <String, String?>{'f*': second, 'foo': first});
 
-      expect(await model.run(const GraphBookmarkRename('foo', 'bar')), isA<GraphActionDone>());
+      expect(await model.run(const GraphBookmarkRename('foo', 'bar')), done);
+      // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
       expect(await bookmarksOf(repo), <String, String?>{'bar': first, 'f*': second});
     });
 
@@ -1051,14 +1098,19 @@ void main() {
       () async {
         final (ProjectRepo repo, GraphViewModel model, String first, _) = await setUpRepo('timeline');
         final source = RepoUndoTimelineSource(repo);
+        final Matcher done = isA<GraphActionDone>();
+        // ignore: prefer-moving-to-variable, reads the op log again after the describe
         final Operation before = (await source.opLog(limit: 1)).single;
-        expect(await model.run(GraphDescribe(first, 'described')), isA<GraphActionDone>());
+        expect(await model.run(GraphDescribe(first, 'described')), done);
+        // ignore: prefer-moving-to-variable, reads the op log again after the describe
         final Operation head = (await source.opLog(limit: 1)).single;
-        expect(await model.undoOperation(head.id, GraphLoggedOperation.of(head)), isA<GraphActionDone>());
+        expect(await model.undoOperation(head.id, GraphLoggedOperation.of(head)), done);
+        // ignore: prefer-moving-to-variable, reads the description again after each action
         expect(await descriptionOf(repo, first), isEmpty);
 
-        expect(await model.run(GraphDescribe(first, 'again')), isA<GraphActionDone>());
-        expect(await model.restoreOperation(shortOperationId(before.id)), isA<GraphActionDone>());
+        expect(await model.run(GraphDescribe(first, 'again')), done);
+        expect(await model.restoreOperation(shortOperationId(before.id)), done);
+        // ignore: prefer-moving-to-variable, reads the description again after each action
         expect(await descriptionOf(repo, first), isEmpty);
         expect(
           () => RepoGraphActions(repo).run(const GraphLoggedOperation('ff', 'x')),
@@ -1101,15 +1153,19 @@ void main() {
     }
 
     final source = RepoBookmarkListSource(repo);
+    // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
     final Bookmark row = (await source.bookmarks()).singleWhere(
       (b) => b.kind is RemoteBookmark && (b.kind as RemoteBookmark).remoteName == 'origin',
     );
     expect((row.name, (row.kind as RemoteBookmark).tracked), ('main', false));
 
     final actions = RepoGraphActions(repo);
+    // ignore: prefer-moving-to-variable, tracks again after the forget below
     await actions.run(const GraphBookmarkTrack('main', 'origin'));
+    // ignore: prefer-moving-to-variable, reads the remote bookmark again after each action
     expect((await origin())?.tracked, isTrue);
     await actions.run(const GraphBookmarkUntrack('main', 'origin'));
+    // ignore: prefer-moving-to-variable, reads the remote bookmark again after each action
     expect((await origin())?.tracked, isFalse);
 
     final String op = (await repo.handle.opLog(limit: 1)).single.id;
@@ -1125,31 +1181,40 @@ void main() {
     // Story 10.44: the tag list reads `jj tag list --all-remotes` as rows; the tag and forget verbs run.
     await repo.handle.tagSet(<String>['v1'], revision: row.target);
     final tags = RepoTagListSource(repo);
+    // ignore: prefer-moving-to-variable, reads the tags again after each action
     final Bookmark tag = (await tags.bookmarks()).single;
     expect((tag.name, tag.target), ('v1', row.target));
     expect(tag.kind, isA<LocalBookmark>());
     await actions.run(const GraphTagDelete(<String>['v1']));
+    // ignore: prefer-moving-to-variable, reads the tags again after each action
     expect(await tags.bookmarks(), isEmpty);
     // Story 10.45: jj tag set creates, refuses an existing name elsewhere, moves it with --allow-move.
     final String elsewhere = (await repo.handle.newChange(<String>[row.target!])).newChangeIds.single;
     await actions.run(GraphTagSet(const <String>['v2'], revision: row.target));
+    // ignore: prefer-moving-to-variable, reads the tags again after each action
     expect((await tags.bookmarks()).single.target, row.target);
     await expectLater(
       actions.run(GraphTagSet(const <String>['v2'], revision: elsewhere)),
       throwsA(isA<ZanshinFfiException>()),
     );
     await actions.run(GraphTagSet(const <String>['v2'], revision: elsewhere, allowMove: true));
+    // ignore: prefer-moving-to-variable, reads the tags again after each action
     final String? moved = (await tags.bookmarks()).single.target;
     expect(moved, isNot(row.target));
     await actions.run(const GraphTagDelete(<String>['v2']));
     await actions.run(GraphBookmarkCreate(const <String>['topic'], revision: row.target));
     await actions.run(const GraphBookmarkForget('topic'));
+    // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
     expect((await source.bookmarks()).where((b) => b.name == 'topic'), isEmpty);
     // Forget, unlike delete, untracks the remote copy at once and leaves it there.
+    // ignore: prefer-moving-to-variable, tracks again after the forget above
     await actions.run(const GraphBookmarkTrack('main', 'origin'));
+    // ignore: prefer-moving-to-variable, reads the remote bookmark again after each action
     expect((await origin())?.tracked, isTrue);
     await actions.run(const GraphBookmarkForget('main'));
+    // ignore: prefer-moving-to-variable, reads the bookmarks again after each action
     expect((await source.bookmarks()).where((b) => b.name == 'main' && b.kind is LocalBookmark), isEmpty);
+    // ignore: prefer-moving-to-variable, reads the remote bookmark again after each action
     expect((await origin())?.tracked, isFalse, reason: 'main@origin stays, untracked');
 
     // A remote tag, fetched from a second Git repository on disk: Track and Untrack flip it.
@@ -1180,11 +1245,14 @@ void main() {
       return null;
     }
 
+    // ignore: prefer-moving-to-variable, reads the remote tag again after each action
     final bool? before = await v9Tracked();
     expect(before, isNotNull, reason: 'the fetch brought v9@upstream');
     await actions.run(const GraphTagUntrack('v9', 'upstream'));
+    // ignore: prefer-moving-to-variable, reads the remote tag again after each action
     expect(await v9Tracked(), isFalse);
     await actions.run(const GraphTagTrack('v9', 'upstream'));
+    // ignore: prefer-moving-to-variable, reads the remote tag again after each action
     expect(await v9Tracked(), isTrue);
   });
 
@@ -1205,9 +1273,11 @@ void main() {
       final ProjectRepo repo = await openRepo(name);
       final String first = (await repo.handle.status()).workingCopyChangeId!;
       final String oldCommit = (await repo.handle.show(revset: first)).single.change.commitId;
+      // ignore: prefer-moving-to-variable, each call creates a new change
       final String second = (await repo.handle.newChange(<String>[first])).newChangeIds.single;
       // Described, so leaving it as @ does not abandon it.
       await repo.handle.describe(changeId: second, description: 'second');
+      // ignore: prefer-moving-to-variable, each call creates a new change
       final String third = (await repo.handle.newChange(<String>[first])).newChangeIds.single;
       await repo.handle.describe(changeId: first, description: 'rewritten');
       await repo.handle.abandon(<String>[third]);
@@ -1349,7 +1419,10 @@ void main() {
       );
       addTearDown(cleanup.dispose);
       // The mark lands first (4 keys), then the abandoned change's goes.
-      await until(() => viewed.load().contains(newMark) && viewed.load().length == 3);
+      await until(() {
+        final Set<String> marks = viewed.load();
+        return marks.contains(newMark) && marks.length == 3;
+      });
       expect(viewed.load(), <String>{'$first:fb:a.txt', '$second:fc:b.txt', newMark});
       expect(
         stacks.load(),

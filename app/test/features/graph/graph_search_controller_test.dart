@@ -2,6 +2,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_model.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
@@ -32,8 +33,9 @@ void main() {
     expect(store.loadRecent(), isEmpty);
     search.goTo('zzz', commitId: 'czzz', recent: false);
     expect(search.recent, isEmpty);
-    expect(search.view, isA<GraphAllView>(), reason: 'a hidden one still switches to all(), persisted');
-    expect(store.loadView(), isA<GraphAllView>());
+    final Matcher allView = isA<GraphAllView>();
+    expect(search.view, allView, reason: 'a hidden one still switches to all(), persisted');
+    expect(store.loadView(), allView);
 
     search.goTo('c', bookmark: 'dev');
     expect(search.recent, <GraphRecent>[const GraphRecentGoTo('c', bookmark: 'dev')]);
@@ -110,12 +112,15 @@ void main() {
     await search.showGap(gap);
     await pumpEventQueue();
     expect(search.view, isA<GraphAllView>());
-    expect(source.requests.last.revset, 'all()');
+    final List<GraphRequest> requests = source.requests;
+    final GraphRequest gapRequest = requests.last;
+    expect(gapRequest.revset, 'all()');
     expect(search.recent, contains(GraphRecentFilter(filter)));
     search.showDefault();
     await pumpEventQueue();
     expect(search.view, GraphShownView.defaultSearch);
-    expect(source.requests.last.revset, 'L');
+    final GraphRequest defaultRequest = requests.last;
+    expect(defaultRequest.revset, 'L');
   });
 
   group('Story 10.22: the jj log configurations', () {
@@ -163,15 +168,18 @@ void main() {
       expect((await rig(home: revsetDefaultAll)).source.requests.single.revset, 'all()');
       final ({GraphSearchController search, ValueNotifier<AppSettings> settings, ScriptedGraphSource source}) r =
           await rig(home: 'c2');
-      expect(r.source.requests.single.revset, 'author(substring:"lena")');
+      final List<GraphRequest> requests = r.source.requests;
+      expect(requests.single.revset, 'author(substring:"lena")');
       expect(r.search.defaultSearchRevset, 'author(substring:"lena")');
       r.search.showLog();
       await pumpEventQueue();
       expect(r.search.view, const GraphLogView());
-      expect(r.source.requests.last.revset, 'L');
+      final GraphRequest logRequest = requests.last;
+      expect(logRequest.revset, 'L');
       r.search.showConfig('c1');
       await pumpEventQueue();
-      expect(r.source.requests.last.revset, 'mine()');
+      final GraphRequest configRequest = requests.last;
+      expect(configRequest.revset, 'mine()');
     });
 
     test('a shown configuration that is gone reads as the default search, at load and when removed', () async {
@@ -179,13 +187,14 @@ void main() {
 
       final ({GraphSearchController search, ValueNotifier<AppSettings> settings, ScriptedGraphSource source}) r =
           await rig(view: const GraphConfigView('c1'));
-      expect(r.source.requests.single.revset, 'mine()');
+      final List<GraphRequest> requests = r.source.requests;
+      expect(requests.single.revset, 'mine()');
       r.settings.value = r.settings.value.copyWith(
         graph: r.settings.value.graph.copyWith(revsetConfigs: const <RevsetConfiguration>[lena]),
       );
       await pumpEventQueue();
       expect(r.search.view, GraphShownView.defaultSearch);
-      expect(r.source.requests.map((q) => q.revset), <String?>['mine()', 'L']);
+      expect(requests.map((q) => q.revset), <String?>['mine()', 'L']);
     });
 
     test("a change of the shown configuration's expression redraws once; any other change redraws nothing", () async {

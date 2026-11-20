@@ -92,7 +92,9 @@ void main() {
         localBookmark('main', 'k1'),
         remoteBookmark('main', 'origin', 'k2'),
         remoteBookmark('main', 'git', 'k1'),
+        // ignore: prefer-moving-to-variable, two equal rows from separate calls that must show once
         remoteBookmark('rel', 'origin', 'k3', tracked: false),
+        // ignore: prefer-moving-to-variable, two equal rows from separate calls that must show once
         remoteBookmark('rel', 'origin', 'k3', tracked: false),
         localBookmark('gone', null),
       ],
@@ -162,8 +164,9 @@ void main() {
         'v1',
       ).groups.singleWhere((g) => g.scope == GraphSearchScope.tag);
       expect(any.rows.whereType<GraphBookmarkRow>(), hasLength(2));
-      expect((any.rows.last as GraphMoreRow).count, 1);
-      expect((any.rows.last as GraphMoreRow).scope, GraphSearchScope.tag);
+      final more = any.rows.last as GraphMoreRow;
+      expect(more.count, 1);
+      expect(more.scope, GraphSearchScope.tag);
     });
 
     test('New runs jj new on the ref; Track only on an untracked remote ref', () {
@@ -200,15 +203,17 @@ void main() {
         'a',
       );
       final groups = <GraphSearchScope, List<GraphSearchRow>>{for (final g in s.groups) g.scope: g.rows};
-      expect(groups[GraphSearchScope.change]!.whereType<GraphChangeRow>(), hasLength(3));
+      final Matcher three = hasLength(3);
+      final Matcher two = hasLength(2);
+      expect(groups[GraphSearchScope.change]!.whereType<GraphChangeRow>(), three);
       expect((groups[GraphSearchScope.change]!.last as GraphMoreRow).count, 2);
-      expect(groups[GraphSearchScope.bookmark]!.whereType<GraphBookmarkRow>(), hasLength(2));
+      expect(groups[GraphSearchScope.bookmark]!.whereType<GraphBookmarkRow>(), two);
       expect((groups[GraphSearchScope.bookmark]!.last as GraphMoreRow).count, 2);
       expect(groups[GraphSearchScope.tag]!.whereType<GraphBookmarkRow>().map((r) => r.tag), <bool>[true, true]);
       expect((groups[GraphSearchScope.tag]!.last as GraphMoreRow).count, 1);
-      expect(groups[GraphSearchScope.author]!.whereType<GraphFilterRow>(), hasLength(2));
+      expect(groups[GraphSearchScope.author]!.whereType<GraphFilterRow>(), two);
       expect((groups[GraphSearchScope.author]!.last as GraphMoreRow).count, 2);
-      expect(groups[GraphSearchScope.file]!.whereType<GraphFilterRow>(), hasLength(3));
+      expect(groups[GraphSearchScope.file]!.whereType<GraphFilterRow>(), three);
       expect((groups[GraphSearchScope.file]!.last as GraphMoreRow).count, 1);
       expect(groups[GraphSearchScope.description], hasLength(1));
       expect(s.fallback, isFalse);
@@ -217,9 +222,10 @@ void main() {
     test('a single scope shows up to 8 rows; Author adds "containing" unless exactly one matches', () {
       final GraphSuggestions s = suggestGraphSearch(_index(changes: 12), GraphSearchScope.change, 'fix');
       expect(s.rows, hasLength(8));
-      final GraphSuggestions authors = suggestGraphSearch(_index(), GraphSearchScope.author, 'author');
+      final GraphSearchIndex fiveChanges = _index();
+      final GraphSuggestions authors = suggestGraphSearch(fiveChanges, GraphSearchScope.author, 'author');
       expect(authors.rows.whereType<GraphFilterRow>().last.kind, GraphFilterRowKind.contains);
-      final GraphSuggestions lena = suggestGraphSearch(_index(), GraphSearchScope.author, 'lena');
+      final GraphSuggestions lena = suggestGraphSearch(fiveChanges, GraphSearchScope.author, 'lena');
       expect(lena.rows.single, isA<GraphFilterRow>());
       expect((lena.rows.single as GraphFilterRow).filter.revset, 'author(exact:"Lena König")');
     });
@@ -232,8 +238,9 @@ void main() {
     test('Description: the description row and up to 6 changes by subject', () {
       final GraphSuggestions s = suggestGraphSearch(_index(changes: 9), GraphSearchScope.description, 'cache');
       expect(s.groups.first.rows.single, isA<GraphFilterRow>());
-      expect(s.groups.last.scope, GraphSearchScope.change);
-      expect(s.groups.last.rows, hasLength(6));
+      final GraphSearchGroup changes = s.groups.last;
+      expect(changes.scope, GraphSearchScope.change);
+      expect(changes.rows, hasLength(6));
     });
 
     test('no match in a scope: the note leads to Any; no match anywhere: nothing (Any keeps its description row)', () {
@@ -255,11 +262,13 @@ void main() {
         GraphSearchScope.file,
         'lib',
       );
-      expect((s.rows.first as GraphFilterRow).kind, GraphFilterRowKind.dir);
-      expect((s.rows.first as GraphFilterRow).filter.revset, 'files(cwd:"lib/")');
-      final GraphSuggestions glob = suggestGraphSearch(_index(), GraphSearchScope.file, '*.md');
+      final folder = s.rows.first as GraphFilterRow;
+      expect(folder.kind, GraphFilterRowKind.dir);
+      expect(folder.filter.revset, 'files(cwd:"lib/")');
+      final GraphSearchIndex noPaths = _index();
+      final GraphSuggestions glob = suggestGraphSearch(noPaths, GraphSearchScope.file, '*.md');
       expect((glob.rows.single as GraphFilterRow).filter.revset, 'files(glob:"*.md")');
-      final GraphSuggestions id = suggestGraphSearch(_index(), GraphSearchScope.any, 'kxk');
+      final GraphSuggestions id = suggestGraphSearch(noPaths, GraphSearchScope.any, 'kxk');
       expect((id.groups.first.rows.first as GraphChangeRow).how, GraphChangeMatch.id);
     });
 

@@ -83,15 +83,17 @@ void main() {
 
   testWidgets('a click on its open button closes the menu and does not open it again', (tester) async {
     await tester.pumpWidget(_host(focus: focus));
-    await tester.tap(find.text('Squash'));
+    final Finder squash = find.text('Squash');
+    await tester.tap(squash);
     await tester.pump();
     await tester.pump(_m.durMenu);
-    expect(find.byType(ZsMenuPanel), findsOneWidget);
-    await tester.tap(find.text('Squash'));
+    final Finder menu = find.byType(ZsMenuPanel);
+    expect(menu, findsOneWidget);
+    await tester.tap(squash);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(find.byType(ZsMenuPanel), findsNothing);
+    expect(menu, findsNothing);
   });
 
   testWidgets('Space and Return open it from the keyboard', (tester) async {
@@ -128,31 +130,41 @@ void main() {
     );
     await tester.pumpWidget(host(active: false));
     final Finder glyph = find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.viewOptions);
-    final Rect button = tester.getRect(find.byType(ZsMenuButton));
+    final Finder menuButton = find.byType(ZsMenuButton);
+    final Rect button = tester.getRect(menuButton);
     expect(button.height, 26);
-    expect(tester.getRect(glyph).size, const Size(14, 14));
-    expect(tester.getRect(_chevron).left - tester.getRect(glyph).right, 2);
-    expect(tester.getRect(glyph).left - button.left, 6);
-    expect(button.right - tester.getRect(_chevron).right, 5);
+    final Rect glyphRect = tester.getRect(glyph);
+    final Rect chevron = tester.getRect(_chevron);
+    expect(glyphRect.size, const Size(14, 14));
+    expect(chevron.left - glyphRect.right, 2);
+    expect(glyphRect.left - button.left, 6);
+    expect(button.right - chevron.right, 5);
     expect(find.text('Diff options'), findsNothing);
     expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'Diff options'), findsOneWidget);
     expect(find.bySemanticsLabel('Diff options'), findsOneWidget);
-    final Color rest = tester.widget<ZanshinIcon>(glyph).color!;
+    final ZanshinIcon atRest = tester.widget<ZanshinIcon>(glyph);
+    final Color rest = atRest.color!;
 
-    await tester.pumpWidget(host(active: true));
+    final Widget active = host(active: true);
+    await tester.pumpWidget(active);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    final Color accent = tester.widget<ZanshinIcon>(glyph).color!;
+    final ZanshinIcon whenActive = tester.widget<ZanshinIcon>(glyph);
+    final Color accent = whenActive.color!;
     expect(accent, isNot(rest));
     expect(accent, ZsColors.of(tester.element(glyph)).accent);
 
     // Disabled, an active glyph keeps the button's ink, not the accent.
     await tester.pumpWidget(host(active: true, disabledReason: 'Another action runs'));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(tester.widget<ZanshinIcon>(glyph).color, isNot(accent));
-    await tester.pumpWidget(host(active: true));
+    final ZanshinIcon whenDisabled = tester.widget<ZanshinIcon>(glyph);
+    expect(whenDisabled.color, isNot(accent));
+    await tester.pumpWidget(active);
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(ZsMenuButton));
+    await tester.tap(menuButton);
     await tester.pump();
     await tester.pump(_m.durMenu);
     expect(find.text('Ignore all whitespace'), findsOneWidget);

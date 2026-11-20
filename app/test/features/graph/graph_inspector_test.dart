@@ -659,9 +659,10 @@ void main() {
     expect(find.text('jj'), findsOneWidget);
     final List<InlineSpan> commit = spansOf('inspector-commit-id');
     expect((commit.first as TextSpan).text, 'cmmmmmmm', reason: 'max(commit prefix, 8); no prefix in this layout');
-    expect(find.text('git'), findsOneWidget);
-    final ZsColors colors = ZsColors.of(tester.element(find.text('git')));
-    expect(tester.widget<Text>(find.text('git')).style!.color, colors.textFaint);
+    final Finder git = find.text('git');
+    expect(git, findsOneWidget);
+    final ZsColors colors = ZsColors.of(tester.element(git));
+    expect(tester.widget<Text>(git).style!.color, colors.textFaint);
     final List<ZsTooltip> tips = tester
         .widgetList<ZsTooltip>(
           find.descendant(
@@ -738,7 +739,8 @@ void main() {
       final FocusNode other = Focus.of(tester.element(find.text('about $_mutable')))..requestFocus();
       await tester.pump();
       expect(other.hasFocus, isTrue);
-      await tester.tap(find.byKey(const ValueKey<String>('inspector-commit-id')));
+      final Finder commitId = find.byKey(const ValueKey<String>('inspector-commit-id'));
+      await tester.tap(commitId);
       await tester.pump();
       await tester.pump();
       expect(popover, findsOneWidget);
@@ -750,7 +752,7 @@ void main() {
       await esc(tester);
       expect(popover, findsNothing);
 
-      await tester.tap(find.byKey(const ValueKey<String>('inspector-commit-id')));
+      await tester.tap(commitId);
       await tester.pump();
       await tester.pump();
       expect(popover, findsOneWidget);
@@ -789,19 +791,21 @@ void main() {
       addTearDown(() => clipboard(tester, null));
       final List<String> announced = announcements(tester);
       await pump(tester);
+      final Finder commitId = _id('inspector-commit-id');
       expect(
-        tester.getSemantics(_id('inspector-commit-id')),
+        tester.getSemantics(commitId),
         isSemantics(label: 'c$_mutable', hint: 'Copies the full id', isButton: true, isFocusable: true),
       );
       // The control core's own node (↩ / Space act only on its primary focus).
       final FocusNode id = Focus.of(
-        tester.element(find.descendant(of: _id('inspector-commit-id'), matching: find.byType(Text)).first),
+        tester.element(find.descendant(of: commitId, matching: find.byType(Text)).first),
       )..requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(copiedTexts, <String>['c$_mutable']);
       expect(announced, <String>['Copied']);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(copiedTexts, <String>['c$_mutable', 'c$_mutable']);
@@ -809,6 +813,7 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
 
       clipboard(tester, (_) => throw PlatformException(code: 'clipboard'));
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();
@@ -870,8 +875,10 @@ void main() {
   testWidgets('a mutable change: Edit, the Squash split button, Abandon; tooltips are the commands', (tester) async {
     await pump(tester);
     expect(_tooltipOf(tester, 'inspector-edit'), 'jj edit mmmmmmmm');
-    expect(tester.widget<ZsButton>(_button('inspector-edit')).variant, ZsButtonVariant.primary);
-    expect(tester.widget<ZsButton>(_button('inspector-edit')).icon, ZI.workingCopyAt);
+    final Finder editButton = _button('inspector-edit');
+    final ZsButton edit = tester.widget<ZsButton>(editButton);
+    expect(edit.variant, ZsButtonVariant.primary);
+    expect(edit.icon, ZI.workingCopyAt);
     final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
     expect(
       (split.variant, split.tooltip, split.cmd, split.disabledReason, split.menuDisabledReason),
@@ -901,7 +908,7 @@ void main() {
     );
     expect(_tooltipOf(tester, 'inspector-abandon'), 'jj abandon mmmmmmmm');
     expect(_button('inspector-new'), findsNothing);
-    await tester.tap(_button('inspector-edit'));
+    await tester.tap(editButton);
     await tester.pump();
     expect(actions.ran.single, isA<GraphEdit>().having((a) => a.id, 'id', _mutable));
     await tester.pump();
@@ -1063,12 +1070,13 @@ void main() {
     expect(find.text('@ Working copy'), findsOneWidget);
     expect(find.text('Empty'), findsOneWidget);
     expect(find.text('No changes yet — whatever you edit in your editor lands here.'), findsOneWidget);
-    expect(find.descendant(of: _button('inspector-new'), matching: find.text('New change')), findsOneWidget);
+    final Finder newButton = _button('inspector-new');
+    expect(find.descendant(of: newButton, matching: find.text('New change')), findsOneWidget);
     expect(_tooltipOf(tester, 'inspector-new'), 'jj new wwwwwwww');
     expect(_squashMenu, findsOneWidget);
     expect(_button('inspector-abandon'), findsOneWidget);
     expect(_button('inspector-edit'), findsNothing);
-    await tester.tap(_button('inspector-new'));
+    await tester.tap(newButton);
     await tester.pump();
     expect(actions.ran.single, isA<GraphNew>().having((a) => a.parents, 'parents', <String>[_at]));
     await tester.pump();
@@ -1163,13 +1171,14 @@ void main() {
 
     testWidgets('selects the parent and reveals it (goTo)', (tester) async {
       await pump(tester);
-      expect(tester.widget<ZsControlCore>(_id('inspector-parent-jump-0')).disabledReason, isNull);
+      final Finder jump = _id('inspector-parent-jump-0');
+      expect(tester.widget<ZsControlCore>(jump).disabledReason, isNull);
       expect(tooltipOf(tester, 'inspector-parent-jump-0'), 'Select parent gggggggg');
       expect(
-        tester.getSemantics(_id('inspector-parent-jump-0')),
+        tester.getSemantics(jump),
         isSemantics(label: 'Select parent gggggggg', isButton: true, isEnabled: true),
       );
-      await tester.tap(_id('inspector-parent-jump-0'));
+      await tester.tap(jump);
       await tester.pump();
       await tester.pump();
       expect(graph.selected, _merge);
@@ -1225,8 +1234,9 @@ void main() {
       details.descriptions['2'] = 'm2\n';
       details.parents['2'] = <String>['m1'];
       await pump(tester, select: 'head');
-      expect(tester.widget<ZsControlCore>(_id('inspector-parent-jump-0')).disabledReason, isNull);
-      await tester.tap(_id('inspector-parent-jump-0'));
+      final Finder jump = _id('inspector-parent-jump-0');
+      expect(tester.widget<ZsControlCore>(jump).disabledReason, isNull);
+      await tester.tap(jump);
       await tester.pump();
       expect(graph.selected, 'm2');
       expect(source.requests.last.keepOpenKeys, contains('m2'));
@@ -1250,17 +1260,20 @@ void main() {
     }
 
     await drag('main@origin');
-    expect(graph.drag.payload, isNull);
+    final GraphDragPayload? payloadOfRemote = graph.drag.payload;
+    expect(payloadOfRemote, isNull);
     final TestGesture mouse = await tester.startGesture(
       tester.getCenter(find.text('main')),
       kind: PointerDeviceKind.mouse,
     );
     await mouse.moveBy(const Offset(30, 0));
     await tester.pump();
-    expect(graph.drag.payload, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'main'));
+    final GraphDragPayload? payloadWhileDragging = graph.drag.payload;
+    expect(payloadWhileDragging, isA<GraphBookmarkDrag>().having((p) => p.name, 'name', 'main'));
     await mouse.up();
     await tester.pump();
-    expect(graph.drag.payload, isNull, reason: 'a release on nothing cancels');
+    final GraphDragPayload? payloadOnRelease = graph.drag.payload;
+    expect(payloadOnRelease, isNull, reason: 'a release on nothing cancels');
     await unmount(tester);
   });
 
@@ -1277,36 +1290,41 @@ void main() {
     expect(find.textContaining('2 files', findRichText: true), findsOneWidget);
     // Story 10.39: a rename shows its new name first, its folder after it, `old → new` as the tooltip.
     // Story 10.42: the quiet word "from old.dart" follows the name (same folder: the old name only).
-    final Finder name = find.descendant(of: _fileRow('src/new.dart'), matching: find.textContaining('new.dart'));
+    final Finder newRow = _fileRow('src/new.dart');
+    final Finder aRow = _fileRow('src/a.dart');
+    final Finder name = find.descendant(of: newRow, matching: find.textContaining('new.dart'));
+    final Finder folder = find.descendant(of: newRow, matching: find.text('src/'));
     expect(name, findsOneWidget);
-    expect(tester.widget<Text>(name).textSpan!.toPlainText(), endsWith('from old.dart'));
-    expect(find.descendant(of: _fileRow('src/new.dart'), matching: find.text('src/')), findsOneWidget);
+    final Text nameText = tester.widget<Text>(name);
+    expect(nameText.textSpan!.toPlainText(), endsWith('from old.dart'));
+    expect(folder, findsOneWidget);
     expect(
-      tester
-          .widget<ZsTooltip>(find.descendant(of: _fileRow('src/new.dart'), matching: find.byType(ZsTooltip)).first)
-          .message,
+      tester.widget<ZsTooltip>(find.descendant(of: newRow, matching: find.byType(ZsTooltip)).first).message,
       'src/old.dart → src/new.dart',
     );
-    final ZsColors colors = ZsColors.of(tester.element(_fileRow('src/a.dart')));
+    final ZsColors colors = ZsColors.of(tester.element(aRow));
     expect(
-      tester.widget<Text>(name).style!.color,
+      nameText.style!.color,
       colors.text,
       reason: 'the name in --text',
     );
     expect(
-      tester.widget<Text>(find.descendant(of: _fileRow('src/new.dart'), matching: find.text('src/'))).style!.color,
+      tester.widget<Text>(folder).style!.color,
       colors.textFaint,
       reason: 'the folder in --text-faint',
     );
     bool current(String path) => tester.widget<InspectorFileRow>(_fileRow(path)).focused;
-    expect(current('src/new.dart'), isFalse);
-    await tester.tap(_fileRow('src/a.dart'));
+    final bool newFirst = current('src/new.dart');
+    expect(newFirst, isFalse);
+    await tester.tap(aRow);
     await tester.pump();
-    expect(current('src/a.dart'), isTrue, reason: 'the clicked row is focused');
+    final bool aClicked = current('src/a.dart');
+    expect(aClicked, isTrue, reason: 'the clicked row is focused');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     await tester.pump();
-    expect(current('src/new.dart'), isTrue, reason: 'the current row');
+    final bool newAfterDown = current('src/new.dart');
+    expect(newAfterDown, isTrue, reason: 'the current row');
     expect(inspector.focusedPath, 'src/new.dart', reason: '↓ shows the next file at once (Finder)');
     expect(details.focusReads.last.$2, <String>['src/new.dart']);
     final int reads = details.focusReads.length;
@@ -1316,7 +1334,8 @@ void main() {
     expect(details.focusReads.length, reads, reason: 'no harm: nothing new to read');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
-    expect(current('src/a.dart'), isTrue);
+    final bool aAfterUp = current('src/a.dart');
+    expect(aAfterUp, isTrue);
     expect(inspector.focusedPath, 'src/a.dart');
     await unmount(tester);
   });
@@ -1326,35 +1345,39 @@ void main() {
     await openForm(tester);
     expect(find.byType(ZsTextField), findsNWidgets(2), reason: 'only Zs controls');
     expect(_button('inspector-edit'), findsNothing, reason: 'the action row hides while the form is open');
-    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)), 'S');
-    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText)), 'D');
+    final Finder summary = _id('inspector-summary');
+    final Finder editable = find.byType(EditableText);
+    final Finder save = _button('inspector-save');
+    await tester.enterText(find.descendant(of: summary, matching: editable), 'S');
+    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), 'D');
     await tester.pump();
     expect(find.text('jj describe mmmmmmmmmmmm -m S -m D'), findsOneWidget, reason: 'the footer shows the command');
-    await tester.tap(_button('inspector-save'));
+    await tester.tap(save);
     await tester.pump();
     await tester.pump();
     await tester.pump();
     final describe = actions.ran.single as GraphDescribe;
     expect(describe.description, 'S\n\nD\n');
     expect(describe.command, 'jj describe $_mutable -m S -m D');
-    expect(_id('inspector-summary'), findsNothing, reason: 'the form closed');
+    expect(summary, findsNothing, reason: 'the form closed');
     expect(find.text('S'), findsOneWidget, reason: 'the title shows the new description');
     expect(find.text('D'), findsOneWidget);
 
     await openForm(tester);
-    await tester.tap(_button('inspector-save'));
+    await tester.tap(save);
     await tester.pump();
     await tester.pump();
     expect(actions.ran, hasLength(1), reason: 'the unchanged text sends nothing');
-    expect(_id('inspector-summary'), findsNothing);
+    expect(summary, findsNothing);
     await unmount(tester);
   });
 
   testWidgets('summary only saves "S\\n"; ↩ in Summary saves', (tester) async {
     await pump(tester);
     await openForm(tester);
-    final Finder summary = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
-    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText)), '');
+    final Finder editable = find.byType(EditableText);
+    final Finder summary = find.descendant(of: _id('inspector-summary'), matching: editable);
+    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), '');
     await tester.enterText(summary, 'S');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
@@ -1381,19 +1404,21 @@ void main() {
   testWidgets('a draft survives a selection change and comes back open', (tester) async {
     await pump(tester);
     await openForm(tester);
+    final Finder summaryRow = _id('inspector-summary');
+    final Finder summaryField = find.descendant(of: summaryRow, matching: find.byType(EditableText));
     await tester.enterText(
-      find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)),
+      summaryField,
       'draft',
     );
     graph.select(_at);
     await tester.pump();
     await tester.pump();
-    expect(_id('inspector-summary'), findsNothing);
+    expect(summaryRow, findsNothing);
     graph.select(_mutable);
     await tester.pump();
     await tester.pump();
     final EditableText summary = tester.widget<EditableText>(
-      find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)),
+      summaryField,
     );
     expect(summary.controller.text, 'draft');
     await unmount(tester);
@@ -1412,9 +1437,10 @@ void main() {
     testWidgets('untouched, then the selection clears: the title label comes back', (tester) async {
       await pump(tester);
       await openForm(tester);
-      expect(_id('inspector-summary'), findsOneWidget);
+      final Finder summary = _id('inspector-summary');
+      expect(summary, findsOneWidget);
       await leaveAndReturn(tester, null);
-      expect(_id('inspector-summary'), findsNothing);
+      expect(summary, findsNothing);
       expect(_id('inspector-title'), findsOneWidget);
       await unmount(tester);
     });
@@ -1439,6 +1465,7 @@ void main() {
     final Finder summary = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
     String shown() => tester.widget<EditableText>(summary).controller.text;
     const note = 'The description changed meanwhile.';
+    final Finder noteText = find.text(note);
 
     await openForm(tester);
     await tester.enterText(summary, 'about $_mutable');
@@ -1446,8 +1473,9 @@ void main() {
     details.descriptions[_mutable] = 'new\n';
     await reload(tester);
     await openForm(tester);
-    expect(shown(), 'new', reason: 'the draft still held the old prefill: the new description prefills');
-    expect(find.text(note), findsNothing);
+    final String shownUntouched = shown();
+    expect(shownUntouched, 'new', reason: 'the draft still held the old prefill: the new description prefills');
+    expect(noteText, findsNothing);
     expect(inspector.draftOf(_mutable), isNull);
 
     await tester.enterText(summary, 'my text');
@@ -1455,8 +1483,9 @@ void main() {
     details.descriptions[_mutable] = 'newer\n';
     await reload(tester);
     await openForm(tester);
-    expect(shown(), 'my text', reason: 'a typed draft survives');
-    expect(find.text(note), findsOneWidget);
+    final String shownTyped = shown();
+    expect(shownTyped, 'my text', reason: 'a typed draft survives');
+    expect(noteText, findsOneWidget);
     expect(inspector.describedMeanwhile(_mutable), isTrue);
     await unmount(tester);
   });
@@ -1464,15 +1493,18 @@ void main() {
   testWidgets('Esc: a dirty field only unfocuses, then the form closes, then the selection clears', (tester) async {
     await pump(tester);
     await openForm(tester);
-    final Finder field = find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText));
+    final Finder summary = _id('inspector-summary');
+    final Finder field = find.descendant(of: summary, matching: find.byType(EditableText));
     await tester.enterText(field, 'changed');
     await tester.pump();
-    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    final EditableText fieldTyped = tester.widget<EditableText>(field);
+    expect(fieldTyped.focusNode.hasFocus, isTrue);
     await esc(tester);
-    expect(_id('inspector-summary'), findsOneWidget, reason: 'the first Esc leaves the field');
-    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isFalse);
+    expect(summary, findsOneWidget, reason: 'the first Esc leaves the field');
+    final EditableText fieldAfterEsc = tester.widget<EditableText>(field);
+    expect(fieldAfterEsc.focusNode.hasFocus, isFalse);
     await esc(tester);
-    expect(_id('inspector-summary'), findsNothing, reason: 'the second closes the form');
+    expect(summary, findsNothing, reason: 'the second closes the form');
     expect(graph.selected, _mutable);
     await esc(tester);
     expect(graph.selected, isNull, reason: 'the third clears the selection');
@@ -1600,8 +1632,9 @@ void main() {
     );
     await pump(tester);
     await openForm(tester);
-    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)), 'S');
-    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText)), 'D');
+    final Finder editable = find.byType(EditableText);
+    await tester.enterText(find.descendant(of: _id('inspector-summary'), matching: editable), 'S');
+    await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), 'D');
     await tester.tap(_button('inspector-save'));
     await tester.pump();
     await tester.pump();
@@ -1614,9 +1647,10 @@ void main() {
   testWidgets('a conflicted change shows the Conflict flag in the warn colours', (tester) async {
     details.conflicted.add(_mutable);
     await pump(tester);
-    expect(find.text('Conflict'), findsOneWidget);
-    final ZsColors colors = ZsColors.of(tester.element(find.text('Conflict')));
-    expect(tester.widget<Text>(find.text('Conflict')).style!.color, colors.warn);
+    final Finder conflict = find.text('Conflict');
+    expect(conflict, findsOneWidget);
+    final ZsColors colors = ZsColors.of(tester.element(conflict));
+    expect(tester.widget<Text>(conflict).style!.color, colors.warn);
     await unmount(tester);
   });
 
@@ -1720,20 +1754,22 @@ void main() {
     ) async {
       await pump(tester);
       await settle(tester);
-      expect(find.text('1/2 viewed'), findsNothing, reason: 'the counter appears with the first viewed file');
+      final Finder counter = find.text('1/2 viewed');
+      final Finder oldLine = find.text('old a');
+      expect(counter, findsNothing, reason: 'the counter appears with the first viewed file');
       await tester.tap(find.byWidgetPredicate((w) => w is ZsControlCore && w.identifier == 'inspector-viewed'));
       await tester.pump();
       expect(find.text('Viewed — diff folded away. Click to show it again.'), findsOneWidget);
-      expect(find.text('old a'), findsNothing);
+      expect(oldLine, findsNothing);
       expect(find.byKey(const ValueKey<String>('inspector-file-viewed')), findsOneWidget);
-      expect(find.text('1/2 viewed'), findsOneWidget);
+      expect(counter, findsOneWidget);
       expect(find.text('Mark all'), findsOneWidget);
       expect(settings.projectStates.of('/r/a')!.value.viewedFiles, <String>['$_mutable:fa:src/a.dart']);
       await tester.tap(find.text('Viewed — diff folded away. Click to show it again.'));
       await tester.pump();
       expect(inspector.isViewed('src/a.dart'), isFalse);
-      expect(find.text('old a'), findsOneWidget);
-      expect(find.text('1/2 viewed'), findsNothing);
+      expect(oldLine, findsOneWidget);
+      expect(counter, findsNothing);
       await unmount(tester);
     });
 
@@ -1742,14 +1778,15 @@ void main() {
       await settle(tester);
       inspector.setViewed('src/a.dart', true);
       await tester.pump();
+      final Finder allViewed = find.text('all viewed');
       await tester.tap(find.text('Mark all'));
       await tester.pump();
-      expect(find.text('all viewed'), findsOneWidget);
+      expect(allViewed, findsOneWidget);
       expect(inspector.viewedCount, 2);
       await tester.tap(find.text('Reset'));
       await tester.pump();
       expect(inspector.viewedCount, 0);
-      expect(find.text('all viewed'), findsNothing);
+      expect(allViewed, findsNothing);
       expect(settings.projectStates.of('/r/a')!.value.viewedFiles, isEmpty);
       await unmount(tester);
     });
@@ -1883,13 +1920,14 @@ void main() {
     testWidgets('Side by side: chosen in the bar, written to the settings, follows another writer', (tester) async {
       await pump(tester);
       await settle(tester);
-      expect(find.byKey(const ValueKey<String>('inspector-diff-split')), findsNothing);
+      final Finder split = find.byKey(const ValueKey<String>('inspector-diff-split'));
+      expect(split, findsNothing);
       tester.widget<ZsSegmented<DiffLayoutSetting>>(find.byType(ZsSegmented<DiffLayoutSetting>)).onChanged!(
         DiffLayoutSetting.sideBySide,
       );
       await tester.pump();
       expect(settings.value.general.diffLayout, DiffLayoutSetting.sideBySide);
-      expect(find.byKey(const ValueKey<String>('inspector-diff-split')), findsOneWidget);
+      expect(split, findsOneWidget);
       unawaited(
         settings
             .update((s) => s.copyWith(general: s.general.copyWith(diffLayout: DiffLayoutSetting.unified)))
@@ -1897,7 +1935,7 @@ void main() {
       );
       await tester.pump();
       expect(inspector.layout, DiffLayoutSetting.unified);
-      expect(find.byKey(const ValueKey<String>('inspector-diff-split')), findsNothing);
+      expect(split, findsNothing);
       await unmount(tester);
     });
 
@@ -1934,8 +1972,11 @@ void main() {
       await settle(tester);
       final int reads = details.diffs.length;
       expect(inspector.wordMarks, isTrue, reason: 'on by default');
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).wordMarks, isTrue);
-      expect(find.byType(DiffWordMarks), findsOneWidget);
+      final Finder diffView = find.byType(InspectorDiffView);
+      final Finder marks = find.byType(DiffWordMarks);
+      final InspectorDiffView viewOn = tester.widget<InspectorDiffView>(diffView);
+      expect(viewOn.wordMarks, isTrue);
+      expect(marks, findsOneWidget);
       Future<void> flip(bool on) async {
         unawaited(
           settings
@@ -1948,12 +1989,13 @@ void main() {
 
       await flip(false);
       expect(inspector.wordMarks, isFalse);
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).wordMarks, isFalse);
-      expect(find.byType(DiffWordMarks), findsNothing, reason: 'repainted without fills');
+      final InspectorDiffView viewOff = tester.widget<InspectorDiffView>(diffView);
+      expect(viewOff.wordMarks, isFalse);
+      expect(marks, findsNothing, reason: 'repainted without fills');
       expect(find.text('oldnew a', findRichText: true), findsOneWidget, reason: 'the loaded diff stays');
       expect(inspector.focusedPath, 'src/a.dart');
       await flip(true);
-      expect(find.byType(DiffWordMarks), findsOneWidget);
+      expect(marks, findsOneWidget);
       expect(details.diffs, hasLength(reads), reason: 'the switch reloads nothing');
       await unmount(tester);
     });
@@ -1987,7 +2029,9 @@ void main() {
         'the glyph turns accent', (tester) async {
       await pump(tester);
       await settle(tester);
-      expect(tester.widget<ZsMenuButton>(optionsMenu()).active, isFalse);
+      final Finder menu = optionsMenu();
+      final ZsMenuButton menuAtShowAll = tester.widget<ZsMenuButton>(menu);
+      expect(menuAtShowAll.active, isFalse);
       expect(optionsRow(tester, 'diff-options-whitespace-showAll').checked, isTrue);
       final int reads = details.modes.length;
       final int summaries = details.diffs.where((d) => d.$3).length;
@@ -2004,7 +2048,8 @@ void main() {
       final InspectorDiffView view = tester.widget(find.byType(InspectorDiffView));
       expect(view.whitespace, DiffWhitespaceSetting.ignoreAll);
       expect(view.ignoring, same(inspector.focusedIgnoring));
-      expect(tester.widget<ZsMenuButton>(optionsMenu()).active, isTrue);
+      final ZsMenuButton menuAtIgnoreAll = tester.widget<ZsMenuButton>(menu);
+      expect(menuAtIgnoreAll.active, isTrue);
       expect(optionsRow(tester, 'diff-options-whitespace-ignoreAll').checked, isTrue);
 
       // Back to show all: one exact read, no ignoring side.
@@ -2069,13 +2114,14 @@ void main() {
         await pump(tester);
         await settle(tester);
         expect(inspector.hunkable('src/a.dart'), isFalse, reason: 'no sections: it takes no part picks');
+        final Finder keepLine = find.text('  keep');
         expect(find.text('1 more line with only whitespace changes'), findsOneWidget);
-        expect(find.text('  keep'), findsNothing);
+        expect(keepLine, findsNothing);
         inspector.togglePick('src/a.dart');
         await settle(tester);
         expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).revealAll, isTrue);
         expect(find.text('1 line with only whitespace changes'), findsOneWidget);
-        expect(find.text('  keep'), findsOneWidget, reason: 'the whole pick takes every line, so every line shows');
+        expect(keepLine, findsOneWidget, reason: 'the whole pick takes every line, so every line shows');
         expect(find.bySemanticsIdentifier('inspector-gap-hide'), findsNothing);
         await unmount(tester);
       },
@@ -2091,7 +2137,9 @@ void main() {
       );
       await pump(tester);
       await settle(tester);
-      final FileDiff? before = tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).ignoring;
+      final Finder diffView = find.byType(InspectorDiffView);
+      final InspectorDiffView viewBefore = tester.widget<InspectorDiffView>(diffView);
+      final FileDiff? before = viewBefore.ignoring;
       expect(before, isNotNull);
       details.holdDiff = true;
       inspector.configChanged();
@@ -2099,7 +2147,8 @@ void main() {
       expect(details.heldDiffs, hasLength(1));
       expect(inspector.focusedDiff, isNull);
       expect(inspector.previousDiff, isNotNull);
-      expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).ignoring, same(before));
+      final InspectorDiffView viewHeld = tester.widget<InspectorDiffView>(diffView);
+      expect(viewHeld.ignoring, same(before));
       final (String key, List<String> paths, Completer<Diff> held) = details.heldDiffs.single;
       held.complete(details.diffOf(key, paths: paths));
       await settle(tester);
@@ -2129,7 +2178,9 @@ void main() {
       await settle(tester);
       expect(inspector.contextLines, 5);
       expect(optionsRow(tester, 'diff-options-context-5').checked, isTrue);
-      expect(tester.widget<ZsMenuButton>(optionsMenu()).label, 'Diff options — Show all whitespace, 5 context lines');
+      final Finder menu = optionsMenu();
+      final ZsMenuButton menuAt5 = tester.widget<ZsMenuButton>(menu);
+      expect(menuAt5.label, 'Diff options — Show all whitespace, 5 context lines');
       details.afterContextWrite = inspector.configChanged;
       final int reads = details.focusReads.length;
       optionsRow(tester, 'diff-options-context-10').onSelected!();
@@ -2148,15 +2199,17 @@ void main() {
       details.context = 7;
       inspector.configChanged();
       await settle(tester);
+      final ZsMenuButton menuOffList = tester.widget<ZsMenuButton>(menu);
       expect(
-        tester.widget<ZsMenuButton>(optionsMenu()).entries.whereType<ZsMenuItem>().skip(3).map((item) => item.label),
+        menuOffList.entries.whereType<ZsMenuItem>().skip(3).map((item) => item.label),
         <String>['0', '1', '2', '3', '5', '7', '10', '20'],
       );
       details.context = null;
       inspector.configChanged();
       await settle(tester);
+      final ZsMenuButton menuUnreadable = tester.widget<ZsMenuButton>(menu);
       expect(
-        tester.widget<ZsMenuButton>(optionsMenu()).entries.whereType<ZsMenuItem>().skip(3).where((i) => i.checked!),
+        menuUnreadable.entries.whereType<ZsMenuItem>().skip(3).where((i) => i.checked!),
         isEmpty,
       );
       await unmount(tester);
@@ -2175,8 +2228,10 @@ void main() {
         expect(inspector.contextFromRepo, isTrue);
         expect(optionsRow(tester, 'diff-options-context-7').checked, isTrue);
         const note = "Set in this repository's config, which wins";
+        final Finder menu = optionsMenu();
+        final ZsMenuButton menuFromRepo = tester.widget<ZsMenuButton>(menu);
         expect(
-          tester.widget<ZsMenuButton>(optionsMenu()).entries.whereType<ZsMenuNote>().map((n) => n.label),
+          menuFromRepo.entries.whereType<ZsMenuNote>().map((n) => n.label),
           contains(note),
         );
         optionsRow(tester, 'diff-options-context-5').onSelected!();
@@ -2185,8 +2240,9 @@ void main() {
         details.contextFromRepo = false;
         inspector.configChanged();
         await settle(tester);
+        final ZsMenuButton menuFromUser = tester.widget<ZsMenuButton>(menu);
         expect(
-          tester.widget<ZsMenuButton>(optionsMenu()).entries.whereType<ZsMenuNote>().map((n) => n.label),
+          menuFromUser.entries.whereType<ZsMenuNote>().map((n) => n.label),
           isNot(contains(note)),
         );
         await unmount(tester);
@@ -2251,16 +2307,19 @@ void main() {
       await settle(tester);
       double opacityOf(String text) =>
           tester.widget<Opacity>(find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first).opacity;
-      expect(opacityOf('old a'), 1);
+      final Finder oldLine = find.text('old a');
+      final double oldLoaded = opacityOf('old a');
+      expect(oldLoaded, 1);
       await tester.tap(_fileRow('src/new.dart'));
       await settle(tester);
       expect(inspector.focusedPath, 'src/new.dart');
-      expect(find.text('old a'), findsOneWidget, reason: 'the previous diff stays while the new one loads');
-      expect(opacityOf('old a'), lessThan(1));
+      expect(oldLine, findsOneWidget, reason: 'the previous diff stays while the new one loads');
+      final double oldWhileLoading = opacityOf('old a');
+      expect(oldWhileLoading, lessThan(1));
       details.heldDiffs[1].$3.complete(details.diffOf(_mutable, paths: <String>['src/new.dart']));
       await settle(tester);
       expect(inspector.previousDiff, isNull);
-      expect(find.text('old a'), findsNothing);
+      expect(oldLine, findsNothing);
       expect(opacityOf('b one'), 1);
       await unmount(tester);
     });
@@ -2485,12 +2544,16 @@ void main() {
           FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ZsControlCore>()?.identifier;
       await tester.tap(field('inspector-composer-details'));
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      expect(focusedPart(), 'inspector-composer-run');
+      final String? focusedFirst = focusedPart();
+      expect(focusedFirst, 'inspector-composer-run');
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      expect(focusedPart(), 'inspector-composer-run-more');
+      final String? focusedSecond = focusedPart();
+      expect(focusedSecond, 'inspector-composer-run-more');
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -2507,14 +2570,15 @@ void main() {
     });
 
     testWidgets('everything on @ is a plain Commit; another change with a part is a plain Split', (tester) async {
+      final Finder runSplit = _split('inspector-composer-run');
       await pump(tester, select: _at);
-      expect(_split('inspector-composer-run'), findsNothing);
+      expect(runSplit, findsNothing);
       expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.commit, null));
       expect(inspector.composerActionAs(ComposerVerb.split), isNull, reason: 'no alternative to run');
       await unmount(tester);
       await pump(tester, width: 1000);
       await tap(tester, box('src/a.dart'));
-      expect(_split('inspector-composer-run'), findsNothing);
+      expect(runSplit, findsNothing);
       expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.split, null));
       await unmount(tester);
     });
@@ -2540,8 +2604,10 @@ void main() {
         await tap(tester, box('b.txt'));
         await type(tester, 'inspector-composer-summary', 'Fix');
         expect(inspector.composerBookmarks, <String>['feature'], reason: 'local bookmarks only');
-        expect(chip('rest', 'feature'), findsOneWidget);
-        expect(chip('selected', 'feature'), findsNothing);
+        final Finder restChip = chip('rest', 'feature');
+        final Finder selectedChip = chip('selected', 'feature');
+        expect(restChip, findsOneWidget);
+        expect(selectedChip, findsNothing);
         expect(
           find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'feature lands here'),
           findsOneWidget,
@@ -2556,8 +2622,8 @@ void main() {
         addTearDown(mouse.removePointer);
         await mouse.addPointer(location: tester.getCenter(find.text('jj commit')));
         await tester.pump();
-        expect(chip('selected', 'feature'), findsOneWidget);
-        expect(chip('rest', 'feature'), findsNothing);
+        expect(selectedChip, findsOneWidget);
+        expect(restChip, findsNothing);
         expect(shown(tester), 'jj commit -m Fix root:a.txt');
         expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
         expect(
@@ -2568,7 +2634,7 @@ void main() {
 
         await mouse.moveTo(Offset.zero);
         await tester.pump();
-        expect(chip('rest', 'feature'), findsOneWidget);
+        expect(restChip, findsOneWidget);
         expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
 
         // The keys move the same highlight; closing the menu returns the preview to the label's verb.
@@ -2580,7 +2646,7 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
         expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
-        expect(chip('rest', 'feature'), findsOneWidget);
+        expect(restChip, findsOneWidget);
         await unmount(tester);
       });
 
@@ -2625,14 +2691,15 @@ void main() {
         details.refuseLegacy = const ZanshinFfiException('jj.config_error', 'bad config');
         await pump(tester, select: _at);
         await tap(tester, box('b.txt'));
-        expect(chip('selected', 'feature'), findsNothing);
+        final Finder selectedChip = chip('selected', 'feature');
+        expect(selectedChip, findsNothing);
         expect(chip('rest', 'feature'), findsNothing);
         expect(notes(tester), <String?>[null, null]);
         expect(inspector.bookmarksLandOn(ComposerVerb.commit), ComposerPart.selected);
         await openMenu(tester);
         await tester.sendKeyEvent(LogicalKeyboardKey.end);
         await tester.pump();
-        expect(chip('selected', 'feature'), findsOneWidget);
+        expect(selectedChip, findsOneWidget);
         await unmount(tester);
       });
 
@@ -2653,17 +2720,20 @@ void main() {
 
       testWidgets('two names join with "and", three or more are counted', (tester) async {
         _atRefs = const <GraphRef>[GraphRef('a'), GraphRef('b')];
+        final Finder bBox = box('b.txt');
         await pump(tester, select: _at);
-        await tap(tester, box('b.txt'));
-        expect(notes(tester), <String>[
+        await tap(tester, bBox);
+        final List<String?> twoNames = notes(tester);
+        expect(twoNames, <String>[
           'a and b move to the new working copy',
           'a and b stay on this change, with the selected part',
         ]);
         await unmount(tester);
         _atRefs = const <GraphRef>[GraphRef('a'), GraphRef('b'), GraphRef('c')];
         await pump(tester, select: _at);
-        await tap(tester, box('b.txt'));
-        expect(notes(tester), <String>[
+        await tap(tester, bBox);
+        final List<String?> threeNames = notes(tester);
+        expect(threeNames, <String>[
           '3 bookmarks move to the new working copy',
           '3 bookmarks stay on this change, with the selected part',
         ]);
@@ -2769,7 +2839,8 @@ void main() {
     testWidgets('Story 10.40: split with everything picked shows only the hint and Cancel, keeps the draft, and runs '
         'nothing; one file less brings the fields back as typed', (tester) async {
       await pump(tester);
-      await tap(tester, box('src/a.dart'));
+      final Finder aBox = box('src/a.dart');
+      await tap(tester, aBox);
       await type(tester, 'inspector-composer-summary', 'Part');
       await type(tester, 'inspector-composer-details', 'More');
       await tap(tester, box('Select all'));
@@ -2794,7 +2865,7 @@ void main() {
         reason: "a rename picked whole takes its source's removal (deferred I1)",
       );
 
-      await tap(tester, box('src/a.dart'));
+      await tap(tester, aBox);
       expect(inspector.splitsEverything, isFalse);
       expect(tester.widget<ZsButton>(_button('inspector-composer-run')).onPressed, isNotNull);
       expect(find.byKey(const ValueKey<String>('inspector-composer-hint')), findsNothing);
@@ -2831,7 +2902,8 @@ void main() {
     ) async {
       await pump(tester, select: _at);
       await openForm(tester);
-      expect(_id('inspector-summary'), findsOneWidget);
+      final Finder summary = _id('inspector-summary');
+      expect(summary, findsOneWidget);
       await type(tester, 'inspector-composer-summary', 'Fix');
       details.descriptions[_at] = 'Fix\n';
       await runIt(tester);
@@ -2841,7 +2913,7 @@ void main() {
       graph.select(_at);
       await tester.pump();
       await tester.pump();
-      expect(_id('inspector-summary'), findsNothing);
+      expect(summary, findsNothing);
       expect(_id('inspector-title'), findsOneWidget);
       await unmount(tester);
     });
@@ -2901,7 +2973,9 @@ void main() {
       tester,
     ) async {
       await pump(tester);
-      await tap(tester, box('src/a.dart'));
+      final Finder aBox = box('src/a.dart');
+      final Finder summaryField = field('inspector-composer-summary');
+      await tap(tester, aBox);
       await type(tester, 'inspector-composer-summary', 'Keep');
       graph.select(_at);
       await tester.pump();
@@ -2910,12 +2984,14 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(checked(tester, 'src/a.dart'), isFalse, reason: 'a selection change resets the checks');
-      await tap(tester, box('src/a.dart'));
-      expect(tester.widget<EditableText>(field('inspector-composer-summary')).controller.text, 'Keep');
+      await tap(tester, aBox);
+      final EditableText summaryBack = tester.widget<EditableText>(summaryField);
+      expect(summaryBack.controller.text, 'Keep');
       await reload(tester);
       await tester.pump();
       expect(checked(tester, 'src/a.dart'), isTrue, reason: 'a reload keeps the still-listed checks');
-      expect(tester.widget<EditableText>(field('inspector-composer-summary')).controller.text, 'Keep');
+      final EditableText summaryReloaded = tester.widget<EditableText>(summaryField);
+      expect(summaryReloaded.controller.text, 'Keep');
       await unmount(tester);
     });
 
@@ -2923,12 +2999,15 @@ void main() {
       tester,
     ) async {
       await pump(tester, select: _at);
-      await tester.tap(field('inspector-composer-summary'));
+      final Finder summaryField = field('inspector-composer-summary');
+      await tester.tap(summaryField);
       await type(tester, 'inspector-composer-summary', 'x');
-      expect(tester.widget<EditableText>(field('inspector-composer-summary')).focusNode.hasFocus, isTrue);
+      final EditableText summaryTyped = tester.widget<EditableText>(summaryField);
+      expect(summaryTyped.focusNode.hasFocus, isTrue);
       await esc(tester);
       expect(graph.selected, _at);
-      expect(tester.widget<EditableText>(field('inspector-composer-summary')).focusNode.hasFocus, isFalse);
+      final EditableText summaryAfterEsc = tester.widget<EditableText>(summaryField);
+      expect(summaryAfterEsc.focusNode.hasFocus, isFalse);
       await esc(tester);
       expect(graph.selected, isNull);
       await unmount(tester);
@@ -2949,11 +3028,14 @@ void main() {
         .opacity;
 
     testWidgets('the composer rises 12 px and fades in; under reduce motion it only fades', (tester) async {
+      final Finder aBox = box('src/a.dart');
+      final Matcher raised = greaterThan(0);
+      final Matcher translucent = lessThan(1);
       await pump(tester);
-      await tester.tap(box('src/a.dart'));
+      await tester.tap(aBox);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
-      expect(rise(tester), greaterThan(0));
+      expect(rise(tester), raised);
       expect(rise(tester), lessThanOrEqualTo(12));
       await tester.pump(const Duration(milliseconds: 300));
       expect(rise(tester), 0);
@@ -2962,17 +3044,17 @@ void main() {
       await tester.tap(_button('inspector-composer-cancel'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 90));
-      expect(rise(tester), greaterThan(0));
-      expect(opacity(tester), lessThan(1));
+      expect(rise(tester), raised);
+      expect(opacity(tester), translucent);
       await tester.pump(const Duration(milliseconds: 200));
       await unmount(tester);
 
       await pump(tester, appearance: const ZsAppearance(reduceMotion: true));
-      await tester.tap(box('src/a.dart'));
+      await tester.tap(aBox);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
       expect(rise(tester), 0, reason: 'no movement');
-      expect(opacity(tester), lessThan(1), reason: 'the fade keeps its token');
+      expect(opacity(tester), translucent, reason: 'the fade keeps its token');
       await tester.pump(const Duration(milliseconds: 300));
       await unmount(tester);
     });
@@ -3103,8 +3185,9 @@ void main() {
     }
 
     Future<void> runIt(WidgetTester tester) async {
-      await tester.ensureVisible(_button('inspector-composer-run'));
-      await tester.tap(_button('inspector-composer-run'));
+      final Finder run = _button('inspector-composer-run');
+      await tester.ensureVisible(run);
+      await tester.tap(run);
       await settle(tester);
     }
 
@@ -3150,10 +3233,12 @@ void main() {
         'paths arm again', (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
-      await tap(tester, hunkBox(1));
-      expect(state(tester, hunkBox(1)), isFalse);
+      final Finder secondPart = hunkBox(1);
+      final Finder aFile = fileBox('a.txt');
+      await tap(tester, secondPart);
+      expect(state(tester, secondPart), isFalse);
       expect(state(tester, hunkBox(0)), isTrue);
-      expect(state(tester, fileBox('a.txt')), isNull, reason: 'mixed');
+      expect(state(tester, aFile), isNull, reason: 'mixed');
       expect(selectAll(tester), isNull, reason: 'mixed');
       final ZsColors colors = ZsColors.of(tester.element(composer));
       expect(edgeOf(tester, 1), isNull, reason: "an unpicked part's rows carry no edge");
@@ -3181,8 +3266,8 @@ void main() {
       );
       expect(commit.command, "jj commit -i -m ''");
 
-      await tap(tester, hunkBox(1));
-      expect(state(tester, fileBox('a.txt')), isTrue, reason: 'full again: whole');
+      await tap(tester, secondPart);
+      expect(state(tester, aFile), isTrue, reason: 'full again: whole');
       expect(selectAll(tester), isTrue);
       expect(shown(tester), "jj commit -m ''", reason: 'no -i for an all-whole selection');
       expect((inspector.composerAction! as GraphCommit).hunks, isNull);
@@ -3198,21 +3283,24 @@ void main() {
       await settle(tester);
       await focusFile(tester, 'b.sh');
       expect(inspector.focusedPath, 'b.sh');
-      expect(state(tester, checkbox('inspector-mode-check')), isTrue);
+      final Finder modeBox = checkbox('inspector-mode-check');
+      final Finder bshFile = fileBox('b.sh');
+      final Matcher keepsMode = contains('b.sh:mode+');
+      expect(state(tester, modeBox), isTrue);
       await tap(tester, hunkBox(0));
-      expect(state(tester, fileBox('b.sh')), isNull);
-      expect(state(tester, checkbox('inspector-mode-check')), isTrue);
+      expect(state(tester, bshFile), isNull);
+      expect(state(tester, modeBox), isTrue);
       final commit = inspector.composerActionAs(ComposerVerb.commit)! as GraphCommit;
-      expect(filesOf(commit.hunks), contains('b.sh:mode+'));
-      expect(filesOf((inspector.composerAction! as GraphSplit).hunks), contains('b.sh:mode+'));
+      expect(filesOf(commit.hunks), keepsMode);
+      expect(filesOf((inspector.composerAction! as GraphSplit).hunks), keepsMode);
       final FileSelection bsh = commit.hunks!.files.firstWhere(
         (f) => f.path == 'b.sh',
       );
       expect((bsh.mode, bsh.whole), (true, false));
       expect(bsh.hunks, isEmpty);
       // The mode off too: nothing of the file is left, its pick goes.
-      await tap(tester, checkbox('inspector-mode-check'));
-      expect(state(tester, fileBox('b.sh')), isFalse);
+      await tap(tester, modeBox);
+      expect(state(tester, bshFile), isFalse);
       expect(inspector.hasPick('b.sh'), isFalse);
       await unmount(tester);
     });
@@ -3221,8 +3309,9 @@ void main() {
       await pump(tester, select: _at);
       await settle(tester);
       await focusFile(tester, 'd.txt');
+      final Finder partBoxes = checkbox('inspector-part-check');
       expect(find.text('d1'), findsOneWidget, reason: 'its hunk shows');
-      expect(checkbox('inspector-part-check'), findsNothing);
+      expect(partBoxes, findsNothing);
       expect(checkbox('inspector-mode-check'), findsNothing);
       await unmount(tester);
 
@@ -3231,7 +3320,7 @@ void main() {
       await pump(tester, select: _left);
       await settle(tester);
       expect(find.text('gone'), findsOneWidget, reason: 'the diff shows');
-      expect(checkbox('inspector-part-check'), findsNothing);
+      expect(partBoxes, findsNothing);
       expect(checkbox('inspector-file-check'), findsNothing, reason: 'no file box either');
       expect(checkbox('inspector-select-all'), findsNothing);
       await unmount(tester);
@@ -3240,17 +3329,19 @@ void main() {
     testWidgets("the dimmed previous file's diff takes no hunk or mode checkboxes", (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
-      expect(checkbox('inspector-part-check'), findsNWidgets(3));
+      final Finder partBoxes = checkbox('inspector-part-check');
+      final Finder modeBox = checkbox('inspector-mode-check');
+      expect(partBoxes, findsNWidgets(3));
       details.holdDiff = true;
       await focusFile(tester, 'b.sh');
       expect(inspector.previousDiff, isNotNull);
-      expect(checkbox('inspector-part-check'), findsNothing);
-      expect(checkbox('inspector-mode-check'), findsNothing);
+      expect(partBoxes, findsNothing);
+      expect(modeBox, findsNothing);
       details.heldDiffs.single.$3.complete(details.diffOf(_at, paths: <String>['b.sh']));
       await settle(tester);
       expect(inspector.previousDiff, isNull);
-      expect(checkbox('inspector-mode-check'), findsOneWidget);
-      expect(checkbox('inspector-part-check'), findsOneWidget);
+      expect(modeBox, findsOneWidget);
+      expect(partBoxes, findsOneWidget);
       await unmount(tester);
     });
 
@@ -3272,11 +3363,12 @@ void main() {
       await focusFile(tester, 'new.txt');
       expect(inspector.focusedPath, 'new.txt');
       expect(inspector.hunkable('new.txt'), isFalse);
-      expect(checkbox('inspector-mode-check'), findsNothing);
+      final Finder modeBox = checkbox('inspector-mode-check');
+      expect(modeBox, findsNothing);
       await focusFile(tester, 'bin.dat');
       expect(find.text('Binary file'), findsOneWidget);
-      expect(state(tester, checkbox('inspector-mode-check')), isTrue);
-      await tap(tester, checkbox('inspector-mode-check'));
+      expect(state(tester, modeBox), isTrue);
+      await tap(tester, modeBox);
       expect(state(tester, fileBox('bin.dat')), isFalse, reason: 'nothing of it is left picked');
       await unmount(tester);
     });
@@ -3296,8 +3388,9 @@ void main() {
         ..holdDiff = true;
       await reload(tester);
       await settle(tester);
-      await tap(tester, hunkBox(1));
-      expect(state(tester, hunkBox(1)), isFalse, reason: 'the stale k2 is not added, so it does not show checked');
+      final Finder secondPart = hunkBox(1);
+      await tap(tester, secondPart);
+      expect(state(tester, secondPart), isFalse, reason: 'the stale k2 is not added, so it does not show checked');
       expect(filesOf((inspector.composerAction! as GraphSplit).hunks), 'm.txt:0');
       await unmount(tester);
     });
@@ -3306,8 +3399,9 @@ void main() {
       await pump(tester, width: 1000);
       await settle(tester);
       expect(composer, findsNothing);
-      expect(state(tester, hunkBox(0)), isFalse);
-      await tap(tester, hunkBox(0));
+      final Finder firstPart = hunkBox(0);
+      expect(state(tester, firstPart), isFalse);
+      await tap(tester, firstPart);
       expect(state(tester, fileBox('m.txt')), isNull);
       expect(composer, findsOneWidget);
       expect(shown(tester), "jj split -r mmmmmmmm -i -m 'about mmmmmmmmmmmm'");
@@ -3339,20 +3433,24 @@ void main() {
         'whole, from all clears', (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
-      await tap(tester, hunkBox(2));
-      expect(state(tester, fileBox('a.txt')), isNull);
-      await tap(tester, fileBox('a.txt'));
-      expect(state(tester, fileBox('a.txt')), isTrue);
-      expect(state(tester, hunkBox(2)), isTrue);
-      await tap(tester, fileBox('a.txt'));
-      expect(state(tester, fileBox('a.txt')), isFalse);
-      expect(state(tester, hunkBox(0)), isFalse);
+      final Finder firstPart = hunkBox(0);
+      final Finder thirdPart = hunkBox(2);
+      final Finder aFile = fileBox('a.txt');
+      final Finder allBox = checkbox('inspector-select-all');
+      await tap(tester, thirdPart);
+      expect(state(tester, aFile), isNull);
+      await tap(tester, aFile);
+      expect(state(tester, aFile), isTrue);
+      expect(state(tester, thirdPart), isTrue);
+      await tap(tester, aFile);
+      expect(state(tester, aFile), isFalse);
+      expect(state(tester, firstPart), isFalse);
       expect(selectAll(tester), isNull, reason: 'some files whole, one not');
-      await tap(tester, hunkBox(0));
-      await tap(tester, checkbox('inspector-select-all'));
+      await tap(tester, firstPart);
+      await tap(tester, allBox);
       expect(selectAll(tester), isTrue);
-      expect(state(tester, fileBox('a.txt')), isTrue);
-      await tap(tester, checkbox('inspector-select-all'));
+      expect(state(tester, aFile), isTrue);
+      await tap(tester, allBox);
       expect(selectAll(tester), isFalse);
       expect(inspector.pickedCount, 0);
       await unmount(tester);
@@ -3361,17 +3459,18 @@ void main() {
     testWidgets('Space on a focused hunk checkbox toggles it', (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
-      await tester.ensureVisible(hunkBox(1));
+      final Finder secondPart = hunkBox(1);
+      await tester.ensureVisible(secondPart);
       // The box's own focus node: the nearest one above its innermost widget.
       final FocusNode node = Focus.of(
-        tester.element(find.descendant(of: hunkBox(1), matching: find.byWidgetPredicate((_) => true)).last),
+        tester.element(find.descendant(of: secondPart, matching: find.byWidgetPredicate((_) => true)).last),
       );
       expect(node.skipTraversal, isFalse, reason: 'the hunk checkbox is a Tab stop');
       node.requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await settle(tester);
-      expect(state(tester, hunkBox(1)), isFalse);
+      expect(state(tester, secondPart), isFalse);
       await unmount(tester);
     });
 
@@ -3380,7 +3479,8 @@ void main() {
       await settle(tester);
       await tap(tester, hunkBox(0));
       await tap(tester, hunkBox(1));
-      expect(filesOf((inspector.composerAction! as GraphSplit).hunks), 'm.txt:0,5');
+      final splitBefore = inspector.composerAction! as GraphSplit;
+      expect(filesOf(splitBefore.hunks), 'm.txt:0,5');
       // m.txt was edited elsewhere: k2's section is gone, a new one came.
       const k5 = HunkKey(oldStart: 20, oldCount: 1, newStart: 20, newCount: 1);
       details.fileDiffs[_mutable] = <FileDiff>[
@@ -3388,7 +3488,8 @@ void main() {
       ];
       await reload(tester);
       await settle(tester);
-      expect(filesOf((inspector.composerAction! as GraphSplit).hunks), 'm.txt:0', reason: 'k1 stays, k2 went');
+      final splitAfterReload = inspector.composerAction! as GraphSplit;
+      expect(filesOf(splitAfterReload.hunks), 'm.txt:0', reason: 'k1 stays, k2 went');
       expect(state(tester, fileBox('m.txt')), isNull);
       await unmount(tester);
     });
@@ -3396,7 +3497,8 @@ void main() {
     testWidgets("a stale refusal shows jj's text; draft and picks stay", (tester) async {
       await pump(tester);
       await settle(tester);
-      await tap(tester, hunkBox(0));
+      final Finder firstPart = hunkBox(0);
+      await tap(tester, firstPart);
       actions.refuse = const ZanshinFfiException('jj.stale_selection', 'The selection was made against another tree');
       await runIt(tester);
       expect(
@@ -3404,7 +3506,7 @@ void main() {
         'The selection was made against another tree',
       );
       expect(state(tester, fileBox('m.txt')), isNull, reason: 'the picks stay');
-      expect(state(tester, hunkBox(0)), isTrue);
+      expect(state(tester, firstPart), isTrue);
       await tap(tester, hunkBox(1));
       expect(find.byKey(const ValueKey<String>('inspector-composer-error')), findsNothing, reason: 'an edit clears it');
       await unmount(tester);
@@ -3446,15 +3548,19 @@ void main() {
         tester,
       ) async {
         await mixed(tester);
-        expect(opacity(tester, fileBox('b.sh')), 0);
-        expect(opacity(tester, fileBox('d.txt')), 0);
+        final Finder bshBox = fileBox('b.sh');
+        final Finder dBox = fileBox('d.txt');
+        final Finder aBox = fileBox('a.txt');
+        final Finder secondPart = hunkBox(1);
+        expect(opacity(tester, bshBox), 0);
+        expect(opacity(tester, dBox), 0);
         expect(opacity(tester, fileBox('new.txt')), 1, reason: 'picked');
-        expect(state(tester, fileBox('a.txt')), isNull);
-        expect(opacity(tester, fileBox('a.txt')), 1, reason: 'half-picked');
+        expect(state(tester, aBox), isNull);
+        expect(opacity(tester, aBox), 1, reason: 'half-picked');
         expect(opacity(tester, checkbox('inspector-select-all')), 1, reason: 'the header is half-picked');
         expect(opacity(tester, hunkBox(0)), 1);
-        expect(opacity(tester, hunkBox(1)), 0);
-        final Offset hiddenAt = tester.getCenter(fileBox('b.sh'));
+        expect(opacity(tester, secondPart), 0);
+        final Offset hiddenAt = tester.getCenter(bshBox);
         final Finder name = find.descendant(of: _fileRow('b.sh'), matching: find.byType(Text)).first;
         final Offset nameAt = tester.getTopLeft(name);
 
@@ -3464,23 +3570,23 @@ void main() {
         addTearDown(mouse.removePointer);
         await mouse.moveTo(tester.getCenter(_fileRow('new.txt')));
         await settle(tester);
-        expect(opacity(tester, fileBox('b.sh')), 1);
-        expect(opacity(tester, fileBox('d.txt')), 1);
-        expect(opacity(tester, hunkBox(1)), 0, reason: "the code pane's boxes stay hidden");
-        expect(tester.getCenter(fileBox('b.sh')), hiddenAt, reason: 'the box keeps its place');
+        expect(opacity(tester, bshBox), 1);
+        expect(opacity(tester, dBox), 1);
+        expect(opacity(tester, secondPart), 0, reason: "the code pane's boxes stay hidden");
+        expect(tester.getCenter(bshBox), hiddenAt, reason: 'the box keeps its place');
         expect(tester.getTopLeft(name), nameAt, reason: 'the name keeps its place');
 
         // Hovering the code pane reveals only its boxes.
         await mouse.moveTo(tester.getCenter(find.text('n1')));
         await settle(tester);
-        expect(opacity(tester, hunkBox(1)), 1);
-        expect(opacity(tester, fileBox('b.sh')), 0);
+        expect(opacity(tester, secondPart), 1);
+        expect(opacity(tester, bshBox), 0);
 
         // Out of both.
         await mouse.moveTo(Offset.zero);
         await settle(tester);
-        expect(opacity(tester, hunkBox(1)), 0);
-        expect(opacity(tester, fileBox('b.sh')), 0);
+        expect(opacity(tester, secondPart), 0);
+        expect(opacity(tester, bshBox), 0);
         await unmount(tester);
       });
 
@@ -3516,16 +3622,18 @@ void main() {
         tester,
       ) async {
         await mixed(tester);
+        final Finder bshBox = fileBox('b.sh');
+        final Finder secondPart = hunkBox(1);
         expect(focusedPane(), isNull);
         await tabInto(tester, 'files');
-        expect(opacity(tester, fileBox('b.sh')), 1, reason: 'focus inside the files pane');
-        expect(opacity(tester, hunkBox(1)), 0);
+        expect(opacity(tester, bshBox), 1, reason: 'focus inside the files pane');
+        expect(opacity(tester, secondPart), 0);
         await tabInto(tester, 'code');
-        expect(opacity(tester, hunkBox(1)), 1, reason: 'focus inside the code pane');
-        expect(opacity(tester, fileBox('b.sh')), 0);
+        expect(opacity(tester, secondPart), 1, reason: 'focus inside the code pane');
+        expect(opacity(tester, bshBox), 0);
         FocusManager.instance.primaryFocus?.unfocus();
         await settle(tester);
-        expect(opacity(tester, hunkBox(1)), 0, reason: 'focus left');
+        expect(opacity(tester, secondPart), 0, reason: 'focus left');
         await unmount(tester);
       });
 
@@ -3536,17 +3644,21 @@ void main() {
         final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         addTearDown(mouse.removePointer);
-        await mouse.moveTo(tester.getCenter(_fileRow('b.sh')));
-        await mouse.down(tester.getCenter(_fileRow('b.sh')));
+        final Finder bshRow = _fileRow('b.sh');
+        final Finder dBox = fileBox('d.txt');
+        final Offset rowOnHover = tester.getCenter(bshRow);
+        await mouse.moveTo(rowOnHover);
+        final Offset rowOnPress = tester.getCenter(bshRow);
+        await mouse.down(rowOnPress);
         await mouse.up();
         await settle(tester);
         expect(focusedPane(), 'files', reason: 'the click focused the list');
         await mouse.moveTo(Offset.zero);
         await settle(tester);
-        expect(opacity(tester, fileBox('d.txt')), 0, reason: 'focus from a click alone');
+        expect(opacity(tester, dBox), 0, reason: 'focus from a click alone');
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await settle(tester);
-        expect(opacity(tester, fileBox('d.txt')), 1, reason: 'a key in the pane');
+        expect(opacity(tester, dBox), 1, reason: 'a key in the pane');
         await unmount(tester);
       });
 
@@ -3597,9 +3709,10 @@ void main() {
           findsNothing,
         );
         expect(checkbox('inspector-select-all'), findsNothing);
+        final Finder iRow = _fileRow('i.txt');
         expect(
-          tester.getTopLeft(find.descendant(of: _fileRow('i.txt'), matching: find.byType(Text)).first).dx -
-              tester.getTopLeft(_fileRow('i.txt')).dx,
+          tester.getTopLeft(find.descendant(of: iRow, matching: find.byType(Text)).first).dx -
+              tester.getTopLeft(iRow).dx,
           8,
           reason: 'left padding 8, as before',
         );
@@ -3656,9 +3769,10 @@ void main() {
             reason: gone,
           );
         }
-        final ZsColors colors = ZsColors.of(tester.element(_fileRow('a/new.dart')));
+        final Finder newRow = _fileRow('a/new.dart');
+        final ZsColors colors = ZsColors.of(tester.element(newRow));
         final InlineSpan word = tester
-            .widget<Text>(find.descendant(of: _fileRow('a/new.dart'), matching: find.textContaining('new.dart')).first)
+            .widget<Text>(find.descendant(of: newRow, matching: find.textContaining('new.dart')).first)
             .textSpan!;
         TextSpan? quiet(InlineSpan span, String text) {
           TextSpan? found;
@@ -3672,8 +3786,9 @@ void main() {
           return found;
         }
 
-        expect(quiet(word, 'new')!.style!.color, colors.add.withValues(alpha: colors.add.a * .85));
-        expect(quiet(word, 'new')!.style!.fontSize, 10.5);
+        final TextStyle newStyle = quiet(word, 'new')!.style!;
+        expect(newStyle.color, colors.add.withValues(alpha: colors.add.a * .85));
+        expect(newStyle.fontSize, 10.5);
         await unmount(tester);
       });
     }
@@ -3707,8 +3822,9 @@ void main() {
       }
       // A file's name sits where a folder's name at its depth sits (the folder glyph 14 + 6).
       expect(nameLeft(_fileRow('top.dart')), nameLeft(folder('a')), reason: 'depth 0');
-      expect(nameLeft(_fileRow('a/x.dart')), nameLeft(folder('a/b')), reason: 'depth 1');
-      expect(nameLeft(_fileRow('a/b/y.dart')) - nameLeft(_fileRow('a/x.dart')), 14, reason: 'one level deeper: 14');
+      final double xLeft = nameLeft(_fileRow('a/x.dart'));
+      expect(xLeft, nameLeft(folder('a/b')), reason: 'depth 1');
+      expect(nameLeft(_fileRow('a/b/y.dart')) - xLeft, 14, reason: 'one level deeper: 14');
       await unmount(tester);
     });
   });
@@ -3724,24 +3840,20 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(details.plans, <String>[_mutable]);
+      final Finder editable = find.byType(EditableText);
+      final Finder save = _button('inspector-save');
       expect(
-        tester
-            .widget<EditableText>(find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)))
-            .controller
-            .text,
+        tester.widget<EditableText>(find.descendant(of: _id('inspector-summary'), matching: editable)).controller.text,
         'A',
       );
       expect(
-        tester
-            .widget<EditableText>(find.descendant(of: _id('inspector-details'), matching: find.byType(EditableText)))
-            .controller
-            .text,
+        tester.widget<EditableText>(find.descendant(of: _id('inspector-details'), matching: editable)).controller.text,
         'B',
       );
-      expect(find.descendant(of: _button('inspector-save'), matching: find.text('Squash')), findsOneWidget);
+      expect(find.descendant(of: save, matching: find.text('Squash')), findsOneWidget);
       expect(find.text('jj squash -r mmmmmmmm'), findsOneWidget);
       expect(actions.ran, isEmpty);
-      await tester.tap(_button('inspector-save'));
+      await tester.tap(save);
       await tester.pump();
       await tester.pump();
       final squash = actions.ran.single as GraphSquash;
@@ -3759,9 +3871,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump();
-      expect(_id('inspector-summary'), findsOneWidget);
+      final Finder summary = _id('inspector-summary');
+      expect(summary, findsOneWidget);
       await reload(tester);
-      expect(_id('inspector-summary'), findsNothing);
+      expect(summary, findsNothing);
       expect(inspector.squashFormOf(_mutable), isNull);
       expect(actions.ran, isEmpty);
       await unmount(tester);
@@ -3774,9 +3887,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump();
-      expect(_id('inspector-summary'), findsOneWidget);
+      final Finder summary = _id('inspector-summary');
+      expect(summary, findsOneWidget);
       await esc(tester);
-      expect(_id('inspector-summary'), findsNothing);
+      expect(summary, findsNothing);
       expect(graph.selected, _mutable);
       await _chooseFromSquashMenu(tester, 'Squash into parent');
       await tester.pump();
@@ -3784,7 +3898,7 @@ void main() {
       await tester.pump();
       await tester.tap(_button('inspector-cancel'));
       await tester.pump();
-      expect(_id('inspector-summary'), findsNothing);
+      expect(summary, findsNothing);
       expect(actions.ran, isEmpty);
       await unmount(tester);
     });
@@ -3870,21 +3984,24 @@ void main() {
       await pump(tester, width: 900);
       await settle(tester);
       expect(axis(tester), Axis.horizontal);
-      final ZsSplitDivider before = tester.widget(divider());
+      final Finder bar = divider();
+      final ZsSplitDivider before = tester.widget(bar);
       expect(before.min, 220);
       expect(before.max, before.total - 320);
       final AppSettings stored = settings.value;
-      final TestGesture drag = await tester.startGesture(tester.getCenter(divider()), kind: PointerDeviceKind.mouse);
+      final TestGesture drag = await tester.startGesture(tester.getCenter(bar), kind: PointerDeviceKind.mouse);
       await drag.moveBy(const Offset(40, 0));
       await tester.pump();
       final double dragged = (before.value + 40).roundToDouble();
-      expect(tester.widget<ZsSplitDivider>(divider()).value, dragged, reason: 'it follows the pointer');
+      expect(tester.widget<ZsSplitDivider>(bar).value, dragged, reason: 'it follows the pointer');
       expect(settings.value, stored, reason: 'nothing is written per move');
       await drag.up();
       await tester.pump(const Duration(milliseconds: 500));
       final double share = dragged / before.total;
-      expect(settings.value.layout.inspectorFilesWide, closeTo(share, 1e-9));
-      expect(settings.value.layout.inspectorFilesNarrow, 0.38, reason: 'the other layout keeps its share');
+      final Matcher atShare = closeTo(share, 1e-9);
+      final LayoutSettings written = settings.value.layout;
+      expect(written.inspectorFilesWide, atShare);
+      expect(written.inspectorFilesNarrow, 0.38, reason: 'the other layout keeps its share');
       await unmount(tester);
       await settleSettingsWrites(tester, settings);
       final SettingsStore restarted = (await tester.runAsync(
@@ -3896,7 +4013,7 @@ void main() {
         viewed: ProjectViewedStore(restarted, '/r/a'),
         settings: restarted,
       );
-      expect(second.filesShare(wide: true), closeTo(share, 1e-9));
+      expect(second.filesShare(wide: true), atShare);
       expect(second.filesShare(wide: false), 0.38);
       second
         ..graph.dispose()
@@ -3906,11 +4023,14 @@ void main() {
     testWidgets('the split follows another settings writer', (tester) async {
       await pump(tester, width: 900);
       await settle(tester);
-      final double total = tester.widget<ZsSplitDivider>(divider()).total;
+      final Finder bar = divider();
+      final ZsSplitDivider before = tester.widget<ZsSplitDivider>(bar);
+      final double total = before.total;
       // The value changes at once; the write itself settles at teardown (it cannot finish in the fake zone).
       unawaited(settings.update((s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWide: .5))));
       await settle(tester);
-      expect(tester.widget<ZsSplitDivider>(divider()).value, closeTo(.5 * total, 1e-9));
+      final ZsSplitDivider after = tester.widget<ZsSplitDivider>(bar);
+      expect(after.value, closeTo(.5 * total, 1e-9));
       await unmount(tester);
     });
 
@@ -3929,9 +4049,10 @@ void main() {
         await pump(tester, width: width);
         await settle(tester);
         expect(axis(tester), wide ? Axis.horizontal : Axis.vertical);
-        await tester.tap(divider());
+        final Finder bar = divider();
+        await tester.tap(bar);
         await tester.pump(const Duration(milliseconds: 50));
-        await tester.tap(divider());
+        await tester.tap(bar);
         await settle(tester);
         final LayoutSettings layout = settings.value.layout;
         expect(wide ? layout.inspectorFilesWide : layout.inspectorFilesNarrow, closeTo(share, 1e-9));
@@ -3952,22 +4073,26 @@ void main() {
         await pump(tester);
         await settle(tester);
         Text text() => tester.widget<Text>(find.text(body));
-        expect(text().maxLines, 3);
-        expect(find.text('Show more'), findsOneWidget);
-        await tester.tap(find.text('Show more'));
+        final Finder showMore = find.text('Show more');
+        final Text closed = text();
+        expect(closed.maxLines, 3);
+        expect(showMore, findsOneWidget);
+        await tester.tap(showMore);
         await tester.pump();
-        expect(text().maxLines, isNull);
+        final Text opened = text();
+        expect(opened.maxLines, isNull);
         expect(find.text('Show less'), findsOneWidget);
         expect(inspector.isOpen(_mutable), isFalse, reason: 'the button does not open the describe form');
         graph.select(_left);
         await settle(tester);
-        expect(text().maxLines, 3, reason: 'another selection starts closed');
-        expect(find.text('Show more'), findsOneWidget);
+        final Text otherSelection = text();
+        expect(otherSelection.maxLines, 3, reason: 'another selection starts closed');
+        expect(showMore, findsOneWidget);
         details.descriptions[_mutable] = 'Subject\n\nshort\n';
         graph.select(_mutable);
         await settle(tester);
         expect(find.text('short'), findsOneWidget);
-        expect(find.text('Show more'), findsNothing, reason: 'a short body has no button');
+        expect(showMore, findsNothing, reason: 'a short body has no button');
         await unmount(tester);
       },
     );
@@ -4029,11 +4154,13 @@ void main() {
       }
 
       final ZsColors colors = ZsColors.of(tester.element(row));
-      expect(ringOf('f20.txt'), Border.all(color: colors.accent, width: 1.5));
+      final Border? ringFocused = ringOf('f20.txt');
+      expect(ringFocused, Border.all(color: colors.accent, width: 1.5));
       expect(ringOf('f19.txt'), isNull);
       FocusManager.instance.primaryFocus?.unfocus();
       await settle(tester);
-      expect(ringOf('f20.txt'), isNull, reason: 'no ring once the list loses focus');
+      final Border? ringUnfocused = ringOf('f20.txt');
+      expect(ringUnfocused, isNull, reason: 'no ring once the list loses focus');
       await unmount(tester);
     });
 
@@ -4083,7 +4210,10 @@ void main() {
         ..fileDiffs[_left] = <FileDiff>[long('f1.txt')];
       await pump(tester, width: 1000);
       await settle(tester);
-      await tester.tap(find.text('f1.txt').first);
+      final Finder f1Row = find.text('f1.txt').first;
+      final Finder scrollable = find.byType(Scrollable);
+      final Matcher atTopLeft = everyElement(0);
+      await tester.tap(f1Row);
       await settle(tester);
       List<ScrollPosition> diffScrolls() => tester
           .stateList<ScrollableState>(
@@ -4103,14 +4233,15 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await settle(tester);
       expect(inspector.focusedPath, 'f2.txt');
-      expect(diffScrolls().map((p) => p.pixels), everyElement(0), reason: 'another file starts at the top left');
+      final List<ScrollPosition> scrollsOfF2 = diffScrolls();
+      expect(scrollsOfF2.map((p) => p.pixels), atTopLeft, reason: 'another file starts at the top left');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await settle(tester);
       expect(inspector.focusedPath, 'f1.txt');
       await scrollDiff();
       final ScrollPosition list = tester
           .state<ScrollableState>(
-            find.ancestor(of: find.text('f0.txt').first, matching: find.byType(Scrollable)).first,
+            find.ancestor(of: find.text('f0.txt').first, matching: scrollable).first,
           )
           .position;
       list.jumpTo(list.maxScrollExtent);
@@ -4119,11 +4250,12 @@ void main() {
       graph.select(_left);
       await settle(tester);
       expect(inspector.focusedPath, 'f1.txt', reason: 'the same path on another change');
-      expect(diffScrolls().map((p) => p.pixels), everyElement(0), reason: 'another change starts at the top left');
+      final List<ScrollPosition> scrollsOfLeft = diffScrolls();
+      expect(scrollsOfLeft.map((p) => p.pixels), atTopLeft, reason: 'another change starts at the top left');
       expect(
         tester
             .state<ScrollableState>(
-              find.ancestor(of: find.text('f1.txt').first, matching: find.byType(Scrollable)).first,
+              find.ancestor(of: f1Row, matching: scrollable).first,
             )
             .position
             .pixels,
@@ -4141,7 +4273,9 @@ void main() {
       await settle(tester);
       await focusList(tester);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump(const Duration(milliseconds: 10));
       expect(inspector.focusedPath, 'f1.txt');
@@ -4154,8 +4288,9 @@ void main() {
       await settle(tester);
       expect(inspector.focusedPath, 'f1.txt', reason: 'the gone file is not focused');
       expect(details.focusReads.length, reads, reason: 'and not read');
-      final ZsColors colors = ZsColors.of(tester.element(find.text('f1.txt').first));
-      expect(tester.widget<Text>(find.text('f1.txt').first).style!.color, colors.text, reason: 'the current row');
+      final Finder f1Row = find.text('f1.txt').first;
+      final ZsColors colors = ZsColors.of(tester.element(f1Row));
+      expect(tester.widget<Text>(f1Row).style!.color, colors.text, reason: 'the current row');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
       await unmount(tester);
     });
@@ -4194,12 +4329,14 @@ void main() {
       }
       final ZsColors colors = ZsColors.of(tester.element(find.text('f0.txt').first));
       expect(tester.widget<Text>(find.text('f6.txt').first).style!.color, colors.text, reason: 'the current row');
-      expect(details.focusReads.length, reads + 1, reason: 'the key down read f1 only');
+      final int readsWhileHeld = details.focusReads.length;
+      expect(readsWhileHeld, reads + 1, reason: 'the key down read f1 only');
       expect(inspector.focusedPath, 'f1.txt');
       await tester.pump(const Duration(milliseconds: 100));
       await settle(tester);
       expect(inspector.focusedPath, 'f6.txt');
-      expect(details.focusReads.length, reads + 2);
+      final int readsAfterPause = details.focusReads.length;
+      expect(readsAfterPause, reads + 2);
       expect(details.focusReads.last.$2, <String>['f6.txt']);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowDown);
       await unmount(tester);
@@ -4216,20 +4353,25 @@ void main() {
       await settle(tester);
       expect(inspector.focusedPath, 'src/new.dart');
       expect(inspector.fileState('src/new.dart'), isFalse);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(inspector.fileState('src/new.dart'), isTrue);
       expect(inspector.isViewed('src/new.dart'), isFalse);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.pump();
       expect(inspector.isViewed('src/new.dart'), isTrue);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.pump();
       expect(inspector.isViewed('src/new.dart'), isFalse);
       // A held Space or V flips once, not per repeat.
       for (final key in <LogicalKeyboardKey>[LogicalKeyboardKey.space, LogicalKeyboardKey.keyV]) {
         await tester.sendKeyDownEvent(key);
+        // ignore: prefer-moving-to-variable, presses the key again after a state change
         await tester.sendKeyRepeatEvent(key);
+        // ignore: prefer-moving-to-variable, presses the key again after a state change
         await tester.sendKeyRepeatEvent(key);
         await tester.sendKeyUpEvent(key);
         await tester.pump();
@@ -4245,6 +4387,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('l.txt').first);
       await settle(tester);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(inspector.hasPick('l.txt'), isFalse);
@@ -4310,9 +4453,10 @@ void main() {
             true,
           ],
         );
-        await tester.ensureVisible(partBox(0));
+        final Finder firstPart = partBox(0);
+        await tester.ensureVisible(firstPart);
         await tester.pump();
-        await tester.tap(partBox(0));
+        await tester.tap(firstPart);
         await settle(tester);
         expect(
           <bool?>[for (var i = 0; i < 3; i++) tester.widget<ZsCheckbox>(partBox(i)).value],
@@ -4322,7 +4466,7 @@ void main() {
             true,
           ],
         );
-        expect(tester.widget<ZsCheckbox>(partBox(0)).label, 'Pick line 2', reason: 'the part names its lines');
+        expect(tester.widget<ZsCheckbox>(firstPart).label, 'Pick line 2', reason: 'the part names its lines');
         await unmount(tester);
       },
     );
@@ -4337,11 +4481,12 @@ void main() {
         reason: 'one box per part, no hunk box',
       );
       expect(find.text('3 parts'), findsNothing, reason: 'no hunk header');
-      await tester.ensureVisible(partBox(1));
+      final Finder secondPart = partBox(1);
+      await tester.ensureVisible(secondPart);
       await tester.pump();
-      await tester.tap(partBox(1));
+      await tester.tap(secondPart);
       await settle(tester);
-      expect(tester.widget<ZsCheckbox>(partBox(1)).value, isTrue);
+      expect(tester.widget<ZsCheckbox>(secondPart).value, isTrue);
       expect(tester.widget<ZsCheckbox>(partBox(0)).value, isFalse);
       final split = inspector.composerAction! as GraphSplit;
       expect(split.hunks!.files.single.hunks, <HunkKey>[s2]);
@@ -4390,17 +4535,21 @@ void main() {
         double opacity(Finder box) => tester
             .widget<AnimatedOpacity>(find.ancestor(of: box, matching: find.byType(AnimatedOpacity)).first)
             .opacity;
-        expect(opacity(partBox(0)), 0, reason: 'unpicked');
+        final Finder firstPart = partBox(0);
+        final double firstOutside = opacity(firstPart);
+        expect(firstOutside, 0, reason: 'unpicked');
         expect(opacity(partBox(1)), 1, reason: 'picked');
         final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);
         addTearDown(mouse.removePointer);
         await mouse.moveTo(tester.getCenter(find.text('c3')));
         await settle(tester);
-        expect(opacity(partBox(0)), 1, reason: 'the code pane is hovered');
+        final double firstHovered = opacity(firstPart);
+        expect(firstHovered, 1, reason: 'the code pane is hovered');
         await mouse.moveTo(Offset.zero);
         await settle(tester);
-        expect(opacity(partBox(0)), 0);
+        final double firstAfterLeave = opacity(firstPart);
+        expect(firstAfterLeave, 0);
         await unmount(tester);
       },
     );
@@ -4478,13 +4627,14 @@ void main() {
       gappedParts();
       await pump(tester, width: 1000);
       await settle(tester);
-      expect(find.text('30 unchanged lines'), findsOneWidget, reason: 'the bottom gap');
+      final Finder bottomGap = find.text('30 unchanged lines');
+      expect(bottomGap, findsOneWidget, reason: 'the bottom gap');
       expect(find.text('2 unchanged lines'), findsNWidgets(2), reason: 'the holes inside the hunk');
       await showAll(tester);
       expect(details.lineReads, <(String, String, int, int, DiffWhitespace)>[
         ('c$_mutable', 'p.txt', 10, 40, DiffWhitespace.exact),
       ]);
-      expect(find.text('30 unchanged lines'), findsNothing, reason: 'opened whole, the row goes');
+      expect(bottomGap, findsNothing, reason: 'opened whole, the row goes');
       expect(find.text('tail 40'), findsOneWidget);
       await unmount(tester);
     });
@@ -4538,11 +4688,12 @@ void main() {
       await reload(tester);
       await settle(tester);
       expect(details.heldDiffs, hasLength(1), reason: 'the new focus read');
+      final Finder oldTail = find.text('tail 40');
       await showAll(tester);
       expect(details.lineReads, <(String, String, int, int, DiffWhitespace)>[
         ('c$_mutable', 'p.txt', 10, 40, DiffWhitespace.exact),
       ], reason: 'the diff on screen is still c…');
-      expect(find.text('tail 40'), findsOneWidget);
+      expect(oldTail, findsOneWidget);
       details.lines = <HunkLine>[
         for (var n = 11; n <= 40; n++) HunkLine(kind: HunkLineKind.context, text: 'new $n\n', left: n, right: n),
       ];
@@ -4552,7 +4703,7 @@ void main() {
         ('c$_mutable', 'p.txt', 10, 40, DiffWhitespace.exact),
         ('d$_mutable', 'p.txt', 10, 40, DiffWhitespace.exact),
       ]);
-      expect(find.text('tail 40'), findsNothing);
+      expect(oldTail, findsNothing);
       expect(find.text('new 40'), findsOneWidget, reason: "the new commit's lines");
       expect(find.text('30 unchanged lines'), findsNothing, reason: 'still open whole');
       await unmount(tester);
@@ -4563,13 +4714,14 @@ void main() {
       await pump(tester, width: 1000);
       await settle(tester);
       await showAll(tester);
-      expect(find.text('tail 40'), findsOneWidget);
+      final Finder tail = find.text('tail 40');
+      expect(tail, findsOneWidget);
       details.refuseLines = const ZanshinFfiException('jj.internal', 'no');
       _commit = 'd';
       await reload(tester);
       await settle(tester);
       expect(details.lineReads.last.$1, 'd$_mutable');
-      expect(find.text('tail 40'), findsNothing);
+      expect(tail, findsNothing);
       expect(find.text('30 unchanged lines'), findsOneWidget, reason: 'closed again');
       await unmount(tester);
     });
@@ -4766,11 +4918,12 @@ void main() {
       ];
       await pump(tester);
       await settle(tester);
-      expect(find.byKey(const ValueKey<String>('inspector-folder src')), findsNothing, reason: 'flat by default');
+      final Finder folder = find.byKey(const ValueKey<String>('inspector-folder src'));
+      expect(folder, findsNothing, reason: 'flat by default');
       await tester.tap(find.bySemanticsLabel('Tree'));
       await settle(tester);
       expect(settings.value.general.diffFileList, DiffFileListSetting.tree);
-      expect(find.byKey(const ValueKey<String>('inspector-folder src')), findsOneWidget);
+      expect(folder, findsOneWidget);
       await unmount(tester);
       await settleSettingsWrites(tester, settings);
 
@@ -4779,7 +4932,7 @@ void main() {
       await pump(tester);
       await settle(tester);
       expect(inspector.fileList, DiffFileListSetting.tree);
-      expect(find.byKey(const ValueKey<String>('inspector-folder src')), findsOneWidget);
+      expect(folder, findsOneWidget);
       for (final path in <String>['src/a.dart', 'src/new.dart', 'top.txt']) {
         expect(_fileRow(path), findsOneWidget, reason: path);
         expect(tester.widget<InspectorFileRow>(_fileRow(path)).tree, isTrue);
@@ -4810,7 +4963,8 @@ void main() {
           )
           .name;
       // Story 10.42: open / closed in the glyph only — no chevron, no count, no ±.
-      expect(glyph(), ZI.folderOpen);
+      final String glyphAtStart = glyph();
+      expect(glyphAtStart, ZI.folderOpen);
       for (final gone in <String>[ZI.chevronDown, ZI.chevronRight]) {
         expect(
           find.descendant(of: folder, matching: find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == gone)),
@@ -4827,12 +4981,15 @@ void main() {
         findsNothing,
         reason: 'no summed ±',
       );
-      expect(row().folder.files, hasLength(3));
+      final InspectorFolderRow rowAtStart = row();
+      expect(rowAtStart.folder.files, hasLength(3));
       // Mixed with one of three picked; a click picks all, the next none.
       inspector.togglePick('src/b.dart');
       await tester.pump();
-      expect(row().picked, isNull);
-      await tester.tap(find.descendant(of: folder, matching: find.byType(ZsCheckbox)));
+      final InspectorFolderRow rowMixed = row();
+      expect(rowMixed.picked, isNull);
+      final Finder folderBox = find.descendant(of: folder, matching: find.byType(ZsCheckbox));
+      await tester.tap(folderBox);
       await tester.pump();
       expect(
         <bool?>[
@@ -4844,25 +5001,33 @@ void main() {
           true,
         ],
       );
-      await tester.tap(find.descendant(of: folder, matching: find.byType(ZsCheckbox)));
+      await tester.tap(folderBox);
       await tester.pump();
-      expect(row().picked, isFalse);
+      final InspectorFolderRow rowNone = row();
+      expect(rowNone.picked, isFalse);
 
       await tester.tap(_fileRow('src/b.dart'));
       await settle(tester);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await settle(tester);
-      expect(row().current, isTrue, reason: '← on a file: its folder is current');
+      final InspectorFolderRow rowCurrent = row();
+      expect(rowCurrent.current, isTrue, reason: '← on a file: its folder is current');
       expect(inspector.focusedPath, 'src/b.dart', reason: 'a folder only becomes current');
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await settle(tester);
       expect(inspector.collapsed, <String>{'src'});
       expect(_fileRow('src/a.dart'), findsNothing);
-      expect(glyph(), ZI.folder, reason: 'collapsed: the closed folder');
+      final String glyphCollapsed = glyph();
+      expect(glyphCollapsed, ZI.folder, reason: 'collapsed: the closed folder');
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await settle(tester);
       expect(inspector.collapsed, isEmpty);
-      expect(glyph(), ZI.folderOpen);
+      final String glyphExpanded = glyph();
+      expect(glyphExpanded, ZI.folderOpen);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await settle(tester);
       expect(inspector.focusedPath, 'src/a.dart', reason: '→ on an open folder: its first child');
@@ -4888,7 +5053,8 @@ void main() {
       unawaited(settings.update((s) => s.copyWith.general(editor: 'idea')));
       await pump(tester, files: files());
       await settle(tester);
-      await tester.tap(_fileRow('src/a.dart'));
+      final Finder aRow = _fileRow('src/a.dart');
+      await tester.tap(aRow);
       await settle(tester);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
@@ -4896,7 +5062,7 @@ void main() {
       await tester.pump();
       expect(copied, <String>['$root/src/a.dart']);
 
-      await rightClick(tester, _fileRow('src/a.dart'));
+      await rightClick(tester, aRow);
       expect(item(tester, 'files-open').label, 'Open in IntelliJ IDEA');
       expect(item(tester, 'files-open').cmd, 'idea');
       expect(item(tester, 'files-copy-path').shortcut, '⌘C');
@@ -4906,13 +5072,13 @@ void main() {
       );
       await choose(tester, 'Copy relative path');
       expect(copied.last, 'src/a.dart');
-      await rightClick(tester, _fileRow('src/a.dart'));
+      await rightClick(tester, aRow);
       await choose(tester, 'Copy path');
       expect(copied.last, '$root/src/a.dart');
-      await rightClick(tester, _fileRow('src/a.dart'));
+      await rightClick(tester, aRow);
       await choose(tester, 'Open in IntelliJ IDEA');
       expect(started.last, <String>['$bin/idea', '$root/src/a.dart']);
-      await rightClick(tester, _fileRow('src/a.dart'));
+      await rightClick(tester, aRow);
       await choose(tester, 'Reveal in Finder');
       expect(started.last, <String>['/usr/bin/open', '-R', '$root/src/a.dart']);
 
@@ -5030,14 +5196,16 @@ void main() {
     testWidgets('Story 10.40: a click beside an open menu closes it: on another file row (the current row stays), on '
         'another diff line', (tester) async {
       unawaited(settings.update((s) => s.copyWith.general(editor: 'idea')));
-      await pump(tester, files: files());
+      final ProjectFiles filesOnRows = files();
+      await pump(tester, files: filesOnRows);
       await settle(tester);
+      final Finder copyRelative = find.text('Copy relative path');
       // The menu opens down from the lower row, so the row above stays clear of it.
       await rightClick(tester, _fileRow('src/new.dart'));
-      expect(find.text('Copy relative path'), findsOneWidget);
+      expect(copyRelative, findsOneWidget);
       await tester.tap(_fileRow('src/a.dart'));
       await settle(tester);
-      expect(find.text('Copy relative path'), findsNothing, reason: 'the menu closed');
+      expect(copyRelative, findsNothing, reason: 'the menu closed');
       expect(inspector.focusedPath, 'src/new.dart', reason: 'the closing click picks no row');
       await unmount(tester);
 
@@ -5058,13 +5226,15 @@ void main() {
           ],
         ),
       ];
-      await pump(tester, files: files());
+      final ProjectFiles filesOnLines = files();
+      await pump(tester, files: filesOnLines);
       await settle(tester);
+      final Finder copyLine = find.text('Copy path:line');
       await rightClick(tester, find.textContaining('second', findRichText: true));
-      expect(find.text('Copy path:line'), findsOneWidget);
+      expect(copyLine, findsOneWidget);
       await tester.tap(find.textContaining('first', findRichText: true));
       await settle(tester);
-      expect(find.text('Copy path:line'), findsNothing);
+      expect(copyLine, findsNothing);
       await unmount(tester);
     });
 
@@ -5185,9 +5355,10 @@ void main() {
       await tester.tap(path);
       await tester.pump();
       expect(copied, <String>['$root/src/a.dart']);
-      expect(find.byKey(const ValueKey<String>('inspector-diff-path-copied')), findsOneWidget);
+      final Finder copiedMark = find.byKey(const ValueKey<String>('inspector-diff-path-copied'));
+      expect(copiedMark, findsOneWidget);
       await tester.pump(const Duration(milliseconds: 1400));
-      expect(find.byKey(const ValueKey<String>('inspector-diff-path-copied')), findsNothing);
+      expect(copiedMark, findsNothing);
       await unmount(tester);
     });
 
@@ -5301,11 +5472,13 @@ void main() {
         await pump(tester, select: _at);
         await settle(tester);
         expect(_id('inspector-masked-hint'), findsNothing, reason: 'the seeds start unticked');
-        expect(find.descendant(of: _id('inspector-file-masks'), matching: find.byType(Text)), findsNothing);
+        final Finder funnel = _id('inspector-file-masks');
+        expect(find.descendant(of: funnel, matching: find.byType(Text)), findsNothing);
         settings.addFileMask('*.g.dart, *.freezed.dart');
         await settle(tester);
-        expect(settings.value.general.fileMasks.first, const FileMask(mask: '*.g.dart, *.freezed.dart', active: true));
-        expect(settings.value.general.fileMasks, hasLength(2), reason: 'the seed moved to the top, no double');
+        final GeneralSettings general = settings.value.general;
+        expect(general.fileMasks.first, const FileMask(mask: '*.g.dart, *.freezed.dart', active: true));
+        expect(general.fileMasks, hasLength(2), reason: 'the seed moved to the top, no double');
         for (final path in generated) {
           expect(_fileRow(path), findsNothing, reason: path);
         }
@@ -5318,7 +5491,7 @@ void main() {
           reason: 'the count stays the total',
         );
         expect(hint(tester), '4 files hidden · all picked');
-        expect(find.descendant(of: _id('inspector-file-masks'), matching: find.text('1')), findsOneWidget);
+        expect(find.descendant(of: funnel, matching: find.text('1')), findsOneWidget);
         expect(inspector.maskedPaths, generated);
         final commit = inspector.composerAction! as GraphCommit;
         expect(commit.paths, isEmpty, reason: 'every file picked, the hidden ones too');
@@ -5333,7 +5506,8 @@ void main() {
       settings.addFileMask('*.g.dart, *.freezed.dart');
       await pump(tester, select: _at);
       await settle(tester);
-      await tester.tap(_id('inspector-masked-check').first);
+      final Finder hintBox = _id('inspector-masked-check').first;
+      await tester.tap(hintBox);
       await settle(tester);
       for (final path in generated) {
         expect(inspector.isPicked(path), isFalse, reason: path);
@@ -5347,7 +5521,7 @@ void main() {
         expect(inspector.composerCommand, isNot(contains(path)));
       }
       expect(hint(tester), '4 files hidden · none picked');
-      await tester.tap(_id('inspector-masked-check').first);
+      await tester.tap(hintBox);
       await settle(tester);
       expect(hint(tester), '4 files hidden · all picked', reason: 'a second click picks them again');
       await unmount(tester);
@@ -5372,36 +5546,36 @@ void main() {
       settings.addFileMask('*.g.dart');
       await pump(tester);
       await settle(tester);
-      expect(_fileRow('b.g.dart'), findsNothing);
+      final Finder generatedRow = _fileRow('b.g.dart');
+      final Finder show = _id('inspector-masked-show');
+      expect(generatedRow, findsNothing);
       expect(hint(tester), '1 file hidden · none picked');
-      await tester.tap(_id('inspector-masked-show'));
+      await tester.tap(show);
       await settle(tester);
       expect(inspector.showMasked, isTrue);
-      final InspectorFileRow row = tester.widget<InspectorFileRow>(_fileRow('b.g.dart'));
+      final InspectorFileRow row = tester.widget<InspectorFileRow>(generatedRow);
       expect(row.masked, isTrue);
       expect(tester.widget<InspectorFileRow>(_fileRow('a.dart')).masked, isFalse);
       expect(
         find.descendant(
-          of: _fileRow('b.g.dart'),
+          of: generatedRow,
           matching: find.byKey(const ValueKey<String>('inspector-file-masked')),
         ),
         findsOneWidget,
       );
       expect(
-        tester.widget<Opacity>(find.descendant(of: _fileRow('b.g.dart'), matching: find.byType(Opacity)).first).opacity,
+        tester.widget<Opacity>(find.descendant(of: generatedRow, matching: find.byType(Opacity)).first).opacity,
         .55,
       );
       expect(
-        tester
-            .widget<ZsTooltip>(find.descendant(of: _fileRow('b.g.dart'), matching: find.byType(ZsTooltip)).first)
-            .message,
+        tester.widget<ZsTooltip>(find.descendant(of: generatedRow, matching: find.byType(ZsTooltip)).first).message,
         'b.g.dart · hidden by a file mask',
       );
       expect(hint(tester), '1 file matches your masks · none picked');
       expect(find.text('Hide'), findsOneWidget);
-      await tester.tap(_id('inspector-masked-show'));
+      await tester.tap(show);
       await settle(tester);
-      expect(_fileRow('b.g.dart'), findsNothing);
+      expect(generatedRow, findsNothing);
       await unmount(tester);
     });
 
@@ -5490,12 +5664,13 @@ void main() {
       settings.addFileMask('*.g.dart');
       await pump(tester);
       await settle(tester);
-      await tester.tap(_id('inspector-masked-show'));
+      final Finder show = _id('inspector-masked-show');
+      await tester.tap(show);
       await settle(tester);
       await tester.tap(_fileRow('b.g.dart'));
       await settle(tester);
       expect(inspector.focusedPath, 'b.g.dart');
-      await tester.tap(_id('inspector-masked-show'));
+      await tester.tap(show);
       await settle(tester);
       expect(inspector.focusedPath, 'c.dart');
       expect(tester.widget<InspectorDiffView>(find.byType(InspectorDiffView)).path, 'c.dart');
@@ -5541,9 +5716,12 @@ void main() {
       filesOf(_mutable, <String>['a.dart', 'b.g.dart']);
       await pump(tester);
       await settle(tester);
-      await tester.tap(_id('inspector-file-masks'));
+      final Finder funnel = _id('inspector-file-masks');
+      final Finder popover = _id('file-masks-popover');
+      final Finder one = find.text('1');
+      await tester.tap(funnel);
       await settle(tester);
-      expect(_id('file-masks-popover'), findsOneWidget);
+      expect(popover, findsOneWidget);
       await tester.enterText(
         find.descendant(of: _id('file-masks-field'), matching: find.byType(EditableText)),
         '*.g.dart',
@@ -5551,21 +5729,21 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
       expect(_fileRow('b.g.dart'), findsNothing);
-      expect(find.descendant(of: _id('inspector-file-masks'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: funnel, matching: one), findsOneWidget);
       expect(
         find.descendant(
           of: find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == 'file-mask-0'),
-          matching: find.text('1'),
+          matching: one,
         ),
         findsOneWidget,
         reason: '*.g.dart matches one of the change\'s files',
       );
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
-      expect(_id('file-masks-popover'), findsNothing);
+      expect(popover, findsNothing);
       await tester.tap(_id('inspector-masked-masks'));
       await settle(tester);
-      expect(_id('file-masks-popover'), findsOneWidget, reason: 'Masks… opens the same popover');
+      expect(popover, findsOneWidget, reason: 'Masks… opens the same popover');
       final second = InspectorViewModel(
         graph: graph,
         details: details,

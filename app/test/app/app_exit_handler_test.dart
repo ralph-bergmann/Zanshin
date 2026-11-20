@@ -63,11 +63,13 @@ void main() {
         ..start()
         ..start();
 
-      expect(await tester.binding.handleRequestAppExit(), AppExitResponse.cancel);
+      final Future<AppExitResponse> whileRefused = tester.binding.handleRequestAppExit();
+      expect(await whileRefused, AppExitResponse.cancel);
       expect((asked, worker.closes), (1, 0), reason: 'refused: cancelled, the worker untouched');
 
       allow = true;
-      expect(await tester.binding.handleRequestAppExit(), AppExitResponse.exit);
+      final Future<AppExitResponse> whileAllowed = tester.binding.handleRequestAppExit();
+      expect(await whileAllowed, AppExitResponse.exit);
       expect((asked, worker.closes), (2, 1), reason: 'allowed: the worker closes once, then the exit');
     },
   );

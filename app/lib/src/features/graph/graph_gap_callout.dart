@@ -195,8 +195,9 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
     final int? run = layout.isStackNode(node) ? layout.runOf(node) : null;
     final List<int>? members = run == null ? null : layout.runMembersOf(run);
     final d = GraphCardData.of(layout, members?.last ?? node, content: widget.content);
-    final int prefix = d.prefixLength.clamp(0, d.changeId.length);
-    final int shown = math.max(prefix, 8).clamp(0, d.changeId.length);
+    final int idLength = d.changeId.length;
+    final int prefix = d.prefixLength.clamp(0, idLength);
+    final int shown = math.max(prefix, 8).clamp(0, idLength);
     final String subject = d.content?.subject ?? '';
     return SizedBox(
       height: 22,

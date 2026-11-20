@@ -128,7 +128,8 @@ void main() {
 
       rig.sync.fetchGate!.complete();
       await fetch;
-      expect(rig.model.fetching, isFalse);
+      final bool fetchingAfterResult = rig.model.fetching;
+      expect(fetchingAfterResult, isFalse);
       expect(rig.syncs, 0);
       expect(rig.toasts.current?.tone, ZsToastTone.success);
       expect(await _toastText(tester, rig.toasts), 'Fetched from origin · 2 bookmarks changed');
@@ -151,14 +152,16 @@ void main() {
 
       await rig.model.fetch();
       expect(rig.toasts.current?.tone, ZsToastTone.error);
-      expect(rig.model.badge, 1, reason: 'nothing else changes');
+      final int? badgeAfterFailure = rig.model.badge;
+      expect(badgeAfterFailure, 1, reason: 'nothing else changes');
       expect(await _toastText(tester, rig.toasts), 'Could not resolve host');
       rig.sync.fetchAnswer = fetchResult;
       await tester.tap(find.bySemanticsIdentifier('sync-toast-retry'));
       await tester.pump();
       await tester.pump();
       expect(rig.sync.log.where((call) => call == 'fetch'), hasLength(2));
-      expect(rig.model.badge, isNull, reason: 'a successful fetch clears the badge');
+      final int? badgeAfterRetry = rig.model.badge;
+      expect(badgeAfterRetry, isNull, reason: 'a successful fetch clears the badge');
     });
 
     _rigTest("a failure with hints shows jj's text, then each hint, and keeps Retry", (tester) async {
@@ -230,17 +233,19 @@ void main() {
           ],
       );
       await tester.pump();
-      expect(rig.sync.log, isEmpty);
+      // The recorder's list: each read below sees the calls made so far.
+      final List<String> log = rig.sync.log;
+      expect(log, isEmpty);
 
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
-      expect(rig.sync.log, <String>['changes origin', 'changes upstream']);
+      expect(log, <String>['changes origin', 'changes upstream']);
       expect(rig.model.badge, 2);
       expect(rig.model.remoteChanges, <String, List<String>>{
         'origin': <String>['main', 'x'],
       });
       expect(rig.sync.pushes, isEmpty);
-      expect(rig.sync.log.where((call) => call == 'fetch'), isEmpty);
+      expect(log.where((call) => call == 'fetch'), isEmpty);
     });
 
     _rigTest('Off runs no tick, not even on resume', (tester) async {
@@ -254,7 +259,8 @@ void main() {
       await on.model.poll();
       expect(on.model.badge, 1);
       on.setting.value = RemotePollSetting.off;
-      expect(on.model.badge, isNull);
+      final int? badgeAfterOff = on.model.badge;
+      expect(badgeAfterOff, isNull);
       expect(on.model.remoteChanges, isEmpty);
     });
 
@@ -272,7 +278,8 @@ void main() {
 
     _rigTest('a failing tick is silent and leaves the badge; the next tick runs', (tester) async {
       final rig = _Rig();
-      rig.sync.changes['origin'] = <RemoteRefChange>[_change('main')];
+      final Map<String, List<RemoteRefChange>> changes = rig.sync.changes;
+      changes['origin'] = <RemoteRefChange>[_change('main')];
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
       expect(rig.model.badge, 1);
@@ -281,14 +288,16 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
       expect(rig.toasts.current, isNull);
-      expect(rig.model.badge, 1);
+      final int? badgeAfterFailedTick = rig.model.badge;
+      expect(badgeAfterFailedTick, 1);
 
       rig.sync.changesError = null;
-      rig.sync.changes['origin'] = <RemoteRefChange>[];
+      changes['origin'] = <RemoteRefChange>[];
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
       expect(rig.sync.log.where((call) => call == 'changes origin'), hasLength(3));
-      expect(rig.model.badge, isNull);
+      final int? badgeAfterNextTick = rig.model.badge;
+      expect(badgeAfterNextTick, isNull);
     });
 
     _rigTest('a tick while one runs is skipped', (tester) async {
@@ -313,7 +322,8 @@ void main() {
       rig.graph.init(source);
       await tester.pump();
       await tester.pump();
-      expect(rig.model.badge, isNull);
+      final int? badgeWhenStale = rig.model.badge;
+      expect(badgeWhenStale, isNull);
       rig.sync.log.clear();
       await tester.pump(const Duration(minutes: 5));
       expect(rig.sync.log, isEmpty);
@@ -321,12 +331,14 @@ void main() {
 
     _rigTest('a changed interval reschedules', (tester) async {
       final rig = _Rig(setting: RemotePollSetting.fifteenMinutes);
+      // The recorder's list: each read below sees the calls made so far.
+      final List<String> log = rig.sync.log;
       await tester.pump(const Duration(minutes: 5));
-      expect(rig.sync.log, isEmpty);
+      expect(log, isEmpty);
       rig.setting.value = RemotePollSetting.fiveMinutes;
       await tester.pump(const Duration(minutes: 5));
       await tester.pump();
-      expect(rig.sync.log, <String>['changes origin']);
+      expect(log, <String>['changes origin']);
     });
   });
 
@@ -350,7 +362,8 @@ void main() {
     expect(rig.model.remoteChanges, <String, List<String>>{
       'origin': <String>['main'],
     });
-    expect(rig.model.badge, 1);
+    final int? badgeAfterReload = rig.model.badge;
+    expect(badgeAfterReload, 1);
   });
 
   _rigTest('reloadRemotes re-reads an open, idle Push sheet', (tester) async {
@@ -394,8 +407,11 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
-      expect(rig.model.pushSheet!.canPush, isTrue);
-      await rig.model.pushSheet!.push();
+      // ignore: prefer-moving-to-variable, reads the sheet again after the push
+      final PushSheetModel openSheet = rig.model.pushSheet!;
+      expect(openSheet.canPush, isTrue);
+      await openSheet.push();
+      // ignore: prefer-moving-to-variable, reads the sheet again after the push
       final PushSheetModel sheet = rig.model.pushSheet!;
       if (sheet.phase == PushSheetPhase.done) {
         sheet.done();
@@ -553,10 +569,13 @@ void main() {
         final rig = _Rig();
         await tester.pump();
         rig.sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.network_error', 'x');
+        // ignore: prefer-moving-to-variable, pushes again after a state change
         expect(await rig.model.pushNow(request), isFalse);
         expect(rig.toasts.current?.tone, ZsToastTone.error);
         expect(await _toastText(tester, rig.toasts), 'The push failed: x');
-        expect(tester.widget<ZsToast>(find.byType(ZsToast)).tooltip, isNull, reason: 'one line: no tooltip');
+        final Finder toast = find.byType(ZsToast);
+        final ZsToast oneLineToast = tester.widget<ZsToast>(toast);
+        expect(oneLineToast.tooltip, isNull, reason: 'one line: no tooltip');
 
         rig.sync.pushAnswer = (_) => throw const ZanshinFfiException.withReport(
           'jj.invalid_input',
@@ -565,9 +584,11 @@ void main() {
           warnings: <ZanshinWarning>[],
           hints: <String>['h1', 'h2'],
         );
+        // ignore: prefer-moving-to-variable, pushes again after a state change
         expect(await rig.model.pushNow(request), isFalse);
         expect(await _toastText(tester, rig.toasts), 'The push failed: x\nh1\nh2');
-        expect(tester.widget<ZsToast>(find.byType(ZsToast)).tooltip, 'The push failed: x\nh1\nh2');
+        final ZsToast hintsToast = tester.widget<ZsToast>(toast);
+        expect(hintsToast.tooltip, 'The push failed: x\nh1\nh2');
 
         final quiet = _Rig();
         await tester.pump();

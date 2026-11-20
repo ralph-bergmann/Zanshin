@@ -203,25 +203,30 @@ void main() {
       await tester.pumpWidget(catalogueAt(route));
       await tester.pump();
       await tester.pump();
-      expect(find.byType(GraphCard), findsWidgets, reason: 'the first layout landed');
-      expect(find.byType(StaleNotice), findsNothing);
-      final GraphViewModel model = tester.widget<GraphView>(find.byType(GraphView)).model;
+      final Finder graphCards = find.byType(GraphCard);
+      final Finder staleNotice = find.byType(StaleNotice);
+      final Finder graphView = find.byType(GraphView);
+      expect(graphCards, findsWidgets, reason: 'the first layout landed');
+      expect(staleNotice, findsNothing);
+      final GraphViewModel model = tester.widget<GraphView>(graphView).model;
 
       // What the knob panel does on a pick: the route's query changes, so Widgetbook rebuilds the use case afresh.
       WidgetbookState.of(
-        tester.element(find.byType(GraphView)),
+        tester.element(graphView),
       ).updateQueryField(group: 'knobs', field: 'stale cause', value: 'stale');
       await tester.pump();
       await tester.pump();
-      expect(find.byType(StaleNotice), findsOneWidget);
-      expect(find.byType(GraphCard), findsWidgets, reason: 'the notice stands over the last layout');
-      expect(tester.widget<GraphView>(find.byType(GraphView)).model, same(model), reason: 'the knob kept the model');
+      expect(staleNotice, findsOneWidget);
+      expect(graphCards, findsWidgets, reason: 'the notice stands over the last layout');
+      final GraphView viewAfterKnob = tester.widget<GraphView>(graphView);
+      expect(viewAfterKnob.model, same(model), reason: 'the knob kept the model');
 
       tester.state<ZanshinCatalogueState>(find.byType(ZanshinCatalogue)).open(route);
       await tester.pump();
       await tester.pump();
+      final GraphView viewAfterReopen = tester.widget<GraphView>(graphView);
       expect(
-        tester.widget<GraphView>(find.byType(GraphView)).model,
+        viewAfterReopen.model,
         isNot(same(model)),
         reason: 'a re-open of the route shown starts afresh',
       );

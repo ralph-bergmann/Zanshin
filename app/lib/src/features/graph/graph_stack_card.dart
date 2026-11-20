@@ -712,11 +712,12 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
       ..translate(offset.dx, offset.dy);
     // Back to front (CSS paints the first shadow on top): 14/−6 border, 14/−7 fill, 7/−3 border, 7/−4 fill.
     for (final (double dy, double spread) in const <(double, double)>[(14, -6), (7, -3)]) {
+      final RRect inner = _layer(dy, spread - 1);
       canvas
         ..drawRRect(_layer(dy, spread), Paint()..color = border)
-        ..drawRRect(_layer(dy, spread - 1), Paint()..color = fill);
+        ..drawRRect(inner, Paint()..color = fill);
       if (_data.immutable) {
-        paintGraphHatch(canvas, _layer(dy, spread - 1), period: _hatchPeriod, color: t.hatch);
+        paintGraphHatch(canvas, inner, period: _hatchPeriod, color: t.hatch);
       }
     }
     final RRect rrect = _cardRRect;

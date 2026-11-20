@@ -352,10 +352,12 @@ InlineSpan toastList(AppLocalizations strings, List<InlineSpan> items) {
     return const TextSpan();
   }
   InlineSpan head = items.first;
+  final String first = toastSlot(0);
+  final String second = toastSlot(1);
   for (var i = 1; i < items.length; i++) {
     final String joined = i == items.length - 1
-        ? strings.toastListAnd(toastSlot(0), toastSlot(1))
-        : strings.toastListComma(toastSlot(0), toastSlot(1));
+        ? strings.toastListAnd(first, second)
+        : strings.toastListComma(first, second);
     head = toastSpan(joined, <InlineSpan>[head, items[i]]);
   }
   return head;

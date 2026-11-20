@@ -160,6 +160,7 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
       ),
     );
     final int? callout = _callout;
+    final int? calloutMember = callout != null && callout < members.length ? memberAt(callout) : null;
     return ExcludeSemantics(
       child: IgnorePointer(
         ignoring: widget.closing,
@@ -186,7 +187,7 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
                 child: list,
               ),
             ),
-            if (callout != null && callout < members.length)
+            if (calloutMember != null)
               LayoutId(
                 id: _Part.callout,
                 child: FadeTransition(
@@ -195,8 +196,8 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
                     onEnter: (_) => cards.holdHover(),
                     onExit: (_) => cards.leave(key),
                     child: GraphPeek(
-                      key: ValueKey<String>('graph-stack-callout-${layout.keyOf(memberAt(callout))}'),
-                      data: GraphCardData.of(layout, memberAt(callout), content: widget.content),
+                      key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
+                      data: GraphCardData.of(layout, calloutMember, content: widget.content),
                       nowMs: cards.now.value,
                       operationId: layout.operationId,
                     ),
@@ -285,9 +286,11 @@ class _StackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final int prefix = data.prefixLength.clamp(0, data.changeId.length);
-    final int shown = math.max(prefix, 8).clamp(0, data.changeId.length);
+    final int idLength = data.changeId.length;
+    final int prefix = data.prefixLength.clamp(0, idLength);
+    final int shown = math.max(prefix, 8).clamp(0, idLength);
     final GraphCommitContent? content = data.content;
+    final bool noDescription = content != null && content.subject.isEmpty;
     final TextStyle text = ZsType.control.copyWith(fontSize: ZsType.fsMd, color: colors.text);
     final int? ts = data.timestampMs;
     return Padding(
@@ -316,12 +319,10 @@ class _StackRow extends StatelessWidget {
             child: content == null
                 ? const SizedBox.shrink()
                 : Text(
-                    content.subject.isEmpty ? '(no description set)' : content.subject, // l10n-ignore: jj's text
+                    noDescription ? '(no description set)' : content.subject, // l10n-ignore: jj's text
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: content.subject.isEmpty
-                        ? text.copyWith(fontStyle: FontStyle.italic, color: colors.textDim)
-                        : text,
+                    style: noDescription ? text.copyWith(fontStyle: FontStyle.italic, color: colors.textDim) : text,
                   ),
           ),
           if (ts != null)

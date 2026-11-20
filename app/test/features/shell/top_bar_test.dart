@@ -55,17 +55,20 @@ void main() {
 
       final Rect place = tester.getRect(find.byKey(_place));
       final Rect view = _viewIsland(tester);
-      final Rect action = tester.getRect(find.byKey(_sync)).expandToInclude(tester.getRect(find.byKey(_newChange)));
+      final Rect sync = tester.getRect(find.byKey(_sync));
+      final Rect newChange = tester.getRect(find.byKey(_newChange));
+      final Rect action = sync.expandToInclude(newChange);
       expect(place.top, 12);
       expect(place.left, 91);
       expect(place.width, 200, reason: 'PLACE keeps its width');
       expect(action.right, width - 12);
       expect(action.width, 238, reason: 'ACTION keeps its width');
-      expect(tester.getRect(find.byKey(_newChange)).left - tester.getRect(find.byKey(_sync)).right, 8);
+      expect(newChange.left - sync.right, 8);
       expect(view.width, viewWidth);
       expect(view.top, 12);
-      expect(view.left - place.right, greaterThanOrEqualTo(12));
-      expect(action.left - view.right, greaterThanOrEqualTo(12));
+      final Matcher atLeastGap = greaterThanOrEqualTo(12);
+      expect(view.left - place.right, atLeastGap);
+      expect(action.left - view.right, atLeastGap);
       // VIEW is centred in its track, which the two max-content-or-1fr tracks frame (CSS grid).
       final double box = width - 91 - 12;
       final double col2 = math.min(box - 24 - 200 - 238, 500);

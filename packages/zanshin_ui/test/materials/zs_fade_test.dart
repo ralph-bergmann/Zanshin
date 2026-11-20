@@ -118,10 +118,11 @@ void main() {
       tester.widget<BackdropFilter>(filter).filter,
       const ZsGlassFilter(blur: 18, saturate: 1.4).toImageFilter(alpha: a * (1 - fill) / (1 - a * fill)),
     );
-    final Finder box = find.descendant(of: filter, matching: find.byType(Opacity));
+    final Finder opacity = find.byType(Opacity);
+    final Finder box = find.descendant(of: filter, matching: opacity);
     expect(box, findsOneWidget);
     expect(tester.widget<Opacity>(box).opacity, a);
-    expect(find.ancestor(of: filter, matching: find.byType(Opacity)), findsNothing);
+    expect(find.ancestor(of: filter, matching: opacity), findsNothing);
     expect(find.ancestor(of: filter, matching: find.byType(FadeTransition)), findsNothing);
 
     final RRect outer = outerShape(tester.getSize(find.byType(ZsSurface)), 14);
@@ -137,13 +138,14 @@ void main() {
   ) async {
     _Probe.inits = 0;
     await tester.pumpWidget(_faded(1));
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    final Finder backdrop = find.byType(BackdropFilter);
+    expect(backdrop, findsOneWidget);
     expect(find.byType(Opacity), findsNothing, reason: 'an unfaded surface adds no Opacity');
     await tester.pumpWidget(_faded(0));
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(backdrop, findsNothing);
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
     await tester.pumpWidget(_faded(.5));
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(backdrop, findsOneWidget);
     expect(_Probe.inits, 1);
   });
 

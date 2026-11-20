@@ -135,8 +135,9 @@ void main() {
         GraphDropGroup.combine,
         GraphDropGroup.copy,
       });
-      expect(p.rows.first.command, 'jj rebase -s kmnvxoqp -o vruxwmqv');
-      final first = p.rows.first.action as GraphRebase;
+      final GraphDropRow firstRow = p.rows.first;
+      expect(firstRow.command, 'jj rebase -s kmnvxoqp -o vruxwmqv');
+      final first = firstRow.action as GraphRebase;
       expect(first.source, <String>['kmnvxoqpzz']);
       expect(first.onto, <String>['vruxwmqvzz']);
       expect((p.rows[5].action as GraphNew).parents, <String>['vruxwmqvzz', 'kmnvxoqpzz']);
@@ -333,7 +334,10 @@ void main() {
         async.elapse(const Duration(milliseconds: 59));
         expect(drops.calls, isEmpty);
         async.elapse(const Duration(milliseconds: 1));
-        expect(drops.calls, hasLength(1));
+        final Matcher oneCall = hasLength(1);
+        final Matcher twoCalls = hasLength(2);
+        final DropActions available = _changeRows(_available);
+        expect(drops.calls, oneCall);
         expect(drops.calls.single.$2.map((l) => '${l.onto} ${l.insertAfter} ${l.insertBefore}'), <String>[
           '[t1] [] []',
           '[] [t1] []',
@@ -341,17 +345,17 @@ void main() {
         ]);
         drag.hover('t2');
         async.elapse(const Duration(milliseconds: 100));
-        expect(drops.calls, hasLength(1), reason: 'one in flight');
-        drops.held.single.complete(_changeRows(_available));
+        expect(drops.calls, oneCall, reason: 'one in flight');
+        drops.held.single.complete(available);
         async.flushMicrotasks();
-        expect(drops.calls, hasLength(2), reason: 't2 goes next');
-        drops.held.last.complete(_changeRows(_available));
+        expect(drops.calls, twoCalls, reason: 't2 goes next');
+        drops.held.last.complete(available);
         async.flushMicrotasks();
         expect(drag.highlightedTarget, 't2');
         drag.hover('t1');
         expect(drag.highlightedTarget, 't1', reason: 'cached');
         async.elapse(const Duration(seconds: 1));
-        expect(drops.calls, hasLength(2));
+        expect(drops.calls, twoCalls);
         op = 'op2';
         drag.hover('t2');
         expect(drag.rows, isNull, reason: 'a new operation clears the cache');
@@ -492,13 +496,14 @@ void main() {
           ..hover('t');
         async.elapse(graphDropDebounce);
         op = 'op2';
-        drops.held.single.complete(_changeRows(_available));
+        final DropActions available = _changeRows(_available);
+        drops.held.single.complete(available);
         async.flushMicrotasks();
         expect(drag.rows, isNull);
         expect(drag.highlightedTarget, isNull);
         async.elapse(graphDropDebounce);
         expect(drops.calls, hasLength(2));
-        drops.held.last.complete(_changeRows(_available));
+        drops.held.last.complete(available);
         async.flushMicrotasks();
         expect(drag.highlightedTarget, 't');
       });
@@ -534,14 +539,20 @@ void main() {
         ..hover('t');
       await tester.pump(graphDropDebounce);
       await tester.pump();
-      expect(drag.highlightedRow?.kind, GraphDropKind.moveHere);
+      final GraphDropKind? atStart = drag.highlightedRow?.kind;
+      expect(atStart, GraphDropKind.moveHere);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-      expect(drag.highlightedRow?.kind, GraphDropKind.moveOnly);
+      final GraphDropKind? withAlt = drag.highlightedRow?.kind;
+      expect(withAlt, GraphDropKind.moveOnly);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
-      expect(drag.highlightedRow?.kind, GraphDropKind.moveHere);
+      final GraphDropKind? altReleased = drag.highlightedRow?.kind;
+      expect(altReleased, GraphDropKind.moveHere);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      expect(drag.highlightedRow?.kind, GraphDropKind.insertAfter);
+      final GraphDropKind? twoDown = drag.highlightedRow?.kind;
+      expect(twoDown, GraphDropKind.insertAfter);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(drag.payload, isNull);
       expect(ran.ran, isEmpty);
@@ -559,14 +570,16 @@ void main() {
         await tester.pump(graphDropMenuDelay);
         expect(drag.menuOpen, isTrue);
         final GraphDropKind opened = altAtOpen ? GraphDropKind.moveOnly : GraphDropKind.moveHere;
-        expect(drag.highlightedRow?.kind, opened);
+        final GraphDropKind? atOpen = drag.highlightedRow?.kind;
+        expect(atOpen, opened);
         if (altAtOpen) {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
         } else {
           await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
         }
         expect(drag.alt, !altAtOpen);
-        expect(drag.highlightedRow?.kind, opened);
+        final GraphDropKind? altChanged = drag.highlightedRow?.kind;
+        expect(altChanged, opened);
         if (!altAtOpen) {
           await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
         }
@@ -590,9 +603,11 @@ void main() {
       final Duration half = motion.durMenu ~/ 2;
       await tester.pump(half);
       final double t = half.inMicroseconds / motion.durMenu.inMicroseconds;
-      expect(scale(), closeTo(1 - .03 * (1 - motion.easeGlide.transform(t)), 1e-6));
+      final double halfway = scale();
+      expect(halfway, closeTo(1 - .03 * (1 - motion.easeGlide.transform(t)), 1e-6));
       await tester.pump(motion.durMenu);
-      expect(scale(), 1);
+      final double entered = scale();
+      expect(entered, 1);
     });
   });
 
@@ -601,13 +616,14 @@ void main() {
       final source = ScriptedGraphSource();
       final model = GraphViewModel()..init(source, drops: _Drops());
       async.flushMicrotasks();
-      expect(source.requests, hasLength(1));
+      final Matcher oneRequest = hasLength(1);
+      expect(source.requests, oneRequest);
       model.drag.start(_source, Offset.zero);
       for (var i = 0; i < 3; i++) {
         source.emit(const OpHeadsChangedEvent(0, <String>[]));
         async.flushMicrotasks();
       }
-      expect(source.requests, hasLength(1));
+      expect(source.requests, oneRequest);
       model.drag.cancel();
       async.flushMicrotasks();
       expect(source.requests, hasLength(2), reason: 'one held reload');
@@ -669,14 +685,16 @@ void main() {
       model.select('b');
       unawaited(model.run(const GraphRebase(source: <String>['a'], onto: <String>['c'])));
       async.flushMicrotasks();
-      expect(model.outcome.value?.anchor, 'c');
-      expect(model.outcome.value?.flash, <String>['a']);
+      final GraphOutcome? afterRebase = model.outcome.value;
+      expect(afterRebase?.anchor, 'c');
+      expect(afterRebase?.flash, <String>['a']);
       expect(model.selected, 'b');
       actions.born = const <String>['d'];
       source.respond = (_) => keysLayout(<String>['d', 'a', 'b', 'c'], at: 'a');
       unawaited(model.run(const GraphDuplicate(revisions: <String>['a'], onto: <String>['c'])));
       async.flushMicrotasks();
-      expect(model.outcome.value?.anchor, 'c');
+      final GraphOutcome? afterDuplicate = model.outcome.value;
+      expect(afterDuplicate?.anchor, 'c');
       expect(model.selected, 'b');
       expect(model.reveal?.key, 'd');
       model.dispose();
@@ -695,37 +713,42 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       // The verb's operation moves a below c.
       source.respond = (_) => _opLayout(<String>['b', 'c', 'a'], 'op2');
 
       Offset centre(String key) => _centre(tester, key);
 
+      final GraphDrag drag = model.drag;
+      final Finder hint = find.text(_en.dragHintChange);
       final Offset from = centre('a');
       final Offset to = centre('c');
       final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
       await mouse.moveBy(const Offset(3, 3));
       await tester.pump();
-      expect(model.drag.active, isFalse, reason: 'within the 5 px threshold');
+      expect(drag.active, isFalse, reason: 'within the 5 px threshold');
       await mouse.moveTo(Offset.lerp(from, to, .5)!);
       await tester.pump();
-      expect(model.drag.active, isTrue);
-      expect(find.text(_en.dragHintChange), findsOneWidget);
+      expect(drag.active, isTrue);
+      expect(hint, findsOneWidget);
       await mouse.moveTo(to);
       await tester.pump(graphDropDebounce);
       await tester.pump();
       expect(_dropTarget(tester), 'c', reason: 'the target shows its drop look');
       expect(find.text('jj rebase -s a -o c'), findsNothing, reason: 'no command before the menu');
-      expect(find.text(_en.dragHintChange), findsOneWidget);
+      expect(hint, findsOneWidget);
       await tester.pump(graphDropMenuDelay);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(model.drag.menuOpen, isTrue);
+      expect(drag.menuOpen, isTrue);
       final RenderGraphViewport viewport = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
       final GraphLayout dragged = model.layout!;
       expect(viewport.opacityOf!(dragged.indexOfKey('a')!), graphDragSourceOpacity, reason: 'the source dims');
       expect(viewport.opacityOf!(dragged.indexOfKey('c')!), 1);
-      expect(_cards(tester).hoverEnabled, isFalse, reason: 'no hover under a drag');
+      final GraphCardController cardsDragging = _cards(tester);
+      expect(cardsDragging.hoverEnabled, isFalse, reason: 'no hover under a drag');
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(_dropTarget(tester), isNull);
       expect(
@@ -733,7 +756,8 @@ void main() {
         1,
         reason: 'the source no longer dims after the drop',
       );
-      expect(_cards(tester).hoverEnabled, isTrue);
+      final GraphCardController cardsDropped = _cards(tester);
+      expect(cardsDropped.hoverEnabled, isTrue);
       expect(actions.ran.single.command, 'jj rebase -s a -o c');
       expect(model.selected, isNull, reason: 'the drag swallowed the click');
       expect(find.byType(ZsDragGhost), findsNothing);
@@ -749,6 +773,7 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(WindowZoomBox(scale: 1.25, child: shellHost(GraphView(model: model))));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       source.respond = (_) => _opLayout(<String>['b', 'c', 'a'], 'op2');
 
@@ -775,6 +800,7 @@ void main() {
       expect(expected.size, within(distance: 1e-6, from: ghost.size), reason: 'viewport units are the ghost\'s');
 
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.transition?.dropped?.rect, within(distance: 1e-6, from: expected));
       await tester.pumpWidget(const SizedBox());
@@ -788,7 +814,9 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
+      final GraphDrag drag = model.drag;
       final Offset from = _centre(tester, 'a');
       final Offset to = _centre(tester, 'h');
       final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
@@ -798,7 +826,7 @@ void main() {
       await tester.pump(graphDropDebounce);
       await tester.pump(graphDropMenuDelay);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(model.drag.menuOpen, isTrue);
+      expect(drag.menuOpen, isTrue);
       expect(
         find.descendant(of: find.byType(ZsDragGhost), matching: find.text('jj rebase -s a -o h')),
         findsNothing,
@@ -811,11 +839,12 @@ void main() {
       final RenderGraphCard h = _card(tester, 'h');
       await mouse.moveTo(h.localToGlobal(h.cardRect.topCenter) - const Offset(0, graphDropMenuGap / 2));
       await tester.pump();
-      expect(model.drag.menuOpen, isTrue, reason: 'the gap between card and menu keeps the target');
+      expect(drag.menuOpen, isTrue, reason: 'the gap between card and menu keeps the target');
       await mouse.moveTo(tester.getCenter(row));
       await tester.pump();
-      expect(model.drag.highlightedRow?.kind, GraphDropKind.insertBefore);
+      expect(drag.highlightedRow?.kind, GraphDropKind.insertBefore);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran.single.command, 'jj rebase -r a -B h');
       await tester.pumpWidget(const SizedBox());
@@ -887,6 +916,7 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => layout);
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset stack = tester.getCenter(find.byType(GraphStackCard));
       final TestGesture fromStack = await tester.startGesture(stack, kind: PointerDeviceKind.mouse);
@@ -894,6 +924,7 @@ void main() {
       await tester.pump();
       expect(model.drag.active, isFalse, reason: 'a stack does not drag');
       await fromStack.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset head = _centre(tester, 'head');
       final TestGesture mouse = await tester.startGesture(head, kind: PointerDeviceKind.mouse);
@@ -906,6 +937,7 @@ void main() {
       expect(_dropTarget(tester), isNull);
       expect(drops.calls, isEmpty);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -917,6 +949,7 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphCard a = tester.allRenderObjects.whereType<RenderGraphCard>().firstWhere(
         (c) => c.data.key == 'a',
@@ -932,6 +965,7 @@ void main() {
       await tester.pump();
       expect(model.drag.payload, isNull);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -945,6 +979,7 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset from = _centre(tester, 'a');
       final Offset to = _centre(tester, 'c');
@@ -957,6 +992,7 @@ void main() {
       expect(find.descendant(of: find.byType(ZsDragGhost), matching: find.text('c is immutable')), findsOneWidget);
       expect(_dropTarget(tester), isNull);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -969,7 +1005,9 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => keysLayout(keys, at: 'k0'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
+      final GraphDrag drag = model.drag;
       final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
       final Rect area = render.insets.deflateRect(Offset.zero & render.size);
       final Offset middle = render.localToGlobal(area.center);
@@ -982,7 +1020,7 @@ void main() {
       await tester.pump(graphDropDebounce);
       await tester.pump(graphDropMenuDelay);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(model.drag.menuOpen, isTrue);
+      expect(drag.menuOpen, isTrue);
       final Finder rows = find.byWidgetPredicate(
         (w) => w is Semantics && (w.properties.identifier?.startsWith('graph-drop-') ?? false),
       );
@@ -1000,15 +1038,16 @@ void main() {
       expect(topRow().dy - top, lessThan(graphAutoScrollZone));
       await mouse.moveTo(topRow());
       await tester.pump();
-      expect(model.drag.overMenu, isTrue);
+      expect(drag.overMenu, isTrue);
       final double y = render.verticalOffset.pixels;
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
       expect(render.verticalOffset.pixels, y, reason: 'the menu does not slide away under the pointer');
-      expect(model.drag.menuOpen, isTrue);
+      expect(drag.menuOpen, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -1021,6 +1060,7 @@ void main() {
       final actions = _Actions()..gate = Completer<void>();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       unawaited(model.run(const GraphRebase(source: <String>['b'], onto: <String>['c'])));
       await tester.pump();
@@ -1036,6 +1076,7 @@ void main() {
       expect(drops.calls, isEmpty);
       await mouse.up();
       actions.gate!.complete();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, hasLength(1), reason: 'only the gated verb ran');
       await tester.pumpWidget(const SizedBox());
@@ -1048,6 +1089,7 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => keysLayout(keys, at: 'k0'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
       final Rect area = render.insets.deflateRect(Offset.zero & render.size);
@@ -1063,17 +1105,20 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(render.verticalOffset.pixels, y, reason: 'not armed: the pointer was never well inside');
+      final double yNotArmed = render.verticalOffset.pixels;
+      expect(yNotArmed, y, reason: 'not armed: the pointer was never well inside');
       await mouse.moveTo(middle);
       await tester.pump(const Duration(milliseconds: 16));
       await mouse.moveTo(bottom);
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
-      expect(render.verticalOffset.pixels, greaterThan(y));
+      final double yArmed = render.verticalOffset.pixels;
+      expect(yArmed, greaterThan(y));
       expect(render.horizontalOffset.pixels, x);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -1116,6 +1161,7 @@ void main() {
         final actions = _Actions();
         final model = GraphViewModel()..init(source, actions: actions, drops: drops);
         await tester.pumpWidget(shellHost(GraphView(model: model)));
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final command = 'jj bookmark move main --to c${backwards ? ' --allow-backwards' : ''}';
         final RenderGraphCard a = _card(tester, 'a');
@@ -1152,6 +1198,7 @@ void main() {
           if (backwards) ...List<String>.filled(3, _en.dragBackwardsWarning),
         ], reason: 'cached');
         await mouse.up();
+        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(actions.ran.map((a) => a.command), <String>[command], reason: 'the release runs the row');
         expect(model.drag.payload, isNull);

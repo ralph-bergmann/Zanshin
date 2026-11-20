@@ -44,9 +44,10 @@ void main() {
 
   testWidgets('increased contrast: 3 px; an inside ring at −3 lies within the bounds', (tester) async {
     await tester.pumpWidget(_ring(ZsRingPlacement.inside, appearance: const ZsAppearance(increasedContrast: true)));
-    expect(find.byType(ZsFocusRing), paints..drrect(outer: _box, inner: _box.deflate(3)));
+    final Finder ring = find.byType(ZsFocusRing);
+    expect(ring, paints..drrect(outer: _box, inner: _box.deflate(3)));
     await tester.pumpWidget(_ring(ZsRingPlacement.outside, appearance: const ZsAppearance(increasedContrast: true)));
-    expect(find.byType(ZsFocusRing), paints..drrect(outer: _box.inflate(5), inner: _box.inflate(2)));
+    expect(ring, paints..drrect(outer: _box.inflate(5), inner: _box.inflate(2)));
   });
 
   testWidgets('an inactive window shows no ring (--focus-ring is transparent)', (tester) async {
@@ -55,16 +56,19 @@ void main() {
   });
 
   testWidgets('it settles from 3 px further out and leaves at once', (tester) async {
-    await tester.pumpWidget(_ring(ZsRingPlacement.outside, visible: false));
-    expect(find.byType(ZsFocusRing), isNot(paints..drrect()));
+    final Widget hidden = _ring(ZsRingPlacement.outside, visible: false);
+    await tester.pumpWidget(hidden);
+    final Finder ring = find.byType(ZsFocusRing);
+    final Matcher noRing = isNot(paints..drrect());
+    expect(ring, noRing);
     await tester.pumpWidget(_ring(ZsRingPlacement.outside));
     await tester.pump(const Duration(milliseconds: 1));
     final double t = ZsMotion.full.easeState.transform(1 / ZsMotion.full.durFocus.inMilliseconds);
     final double at = 2 + 3 * (1 - t);
-    expect(find.byType(ZsFocusRing), paints..drrect(outer: _box.inflate(at + 2), inner: _box.inflate(at)));
+    expect(ring, paints..drrect(outer: _box.inflate(at + 2), inner: _box.inflate(at)));
     await tester.pump(ZsMotion.full.durFocus);
-    await tester.pumpWidget(_ring(ZsRingPlacement.outside, visible: false));
-    expect(find.byType(ZsFocusRing), isNot(paints..drrect()));
+    await tester.pumpWidget(hidden);
+    expect(ring, noRing);
   });
 
   testWidgets('under reduce motion the ring fades at its resting offset', (tester) async {

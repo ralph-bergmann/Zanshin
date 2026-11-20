@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell_view_model.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
@@ -65,13 +66,17 @@ void main() {
     final SettingsStore settings = await store('{}');
     final vm = FloatingShellViewModel(settings);
     addTearDown(vm.dispose);
+    final CalmController calm = vm.shell.calm;
     vm.shell.reportUserScroll(40);
-    expect(vm.shell.calm.value.calm, isTrue);
+    final bool calmWithControlsHidden = calm.value.calm;
+    expect(calmWithControlsHidden, isTrue);
     await settings.update((s) => s.copyWith.general(hideControls: false));
     expect(vm.shell.hideControls, isFalse);
-    expect(vm.shell.calm.value.calm, isFalse);
+    final bool calmAfterSwitchOff = calm.value.calm;
+    expect(calmAfterSwitchOff, isFalse);
     vm.shell.reportUserScroll(40);
-    expect(vm.shell.calm.value.calm, isFalse);
+    final bool calmAfterNextScroll = calm.value.calm;
+    expect(calmAfterNextScroll, isFalse);
   });
 
   test('a live drag writes nothing; commits write once, after the debounce, with both widths', () async {

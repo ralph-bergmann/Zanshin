@@ -34,9 +34,13 @@ void expectQueryMatchesScan(VerticalLayout vertical, {int seed = 7}) {
   final double height = vertical.contentHeight;
   for (var k = 0; k < 300; k++) {
     final window = Rect.fromLTWH(
+      // ignore: prefer-moving-to-variable, each call draws a new random number
       rng.nextDouble() * width - 200,
+      // ignore: prefer-moving-to-variable, each call draws a new random number
       rng.nextDouble() * height - 200,
+      // ignore: prefer-moving-to-variable, each call draws a new random number
       rng.nextDouble() * 1200,
+      // ignore: prefer-moving-to-variable, each call draws a new random number
       rng.nextDouble() * 900,
     );
     final double overhang = k.isEven ? 0 : 4;

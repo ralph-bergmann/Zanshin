@@ -388,14 +388,15 @@ class ProjectsTreeState extends State<ProjectsTree> {
             treeRowExtentBuilder: (node, _) => _heightOf(node.content! as ProjectsItem) + ProjectsTree.gap,
             treeNodeBuilder: (context, node, _) => _row(node as TreeSliverNode<ProjectsItem>),
           );
+    final String treeLabel = context.l10n.treeLabel;
     return Semantics(
       identifier: 'projects-tree',
       container: true,
       explicitChildNodes: true,
-      label: context.l10n.treeLabel,
+      label: treeLabel,
       child: ZsScrollArea(
         controller: _scroll,
-        label: context.l10n.treeLabel,
+        label: treeLabel,
         child: CustomScrollView(
           controller: _scroll,
           slivers: <Widget>[
@@ -699,11 +700,12 @@ class ProjectsTreeState extends State<ProjectsTree> {
     final double bottom = top + _heightOf(_rows[index].node.content);
     final ScrollPosition position = _scroll.position;
     final double viewport = position.viewportDimension;
+    const EdgeInsets padding = ProjectsTree.padding;
     double? to;
-    if (top - ProjectsTree.padding.top < position.pixels) {
-      to = top - ProjectsTree.padding.top;
-    } else if (bottom + ProjectsTree.padding.bottom > position.pixels + viewport) {
-      to = bottom + ProjectsTree.padding.bottom - viewport;
+    if (top - padding.top < position.pixels) {
+      to = top - padding.top;
+    } else if (bottom + padding.bottom > position.pixels + viewport) {
+      to = bottom + padding.bottom - viewport;
     }
     if (to != null) {
       _scroll.jumpTo(to.clamp(position.minScrollExtent, position.maxScrollExtent));

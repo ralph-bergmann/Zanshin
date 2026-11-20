@@ -132,34 +132,37 @@ void main() {
 
   test("undoTarget and redoTarget follow jj's undo and redo descriptions", () {
     fakeAsync((async) {
-      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(2)}');
+      final String secondId = opId(2);
+      final Operation undo = testOperation(0, now: now, description: 'undo: restore to operation $secondId');
       final Operation redo = testOperation(0, now: now, description: 'redo: restore to operation ${opId(1)}');
-      final Operation undoBelow = testOperation(1, now: now, description: 'undo: restore to operation ${opId(3)}');
-      final source = FakeTimelineSource(<Operation>[undo, ...log(4).skip(1)]);
+      final String thirdId = opId(3);
+      final Operation undoBelow = testOperation(1, now: now, description: 'undo: restore to operation $thirdId');
+      final List<Operation> fourOperations = log(4);
+      final source = FakeTimelineSource(<Operation>[undo, ...fourOperations.skip(1)]);
       final model = UndoTimelineModel(source, clock: () => now);
       async.flushMicrotasks();
-      expect(model.undoTarget(undo).id, opId(2));
+      expect(model.undoTarget(undo).id, secondId);
       expect(model.redoTarget(undo)?.id, opId(1), reason: "the undo's parent");
       final Operation plain = model.operations[1];
       expect(model.undoTarget(plain), same(plain));
       expect(model.redoTarget(plain), isNull, reason: 'nothing to redo');
 
       source
-        ..operations = <Operation>[redo, undoBelow, ...log(4).skip(2)]
+        ..operations = <Operation>[redo, undoBelow, ...fourOperations.skip(2)]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
-      expect(model.redoTarget(redo)?.id, opId(2), reason: 'a redo is followed to the undo it restored to');
+      expect(model.redoTarget(redo)?.id, secondId, reason: 'a redo is followed to the undo it restored to');
       final Operation unknown = testOperation(0, now: now, description: 'undo: restore to operation ${opId(99)}');
       expect(model.undoTarget(unknown), same(unknown), reason: 'a target not shown falls back to the head');
 
       // redo.rs: an undo whose parent is a redo-operation restores the redo's original operation.
-      final Operation undoOfRedo = testOperation(0, now: now, description: 'undo: restore to operation ${opId(2)}');
-      final Operation redoBelow = testOperation(1, now: now, description: 'redo: restore to operation ${opId(3)}');
+      final Operation undoOfRedo = testOperation(0, now: now, description: 'undo: restore to operation $secondId');
+      final Operation redoBelow = testOperation(1, now: now, description: 'redo: restore to operation $thirdId');
       source
         ..operations = <Operation>[undoOfRedo, redoBelow, ...log(5).skip(2)]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
-      expect(model.redoTarget(undoOfRedo)?.id, opId(3), reason: "the redo parent's original operation");
+      expect(model.redoTarget(undoOfRedo)?.id, thirdId, reason: "the redo parent's original operation");
       expect(
         GraphLoggedOperation.of(testOperation(0, now: now, description: 'line one\nline two')).command,
         'line one',
@@ -170,20 +173,22 @@ void main() {
 
   test('headOnRoot: the head is the root, or its parent is', () {
     fakeAsync((async) {
-      final source = FakeTimelineSource(<Operation>[testRoot()]);
+      final Operation root = testRoot();
+      final Operation secondOnRoot = testOperation(1, now: now, parent: rootOpId);
+      final source = FakeTimelineSource(<Operation>[root]);
       final model = UndoTimelineModel(source, clock: () => now);
       async.flushMicrotasks();
       expect(model.headOnRoot, isTrue);
       source
-        ..operations = <Operation>[testOperation(0, now: now, parent: rootOpId), testRoot()]
+        ..operations = <Operation>[testOperation(0, now: now, parent: rootOpId), root]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
       expect(model.headOnRoot, isTrue);
       source
         ..operations = <Operation>[
           testOperation(0, now: now),
-          testOperation(1, now: now, parent: rootOpId),
-          testRoot(),
+          secondOnRoot,
+          root,
         ]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
@@ -195,7 +200,7 @@ void main() {
           testOperation(0, now: now, description: 'undo: restore to operation ${opId(2)}'),
           testOperation(1, now: now),
           testOperation(2, now: now, parent: rootOpId),
-          testRoot(),
+          root,
         ]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();
@@ -203,8 +208,8 @@ void main() {
       source
         ..operations = <Operation>[
           testOperation(0, now: now, description: 'undo: restore to operation $rootOpId'),
-          testOperation(1, now: now, parent: rootOpId),
-          testRoot(),
+          secondOnRoot,
+          root,
         ]
         ..emit(const OpHeadsChangedEvent(0, <String>[]));
       async.flushMicrotasks();

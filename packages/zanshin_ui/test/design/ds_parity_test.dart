@@ -139,10 +139,9 @@ List<String> _lintSvg(String name, String xml) {
       }
     }
     if (tag == 'rect') {
-      final double half =
-          (double.tryParse(attributes['width'] ?? '') ?? 0) < (double.tryParse(attributes['height'] ?? '') ?? 0)
-          ? (double.tryParse(attributes['width'] ?? '') ?? 0) / 2
-          : (double.tryParse(attributes['height'] ?? '') ?? 0) / 2;
+      final double width = double.tryParse(attributes['width'] ?? '') ?? 0;
+      final double height = double.tryParse(attributes['height'] ?? '') ?? 0;
+      final double half = width < height ? width / 2 : height / 2;
       for (final radius in const <String>['rx', 'ry']) {
         final double? value = double.tryParse(attributes[radius] ?? '');
         if (value != null && value > half) {

@@ -85,9 +85,12 @@ void main() {
 
   testWidgets('30 high at md, 26 at sm', (tester) async {
     await tester.pumpWidget(_host());
-    expect(tester.getSize(find.byType(ZsSplitButton)).height, 30);
+    final Finder button = find.byType(ZsSplitButton);
+    final Size md = tester.getSize(button);
+    expect(md.height, 30);
     await tester.pumpWidget(_host(size: ZsSplitButtonSize.sm));
-    expect(tester.getSize(find.byType(ZsSplitButton)).height, 26);
+    final Size sm = tester.getSize(button);
+    expect(sm.height, 26);
   });
 
   testWidgets('Tab reaches the label, then the chevron; Space and Return on the chevron open the menu', (tester) async {
@@ -98,15 +101,20 @@ void main() {
       await tester.pumpWidget(_host(onSplit: () => split++, before: before));
       before.requestFocus();
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(key);
       await tester.pump();
       expect(split, 1, reason: 'the label has focus first ($key)');
-      expect(find.byType(ZsMenuPanel), findsNothing);
+      final Finder menu = find.byType(ZsMenuPanel);
+      expect(menu, findsNothing);
 
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(key);
       await _settleMenu(tester);
       expect(split, 1);
@@ -114,7 +122,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(ZsMenuPanel), findsNothing);
+      expect(menu, findsNothing);
     }
   });
 

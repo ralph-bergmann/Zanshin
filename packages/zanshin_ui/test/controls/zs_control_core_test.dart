@@ -123,13 +123,14 @@ void main() {
     await tester.pump(ZsMotion.full.durFocus ~/ 2);
     final double t = ZsMotion.full.easeState.transform(.5);
     final double at = metrics.focusOffset + metrics.focusSettle * (1 - t);
+    final Finder ring = find.byType(ZsFocusRing);
     expect(
-      find.byType(ZsFocusRing),
+      ring,
       paints..drrect(outer: box.inflate(at + metrics.focusW), inner: box.inflate(at)),
     );
     await tester.pump(ZsMotion.full.durFocus);
     expect(
-      find.byType(ZsFocusRing),
+      ring,
       paints..drrect(
         outer: box.inflate(metrics.focusOffset + metrics.focusW),
         inner: box.inflate(metrics.focusOffset),

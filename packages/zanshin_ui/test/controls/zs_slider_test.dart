@@ -78,13 +78,14 @@ void main() {
       ),
     );
     final Rect track = tester.getRect(find.byType(ZsSlider)).topLeft & const Size(120, 18);
-    final TestGesture gesture = await tester.startGesture(Offset(track.left + 7, track.center.dy));
+    final double midY = track.center.dy;
+    final TestGesture gesture = await tester.startGesture(Offset(track.left + 7, midY));
     await tester.pump();
     expect(values.last, 0, reason: 'the thumb centre at the left end');
-    await gesture.moveTo(Offset(track.left + 7 + 53, track.center.dy));
+    await gesture.moveTo(Offset(track.left + 7 + 53, midY));
     await tester.pump();
     expect(values.last, 50);
-    await gesture.moveTo(Offset(track.right, track.center.dy));
+    await gesture.moveTo(Offset(track.right, midY));
     await tester.pump();
     expect(values.last, 100);
     await gesture.up();
@@ -92,17 +93,21 @@ void main() {
 
   testWidgets('the fill is --accent-line, the rest --track; the readout turns --text while dragging', (tester) async {
     await tester.pumpWidget(_slider(50, (_) {}));
+    final Finder slider = find.byType(ZsSlider);
     expect(
-      find.byType(ZsSlider),
+      slider,
       paints
         ..something(rrectOf(color: c.track))
         ..something(rrectOf(color: c.accentLine)),
     );
-    expect(tester.widget<Text>(find.text('50px')).style?.color, c.textDim);
+    final Finder readout = find.text('50px');
+    final Text readoutAtRest = tester.widget<Text>(readout);
+    expect(readoutAtRest.style?.color, c.textDim);
     await tester.pumpWidget(_slider(50, (_) {}, states: <WidgetState>{WidgetState.pressed}));
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.text('50px')).style?.color, c.text);
-    expect(find.byType(ZsSlider), paints..something(circleOf(radius: 12, color: c.accentRing)));
+    final Text readoutDragging = tester.widget<Text>(readout);
+    expect(readoutDragging.style?.color, c.text);
+    expect(slider, paints..something(circleOf(radius: 12, color: c.accentRing)));
   });
 
   testWidgets('focus is the ring around the thumb: a transparent --focus-offset gap, then --focus-w', (tester) async {

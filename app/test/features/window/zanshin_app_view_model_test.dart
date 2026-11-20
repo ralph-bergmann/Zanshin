@@ -3,6 +3,7 @@
 import 'dart:io';
 import 'dart:ui' show Brightness, Color;
 
+import 'package:flutter/painting.dart' show TextStyle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/features/window/code_font.dart';
@@ -168,16 +169,19 @@ void main() {
     var notifications = 0;
     vm.addListener(() => notifications++);
 
-    expect(vm.codeStyle.fontFamily, 'Menlo', reason: 'the list is unknown: the saved family as is');
-    expect(vm.codeStyle.fontSize, 14);
+    final TextStyle styleBeforeRefresh = vm.codeStyle;
+    expect(styleBeforeRefresh.fontFamily, 'Menlo', reason: 'the list is unknown: the saved family as is');
+    expect(styleBeforeRefresh.fontSize, 14);
 
     await fonts.refresh();
     expect(notifications, 1);
-    expect(vm.codeStyle.fontFamily, ZsType.monoFamily, reason: 'Menlo is not installed');
+    final TextStyle styleAfterRefresh = vm.codeStyle;
+    expect(styleAfterRefresh.fontFamily, ZsType.monoFamily, reason: 'Menlo is not installed');
 
     await store.update((s) => s.copyWith.general(codeFont: 'Monaco', codeSize: 12));
-    expect(vm.codeStyle.fontFamily, 'Monaco');
-    expect(vm.codeStyle.fontSize, 12);
+    final TextStyle styleAfterUpdate = vm.codeStyle;
+    expect(styleAfterUpdate.fontFamily, 'Monaco');
+    expect(styleAfterUpdate.fontSize, 12);
     vm.dispose();
   });
 }

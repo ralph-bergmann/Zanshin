@@ -191,30 +191,39 @@ void main() {
     tester,
   ) async {
     final ProjectSession session = await pumpHome(tester);
-    expect(find.byType(ProjectCapsule), findsNothing);
-    final State shellState = tester.state(find.byType(FloatingShell));
+    final Finder capsule = find.byType(ProjectCapsule);
+    final Finder floatingShell = find.byType(FloatingShell);
+    final Finder emptyIsland = find.byType(ShellEmptyIsland);
+    final Finder graphView = find.byType(GraphView);
+    final Finder searchShortcuts = find.byType(GraphSearchShortcuts);
+    expect(capsule, findsNothing);
+    final State shellState = tester.state(floatingShell);
+    final Matcher sameShell = same(shellState);
 
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pump();
 
-    expect(find.byType(ProjectCapsule), findsOneWidget);
-    expect(tester.getTopLeft(find.byType(ProjectCapsule)), const Offset(91, 12));
-    expect(find.descendant(of: find.byType(ProjectCapsule), matching: find.text('zanshin')), findsOneWidget);
-    expect(find.byType(ShellEmptyIsland), findsNothing);
-    expect(find.byType(GraphView), findsOneWidget);
+    expect(capsule, findsOneWidget);
+    expect(tester.getTopLeft(capsule), const Offset(91, 12));
+    expect(find.descendant(of: capsule, matching: find.text('zanshin')), findsOneWidget);
+    expect(emptyIsland, findsNothing);
+    expect(graphView, findsOneWidget);
     expect(find.byType(GraphViewControls), findsOneWidget);
     expect(find.byType(NewChangeButton), findsOneWidget);
-    expect(tester.widget<GraphSearchShortcuts>(find.byType(GraphSearchShortcuts)).search, isNotNull);
+    expect(tester.widget<GraphSearchShortcuts>(searchShortcuts).search, isNotNull);
     expect(session.current?.status, ProjectStatus.clean);
-    expect(tester.state(find.byType(FloatingShell)), same(shellState), reason: 'opening remounts no shell');
+    final State shellAfterOpen = tester.state(floatingShell);
+    expect(shellAfterOpen, sameShell, reason: 'opening remounts no shell');
 
     await tester.runAsync(session.closeProject);
     await tester.pump();
-    expect(find.byType(ProjectCapsule), findsNothing);
-    expect(find.byType(GraphView), findsNothing);
-    expect(tester.widget<GraphSearchShortcuts>(find.byType(GraphSearchShortcuts)).search, isNull);
-    expect(find.byType(ShellEmptyIsland), findsNWidgets(3));
-    expect(tester.state(find.byType(FloatingShell)), same(shellState), reason: 'closing remounts no shell');
+    expect(capsule, findsNothing);
+    expect(graphView, findsNothing);
+    final GraphSearchShortcuts shortcutsAfterClose = tester.widget<GraphSearchShortcuts>(searchShortcuts);
+    expect(shortcutsAfterClose.search, isNull);
+    expect(emptyIsland, findsNWidgets(3));
+    final State shellAfterClose = tester.state(floatingShell);
+    expect(shellAfterClose, sameShell, reason: 'closing remounts no shell');
   });
 
   testWidgets("Edit › Find's binding focuses the graph search field", (tester) async {
@@ -226,7 +235,8 @@ void main() {
 
     activeGraph.value!.focusSearch!();
     await tester.pump();
-    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    final EditableText fieldAfterFind = tester.widget<EditableText>(field);
+    expect(fieldAfterFind.focusNode.hasFocus, isTrue);
   });
 
   testWidgets('the graph is published to ActiveGraph per repository and cleared when the project switches or closes', (
@@ -239,20 +249,23 @@ void main() {
     await tester.pump();
     final GraphMenuBinding? first = activeGraph.value;
     expect(first, isNotNull);
-    expect(tester.widget<GraphView>(find.byType(GraphView)).model, same(first!.model));
+    final Finder graphView = find.byType(GraphView);
+    final Finder searchField = find.byType(GraphSearchField);
+    expect(tester.widget<GraphView>(graphView).model, same(first!.model));
     expect(first.focusSearch, isNotNull);
     expect(first.search, isNotNull, reason: 'the Configurations window counts through it (Story 10.22)');
-    final State graphState = tester.state(find.byType(GraphView));
-    final State searchState = tester.state(find.byType(GraphSearchField));
+    final State graphState = tester.state(graphView);
+    final State searchState = tester.state(searchField);
 
     await tester.runAsync(() => session.open('/r/jj'));
     await tester.pump();
-    expect(tester.state(find.byType(GraphView)), isNot(same(graphState)), reason: 'a fresh graph state');
-    expect(tester.state(find.byType(GraphSearchField)), isNot(same(searchState)), reason: 'no old search text');
+    expect(tester.state(graphView), isNot(same(graphState)), reason: 'a fresh graph state');
+    expect(tester.state(searchField), isNot(same(searchState)), reason: 'no old search text');
     final GraphMenuBinding? second = activeGraph.value;
     expect(second, isNotNull);
     expect(second!.model, isNot(same(first.model)), reason: 'a new set of graph objects for the new repository');
-    expect(tester.widget<GraphView>(find.byType(GraphView)).model, same(second.model));
+    final GraphView viewAfterSwitch = tester.widget<GraphView>(graphView);
+    expect(viewAfterSwitch.model, same(second.model));
     expect(() => first.model.addListener(() {}), throwsFlutterError, reason: 'the old model is disposed');
 
     await tester.runAsync(session.closeProject);
@@ -274,13 +287,14 @@ void main() {
     expect(panel.actions, same(activeGraph.value!.model));
 
     final FakeProjectRepo repo = repos.repoAt('/r/zanshin');
+    final Finder reload = find.bySemanticsIdentifier('graph.reload');
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('graph.reload')),
+      tester.getSemantics(reload),
       isSemantics(isButton: true, hasEnabledState: true, isEnabled: true),
     );
     final int reads = repo.reads;
     final int handleReads = repo.handleReads;
-    await tester.tap(find.bySemanticsIdentifier('graph.reload'));
+    await tester.tap(reload);
     var drained = false;
     unawaited(session.open('/r/zanshin').then((_) => drained = true));
     await settle(tester, () => drained);
@@ -296,18 +310,23 @@ void main() {
   testWidgets("the shell's minimap card width is the open graph's minimapSource.cardWidth", (tester) async {
     FloatingShell shell() => tester.widget<FloatingShell>(find.byType(FloatingShell));
     final ProjectSession session = await pumpHome(tester, repos: FakeProjectRepos());
-    expect(shell().minimapWidth, isNull, reason: 'no project, no graph');
+    final FloatingShell shellWithoutProject = shell();
+    expect(shellWithoutProject.minimapWidth, isNull, reason: 'no project, no graph');
 
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pump();
-    final ValueListenable<double> first = activeGraph.value!.model.minimapSource.cardWidth;
-    expect(shell().minimap, isNotNull, reason: 'the shell only sizes a shown minimap');
-    expect(shell().minimapWidth, same(first));
+    final GraphMenuBinding firstGraph = activeGraph.value!;
+    final ValueListenable<double> first = firstGraph.model.minimapSource.cardWidth;
+    final FloatingShell shellWithFirst = shell();
+    expect(shellWithFirst.minimap, isNotNull, reason: 'the shell only sizes a shown minimap');
+    expect(shellWithFirst.minimapWidth, same(first));
 
     await tester.runAsync(() => session.open('/r/jj'));
     await tester.pump();
-    expect(shell().minimapWidth, same(activeGraph.value!.model.minimapSource.cardWidth));
-    expect(shell().minimapWidth, isNot(same(first)), reason: "the old project's model is disposed");
+    final GraphMenuBinding secondGraph = activeGraph.value!;
+    final FloatingShell shellWithSecond = shell();
+    expect(shellWithSecond.minimapWidth, same(secondGraph.model.minimapSource.cardWidth));
+    expect(shellWithSecond.minimapWidth, isNot(same(first)), reason: "the old project's model is disposed");
   });
 
   testWidgets("a creation's warnings show as the toast \"Opened ‹name›\" with a warn clause, reported once", (
@@ -343,13 +362,15 @@ void main() {
     await tester.runAsync(() => session.convert('/r/git'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    ZsToast toast = tester.widget(find.byType(ZsToast));
-    expect(toast.message.toPlainText(), "Opened git · main@origin isn't tracked");
-    expect(toast.tone, ZsToastTone.warn);
-    expect(toast.actions.single.label, 'Track');
-    expect(toast.actions.single.tooltip, 'jj bookmark track main@origin');
+    final Finder toastFinder = find.byType(ZsToast);
+    final ZsToast gitToast = tester.widget(toastFinder);
+    expect(gitToast.message.toPlainText(), "Opened git · main@origin isn't tracked");
+    expect(gitToast.tone, ZsToastTone.warn);
+    final ZsToastAction track = gitToast.actions.single;
+    expect(track.label, 'Track');
+    expect(track.tooltip, 'jj bookmark track main@origin');
     expect(
-      toast.tooltip,
+      gitToast.tooltip,
       contains("The following remote bookmarks aren't associated with the existing local bookmarks:\n  main@origin"),
     );
     await tester.pump(const Duration(seconds: 7));
@@ -358,10 +379,11 @@ void main() {
     await tester.runAsync(() => session.convert('/r/two'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    toast = tester.widget(find.byType(ZsToast));
-    expect(toast.message.toPlainText(), "Opened two · 2 remote bookmarks aren't tracked");
-    expect(toast.actions.single.label, 'Track all');
-    expect(toast.actions.single.tooltip, 'jj bookmark track main@origin dev@origin');
+    final ZsToast twoToast = tester.widget(toastFinder);
+    expect(twoToast.message.toPlainText(), "Opened two · 2 remote bookmarks aren't tracked");
+    final ZsToastAction trackAll = twoToast.actions.single;
+    expect(trackAll.label, 'Track all');
+    expect(trackAll.tooltip, 'jj bookmark track main@origin dev@origin');
     await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 300));
   });
@@ -412,12 +434,13 @@ void main() {
     await tester.runAsync(() => session.convert('/r/two'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    tester.widget<ZsToast>(find.byType(ZsToast)).actions.single.onPressed();
+    final Finder toast = find.byType(ZsToast);
+    tester.widget<ZsToast>(toast).actions.single.onPressed();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(repos.log.where((entry) => entry.startsWith('track')), <String>['track /r/two main@origin dev@origin']);
     expect(find.bySemanticsIdentifier('project-toast'), findsNothing, reason: 'dismissed');
-    expect(find.byType(ZsToast), findsNothing);
+    expect(toast, findsNothing);
 
     repos.creationTrackable['/r/bad'] = const <String>['main@origin'];
     await tester.runAsync(() => session.convert('/r/bad'));
@@ -430,10 +453,11 @@ void main() {
       warnings: <ZanshinWarning>[],
       hints: <String>['a hint'],
     );
-    tester.widget<ZsToast>(find.byType(ZsToast)).actions.single.onPressed();
+    final ZsToast badToast = tester.widget<ZsToast>(toast);
+    badToast.actions.single.onPressed();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    final ZsToast error = tester.widget(find.byType(ZsToast));
+    final ZsToast error = tester.widget(toast);
     expect(error.identifier, 'project-toast-track-error');
     expect(error.message.toPlainText(), 'No such remote bookmark\na hint', reason: "jj's hint under its text");
     expect(
@@ -513,11 +537,12 @@ void main() {
     final SemanticsHandle handle = tester.ensureSemantics();
     final repos = FakeProjectRepos();
     final ProjectSession session = await pumpHome(tester, repos: repos);
-    expect(find.bySemanticsIdentifier('rail-undo'), findsNothing);
+    final Finder railUndo = find.bySemanticsIdentifier('rail-undo');
+    expect(railUndo, findsNothing);
 
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.pump();
-    expect(find.bySemanticsIdentifier('rail-undo'), findsOneWidget);
+    expect(railUndo, findsOneWidget);
     // Story 10.14: Bookmarks first, then the Undo Timeline (DS chrome.jsx:7-11); Story 10.44: Tags right after
     // Bookmarks.
     expect(tester.widget<FloatingShell>(find.byType(FloatingShell)).railItems.map((item) => item.id), <String>[
@@ -528,17 +553,19 @@ void main() {
     expect(find.bySemanticsIdentifier('rail-tags'), findsOneWidget);
     // The op log and the graph's logDefaults.
     final int first = repos.repoAt('/r/zanshin').handleReads;
-    expect(first, greaterThan(0), reason: 'its op log was read');
+    final Matcher someReads = greaterThan(0);
+    expect(first, someReads, reason: 'its op log was read');
 
     await tester.runAsync(() => session.open('/r/jj'));
     await tester.pump();
-    expect(find.bySemanticsIdentifier('rail-undo'), findsOneWidget);
-    expect(repos.repoAt('/r/jj').handleReads, greaterThan(0), reason: 'the switch reads the new repository');
-    expect(repos.repoAt('/r/zanshin').handleReads, first);
+    expect(railUndo, findsOneWidget);
+    expect(repos.repoAt('/r/jj').handleReads, someReads, reason: 'the switch reads the new repository');
+    final FakeProjectRepo zanshinAfterSwitch = repos.repoAt('/r/zanshin');
+    expect(zanshinAfterSwitch.handleReads, first);
 
     await tester.runAsync(session.closeProject);
     await tester.pump();
-    expect(find.bySemanticsIdentifier('rail-undo'), findsNothing);
+    expect(railUndo, findsNothing);
     expect(find.bySemanticsIdentifier('rail-bookmarks'), findsNothing);
     handle.dispose();
   });
@@ -571,18 +598,24 @@ void main() {
     await tester.pump();
     await drain();
     expect((bookmarks.reads, tags.reads), (1, 1), reason: 'both reads started and wait on their gates');
-    expect(count('bookmarks'), isNull);
-    expect(count('tags'), isNull);
+    final String? bookmarksWaiting = count('bookmarks');
+    final String? tagsWaiting = count('tags');
+    expect(bookmarksWaiting, isNull);
+    expect(tagsWaiting, isNull);
 
     bookmarks.gate!.complete();
     await drain();
-    expect(count('bookmarks'), '2', reason: "the bookmark list's own load rebuilds the rail");
-    expect(count('tags'), isNull, reason: 'the tags have not loaded yet');
+    final String? bookmarksLoaded = count('bookmarks');
+    final String? tagsStillWaiting = count('tags');
+    expect(bookmarksLoaded, '2', reason: "the bookmark list's own load rebuilds the rail");
+    expect(tagsStillWaiting, isNull, reason: 'the tags have not loaded yet');
 
     tags.gate!.complete();
     await drain();
-    expect(count('tags'), '3', reason: "the tag list's own load rebuilds the rail");
-    expect(count('bookmarks'), '2');
+    final String? tagsLoaded = count('tags');
+    final String? bookmarksAfterTags = count('bookmarks');
+    expect(tagsLoaded, '3', reason: "the tag list's own load rebuilds the rail");
+    expect(bookmarksAfterTags, '2');
   });
 
   testWidgets("a Recent row of the capsule's menu switches the project; the capsule shows the new one", (tester) async {
@@ -591,7 +624,8 @@ void main() {
     await tester.runAsync(() => session.open('/r/zanshin'));
     await tester.runAsync(() => session.open('/r/jj'));
     await tester.pump();
-    expect(capsuleName('jj'), findsOneWidget);
+    final Finder jjCapsule = capsuleName('jj');
+    expect(jjCapsule, findsOneWidget);
 
     await tester.tap(find.bySemanticsIdentifier('project-capsule'));
     await tester.pump();
@@ -603,10 +637,11 @@ void main() {
     await tester.pump();
 
     expect(capsuleName('zanshin'), findsOneWidget);
-    expect(capsuleName('jj'), findsNothing);
+    expect(jjCapsule, findsNothing);
     handle.dispose();
   });
 
+  final TypeMatcher<ProjectNotARepo> notARepo = isA<ProjectNotARepo>();
   for (final (recent, arrange, reported) in <(String, void Function(FakeProjectRepos), Matcher)>[
     (
       'whose open fails shows Projects with the failure',
@@ -616,18 +651,18 @@ void main() {
     (
       'whose folder is gone shows Projects with that',
       (repos) => repos.detections['/r/zanshin'] = const RepoDetectResult(kind: RepoKind.pathNotFound),
-      isA<ProjectNotARepo>().having((f) => f.kind, 'kind', RepoKind.pathNotFound),
+      notARepo.having((f) => f.kind, 'kind', RepoKind.pathNotFound),
     ),
     // The Projects window answers these three with its convert, init and enclosing offers.
     (
       'that is a Git repository now shows Projects with it',
       (repos) => repos.detections['/r/zanshin'] = const RepoDetectResult(kind: RepoKind.git),
-      isA<ProjectNotARepo>().having((f) => f.kind, 'kind', RepoKind.git),
+      notARepo.having((f) => f.kind, 'kind', RepoKind.git),
     ),
     (
       'that is a plain folder now shows Projects with it',
       (repos) => repos.detections['/r/zanshin'] = const RepoDetectResult(kind: RepoKind.neither),
-      isA<ProjectNotARepo>().having((f) => f.kind, 'kind', RepoKind.neither),
+      notARepo.having((f) => f.kind, 'kind', RepoKind.neither),
     ),
     (
       'that lies inside a repository now shows Projects with it',
@@ -735,12 +770,13 @@ void main() {
         await tester.tap(find.bySemanticsIdentifier('project-capsule'));
         await tester.pump();
         await tester.pump(ZsMotion.full.durMenu);
+        final Finder allProjects = find.bySemanticsIdentifier('project-menu-all');
         expect(
-          tester.getSemantics(find.bySemanticsIdentifier('project-menu-all')),
+          tester.getSemantics(allProjects),
           isSemantics(isButton: true, hasEnabledState: true, isEnabled: scoped),
         );
 
-        await tester.tap(find.bySemanticsIdentifier('project-menu-all'), warnIfMissed: false);
+        await tester.tap(allProjects, warnIfMissed: false);
         await tester.pump(ZsMotion.full.durBlink * 2);
         await tester.pump(ZsMotion.full.durExit);
         await tester.pump();

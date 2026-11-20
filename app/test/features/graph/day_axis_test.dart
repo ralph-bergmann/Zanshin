@@ -127,16 +127,20 @@ void main() {
     int day(int y, int m, int d) => DateTime.utc(y, m, d).millisecondsSinceEpoch;
 
     // Four days, one card each: Aug 20 and Sep 1 2019, then (after a shortened stretch, 24 units) May 10 and May 12 2025.
+    final int aug20 = day(2019, 8, 20);
+    final int sep1 = day(2019, 9, 1);
+    final int may10 = day(2025, 5, 10);
+    final int may12 = day(2025, 5, 12);
     final GraphLayout inner = handLayout(
       const <(String, int, int)>[('n2', 88, 0), ('n1', 64, 0), ('o', 40, 0), ('b', 0, 0)],
       edges: const <(int, int)>[(0, 1), (1, 2), (2, 3)],
       unit: 16,
-      timestamps: <int?>[day(2025, 5, 12), day(2025, 5, 10), day(2019, 9, 1), day(2019, 8, 20)],
+      timestamps: <int?>[may12, may10, sep1, aug20],
       buckets: <(int, int, int)>[
-        (day(2019, 8, 20), 0, 0),
-        (day(2019, 9, 1), 40, 40),
-        (day(2025, 5, 10), 64, 64),
-        (day(2025, 5, 12), 88, 88),
+        (aug20, 0, 0),
+        (sep1, 40, 40),
+        (may10, 64, 64),
+        (may12, 88, 88),
       ],
     );
     test('a shortened stretch keeps its day and year: May 10 between the cards, 2025 at its label', () {
@@ -150,10 +154,12 @@ void main() {
     });
 
     test('a year where it begins: the newer year at its first day\'s label; none for a one-year history', () {
+      final int jan2 = day(2024, 1, 2);
+      final int jan3 = day(2024, 1, 3);
       final GraphLayout layout = handLayout(
         const <(String, int, int)>[('c', 48, 0), ('b', 32, 0), ('a', 16, 0)],
         unit: 16,
-        buckets: <(int, int, int)>[(day(2023, 12, 30), 16, 16), (day(2024, 1, 2), 32, 32), (day(2024, 1, 3), 48, 48)],
+        buckets: <(int, int, int)>[(day(2023, 12, 30), 16, 16), (jan2, 32, 32), (jan3, 48, 48)],
       );
       final axis = GraphDayAxis.of(layout, UniformRows(layout, metrics));
       expect(axis.length, 3);
@@ -164,7 +170,7 @@ void main() {
       final GraphLayout oneYear = handLayout(
         const <(String, int, int)>[('b', 32, 0), ('a', 16, 0)],
         unit: 16,
-        buckets: <(int, int, int)>[(day(2024, 1, 2), 16, 16), (day(2024, 1, 3), 32, 32)],
+        buckets: <(int, int, int)>[(jan2, 16, 16), (jan3, 32, 32)],
       );
       expect(GraphDayAxis.of(oneYear, UniformRows(oneYear, metrics)).canvasYears, isEmpty);
     });
@@ -327,12 +333,13 @@ void main() {
       final Painted before = painted(tester, g);
       expect(before.pills, isNotEmpty);
       expect(before.guideYs, isNotEmpty);
-      expect(before.pills.map((p) => p.left), everyElement(72));
+      final Matcher allAtInset = everyElement(72);
+      expect(before.pills.map((p) => p.left), allAtInset);
 
       g.h.jumpTo(300);
       await tester.pump();
       final Painted across = painted(tester, g);
-      expect(across.pills.map((p) => p.left), everyElement(72));
+      expect(across.pills.map((p) => p.left), allAtInset);
       expect(across.pills.map((p) => p.center.dy), before.pills.map((p) => p.center.dy));
       expect(across.guideYs, before.guideYs);
 
@@ -445,7 +452,8 @@ void main() {
       wireAxis(g, nowMs: noon);
       await pumpGraph(tester, g);
       double newestWidth() => painted(tester, g).pills.reduce((a, b) => a.center.dy < b.center.dy ? a : b).width;
-      expect(newestWidth(), textWidth('Today') + 16);
+      final double widthToday = newestWidth();
+      expect(widthToday, textWidth('Today') + 16);
 
       wireAxis(g, nowMs: noon + _day);
       await tester.pumpWidget(g.build(), phase: EnginePhase.build);
@@ -453,7 +461,8 @@ void main() {
       expect(g.render(tester).debugNeedsLayout, isFalse);
       expect(g.render(tester).debugNeedsPaint, isTrue);
       await tester.pump();
-      expect(newestWidth(), textWidth('Yesterday') + 16);
+      final double widthPastMidnight = newestWidth();
+      expect(widthPastMidnight, textWidth('Yesterday') + 16);
     });
   });
 }

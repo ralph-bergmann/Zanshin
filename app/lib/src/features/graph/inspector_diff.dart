@@ -233,7 +233,11 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
       continue;
     }
     final run = <HunkLine>[];
-    while (i < lines.length && lines[i].kind != HunkLineKind.context && lines[i].kind != HunkLineKind.conflictHeader) {
+    while (i < lines.length) {
+      final HunkLineKind kind = lines[i].kind;
+      if (kind == HunkLineKind.context || kind == HunkLineKind.conflictHeader) {
+        break;
+      }
       run.add(lines[i++]);
     }
     final List<HunkLine> lefts = cells(run, left: true);

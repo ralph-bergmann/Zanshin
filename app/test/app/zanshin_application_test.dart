@@ -63,8 +63,10 @@ void main() {
       final BootFirstWindow first = app.start();
 
       expect(fonts, <String>['monospacedFamilies'], reason: 'the code fonts are read at start');
-      expect(graph.windows.zoom, 1.25, reason: 'the first window is created at the stored zoom');
-      expect(appearances(), <String>['setWindowAppearance:dark']);
+      final AppWindows windows = graph.windows;
+      expect(windows.zoom, 1.25, reason: 'the first window is created at the stored zoom');
+      final List<String> appearancesAtStart = appearances();
+      expect(appearancesAtStart, <String>['setWindowAppearance:dark']);
       expect(first.kind, BootWindowKind.projects, reason: 'nothing stored to reopen');
       final Widget root = (first.content as AppWindowActionsScope).child;
       expect((first.content as AppWindowActionsScope).actions, same(graph.coordinator));
@@ -75,9 +77,13 @@ void main() {
       expect(asked, 1, reason: 'one exit listener');
 
       await tester.runAsync(() => graph.settings.update((s) => s.copyWith.appearance(themeMode: ThemeMode.light)));
-      expect(appearances(), <String>['setWindowAppearance:dark', 'setWindowAppearance:light'], reason: 'one mirror');
+      final List<String> appearancesAfterLight = appearances();
+      expect(appearancesAfterLight, <String>[
+        'setWindowAppearance:dark',
+        'setWindowAppearance:light',
+      ], reason: 'one mirror');
       await tester.runAsync(() => graph.settings.update((s) => s.copyWith.appearance(zoom: 100)));
-      expect(graph.windows.zoom, 1, reason: 'the zoom stays bound');
+      expect(windows.zoom, 1, reason: 'the zoom stays bound');
     },
   );
 }

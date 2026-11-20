@@ -2,8 +2,8 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,10 +113,11 @@ void main() {
       expect(labels.ys, <double>[axis.labelYs[2], axis.labelYs[1], axis.labelYs.first]);
 
       final double yesterday = labels.ys[1];
+      final String fiveDaysAgo = day(_today - 5 * _dayMs);
       expect(minimapDayAt(labels, labels.ys.first - 100), strings.dayToday);
       expect(minimapDayAt(labels, yesterday + 1), strings.dayYesterday);
-      expect(minimapDayAt(labels, yesterday + 1.01), day(_today - 5 * _dayMs));
-      expect(minimapDayAt(labels, labels.ys[2] + 500), day(_today - 5 * _dayMs), reason: 'below the last: the last');
+      expect(minimapDayAt(labels, yesterday + 1.01), fiveDaysAgo);
+      expect(minimapDayAt(labels, labels.ys[2] + 500), fiveDaysAgo, reason: 'below the last: the last');
     });
 
     test(
@@ -124,11 +125,14 @@ void main() {
       () {
         int at(int y, int m, int d) => DateTime.utc(y, m, d).millisecondsSinceEpoch;
         // Mar 1 and May 2 lie a shortened stretch (24 units) apart.
+        final int may2 = at(2025, 5, 2);
+        final int mar1 = at(2023, 3, 1);
+        final int feb1 = at(2023, 2, 1);
         final GraphLayout free = handLayout(
           const <(String, int, int)>[('c', 64, 0), ('b', 40, 0), ('a', 16, 0)],
           unit: 16,
-          timestamps: <int?>[at(2025, 5, 2), at(2023, 3, 1), at(2023, 2, 1)],
-          buckets: <(int, int, int)>[(at(2023, 2, 1), 16, 16), (at(2023, 3, 1), 40, 40), (at(2025, 5, 2), 64, 64)],
+          timestamps: <int?>[may2, mar1, feb1],
+          buckets: <(int, int, int)>[(feb1, 16, 16), (mar1, 40, 40), (may2, 64, 64)],
         );
         final rows = UniformRows(free, GraphMetrics());
         final MinimapLabels labels = minimapLabels(free, rows, strings: strings, nowMs: _noon.millisecondsSinceEpoch);
@@ -136,9 +140,10 @@ void main() {
         expect(labels.years.map((y) => (y.year, y.below)), <(int, int?)>[(2025, 2023), (2023, null)]);
         expect(labels.years.first.y, lessThan(labels.years.last.y), reason: 'ascending y');
         expect(labels.yearTexts, <int, String>{2025: '2025', 2023: '2023'});
-        expect(labels.texts, <String>[day(at(2025, 5, 2)), day(at(2023, 3, 1)), day(at(2023, 2, 1))]);
+        final String may2Label = day(may2);
+        expect(labels.texts, <String>[may2Label, day(mar1), day(feb1)]);
         final double card = rows.top(free.indexOfKey('c')!) + GraphMetrics().cardHeight / 2;
-        expect(minimapDayAt(labels, card), day(at(2025, 5, 2)));
+        expect(minimapDayAt(labels, card), may2Label);
 
         final GraphLayout compact = handLayout(
           const <(String, int, int)>[('c', 2, 0), ('b', 1, 0), ('a', 0, 0)],
@@ -164,7 +169,8 @@ void main() {
       addTearDown(vertical.dispose);
       final source = GraphMinimapSource();
       addTearDown(source.dispose);
-      expect(source.cardWidth.value, 134);
+      final ValueListenable<double> cardWidth = source.cardWidth;
+      expect(cardWidth.value, 134);
       source.publish(
         GraphMinimapFrame(
           layout: layout,
@@ -177,12 +183,12 @@ void main() {
         ),
       );
       final (double x0, double x1) = source.extent;
-      expect(source.cardWidth.value, MinimapSize.of(x1 - x0).card);
-      expect(source.cardWidth.value, greaterThan(134));
+      expect(cardWidth.value, MinimapSize.of(x1 - x0).card);
+      expect(cardWidth.value, greaterThan(134));
       source.retract(vertical);
       await Future<void>.delayed(Duration.zero);
       expect(source.frame, isNull);
-      expect(source.cardWidth.value, 134);
+      expect(cardWidth.value, 134);
     });
 
     test('the size: graph part clamp(span · 0.04 + 16, 60, 160), strip 58 + it, card + 16, kx at most 0.04', () {
@@ -335,15 +341,16 @@ void main() {
         kind: PointerDeviceKind.mouse,
       );
       await tester.pump();
-      expect(frame.vertical.offset, closeTo(jumpTarget(tester, 120), 1e-6));
+      final ScrollController vertical = frame.vertical;
+      expect(vertical.offset, closeTo(jumpTarget(tester, 120), 1e-6));
       expect(shell.reported, <double>[40]);
       await gesture.moveTo(s.topLeft + const Offset(80, 500));
       await tester.pump();
-      expect(frame.vertical.offset, closeTo(jumpTarget(tester, 500), 1e-6));
+      expect(vertical.offset, closeTo(jumpTarget(tester, 500), 1e-6));
       expect(shell.reported, <double>[40, 40]);
       await gesture.moveTo(s.topLeft + const Offset(80, 100000));
       await tester.pump();
-      expect(frame.vertical.offset, frame.vertical.position.maxScrollExtent, reason: 'clamped');
+      expect(vertical.offset, vertical.position.maxScrollExtent, reason: 'clamped');
       await gesture.up();
       await tester.pump();
       expect(frame.horizontal.offset, horizontal);
@@ -354,13 +361,14 @@ void main() {
     testWidgets('the wheel over the strip scrolls both axes by its delta and reports it', (tester) async {
       await pump(tester);
       final GraphMinimapFrame frame = model.minimapSource.frame!;
-      frame.horizontal.jumpTo(0);
-      final v0 = Offset(frame.horizontal.offset, frame.vertical.offset);
+      final ScrollController horizontal = frame.horizontal..jumpTo(0);
+      final ScrollController vertical = frame.vertical;
+      final v0 = Offset(horizontal.offset, vertical.offset);
       final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
       await tester.sendEventToBinding(pointer.hover(strip(tester).center));
       await tester.sendEventToBinding(pointer.scroll(const Offset(30, 50)));
       await tester.pump();
-      expect(Offset(frame.horizontal.offset, frame.vertical.offset), v0 + const Offset(30, 50));
+      expect(Offset(horizontal.offset, vertical.offset), v0 + const Offset(30, 50));
       expect(shell.reported.last, 80);
       await tester.sendEventToBinding(pointer.removePointer());
       await finish(tester);
@@ -407,29 +415,32 @@ void main() {
       held.single.$2.complete(rasterMinimap(held.single.$1));
       await tester.pump();
       expect(runs, 2, reason: 'the two resizes coalesce into one raster');
-      expect(held.last.$1.height, lessThan(first));
-      expect(held.last.$1.height, (strip(tester).height * tester.view.devicePixelRatio).round(), reason: 'the latest');
+      final int latest = held.last.$1.height;
+      expect(latest, lessThan(first));
+      expect(latest, (strip(tester).height * tester.view.devicePixelRatio).round(), reason: 'the latest');
 
       tester.view.physicalSize = const Size(1440, 600);
       await tester.pump();
       expect(runs, 2);
       held.last.$2.completeError(StateError('boom'));
       await tester.pump();
-      expect(tester.takeException(), isA<StateError>(), reason: 'a failed raster is reported');
+      final Matcher stateError = isA<StateError>();
+      expect(tester.takeException(), stateError, reason: 'a failed raster is reported');
       expect(runs, 3, reason: 'a key requested while the failed raster ran still rasters');
       held.last.$2.completeError(StateError('boom again'));
       await tester.pump();
-      expect(tester.takeException(), isA<StateError>());
+      expect(tester.takeException(), stateError);
       expect(runs, 3, reason: 'a failed key is not retried');
       await finish(tester);
     });
 
     testWidgets('the canvas going away retracts its frame; the minimap shows an empty card', (tester) async {
       await pump(tester);
-      expect(model.minimapSource.frame, isNotNull);
+      final GraphMinimapSource source = model.minimapSource;
+      expect(source.frame, isNotNull);
       await tester.pumpWidget(host(graph: false));
       await tester.pump();
-      expect(model.minimapSource.frame, isNull);
+      expect(source.frame, isNull);
       expect(find.byType(GraphMinimap), findsOneWidget);
       expect(tester.takeException(), isNull);
       await finish(tester);
@@ -464,10 +475,13 @@ void main() {
       final ScrollPosition position = frame.vertical.position;
       final double vTop = (position.pixels + insets.top) * k;
       final double vBot = (position.pixels + position.viewportDimension - insets.bottom) * k;
-      final ZsColors colors = ZsColors.of(tester.element(find.byType(GraphMinimap)));
+      final Finder minimap = find.byType(GraphMinimap);
+      final ZsColors colors = ZsColors.of(tester.element(minimap));
       final RenderObject paint = tester.renderObject(
-        find.descendant(of: find.byType(GraphMinimap), matching: find.byType(CustomPaint)).first,
+        find.descendant(of: minimap, matching: find.byType(CustomPaint)).first,
       );
+      final Offset selectedDot = at('r120');
+      final Offset workingCopyDot = at('r100');
       expect(
         paint,
         paints
@@ -475,8 +489,8 @@ void main() {
             rrect: RRect.fromRectAndRadius(Rect.fromLTWH(60, vTop, w - 58 + 2, vBot - vTop), const Radius.circular(4)),
             color: colors.flHover,
           )
-          ..circle(x: at('r120').dx, y: at('r120').dy, radius: 3.2, color: colors.accentLine)
-          ..circle(x: at('r100').dx, y: at('r100').dy, radius: 3.2, color: colors.co)
+          ..circle(x: selectedDot.dx, y: selectedDot.dy, radius: 3.2, color: colors.accentLine)
+          ..circle(x: workingCopyDot.dx, y: workingCopyDot.dy, radius: 3.2, color: colors.co)
           ..line(p1: Offset(minimapSplit, (vTop + vBot) / 2), p2: Offset(w, (vTop + vBot) / 2)),
       );
       await finish(tester);
@@ -488,10 +502,10 @@ void main() {
         tester,
       ) async {
         await pump(tester);
-        final ZsColors colors = ZsColors.of(tester.element(find.byType(GraphMinimap)));
+        final Finder minimap = find.byType(GraphMinimap);
+        final ZsColors colors = ZsColors.of(tester.element(minimap));
         final pills = <(Rect, Element)>[];
-        for (final Element element
-            in find.descendant(of: find.byType(GraphMinimap), matching: find.byType(CustomPaint)).evaluate()) {
+        for (final Element element in find.descendant(of: minimap, matching: find.byType(CustomPaint)).evaluate()) {
           expect(
             element.renderObject,
             paints..everything((method, arguments) {
@@ -511,7 +525,7 @@ void main() {
             find.ancestor(
               of: find.byElementPredicate((e) => identical(e, element)),
               matching: find.descendant(
-                of: find.byType(GraphMinimap),
+                of: minimap,
                 matching: find.byWidgetPredicate((w) => w is ClipRRect || w is ClipRect || w is ClipPath),
               ),
             ),
@@ -532,7 +546,8 @@ void main() {
         final GraphMinimapFrame frame = model.minimapSource.frame!;
         final Rect s = strip(tester);
         final mapping = MinimapMapping.of(frame, s.height, model.minimapSource.extent);
-        final double pitch = frame.metrics.cardHeight + frame.metrics.gapY;
+        final GraphMetrics metrics = frame.metrics;
+        final double pitch = metrics.cardHeight + metrics.gapY;
         expect(mapping.k, closeTo(minimapMinPitch / pitch, 1e-9), reason: 'the least density');
         expect(mapping.over, greaterThan(2 * s.height));
         expect(runs, 1);
@@ -591,7 +606,7 @@ void main() {
         final int at = layout.indexOfKey('r100')!;
         frame.vertical.jumpTo(position.maxScrollExtent);
         await tester.pump();
-        final double atY = mapping.my(frame.rows.top(at) + frame.metrics.cardHeight / 2) - mapping.over;
+        final double atY = mapping.my(frame.rows.top(at) + metrics.cardHeight / 2) - mapping.over;
         final RenderObject paint = tester.renderObject(
           find.descendant(of: find.byType(GraphMinimap), matching: find.byType(CustomPaint)).first,
         );
@@ -649,10 +664,11 @@ void main() {
         // "2023" heads the section under the 2024 boundary: its text top 3 px below the boundary.
         final MinimapYear boundary = labels.years.firstWhere((y) => y.below == 2023);
         final double sy = mapping.my(boundary.y);
-        final double w2023 = width('2023', graphYearStyle(colors));
+        final TextStyle yearStyle = graphYearStyle(colors);
+        final double w2023 = width('2023', yearStyle);
         expect(paragraphs, contains(Offset(minimapSplit - 4 - w2023, sy + 3)));
         // The sticky header: the top section's year, 2025, not this year.
-        final double w2025 = width('2025', graphYearStyle(colors));
+        final double w2025 = width('2025', yearStyle);
         expect(paragraphs, contains(Offset(minimapSplit - 4 - w2025, 3)));
         expect(drawn.where((c) => c.$1 == #drawRect), hasLength(1), reason: 'the header\'s fade');
         // The day at the boundary (Jan 1) is not drawn beside the year.

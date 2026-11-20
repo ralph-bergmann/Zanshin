@@ -40,8 +40,9 @@ void main() {
         'reduceTransparency': 'true',
         'inactive': 'true',
       }, paths: paths);
-      expect(_query(route)['path'], _switch);
-      expect(FieldCodec.decodeQueryGroup(_query(route)['appearance']), <String, String>{
+      final Map<String, String> query = _query(route);
+      expect(query['path'], _switch);
+      expect(FieldCodec.decodeQueryGroup(query['appearance']), <String, String>{
         'theme': 'paper',
         'accent': 'green',
         'contrast': 'true',
@@ -138,11 +139,12 @@ void main() {
       openInCatalogue(params, catalogue.currentState!);
       await tester.pump();
       await tester.pump();
-      final State<StatefulWidget> first = tester.state(find.byType(Widgetbook));
+      final Finder widgetbook = find.byType(Widgetbook);
+      final State<StatefulWidget> first = tester.state(widgetbook);
       openInCatalogue(params, catalogue.currentState!);
       await tester.pump();
       await tester.pump();
-      expect(tester.state(find.byType(Widgetbook)), isNot(same(first)));
+      expect(tester.state(widgetbook), isNot(same(first)));
     });
 
     testWidgets('an invalid value answers invalid params and changes nothing', (tester) async {

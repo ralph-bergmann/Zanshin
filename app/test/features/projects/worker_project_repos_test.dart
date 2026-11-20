@@ -84,8 +84,9 @@ void main() {
       final heads = <TopologyRef>[_ref('main'), _ref('main', remote: 'origin')];
 
       test('no remote rows, or only synced ones: none', () {
-        expect(_tracking(heads, <Bookmark>[_local('main')]), isNull);
-        expect(_tracking(heads, <Bookmark>[_local('main'), _remote('main', ahead: 0, behind: 0)]), isNull);
+        final Bookmark localMain = _local('main');
+        expect(_tracking(heads, <Bookmark>[localMain]), isNull);
+        expect(_tracking(heads, <Bookmark>[localMain, _remote('main', ahead: 0, behind: 0)]), isNull);
       });
 
       test("a remote row's behind is the local side ahead; its ahead is the local side behind", () {
@@ -95,9 +96,10 @@ void main() {
 
       test('both on one row, or split across two rows: diverged', () {
         expect(_tracking(heads, <Bookmark>[_remote('main', ahead: 1, behind: 1)]), ProjectStatus.diverged);
+        final Bookmark mainRemoteAhead = _remote('main', ahead: 1, behind: 0);
         expect(
           _tracking(heads, <Bookmark>[
-            _remote('main', ahead: 1, behind: 0),
+            mainRemoteAhead,
             _remote('main', remote: 'upstream', ahead: 0, behind: 1),
           ]),
           ProjectStatus.diverged,
@@ -105,7 +107,7 @@ void main() {
         final twoNames = <TopologyRef>[_ref('main'), _ref('next')];
         expect(
           _tracking(twoNames, <Bookmark>[
-            _remote('main', ahead: 1, behind: 0),
+            mainRemoteAhead,
             _remote('next', ahead: 0, behind: 2),
           ]),
           ProjectStatus.diverged,
@@ -153,14 +155,15 @@ void main() {
       });
 
       test('a push-target remote the bookmark was never pushed to reads ahead (Stories 9.53, 9.54)', () {
-        expect(_tracking(heads, <Bookmark>[_notCreatedYet('main')]), ProjectStatus.ahead);
+        final Bookmark mainNotPushed = _notCreatedYet('main');
+        expect(_tracking(heads, <Bookmark>[mainNotPushed]), ProjectStatus.ahead);
         expect(
           _tracking(heads, <Bookmark>[_notCreatedYet('main', remote: 'upstream')], pushRemotes: {'upstream'}),
           ProjectStatus.ahead,
         );
         expect(
           _tracking(heads, <Bookmark>[
-            _notCreatedYet('main'),
+            mainNotPushed,
             _remote('main', ahead: 1, behind: 0),
           ]),
           ProjectStatus.diverged,
@@ -169,11 +172,12 @@ void main() {
       });
 
       test('a remote that is no push target never reads ahead for a missing bookmark (Story 9.54)', () {
-        expect(_tracking(heads, <Bookmark>[_notCreatedYet('main', remote: 'upstream')]), isNull);
+        final Bookmark mainNotPushedUpstream = _notCreatedYet('main', remote: 'upstream');
+        expect(_tracking(heads, <Bookmark>[mainNotPushedUpstream]), isNull);
         expect(_tracking(heads, <Bookmark>[_notCreatedYet('main')], pushRemotes: const {}), isNull);
         expect(
           _tracking(heads, <Bookmark>[
-            _notCreatedYet('main', remote: 'upstream'),
+            mainNotPushedUpstream,
             _remote('main', ahead: 1, behind: 0),
           ]),
           ProjectStatus.behind,
@@ -186,10 +190,11 @@ void main() {
       });
 
       test('only local bookmark names on the heads count: remote-only refs and other names are ignored', () {
+        final Bookmark mainDiverged = _remote('main', ahead: 1, behind: 1);
         expect(
           _tracking(
             <TopologyRef>[_ref('main', remote: 'origin')],
-            <Bookmark>[_remote('main', ahead: 1, behind: 1)],
+            <Bookmark>[mainDiverged],
           ),
           isNull,
         );
@@ -198,7 +203,7 @@ void main() {
           _tracking(
             <TopologyRef>[_ref('main', kind: TopologyRefKind.tag)],
             <Bookmark>[
-              _remote('main', ahead: 1, behind: 1),
+              mainDiverged,
             ],
           ),
           isNull,
@@ -220,8 +225,9 @@ void main() {
         expect(await clean(<Bookmark>[_remote('main', ahead: 1, behind: 1)]), ProjectStatus.diverged);
         expect(await clean(<Bookmark>[_remote('main', ahead: 0, behind: 1)]), ProjectStatus.ahead);
         expect(await clean(<Bookmark>[_remote('main', ahead: 1, behind: 0)]), ProjectStatus.behind);
-        expect(await clean(<Bookmark>[_local('main')]), ProjectStatus.clean);
-        expect(await clean(<Bookmark>[_local('main'), _notCreatedYet('main')]), ProjectStatus.ahead);
+        final Bookmark localMain = _local('main');
+        expect(await clean(<Bookmark>[localMain]), ProjectStatus.clean);
+        expect(await clean(<Bookmark>[localMain, _notCreatedYet('main')]), ProjectStatus.ahead);
       });
 
       test('only a push target makes a missing remote bookmark ahead (Story 9.54)', () async {
@@ -257,17 +263,18 @@ void main() {
     });
 
     test('the label: the first local bookmark by name; remote bookmarks and tags never count', () {
+      final TopologyRef originMain = _ref('main', remote: 'origin');
       expect(
         bookmarkLabel(<TopologyRef>[
           _ref('zeta'),
-          _ref('main', remote: 'origin'),
+          originMain,
           _ref('a-tag', kind: TopologyRefKind.tag),
           _ref('alpha'),
         ]),
         'alpha',
       );
       expect(
-        bookmarkLabel(<TopologyRef>[_ref('main', remote: 'origin'), _ref('v1', kind: TopologyRefKind.tag)]),
+        bookmarkLabel(<TopologyRef>[originMain, _ref('v1', kind: TopologyRefKind.tag)]),
         isNull,
       );
       expect(bookmarkLabel(const <TopologyRef>[]), isNull);
@@ -326,9 +333,11 @@ void main() {
       final ProjectRepo repo = await repos.open(path);
       addTearDown(repo.close);
 
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect((await repo.read()).status, ProjectStatus.stale);
 
       expect((await a.workspaceUpdateStale()).outcome, StaleRecoveryOutcome.updated);
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect((await repo.read()).status, isNot(ProjectStatus.stale));
     });
 
@@ -337,9 +346,11 @@ void main() {
       final ProjectRepo repo = await repos.open(path);
       addTearDown(repo.close);
 
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.clean));
 
       File('$path/a.txt').writeAsStringSync('a\n');
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.dirty));
     });
 
@@ -360,9 +371,11 @@ void main() {
       final (String path, RepoHandle handle) = await initRepo('conflict');
       // Two siblings off root write `c.txt` differently; the merge of both is @, conflicted there.
       File('$path/c.txt').writeAsStringSync('left\n');
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       final WorkingCopyStatus left = await handle.status();
       await handle.newChange(<String>[left.parentChangeId!]);
       File('$path/c.txt').writeAsStringSync('right\n');
+      // ignore: prefer-moving-to-variable, reads the repository again after a change
       final WorkingCopyStatus right = await handle.status();
       await handle.newChange(<String>[left.workingCopyChangeId!, right.workingCopyChangeId!]);
       final ProjectRepo repo = await repos.open(path);

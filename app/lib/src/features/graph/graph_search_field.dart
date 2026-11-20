@@ -329,7 +329,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     final TextStyle inputStyle =
         (mono ? ZsType.id.copyWith(fontSize: ZsType.fsControl) : ZsType.body.copyWith(fontSize: ZsType.fsBase))
             .copyWith(height: ZsType.lhSnug, color: colors.text);
-    final TextStyle valueStyle = !atDefault && !_focus.hasFocus ? _weight(inputStyle, 500) : inputStyle;
+    final TextStyle inputMedium = _weight(inputStyle, 500);
+    final valueStyle = !atDefault && !_focus.hasFocus ? inputMedium : inputStyle;
     final bool query = _text.text.isNotEmpty;
 
     final Widget pill = _pill(
@@ -352,7 +353,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
                 child: Text(
                   placeholder,
                   style: showView
-                      ? _weight(inputStyle, 500)
+                      ? inputMedium
                       : inputStyle.copyWith(color: ZsTextRung.of(colors, hovered: _hovered && !inactive).dim),
                   maxLines: 1,
                   softWrap: false,
@@ -892,8 +893,9 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     final Color text = lit || _pillPressed ? colors.text : (any ? colors.textDim : colors.textMuted);
     final Color chevron = colors.textFaint;
     final String? variant = _currentVariant;
+    final String scopeName = s.graphSearchScope(_scope.name);
     final String tooltip = _focus.hasFocus || variant == null
-        ? s.graphSearchSearchIn(s.graphSearchScope(_scope.name))
+        ? s.graphSearchSearchIn(scopeName)
         : _atDefault
         ? s.graphSearchDefault(_variantName(s, variant))
         : s.graphSearchShowing(_variantName(s, variant));
@@ -932,7 +934,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
                         _Dollar(color: text)
                       else
                         ZanshinIcon(_scopeIcon(_scope), size: ZsIconSize.md, color: text),
-                      if (!showView && !any && !compact) Text(s.graphSearchScope(_scope.name), style: label),
+                      if (!showView && !any && !compact) Text(scopeName, style: label),
                       ZanshinIcon(ZI.chevronDown, size: ZsIconSize.sm, color: chevron),
                     ],
                   ),

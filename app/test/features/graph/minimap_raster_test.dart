@@ -65,8 +65,9 @@ void main() {
 
     // Both lines dot at y 9, 12, 15 (the multiples of 3), so pixel rows 10 and 13 stay clear — a dot of the second
     // line at 8, 11, 14 would cover them.
-    expect(_alpha(bytes, 4, 9), greaterThan(0));
-    expect(_alpha(bytes, 4, 11), greaterThan(0));
+    final Matcher covered = greaterThan(0);
+    expect(_alpha(bytes, 4, 9), covered);
+    expect(_alpha(bytes, 4, 11), covered);
     expect(_alpha(bytes, 4, 10), 0);
     expect(_alpha(bytes, 4, 13), 0);
     // The in layer draws edges in --text-muted.
@@ -74,9 +75,9 @@ void main() {
     expect(r / a, closeTo(0xC0 / 255, .01));
 
     // The horizontal stretch at y 26 dots at x 6, 9, 12: none at x 7.
-    expect(_alpha(bytes, 5, 25), greaterThan(0));
+    expect(_alpha(bytes, 5, 25), covered);
     expect(_alpha(bytes, 7, 25), 0);
-    expect(_alpha(bytes, 8, 25), greaterThan(0));
+    expect(_alpha(bytes, 8, 25), covered);
   });
 
   test('a raster window: nodes and edge dots off the raster are not stamped, those on it are (Story 10.31)', () {
@@ -101,8 +102,9 @@ void main() {
     );
     final Uint8List bytes = rasterMinimap(input);
     expect(_alpha(bytes, 4, 19), 255, reason: 'the node inside');
-    expect(_alpha(bytes, 14, 0), greaterThan(0), reason: 'the edge dots at the top row');
-    expect(_alpha(bytes, 14, _h - 1), greaterThan(0), reason: 'and at the bottom row');
+    final Matcher covered = greaterThan(0);
+    expect(_alpha(bytes, 14, 0), covered, reason: 'the edge dots at the top row');
+    expect(_alpha(bytes, 14, _h - 1), covered, reason: 'and at the bottom row');
     expect(_alpha(bytes, 14, 1), 0, reason: 'still on the shared 3 px grid');
   });
 

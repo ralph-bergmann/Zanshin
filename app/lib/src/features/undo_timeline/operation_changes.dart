@@ -11,7 +11,7 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart'
-    show DiffLayoutSetting, DiffWhitespaceSetting, FileMask, SettingsStore;
+    show DiffLayoutSetting, DiffWhitespaceSetting, FileMask, GeneralSettings, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -382,22 +382,23 @@ class OperationChangesModel extends ChangeNotifier {
   }
 
   void _settingsChanged() {
-    final DiffLayoutSetting layout = settings.value.general.diffLayout;
+    final GeneralSettings general = settings.value.general;
+    final DiffLayoutSetting layout = general.diffLayout;
     if (layout != _layout) {
       _layout = layout;
       _notify();
     }
-    final bool wordMarks = settings.value.general.diffWordMarks;
+    final bool wordMarks = general.diffWordMarks;
     if (wordMarks != _wordMarks) {
       _wordMarks = wordMarks;
       _notify();
     }
-    final DiffWhitespaceSetting whitespace = settings.value.general.diffWhitespace;
+    final DiffWhitespaceSetting whitespace = general.diffWhitespace;
     if (whitespace != _whitespace) {
       _whitespace = whitespace;
       _refocus();
     }
-    final List<FileMask> masks = settings.value.general.fileMasks;
+    final List<FileMask> masks = general.fileMasks;
     if (!listEquals(masks, _masks.masks)) {
       _masks = FileMaskMatcher(masks);
       _focusShown();

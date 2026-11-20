@@ -39,9 +39,10 @@ void main() {
     await tester.pumpWidget(
       harness(const WindowDragArea(child: SizedBox(width: 300, height: 44))),
     );
-    await tester.tap(find.byType(WindowDragArea));
+    final Finder dragArea = find.byType(WindowDragArea);
+    await tester.tap(dragArea);
     await tester.pump(kDoubleTapMinTime);
-    await tester.tap(find.byType(WindowDragArea));
+    await tester.tap(dragArea);
     await tester.pumpAndSettle();
     expect(platform.calls, ['performTitlebarDoubleClickAction']);
   });

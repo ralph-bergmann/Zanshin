@@ -132,18 +132,19 @@ void main() {
     );
 
     test('tags() names the local tags, deduplicated, in order', () {
+      final TopologyRef v100 = ref('v1.0.0', kind: TopologyRefKind.tag);
       final members = <RevsetMember>[
         RevsetMember(
           refs: <TopologyRef>[
             ref('main'),
-            ref('v1.0.0', kind: TopologyRefKind.tag),
+            v100,
           ],
         ),
         RevsetMember(
           refs: <TopologyRef>[
             ref('v1.4.2', kind: TopologyRefKind.tag),
             ref('v1.4.2', kind: TopologyRefKind.tag, remote: 'origin'),
-            ref('v1.0.0', kind: TopologyRefKind.tag),
+            v100,
           ],
         ),
       ];
@@ -169,10 +170,11 @@ void main() {
     });
 
     test('heads: local names, else remote, else root(), else the change id prefix', () {
+      final TopologyRef main = ref('main');
       final members = <RevsetMember>[
         RevsetMember(
           refs: <TopologyRef>[
-            ref('main'),
+            main,
             ref('main', remote: 'origin', synced: true),
           ],
         ),
@@ -185,7 +187,7 @@ void main() {
         ),
         const RevsetMember(changeIdPrefix: 'zzzz', isRoot: true),
         const RevsetMember(changeIdPrefix: 'kxyz'),
-        RevsetMember(refs: <TopologyRef>[ref('main')]),
+        RevsetMember(refs: <TopologyRef>[main]),
       ];
       expect(headLabels(members), <String>['main', 'v1.0.0', 'feat@origin', 'root()', 'kxyz']);
     });

@@ -197,17 +197,18 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
   final String text = state.textEditingValue.text;
   final TextSelection selection = state.textEditingValue.selection;
   final ZsLocalizations strings = zsStrings(context);
+  final bool readOnly = state.widget.readOnly;
   final entries = <ZsMenuEntry>[
     ZsMenuItem(
       label: strings.textMenuUndo,
       shortcut: '⌘Z',
-      enabled: !state.widget.readOnly && undo.value.canUndo,
+      enabled: !readOnly && undo.value.canUndo,
       onSelected: () => run(undo.undo),
     ),
     ZsMenuItem(
       label: strings.textMenuRedo,
       shortcut: '⇧⌘Z',
-      enabled: !state.widget.readOnly && undo.value.canRedo,
+      enabled: !readOnly && undo.value.canRedo,
       onSelected: () => run(undo.redo),
     ),
     const ZsMenuSeparator(),

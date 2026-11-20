@@ -1416,8 +1416,13 @@ List<HunkLine> demoUnchangedLines(List<Hunk> hunks, int start, int end) {
   var shift = 0;
   var above = 0;
   for (int left = start + 1; left <= end; left++) {
-    while (above < paired.length && paired[above].left! < left) {
-      shift = paired[above].right! - paired[above].left!;
+    while (above < paired.length) {
+      final HunkLine pair = paired[above];
+      final int pairLeft = pair.left!;
+      if (pairLeft >= left) {
+        break;
+      }
+      shift = pair.right! - pairLeft;
       above++;
     }
     final text = '  // unchanged line $left\n';
@@ -1698,17 +1703,19 @@ class _CardStatesState extends State<_CardStates> {
       for (final GraphCardController controller in _controllers) {
         controller.dispose();
       }
+      GraphCardController controllerFor(_CardCase each) {
+        final String first = each.layout.keyOf(0);
+        return GraphCardController(now: _statesNow)
+          ..hovered.value = each.hover ? first : null
+          ..selected.value = each.selected ? first : null
+          ..menuOpen.value = each.menu ? first : null
+          ..focused.value = each.focus ? first : null
+          ..actionsEnabled.value = !each.disabled;
+      }
+
       _controllers
         ..clear()
-        ..addAll(<GraphCardController>[
-          for (final _CardCase each in _all)
-            GraphCardController(now: _statesNow)
-              ..hovered.value = each.hover ? each.layout.keyOf(0) : null
-              ..selected.value = each.selected ? each.layout.keyOf(0) : null
-              ..menuOpen.value = each.menu ? each.layout.keyOf(0) : null
-              ..focused.value = each.focus ? each.layout.keyOf(0) : null
-              ..actionsEnabled.value = !each.disabled,
-        ]);
+        ..addAll(<GraphCardController>[for (final _CardCase each in _all) controllerFor(each)]);
     }
     return _all;
   }
@@ -2830,6 +2837,7 @@ class _StaleNotices extends StatelessWidget {
       for (final String cause in <String>['stale', 'sibling_operation', 'operation_not_found'])
         GraphStale.fromError(FakeGraphSource.staleError(cause)),
     ];
+    final GraphStale first = causes.first;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -2842,8 +2850,8 @@ class _StaleNotices extends StatelessWidget {
             children: <Widget>[
               for (final GraphStale stale in causes)
                 StaleNotice(command: stale.command, message: stale.message, onUpdate: () {}),
-              StaleNotice(command: causes.first.command, message: causes.first.message, onUpdate: () {}, busy: true),
-              StaleNotice(command: causes.first.command, message: causes.first.message),
+              StaleNotice(command: first.command, message: first.message, onUpdate: () {}, busy: true),
+              StaleNotice(command: first.command, message: first.message),
             ],
           ),
         ),

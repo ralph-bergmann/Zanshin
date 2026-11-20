@@ -95,12 +95,8 @@ List<String> _violations(_Placed p) {
       if (layout.rowOf(n) < 0) {
         continue;
       }
-      final card = Rect.fromLTWH(
-        p.rows.metrics.x(layout.colOf(n)),
-        p.rows.top(n),
-        p.rows.metrics.cardWidth,
-        p.rows.metrics.cardHeight,
-      );
+      final GraphMetrics metrics = p.rows.metrics;
+      final card = Rect.fromLTWH(metrics.x(layout.colOf(n)), p.rows.top(n), metrics.cardWidth, metrics.cardHeight);
       final lane = horizontal
           ? Rect.fromLTRB(card.left, at.dy - 6, card.right, at.dy + 6)
           : Rect.fromLTRB(at.dx - 6, card.top, at.dx + 6, card.bottom);
@@ -128,8 +124,9 @@ List<String> _violations(_Placed p) {
           final x = horizontal ? Offset(u.dx, at.dy) : Offset(at.dx, u.dy);
           final Rect run = Rect.fromPoints(u, v).inflate(1);
           final Rect mine = Rect.fromPoints(a, b).inflate(1);
-          if (run.contains(x) && mine.contains(x) && along(x) < c + 4) {
-            out.add('gap $i sits ${along(x)} from a crossing with edge $k');
+          final double toCrossing = along(x);
+          if (run.contains(x) && mine.contains(x) && toCrossing < c + 4) {
+            out.add('gap $i sits $toCrossing from a crossing with edge $k');
           }
         } else if (across(u) <= 3) {
           final double lo = horizontal ? math.min(u.dx, v.dx) : math.min(u.dy, v.dy);
@@ -143,8 +140,9 @@ List<String> _violations(_Placed p) {
     }
     for (var j = 0; j < i; j++) {
       final Offset q = gaps[j].point;
-      if (across(q) <= c && along(q) < 3) {
-        out.add('gap $i sits ${along(q)} from mark $j');
+      final double toMark = along(q);
+      if (across(q) <= c && toMark < 3) {
+        out.add('gap $i sits $toMark from mark $j');
       }
     }
   }
@@ -159,28 +157,30 @@ void main() {
         final _Placed p = _place(layout);
         expect(_violations(p), isEmpty);
         final ({int dashed, int ends}) counts = graphGapCounts(layout);
-        expect(p.gaps.gaps.where((g) => !g.isStub), hasLength(counts.dashed));
-        expect(p.gaps.gaps.where((g) => g.isStub), hasLength(counts.ends));
+        final List<GraphGap> gaps = p.gaps.gaps;
+        expect(gaps.where((g) => !g.isStub), hasLength(counts.dashed));
+        expect(gaps.where((g) => g.isStub), hasLength(counts.ends));
       });
     }
 
     test('the design-default recording: one marker per Indirect edge, one shared marker per hidden merge', () {
       final RecordedGraphLayout layout = recording('design-default free');
       final _Placed p = _place(layout);
+      final List<GraphGap> gaps = p.gaps.gaps;
       for (var k = 0; k < layout.edgeCount; k++) {
         if (layout.kindOf(k) == GraphEdgeKind.indirect) {
           final int g = p.gaps.gapOfEdge(k)!;
-          expect(p.gaps.gaps[g].edges, contains(k));
+          expect(gaps[g].edges, contains(k));
           expect(p.gaps.cuts[k], hasLength(1));
         } else {
           expect(p.gaps.gapOfEdge(k), isNull);
         }
       }
-      expect(p.gaps.gaps.where((g) => g.kind == GraphGapKind.hiddenMerge), isNotEmpty);
+      expect(gaps.where((g) => g.kind == GraphGapKind.hiddenMerge), isNotEmpty);
       // The clearance witness is not vacuous: most markers come from the scan.
-      final List<GraphGap> indirect = p.gaps.gaps.where((g) => g.kind == GraphGapKind.indirect).toList();
+      final List<GraphGap> indirect = gaps.where((g) => g.kind == GraphGapKind.indirect).toList();
       expect(indirect.where((g) => !g.fallback).length, greaterThan(indirect.length ~/ 2));
-      expect(p.gaps.gaps.where((g) => g.isStub), isNotEmpty);
+      expect(gaps.where((g) => g.isStub), isNotEmpty);
     });
 
     test('the vertical-run index answers like a scan of every run, on a scale layout and its x/y boundaries', () {
@@ -196,9 +196,13 @@ void main() {
       final double height = g.verticalBottoms.reduce(math.max) + 10;
       var hits = 0;
       for (var i = 0; i < 2000; i++) {
+        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double x0 = random.nextDouble() * width;
+        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double x1 = x0 + (i.isEven ? 6 : random.nextDouble() * 600);
+        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double y0 = random.nextDouble() * height;
+        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double y1 = y0 + (i.isEven ? 2 : random.nextDouble() * 400);
         final List<int> expected = scan(x0, x1, y0, y1);
         hits += expected.length;
@@ -223,6 +227,7 @@ void main() {
       final double width = p.rows.metrics.planeWidth(layout.colCount);
       final double height = p.rows.contentHeight;
       for (var i = 0; i < 1000; i++) {
+        // ignore: prefer-moving-to-variable, each call draws a new random number
         final window = Rect.fromLTWH(random.nextDouble() * width, random.nextDouble() * height, 800, 600);
         expect(p.gaps.gapsIn(window), <int>[
           for (var g = 0; g < p.gaps.gaps.length; g++)
@@ -240,10 +245,11 @@ void main() {
       );
       final _Placed p = _place(layout);
       final GraphGap gap = p.gaps.gaps.single;
-      final double bottom = p.rows.top(0) + p.rows.metrics.cardHeight;
+      final GraphMetrics metrics = p.rows.metrics;
+      final double bottom = p.rows.top(0) + metrics.cardHeight;
       expect(gap.fallback, isFalse);
       expect(gap.vertical, isTrue);
-      expect(gap.y, bottom + p.rows.metrics.gapY / 2);
+      expect(gap.y, bottom + metrics.gapY / 2);
     });
 
     test('a long one-lane history of dashed edges: every marker in the middle of its row gap', () {
@@ -257,9 +263,10 @@ void main() {
       );
       final _Placed p = _place(layout);
       expect(p.gaps.gaps, hasLength(n - 1));
+      final GraphMetrics metrics = p.rows.metrics;
       for (final GraphGap gap in p.gaps.gaps) {
         expect(gap.fallback, isFalse);
-        expect(gap.y, p.rows.top(gap.node) + p.rows.metrics.cardHeight + p.rows.metrics.gapY / 2);
+        expect(gap.y, p.rows.top(gap.node) + metrics.cardHeight + metrics.gapY / 2);
       }
     });
 
@@ -272,13 +279,15 @@ void main() {
         parentCounts: <int>[1, 2, 0, 0],
       );
       final _Placed p = _place(layout);
-      final List<GraphGap> merges = p.gaps.gaps.where((g) => g.kind == GraphGapKind.hiddenMerge).toList();
+      final List<GraphGap> gaps = p.gaps.gaps;
+      final Matcher twoItems = hasLength(2);
+      final List<GraphGap> merges = gaps.where((g) => g.kind == GraphGapKind.hiddenMerge).toList();
       expect(merges, hasLength(1));
       expect(merges.single.node, 0);
-      expect(merges.single.edges, hasLength(2));
+      expect(merges.single.edges, twoItems);
       final double under = merges.single.y - (p.rows.top(0) + p.rows.metrics.cardHeight);
       expect(under, inInclusiveRange(16, 22));
-      expect(p.gaps.gaps.where((g) => g.node == 1), hasLength(2));
+      expect(gaps.where((g) => g.node == 1), twoItems);
       expect(graphGapCounts(layout).dashed, 3);
     });
 
@@ -293,8 +302,9 @@ void main() {
       final _Placed p = _place(layout, clearance: 22);
       final GraphGap gap = p.gaps.gaps.single;
       expect(gap.fallback, isTrue);
-      final double bottom = p.rows.top(0) + p.rows.metrics.cardHeight;
-      expect(gap.y, closeTo(bottom + p.rows.metrics.gapY / 2, .001));
+      final GraphMetrics metrics = p.rows.metrics;
+      final double bottom = p.rows.top(0) + metrics.cardHeight;
+      expect(gap.y, closeTo(bottom + metrics.gapY / 2, .001));
     });
   });
 
@@ -311,9 +321,10 @@ void main() {
     test('a node without a parent edge gets its stub centred, the glyph 16 px under the card, the label right', () {
       final _Placed p = _place(stubbed(parentEdge: false));
       final GraphGap stub = p.gaps.gaps.single;
-      final double left = p.rows.metrics.x(0);
-      expect(stub.x, left + p.rows.metrics.cardWidth / 2);
-      expect(stub.top, p.rows.top(0) + p.rows.metrics.cardHeight);
+      final GraphMetrics metrics = p.rows.metrics;
+      final double left = metrics.x(0);
+      expect(stub.x, left + metrics.cardWidth / 2);
+      expect(stub.top, p.rows.top(0) + metrics.cardHeight);
       expect(stub.y - stub.top, 16);
       expect(stub.label, GraphGapLabel.right);
     });
@@ -323,9 +334,10 @@ void main() {
       // neighbour stub, the −0.28 one's right box meets the centre.
       final RecordedGraphLayout base = handLayout(<(String, int, int)>[('a', 1, 0), ('b', 0, 0)]);
       final _Placed p = _place(_withMissing(base, <int>[3, 0]));
-      final double cx = p.rows.metrics.x(0) + p.rows.metrics.cardWidth / 2;
+      final GraphMetrics metrics = p.rows.metrics;
+      final double cx = metrics.x(0) + metrics.cardWidth / 2;
       final labels = <int, GraphGapLabel?>{
-        for (final GraphGap g in p.gaps.gaps) ((g.x - cx) / p.rows.metrics.cardWidth * 100).round(): g.label,
+        for (final GraphGap g in p.gaps.gaps) ((g.x - cx) / metrics.cardWidth * 100).round(): g.label,
       };
       expect(labels, <int, GraphGapLabel?>{0: null, 28: GraphGapLabel.right, -28: GraphGapLabel.left});
     });
@@ -333,15 +345,15 @@ void main() {
     test('beside a parent edge the stub takes the first slot 14 px from every entry port', () {
       final _Placed p = _place(stubbed(parentEdge: true));
       final GraphGap stub = p.gaps.gaps.single;
-      final ports = <double>[
-        for (int q = p.geometry.portStarts.first; q < p.geometry.portStarts[1]; q++) p.geometry.portXs[q],
-      ];
+      final Int32List portStarts = p.geometry.portStarts;
+      final ports = <double>[for (int q = portStarts.first; q < portStarts[1]; q++) p.geometry.portXs[q]];
       expect(ports, isNotEmpty);
       for (final port in ports) {
         expect((stub.x - port).abs(), greaterThanOrEqualTo(14));
       }
-      final double cx = p.rows.metrics.x(0) + p.rows.metrics.cardWidth / 2;
-      expect(stub.x, cx + .28 * p.rows.metrics.cardWidth);
+      final GraphMetrics metrics = p.rows.metrics;
+      final double cx = metrics.x(0) + metrics.cardWidth / 2;
+      expect(stub.x, cx + .28 * metrics.cardWidth);
     });
 
     test('a layout whose lowest row holds a stubbed node gets bottomExtra 44', () {
@@ -522,8 +534,10 @@ void main() {
       tester,
     ) async {
       final _Placed p = await pump(tester);
-      final GraphGap marker = p.gaps.gaps.firstWhere((g) => !g.isStub);
-      final GraphGap stub = p.gaps.gaps.firstWhere((g) => g.isStub);
+      final List<GraphGap> gaps = p.gaps.gaps;
+      final GraphGap marker = gaps.firstWhere((g) => !g.isStub);
+      final GraphGap stub = gaps.firstWhere((g) => g.isStub);
+      final Finder callout = find.byType(GraphGapCallout);
       final double cardBottom = p.rows.top(0) + p.rows.metrics.cardHeight;
       // The band: the dashed run far below the marker.
       final band = Offset(marker.x + 3, cardBottom + 100);
@@ -539,19 +553,19 @@ void main() {
       for (final at in <Offset>[band, marker.point]) {
         await mouse.moveTo(at);
         await tester.pump(const Duration(milliseconds: 370));
-        expect(find.byType(GraphGapCallout), findsNothing, reason: 'not yet');
+        expect(callout, findsNothing, reason: 'not yet');
         await tester.pump(const Duration(milliseconds: 20));
         expect(find.text('Commits hidden between these changes'), findsOneWidget);
         expect(tester.widget<ZsMenuMaterial>(find.byType(ZsMenuMaterial)).arrow, isFalse);
         // Onto the callout: it stays open.
-        await mouse.moveTo(tester.getCenter(find.byType(GraphGapCallout)));
+        await mouse.moveTo(tester.getCenter(callout));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.byType(GraphGapCallout), findsOneWidget, reason: 'held while hovered');
+        expect(callout, findsOneWidget, reason: 'held while hovered');
         await mouse.moveTo(const Offset(790, 590));
         await tester.pump(const Duration(milliseconds: 170));
-        expect(find.byType(GraphGapCallout), findsOneWidget, reason: 'closes 180 ms after leaving');
+        expect(callout, findsOneWidget, reason: 'closes 180 ms after leaving');
         await tester.pump(const Duration(milliseconds: 20));
-        expect(find.byType(GraphGapCallout), findsNothing);
+        expect(callout, findsNothing);
       }
       expect(builds, 0, reason: 'a hover builds no card');
 
@@ -560,7 +574,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await mouse.moveTo(const Offset(790, 590));
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byType(GraphGapCallout), findsNothing);
+      expect(callout, findsNothing);
 
       // The stub, near the right edge: flipped left of it, its hidden parent read by one show.
       await mouse.moveTo(stub.point);
@@ -569,7 +583,7 @@ void main() {
       expect(find.text('History continues outside this revset'), findsOneWidget);
       expect(find.text('parent, not in revset'), findsOneWidget);
       expect(find.text('hidden01'), findsOneWidget, reason: 'max(8) characters, no bold prefix');
-      expect(tester.getRect(find.byType(GraphGapCallout)).right, lessThanOrEqualTo(stub.x - 18 + 1e-6));
+      expect(tester.getRect(callout).right, lessThanOrEqualTo(stub.x - 18 + 1e-6));
       await tester.tap(find.text('Show in all()'));
       expect(shown.single.child, 's');
       expect(shown.single.commitId, 's');
@@ -584,10 +598,12 @@ void main() {
       final double cardBottom = p.rows.top(0) + p.rows.metrics.cardHeight;
       final band = Offset(marker.x + 3, cardBottom + 100);
       final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
-      expect(render.verticalOffset.pixels, 0);
+      final double before = render.verticalOffset.pixels;
+      expect(before, 0);
       await tester.dragFrom(band, const Offset(0, -120), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
-      expect(render.verticalOffset.pixels, greaterThan(50));
+      final double panned = render.verticalOffset.pixels;
+      expect(panned, greaterThan(50));
     });
 
     testWidgets('the canvas plane reserves bottomExtra under a stubbed node on the lowest row', (tester) async {
@@ -659,31 +675,37 @@ void main() {
       final _Placed p = await pump(tester);
       final Offset marker = p.gaps.gaps.firstWhere((g) => !g.isStub).point;
       final TestGesture mouse = await mouseAt(tester, away);
+      final Finder callout = find.byType(GraphGapCallout);
 
       await openAt(tester, mouse, marker);
       // On the empty canvas, clear of the callout.
-      expect(tester.getRect(find.byType(GraphGapCallout)).contains(const Offset(700, 560)), isFalse);
+      expect(tester.getRect(callout).contains(const Offset(700, 560)), isFalse);
       await tester.dragFrom(const Offset(700, 560), const Offset(0, -120), kind: PointerDeviceKind.mouse);
       await tester.pump();
-      expect(find.byType(GraphGapCallout), findsNothing, reason: 'a pan');
+      expect(callout, findsNothing, reason: 'a pan');
       await tester.pumpAndSettle();
 
       await mouse.moveTo(away);
+      // ignore: prefer-moving-to-variable, each pump needs a new layout object, which is what closes the callout
       await tester.pumpWidget(canvasOf(tall()));
       await tester.pump(const Duration(seconds: 1));
-      final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+      final Iterable<RenderGraphViewport> viewportsAfterPan = tester.allRenderObjects.whereType<RenderGraphViewport>();
+      final RenderGraphViewport render = viewportsAfterPan.single;
       final Offset scrolled = marker - Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels);
       await openAt(tester, mouse, scrolled);
+      // ignore: prefer-moving-to-variable, each pump needs a new layout object, which is what closes the callout
       await tester.pumpWidget(canvasOf(tall()));
-      expect(find.byType(GraphGapCallout), findsNothing, reason: 'a new layout');
+      expect(callout, findsNothing, reason: 'a new layout');
 
       await mouse.moveTo(away);
       await tester.pump(const Duration(seconds: 1));
-      final RenderGraphViewport now = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+      final Iterable<RenderGraphViewport> viewportsAfterLayout = tester.allRenderObjects
+          .whereType<RenderGraphViewport>();
+      final RenderGraphViewport now = viewportsAfterLayout.single;
       await openAt(tester, mouse, marker - Offset(now.horizontalOffset.pixels, now.verticalOffset.pixels));
       cards.menuOpen.value = 'r0';
       await tester.pump();
-      expect(find.byType(GraphGapCallout), findsNothing, reason: 'a card menu');
+      expect(callout, findsNothing, reason: 'a card menu');
       cards.menuOpen.value = null;
       await mouse.moveTo(away);
       await tester.pump(const Duration(seconds: 1));
@@ -732,9 +754,11 @@ void main() {
           return found;
         }
 
-        expect(rings().map((r) => (r.width - 240) / 2), <double>[6, 2, 6, 2], reason: 'held: two cards, two rings');
+        final List<RRect> held = rings();
+        expect(held.map((r) => (r.width - 240) / 2), <double>[6, 2, 6, 2], reason: 'held: two cards, two rings');
         await tester.pump(const Duration(milliseconds: 1400));
-        final spreads = <double>[for (final RRect r in rings()) (r.width - 240) / 2];
+        final List<RRect> fading = rings();
+        final spreads = <double>[for (final RRect r in fading) (r.width - 240) / 2];
         expect(spreads, hasLength(4));
         if (reduce) {
           expect(spreads, <double>[6, 2, 6, 2], reason: 'a fixed size under reduce motion');

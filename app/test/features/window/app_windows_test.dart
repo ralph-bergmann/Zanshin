@@ -64,9 +64,10 @@ void main() {
     windows.register(await windows.create(key: mainWindowKey, title: 'Zanshin', builder: _nothing));
 
     expect(defaultWindowConstraints, const BoxConstraints(minWidth: 880, minHeight: 560));
-    expect(factory.requests.single.constraints, defaultWindowConstraints);
-    expect(factory.requests.single.size, defaultWindowSize);
-    expect(factory.requests.single.dialog, isNull);
+    final AppWindowRequest request = factory.requests.single;
+    expect(request.constraints, defaultWindowConstraints);
+    expect(request.size, defaultWindowSize);
+    expect(request.dialog, isNull);
   });
 
   testWidgets('each dialog controller receives exactly the constraints it passed, never the project window minimum', (
@@ -169,9 +170,10 @@ void main() {
       'buttonMidY': 34.0,
     });
 
+    final TypeMatcher<DialogWindowPlan> dialogPlan = isA<DialogWindowPlan>();
     expect(
       projects,
-      isA<DialogWindowPlan>()
+      dialogPlan
           .having((plan) => plan.title, 'title', 'Projects')
           .having((plan) => plan.size, 'size', const Size(900, 640))
           .having((plan) => plan.constraints, 'constraints', const BoxConstraints(minWidth: 680, minHeight: 440))
@@ -187,7 +189,7 @@ void main() {
 
     expect(
       settings,
-      isA<DialogWindowPlan>()
+      dialogPlan
           .having((plan) => plan.size, 'size', isNull)
           .having((plan) => plan.constraints, 'constraints', const BoxConstraints(maxWidth: 620, maxHeight: 740))
           .having((plan) => plan.resizable, 'resizable', isTrue),
@@ -205,7 +207,7 @@ void main() {
 
     expect(
       configs,
-      isA<DialogWindowPlan>()
+      dialogPlan
           .having((plan) => plan.size, 'size', const Size(880, 580))
           .having((plan) => plan.constraints, 'constraints', const BoxConstraints(minWidth: 820, minHeight: 460))
           .having((plan) => plan.resizable, 'resizable', isTrue),
@@ -309,8 +311,9 @@ void main() {
       windows.openOrActivate(key: projectsWindowKey, title: 'Projects', builder: _nothing, dialog: projectsWindowSpec),
     ]);
 
-    expect(factory.requests, hasLength(1));
-    expect(registry.windows, hasLength(1));
+    final Matcher oneEntry = hasLength(1);
+    expect(factory.requests, oneEntry);
+    expect(registry.windows, oneEntry);
   });
 
   testWidgets('a destroyed window unregisters itself and its key opens again', (tester) async {
@@ -379,7 +382,8 @@ void main() {
 
     windows.setCloseHandler(mainWindowKey, null);
     factory.requestClose(main);
-    expect(windows.isOpen(mainWindowKey), isFalse);
+    final bool mainOpenWithoutHandler = windows.isOpen(mainWindowKey);
+    expect(mainOpenWithoutHandler, isFalse);
 
     factory.requestClose(projects);
     expect(windows.isOpen(projectsWindowKey), isFalse);
@@ -391,6 +395,7 @@ void main() {
   ) async {
     final (_, AppWindows windows, _, _) = newWindows();
     final asked = <String>[];
+    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isTrue, reason: 'no guard');
 
     final VoidCallback removeFirst = windows.addCloseGuard(() async {
@@ -407,11 +412,13 @@ void main() {
         return true;
       });
 
+    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isFalse);
     expect(asked, <String>['first', 'second']);
 
     removeFirst();
     asked.clear();
+    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isFalse);
     expect(asked, <String>['second']);
   });
@@ -590,8 +597,9 @@ void main() {
     await tester.pump();
     expect(attached, isFalse);
 
-    expect(() => windows.register(entry), throwsA(isA<StateError>()));
-    expect(() => windows.unregister(entry), throwsA(isA<StateError>()));
+    final Matcher throwsStateError = throwsA(isA<StateError>());
+    expect(() => windows.register(entry), throwsStateError);
+    expect(() => windows.unregister(entry), throwsStateError);
 
     // Tidy up the stand-in controller; its destroy path needs a registry.
     windows.attach(WindowRegistry());
@@ -629,8 +637,9 @@ void main() {
   });
 
   test('the project window line is --tl-mid-y × the zoom at every step: 30.6 · 34 · 37.4 · 42.5 · 51', () {
-    expect(projectButtonMidY(1), ZsMetrics.standard.tlMidY);
-    expect(projectButtonMidY(1), ZsMetrics.standard.chromeInset + ZsMetrics.standard.chromeH / 2);
+    final double lineAtOne = projectButtonMidY(1);
+    expect(lineAtOne, ZsMetrics.standard.tlMidY);
+    expect(lineAtOne, ZsMetrics.standard.chromeInset + ZsMetrics.standard.chromeH / 2);
     expect(<double>[0.9, 1, 1.1, 1.25, 1.5].map(projectButtonMidY), <Matcher>[
       for (final double line in <double>[30.6, 34, 37.4, 42.5, 51]) moreOrLessEquals(line),
     ]);
@@ -689,22 +698,25 @@ void main() {
       dialog: projectsWindowSpec,
     );
     await windows.openOrActivate(key: settingsWindowKey, title: 'General', builder: _nothing, dialog: _settings);
-    final Size settingsBefore = windows.controllerOf(settingsWindowKey)!.contentSize;
+    // A zoom change resizes these windows; it never replaces their controllers.
+    final BaseWindowController main = windows.controllerOf(mainWindowKey)!;
+    final BaseWindowController settings = windows.controllerOf(settingsWindowKey)!;
+    final Size settingsBefore = settings.contentSize;
 
     windows.zoom = 1.1;
 
     expect(
-      windows.controllerOf(mainWindowKey)!.contentSize,
+      main.contentSize,
       within(distance: 1e-6, from: const Size(968, 616)),
       reason: 'grown to 880 × 560 × 1.1',
     );
     expect(windows.controllerOf(projectsWindowKey)!.contentSize, const Size(900, 640), reason: 'above 748 × 484');
-    expect(windows.controllerOf(settingsWindowKey)!.contentSize, settingsBefore, reason: 'its follower scales it');
+    expect(settings.contentSize, settingsBefore, reason: 'its follower scales it');
 
     windows.zoom = 1.25;
-    expect(windows.controllerOf(mainWindowKey)!.contentSize, const Size(1100, 700));
+    expect(main.contentSize, const Size(1100, 700));
     windows.zoom = 1;
-    expect(windows.controllerOf(mainWindowKey)!.contentSize, const Size(1100, 700), reason: 'a larger frame is kept');
+    expect(main.contentSize, const Size(1100, 700), reason: 'a larger frame is kept');
   });
 
   testWidgets('a zoom change grows a dialog window below its minimum and sets its constraints × the zoom', (

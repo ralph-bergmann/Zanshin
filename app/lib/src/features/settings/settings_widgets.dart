@@ -32,6 +32,7 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final String? meta = this.meta;
+    final wellRadius = BorderRadius.circular(ZsMetrics.of(context).radiusWell);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -60,11 +61,11 @@ class SettingsGroup extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: colors.flHover,
-              borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusWell),
+              borderRadius: wellRadius,
             ),
             // A row painting its own fill (a remote form's `--fl-on`) keeps the box's corners.
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusWell),
+              borderRadius: wellRadius,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[

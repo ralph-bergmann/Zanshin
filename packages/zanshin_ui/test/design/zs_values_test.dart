@@ -63,11 +63,12 @@ void main() {
     (ZsTheme.paper, ZsColors.paper.flSheen),
   ]) {
     test('--fl-sheen on ${theme.name} runs from the top 46 px down in a tall and in a short box', () {
+      final Matcher atCentre = closeTo(50, 1e-9);
       for (final rect in <Rect>[const Rect.fromLTWH(0, 0, 100, 120), const Rect.fromLTWH(0, 0, 100, 36)]) {
         final ({Offset from, Offset to, List<Color> colors, List<double> stops}) line = sheen.resolve(rect);
-        expect(line.from.dx, closeTo(50, 1e-9), reason: '$rect');
+        expect(line.from.dx, atCentre, reason: '$rect');
         expect(line.from.dy, closeTo(0, 1e-9), reason: '$rect');
-        expect(line.to.dx, closeTo(50, 1e-9), reason: '$rect');
+        expect(line.to.dx, atCentre, reason: '$rect');
         expect(line.to.dy, closeTo(46, 1e-9), reason: '$rect');
         expect(line.colors, <Color>[sheen.stops.first.color, sheen.stops.last.color]);
         expect(line.stops, <double>[0, 1]);
@@ -92,10 +93,11 @@ void main() {
     final ({Offset from, Offset to, List<Color> colors, List<double> stops}) line = gradient.resolve(
       const Rect.fromLTWH(10, 20, 200, 80),
     );
+    final Matcher atMiddle = closeTo(60, 1e-9);
     expect(line.from.dx, closeTo(10, 1e-9));
-    expect(line.from.dy, closeTo(60, 1e-9));
+    expect(line.from.dy, atMiddle);
     expect(line.to.dx, closeTo(210, 1e-9));
-    expect(line.to.dy, closeTo(60, 1e-9));
+    expect(line.to.dy, atMiddle);
     expect(line.colors, <Color>[red, green, blue, red, green]);
     expect(line.stops, pairwiseCompare<double, double>(<double>[0, .3, .6, .6, 1], (e, a) => (e - a).abs() < 1e-9, ''));
   });

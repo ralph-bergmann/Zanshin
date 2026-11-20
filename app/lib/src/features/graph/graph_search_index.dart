@@ -634,10 +634,10 @@ GraphSuggestions _compose(Map<GraphSearchScope, List<GraphSearchRow>> g, GraphSe
   if (scope == GraphSearchScope.any) {
     final groups = <GraphSearchGroup>[
       for (final MapEntry(key: GraphSearchScope s, value: int limit) in graphSearchAnyLimits.entries)
-        if (g[s]!.isNotEmpty)
+        if (g[s]! case final List<GraphSearchRow> rows when rows.isNotEmpty)
           GraphSearchGroup(s, <GraphSearchRow>[
-            ...g[s]!.take(limit),
-            if (g[s]!.length > limit) GraphMoreRow(s, g[s]!.length - limit),
+            ...rows.take(limit),
+            if (rows.length > limit) GraphMoreRow(s, rows.length - limit),
           ]),
     ];
     // Dart's sort is not stable: keep the scope order between equal first scores.

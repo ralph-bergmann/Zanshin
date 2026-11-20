@@ -79,16 +79,18 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_select(value: 'r2', onChanged: (_) {}));
-    final Rect trigger = tester.getRect(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    final Rect trigger = tester.getRect(select);
     expect(trigger.height, 30);
     expect(trigger.width, greaterThanOrEqualTo(170));
-    await tester.tap(find.byType(ZsSelect<String>));
+    await tester.tap(select);
     await _settle(tester);
-    final Finder chosen = find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-2'));
+    final Finder menu = find.byType(ZsMenuPanel);
+    final Finder chosen = find.descendant(of: menu, matching: find.text('remote-2'));
     final Rect row = tester.getRect(chosen);
     expect((row.center.dy - trigger.center.dy).abs(), lessThanOrEqualTo(1));
     expect(row.left, trigger.left + 11, reason: 'the list starts 29 left of the trigger');
-    final Rect panel = tester.getRect(find.byType(ZsMenuPanel));
+    final Rect panel = tester.getRect(menu);
     expect(panel.width, greaterThanOrEqualTo(trigger.width + 40));
     expect(panel.width, lessThanOrEqualTo(360));
   });
@@ -98,9 +100,10 @@ void main() {
       for (final String name in const <String>['a', 'b', 'c']) ZsSelectOption<String>(value: name, label: name),
     ];
     await tester.pumpWidget(_select(value: 'b', onChanged: (_) {}, options: options));
-    final Rect trigger = tester.getRect(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    final Rect trigger = tester.getRect(select);
     expect(trigger.width, 170, reason: 'the narrowest trigger');
-    await tester.tap(find.byType(ZsSelect<String>));
+    await tester.tap(select);
     await _settle(tester);
     expect(tester.getRect(find.byType(ZsMenuPanel)).width, trigger.width + 40);
   });
@@ -111,8 +114,9 @@ void main() {
       ZsSelectOption<String>(value: 'long', label: 'a-remote-with-a-very-long-name-' * 4),
     ];
     await tester.pumpWidget(_select(value: 'origin', onChanged: (_) {}, options: options));
-    expect(tester.getRect(find.byType(ZsSelect<String>)).width, 170);
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    expect(tester.getRect(select).width, 170);
+    await tester.tap(select);
     await _settle(tester);
     expect(tester.getRect(find.byType(ZsMenuPanel)).width, 360);
   });
@@ -126,13 +130,15 @@ void main() {
 
   testWidgets('a list taller than the window scrolls so the chosen row stays at the trigger', (tester) async {
     await tester.pumpWidget(_select(value: 'r20', onChanged: (_) {}, count: 40));
-    final Rect trigger = tester.getRect(find.byType(ZsSelect<String>));
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    final Rect trigger = tester.getRect(select);
+    await tester.tap(select);
     await _settle(tester);
-    final Rect panel = tester.getRect(find.byType(ZsMenuPanel));
+    final Finder menu = find.byType(ZsMenuPanel);
+    final Rect panel = tester.getRect(menu);
     expect(panel.top, greaterThanOrEqualTo(8));
     expect(panel.bottom, lessThanOrEqualTo(600 - 8));
-    final Rect row = tester.getRect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-20')));
+    final Rect row = tester.getRect(find.descendant(of: menu, matching: find.text('remote-20')));
     expect((row.center.dy - trigger.center.dy).abs(), lessThanOrEqualTo(1));
   });
 
@@ -159,12 +165,14 @@ void main() {
         appearance: const ZsAppearance(density: ZsDensity.comfy),
       ),
     );
-    final Rect trigger = tester.getRect(find.byType(ZsSelect<String>));
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    final Rect trigger = tester.getRect(select);
+    await tester.tap(select);
     await _settle(tester);
-    final Rect row = tester.getRect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-3')));
+    final Finder menu = find.byType(ZsMenuPanel);
+    final Rect row = tester.getRect(find.descendant(of: menu, matching: find.text('remote-3')));
     expect((row.center.dy - trigger.center.dy).abs(), lessThanOrEqualTo(1));
-    final Rect next = tester.getRect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-4')));
+    final Rect next = tester.getRect(find.descendant(of: menu, matching: find.text('remote-4')));
     expect(next.center.dy - row.center.dy, 34 + 1, reason: 'a 34 row and the 1 gap');
   });
 
@@ -190,14 +198,16 @@ void main() {
 
   testWidgets('a click on the open trigger closes it', (tester) async {
     await tester.pumpWidget(_select(value: 'r2', onChanged: (_) {}, placement: ZsSelectPlacement.below));
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    await tester.tap(select);
     await _settle(tester);
-    expect(find.byType(ZsMenuPanel), findsOneWidget);
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder menu = find.byType(ZsMenuPanel);
+    expect(menu, findsOneWidget);
+    await tester.tap(select);
     await tester.pump();
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
-    expect(find.byType(ZsMenuPanel), findsNothing);
+    expect(menu, findsNothing);
   });
 
   testWidgets('↓ opens it with the highlight on the chosen row; ↩ picks; Esc closes and refocuses the trigger', (
@@ -210,6 +220,7 @@ void main() {
     await tester.pumpWidget(_select(value: 'r2', onChanged: picked.add, focusNode: focus));
     focus.requestFocus();
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await _settle(tester);
     final Finder chosen = find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-2'));
@@ -223,6 +234,7 @@ void main() {
     expect(focus.hasPrimaryFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await _settle(tester);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump(_m.durBlink * 2 + const Duration(milliseconds: 1));
@@ -246,8 +258,9 @@ void main() {
 
   testWidgets('below: 4 under the trigger, at least its width', (tester) async {
     await tester.pumpWidget(_select(value: 'r2', onChanged: (_) {}, placement: ZsSelectPlacement.below));
-    final Rect trigger = tester.getRect(find.byType(ZsSelect<String>));
-    await tester.tap(find.byType(ZsSelect<String>));
+    final Finder select = find.byType(ZsSelect<String>);
+    final Rect trigger = tester.getRect(select);
+    await tester.tap(select);
     await _settle(tester);
     final Rect panel = tester.getRect(find.byType(ZsMenuPanel));
     expect(panel.top, trigger.bottom + 4);

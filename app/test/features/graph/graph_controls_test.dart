@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
@@ -281,19 +282,18 @@ void main() {
       tester,
     ) async {
       await _start(tester, window: const Size(1040, 900));
-      expect(find.byType(GraphCount), findsNothing);
-      expect(
-        find.descendant(of: find.byType(GraphViewControls), matching: find.byType(ZsIslandSeparator)),
-        findsNothing,
+      final Finder count = find.byType(GraphCount);
+      final Finder separator = find.descendant(
+        of: find.byType(GraphViewControls),
+        matching: find.byType(ZsIslandSeparator),
       );
+      expect(count, findsNothing);
+      expect(separator, findsNothing);
       expect(_optionsButton(), findsOneWidget);
       tester.view.physicalSize = const Size(1041, 900);
       await tester.pump();
-      expect(find.byType(GraphCount), findsOneWidget);
-      expect(
-        find.descendant(of: find.byType(GraphViewControls), matching: find.byType(ZsIslandSeparator)),
-        findsOneWidget,
-      );
+      expect(count, findsOneWidget);
+      expect(separator, findsOneWidget);
     });
   });
 
@@ -338,9 +338,12 @@ void main() {
       addTearDown(mouse.removePointer);
       // In the floating shell at 1041 px the chip sits in the centred VIEW island: room enough, no shift.
       await hover(mouse);
-      expect(tester.getRect(popover()).left, tester.getRect(chip).left);
-      expect(tester.getRect(popover()).top, tester.getRect(chip).bottom + 6);
-      expect(tester.getRect(popover()).right, lessThanOrEqualTo(1041 - 8));
+      final Finder menu = popover();
+      final Rect centred = tester.getRect(menu);
+      final Rect chipCentred = tester.getRect(chip);
+      expect(centred.left, chipCentred.left);
+      expect(centred.top, chipCentred.bottom + 6);
+      expect(centred.right, lessThanOrEqualTo(1041 - 8));
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(milliseconds: 210));
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
@@ -356,8 +359,10 @@ void main() {
       );
       await tester.pump();
       await hover(mouse);
-      expect(tester.getRect(popover()).right, 1041 - 8);
-      expect(tester.getRect(popover()).top, tester.getRect(chip).bottom + 6);
+      final Rect shifted = tester.getRect(menu);
+      final Rect chipAtEdge = tester.getRect(chip);
+      expect(shifted.right, 1041 - 8);
+      expect(shifted.top, chipAtEdge.bottom + 6);
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(milliseconds: 210));
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
@@ -376,12 +381,14 @@ void main() {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(5, 895));
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(chip));
+      final Finder titleText = find.text('This revset hides part of the history');
+      final Offset chipCentre = tester.getCenter(chip);
+      await mouse.moveTo(chipCentre);
       await tester.pump(const Duration(milliseconds: 80));
-      expect(find.text('This revset hides part of the history'), findsNothing);
+      expect(titleText, findsNothing);
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump(_m.durPop);
-      expect(find.text('This revset hides part of the history'), findsOneWidget);
+      expect(titleText, findsOneWidget);
       expect(find.text('Stacks never span a gap. Hover a marker for details.'), findsOneWidget);
       expect(find.textContaining('direct parent', findRichText: true), findsOneWidget);
       expect(
@@ -394,12 +401,13 @@ void main() {
       );
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(milliseconds: 190));
-      expect(find.text('This revset hides part of the history'), findsOneWidget, reason: 'held 200 ms');
+      expect(titleText, findsOneWidget, reason: 'held 200 ms');
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-      expect(find.text('This revset hides part of the history'), findsNothing);
+      expect(titleText, findsNothing);
 
-      await mouse.moveTo(tester.getCenter(chip));
+      final Offset chipCentreAgain = tester.getCenter(chip);
+      await mouse.moveTo(chipCentreAgain);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(_m.durPop);
       final int requests = rig.source.requests.length;
@@ -408,7 +416,8 @@ void main() {
       await tester.pump();
       expect(rig.source.requests, hasLength(requests + 1));
       expect(rig.source.requests.last.revset, 'all()');
-      expect(rig.model.reveal?.key, rig.model.layout!.keyOf(rig.model.layout!.workingCopyIndex!));
+      final GraphLayout layout = rig.model.layout!;
+      expect(rig.model.reveal?.key, layout.keyOf(layout.workingCopyIndex!));
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(seconds: 1));
     });
@@ -420,14 +429,15 @@ void main() {
       final SemanticsHandle semantics = tester.ensureSemantics();
       await tester.pump();
       final SemanticsNode node = tester.getSemantics(find.bySemanticsIdentifier('graph-gap-legend'));
+      final Finder titleText = find.text(title);
       node.owner!.performAction(node.id, SemanticsAction.tap);
       await tester.pump();
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget, reason: 'no hover delay');
+      expect(titleText, findsOneWidget, reason: 'no hover delay');
       node.owner!.performAction(node.id, SemanticsAction.tap);
       await tester.pump();
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-      expect(find.text(title), findsNothing);
+      expect(titleText, findsNothing);
       semantics.dispose();
 
       final FocusNode focus = Focus.of(
@@ -435,15 +445,15 @@ void main() {
       )..requestFocus();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget, reason: 'focus opens it after the delay');
+      expect(titleText, findsOneWidget, reason: 'focus opens it after the delay');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-      expect(find.text(title), findsNothing, reason: 'Enter closes it');
+      expect(titleText, findsNothing, reason: 'Enter closes it');
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget, reason: 'Space opens it at once');
+      expect(titleText, findsOneWidget, reason: 'Space opens it at once');
       focus.unfocus();
       await tester.pump(const Duration(seconds: 1));
     });
@@ -456,17 +466,19 @@ void main() {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(5, 895));
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(chip));
+      final Finder titleText = find.text(title);
+      final Offset chipCentre = tester.getCenter(chip);
+      await mouse.moveTo(chipCentre);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget);
+      expect(titleText, findsOneWidget);
 
       gaps = false;
       rig.model.reload();
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text(title), findsNothing, reason: 'the shown popover goes');
+      expect(titleText, findsNothing, reason: 'the shown popover goes');
 
       // A pending open: the pointer arrives, the gaps go before 90 ms.
       gaps = true;
@@ -475,14 +487,15 @@ void main() {
       await tester.pump();
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(seconds: 1));
-      await mouse.moveTo(tester.getCenter(chip));
+      final Offset chipCentreAgain = tester.getCenter(chip);
+      await mouse.moveTo(chipCentreAgain);
       await tester.pump(const Duration(milliseconds: 40));
       gaps = false;
       rig.model.reload();
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text(title), findsNothing, reason: 'the pending open is dropped');
+      expect(titleText, findsNothing, reason: 'the pending open is dropped');
 
       await mouse.moveTo(const Offset(5, 895));
       gaps = true;
@@ -490,7 +503,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text(title), findsNothing, reason: 'unhovered, it does not reappear');
+      expect(titleText, findsNothing, reason: 'unhovered, it does not reappear');
     });
 
     _testWidgets('a focused chip whose gaps go away does not hold the popover open once they return', (tester) async {
@@ -501,7 +514,8 @@ void main() {
       ).requestFocus();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget);
+      final Finder titleText = find.text(title);
+      expect(titleText, findsOneWidget);
 
       gaps = false;
       rig.model.reload();
@@ -518,11 +532,11 @@ void main() {
       await mouse.moveTo(tester.getCenter(chip));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(_m.durPop);
-      expect(find.text(title), findsOneWidget);
+      expect(titleText, findsOneWidget);
       await mouse.moveTo(const Offset(5, 895));
       await tester.pump(const Duration(milliseconds: 210));
       await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-      expect(find.text(title), findsNothing, reason: 'the lost focus no longer holds it open');
+      expect(titleText, findsNothing, reason: 'the lost focus no longer holds it open');
     });
   });
 
@@ -531,18 +545,22 @@ void main() {
       tester,
     ) async {
       await _start(tester);
-      expect(tester.widget<ZsIconButton>(_optionsButton()).active, isFalse);
+      final Finder optionsButton = _optionsButton();
+      final Finder viewOptions = _popover();
+      final ZsIconButton buttonBefore = tester.widget<ZsIconButton>(optionsButton);
+      expect(buttonBefore.active, isFalse);
       await _openPopover(tester);
-      expect(_popover(), findsOneWidget);
-      expect(tester.widget<ZsIconButton>(_optionsButton()).active, isTrue);
-      final Rect button = tester.getRect(_optionsButton());
-      final Rect popover = tester.getRect(find.descendant(of: _popover(), matching: find.byType(ZsMenuMaterial)));
+      expect(viewOptions, findsOneWidget);
+      final ZsIconButton buttonOpen = tester.widget<ZsIconButton>(optionsButton);
+      expect(buttonOpen.active, isTrue);
+      final Rect button = tester.getRect(optionsButton);
+      final Rect popover = tester.getRect(find.descendant(of: viewOptions, matching: find.byType(ZsMenuMaterial)));
       expect(popover.width, 340);
       expect(popover.top, button.bottom + 14);
       expect(popover.right, button.right + 5);
       expect(find.text('GRAPH VIEW'), findsOneWidget);
       for (final label in <String>['Layout', 'Detailed cards', 'Group stacks', 'Card width']) {
-        expect(find.descendant(of: _popover(), matching: find.text(label)), findsOneWidget);
+        expect(find.descendant(of: viewOptions, matching: find.text(label)), findsOneWidget);
       }
       expect(
         find.byWidgetPredicate(
@@ -553,10 +571,11 @@ void main() {
       final ZsSlider slider = tester.widget<ZsSlider>(find.byType(ZsSlider));
       expect((slider.min, slider.max, slider.step, slider.unit, slider.width), (160, 400, 10, 'px', 120));
 
-      await tester.tap(_optionsButton());
+      await tester.tap(optionsButton);
       await _settleClose(tester);
-      expect(_popover(), findsNothing);
-      expect(tester.widget<ZsIconButton>(_optionsButton()).active, isFalse);
+      expect(viewOptions, findsNothing);
+      final ZsIconButton buttonClosed = tester.widget<ZsIconButton>(optionsButton);
+      expect(buttonClosed.active, isFalse);
     });
 
     _testWidgets('in a short window it stays 8 inside the bottom edge', (tester) async {
@@ -580,40 +599,41 @@ void main() {
       rig.model.select('k1');
       await tester.pump();
       await _openPopover(tester);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'View options popover', reason: 'focus moved in');
+      final FocusNode? focusOpen = FocusManager.instance.primaryFocus;
+      expect(focusOpen?.debugLabel, 'View options popover', reason: 'focus moved in');
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await _settleClose(tester);
       expect(_popover(), findsNothing);
       expect(rig.model.selected, 'k1');
       expect(rig.escapes, 0, reason: 'the popover consumed the Esc');
-      expect(
-        FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ZsIconButton>()?.icon,
-        ZI.viewOptions,
-      );
+      final FocusNode? focusClosed = FocusManager.instance.primaryFocus;
+      expect(focusClosed?.context?.findAncestorWidgetOfExactType<ZsIconButton>()?.icon, ZI.viewOptions);
     });
 
     _testWidgets('holds calm while open, its exit included; releases on close', (tester) async {
       final _Rig rig = await _start(tester);
+      final CalmController calm = rig.shell.calm;
       await _openPopover(tester);
-      expect(rig.shell.calm.held, isTrue);
+      expect(calm.held, isTrue);
       await _wheel(tester, 100);
       await tester.pump(const Duration(milliseconds: 100));
-      expect(rig.shell.calm.value.calm, isFalse, reason: 'the open popover holds calm');
+      expect(calm.value.calm, isFalse, reason: 'the open popover holds calm');
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(rig.shell.calm.held, isTrue, reason: 'still leaving');
+      expect(calm.held, isTrue, reason: 'still leaving');
       await _settleClose(tester);
-      expect(rig.shell.calm.held, isFalse);
+      expect(calm.held, isFalse);
       await tester.pump(const Duration(seconds: 2));
     });
 
     _testWidgets('releases calm when unmounted while open', (tester) async {
       final _Rig rig = await _start(tester);
+      final CalmController calm = rig.shell.calm;
       await _openPopover(tester);
-      expect(rig.shell.calm.held, isTrue);
+      expect(calm.held, isTrue);
       await tester.pumpWidget(const SizedBox());
-      expect(rig.shell.calm.held, isFalse);
+      expect(calm.held, isFalse);
     });
 
     _testWidgets('Layout: one request, mode compact, re-centred on @, stored', (tester) async {
@@ -646,15 +666,19 @@ void main() {
       await _openPopover(tester);
       await tester.tap(_switch('Detailed cards'));
       await tester.pump();
-      tester.widget<ZsSlider>(find.byType(ZsSlider)).onChanged!(300);
+      final Finder slider = find.byType(ZsSlider);
+      final ZsSlider sliderBefore = tester.widget<ZsSlider>(slider);
+      sliderBefore.onChanged!(300);
       await tester.pump();
       expect(rig.source.requests, hasLength(1));
       final GraphViewOptions options = tester.widget<GraphCanvas>(find.byType(GraphCanvas)).options;
       expect(options.detailedCards, isFalse);
       expect(options.cardWidth, 300);
-      expect(tester.widget<ZsSlider>(find.byType(ZsSlider)).value, 300);
-      expect(rig.store.value.graph.detailedCards, isFalse);
-      expect(rig.store.value.graph.cardWidth, 300);
+      final ZsSlider sliderAfter = tester.widget<ZsSlider>(slider);
+      expect(sliderAfter.value, 300);
+      final GraphSettings graph = rig.store.value.graph;
+      expect(graph.detailedCards, isFalse);
+      expect(graph.cardWidth, 300);
     });
 
     _testWidgets('every control in the island and the popover is a Zs control; no material_ui widget is in the tree', (
@@ -720,8 +744,9 @@ void main() {
         tester,
         stored: const GraphSettings(layout: GraphLayoutSetting.compact, groupStacks: false, cardWidth: 300),
       );
-      expect(rig.source.requests.first.mode, GraphMode.compact);
-      expect(rig.source.requests.first.stacks, isFalse);
+      final GraphRequest first = rig.source.requests.first;
+      expect(first.mode, GraphMode.compact);
+      expect(first.stacks, isFalse);
       expect(rig.preferences.options.cardWidth, 300);
       expect(tester.widget<GraphCanvas>(find.byType(GraphCanvas)).options.cardWidth, 300);
     });
@@ -782,8 +807,9 @@ void main() {
       });
       preferences.init(model, source, stackStore: _Toggles());
       await Future<void>.delayed(Duration.zero);
-      expect(source.requests.first.expandedKeys, <String>{'up'});
-      expect(source.requests.first.collapsedKeys, <String>{'down'});
+      final GraphRequest first = source.requests.first;
+      expect(first.expandedKeys, <String>{'up'});
+      expect(first.collapsedKeys, <String>{'down'});
     });
 
     test('a failed write keeps the value in memory and throws nothing', () async {
@@ -835,7 +861,8 @@ void main() {
       rig.actions.gate = Completer<MutationResult>();
       await tester.tap(find.text('New change'));
       await tester.pump();
-      expect(newChange(tester).onPressed, isNull);
+      final ZsButton whileRunning = newChange(tester);
+      expect(whileRunning.onPressed, isNull);
       rig.actions.gate!.complete(
         const MutationResult(
           newOpId: 'op1',
@@ -848,18 +875,21 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-      expect(newChange(tester).onPressed, isNotNull);
+      final ZsButton afterRun = newChange(tester);
+      expect(afterRun.onPressed, isNotNull);
     });
 
     _testWidgets('disabled while the working copy is stale', (tester) async {
       final _Rig rig = await _start(tester);
-      expect(newChange(tester).onPressed, isNotNull);
+      final ZsButton fresh = newChange(tester);
+      expect(fresh.onPressed, isNotNull);
       rig.source.respond = (_) => throw staleError('stale');
       rig.model.reload();
       await tester.pump();
       await tester.pump();
       expect(rig.model.stale, isNotNull);
-      expect(newChange(tester).onPressed, isNull);
+      final ZsButton stale = newChange(tester);
+      expect(stale.onPressed, isNull);
     });
 
     _testWidgets('disabled without GraphActions', (tester) async {
@@ -874,14 +904,16 @@ void main() {
 
     _testWidgets('at 920 px only its icon shows, the tooltip stays; at 921 the label shows', (tester) async {
       await _start(tester, window: const Size(920, 900));
-      expect(newChange(tester).iconOnly, isTrue);
+      final ZsButton narrow = newChange(tester);
+      expect(narrow.iconOnly, isTrue);
       expect(
         find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'jj new — start a new change on top of @'),
         findsOneWidget,
       );
       tester.view.physicalSize = const Size(921, 900);
       await tester.pump();
-      expect(newChange(tester).iconOnly, isFalse);
+      final ZsButton wide = newChange(tester);
+      expect(wide.iconOnly, isFalse);
     });
   });
 }

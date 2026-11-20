@@ -148,6 +148,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   static final TextStyle _mono11 = ZsType.id.copyWith(fontSize: ZsType.fsSm);
 
+  static final TextStyle _subjectRegular = _weight(ZsType.cardSubject, FontWeight.w400);
+
   static Color _alpha(Color color, double alpha) => color.withValues(alpha: color.a * alpha);
 
   /// Paints [picture] (a 16-unit glyph) at 12 px tinted [color], as `RenderZanshinIcon.paint` does.
@@ -629,7 +631,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     final TextPainter subject = d.isRoot
         ? _plain(
             'root()', // l10n-ignore: jj's text
-            _weight(ZsType.cardSubject, FontWeight.w400).copyWith(
+            _subjectRegular.copyWith(
               fontFamily: ZsType.monoFamily,
               fontFamilyFallback: const <String>[ZsType.sansFamily],
               color: t.cardTextMuted,
@@ -638,10 +640,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         : content != null && content.subject.isEmpty
         ? _plain(
             '(no description set)', // l10n-ignore: jj's text
-            _weight(
-              ZsType.cardSubject,
-              FontWeight.w400,
-            ).copyWith(fontStyle: FontStyle.italic, color: d.immutable ? t.cardTextMuted : t.cardTextDim),
+            _subjectRegular.copyWith(fontStyle: FontStyle.italic, color: d.immutable ? t.cardTextMuted : t.cardTextDim),
           )
         : _plain(content?.subject ?? '', ZsType.cardSubject.copyWith(color: subjectColor));
     final subjectItem = _Item.text(GraphCardSlot.subject, subject);
@@ -748,11 +747,14 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
 
     if (_detailed) {
-      if (author != null && total() > avail) {
-        final double oneChar = _plain(authorText!.characters.first, meta).width;
-        authorW = math.max(0, authorW - (total() - avail));
-        if (authorW < oneChar) {
-          authorW = 0;
+      if (author != null) {
+        final double lineWidth = total();
+        if (lineWidth > avail) {
+          final double oneChar = _plain(authorText!.characters.first, meta).width;
+          authorW = math.max(0, authorW - (lineWidth - avail));
+          if (authorW < oneChar) {
+            authorW = 0;
+          }
         }
       }
     } else {
@@ -887,11 +889,15 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     double width() =>
         1 + _pillPadL + _icon + items.fold(0.0, (sum, each) => sum + each.gapBefore + each.width) + _pillPadR + 1;
     for (final each in <_Item?>[prefixItem, restItem, remoteItem, mainItem, sigilItem, moreItem]) {
-      if (each == null || width() <= maxWidth) {
+      if (each == null) {
+        continue;
+      }
+      final double pillWidth = width();
+      if (pillWidth <= maxWidth) {
         continue;
       }
       final bool whole = identical(each, sigilItem) || identical(each, moreItem);
-      each.width = whole ? 0 : math.max(0, each.width - (width() - maxWidth));
+      each.width = whole ? 0 : math.max(0, each.width - (pillWidth - maxWidth));
       if (each.width < ch) {
         items.remove(each);
       }

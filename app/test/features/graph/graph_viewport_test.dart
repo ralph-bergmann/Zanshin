@@ -94,7 +94,8 @@ void main() {
     final String target = big.keyOf(big.nodeCount ~/ 2);
     g.controller.reveal(target, animate: true);
     await tester.pump();
-    final Set<String> built = g.log.inits.keys.toSet();
+    final Map<String, int> inits = g.log.inits;
+    final Set<String> built = inits.keys.toSet();
     expect(built, g.expectedMounted().difference(start));
     expect(g.mounted(tester), contains(target));
     final double half = g.cardRect(big.indexOfKey(target)!).top;
@@ -102,7 +103,8 @@ void main() {
       expect((g.cardRect(big.indexOfKey(key)!).top - half).abs(), lessThan(1200), reason: '$key lies between');
     }
     await tester.pumpAndSettle();
-    expect(g.log.inits.keys.toSet(), built, reason: 'no glide builds cards on the way');
+    final Set<String> builtAfterSettle = inits.keys.toSet();
+    expect(builtAfterSettle, built, reason: 'no glide builds cards on the way');
   });
 
   group('(d) input', () {
@@ -155,6 +157,7 @@ void main() {
       final pointer = TestPointer(1, PointerDeviceKind.mouse);
       await tester.sendEventToBinding(pointer.hover(const Offset(400, 300)));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      // ignore: prefer-moving-to-variable, a new scroll event for each wheel turn
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pump();
@@ -162,6 +165,7 @@ void main() {
       await tester.sendEventToBinding(pointer.scroll(const Offset(50, 0)));
       await tester.pump();
       expect(g.scroll, const Offset(700, 5000));
+      // ignore: prefer-moving-to-variable, a new scroll event for each wheel turn
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
       await tester.pump();
       expect(g.scroll, const Offset(700, 5050), reason: 'a plain wheel stays vertical');
@@ -296,13 +300,15 @@ void main() {
     );
     g.v.jumpTo(g.cardRect(far).top - 200);
     await tester.pump();
-    expect(g.mounted(tester), isNotEmpty);
-    expect(g.mounted(tester).map(colOf).every((col) => col < 4), isTrue);
+    final Set<String> mountedAtLeft = g.mounted(tester);
+    expect(mountedAtLeft, isNotEmpty);
+    expect(mountedAtLeft.map(colOf).every((col) => col < 4), isTrue);
     g.h.jumpTo(g.h.position.maxScrollExtent);
     await tester.pump();
-    expect(g.mounted(tester), contains(branchy.keyOf(far)));
-    expect(g.mounted(tester).map(colOf).every((col) => col > branchy.colCount - 6), isTrue);
-    expect(g.mounted(tester), g.expectedMounted());
+    final Set<String> mountedAtRight = g.mounted(tester);
+    expect(mountedAtRight, contains(branchy.keyOf(far)));
+    expect(mountedAtRight.map(colOf).every((col) => col > branchy.colCount - 6), isTrue);
+    expect(mountedAtRight, g.expectedMounted());
   });
 
   testWidgets('(g) paint order: clip, background, edges, cards (base, @, selected, hovered), overlay', (tester) async {
@@ -331,8 +337,9 @@ void main() {
         return true;
       }),
     );
-    expect(calls.indexOf(#clipRect), isNonNegative);
-    expect(calls.indexOf(#clipRect), lessThan(calls.indexOf(#drawRRect)));
+    final int clip = calls.indexOf(#clipRect);
+    expect(clip, isNonNegative);
+    expect(clip, lessThan(calls.indexOf(#drawRRect)));
     expect(calls.indexOf(#drawRRect), lessThan(calls.indexOf(#drawPath)));
     expect(calls.indexOf(#drawPath), lessThan(calls.indexOf(#drawParagraph)));
     expect(calls.lastIndexOf(#drawParagraph), lessThan(calls.indexOf(#drawOval)));
@@ -358,6 +365,7 @@ void main() {
       return (calls, cardNodes);
     }
 
+    // ignore: prefer-moving-to-variable, paints again after a state change
     final (List<Symbol> callsBefore, List<int> before) = painted();
     expect(callsBefore, isNot(contains(#drawPath)));
     expect(before, isNot(<int>[2, 1, 0]));
@@ -366,6 +374,7 @@ void main() {
       ..hovered = 'a'
       ..edges = ((context, origin, visible) => context.canvas.drawPath(Path(), Paint()));
     await tester.pumpWidget(g.build());
+    // ignore: prefer-moving-to-variable, paints again after a state change
     final (List<Symbol> callsAfter, List<int> after) = painted();
     expect(after, <int>[2, 1, 0], reason: 'base, selected, hovered');
     expect(callsAfter.indexOf(#drawPath), lessThan(callsAfter.indexOf(#drawParagraph)));
@@ -392,7 +401,8 @@ void main() {
     await pumpGraph(tester, g);
     g.log.clear();
     await tester.pumpWidget(g.build());
-    expect(g.log.buildCount, 0);
+    final CardLog log = g.log;
+    expect(log.buildCount, 0);
 
     Set<String> at(double dy) => g.expectedMounted(at: Offset(0, dy));
 
@@ -402,7 +412,7 @@ void main() {
     ].firstWhere((d) => at(d).difference(mounted).isEmpty);
     g.v.jumpTo(none);
     await tester.pump();
-    expect(g.log.buildCount, 0);
+    expect(log.buildCount, 0);
 
     final Set<String> now = g.mounted(tester);
     final double one = <double>[
@@ -411,7 +421,7 @@ void main() {
     final Set<String> entering = at(one).difference(now);
     g.v.jumpTo(one);
     await tester.pump();
-    expect(g.log.buildCount, 1);
+    expect(log.buildCount, 1);
     expect(g.log.builds.keys, entering);
   });
 
@@ -450,14 +460,20 @@ void main() {
     testWidgets('a shrink while scrolled deep clamps the offsets and builds only valid nodes', (tester) async {
       final g = GraphHarness(big);
       await pumpGraph(tester, g);
-      g.v.jumpTo(g.v.position.maxScrollExtent);
-      g.h.jumpTo(g.h.position.maxScrollExtent);
+      final ScrollController v = g.v;
+      final ScrollController h = g.h;
+      final double vMaxBig = v.position.maxScrollExtent;
+      v.jumpTo(vMaxBig);
+      final double hMaxBig = h.position.maxScrollExtent;
+      h.jumpTo(hMaxBig);
       await tester.pump();
       g.layout = recording('design-default compact');
       await tester.pumpWidget(g.build());
       expect(tester.takeException(), isNull);
-      expect(g.v.offset, inInclusiveRange(0, g.v.position.maxScrollExtent));
-      expect(g.h.offset, inInclusiveRange(0, g.h.position.maxScrollExtent));
+      final double vMaxShrunk = v.position.maxScrollExtent;
+      expect(v.offset, inInclusiveRange(0, vMaxShrunk));
+      final double hMaxShrunk = h.position.maxScrollExtent;
+      expect(h.offset, inInclusiveRange(0, hMaxShrunk));
       expect(g.scroll, g.expectedMax);
       expect(g.mounted(tester), g.expectedMounted());
     });

@@ -57,11 +57,13 @@ void main() {
       reduceMotion: true,
     );
     expect(ZsAppearance.of(probe), expected);
-    expect(Theme.of(probe).extension<ZsColors>(), ZsColors.resolve(expected));
-    expect(Theme.of(probe).extension<ZsElevation>(), ZsElevation.resolve(expected));
-    expect(ZsColors.of(probe).accent, const Color(0xFF636363), reason: 'Graphite on paper');
-    expect(ZsColors.of(probe).border, const Color(0xFF8F877F), reason: 'paper under increased contrast');
-    expect(Theme.of(probe).brightness, Brightness.light);
+    final ThemeData theme = Theme.of(probe);
+    expect(theme.extension<ZsColors>(), ZsColors.resolve(expected));
+    expect(theme.extension<ZsElevation>(), ZsElevation.resolve(expected));
+    final ZsColors colors = ZsColors.of(probe);
+    expect(colors.accent, const Color(0xFF636363), reason: 'Graphite on paper');
+    expect(colors.border, const Color(0xFF8F877F), reason: 'paper under increased contrast');
+    expect(theme.brightness, Brightness.light);
     expect(MediaQuery.disableAnimationsOf(probe), isTrue);
     expect(MediaQuery.highContrastOf(probe), isTrue);
     expect(ZsMotion.of(probe), ZsMotion.reduced);
@@ -80,8 +82,9 @@ void main() {
     expect(text.fontFamily, ZsType.sansFamily);
     expect(text.fontSize, 13);
     expect(text.height, 1.55);
-    expect(text.color, ZsColors.night.text);
-    expect(IconTheme.of(probe).color, ZsColors.night.text);
+    final Color nightText = ZsColors.night.text;
+    expect(text.color, nightText);
+    expect(IconTheme.of(probe).color, nightText);
     expect(DefaultSelectionStyle.of(probe).cursorColor, ZsColors.night.accentLine);
     expect(MediaQuery.disableAnimationsOf(probe), isFalse);
     expect(MediaQuery.highContrastOf(probe), isFalse);

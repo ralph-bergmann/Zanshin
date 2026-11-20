@@ -561,8 +561,9 @@ class ProjectsWindowState extends State<ProjectsWindow> {
   /// A project opened: it is selected, a creation's warnings show in the notice (an earlier notice goes), and
   /// [ProjectsWindow.onOpened] hears it — at the end of a batch of dropped folders.
   void _opened(ProjectOpened outcome, {required _OfferKind made, required String path}) {
-    final String? open = widget.session.current?.path;
-    final String name = widget.session.current?.name ?? _nameOf(path);
+    final ProjectEntry? current = widget.session.current;
+    final String? open = current?.path;
+    final String name = current?.name ?? _nameOf(path);
     final AppLocalizations strings = context.l10n;
     setState(() {
       if (open != null) {
@@ -977,6 +978,7 @@ class ProjectsWindowState extends State<ProjectsWindow> {
 
   Widget _cloneForm(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
+    final AppLocalizations strings = context.l10n;
     final bool ready = _cloneUrl.text.trim().isNotEmpty && _cloneDestination.text.trim().isNotEmpty;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -990,8 +992,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
           children: <Widget>[
             ZsTextField(
               controller: _cloneUrl,
-              placeholder: context.l10n.cloneUrl,
-              label: context.l10n.cloneUrl,
+              placeholder: strings.cloneUrl,
+              label: strings.cloneUrl,
               enabled: !_cloneBusy,
               identifier: 'projects-clone-url',
               onChanged: (url) => setState(() => _urlChanged(url)),
@@ -1004,8 +1006,8 @@ class ProjectsWindowState extends State<ProjectsWindow> {
                   child: ZsTextField(
                     controller: _cloneDestination,
                     mono: true,
-                    placeholder: context.l10n.cloneDestination,
-                    label: context.l10n.cloneDestination,
+                    placeholder: strings.cloneDestination,
+                    label: strings.cloneDestination,
                     enabled: !_cloneBusy,
                     identifier: 'projects-clone-destination',
                     onChanged: (_) => setState(() => _destinationEdited = true),
@@ -1013,7 +1015,7 @@ class ProjectsWindowState extends State<ProjectsWindow> {
                   ),
                 ),
                 ZsButton(
-                  label: context.l10n.cloneChoose,
+                  label: strings.cloneChoose,
                   size: ZsButtonSize.md,
                   identifier: 'projects-clone-choose',
                   onPressed: _cloneBusy ? null : () => unawaited(_chooseCloneParent()),
@@ -1033,10 +1035,10 @@ class ProjectsWindowState extends State<ProjectsWindow> {
                   ),
                 ),
                 ZsTooltip(
-                  message: context.l10n.cloneSubmit,
+                  message: strings.cloneSubmit,
                   cmd: _cloneCommand,
                   child: ZsButton(
-                    label: context.l10n.cloneSubmit,
+                    label: strings.cloneSubmit,
                     variant: ZsButtonVariant.primary,
                     size: ZsButtonSize.md,
                     busy: _cloneBusy,

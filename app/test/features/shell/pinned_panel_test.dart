@@ -99,10 +99,9 @@ void main() {
     expect(_opacity(tester), 1);
     expect(_dx(tester), 0);
     expect(_panel(tester), const Rect.fromLTWH(76, 68, 300, 900 - 68 - 12));
-    expect(find.descendant(of: find.byType(PinnedPanel), matching: find.text('Bookmarks')), findsOneWidget);
-    final TextStyle? title = tester
-        .widget<Text>(find.descendant(of: find.byType(PinnedPanel), matching: find.text('Bookmarks')))
-        .style;
+    final Finder panelTitle = find.descendant(of: find.byType(PinnedPanel), matching: find.text('Bookmarks'));
+    expect(panelTitle, findsOneWidget);
+    final TextStyle? title = tester.widget<Text>(panelTitle).style;
     expect(title?.fontSize, ZsType.panelTitle.fontSize);
   });
 
@@ -122,6 +121,7 @@ void main() {
   ) async {
     final _Rig rig = await _pump(tester);
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsIdentifier('panel-close'));
     await tester.pump();
@@ -135,10 +135,12 @@ void main() {
     expect(find.byType(PinnedPanel), findsNothing);
 
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     rig.controller.activate('undo');
     await tester.pump();
     expect(_opacity(tester), 0, reason: 'a new panel replaces the old one and enters again');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(PinnedPanel), matching: find.text('Undo Timeline')), findsOneWidget);
   });
@@ -151,20 +153,28 @@ void main() {
       rig.controller.activate('bookmarks');
       await tester.pumpAndSettle();
       expect(tester.getRect(_edge), const Rect.fromLTRB(76 + 300 - 3, 68 + 16, 76 + 300 + 7, 900 - 12 - 16));
-      expect(rig.insets.last.left, 76 + 300 + 12);
+      final GraphInsets insetsAtRest = rig.insets.last;
+      expect(insetsAtRest.left, 76 + 300 + 12);
+      final MouseTracker mouseTracker = RendererBinding.instance.mouseTracker;
       final TestGesture drag = await tester.startGesture(tester.getCenter(_edge), kind: PointerDeviceKind.mouse);
       await drag.moveBy(const Offset(25, 0));
       await tester.pump();
-      expect(_panel(tester).width, 325);
-      expect(rig.insets.last.left, 76 + 325 + 12, reason: 'the inset follows in the same frame');
-      expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.resizeColumn);
+      final Rect panelAfterDrag = _panel(tester);
+      expect(panelAfterDrag.width, 325);
+      final GraphInsets insetsAfterDrag = rig.insets.last;
+      expect(insetsAfterDrag.left, 76 + 325 + 12, reason: 'the inset follows in the same frame');
+      final MouseCursor? cursorWhileResizing = mouseTracker.debugDeviceActiveCursor(1);
+      expect(cursorWhileResizing, SystemMouseCursors.resizeColumn);
       // Past the limit, still inside the window.
       await drag.moveBy(const Offset(800, 0));
       await tester.pump();
       // No maximum (Story 10.38): the limit keeps 320 of graph.
-      final double limit = 1440 - 88 - rig.insets.last.right - 320;
-      expect(_panel(tester).width, limit);
-      expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.resizeLeft);
+      final GraphInsets insetsPastLimit = rig.insets.last;
+      final double limit = 1440 - 88 - insetsPastLimit.right - 320;
+      final Rect panelPastLimit = _panel(tester);
+      expect(panelPastLimit.width, limit);
+      final MouseCursor? cursorAtLimit = mouseTracker.debugDeviceActiveCursor(1);
+      expect(cursorAtLimit, SystemMouseCursors.resizeLeft);
       expect(rig.commits, isEmpty, reason: 'nothing is stored during the drag');
       await drag.up();
       await tester.pump(const Duration(milliseconds: 500));
@@ -181,7 +191,8 @@ void main() {
     await drag.moveBy(const Offset(300, 0));
     await tester.pump();
     expect(_panel(tester).width, 1250 - 88 - 484 - 320);
-    expect(1250 - rig.insets.last.left - rig.insets.last.right, 320);
+    final GraphInsets insets = rig.insets.last;
+    expect(1250 - insets.left - insets.right, 320);
     await drag.up();
     await tester.pump(const Duration(milliseconds: 500));
   });
@@ -204,9 +215,11 @@ void main() {
     await tester.tap(_edge);
     await tester.pump();
     await _ms(tester, 100);
-    expect(_panel(tester).width, allOf(greaterThan(300), lessThan(400)));
+    final Rect panelMidReset = _panel(tester);
+    expect(panelMidReset.width, allOf(greaterThan(300), lessThan(400)));
     await _ms(tester, 120);
-    expect(_panel(tester).width, 300);
+    final Rect panelAfterReset = _panel(tester);
+    expect(panelAfterReset.width, 300);
     expect(rig.commits, <double>[300]);
     await tester.pump(const Duration(milliseconds: 500));
     handle.dispose();
@@ -217,6 +230,7 @@ void main() {
   ) async {
     final _Rig rig = await _pump(tester, window: const Size(1192, 900), inspector: true);
     rig.controller.activate('bookmarks');
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final (double width, double panel, double inspector) in const <(double, double, double)>[
       (1192, 300, 460),
@@ -224,21 +238,26 @@ void main() {
       (1052, 240, 380),
     ]) {
       useShellWindow(tester, Size(width, 900));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(_panel(tester).width, panel, reason: '$width');
       expect(tester.getSize(find.byKey(const Key('inspector'))).width, inspector, reason: '$width');
     }
+    final Finder pinnedPanel = find.byType(PinnedPanel);
     useShellWindow(tester, const Size(1051, 900));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.byType(PinnedPanel), findsNothing);
+    expect(pinnedPanel, findsNothing);
     expect(_edge, findsNothing);
     expect(rig.insets.last.left, 76);
     expect(rig.controller.pinnedId, 'bookmarks');
     expect(tester.widget<ZsIconButton>(_button('bookmarks')).active, isTrue);
     useShellWindow(tester, const Size(1111, 900));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
-    expect(find.byType(PinnedPanel), findsNothing);
+    expect(pinnedPanel, findsNothing);
     useShellWindow(tester, const Size(1112, 900));
+    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_panel(tester).width, 300);
     expect(rig.controller.panelWidth, 300, reason: 'a narrow window never changes the stored width');
@@ -249,17 +268,22 @@ void main() {
     'at 1000 px a click on an unpinned item shows the flyout; Esc and a click outside close it, the pin stays',
     (tester) async {
       final _Rig rig = await _pump(tester, window: const Size(1000, 900), inspector: true);
-      rig.controller.activate('undo');
+      final ShellController controller = rig.controller..activate('undo');
+      final Finder pinnedPanel = find.byType(PinnedPanel);
+      final Finder bookmarksButton = _button('bookmarks');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(rig.controller.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
-      rig.controller.closeFlyout();
+      expect(controller.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
+      controller.closeFlyout();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.byType(PinnedPanel), findsNothing);
+      expect(pinnedPanel, findsNothing);
       final GraphInsets before = rig.insets.last;
 
-      await tester.tap(_button('bookmarks'));
+      await tester.tap(bookmarksButton);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(rig.controller.pinnedId, 'bookmarks');
+      expect(controller.pinnedId, 'bookmarks');
       expect(_panel(tester, identifier: 'flyout'), const Rect.fromLTWH(76, 68, 300, 900 - 80));
       expect(rig.insets.last, before, reason: 'the flyout changes no inset');
       expect(_edge, findsNothing);
@@ -273,24 +297,29 @@ void main() {
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.byType(PinnedPanel), findsNothing);
-      expect(rig.controller.pinnedId, 'bookmarks');
+      expect(pinnedPanel, findsNothing);
+      expect(controller.pinnedId, 'bookmarks');
 
-      await tester.tap(_button('bookmarks'));
+      await tester.tap(bookmarksButton);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.byType(PinnedPanel), findsOneWidget);
+      expect(pinnedPanel, findsOneWidget);
       await tester.tapAt(const Offset(600, 500));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.byType(PinnedPanel), findsNothing);
-      expect(rig.controller.pinnedId, 'bookmarks');
+      expect(pinnedPanel, findsNothing);
+      expect(controller.pinnedId, 'bookmarks');
 
-      await tester.tap(_button('bookmarks'));
+      await tester.tap(bookmarksButton);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      await tester.tap(_button('bookmarks'));
+      await tester.tap(bookmarksButton);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.byType(PinnedPanel), findsNothing);
-      expect(rig.controller.pinnedId, isNull, reason: 'a click on its button while it shows closes it and unpins');
+      expect(pinnedPanel, findsNothing);
+      expect(controller.pinnedId, isNull, reason: 'a click on its button while it shows closes it and unpins');
     },
   );
 
@@ -306,10 +335,12 @@ void main() {
       rig.controller
         ..panelWidth = remembered
         ..activate('undo');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(rig.controller.flyoutOpen, isTrue);
       expect(_panel(tester, identifier: 'flyout').width, shown, reason: 'remembered $remembered');
       rig.controller.unpin();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     }
   });

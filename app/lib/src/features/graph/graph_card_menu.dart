@@ -1329,8 +1329,9 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
     final ZsColors colors = ZsColors.of(context);
     final String text = _text.text.trim();
     final String? error = _error(strings, text);
+    final String title = widget.request.title;
     return ZsSheet(
-      semanticLabel: widget.request.title,
+      semanticLabel: title,
       onCancel: widget.onCancel,
       closing: widget.closing,
       onClosed: widget.onClosed,
@@ -1347,7 +1348,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
             spacing: 10,
             children: <Widget>[
               Text(
-                widget.request.title,
+                title,
                 style: ZsType.control.copyWith(
                   fontSize: ZsType.fsLg,
                   fontWeight: FontWeight.w600,

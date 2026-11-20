@@ -162,13 +162,14 @@ void main() {
       layout: LayoutSettings(inspectorWidth: 512, panelWidth: 255.5),
       general: GeneralSettings(hideControls: false),
     );
-    expect(settings.toJson()['layout'], {
+    final Map<String, dynamic> json = settings.toJson();
+    expect(json['layout'], {
       'inspectorWidth': 512.0,
       'panelWidth': 255.5,
       'inspectorFilesNarrow': 0.38,
       'inspectorFilesWide': 0.34,
     });
-    expect(settings.toJson()['general'], {
+    expect(json['general'], {
       'hideControls': false,
       'diffLayout': 'unified',
       'diffWordMarks': true,
@@ -284,8 +285,9 @@ void main() {
     expect(old.codeFont, isNull, reason: 'a file without the keys');
     expect(old.codeSize, 11, reason: 'a file without the keys');
     const settings = GeneralSettings(codeFont: 'Menlo', codeSize: 14);
-    expect(settings.toJson()['codeFont'], 'Menlo');
-    expect(settings.toJson()['codeSize'], 14);
+    final Map<String, dynamic> json = settings.toJson();
+    expect(json['codeFont'], 'Menlo');
+    expect(json['codeSize'], 14);
     expect(GeneralSettings.fromJson(settings.toJson()), settings);
     expect(GeneralSettings.fromJson({'codeSize': 500}).codeSize, 500, reason: 'kept as stored; the view clamps it');
     expect(() => GeneralSettings.fromJson({'codeSize': 'big'}), throwsA(isA<CheckedFromJsonException>()));
@@ -296,8 +298,9 @@ void main() {
   });
 
   test('a wrongly typed width or flag throws CheckedFromJsonException', () {
-    expect(() => LayoutSettings.fromJson({'panelWidth': 'wide'}), throwsA(isA<CheckedFromJsonException>()));
-    expect(() => GeneralSettings.fromJson({'hideControls': 'yes'}), throwsA(isA<CheckedFromJsonException>()));
+    final Matcher throwsCheckedFromJson = throwsA(isA<CheckedFromJsonException>());
+    expect(() => LayoutSettings.fromJson({'panelWidth': 'wide'}), throwsCheckedFromJson);
+    expect(() => GeneralSettings.fromJson({'hideControls': 'yes'}), throwsCheckedFromJson);
   });
 
   test('the graph options default to Free, detailed cards, grouped stacks, 240 px and the minimap shown', () {

@@ -59,10 +59,11 @@ void main() {
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await _pump(tester, const StaleNotice(command: StaleNotice.updateCommand));
     expect(find.text('Update working copy'), findsNothing);
-    final ZsButton copy = tester.widget<ZsButton>(find.byType(ZsButton));
+    final Finder copyButton = find.byType(ZsButton);
+    final ZsButton copy = tester.widget<ZsButton>(copyButton);
     expect(copy.iconOnly, isTrue);
     expect(copy.label, 'Copy — jj workspace update-stale');
-    await tester.tap(find.byType(ZsButton));
+    await tester.tap(copyButton);
     await tester.pump();
     expect(copied, 'jj workspace update-stale');
   });

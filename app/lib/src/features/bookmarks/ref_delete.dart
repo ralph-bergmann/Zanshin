@@ -390,14 +390,12 @@ class _ChoiceRowState extends State<_ChoiceRow> {
     final metrics = ZsMetrics.of(context);
     final danger = widget.choice == RefDeleteChoice.now;
     final bool inactive = ZsAppearance.of(context).inactive;
+    final String byDefault = context.l10n.refDeleteDefault;
     return Semantics(
       container: true,
       identifier: 'ref-delete-choice-${widget.choice.name}',
       label: <String>[
-        if (widget.choice == RefDeleteChoice.onPush)
-          '${widget.label}, ${context.l10n.refDeleteDefault}'
-        else
-          widget.label,
+        if (widget.choice == RefDeleteChoice.onPush) '${widget.label}, $byDefault' else widget.label,
         ...widget.commands,
         widget.note,
       ].join('. '), // l10n-ignore: separator
@@ -439,7 +437,7 @@ class _ChoiceRowState extends State<_ChoiceRow> {
                                 TextSpan(text: widget.label),
                                 if (widget.choice == RefDeleteChoice.onPush)
                                   TextSpan(
-                                    text: '  ${context.l10n.refDeleteDefault}',
+                                    text: '  $byDefault',
                                     style: ZsType.meta.copyWith(fontSize: ZsType.fsXs, color: colors.textFaint),
                                   ),
                               ],

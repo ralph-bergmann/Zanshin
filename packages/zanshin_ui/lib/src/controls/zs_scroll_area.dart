@@ -561,10 +561,11 @@ class _BarPainter extends CustomPainter {
     }
     final vertical = axis == Axis.vertical;
     final Rect box = Offset.zero & size;
-    if (look.track.a > 0) {
+    final Color track = look.track;
+    if (track.a > 0) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, Radius.circular(radius)),
-        Paint()..color = look.track.withValues(alpha: look.track.a * look.opacity),
+        Paint()..color = track.withValues(alpha: track.a * look.opacity),
       );
     }
     final (double start, double length) = thumbOf(at, vertical ? size.height : size.width);

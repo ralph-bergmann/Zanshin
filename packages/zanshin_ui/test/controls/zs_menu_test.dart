@@ -237,16 +237,20 @@ void main() {
     await tester.pumpWidget(_host(button: button));
     await _openByKey(tester, button);
     expect(find.text('New change'), findsOneWidget);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(_highlighted(tester, 'New change, jj new'), isTrue);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(_highlighted(tester, 'Compare'), isTrue, reason: 'Cut is disabled');
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pump();
     expect(_highlighted(tester, 'Commit'), isTrue);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(_highlighted(tester, 'New change, jj new'), isTrue, reason: 'wrapping');
@@ -263,11 +267,13 @@ void main() {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button));
     await _openByKey(tester, button);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
     await tester.pump();
     expect(_highlighted(tester, 'Copy id'), isTrue);
     await tester.pump(_m.durTypeahead);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
     await tester.pump();
     expect(_highlighted(tester, 'Compare'), isTrue, reason: 'Cut is disabled and skipped');
@@ -283,23 +289,27 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
     expect(_highlighted(tester, 'More'), isTrue);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.pump(_m.durMenu);
-    expect(find.text('Change id'), findsOneWidget);
+    final Finder changeId = find.text('Change id');
+    expect(changeId, findsOneWidget);
     expect(_highlighted(tester, 'Change id'), isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pump();
     await tester.pump(_m.durExit);
-    expect(find.text('Change id'), findsNothing);
-    expect(find.text('New change'), findsOneWidget, reason: 'the top level stays open');
+    expect(changeId, findsNothing);
+    final Finder newChange = find.text('New change');
+    expect(newChange, findsOneWidget, reason: 'the top level stays open');
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     await tester.pump(_m.durExit);
-    expect(find.text('Change id'), findsNothing);
-    expect(find.text('New change'), findsOneWidget);
+    expect(changeId, findsNothing);
+    expect(newChange, findsOneWidget);
     handle.dispose();
   });
 
@@ -309,12 +319,13 @@ void main() {
     expect(button.hasPrimaryFocus, isFalse, reason: 'focus moved into the menu');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pump(_m.durExit);
-    expect(find.text('New change'), findsOneWidget);
+    final Finder newChange = find.text('New change');
+    expect(newChange, findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
-    expect(find.text('New change'), findsNothing);
+    expect(newChange, findsNothing);
     expect(button.hasPrimaryFocus, isTrue);
   });
 
@@ -363,13 +374,14 @@ void main() {
     controller.open(position: const Offset(10, 10));
     await tester.pump();
     await tester.pump(_m.durMenu);
-    expect(find.text('New change'), findsOneWidget);
+    final Finder newChange = find.text('New change');
+    expect(newChange, findsOneWidget);
     expect(button.hasPrimaryFocus, isFalse, reason: 'focus moved into the menu');
     await tester.tapAt(area.bottomRight - const Offset(10, 10));
     await tester.pump();
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
-    expect(find.text('New change'), findsNothing);
+    expect(newChange, findsNothing);
     expect(taps, 0, reason: 'the closing click does not reach the area');
     expect(button.hasPrimaryFocus, isTrue, reason: 'the opener gets focus back, so a list keeps its keys');
     await tester.tapAt(area.bottomRight - const Offset(10, 10));
@@ -519,10 +531,11 @@ void main() {
     await tester.pump(_m.durMenu);
     await hover(tester, find.text('More'));
     await tester.pump(_m.delaySubmenu - const Duration(milliseconds: 10));
-    expect(find.text('Change id'), findsNothing);
+    final Finder changeId = find.text('Change id');
+    expect(changeId, findsNothing);
     await tester.pump(const Duration(milliseconds: 10));
     await tester.pump();
-    expect(find.text('Change id'), findsOneWidget);
+    expect(changeId, findsOneWidget);
   });
 
   testWidgets('inside the safe triangle the rows the pointer crosses take no highlight; the submenu stays open', (
@@ -576,10 +589,11 @@ void main() {
     await tester.pump();
     expect(_highlighted(tester, 'Compare'), isTrue);
     await tester.pump(_m.delaySubmenuOut - const Duration(milliseconds: 1));
-    expect(find.text('Change id'), findsOneWidget, reason: 'still open 1 ms before --delay-submenu-out');
+    final Finder changeId = find.text('Change id');
+    expect(changeId, findsOneWidget, reason: 'still open 1 ms before --delay-submenu-out');
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pump();
-    expect(find.text('Change id'), findsNothing);
+    expect(changeId, findsNothing);
     handle.dispose();
   });
 
@@ -603,11 +617,12 @@ void main() {
     await _openByKey(tester, button);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(find.byType(ZsMenuPanel), paints..something(rrectOf(color: ZsColors.night.accent)));
+    final Finder panel = find.byType(ZsMenuPanel);
+    expect(panel, paints..something(rrectOf(color: ZsColors.night.accent)));
     expect(tester.widget<Text>(find.text('New change')).style?.color, ZsColors.night.accentInk);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.pump();
-    expect(find.byType(ZsMenuPanel), paints..something(rrectOf(color: ZsColors.night.dangerHover)));
+    expect(panel, paints..something(rrectOf(color: ZsColors.night.dangerHover)));
     expect(tester.widget<Text>(find.text('Commit')).style?.color, ZsColors.night.rem);
   });
 
@@ -628,8 +643,9 @@ void main() {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_projectHost(button: button, semanticLabel: 'Project'));
     await _openByKey(tester, button);
-    expect(tester.getSemantics(find.byType(ZsMenuPanel)), isSemantics(label: 'Project'));
-    expect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('Project')), findsNothing);
+    final Finder panel = find.byType(ZsMenuPanel);
+    expect(tester.getSemantics(panel), isSemantics(label: 'Project'));
+    expect(find.descendant(of: panel, matching: find.text('Project')), findsNothing);
     handle.dispose();
   });
 
@@ -639,8 +655,9 @@ void main() {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button, semanticLabel: 'Change menu'));
     await _openByKey(tester, button);
-    expect(tester.getSemantics(find.byType(ZsMenuPanel)), isSemantics(label: 'Change menu'));
-    expect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text(_subject)), findsOneWidget);
+    final Finder panel = find.byType(ZsMenuPanel);
+    expect(tester.getSemantics(panel), isSemantics(label: 'Change menu'));
+    expect(find.descendant(of: panel, matching: find.text(_subject)), findsOneWidget);
     handle.dispose();
   });
 
@@ -648,8 +665,9 @@ void main() {
     handle = tester.ensureSemantics();
     await tester.pumpWidget(_host(button: button));
     await _openByKey(tester, button);
-    expect(tester.getSemantics(find.byType(ZsMenuPanel)), isSemantics(label: _subject));
-    expect(find.descendant(of: find.byType(ZsMenuPanel), matching: find.text(_subject)), findsOneWidget);
+    final Finder panel = find.byType(ZsMenuPanel);
+    expect(tester.getSemantics(panel), isSemantics(label: _subject));
+    expect(find.descendant(of: panel, matching: find.text(_subject)), findsOneWidget);
     handle.dispose();
   });
 
@@ -666,15 +684,17 @@ void main() {
   testWidgets('without a width the menu is 250–320 wide; with one it is exactly that wide', (tester) async {
     await tester.pumpWidget(_host(button: button));
     await _openByKey(tester, button);
-    final double free = tester.getSize(find.byType(ZsMenuMaterial)).width;
-    expect(free, inInclusiveRange(250, 320));
+    final Finder material = find.byType(ZsMenuMaterial);
+    final Size free = tester.getSize(material);
+    expect(free.width, inInclusiveRange(250, 320));
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
 
     await tester.pumpWidget(_projectHost(button: button));
     await _openByKey(tester, button);
-    expect(tester.getSize(find.byType(ZsMenuMaterial)).width, 300);
+    final Size fixed = tester.getSize(material);
+    expect(fixed.width, 300);
   });
 
   testWidgets('a row wider than 320 stops at 320 by default and grows up to a given maxWidth', (tester) async {
@@ -683,21 +703,25 @@ void main() {
     ];
     await tester.pumpWidget(_host(button: button, entries: wide, cmdMaxWidth: 250));
     await _openByKey(tester, button);
-    expect(tester.getSize(find.byType(ZsMenuMaterial)).width, ZsMenuPanel.defaultMaxWidth);
+    final Finder material = find.byType(ZsMenuMaterial);
+    final Size byDefault = tester.getSize(material);
+    expect(byDefault.width, ZsMenuPanel.defaultMaxWidth);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
 
     await tester.pumpWidget(_host(button: button, entries: wide, cmdMaxWidth: 250, maxWidth: 360));
     await _openByKey(tester, button);
-    expect(tester.getSize(find.byType(ZsMenuMaterial)).width, 360);
+    final Size withMaxWidth = tester.getSize(material);
+    expect(withMaxWidth.width, 360);
   });
 
   testWidgets('a command longer than cmdMaxWidth ends in an ellipsis at 130; a short one is whole', (tester) async {
     await tester.pumpWidget(_projectHost(button: button));
     await _openByKey(tester, button);
-    expect(tester.getSize(find.text(_longBookmark)).width, lessThanOrEqualTo(130));
-    expect(tester.renderObject<RenderParagraph>(find.text(_longBookmark)).didExceedMaxLines, isTrue);
+    final Finder bookmark = find.text(_longBookmark);
+    expect(tester.getSize(bookmark).width, lessThanOrEqualTo(130));
+    expect(tester.renderObject<RenderParagraph>(bookmark).didExceedMaxLines, isTrue);
     expect(tester.renderObject<RenderParagraph>(find.text('—')).didExceedMaxLines, isFalse);
   });
 
@@ -714,22 +738,26 @@ void main() {
     await tester.pumpWidget(_projectHost(button: button));
     await _openByKey(tester, button);
     final Finder panel = find.byType(ZsMenuPanel);
+    final PaintPattern ringed = paints..something(circleOf(radius: 3.5, color: ZsColors.night.accentInk));
+    final Matcher notRinged = isNot(ringed);
     expect(panel, paints..something(circleOf(radius: 3, color: _dirty)));
-    expect(panel, isNot(paints..something(circleOf(radius: 3.5, color: ZsColors.night.accentInk))));
+    expect(panel, notRinged);
     final Rect label = tester.getRect(find.text('MyApp'));
     final Finder dot = find.descendant(
-      of: find.byType(ZsMenuPanel),
+      of: panel,
       matching: find.byWidgetPredicate((widget) => '${widget.runtimeType}' == '_MenuDot'),
     );
     expect(tester.getSize(dot), const Size.square(6));
     expect(tester.getTopLeft(dot).dx - label.right, closeTo(8, .01));
 
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(panel, paints..something(circleOf(radius: 3.5, color: ZsColors.night.accentInk)));
+    expect(panel, ringed);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(panel, isNot(paints..something(circleOf(radius: 3.5, color: ZsColors.night.accentInk))));
+    expect(panel, notRinged);
   });
 
   testWidgets(
@@ -768,7 +796,9 @@ void main() {
     );
     await _openByKey(tester, button);
     expect(find.text('Immutable'), findsOneWidget);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(_highlighted(tester, 'Edit'), isTrue, reason: 'the note is skipped');
@@ -799,17 +829,20 @@ void main() {
     );
     await _openByKey(tester, button);
     final Rect label = tester.getRect(find.text('Split'));
-    final Rect line = tester.getRect(find.text(note));
+    final Finder noteText = find.text(note);
+    final Rect line = tester.getRect(noteText);
     expect(line.top, greaterThan(label.bottom));
     expect(line.left, greaterThan(label.left), reason: 'after its 10 px glyph');
     expect(find.bySemanticsLabel('Split, $note, jj split -r abc'), findsOneWidget, reason: 'VoiceOver reads the note');
     expect(tester.getSize(find.bySemanticsLabel(RegExp('^Split'))).height, greaterThan(28));
     expect(tester.getSize(find.bySemanticsLabel(RegExp('^Commit'))).height, 28);
-    expect(tester.widget<Text>(find.text(note)).style?.color, ZsColors.night.textDim);
-    expect(tester.widget<Text>(find.text(note)).style?.fontSize, 11);
+    final Text noteBefore = tester.widget<Text>(noteText);
+    expect(noteBefore.style?.color, ZsColors.night.textDim);
+    expect(noteBefore.style?.fontSize, 11);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(tester.widget<Text>(find.text(note)).style?.color, ZsColors.night.accentInk);
+    final Text noteHighlighted = tester.widget<Text>(noteText);
+    expect(noteHighlighted.style?.color, ZsColors.night.accentInk);
   });
 
   testWidgets('onHighlight: true when the highlight enters a row by key or pointer, false when it leaves or the menu '
@@ -819,8 +852,10 @@ void main() {
         ZsMenuItem(label: label, onHighlight: (on) => heard.add('$label ${on ? 'on' : 'off'}'));
     await tester.pumpWidget(_host(button: button, entries: <ZsMenuEntry>[row('Split'), row('Commit')]));
     await _openByKey(tester, button);
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
+    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(heard, <String>['Split on', 'Split off', 'Commit on']);

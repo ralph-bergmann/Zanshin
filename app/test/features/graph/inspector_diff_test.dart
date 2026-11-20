@@ -593,10 +593,12 @@ void main() {
       tester,
     ) async {
       final colors = ZsColors.resolve(const ZsAppearance());
-      await tester.pumpWidget(view(matrix()));
-      expect(find.byType(DiffWordMarks), findsWidgets, reason: 'on: the fills');
-      await tester.pumpWidget(view(matrix(), wordMarks: false));
-      expect(find.byType(DiffWordMarks), findsNothing);
+      final FileDiff diff = matrix();
+      final Finder marks = find.byType(DiffWordMarks);
+      await tester.pumpWidget(view(diff));
+      expect(marks, findsWidgets, reason: 'on: the fills');
+      await tester.pumpWidget(view(diff, wordMarks: false));
+      expect(marks, findsNothing);
       expect(inks(tester, changed), <(String, Color)>[
         ('        .map_err(', colors.add),
         ('GitResetHeadError::from_git', colors.text),
@@ -684,10 +686,11 @@ void main() {
           layout: layout,
         ),
       );
-      expect(tester.widget<Text>(find.text('<<<<<<< Created conflict')).style!.color, ZsColors.night.textDim);
+      final Finder header = find.text('<<<<<<< Created conflict');
+      expect(tester.widget<Text>(header).style!.color, ZsColors.night.textDim);
       if (layout == DiffLayoutSetting.unified) {
         expect(
-          tester.getTopLeft(find.text('<<<<<<< Created conflict')).dx,
+          tester.getTopLeft(header).dx,
           tester.getTopLeft(find.byType(InspectorDiffView)).dx + 1 + 10,
           reason: 'no number columns: the text starts at 10 inside the well\'s 1 px border',
         );
@@ -696,8 +699,10 @@ void main() {
   });
 
   testWidgets('Story 10.43: no hunk header; a picked part keeps its checkbox on its row and the edge', (tester) async {
+    final Finder partCheck = find.bySemanticsIdentifier('inspector-part-check');
+    final Finder hunkHeader = find.textContaining('@@');
     await tester.pumpWidget(view(matrix(), partPicked: (_) => true));
-    expect(find.bySemanticsIdentifier('inspector-part-check'), findsNothing, reason: 'no sections');
+    expect(partCheck, findsNothing, reason: 'no sections');
     expect(find.byKey(const ValueKey<String>('inspector-hunk-header')), findsNothing);
     final FileDiff picked = _file(
       hunks: <Hunk>[
@@ -713,8 +718,8 @@ void main() {
       ],
     );
     await tester.pumpWidget(view(picked, partPicked: (_) => true));
-    expect(find.bySemanticsIdentifier('inspector-part-check'), findsOneWidget, reason: 'one part, one box');
-    expect(find.textContaining('@@'), findsNothing);
+    expect(partCheck, findsOneWidget, reason: 'one part, one box');
+    expect(hunkHeader, findsNothing);
     const ZsColors colors = ZsColors.night;
     final Container pin = tester.widget(find.byKey(const ValueKey<String>('inspector-line-pin')));
     expect(
@@ -722,8 +727,8 @@ void main() {
       BorderSide(color: colors.accentLine, width: 2),
     );
     await tester.pumpWidget(view(picked, partPicked: (_) => true, layout: DiffLayoutSetting.sideBySide));
-    expect(find.bySemanticsIdentifier('inspector-part-check'), findsOneWidget);
-    expect(find.textContaining('@@'), findsNothing);
+    expect(partCheck, findsOneWidget);
+    expect(hunkHeader, findsNothing);
   });
 
   testWidgets('a new fill or new marks repaint the line; equal ones do not', (tester) async {
@@ -737,15 +742,16 @@ void main() {
       ),
     );
     final PaintedWordMark mark = (range: const TextRange(start: 6, end: 8), color: ZsColors.night.addWordBg);
+    final Color remFill = ZsColors.night.remWordBg;
     // The pumped line's own marks, set again.
     final RenderDiffWordMarks box = tester.renderObject<RenderDiffWordMarks>(find.byType(DiffWordMarks))
       ..marks = <PaintedWordMark>[mark];
     expect(box.debugNeedsPaint, isFalse, reason: 'the same marks');
-    box.marks = <PaintedWordMark>[(range: mark.range, color: ZsColors.night.remWordBg)];
+    box.marks = <PaintedWordMark>[(range: mark.range, color: remFill)];
     expect(box.debugNeedsPaint, isTrue, reason: 'a new fill');
     await tester.pump();
     expect(box.debugNeedsPaint, isFalse);
-    box.marks = <PaintedWordMark>[(range: const TextRange(start: 2, end: 3), color: ZsColors.night.remWordBg)];
+    box.marks = <PaintedWordMark>[(range: const TextRange(start: 2, end: 3), color: remFill)];
     expect(box.debugNeedsPaint, isTrue, reason: 'new marks');
   });
 
@@ -760,17 +766,19 @@ void main() {
         layout: DiffLayoutSetting.sideBySide,
       ),
     );
+    final Finder marks = find.byType(DiffWordMarks);
     final RenderParagraph paragraph = tester.renderObject(
-      find.descendant(of: find.byType(DiffWordMarks), matching: find.byType(RichText)),
+      find.descendant(of: marks, matching: find.byType(RichText)),
     );
     final TextBox box = paragraph.getBoxesForSelection(const TextSelection(baseOffset: 5, extentOffset: 65)).single;
-    expect(box.left, lessThan(paragraph.size.width));
-    expect(box.right, greaterThan(paragraph.size.width), reason: 'the run reaches past the cell');
+    final double cellWidth = paragraph.size.width;
+    expect(box.left, lessThan(cellWidth));
+    expect(box.right, greaterThan(cellWidth), reason: 'the run reaches past the cell');
     expect(
-      tester.renderObject(find.byType(DiffWordMarks)),
+      tester.renderObject(marks),
       paints
         ..rect(
-          rect: Rect.fromLTRB(box.left, 0, paragraph.size.width, paragraph.size.height),
+          rect: Rect.fromLTRB(box.left, 0, cellWidth, paragraph.size.height),
           color: ZsColors.night.addWordBg,
         )
         ..paragraph(),
@@ -886,9 +894,10 @@ void main() {
       testWidgets('$layout: size 14 draws the lines at 14 and widens the number column; the gap rows keep theirs', (
         tester,
       ) async {
-        await tester.pumpWidget(view(gapped(), layout: layout, codeStyle: code()));
+        final FileDiff diff = gapped();
+        await tester.pumpWidget(view(diff, layout: layout, codeStyle: code()));
         final double narrow = numberColumn(tester);
-        await tester.pumpWidget(view(gapped(), layout: layout, codeStyle: code(size: 14)));
+        await tester.pumpWidget(view(diff, layout: layout, codeStyle: code(size: 14)));
         expect(tester.widget<Text>(find.text('c1').first).style!.fontSize, 14);
         expect(tester.widget<Text>(number24).style!.fontSize, 14);
         expect(numberColumn(tester), greaterThan(narrow));
@@ -989,6 +998,7 @@ void main() {
       );
       expect(find.text('31 unchanged lines'), findsOneWidget);
       await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(reads, <(int, int)>[(1, 32)], reason: "the gap's whole range, once");
       expect(find.text('11 unchanged lines'), findsOneWidget);
@@ -1002,6 +1012,7 @@ void main() {
       );
       expect(find.bySemanticsIdentifier('inspector-unchanged-show'), findsOneWidget, reason: '11 ≤ 20: one ↕');
       await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(reads, hasLength(1), reason: 'cached');
       expect(find.byKey(const ValueKey<String>('inspector-unchanged-text')), findsNothing, reason: 'joined');
@@ -1024,8 +1035,9 @@ void main() {
         fingerprint: 'g',
         leftLineCount: 81,
       );
+      final Finder fortyLines = find.text('40 unchanged lines');
       await tester.pumpWidget(gapView(diff, read: (s, e) async => lines(s, e)));
-      expect(find.text('40 unchanged lines'), findsNWidgets(2), reason: 'top and bottom');
+      expect(fortyLines, findsNWidgets(2), reason: 'top and bottom');
       expect(find.bySemanticsIdentifier('inspector-unchanged-up'), findsOneWidget, reason: 'the top gap');
       expect(find.bySemanticsIdentifier('inspector-unchanged-down'), findsOneWidget, reason: 'the bottom gap');
       expect(
@@ -1034,7 +1046,7 @@ void main() {
       );
       await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-all').first);
       await tester.pumpAndSettle();
-      expect(find.text('40 unchanged lines'), findsOneWidget, reason: 'the top gap opened whole');
+      expect(fortyLines, findsOneWidget, reason: 'the top gap opened whole');
       expect(find.text('u1'), findsOneWidget);
       expect(find.text('u40'), findsOneWidget);
     });
@@ -1042,17 +1054,22 @@ void main() {
     testWidgets('a refused read leaves the gap closed; a new diff (another fingerprint) closes every gap', (
       tester,
     ) async {
+      final FileDiff diff = gapped();
+      final Finder show = find.bySemanticsIdentifier('inspector-unchanged-show');
+      final Finder sevenLines = find.text('7 unchanged lines');
       await tester.pumpWidget(
-        gapView(gapped(), read: (s, e) async => throw const ZanshinFfiException('jj.jj_lib_error')),
+        gapView(diff, read: (s, e) async => throw const ZanshinFfiException('jj.jj_lib_error')),
       );
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      await tester.tap(show);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsOneWidget, reason: 'still closed');
+      expect(sevenLines, findsOneWidget, reason: 'still closed');
 
-      await tester.pumpWidget(gapView(gapped(), read: (s, e) async => lines(s, e)));
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      await tester.pumpWidget(gapView(diff, read: (s, e) async => lines(s, e)));
+      await tester.tap(show);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsNothing);
+      expect(sevenLines, findsNothing);
       final reloaded = FileDiff(
         path: 'src/main.rs',
         kind: FileChangeKind.modified,
@@ -1067,7 +1084,7 @@ void main() {
         leftLineCount: 120,
       );
       await tester.pumpWidget(gapView(reloaded, read: (s, e) async => lines(s, e)));
-      expect(find.text('7 unchanged lines'), findsOneWidget, reason: 'the diff changed: closed again');
+      expect(sevenLines, findsOneWidget, reason: 'the diff changed: closed again');
     });
 
     testWidgets('switching the file or the whitespace mode closes every gap', (tester) async {
@@ -1092,14 +1109,15 @@ void main() {
         expect(find.text('7 unchanged lines'), findsNothing, reason: 'opened');
       }
 
+      final Finder sevenLines = find.text('7 unchanged lines');
       await tester.pumpWidget(view('src/main.rs', DiffWhitespaceSetting.showAll));
       await open();
       await tester.pumpWidget(view('src/other.rs', DiffWhitespaceSetting.showAll));
-      expect(find.text('7 unchanged lines'), findsOneWidget, reason: 'another file: closed again');
+      expect(sevenLines, findsOneWidget, reason: 'another file: closed again');
       await open();
       await tester.pumpWidget(view('src/other.rs', DiffWhitespaceSetting.ignoreAll));
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsOneWidget, reason: 'another whitespace mode: closed again');
+      expect(sevenLines, findsOneWidget, reason: 'another whitespace mode: closed again');
     });
 
     testWidgets('a read in flight: a second tap sends no second read; a new diff before it lands keeps the gap '
@@ -1111,10 +1129,14 @@ void main() {
         return completer.future;
       }
 
+      final Finder show = find.bySemanticsIdentifier('inspector-unchanged-show');
+      final Finder sevenLines = find.text('7 unchanged lines');
+      final Finder line9 = find.text('u9');
+      final List<HunkLine> gapLines = lines(8, 15);
       await tester.pumpWidget(gapView(gapped(), read: read));
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      await tester.tap(show);
       await tester.pump();
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      await tester.tap(show);
       await tester.pump();
       expect(reads, hasLength(1), reason: 'the controls are inert while the read runs');
 
@@ -1133,24 +1155,27 @@ void main() {
         leftLineCount: 120,
       );
       await tester.pumpWidget(gapView(reloaded, read: read));
-      reads.single.complete(lines(8, 15));
+      reads.single.complete(gapLines);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsOneWidget, reason: 'still closed');
-      expect(find.text('u9'), findsNothing, reason: 'no stale lines');
+      expect(sevenLines, findsOneWidget, reason: 'still closed');
+      expect(line9, findsNothing, reason: 'no stale lines');
 
       // A refusal leaves it closed and the controls live: a retry reads again.
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      await tester.tap(show);
       await tester.pump();
       reads.last.completeError(const ZanshinFfiException('jj.jj_lib_error'));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsOneWidget);
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
+      expect(sevenLines, findsOneWidget);
+      await tester.tap(show);
       await tester.pump();
       expect(reads, hasLength(3), reason: 'the retry reads again');
-      reads.last.complete(lines(8, 15));
+      reads.last.complete(gapLines);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(find.text('7 unchanged lines'), findsNothing);
-      expect(find.text('u9'), findsOneWidget);
+      expect(sevenLines, findsNothing);
+      expect(line9, findsOneWidget);
     });
 
     testWidgets('a re-read in flight after a new lines revision: inert controls; a new diff before it lands closes '
@@ -1162,21 +1187,27 @@ void main() {
         return completer.future;
       }
 
-      await tester.pumpWidget(gapView(gapped(), read: read, linesRevision: 'c'));
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      final FileDiff diff = gapped();
+      final Finder down = find.bySemanticsIdentifier('inspector-unchanged-down');
+      final Finder line25 = find.text('u25');
+      final List<HunkLine> bottomLines = lines(24, 120);
+      final Matcher twoReads = hasLength(2);
+      await tester.pumpWidget(gapView(diff, read: read, linesRevision: 'c'));
+      await tester.tap(down);
       await tester.pump();
-      reads.single.complete(lines(24, 120));
+      reads.single.complete(bottomLines);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.text('76 unchanged lines'), findsOneWidget, reason: '20 of the bottom 96 open');
-      expect(find.text('u25'), findsOneWidget);
+      expect(line25, findsOneWidget);
 
       // Same diff at another revision: the open gap reads again, its old lines show meanwhile.
-      await tester.pumpWidget(gapView(gapped(), read: read, linesRevision: 'd'));
-      expect(reads, hasLength(2), reason: 'the re-read');
-      expect(find.text('u25'), findsOneWidget, reason: 'the old lines stay while it runs');
-      await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-down'));
+      await tester.pumpWidget(gapView(diff, read: read, linesRevision: 'd'));
+      expect(reads, twoReads, reason: 'the re-read');
+      expect(line25, findsOneWidget, reason: 'the old lines stay while it runs');
+      await tester.tap(down);
       await tester.pump();
-      expect(reads, hasLength(2), reason: 'the controls are inert while the re-read runs');
+      expect(reads, twoReads, reason: 'the controls are inert while the re-read runs');
 
       // The diff reloads with another fingerprint before the re-read lands: its lines must not show.
       final reloaded = FileDiff(
@@ -1193,10 +1224,11 @@ void main() {
         leftLineCount: 120,
       );
       await tester.pumpWidget(gapView(reloaded, read: read, linesRevision: 'd'));
-      reads.last.complete(lines(24, 120));
+      reads.last.complete(bottomLines);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.text('96 unchanged lines'), findsOneWidget, reason: 'closed');
-      expect(find.text('u25'), findsNothing, reason: 'no stale lines');
+      expect(line25, findsNothing, reason: 'no stale lines');
     });
 
     testWidgets('↑ on a gap of more than 20 opens its last 20 lines above the hunk below', (tester) async {
@@ -1235,11 +1267,12 @@ void main() {
     testWidgets('the number columns are as wide as the last line the gaps can open: three digits for 120', (
       tester,
     ) async {
+      final Matcher bothSides = findsNWidgets(2);
       await tester.pumpWidget(gapView(gapped(), read: (s, e) async => lines(s, e)));
-      expect(find.text('  1'), findsNWidgets(2), reason: 'line 1 padded to three digits on both sides');
+      expect(find.text('  1'), bothSides, reason: 'line 1 padded to three digits on both sides');
       await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-all'));
       await tester.pumpAndSettle();
-      expect(find.text('120'), findsNWidgets(2));
+      expect(find.text('120'), bothSides);
     });
 
     testWidgets('side by side: ↕ on the 7-line gap opens its lines in both cells', (tester) async {
@@ -1249,8 +1282,9 @@ void main() {
       await tester.tap(find.bySemanticsIdentifier('inspector-unchanged-show'));
       await tester.pumpAndSettle();
       expect(find.text('7 unchanged lines'), findsNothing);
-      expect(find.text('u9'), findsNWidgets(2), reason: 'the left and the right cell');
-      expect(find.text('u15'), findsNWidgets(2));
+      final Matcher bothCells = findsNWidgets(2);
+      expect(find.text('u9'), bothCells, reason: 'the left and the right cell');
+      expect(find.text('u15'), bothCells);
     });
 
     testWidgets("a whitespace gap row's Show shows only while the pointer is in the code pane", (tester) async {
@@ -1272,6 +1306,7 @@ void main() {
           ),
         ),
       );
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       double opacity() => tester
           .widget<AnimatedOpacity>(
@@ -1284,14 +1319,19 @@ void main() {
           )
           .opacity;
       expect(find.text('21 more lines with only whitespace changes'), findsOneWidget, reason: 'the text always shows');
-      expect(opacity(), 0);
+      final double opacityBefore = opacity();
+      expect(opacityBefore, 0);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(find.text('21 more lines with only whitespace changes')));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(opacity(), 1);
+      final double opacityInside = opacity();
+      expect(opacityInside, 1);
       await mouse.removePointer();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(opacity(), 0);
+      final double opacityAfterLeave = opacity();
+      expect(opacityAfterLeave, 0);
     });
 
     testWidgets('a reload with the same fingerprint but moved hunks closes every gap', (tester) async {
@@ -1341,6 +1381,7 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(gapView(gapped(), read: (s, e) async => lines(s, e), scoped: true));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       double opacity(String identifier) => tester
           .widget<AnimatedOpacity>(
@@ -1353,17 +1394,24 @@ void main() {
           )
           .opacity;
       expect(find.text('7 unchanged lines'), findsOneWidget);
-      expect(opacity('inspector-unchanged-show'), 0);
-      expect(opacity('inspector-unchanged-all'), 0);
+      final double showOutside = opacity('inspector-unchanged-show');
+      expect(showOutside, 0);
+      final double allOutside = opacity('inspector-unchanged-all');
+      expect(allOutside, 0);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: tester.getCenter(find.text('c3')));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(opacity('inspector-unchanged-show'), 1);
-      expect(opacity('inspector-unchanged-all'), 1);
+      final double showInside = opacity('inspector-unchanged-show');
+      expect(showInside, 1);
+      final double allInside = opacity('inspector-unchanged-all');
+      expect(allInside, 1);
       // The pointer leaves.
       await mouse.removePointer();
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
-      expect(opacity('inspector-unchanged-show'), 0);
+      final double showAfterLeave = opacity('inspector-unchanged-show');
+      expect(showAfterLeave, 0);
     });
   });
 
@@ -1383,7 +1431,8 @@ void main() {
         ),
       ),
     );
-    expect(extent(), greaterThan(0));
+    final double longExtent = extent();
+    expect(longExtent, greaterThan(0));
 
     await tester.pumpWidget(
       view(
@@ -1394,7 +1443,8 @@ void main() {
         ),
       ),
     );
-    expect(extent(), 0);
+    final double shortExtent = extent();
+    expect(shortExtent, 0);
   });
 
   testWidgets('a CRLF line loses its \\r; a last line without its newline gets jj\'s marker in both layouts', (
@@ -1507,10 +1557,14 @@ void main() {
       tester,
     ) async {
       final toggled = <HunkKey>[];
+      final Finder partCount = find.text('3 parts');
+      final Finder boxes = partBoxes();
+      final Finder thirdBox = boxes.at(2);
+      final Matcher threeBoxes = findsNWidgets(3);
       await tester.pumpWidget(picks(const <HunkKey>[s1, s2, s3], picked: <HunkKey>{s2}, onPart: toggled.add));
-      expect(find.text('3 parts'), findsNothing);
+      expect(partCount, findsNothing);
       expect(find.byKey(const ValueKey<String>('inspector-hunk-header')), findsNothing);
-      expect(partBoxes(), findsNWidgets(3));
+      expect(boxes, threeBoxes);
       // Each box sits on its part's first changed row.
       for (final (int i, String text) in <(int, String)>[(0, 'old 2'), (1, 'old 6'), (2, 'new 11')]) {
         expect(
@@ -1546,7 +1600,7 @@ void main() {
           false,
         ],
       );
-      await tester.tap(partBoxes().at(2));
+      await tester.tap(thirdBox);
       await tester.pump();
       expect(toggled, <HunkKey>[s3]);
 
@@ -1559,8 +1613,8 @@ void main() {
           onPart: toggled.add,
         ),
       );
-      expect(partBoxes(), findsNWidgets(3), reason: 'side by side: the gutter leads the row');
-      expect(find.text('3 parts'), findsNothing);
+      expect(boxes, threeBoxes, reason: 'side by side: the gutter leads the row');
+      expect(partCount, findsNothing);
       // Side by side the edge sits on each row; a row whose left cell is empty takes its right line's part.
       bool rowEdged(String text) =>
           (tester
@@ -1586,7 +1640,7 @@ void main() {
       );
       await tester.tap(partBoxes().at(1));
       await tester.pump();
-      await tester.tap(partBoxes().at(2));
+      await tester.tap(thirdBox);
       await tester.pump();
       expect(toggled, <HunkKey>[s2, s3]);
     });
@@ -1712,15 +1766,21 @@ void main() {
       final ScrollController horizontal = tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!;
       expect(horizontal.position.maxScrollExtent, greaterThan(0));
       final double left = tester.getTopLeft(find.byType(InspectorDiffView)).dx;
-      final double numberAt = tester.getTopLeft(find.text('2')).dx;
-      final double boxAt = tester.getTopLeft(partBoxes().at(1)).dx;
+      final Finder numberTwo = find.text('2');
+      final Finder secondBox = partBoxes().at(1);
+      final Offset numberBefore = tester.getTopLeft(numberTwo);
+      final double numberAt = numberBefore.dx;
+      final Offset boxBefore = tester.getTopLeft(secondBox);
+      final double boxAt = boxBefore.dx;
       horizontal.jumpTo(horizontal.position.maxScrollExtent);
       await tester.pump();
-      expect(tester.getTopLeft(find.text('2')).dx, numberAt, reason: 'the number stays put');
-      expect(tester.getTopLeft(partBoxes().at(1)).dx, boxAt, reason: 'the part checkbox too');
+      final Offset numberScrolled = tester.getTopLeft(numberTwo);
+      expect(numberScrolled.dx, numberAt, reason: 'the number stays put');
+      final Offset boxScrolled = tester.getTopLeft(secondBox);
+      expect(boxScrolled.dx, boxAt, reason: 'the part checkbox too');
       expect(tester.getTopLeft(find.text('short')).dx, lessThan(numberAt), reason: 'the text scrolled under it');
       expect(numberAt, greaterThan(left), reason: 'inside the well');
-      await tester.tap(partBoxes().at(1));
+      await tester.tap(secondBox);
       await tester.pump();
       expect(
         toggled,
@@ -2093,7 +2153,8 @@ void main() {
         contextLines: context,
         onContextLinesChanged: changed.add,
       );
-      final List<ZsMenuItem> items = entries(7).whereType<ZsMenuItem>().toList();
+      final List<ZsMenuEntry> atSeven = entries(7);
+      final List<ZsMenuItem> items = atSeven.whereType<ZsMenuItem>().toList();
       expect(
         <String?>[for (final ZsMenuItem item in items.take(3)) item.cmd],
         <String>[
@@ -2118,8 +2179,8 @@ void main() {
       );
       expect(items.firstWhere((item) => item.label == '7').checked, isTrue);
       expect(items.firstWhere((item) => item.label == '3').shortcut, "jj's default");
-      expect(entries(7).last, isA<ZsMenuNote>());
-      expect(entries(7).whereType<ZsMenuHeader>().map((h) => h.label), <String>['Whitespace', 'Context lines']);
+      expect(atSeven.last, isA<ZsMenuNote>());
+      expect(atSeven.whereType<ZsMenuHeader>().map((h) => h.label), <String>['Whitespace', 'Context lines']);
       final List<ZsMenuItem> unreadable = entries(null).whereType<ZsMenuItem>().skip(3).toList();
       expect(unreadable.map((item) => item.label), <String>['0', '1', '2', '3', '5', '10', '20']);
       expect(unreadable.where((item) => item.checked ?? false), isEmpty);
@@ -2186,36 +2247,39 @@ void main() {
     testWidgets('a whitespace-only part: one hatched row with its checkbox; Show opens it in place with Hide, still '
         'hatched with the checkbox; Hide folds it again', (tester) async {
       final toggled = <HunkKey>[];
+      final Finder foldRow = find.text('⋯ 1 line changed whitespace only');
+      final Finder spacedLine = find.text('a  b');
+      final Finder foldCheck = find.bySemanticsIdentifier('inspector-fold-check');
       await tester.pumpWidget(wsView(hunk: amount, ignoring: unchanged, onPart: toggled.add));
-      expect(find.text('⋯ 1 line changed whitespace only'), findsOneWidget);
-      expect(find.text('a  b'), findsNothing);
-      expect(find.bySemanticsIdentifier('inspector-fold-check'), findsOneWidget);
-      await tester.tap(find.bySemanticsIdentifier('inspector-fold-check'));
+      expect(foldRow, findsOneWidget);
+      expect(spacedLine, findsNothing);
+      expect(foldCheck, findsOneWidget);
+      await tester.tap(foldCheck);
       await tester.pump();
       expect(toggled, <HunkKey>[s]);
 
       await tester.tap(find.bySemanticsIdentifier('inspector-fold-show'));
       await tester.pump();
-      expect(find.text('a  b'), findsOneWidget);
+      expect(spacedLine, findsOneWidget);
       expect(anyDimmed(), isFalse);
       expect(find.text('1 line with only whitespace changes'), findsOneWidget);
-      expect(find.bySemanticsIdentifier('inspector-fold-check'), findsOneWidget, reason: 'open, it keeps the checkbox');
+      expect(foldCheck, findsOneWidget, reason: 'open, it keeps the checkbox');
       expect(
         tester.getTopLeft(find.text('1 line with only whitespace changes')).dy,
-        lessThan(tester.getTopLeft(find.text('a  b')).dy),
+        lessThan(tester.getTopLeft(spacedLine).dy),
         reason: 'the row stays above its lines',
       );
       await tester.tap(find.bySemanticsIdentifier('inspector-gap-hide'));
       await tester.pump();
-      expect(find.text('a  b'), findsNothing);
-      expect(find.text('⋯ 1 line changed whitespace only'), findsOneWidget);
+      expect(spacedLine, findsNothing);
+      expect(foldRow, findsOneWidget);
 
       // Without picks the row has no checkbox; side by side it is a full-width row too.
       await tester.pumpWidget(
         wsView(hunk: amount, ignoring: unchanged, picks: false, layout: DiffLayoutSetting.sideBySide),
       );
-      expect(find.text('⋯ 1 line changed whitespace only'), findsOneWidget);
-      expect(find.bySemanticsIdentifier('inspector-fold-check'), findsNothing);
+      expect(foldRow, findsOneWidget);
+      expect(foldCheck, findsNothing);
     });
 
     testWidgets('a file that changed only in whitespace has no unchanged gap at -w (jj prints no context for it); '
@@ -2252,10 +2316,13 @@ void main() {
         closeTo(tester.getCenter(find.text('    return Semantics(')).dy, 2),
         reason: 'on its first changed row',
       );
-      expect(find.text('21 more lines with only whitespace changes'), findsOneWidget);
+      final Finder gapRow = find.text('21 more lines with only whitespace changes');
+      final Finder focusLine = find.text('        focusNode: focusNode,');
+      final Finder eleven = find.text('11');
+      expect(gapRow, findsOneWidget);
       expect(find.text('        controller: controller,'), findsOneWidget, reason: 'in the context, marked');
-      expect(find.text('        focusNode: focusNode,'), findsNothing, reason: 'hidden in the gap');
-      expect(find.text('11'), findsNothing);
+      expect(focusLine, findsNothing, reason: 'hidden in the gap');
+      expect(eleven, findsNothing);
       expect(find.text('      onChanged: onChanged,'), findsNothing, reason: 'no exact line mixed in');
       expect(paintedWordMarks(tester, ZsColors.night)['        controller: controller,'], <String>['+  ']);
       expect(anyDimmed(), isFalse);
@@ -2263,12 +2330,12 @@ void main() {
       await tester.tap(find.bySemanticsIdentifier('inspector-gap-show'));
       await tester.pump();
       expect(find.text('21 lines with only whitespace changes'), findsOneWidget);
-      expect(find.text('        focusNode: focusNode,'), findsOneWidget);
-      expect(find.text('11'), findsNWidgets(2), reason: 'new 11 (old 9) and old 11 (new 13), with both numbers');
+      expect(focusLine, findsOneWidget);
+      expect(eleven, findsNWidgets(2), reason: 'new 11 (old 9) and old 11 (new 13), with both numbers');
       await tester.tap(find.bySemanticsIdentifier('inspector-gap-hide'));
       await tester.pump();
-      expect(find.text('21 more lines with only whitespace changes'), findsOneWidget);
-      expect(find.text('        focusNode: focusNode,'), findsNothing);
+      expect(gapRow, findsOneWidget);
+      expect(focusLine, findsNothing);
     });
 
     testWidgets('text_field: the pointer on the one checkbox draws the edge to its last row, across the gap row', (
@@ -2310,12 +2377,14 @@ void main() {
       tester,
     ) async {
       final toggled = <HunkKey>[];
-      await tester.pumpWidget(wsView(exact: _textFieldFile(), ignoring: _textFieldIgnoring(), onPart: toggled.add));
+      final FileDiff exact = _textFieldFile();
+      final FileDiff ignoringSpace = _textFieldIgnoring();
+      await tester.pumpWidget(wsView(exact: exact, ignoring: ignoringSpace, onPart: toggled.add));
       await tester.tap(find.bySemanticsIdentifier('inspector-part-check'));
       await tester.pump();
       expect(toggled, _textFieldSections, reason: 'the same sections the old header box picked');
       await tester.pumpWidget(
-        wsView(exact: _textFieldFile(), ignoring: _textFieldIgnoring(), picked: <HunkKey>{_textFieldSections.first}),
+        wsView(exact: exact, ignoring: ignoringSpace, picked: <HunkKey>{_textFieldSections.first}),
       );
       expect(find.text('21 lines with only whitespace changes'), findsOneWidget);
       expect(find.text('        focusNode: focusNode,'), findsOneWidget);
@@ -2368,17 +2437,20 @@ void main() {
       await tester.pumpWidget(
         wsView(exact: tiedExact, ignoring: tiedIgnoring, picked: <HunkKey>{sB}, onPart: toggled.add),
       );
+      final Finder foldCheck = find.bySemanticsIdentifier('inspector-fold-check');
       expect(find.text('2 parts'), findsNothing);
       expect(find.bySemanticsIdentifier('inspector-part-check'), findsOneWidget);
-      expect(fold(), isNull, reason: 'one of its two sections');
-      await tester.tap(find.bySemanticsIdentifier('inspector-fold-check'));
+      final bool? foldMixed = fold();
+      expect(foldMixed, isNull, reason: 'one of its two sections');
+      await tester.tap(foldCheck);
       await tester.pump();
       expect(toggled, <HunkKey>[sC], reason: 'mixed → all');
 
       toggled.clear();
       await tester.pumpWidget(wsView(exact: tiedExact, ignoring: tiedIgnoring, onPart: toggled.add));
-      expect(fold(), isFalse);
-      await tester.tap(find.bySemanticsIdentifier('inspector-fold-check'));
+      final bool? foldNone = fold();
+      expect(foldNone, isFalse);
+      await tester.tap(foldCheck);
       await tester.pump();
       expect(toggled, <HunkKey>[sB, sC], reason: 'none → all');
 
@@ -2386,8 +2458,9 @@ void main() {
       await tester.pumpWidget(
         wsView(exact: tiedExact, ignoring: tiedIgnoring, picked: <HunkKey>{sB, sC}, onPart: toggled.add),
       );
-      expect(fold(), isTrue);
-      await tester.tap(find.bySemanticsIdentifier('inspector-fold-check'));
+      final bool? foldAll = fold();
+      expect(foldAll, isTrue);
+      await tester.tap(foldCheck);
       await tester.pump();
       expect(toggled, <HunkKey>[sB, sC], reason: 'all → none');
     });
@@ -2428,14 +2501,16 @@ void main() {
       await tester.pumpWidget(wsView(exact: exact, ignoring: ignoringFile, picked: <HunkKey>{sB}, onPart: toggled.add));
       expect(find.text('2 parts'), findsNothing);
       expect(find.bySemanticsIdentifier('inspector-part-check'), findsNWidgets(2));
-      expect(tester.widget<ZsCheckbox>(tiedBox).value, isNull, reason: 'one of its two sections');
+      final ZsCheckbox tiedMixed = tester.widget<ZsCheckbox>(tiedBox);
+      expect(tiedMixed.value, isNull, reason: 'one of its two sections');
       await tester.tap(tiedBox);
       await tester.pump();
       expect(toggled, <HunkKey>[sC3], reason: 'mixed → all');
 
       toggled.clear();
       await tester.pumpWidget(wsView(exact: exact, ignoring: ignoringFile, onPart: toggled.add));
-      expect(tester.widget<ZsCheckbox>(tiedBox).value, isFalse);
+      final ZsCheckbox tiedNone = tester.widget<ZsCheckbox>(tiedBox);
+      expect(tiedNone.value, isFalse);
       await tester.tap(tiedBox);
       await tester.pump();
       expect(toggled, <HunkKey>[sB, sC3], reason: 'none → all');
@@ -2448,14 +2523,15 @@ void main() {
       await tester.pumpWidget(
         wsView(exact: tiedExact, ignoring: tiedIgnoring, onPart: toggled.add, layout: DiffLayoutSetting.sideBySide),
       );
+      final Finder partCheck = find.bySemanticsIdentifier('inspector-part-check');
       expect(find.text('2 parts'), findsNothing);
-      expect(find.bySemanticsIdentifier('inspector-part-check'), findsOneWidget);
+      expect(partCheck, findsOneWidget);
       expect(find.bySemanticsIdentifier('inspector-fold-check'), findsOneWidget);
       await tester.tap(find.bySemanticsIdentifier('inspector-fold-show'));
       await tester.pump();
       expect(find.text('    x'), findsOneWidget, reason: 'the revealed pair, right cell');
-      expect(find.bySemanticsIdentifier('inspector-part-check'), findsOneWidget, reason: 'its part has its box');
-      await tester.tap(find.bySemanticsIdentifier('inspector-part-check'));
+      expect(partCheck, findsOneWidget, reason: 'its part has its box');
+      await tester.tap(partCheck);
       await tester.pump();
       expect(toggled, <HunkKey>[sA]);
     });
@@ -2482,6 +2558,7 @@ void main() {
           (widget) => widget is CustomPaint && widget.painter.runtimeType.toString() == '_FoldHatchPainter',
         ),
       );
+      final Matcher allOpaque = everyElement(1.0);
       for (final ZsTheme theme in ZsTheme.values) {
         final appearance = ZsAppearance(theme: theme);
         await tester.pumpWidget(
@@ -2489,11 +2566,13 @@ void main() {
         );
         expect(find.text(noNewlineMarker), findsOneWidget);
         expect(find.byKey(const ValueKey<String>('inspector-line-pin')), findsNWidgets(3));
-        expect(alphas(), everyElement(1.0), reason: '${theme.name}: the lines');
+        final Iterable<double> lineAlphas = alphas();
+        expect(lineAlphas, allOpaque, reason: '${theme.name}: the lines');
         expect(hatchedPins, findsNothing, reason: '${theme.name}: lines have no hatch');
         await tester.pumpWidget(wsView(hunk: amount, ignoring: unchanged, appearance: appearance));
         expect(find.text('⋯ 1 line changed whitespace only'), findsOneWidget);
-        expect(alphas(), everyElement(1.0), reason: '${theme.name}: the fold row');
+        final Iterable<double> foldAlphas = alphas();
+        expect(foldAlphas, allOpaque, reason: '${theme.name}: the fold row');
         expect(hatchedPins, findsOneWidget, reason: '${theme.name}: the hatch runs under the fold row\'s pin too');
       }
     });
@@ -2560,10 +2639,11 @@ void main() {
 
     testWidgets('a file left with no block reads "Only whitespace changed in this file."', (tester) async {
       final Hunk hunk = _hunk(<HunkLine>[_line('-   2     |[-  y-]'), _line('+        2|{+y+}')]);
+      final Finder onlyWhitespace = find.text('Only whitespace changed in this file.');
       await tester.pumpWidget(wsView(hunk: hunk, ignoring: ignoring(const <String>[]), picks: false));
-      expect(find.text('Only whitespace changed in this file.'), findsOneWidget);
+      expect(onlyWhitespace, findsOneWidget);
       await tester.pumpWidget(wsView(hunk: hunk, picks: false, whitespace: DiffWhitespaceSetting.showAll));
-      expect(find.text('Only whitespace changed in this file.'), findsNothing);
+      expect(onlyWhitespace, findsNothing);
       expect(find.text('  y'), findsOneWidget);
       expect(find.text('y'), findsOneWidget);
     });
@@ -2572,7 +2652,7 @@ void main() {
         'rows call back', (tester) async {
       final whitespaces = <DiffWhitespaceSetting>[];
       final contexts = <int>[];
-      Finder button() => find.bySemanticsIdentifier('inspector-diff-options');
+      final Finder button = find.bySemanticsIdentifier('inspector-diff-options');
       Color glyph() => tester
           .widget<ZanshinIcon>(
             find.descendant(
@@ -2591,7 +2671,7 @@ void main() {
       );
       expect(find.bySemanticsLabel('Diff options — Show all whitespace, 3 context lines'), findsOneWidget);
       expect(
-        tester.getRect(button()).right,
+        tester.getRect(button).right,
         greaterThan(tester.getRect(find.bySemanticsIdentifier('inspector-diff-layout')).right),
         reason: 'the last control',
       );
@@ -2605,23 +2685,25 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       }
 
-      await tester.tap(button());
+      await tester.tap(button);
       await settle();
       expect(find.text('jj diff -w'), findsOneWidget);
       await tester.tap(find.text('Ignore all whitespace'));
       await settle();
       expect(whitespaces, <DiffWhitespaceSetting>[DiffWhitespaceSetting.ignoreAll]);
-      await tester.tap(button());
+      await tester.tap(button);
       await settle();
       await tester.tap(find.text('10'));
       await settle();
       expect(contexts, <int>[10]);
 
       await tester.pumpWidget(wsView(hunk: amount, ignoring: unchanged, context: 5));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Diff options — Ignore all whitespace, 5 context lines'), findsOneWidget);
       expect(glyph(), ZsColors.night.accent);
       await tester.pumpWidget(wsView(hunk: amount, whitespace: DiffWhitespaceSetting.showAll, context: null));
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Diff options — Show all whitespace, context lines unreadable'), findsOneWidget);
     });
@@ -2650,10 +2732,11 @@ void main() {
     });
 
     testWidgets('an opened fold folds again when the mode changes', (tester) async {
+      final Finder spacedLine = find.text('a  b');
       await tester.pumpWidget(wsView(hunk: amount, ignoring: unchanged, picks: false));
       await tester.tap(find.bySemanticsIdentifier('inspector-fold-show'));
       await tester.pump();
-      expect(find.text('a  b'), findsOneWidget);
+      expect(spacedLine, findsOneWidget);
       await tester.pumpWidget(
         wsView(
           hunk: amount,
@@ -2663,7 +2746,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('a  b'), findsNothing);
+      expect(spacedLine, findsNothing);
       expect(find.text('⋯ 1 line changed whitespace only'), findsOneWidget);
     });
 
@@ -2677,8 +2760,9 @@ void main() {
     tester,
   ) async {
     Finder node(String identifier) => find.bySemanticsIdentifier(identifier);
+    final Finder viewedToggle = node('inspector-viewed');
     await tester.pumpWidget(view(_file()));
-    expect(node('inspector-viewed'), findsOneWidget);
+    expect(viewedToggle, findsOneWidget);
     await tester.pumpWidget(
       shellHost(
         SizedBox(
@@ -2698,7 +2782,7 @@ void main() {
         ),
       ),
     );
-    expect(node('inspector-viewed'), findsNothing);
+    expect(viewedToggle, findsNothing);
     expect(node('inspector-diff-folded'), findsNothing);
     expect(find.text('x'), findsOneWidget);
   });

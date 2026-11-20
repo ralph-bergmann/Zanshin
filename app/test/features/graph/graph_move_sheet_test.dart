@@ -76,17 +76,18 @@ void main() {
       'a fast-forward is forward; a move needing --allow-backwards is backwards or sideways by the layout',
       () async {
         expect(await check(_outcome(), from: _t), (direction: GraphMoveDirection.forward, refusal: null));
+        final ActionOutcome needsBackwards = _outcome(backwards: true);
         expect(
-          await check(_outcome(backwards: true), from: _t),
+          await check(needsBackwards, from: _t),
           (direction: GraphMoveDirection.backwards, refusal: null),
           reason: 'Z is an ancestor of T',
         );
         expect(
-          await check(_outcome(backwards: true), from: _t, to: _w),
+          await check(needsBackwards, from: _t, to: _w),
           (direction: GraphMoveDirection.sideways, refusal: null),
         );
         expect(
-          await check(_outcome(backwards: true), from: 'not-in-the-layout'),
+          await check(needsBackwards, from: 'not-in-the-layout'),
           (direction: GraphMoveDirection.backwards, refusal: null),
           reason: "the flag's own word",
         );
@@ -162,18 +163,21 @@ void main() {
       tester,
     ) async {
       await pump(tester, read: () async => bookmarks);
-      expect(row('feature/auth-flow'), findsOneWidget);
-      expect(row('main'), findsOneWidget);
+      final Finder authFlow = row('feature/auth-flow');
+      final Finder mainRow = row('main');
+      expect(authFlow, findsOneWidget);
+      expect(mainRow, findsOneWidget);
       expect(row('here'), findsNothing, reason: 'already on this change');
       expect(row('deleted'), findsNothing, reason: 'no target');
-      await tester.enterText(find.byType(EditableText), 'feat');
+      final Finder field = find.byType(EditableText);
+      await tester.enterText(field, 'feat');
       await tester.pump();
-      expect(row('main'), findsNothing);
-      expect(row('feature/auth-flow'), findsOneWidget);
+      expect(mainRow, findsNothing);
+      expect(authFlow, findsOneWidget);
       expect(row('feature/onboarding/pager'), findsOneWidget);
       final RichText name = tester.widget<RichText>(
         find.descendant(
-          of: row('feature/auth-flow'),
+          of: authFlow,
           matching: find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText() == 'feature/auth-flow'),
         ),
       );
@@ -186,7 +190,7 @@ void main() {
       });
       expect(feat?.style?.decoration, TextDecoration.underline, reason: 'the match is marked');
       expect(find.text('now on tttttttt about t'), findsOneWidget);
-      await tester.enterText(find.byType(EditableText), 'zzz');
+      await tester.enterText(field, 'zzz');
       await tester.pump();
       expect(text(tester, 'move-sheet-empty'), 'No bookmark matches “zzz”.');
       expect(text(tester, 'move-sheet-command'), ' ');
@@ -211,19 +215,23 @@ void main() {
       await pump(tester, read: () async => bookmarks, drops: drops);
       await tester.pump();
       expect(find.text('backwards'), findsOneWidget, reason: 'T is above Z');
-      expect(move(tester).onPressed, isNull);
+      final ZsButton moveBlocked = move(tester);
+      expect(moveBlocked.onPressed, isNull);
       expect(text(tester, 'move-sheet-reason'), 'This move goes backwards: turn on the switch to allow it.');
       expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to zzzzzzzz');
       await tester.tap(find.bySemanticsIdentifier('move-sheet-allow'));
       await tester.pump();
-      expect(move(tester).onPressed, isNotNull);
+      final ZsButton moveAllowed = move(tester);
+      expect(moveAllowed.onPressed, isNotNull);
       // The visible label toggles the switch too.
       await tester.tap(find.byKey(const ValueKey<String>('move-sheet-allow-label')));
       await tester.pump();
-      expect(move(tester).onPressed, isNull);
+      final ZsButton moveAfterLabel = move(tester);
+      expect(moveAfterLabel.onPressed, isNull);
       await tester.tap(find.text('--allow-backwards'));
       await tester.pump();
-      expect(move(tester).onPressed, isNotNull);
+      final ZsButton moveAfterFlag = move(tester);
+      expect(moveAfterFlag.onPressed, isNotNull);
       expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/auth-flow --to zzzzzzzz --allow-backwards');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
@@ -250,7 +258,8 @@ void main() {
             : _outcome(backwards: name == 'feature/auth-flow'),
       )..gate = Completer<void>();
       await pump(tester, read: () async => bookmarks, drops: drops, target: _w);
-      expect(move(tester).onPressed, isNull, reason: 'the check is pending');
+      final ZsButton movePending = move(tester);
+      expect(movePending.onPressed, isNull, reason: 'the check is pending');
       drops.gate!.complete();
       await tester.pump();
       await tester.pump();
@@ -258,7 +267,8 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(text(tester, 'move-sheet-reason'), 'Commit y is immutable');
-      expect(move(tester).onPressed, isNull);
+      final ZsButton moveRefused = move(tester);
+      expect(moveRefused.onPressed, isNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(confirmed, isEmpty);
@@ -270,7 +280,9 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(text(tester, 'move-sheet-command'), 'jj bookmark move feature/onboarding/pager --to zzzzzzzz');
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       expect(text(tester, 'move-sheet-command'), 'jj bookmark move main --to zzzzzzzz', reason: 'wraps');

@@ -56,10 +56,13 @@ void main() {
 
         expect(find.byType(ZsWindowFill), findsOneWidget);
         expect(tester.getRect(_header(colors)), const Rect.fromLTWH(0, 0, 800, 52));
-        expect(tester.getTopLeft(find.text('Projects')).dx, firstX);
-        expect(tester.getCenter(find.text('Projects')).dy, moreOrLessEquals(midY));
-        expect(tester.getCenter(find.byKey(const ValueKey<String>('control'))).dy, moreOrLessEquals(midY));
-        expect(tester.getRect(find.byKey(const ValueKey<String>('control'))).right, 800 - 12);
+        final Finder title = find.text('Projects');
+        final Matcher atMidY = moreOrLessEquals(midY);
+        final Finder control = find.byKey(const ValueKey<String>('control'));
+        expect(tester.getTopLeft(title).dx, firstX);
+        expect(tester.getCenter(title).dy, atMidY);
+        expect(tester.getCenter(control).dy, atMidY);
+        expect(tester.getRect(control).right, 800 - 12);
         expect(tester.getRect(find.byKey(const ValueKey<String>('body'))), const Rect.fromLTWH(0, 52, 800, 548));
         expect(_titleColor(tester, 'Projects'), colors.text);
       });

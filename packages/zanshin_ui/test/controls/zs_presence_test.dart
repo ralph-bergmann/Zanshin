@@ -32,20 +32,22 @@ void main() {
     await tester.pumpWidget(presence(open: true));
     expect(closings.last, isFalse);
     await tester.pumpWidget(presence(open: false));
-    expect(find.text('layer'), findsOneWidget);
+    final Finder layer = find.text('layer');
+    expect(layer, findsOneWidget);
     expect(closings.last, isTrue);
     await tester.pump(exit - const Duration(milliseconds: 1));
-    expect(find.text('layer'), findsOneWidget);
+    expect(layer, findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1));
-    expect(find.text('layer'), findsNothing);
+    expect(layer, findsNothing);
   });
 
   testWidgets('opening again within the exit keeps the child mounted and not closing', (tester) async {
-    await tester.pumpWidget(presence(open: true));
+    final Widget opened = presence(open: true);
+    await tester.pumpWidget(opened);
     final Element first = tester.element(find.text('layer'));
     await tester.pumpWidget(presence(open: false));
     await tester.pump(exit ~/ 2);
-    await tester.pumpWidget(presence(open: true));
+    await tester.pumpWidget(opened);
     expect(closings.last, isFalse);
     await tester.pump(exit);
     expect(find.text('layer'), findsOneWidget);

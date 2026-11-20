@@ -44,8 +44,9 @@ void main() {
       ),
     );
     expect(zanshinMarionetteConfiguration.isElementInteractive(tester.element(find.byType(GestureDetector))), isTrue);
-    expect(zanshinMarionetteConfiguration.extractTextFromWidget(tester.element(find.text('plain'))), 'plain');
-    expect(zsControlLabel(tester.element(find.text('plain'))), isNull);
+    final Element plain = tester.element(find.text('plain'));
+    expect(zanshinMarionetteConfiguration.extractTextFromWidget(plain), 'plain');
+    expect(zsControlLabel(plain), isNull);
   });
 
   final controls = <String>[

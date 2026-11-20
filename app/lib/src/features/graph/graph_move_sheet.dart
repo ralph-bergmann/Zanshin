@@ -143,6 +143,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
     final String title = widget.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
     final String label = widget.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
     final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
+    final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
     final String? publishedOn = widget.tag && picked != null ? _publishedOn(picked.name) : null;
     return ZsSheet(
       semanticLabel: title,
@@ -209,7 +210,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
                                   style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
                                 ),
                               ),
-                              Text(_allowBackwards, style: ZsType.id.copyWith(color: colors.textMuted)),
+                              Text(_allowBackwards, style: mutedId),
                             ],
                           ),
                         ),
@@ -234,7 +235,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
                 key: const ValueKey<String>('move-sheet-command'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: ZsType.id.copyWith(color: colors.textMuted),
+                style: mutedId,
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),

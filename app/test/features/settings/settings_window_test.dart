@@ -58,17 +58,19 @@ void main() {
 
       await tester.tap(find.text('Night'));
       await rig.settle();
-      expect(rig.store.value.appearance.themeMode, ThemeMode.dark);
+      final AppSettings afterNight = rig.store.value;
+      expect(afterNight.appearance.themeMode, ThemeMode.dark);
 
       await tester.tap(find.text('Comfy'));
       await tester.tap(find.text('Zanshin'));
       await tester.tap(find.text('Side by side'));
       await rig.tap('settings-hide-controls');
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      expect(rig.store.value.appearance.density, DensitySetting.comfy);
-      expect(rig.store.value.appearance.accentSource, AccentSource.zanshin);
-      expect(rig.store.value.general.diffLayout, DiffLayoutSetting.sideBySide);
-      expect(rig.store.value.general.hideControls, isFalse);
+      final AppSettings afterPicks = rig.store.value;
+      expect(afterPicks.appearance.density, DensitySetting.comfy);
+      expect(afterPicks.appearance.accentSource, AccentSource.zanshin);
+      expect(afterPicks.general.diffLayout, DiffLayoutSetting.sideBySide);
+      expect(afterPicks.general.hideControls, isFalse);
       expect(rig.calls, isEmpty, reason: 'app preferences are not jj config');
     });
 
@@ -86,7 +88,8 @@ void main() {
         await rig.tap('settings-diff-marks');
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await rig.settle();
-        expect(rig.store.value.general.diffWordMarks, on);
+        final AppSettings afterTap = rig.store.value;
+        expect(afterTap.general.diffWordMarks, on);
       }
       expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
     });
@@ -190,6 +193,7 @@ void main() {
 
       await tester.tap(rig.field('settings-user-name'));
       await rig.settle();
+      // ignore: prefer-moving-to-variable, unfocuses whatever has focus after a state change
       FocusManager.instance.primaryFocus?.unfocus();
       await rig.settle();
       expect(rig.calls, isEmpty, reason: 'the text is the value read');
@@ -202,6 +206,7 @@ void main() {
         findsOneWidget,
       );
 
+      // ignore: prefer-moving-to-variable, unfocuses whatever has focus after a state change
       FocusManager.instance.primaryFocus?.unfocus();
       await rig.settle();
       expect(rig.calls, hasLength(1), reason: 'the blur after the write changes nothing');
@@ -318,12 +323,15 @@ void main() {
         await rig.pump(project: false);
 
         await pick(tester, rig, 'settings-code-font', 'Menlo');
-        expect(rig.store.value.general.codeFont, 'Menlo');
+        final AppSettings afterFont = rig.store.value;
+        expect(afterFont.general.codeFont, 'Menlo');
         await pick(tester, rig, 'settings-code-size', '14 pt');
-        expect(rig.store.value.general.codeSize, 14);
+        final AppSettings afterSize = rig.store.value;
+        expect(afterSize.general.codeSize, 14);
         expect(find.text('14 pt'), findsOneWidget);
         await pick(tester, rig, 'settings-code-font', builtIn);
-        expect(rig.store.value.general.codeFont, isNull);
+        final AppSettings afterBuiltIn = rig.store.value;
+        expect(afterBuiltIn.general.codeFont, isNull);
         expect(rig.calls, isEmpty);
       });
 
@@ -424,7 +432,8 @@ void main() {
       await tester.tap(find.text('Tree').last);
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await rig.settle();
-      expect(rig.store.value.general.diffFileList, DiffFileListSetting.tree);
+      final AppSettings afterTree = rig.store.value;
+      expect(afterTree.general.diffFileList, DiffFileListSetting.tree);
       expect(rig.calls, isEmpty);
     });
 
@@ -439,11 +448,13 @@ void main() {
         await pumpGeneral(tester, rig, () => const <String>['idea']);
         expect(find.text('Open files in'), findsOneWidget);
         expect(find.text('None'), findsOneWidget, reason: 'no editor by default');
-        expect(rig.id('settings-editor-command'), findsNothing);
+        final Finder commandField = rig.id('settings-editor-command');
+        expect(commandField, findsNothing);
 
         // A detected launcher is offered and written by its program.
         await pick(tester, rig, 'settings-editor', 'IntelliJ IDEA — idea');
-        expect(rig.store.value.general.editor, 'idea');
+        final AppSettings afterDetected = rig.store.value;
+        expect(afterDetected.general.editor, 'idea');
 
         // A stored launcher shows even when it is not detected. The store has the value at once; the write queued behind
         // the last one ends in the rig's teardown.
@@ -452,20 +463,24 @@ void main() {
         expect(find.text('Zed — zed'), findsOneWidget);
 
         await pick(tester, rig, 'settings-editor', 'Custom command');
-        expect(rig.store.value.general.editor, 'zed', reason: 'Custom writes nothing until a command is committed');
+        final AppSettings afterCustom = rig.store.value;
+        expect(afterCustom.general.editor, 'zed', reason: 'Custom writes nothing until a command is committed');
         expect(find.text('{file} and {line} are replaced; IntelliJ: idea --line {line} {file}'), findsOneWidget);
         await rig.submit('settings-editor-command', 'subl');
         expect(find.text('The command must hold {file}.'), findsOneWidget);
-        expect(rig.store.value.general.editor, 'zed');
+        final AppSettings afterRefused = rig.store.value;
+        expect(afterRefused.general.editor, 'zed');
         await rig.submit('settings-editor-command', 'subl {file}:{line}');
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
         await rig.settle();
-        expect(rig.store.value.general.editor, 'subl {file}:{line}');
+        final AppSettings afterCommand = rig.store.value;
+        expect(afterCommand.general.editor, 'subl {file}:{line}');
         expect(find.text('Custom command'), findsOneWidget);
 
         await pick(tester, rig, 'settings-editor', 'None');
-        expect(rig.store.value.general.editor, isNull);
-        expect(rig.id('settings-editor-command'), findsNothing);
+        final AppSettings afterNone = rig.store.value;
+        expect(afterNone.general.editor, isNull);
+        expect(commandField, findsNothing);
         expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
       },
     );
@@ -513,12 +528,13 @@ void main() {
       rig.env.configEntries[context] = <ConfigEntry>[_entry(context, '"many"', ConfigValueSource.user)];
       await rig.pump(project: false);
       expect(find.text('jj can\'t read "many".'), findsOneWidget);
-      expect(find.text('3'), findsNothing);
+      final Finder three = find.text('3');
+      expect(three, findsNothing);
 
       await pick(tester, rig, 'settings-diff-context', '3');
       expect(rig.calls, <String>['set user $context 3']);
       expect(find.textContaining("jj can't read"), findsNothing);
-      expect(find.text('3'), findsOneWidget);
+      expect(three, findsOneWidget);
     });
 
     testWidgets('the open project setting its own value adds a note; the General row shows the user value', (
@@ -626,11 +642,12 @@ void main() {
 
       await rig.tap('settings-own-email');
       expect(rig.calls, <String>['set repo user.email ralph@example.com']);
-      expect(rig.id('settings-project-email'), findsOneWidget);
+      final Finder emailRow = rig.id('settings-project-email');
+      expect(emailRow, findsOneWidget);
 
       await rig.tap('settings-own-email');
       expect(rig.calls.last, 'unset repo user.email');
-      expect(rig.id('settings-project-email'), findsNothing);
+      expect(emailRow, findsNothing);
     });
 
     testWidgets('Check for remote changes writes the project entry', (tester) async {
@@ -682,7 +699,8 @@ void main() {
       expect(find.bySemanticsLabel('Back to zanshin'), findsOneWidget);
 
       await rig.tap('settings-page-back');
-      expect(rig.state.page, isNull);
+      final SettingsPage? pageAfterBack = rig.state.page;
+      expect(pageAfterBack, isNull);
 
       await rig.tap('settings-immutable-commits');
       await tester.tap(rig.field('settings-immutable-custom'));
@@ -691,16 +709,18 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.bracketLeft);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
       await rig.settle();
-      expect(rig.state.page, isNull, reason: '⌘[ goes back');
+      final SettingsPage? pageAfterShortcut = rig.state.page;
+      expect(pageAfterShortcut, isNull, reason: '⌘[ goes back');
 
       rig.state
         ..openPage(SettingsPage.immutableCommits)
         ..selectTab(SettingsTab.general);
       await rig.settle();
-      expect(find.byKey(const ValueKey<String>('settings-immutable-toml')), findsNothing);
+      final Finder toml = find.byKey(const ValueKey<String>('settings-immutable-toml'));
+      expect(toml, findsNothing);
       rig.state.selectTab(SettingsTab.project);
       await rig.settle();
-      expect(find.byKey(const ValueKey<String>('settings-immutable-toml')), findsOneWidget);
+      expect(toml, findsOneWidget);
     });
 
     testWidgets('switches write the alias at repo scope, each re-requests the graph once; Reset unsets it', (
@@ -722,7 +742,8 @@ void main() {
 
       await rig.tap('settings-immutable-reset');
       expect(rig.calls.last, 'unset repo revset-aliases."immutable_heads()"');
-      expect(rig.model.configChanges, 2);
+      final int changesAfterReset = rig.model.configChanges;
+      expect(changesAfterReset, 2);
     });
 
     testWidgets('the alias maps onto the controls; a chip and Other people write in order', (tester) async {
@@ -809,9 +830,12 @@ void main() {
       tester,
     ) async {
       final rig = _Rig(tester);
-      rig.reads.members
+      final TopologyRef v100 = _ref('v1.0.0', kind: TopologyRefKind.tag);
+      final TopologyRef main = _ref('main');
+      // The fake's one map: later writes change what the next read answers.
+      final Map<String, List<RevsetMember>> members = rig.reads.members
         ..['tags()'] = <RevsetMember>[
-          RevsetMember(refs: <TopologyRef>[_ref('v1.0.0', kind: TopologyRefKind.tag)]),
+          RevsetMember(refs: <TopologyRef>[v100]),
           RevsetMember(refs: <TopologyRef>[_ref('v1.4.2', kind: TopologyRefKind.tag)]),
         ]
         ..['untracked_remote_bookmarks()'] = <RevsetMember>[]
@@ -819,11 +843,11 @@ void main() {
         ..['immutable_heads()'] = <RevsetMember>[
           RevsetMember(
             refs: <TopologyRef>[
-              _ref('main'),
+              main,
               _ref('main', remote: 'origin', synced: true),
             ],
           ),
-          RevsetMember(refs: <TopologyRef>[_ref('v1.0.0', kind: TopologyRefKind.tag)]),
+          RevsetMember(refs: <TopologyRef>[v100]),
           const RevsetMember(changeIdPrefix: 'kxyz'),
         ];
       await rig.pump(target: SettingsTarget.immutableCommits);
@@ -833,14 +857,14 @@ void main() {
       expect(find.text('None in this repository.'), findsOneWidget);
       expect(find.text('main · v1.0.0 · kxyz'), findsOneWidget);
 
-      rig.reads.members['immutable_heads()'] = <RevsetMember>[
-        RevsetMember(refs: <TopologyRef>[_ref('main')]),
+      members['immutable_heads()'] = <RevsetMember>[
+        RevsetMember(refs: <TopologyRef>[main]),
       ];
       await rig.tap('settings-immutable-tags');
       final Finder heads = find.byKey(const ValueKey<String>('settings-immutable-heads'));
       expect(tester.widget<Text>(heads).data, 'main', reason: 'the heads line is read again with the count');
 
-      rig.reads.members.remove('immutable_heads()');
+      members.remove('immutable_heads()');
       await rig.tap('settings-immutable-tags');
       expect(heads, findsNothing, reason: 'a failed re-read drops the heads line');
     });
@@ -879,10 +903,11 @@ void main() {
     await rig.pump(target: SettingsTarget.project);
 
     final Finder tabs = rig.id('settings-tabs');
-    expect(find.descendant(of: tabs, matching: find.byType(ZsNamiMark)), findsOneWidget);
-    expect(tester.getSize(find.byType(ZsNamiMark)), const Size(14, 14));
+    final Finder namiMark = find.byType(ZsNamiMark);
+    expect(find.descendant(of: tabs, matching: namiMark), findsOneWidget);
+    expect(tester.getSize(namiMark), const Size(14, 14));
     expect(
-      tester.getRect(find.byType(ZsNamiMark)).right,
+      tester.getRect(namiMark).right,
       lessThanOrEqualTo(tester.getRect(find.descendant(of: tabs, matching: find.text('zanshin'))).left),
     );
   });

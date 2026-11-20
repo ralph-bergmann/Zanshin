@@ -94,9 +94,10 @@ void main() {
         ),
       ),
     );
-    expect(tester.getSize(find.byType(ZsSurface)), const Size(252, 42));
+    final Finder surface = find.byType(ZsSurface);
+    expect(tester.getSize(surface), const Size(252, 42));
     expect(
-      tester.getTopLeft(find.byKey(const Key('row'))) - tester.getTopLeft(find.byType(ZsSurface)),
+      tester.getTopLeft(find.byKey(const Key('row'))) - tester.getTopLeft(surface),
       const Offset(6, 6),
     );
   });
@@ -121,12 +122,13 @@ void main() {
 
   testWidgets('text and icons on a material default to --text, not the colour around it', (tester) async {
     late BuildContext probe;
+    final Color faint = ZsColors.night.textFaint;
     await tester.pumpWidget(
       zsHost(
         DefaultTextStyle.merge(
-          style: TextStyle(color: ZsColors.night.textFaint),
+          style: TextStyle(color: faint),
           child: IconTheme.merge(
-            data: IconThemeData(color: ZsColors.night.textFaint),
+            data: IconThemeData(color: faint),
             child: ZsMenuMaterial(
               child: Builder(
                 builder: (context) {
@@ -139,8 +141,9 @@ void main() {
         ),
       ),
     );
-    expect(tester.widget<RichText>(find.byType(RichText)).text.style?.color, ZsColors.night.text);
-    expect(IconTheme.of(probe).color, ZsColors.night.text);
+    final Color nightText = ZsColors.night.text;
+    expect(tester.widget<RichText>(find.byType(RichText)).text.style?.color, nightText);
+    expect(IconTheme.of(probe).color, nightText);
   });
 
   test('the menu material tokens are the DS values', () {

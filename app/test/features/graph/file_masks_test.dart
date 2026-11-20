@@ -121,24 +121,31 @@ void main() {
 
     testWidgets('add puts a trimmed entry on top, ticked; re-adding moves it; blank adds nothing', (tester) async {
       addTearDown(() => settleSettingsWrites(tester, settings));
-      expect(masks(), defaultFileMasks);
+      final List<FileMask> initial = masks();
+      expect(initial, defaultFileMasks);
       settings.addFileMask('  *.arb ');
-      expect(masks().first, const FileMask(mask: '*.arb', active: true));
-      expect(masks(), hasLength(3));
+      final List<FileMask> afterArb = masks();
+      final Matcher three = hasLength(3);
+      expect(afterArb.first, const FileMask(mask: '*.arb', active: true));
+      expect(afterArb, three);
       settings.addFileMask('*.lock');
-      expect(masks(), const <FileMask>[
+      final List<FileMask> afterLock = masks();
+      expect(afterLock, const <FileMask>[
         FileMask(mask: '*.lock', active: true),
         FileMask(mask: '*.arb', active: true),
         FileMask(mask: '*.g.dart, *.freezed.dart'),
       ]);
       for (final unusable in <String>['   ', ',', '/', ' / , ']) {
         settings.addFileMask(unusable);
-        expect(masks(), hasLength(3), reason: 'nothing stored for "$unusable"');
+        final List<FileMask> afterUnusable = masks();
+        expect(afterUnusable, three, reason: 'nothing stored for "$unusable"');
       }
       settings.toggleFileMask(1);
-      expect(masks()[1].active, isFalse);
+      final List<FileMask> afterToggle = masks();
+      expect(afterToggle[1].active, isFalse);
       settings.removeFileMask(1);
-      expect(masks().map((m) => m.mask), <String>['*.lock', '*.g.dart, *.freezed.dart']);
+      final List<FileMask> afterRemove = masks();
+      expect(afterRemove.map((m) => m.mask), <String>['*.lock', '*.g.dart, *.freezed.dart']);
       await settleSettingsWrites(tester, settings);
       final SettingsStore restarted = (await tester.runAsync(
         () => SettingsStore.load(File('${dir.path}/settings.json')),
@@ -190,46 +197,56 @@ void main() {
       await pump(tester, paths: <String>['a.g.dart', 'b.freezed.dart', 'c.dart']);
       await tester.tap(_id('inspector-file-masks'));
       await settle(tester);
-      expect(_semantics('file-masks-popover'), findsOneWidget);
+      final Finder popover = _semantics('file-masks-popover');
+      expect(popover, findsOneWidget);
       expect(find.text('Hide files matching'), findsOneWidget);
       expect(find.text('2'), findsOneWidget, reason: 'the first seed matches two of the files');
       final Finder field = find.descendant(of: _id('file-masks-field'), matching: find.byType(EditableText));
-      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue, reason: 'the field takes the focus');
+      final EditableText fieldOnOpen = tester.widget<EditableText>(field);
+      expect(fieldOnOpen.focusNode.hasFocus, isTrue, reason: 'the field takes the focus');
 
       await tester.enterText(field, ' *.dart ');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(masks().first, const FileMask(mask: '*.dart', active: true));
-      expect(tester.widget<EditableText>(field).controller.text, isEmpty);
+      final List<FileMask> afterAdd = masks();
+      expect(afterAdd.first, const FileMask(mask: '*.dart', active: true));
+      final EditableText fieldAfterAdd = tester.widget<EditableText>(field);
+      expect(fieldAfterAdd.controller.text, isEmpty);
       expect(find.text('3'), findsOneWidget, reason: '*.dart matches all three');
 
-      await tester.tap(_semantics('file-mask-1'));
+      final Finder secondRow = _semantics('file-mask-1');
+      await tester.tap(secondRow);
       await settle(tester);
-      expect(masks()[1].active, isTrue, reason: 'a click on the row ticks it');
-      await tester.tap(_semantics('file-mask-1'));
+      final List<FileMask> afterTick = masks();
+      expect(afterTick[1].active, isTrue, reason: 'a click on the row ticks it');
+      await tester.tap(secondRow);
       await settle(tester);
-      expect(masks()[1].active, isFalse);
+      final List<FileMask> afterUntick = masks();
+      expect(afterUntick[1].active, isFalse);
 
       await tester.tap(_id('file-mask-0-remove'));
       await settle(tester);
-      expect(masks().map((m) => m.mask), isNot(contains('*.dart')));
+      final List<FileMask> afterRemove = masks();
+      expect(afterRemove.map((m) => m.mask), isNot(contains('*.dart')));
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
-      expect(_semantics('file-masks-popover'), findsNothing);
+      expect(popover, findsNothing);
     });
 
     testWidgets('the funnel shows the ticked count in --accent and its tooltip names it', (tester) async {
       settings.addFileMask('*.lock');
       await pump(tester);
       await tester.pump();
-      expect(find.descendant(of: _id('inspector-file-masks'), matching: find.text('1')), findsOneWidget);
+      final Finder funnel = _id('inspector-file-masks');
+      final Finder count = find.text('1');
+      expect(find.descendant(of: funnel, matching: count), findsOneWidget);
       final ZsTooltip tip = tester.widget<ZsTooltip>(
-        find.ancestor(of: _id('inspector-file-masks'), matching: find.byType(ZsTooltip)).first,
+        find.ancestor(of: funnel, matching: find.byType(ZsTooltip)).first,
       );
       expect(tip.message, 'Hiding files matching 1 mask');
-      final ZsColors colors = ZsColors.of(tester.element(find.text('1')));
-      expect(tester.widget<Text>(find.text('1')).style!.color, colors.accent);
+      final ZsColors colors = ZsColors.of(tester.element(count));
+      expect(tester.widget<Text>(count).style!.color, colors.accent);
     });
 
     testWidgets('Esc gives the focus back to the opener', (tester) async {

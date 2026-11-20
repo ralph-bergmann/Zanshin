@@ -190,12 +190,13 @@ void main() {
     });
 
     test('Reveal in Finder runs open -R on the absolute path; a failed start shows an error toast', () async {
-      await files().reveal('src');
+      final ProjectFiles project = files();
+      await project.reveal('src');
       expect(calls.single.executable, '/usr/bin/open');
       expect(calls.single.arguments, <String>['-R', '$root/src']);
       expect(toasts.current, isNull);
       fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
-      await files().reveal('src');
+      await project.reveal('src');
       expect(toasts.current?.tone, ZsToastTone.error);
     });
 
@@ -214,11 +215,14 @@ void main() {
         return tester.widget<ZsToast>(find.byType(ZsToast)).message.toPlainText();
       }
 
+      final ProjectFiles project = files();
       fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
-      await files().reveal('src');
+      await project.reveal('src');
+      // ignore: prefer-moving-to-variable, reads the toast again after a state change
       expect(await toastText(), 'Could not start /usr/bin/open: denied');
       await tester.runAsync(() => settings.update((s) => s.copyWith.general(editor: 'zed')));
-      await files().openInEditor('src/a.dart');
+      await project.openInEditor('src/a.dart');
+      // ignore: prefer-moving-to-variable, reads the toast again after a state change
       expect(await toastText(), "Could not start zed: not found on the login shell's PATH");
     });
   });

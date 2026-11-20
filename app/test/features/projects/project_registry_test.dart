@@ -28,20 +28,25 @@ void main() {
   ]..sort((a, b) => a.$1.compareTo(b.$1))).map((member) => member.$2).toList();
 
   test('add, group, move and reload: the value survives the file, every parent numbers its members 0..n', () async {
+    // ignore: prefer-moving-to-variable, each call loads the settings file again
     final ProjectRegistry registry = await load();
     await registry.add('/r/a');
     await registry.add('/r/b');
     final String group = await registry.addGroup('G');
     expect(group, 'g1');
-    expect(orders(registry.value, null), <String>['a:0', 'b:1', 'G:2']);
+    final List<String> topAfterAdd = orders(registry.value, null);
+    expect(topAfterAdd, <String>['a:0', 'b:1', 'G:2']);
 
     await registry.move('/r/b', group: group, index: 0);
-    expect(orders(registry.value, null), <String>['a:0', 'G:1']);
+    final List<String> topAfterMoveIn = orders(registry.value, null);
+    expect(topAfterMoveIn, <String>['a:0', 'G:1']);
     expect(orders(registry.value, group), <String>['b:0']);
 
     await registry.move('/r/a', index: 1);
-    expect(orders(registry.value, null), <String>['G:0', 'a:1']);
+    final List<String> topAfterReorder = orders(registry.value, null);
+    expect(topAfterReorder, <String>['G:0', 'a:1']);
 
+    // ignore: prefer-moving-to-variable, each call loads the settings file again
     final ProjectRegistry reloaded = await load();
     expect(reloaded.value, registry.value);
     expect(reloaded.entry('/r/b'), const ProjectEntry(path: '/r/b', name: 'b', group: 'g1'));
@@ -55,12 +60,16 @@ void main() {
     final String group = await registry.addGroup('G');
     await registry.add('/r/d', group: group);
     await registry.move('/r/b', group: group, index: 99);
-    expect(orders(registry.value, null), <String>['a:0', 'c:1', 'G:2']);
-    expect(orders(registry.value, group), <String>['d:0', 'b:1']);
+    final List<String> topAfterClamp = orders(registry.value, null);
+    expect(topAfterClamp, <String>['a:0', 'c:1', 'G:2']);
+    final List<String> groupAfterClamp = orders(registry.value, group);
+    expect(groupAfterClamp, <String>['d:0', 'b:1']);
     await registry.move('/r/c', group: group, index: -3);
-    expect(orders(registry.value, group), <String>['c:0', 'd:1', 'b:2']);
+    final List<String> groupAfterNegative = orders(registry.value, group);
+    expect(groupAfterNegative, <String>['c:0', 'd:1', 'b:2']);
     await registry.move('/r/unknown', index: 0);
-    expect(orders(registry.value, null), <String>['a:0', 'G:1']);
+    final List<String> topAfterUnknown = orders(registry.value, null);
+    expect(topAfterUnknown, <String>['a:0', 'G:1']);
   });
 
   test('a project is named after the last segment of its path; adding a path twice changes nothing', () async {
@@ -115,10 +124,11 @@ void main() {
     await registry.recordOpened('/r/a', at: DateTime.utc(2026, 10, 18, 12).toLocal());
     await registry.recordState('/r/a', ProjectStatus.dirty, 'main');
     await registry.setOpen('/r/a');
-    expect(registry.entry('/r/a')!.lastOpened, DateTime.utc(2026, 10, 18, 12));
-    expect(registry.entry('/r/a')!.lastOpened!.isUtc, isTrue);
-    expect(registry.entry('/r/a')!.status, ProjectStatus.dirty);
-    expect(registry.entry('/r/a')!.bookmark, 'main');
+    final ProjectEntry a = registry.entry('/r/a')!;
+    expect(a.lastOpened, DateTime.utc(2026, 10, 18, 12));
+    expect(a.lastOpened!.isUtc, isTrue);
+    expect(a.status, ProjectStatus.dirty);
+    expect(a.bookmark, 'main');
     expect(registry.value.openProject, '/r/a');
 
     var notifications = 0;
@@ -190,14 +200,18 @@ void main() {
 
       await registry.remove('${dir.path}/b');
 
-      expect(orders(registry.value, null), <String>['a:0', 'c:1']);
-      expect(registry.value.openProject, isNull);
+      final List<String> topAfterRemove = orders(registry.value, null);
+      expect(topAfterRemove, <String>['a:0', 'c:1']);
+      final String? openAfterRemove = registry.value.openProject;
+      expect(openAfterRemove, isNull);
       expect(Directory('${dir.path}/b').existsSync(), isTrue, reason: 'the folder on disk stays');
       await registry.setOpen('${dir.path}/a');
       await registry.remove('${dir.path}/c');
-      expect(registry.value.openProject, '${dir.path}/a', reason: 'another project stays open');
+      final String? openAfterOtherRemove = registry.value.openProject;
+      expect(openAfterOtherRemove, '${dir.path}/a', reason: 'another project stays open');
       await registry.remove('/r/unknown');
-      expect(orders(registry.value, null), <String>['a:0']);
+      final List<String> topAfterUnknown = orders(registry.value, null);
+      expect(topAfterUnknown, <String>['a:0']);
     });
 
     test('Story 10.37: remove deletes the project\'s view state file; none at all is fine', () async {
@@ -208,10 +222,12 @@ void main() {
       await store.projectStates.of('/r/a')!.update((s) => s.copyWith(viewedFiles: <String>['k']));
       final String id = store.value.projects.projects.first.stateId!;
       final stateFile = File('${dir.path}/projects/$id.json');
-      expect(stateFile.existsSync(), isTrue);
+      final bool existsBefore = stateFile.existsSync();
+      expect(existsBefore, isTrue);
 
       await registry.remove('/r/a');
-      expect(stateFile.existsSync(), isFalse);
+      final bool existsAfterRemove = stateFile.existsSync();
+      expect(existsAfterRemove, isFalse);
       expect(store.projectStates.of('/r/a'), isNull, reason: 'outside the registry it is memory only');
 
       await registry.remove('/r/b');
@@ -225,10 +241,12 @@ void main() {
       final String deep = await registry.addGroup('Deep', parent: mobile);
       await registry.add('/r/app', group: mobile);
       await registry.add('/r/top');
-      expect(orders(registry.value, null), <String>['Work:0', 'top:1']);
+      final List<String> topBefore = orders(registry.value, null);
+      expect(topBefore, <String>['Work:0', 'top:1']);
 
       await registry.moveGroup(mobile, index: 0);
-      expect(orders(registry.value, null), <String>['Mobile:0', 'Work:1', 'top:2']);
+      final List<String> topAfterMove = orders(registry.value, null);
+      expect(topAfterMove, <String>['Mobile:0', 'Work:1', 'top:2']);
       expect(orders(registry.value, work), isEmpty);
       expect(registry.entry('/r/app')!.group, mobile, reason: 'its projects move with it');
 
@@ -261,9 +279,11 @@ void main() {
 
   group('Story 11.15', () {
     test('renameGroup persists across a reload; an unknown id or the same name writes nothing', () async {
+      // ignore: prefer-moving-to-variable, each call loads the settings file again
       final ProjectRegistry registry = await load();
       final String work = await registry.addGroup('Work');
       await registry.renameGroup(work, 'Clients');
+      // ignore: prefer-moving-to-variable, each call loads the settings file again
       expect((await load()).group(work)!.name, 'Clients');
 
       var notifications = 0;
@@ -274,6 +294,7 @@ void main() {
     });
 
     test('deleteGroup splices a project and a subgroup into its place, in order, keeping every project', () async {
+      // ignore: prefer-moving-to-variable, each call loads the settings file again
       final ProjectRegistry registry = await load();
       final String work = await registry.addGroup('Work');
       final String mobile = await registry.addGroup('Mobile', parent: work);
@@ -290,6 +311,7 @@ void main() {
       expect(registry.group(mobile)!.parent, isNull);
       expect(registry.entry('/r/app')!.group, mobile, reason: 'a subgroup keeps what it holds');
       expect(<String>{for (final ProjectEntry p in registry.value.projects) p.path}, paths);
+      // ignore: prefer-moving-to-variable, each call loads the settings file again
       expect((await load()).value, registry.value);
 
       final ProjectsSettings before = registry.value;

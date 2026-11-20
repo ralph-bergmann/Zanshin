@@ -328,14 +328,15 @@ void main() {
     test('GraphCardController: openMenu toggles, select closes the menu', () {
       final controller = GraphCardController(now: _now);
       addTearDown(controller.dispose);
+      final ValueNotifier<String?> menuOpen = controller.menuOpen;
       controller.openMenu('k', Rect.zero);
-      expect(controller.menuOpen.value, 'k');
+      expect(menuOpen.value, 'k');
       controller.openMenu('k', Rect.zero);
-      expect(controller.menuOpen.value, isNull);
+      expect(menuOpen.value, isNull);
       controller
         ..openMenu('k', Rect.zero)
         ..select('k');
-      expect(controller.menuOpen.value, isNull);
+      expect(menuOpen.value, isNull);
       expect(controller.selected.value, 'k');
     });
 
@@ -343,20 +344,22 @@ void main() {
       final controller = GraphCardController(now: _now);
       addTearDown(controller.dispose);
       const anchor = Rect.fromLTWH(10, 20, 30, 16);
+      final ValueNotifier<String?> menuOpen = controller.menuOpen;
+      final ValueNotifier<String?> bookmarksOpen = controller.bookmarksOpen;
       controller
         ..openMenu('k', Rect.zero)
         ..openBookmarks('k', anchor);
-      expect(controller.menuOpen.value, isNull);
-      expect(controller.bookmarksOpen.value, 'k');
+      expect(menuOpen.value, isNull);
+      expect(bookmarksOpen.value, 'k');
       expect(controller.bookmarksAnchor, anchor);
       controller.openMenu('j', anchor);
-      expect(controller.bookmarksOpen.value, isNull);
-      expect(controller.menuOpen.value, 'j');
+      expect(bookmarksOpen.value, isNull);
+      expect(menuOpen.value, 'j');
       expect(controller.menuAnchor, anchor);
       controller
         ..openBookmarks('k', anchor)
         ..select('j');
-      expect(controller.bookmarksOpen.value, isNull);
+      expect(bookmarksOpen.value, isNull);
     });
 
     test("jjRevsetSymbol: identifiers plain, everything else quoted with format_string's escapes", () {
@@ -377,9 +380,10 @@ void main() {
         isWorkingCopy: wc,
         changeOffset: offset,
       );
-      expect(data().idParts(detailed: true), (prefix: 'kxw', rest: 'snptm', offset: ''));
+      final GraphCardData defaults = data();
+      expect(defaults.idParts(detailed: true), (prefix: 'kxw', rest: 'snptm', offset: ''));
       expect(data(prefix: 2, wc: true).idParts(detailed: true), (prefix: 'kx', rest: 'wsn', offset: ''));
-      expect(data().idParts(detailed: false), (prefix: 'kxw', rest: 'sn', offset: ''));
+      expect(defaults.idParts(detailed: false), (prefix: 'kxw', rest: 'sn', offset: ''));
       expect(data(prefix: 10).idParts(detailed: true), (prefix: 'kxwsnptmqr', rest: '', offset: ''));
       expect(data(offset: 1).idParts(detailed: true).offset, '/1');
     });
@@ -420,11 +424,12 @@ void main() {
         endsWith(', Ralph, Dec 29, 2025'),
         reason: 'a card keeps the year (it has no year label beside it)',
       );
-      expect(graphCardLabel(_en, of(one(ts: _now - 20 * _hour)), nowMs: _now), endsWith(', 1 day ago, Yesterday'));
+      final Matcher dayAgoYesterday = endsWith(', 1 day ago, Yesterday');
+      expect(graphCardLabel(_en, of(one(ts: _now - 20 * _hour)), nowMs: _now), dayAgoYesterday);
       expect(graphCardLabel(_en, of(one(ts: _now - 30000)), nowMs: _now), endsWith(', Ralph, now, Today'));
       expect(graphCardLabel(_en, of(one(ts: _now - _minute)), nowMs: _now), endsWith(', 1 minute ago, Today'));
       expect(graphCardLabel(_en, of(one(ts: _now - _hour)), nowMs: _now), endsWith(', 1 hour ago, Today'));
-      expect(graphCardLabel(_en, of(one(ts: _now - _day)), nowMs: _now), endsWith(', 1 day ago, Yesterday'));
+      expect(graphCardLabel(_en, of(one(ts: _now - _day)), nowMs: _now), dayAgoYesterday);
       expect(graphCardLabel(_en, of(one(ts: _now - 3 * _day)), nowMs: _now), endsWith(', 3 days ago, Sep 25'));
       expect(graphCardLabel(_en, of(one(content: null)), nowMs: _now), 'kxwsnptm, 40 minutes ago, Today');
       expect(
@@ -827,23 +832,25 @@ void main() {
     test('the controller: openMenu, openBookmarks and openTags close each other; closeMenus closes all', () {
       final controller = GraphCardController(now: _now);
       addTearDown(controller.dispose);
+      final ValueNotifier<String?> menuOpen = controller.menuOpen;
+      final ValueNotifier<String?> tagsOpen = controller.tagsOpen;
       controller.openTags('a', Rect.zero);
-      expect(controller.tagsOpen.value, 'a');
+      expect(tagsOpen.value, 'a');
       controller.openMenu('a', Rect.zero);
-      expect((controller.menuOpen.value, controller.tagsOpen.value), ('a', null));
+      expect((menuOpen.value, tagsOpen.value), ('a', null));
       controller.openTags('a', const Rect.fromLTWH(1, 2, 3, 4));
-      expect((controller.menuOpen.value, controller.tagsOpen.value), (null, 'a'));
+      expect((menuOpen.value, tagsOpen.value), (null, 'a'));
       expect(controller.tagsAnchor, const Rect.fromLTWH(1, 2, 3, 4));
       controller.openBookmarks('a', Rect.zero);
-      expect((controller.bookmarksOpen.value, controller.tagsOpen.value), ('a', null));
+      expect((controller.bookmarksOpen.value, tagsOpen.value), ('a', null));
       controller
         ..openTags('a', Rect.zero)
         ..openTags('a', Rect.zero);
-      expect(controller.tagsOpen.value, isNull, reason: 'a second open closes it');
+      expect(tagsOpen.value, isNull, reason: 'a second open closes it');
       controller
         ..openTags('a', Rect.zero)
         ..closeMenus();
-      expect(controller.tagsOpen.value, isNull);
+      expect(tagsOpen.value, isNull);
     });
   });
 
@@ -949,10 +956,12 @@ void main() {
       final RenderGraphCard card = await pumpCard(tester, one(), controller);
       final RRect ring = RRect.fromRectAndRadius(card.cardRect, const Radius.circular(10)).inflate(4);
       final int color = GraphTheme.night.focusRing.toARGB32();
-      expect(rrects(paintCalls(card)), contains((ring, color)));
+      final List<(Symbol, List<dynamic>)> traditional = paintCalls(card);
+      expect(rrects(traditional), contains((ring, color)));
       FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
       await tester.pump();
-      expect(rrects(paintCalls(card)), isNot(contains((ring, color))));
+      final List<(Symbol, List<dynamic>)> touch = paintCalls(card);
+      expect(rrects(touch), isNot(contains((ring, color))));
     });
 
     testWidgets('an inactive window: no hover look, no affordance; the selected ring is the neutral one', (
@@ -988,15 +997,19 @@ void main() {
       final int fill = GraphTheme.night.cardFillHover.toARGB32();
       List<int> colors() => <int>[for (final (RRect _, int c) in rrects(paintCalls(card))) c];
 
-      expect(colors(), isNot(contains(line)));
+      final Matcher noLine = isNot(contains(line));
+      final List<int> before = colors();
+      expect(before, noLine);
       controller.dropTarget.value = 'kxwsnptmqrvl';
       await tester.pump();
-      expect(colors(), containsAll(<int>[line, ring]));
+      final List<int> dropping = colors();
+      expect(dropping, containsAll(<int>[line, ring]));
       expect(rrects(paintCalls(card)), contains((rrect, fill)));
       controller.dropTarget.value = null;
       await tester.pump();
-      expect(colors(), isNot(contains(line)));
-      expect(colors(), isNot(contains(ring)));
+      final List<int> cleared = colors();
+      expect(cleared, noLine);
+      expect(cleared, isNot(contains(ring)));
     });
 
     for (final reduce in <bool>[false, true]) {
@@ -1040,6 +1053,7 @@ void main() {
     testWidgets('the affordances fade out when the hover ends', (tester) async {
       final controller = GraphCardController(now: _now)..hovered.value = 'kxwsnptmqrvl';
       final RenderGraphCard card = await pumpCard(tester, one(), controller);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       controller.hovered.value = null;
       await tester.pump();
@@ -1050,6 +1064,7 @@ void main() {
       ];
       expect(ovals, hasLength(2), reason: 'the add-bookmark circle, fill and border; no •••');
       expect(ovals.first.a, inExclusiveRange(0, 1), reason: 'mid-fade');
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(paintCalls(card).where((call) => call.$1 == #drawOval), isEmpty);
     });
@@ -1076,7 +1091,9 @@ void main() {
       (tester) async {
         final controller = RecordingController();
         final RenderGraphCard card = await pumpCard(tester, one(), controller);
-        final Offset add = _at + rectOf(card, GraphCardSlot.addBookmark).center;
+        final ValueNotifier<String?> hovered = controller.hovered;
+        final Rect addSlot = rectOf(card, GraphCardSlot.addBookmark);
+        final Offset add = _at + addSlot.center;
         expect(card.cardRect.contains(add - _at), isFalse, reason: 'in the overhang');
         await tester.tapAt(add);
         expect(controller.calls, isEmpty);
@@ -1085,22 +1102,20 @@ void main() {
         await mouse.addPointer(location: _at + card.cardRect.center);
         addTearDown(mouse.removePointer);
         await tester.pump();
-        expect(controller.hovered.value, 'kxwsnptmqrvl');
+        expect(hovered.value, 'kxwsnptmqrvl');
         await mouse.moveTo(add);
         await tester.pump();
-        expect(controller.hovered.value, 'kxwsnptmqrvl', reason: 'on the add circle the card stays hovered');
+        expect(hovered.value, 'kxwsnptmqrvl', reason: 'on the add circle the card stays hovered');
         await mouse.down(add);
         await mouse.up();
         expect(controller.calls.single.$1, 'bookmarks');
-        expect(
-          controller.calls.single.$3,
-          (_at + rectOf(card, GraphCardSlot.addBookmark).topLeft) & const Size(20, 20),
-        );
+        final Rect addSlotOnTap = rectOf(card, GraphCardSlot.addBookmark);
+        expect(controller.calls.single.$3, (_at + addSlotOnTap.topLeft) & const Size(20, 20));
         await mouse.moveTo(const Offset(700, 500));
         await tester.pump();
-        expect(controller.hovered.value, 'kxwsnptmqrvl', reason: 'the hover intent keeps it for 140 ms');
+        expect(hovered.value, 'kxwsnptmqrvl', reason: 'the hover intent keeps it for 140 ms');
         await tester.pump(graphHoverIntent);
-        expect(controller.hovered.value, isNull);
+        expect(hovered.value, isNull);
       },
       variant: macOS,
     );
@@ -1122,12 +1137,11 @@ void main() {
       await tester.pump(graphDoubleClickWindow);
       expect(controller.calls.last.$1, 'select');
       expect(controller.selected.value, 'kxwsnptmqrvl');
-      await tester.tapAt(_at + rectOf(card, GraphCardSlot.legend).center);
+      final Rect legend = rectOf(card, GraphCardSlot.legend);
+      await tester.tapAt(_at + legend.center);
       expect(controller.calls.last.$1, 'bookmarks');
-      expect(
-        controller.calls.last.$3,
-        (_at + rectOf(card, GraphCardSlot.legend).topLeft) & rectOf(card, GraphCardSlot.legend).size,
-      );
+      final Rect legendOnTap = rectOf(card, GraphCardSlot.legend);
+      expect(controller.calls.last.$3, (_at + legendOnTap.topLeft) & legendOnTap.size);
     });
 
     testWidgets('one semantics node: the label, the selected flag, the identifier and the custom actions', (
@@ -1140,7 +1154,8 @@ void main() {
         one(flags: _imm, refs: const <GraphRef>[GraphRef('main'), GraphRef('dev', synced: false)]),
         controller,
       );
-      final SemanticsNode node = tester.getSemantics(find.byType(GraphCard));
+      final Finder graphCard = find.byType(GraphCard);
+      final SemanticsNode node = tester.getSemantics(graphCard);
       final SemanticsData data = node.getSemanticsData();
       expect(data.label, 'Immutable, feat: swipe gestures, kxwsnptm, Ralph, 40 minutes ago, Today');
       expect(data.identifier, 'graph-card-kxwsnptmqrvl');
@@ -1150,11 +1165,12 @@ void main() {
         <String>[for (final int id in data.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
         <String>['Show menu', 'Bookmarks: main, dev*'],
       );
-      final RenderGraphCard card = tester.renderObject(find.byType(GraphCard));
+      final RenderGraphCard card = tester.renderObject(graphCard);
       expect(node.rect, card.cardRect);
 
       await pumpCard(tester, one(), controller);
-      final SemanticsData plain = tester.getSemantics(find.byType(GraphCard)).getSemanticsData();
+      final SemanticsNode plainNode = tester.getSemantics(graphCard);
+      final SemanticsData plain = plainNode.getSemanticsData();
       expect(
         <String>[for (final int id in plain.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
         <String>['Show menu', 'Add bookmark'],
@@ -1171,14 +1187,16 @@ void main() {
         ),
         controller,
       );
-      final SemanticsData tagged = tester.getSemantics(find.byType(GraphCard)).getSemanticsData();
+      final SemanticsNode taggedNode = tester.getSemantics(graphCard);
+      final SemanticsData tagged = taggedNode.getSemanticsData();
       expect(
         <String>[for (final int id in tagged.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
         <String>['Show menu', 'Bookmarks: main', 'Tags: v1, v2@origin'],
       );
 
       await pumpCard(tester, one(root: true, flags: _imm, content: null), controller);
-      final SemanticsData root = tester.getSemantics(find.byType(GraphCard)).getSemanticsData();
+      final SemanticsNode rootNode = tester.getSemantics(graphCard);
+      final SemanticsData root = rootNode.getSemanticsData();
       expect(root.label, startsWith('root(), '));
       expect(
         <String>[for (final int id in root.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
@@ -1196,10 +1214,12 @@ void main() {
         (id) => CustomSemanticsAction.getAction(id)!.label == label,
       );
       node.owner!.performAction(node.id, SemanticsAction.customAction, action('Show menu'));
-      expect(controller.calls.last, ('menu', 'kxwsnptmqrvl', (_at + card.cardRect.topLeft) & card.cardRect.size));
+      final (String, String, Rect) menuCall = controller.calls.last;
+      expect(menuCall, ('menu', 'kxwsnptmqrvl', (_at + card.cardRect.topLeft) & card.cardRect.size));
       node.owner!.performAction(node.id, SemanticsAction.customAction, action('Tags: v1'));
       final Rect pill = rectOf(card, GraphCardSlot.tagLegend);
-      expect(controller.calls.last, ('tags', 'kxwsnptmqrvl', (_at + pill.topLeft) & pill.size));
+      final (String, String, Rect) tagsCall = controller.calls.last;
+      expect(tagsCall, ('tags', 'kxwsnptmqrvl', (_at + pill.topLeft) & pill.size));
       semantics.dispose();
     });
   });
@@ -1225,15 +1245,18 @@ void main() {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: const Offset(790, 590));
       addTearDown(mouse.removePointer);
+      final ValueNotifier<String?> hovered = controller.hovered;
       await mouse.moveTo(host.rectOf(0).center);
-      expect(controller.hovered.value, 'a');
+      expect(hovered.value, 'a');
       expect(a.debugNeedsPaint, isTrue);
       expect(b.debugNeedsPaint || c.debugNeedsPaint, isFalse);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await mouse.moveTo(host.rectOf(1).center);
-      expect(controller.hovered.value, 'b');
+      expect(hovered.value, 'b');
       expect(a.debugNeedsPaint && b.debugNeedsPaint, isTrue);
       expect(c.debugNeedsPaint, isFalse);
+      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(host.builds, 0);
 
@@ -1272,8 +1295,9 @@ void main() {
       await drag.moveBy(const Offset(-30, -30));
       await drag.up();
       await tester.pump();
-      expect(host.h.offset, greaterThan(300));
-      expect(host.v.offset, greaterThan(300));
+      final Matcher pastStart = greaterThan(300);
+      expect(host.h.offset, pastStart);
+      expect(host.v.offset, pastStart);
       expect(controller.selected.value, isNull);
     }, variant: macOS);
 
@@ -1321,13 +1345,16 @@ void main() {
       await host.pump(tester);
       final int node = onScreen(host);
       final RenderGraphCard card = host.render(tester, layout.keyOf(node));
+      final ScrollController h = host.h;
+      final ScrollController v = host.v;
+      final Rect nodeRect = host.rectOf(node);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: host.rectOf(node).center);
+      await mouse.addPointer(location: nodeRect.center);
       addTearDown(mouse.removePointer);
       await tester.pump();
       // The upper half of the add circle: outside the card rect, in the overhang.
       final Offset above = card.localToGlobal(rectOf(card, GraphCardSlot.addBookmark).center - const Offset(0, 5));
-      expect(host.rectOf(node).contains(above), isFalse);
+      expect(nodeRect.contains(above), isFalse);
       await mouse.moveTo(above);
       await tester.pump();
 
@@ -1336,7 +1363,7 @@ void main() {
       await mouse.moveBy(const Offset(3, 3));
       await mouse.up();
       await tester.pump();
-      expect(Offset(host.h.offset, host.v.offset), Offset.zero);
+      expect(Offset(h.offset, v.offset), Offset.zero);
 
       // Within the drag threshold (4 px) the press opens the popover, still without a scroll.
       await mouse.moveTo(above);
@@ -1344,7 +1371,7 @@ void main() {
       await mouse.moveBy(const Offset(-1, 0));
       await mouse.up();
       await tester.pump();
-      expect(Offset(host.h.offset, host.v.offset), Offset.zero);
+      expect(Offset(h.offset, v.offset), Offset.zero);
       expect(controller.calls.last.$1, 'bookmarks');
     }, variant: macOS);
 
@@ -1358,8 +1385,9 @@ void main() {
       await host.pump(tester);
       final int node = onScreen(host);
       final RenderGraphCard card = host.render(tester, layout.keyOf(node));
+      final Rect nodeRect = host.rectOf(node);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: host.rectOf(node).center);
+      await mouse.addPointer(location: nodeRect.center);
       addTearDown(mouse.removePointer);
       await tester.pump();
       final Offset add = card.localToGlobal(rectOf(card, GraphCardSlot.addBookmark).center);
@@ -1387,7 +1415,7 @@ void main() {
       }
 
       // Empty canvas still pans by a short move: between the two columns, beside the card.
-      final Offset canvas = host.rectOf(node).centerRight + const Offset(28, 0);
+      final Offset canvas = nodeRect.centerRight + const Offset(28, 0);
       expect(card.hitTest(BoxHitTestResult(), position: card.globalToLocal(canvas)), isFalse);
       await press(canvas, const Offset(-5, -5));
       expect(Offset(host.h.offset, host.v.offset), isNot(Offset.zero));
@@ -1425,19 +1453,23 @@ void main() {
       String label() => tester.getSemantics(find.byType(GraphCard)).label;
       var controller = GraphCardController(now: _now);
       await pumpCard(tester, one(ts: _now - 30000), controller);
-      expect(label(), endsWith(', now, Today'));
+      final String labelNow = label();
+      expect(labelNow, endsWith(', now, Today'));
       controller.now.value += 60000;
       await tester.pump();
-      expect(label(), endsWith(', 1 minute ago, Today'));
+      final String labelMinuteLater = label();
+      expect(labelMinuteLater, endsWith(', 1 minute ago, Today'));
 
       // Sep 28 23:59:30 → Sep 29 00:00:30: Sep 27 is no longer "Yesterday", and its calendar days move with it.
       const int lateNight = _now + 12 * _hour - 30000;
       controller = GraphCardController(now: lateNight);
       await pumpCard(tester, one(ts: _now - 23 * _hour), controller);
-      expect(label(), endsWith(', 1 day ago, Yesterday'));
+      final String labelBeforeMidnight = label();
+      expect(labelBeforeMidnight, endsWith(', 1 day ago, Yesterday'));
       controller.now.value += 60000;
       await tester.pump();
-      expect(label(), endsWith(', 2 days ago, Sep 27'));
+      final String labelAfterMidnight = label();
+      expect(labelAfterMidnight, endsWith(', 2 days ago, Sep 27'));
       semantics.dispose();
     });
   });
@@ -1457,14 +1489,15 @@ void main() {
       final host = Host(threeCards(), controller);
       await host.pump(tester);
       host.builds = 0;
+      final ValueNotifier<String?> selected = controller.selected;
       await tester.tapAt(host.rectOf(0).center);
       await tester.pump(graphDoubleClickWindow - const Duration(milliseconds: 1));
-      expect(controller.selected.value, isNull, reason: 'not before the double-click window passed');
+      expect(selected.value, isNull, reason: 'not before the double-click window passed');
       await tester.pump(const Duration(milliseconds: 1));
-      expect(controller.selected.value, 'a');
+      expect(selected.value, 'a');
       await tester.tapAt(host.rectOf(1).center);
       await tester.pump(graphDoubleClickWindow);
-      expect(controller.selected.value, 'b');
+      expect(selected.value, 'b');
       expect(host.builds, 0);
     });
 
@@ -1477,9 +1510,10 @@ void main() {
       final host = Host(threeCards(), controller);
       await host.pump(tester);
       for (final node in <int>[0, 1, 2]) {
-        await tester.tapAt(host.rectOf(node).center);
+        final Offset centre = host.rectOf(node).center;
+        await tester.tapAt(centre);
         await tester.pump(const Duration(milliseconds: 100));
-        await tester.tapAt(host.rectOf(node).center);
+        await tester.tapAt(centre);
         await tester.pump(graphDoubleClickWindow);
       }
       expect(edits, <String>['a']);
@@ -1491,28 +1525,30 @@ void main() {
       addTearDown(controller.dispose);
       final host = Host(threeCards(), controller);
       await host.pump(tester);
+      final ValueNotifier<String?> hovered = controller.hovered;
+      final Offset aCentre = host.rectOf(0).center;
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: host.rectOf(0).center);
+      await mouse.addPointer(location: aCentre);
       addTearDown(mouse.removePointer);
       await tester.pump();
-      expect(controller.hovered.value, 'a');
+      expect(hovered.value, 'a');
       expect(controller.hoverArea.value?.part, GraphCardHoverPart.body);
       await mouse.moveTo(const Offset(790, 590));
       await tester.pump(const Duration(milliseconds: 100));
-      await mouse.moveTo(host.rectOf(0).center);
+      await mouse.moveTo(aCentre);
       await tester.pump(graphHoverIntent);
-      expect(controller.hovered.value, 'a', reason: 're-entered within the intent');
+      expect(hovered.value, 'a', reason: 're-entered within the intent');
       await mouse.moveTo(const Offset(790, 590));
       await tester.pump(graphHoverIntent - const Duration(milliseconds: 1));
-      expect(controller.hovered.value, 'a');
+      expect(hovered.value, 'a');
       await tester.pump(const Duration(milliseconds: 1));
-      expect(controller.hovered.value, isNull);
+      expect(hovered.value, isNull);
       expect(controller.hoverArea.value, isNull);
 
       controller.hoverEnabled = false;
       await mouse.moveTo(host.rectOf(1).center);
       await tester.pump();
-      expect(controller.hovered.value, isNull, reason: 'hover is off');
+      expect(hovered.value, isNull, reason: 'hover is off');
     }, variant: macOS);
 
     testWidgets('the hover area names the bookmark control, the tag pill and the +N tag with their tooltips', (
@@ -1545,10 +1581,12 @@ void main() {
         return controller.hoverArea.value;
       }
 
-      final GraphCardHoverArea? tags = await at(rectOf(card, GraphCardSlot.tagLegend).center);
+      final Rect tagLegend = rectOf(card, GraphCardSlot.tagLegend);
+      final GraphCardHoverArea? tags = await at(tagLegend.center);
       expect(tags?.part, GraphCardHoverPart.tags);
       expect(tags?.tooltip, 'Tags: v1, v2');
-      expect(tags?.rect, rectOf(card, GraphCardSlot.tagLegend).shift(-card.cardRect.topLeft));
+      final Rect tagLegendHovered = rectOf(card, GraphCardSlot.tagLegend);
+      expect(tags?.rect, tagLegendHovered.shift(-card.cardRect.topLeft));
       final GraphCardHoverArea? legend = await at(rectOf(card, GraphCardSlot.legend).center);
       expect(legend?.part, GraphCardHoverPart.bookmarks);
       expect(legend?.tooltip, 'Bookmarks: main');

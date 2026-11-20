@@ -55,11 +55,12 @@ void main() {
       expect(tester.getRect(canvas), Offset.zero & _size);
       expect(tester.renderObject<RenderZsCanvas>(canvas).gradient, colors.canvas);
       final Rect box = Offset.zero & _size;
+      final PaintPatternPredicate shaded = _shaded(box);
       expect(
         canvas,
         paints
-          ..something(_shaded(box))
-          ..something(_shaded(box)),
+          ..something(shaded)
+          ..something(shaded),
       );
       expect(canvas, paintsExactlyCountTimes(#drawRect, 2));
     });

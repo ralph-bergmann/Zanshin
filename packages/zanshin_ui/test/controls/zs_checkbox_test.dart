@@ -47,11 +47,12 @@ void main() {
 
   testWidgets('rest: a 1.5 px --text-faint edge; hover --text-muted; pressed --fl-on under it', (tester) async {
     await tester.pumpWidget(_box(value: false));
-    expect(find.byType(ZsCheckbox), paints..drrect(outer: md, inner: md.deflate(1.5), color: c.textFaint));
+    final Finder box = find.byType(ZsCheckbox);
+    expect(box, paints..drrect(outer: md, inner: md.deflate(1.5), color: c.textFaint));
     await tester.pumpWidget(_box(value: false, states: <WidgetState>{WidgetState.pressed}));
     await tester.pumpAndSettle();
     expect(
-      find.byType(ZsCheckbox),
+      box,
       paints
         ..rrect(rrect: md, color: c.flOn)
         ..drrect(color: c.textMuted),
@@ -72,9 +73,10 @@ void main() {
 
   testWidgets('sm is 13 at radius 3.5; the add tone fills --add with an --add-ink mark', (tester) async {
     await tester.pumpWidget(_box(value: true, size: ZsCheckboxSize.sm, tone: ZsCheckboxTone.add));
-    expect(tester.getSize(find.byType(ZsCheckbox)), const Size.square(13));
+    final Finder box = find.byType(ZsCheckbox);
+    expect(tester.getSize(box), const Size.square(13));
     expect(
-      find.byType(ZsCheckbox),
+      box,
       paints
         ..rrect(
           rrect: RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 13, 13), const Radius.circular(3.5)),
@@ -85,16 +87,19 @@ void main() {
   });
 
   testWidgets('the check draws in on --dur-toggle; unchecking clears it at once', (tester) async {
-    await tester.pumpWidget(_box(value: false));
+    final Widget unchecked = _box(value: false);
+    await tester.pumpWidget(unchecked);
     await tester.pumpWidget(_box(value: true));
     await tester.pump();
-    expect(find.byType(ZsCheckbox), isNot(paints..path()));
+    final Finder box = find.byType(ZsCheckbox);
+    final Matcher noCheck = isNot(paints..path());
+    expect(box, noCheck);
     await tester.pump(ZsMotion.full.durToggle ~/ 2);
-    expect(find.byType(ZsCheckbox), paints..path());
+    expect(box, paints..path());
     await tester.pump(ZsMotion.full.durToggle);
-    await tester.pumpWidget(_box(value: false));
+    await tester.pumpWidget(unchecked);
     await tester.pump();
-    expect(find.byType(ZsCheckbox), isNot(paints..path()));
+    expect(box, noCheck);
   });
 
   testWidgets('under reduce motion the check is simply there', (tester) async {
@@ -122,13 +127,16 @@ void main() {
   testWidgets('VoiceOver: checked, and mixed when partial', (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_box(value: null));
+    final Finder box = find.bySemanticsIdentifier('box');
+    final SemanticsNode mixed = tester.getSemantics(box);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('box')),
+      mixed,
       isSemantics(label: 'Select hunk', hasCheckedState: true, isCheckStateMixed: true),
     );
     await tester.pumpWidget(_box(value: true));
+    final SemanticsNode checked = tester.getSemantics(box);
     expect(
-      tester.getSemantics(find.bySemanticsIdentifier('box')),
+      checked,
       isSemantics(hasCheckedState: true, isChecked: true),
     );
     handle.dispose();

@@ -540,11 +540,10 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                   size: ZsIconButtonSize.sm,
                   onPressed: index < 0
                       ? null
-                      : () => draft.duplicate(
-                          s.revsetConfigsCopyName(
-                            configs[index].name.isEmpty ? s.revsetConfigsUnnamed : configs[index].name,
-                          ),
-                        ),
+                      : () {
+                          final String name = configs[index].name;
+                          draft.duplicate(s.revsetConfigsCopyName(name.isEmpty ? s.revsetConfigsUnnamed : name));
+                        },
                   identifier: 'revset-configs-duplicate',
                 ),
                 Padding(
@@ -786,6 +785,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
     ZanshinFfiException? error,
   ) {
     final List<RevsetRule> rules = current.rules;
+    final TextStyle sansMd = _sans(ZsType.fsMd);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
@@ -798,7 +798,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
               Expanded(
                 child: Text(
                   s.revsetConfigsFilters,
-                  style: _sans(ZsType.fsMd).copyWith(color: colors.textMuted),
+                  style: sansMd.copyWith(color: colors.textMuted),
                 ),
               ),
               if (rules.length > 1)
@@ -821,7 +821,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
               s.revsetConfigsNoFilters(GraphAllView.expression),
-              style: _sans(ZsType.fsMd).copyWith(color: colors.textDim),
+              style: sansMd.copyWith(color: colors.textDim),
             ),
           )
         else
@@ -874,11 +874,12 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
     final files = rule.fn == RevsetRuleFunction.files;
     final raw = rule.fn == RevsetRuleFunction.revset;
     final ZsTextEditingController? value = i < _values.length ? _values[i] : null;
-    final String placeholder = raw
+    final String hint = s.revsetConfigsHint(rule.fn.name);
+    final placeholder = raw
         ? 'trunk()..@' // l10n-ignore: an example revset
         : files
         ? (rule.mode == RevsetRuleMode.glob ? 'lib/**/*.dart' : 'app/lib/main.dart') // l10n-ignore: example paths
-        : s.revsetConfigsHint(rule.fn.name);
+        : hint;
     // A raw rule shows jj's one-line message and its similar names; a structured rule is only marked (Story 10.22).
     final List<String> candidates = error?.revsetError?.candidates ?? const <String>[];
     final String? errorText = !marked
@@ -990,7 +991,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
           SizedBox(
             width: 124,
             child: ZsTooltip(
-              message: s.revsetConfigsHint(rule.fn.name),
+              message: hint,
               child: ZsSelect<RevsetRuleFunction>(
                 label: s.revsetConfigsFunction,
                 mono: true,

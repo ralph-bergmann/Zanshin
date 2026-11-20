@@ -205,8 +205,9 @@ void paintZsSkeletonBar(
     ..clipRRect(rrect)
     ..drawRRect(rrect, Paint()..color = base.withValues(alpha: base.a * opacity));
   if (motion > 0) {
+    final Color clear = high.withValues(alpha: 0);
     final Shader shader = LinearGradient(
-      colors: <Color>[high.withValues(alpha: 0), high, high.withValues(alpha: 0)],
+      colors: <Color>[clear, high, clear],
     ).createShader(zsSkeletonBand(rect.size, t, motion).shift(rect.topLeft));
     canvas.drawRect(rect, Paint()..shader = shader);
   }
