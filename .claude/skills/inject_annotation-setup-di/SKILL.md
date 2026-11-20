@@ -1,5 +1,5 @@
 ---
-name: inject_annotation-setup-di
+name: inject-annotation-setup-di
 description: Sets up inject.dart compile-time dependency injection in a Dart or Flutter project from scratch — adds inject_annotation, inject_generator and build_runner, scaffolds the root @component, makes a first class injectable, and runs code generation. Use when a project has no DI yet, when adding inject.dart, or when the user asks to set up dependency injection, create a component, or configure build_runner for inject.dart.
 license: BSD-3-Clause
 metadata:

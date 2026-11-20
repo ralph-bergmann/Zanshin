@@ -1,5 +1,5 @@
 ---
-name: inject_annotation-add-injectable
+name: inject-annotation-add-injectable
 description: Adds a new injectable class (service, repository, use case, view model) to an existing inject.dart graph by annotating it with @inject, declaring its dependencies as constructor parameters, optionally marking it @singleton, and exposing it from a component. Use when the user says "inject this class", "add a service/repository", "make X injectable", "share one instance with @singleton", or hits a missing-binding error for a class they own.
 license: BSD-3-Clause
 metadata:

@@ -1,5 +1,5 @@
 ---
-name: inject_annotation-flutter-view-model
+name: inject-annotation-flutter-view-model
 description: Binds a ChangeNotifier view model to a Flutter widget with inject.dart's inject_flutter package — inject a ViewModelFactory<T>, call it to get a ViewModelBuilder that owns the view model lifecycle, and run a synchronous or asynchronous init with loading/error widgets. Use when the user says "create a view model", "inject a ViewModel", "ViewModelFactory/ViewModelBuilder", "MVVM with inject.dart", "ChangeNotifier in Flutter DI", or needs widget-scoped state with async initialization.
 license: BSD-3-Clause
 metadata:
