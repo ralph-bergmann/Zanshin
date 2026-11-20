@@ -1,3 +1,39 @@
 include:
   - package:flutter_lints/flutter.yaml
   - rules.yaml
+
+plugins:
+  inject_lints:
+    path: /Users/ralph.bergmann/development/projects/privat/lints
+    diagnostics:
+      - require_abstract_component
+      - prefer_single_entry_point
+      - avoid_generated_component
+      - prefer_inject_over_provides
+      - require_provides_annotation
+      - prefer_injected_widget
+      - avoid_stateful_widget
+      - avoid_widget_methods
+      - avoid_inline_qualifier
+      - avoid_manual_view_model_builder
+
+dcm:
+  rules:
+    - always-remove-listener
+    - always-remove-listener
+    - avoid-unnecessary-stateful-widgets
+    - check-for-equals-in-render-object-setters
+    - consistent-update-render-object
+    - member-ordering
+    - prefer-commenting-analyzer-ignores
+    - prefer-correct-test-file-name
+    - prefer-extracting-callbacks
+    - prefer-first
+    - prefer-immediate-return
+    - prefer-last
+    - prefer-match-file-name
+    - prefer-moving-to-variable
+    - prefer-single-widget-per-file:
+      ignore-visible-for-testing: true
+      ignore-private-widgets: true
+    - prefer-static-class
