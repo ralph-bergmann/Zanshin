@@ -3430,6 +3430,15 @@ Ralph and Claude went through the inspector point by point; each point was check
   - `app/test/features/graph/graph_harness.dart` `TestCard`: the tests count its `initState`s to check that cards keep their state (same case as 12.7's `zanshin_ui` probes).
   - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe. Decided 2026-11-21 (Ralph, console session): rewrite them without a stateful probe where the test still checks the same thing (epics.md decision 12.h). Covered by Story 12.9b.
 
+## Surfaced in Story 12.9a (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: `RenderFolderDropTarget` still holds its `FolderDropTarget` widget.** Low.
+  - `packages/zanshin_shell/lib/src/folder_drop_target.dart`: the render object keeps the widget in a public field, and the drop dispatcher reads its callbacks from it when a drop arrives. It is a render object, not a controller, so the controller rule and the witness search do not cover it; the story moved only the view registration into it.
+  - **Follow-up:** leave it; or hand the callbacks to the render object as fields of their own. The barrel exports only `FolderDragDetails` and `FolderDropTarget`, so that change stays inside `zanshin_shell` (the spec's note calls it a public API change; the review found it is not).
+- **Note for Story 12.9b: `ZsHoverPressBuilder`'s builder takes named flags.** Low.
+  - `builder(context, hovered: …, pressed: …)` instead of the spec's positional `builder(context, hovered, pressed)`: the lint set enables `avoid_positional_boolean_parameters` and has no ignore for it.
+  - **Follow-up:** none now; `_CollapseButton`, `_ClearButton`, `_ListItem` and `_MaskRow` take the named form when Story 12.9b moves them onto the builder.
+
 ## Surfaced in the console session after the Epic 12 loop (2026-11-21)
 
 - **About 50 controllers hold their widget, their `State` or a `BuildContext`.** Medium.

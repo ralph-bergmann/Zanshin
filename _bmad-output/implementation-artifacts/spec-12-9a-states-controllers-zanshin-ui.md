@@ -2,7 +2,8 @@
 title: 'Story 12.9a — States refactored, controllers decoupled: zanshin_ui and zanshin_shell'
 type: 'refactor'
 created: '2026-11-21'
-status: 'ready-for-dev'
+status: 'done'
+baseline_revision: 'b5c1f3751f5a069e9543ea1c0f7393cc752b2362'
 review_loop_iteration: 0
 followup_review_recommended: false
 context:
@@ -10,7 +11,21 @@ context:
   - '{project-root}/_bmad-output/implementation-artifacts/spec-12-7-widget-rules-zanshin-ui-no-di.md'
   - '{project-root}/_bmad-output/project-context.md'
 warnings: ['oversized']
-deferred: []
+deferred:
+  - summary: >-
+      RenderFolderDropTarget still holds its FolderDropTarget widget in a public field; the drop dispatcher reads the callbacks from it at drop time.
+    evidence: |-
+      A render object, not a controller, so the controller rule and the witness search do not cover it; the story moved only the view registration into it. Proposal: leave it, or hand the callbacks to the render object as fields of their own (a public zanshin_shell API change).
+    location: >-
+      packages/zanshin_shell/lib/src/folder_drop_target.dart
+    severity: low
+  - summary: >-
+      ZsHoverPressBuilder's builder takes named flags (builder(context, hovered:, pressed:)), not the spec's positional ones.
+    evidence: |-
+      The lint set enables avoid_positional_boolean_parameters and has no ignore for it. Story 12.9b's _CollapseButton, _ClearButton, _ListItem and _MaskRow use the named form.
+    location: >-
+      packages/zanshin_ui/lib/src/controls/zs_hover_press_builder.dart
+    severity: low
 ---
 
 <intent-contract>
@@ -114,6 +129,41 @@ App callers (owner of each new `ZsMenuController`; "+dispose" = owner's `dispose
 
 ## Review Triage Log
 
+### 2026-11-21 — Review pass
+- verdicts: 31 findings — high 0, medium 4, low 16, false 10, maybe-false 1
+- findings:
+  - `[medium]` `[patch]` (blind) `ZsMenuController._openRequested` notifies before `show()`, so a listener reading `isOpen` on the open notification gets false and hears nothing more until the close — a listener that takes a hold while the menu is open (Story 12.9b's capsule) would take it at the start of the close instead; patched: notify after `show()`, plus a test that a listener reads `isOpen` true once the menu opens.
+  - `[false]` `[reject]` (blind) `_detach` wipes the session of a controller already moved to another anchor — a move creates the new link during build and disposes the old one in `finalizeTree` of the same frame; no `open` can run between them (it comes from events or post-frame callbacks), and the session the old anchor showed did end with it, so clearing it and reporting the old `onClose` is right.
+  - `[low]` `[reject]` (blind) nothing enforces one anchor per controller — no caller shares a controller (chip keys `kind:name@remote`, project ids and remote names are unique), and an assert in the link's constructor would fire on a legitimate move, where the new link attaches before the old one goes.
+  - `[false]` `[reject]` (blind) open/close callbacks can notify a disposed controller — no owner disposes a controller while its anchor stays mounted: `_prune` disposes after the frame, owners dispose in their own `dispose`, which runs after the child link's (Flutter unmounts children first), and `RawMenuAnchor.dispose` closes with `inDispose` (no `onCloseRequested`, no `onClose`); misuse would fail loudly.
+  - `[low]` `[reject]` (blind) the inspector's `_chipMenus` map is never pruned; local refs key as `…@null` — each entry is one small controller per distinct ref shown while the project-scoped view model lives; nobody meets the memory, keys stay unique, and pruning needs the shown-ref bookkeeping the spec chose not to add.
+  - `[low]` `[reject]` (blind) `_RadioRow` tracks presses it never reads (one extra `Listener`, two extra row rebuilds per click) — the intent puts `_RadioRow` on the shared builder; the cost is two rebuilds of one row per click and changes nothing visible; avoiding it needs a new builder option.
+  - `[low]` `[reject]` (blind) a `ZsDisclosure` without `onToggle` still looks and reads as a working button — no `app` lib caller builds a disclosure (only the catalogue's forced-state matrix cell and tests), and the fix decides a disabled look the DS does not define.
+  - `[low]` `[reject]` (blind) `ZsTooltip.isWarm` is public API the spec does not list — a `@visibleForTesting` hook beside the existing `resetWarmWindow`; the analyzer flags any read outside tests; listing it means editing this build's spec.
+  - `[low]` `[reject]` (blind) `_TooltipFocus.watch`'s swap branch is untested and adds a listener during build — `RawTooltip` builds its overlay animation once per state (`??=`), so only the first attach runs, and the warm-window tests cover it; the add is idempotent.
+  - `[low]` `[reject]` (blind) the deferred `RenderFolderDropTarget.widget` note calls the fix a public `zanshin_shell` API change, but the render object is package-internal (the barrel shows only `FolderDragDetails`, `FolderDropTarget`) — correcting the note edits this build's spec; the fact is recorded under Auto Run Result for Ralph.
+  - `[low]` `[reject]` (blind) `InspectorDiffView.optionsMenu` is paired with `onWhitespaceChanged` only by a debug assert — every caller that passes `onWhitespaceChanged` passes `optionsMenu` (`graph_inspector.dart`, `operation_changes.dart`, the catalogue), and tests run with asserts; a compile-time pairing changes the public type.
+  - `[low]` `[reject]` (blind) `ZsPresence` runs its builder while hidden and its `TweenAnimationBuilder` rebuilds per frame during the exit — the builders are cheap widget constructors, the child is built once per presence build and only the select closure runs per tick; the class doc says the builder may run while the layer is gone.
+  - `[low]` `[reject]` (blind) `zs_hover_press_builder_test.dart` imports the `src/` file, so no test reaches the barrel export, and `cursor` is untested — all 56 `zanshin_ui` test files import `src/`; `cursor` passes straight to the `MouseRegion`.
+  - `[low]` `[reject]` (blind) the confirm dialog's buttons use a ternary for a side effect — behaviour is correct, and a block-bodied closure would trip DCM's `prefer-extracting-callbacks`, which allows arrow closures.
+  - `[low]` `[patch]` (edge) `_SelectAnchor` looked up `ZsMotion.of(context)` in the pointer-up callback, so a release reaching the listener after the select left the tree asserts on a deactivated element (the old code returned early before any lookup) — patched: `blinkFor` is read in build and passed in.
+  - `[false]` `[reject]` (edge) one controller on two anchors at once wipes the live session — same claim as the moved-anchor row above; no caller shares a controller, and a move cannot open a menu between attach and detach.
+  - `[false]` `[reject]` (edge) an owner disposing the controller inside `onSelected` makes `_closeRequested` notify a disposed controller — no `onSelected` disposes a controller (every disposal is post-frame or in the owner's `dispose`); misuse would fail loudly.
+  - `[medium]` `[patch]` (edge) the open notification fires before `show()` — same defect as the first row; patched there.
+  - `[low]` `[reject]` (edge) `_chipMenus` grows with every ref shown — same as the blind row above.
+  - `[low]` `[reject]` (edge) a release-build caller passing `onWhitespaceChanged` without `optionsMenu` loses the menu silently — same as the blind row above.
+  - `[low]` `[patch]` (edge) three older `zs_menu_test.dart` tests never dispose their `ZsMenuController` — patched: `addTearDown(controller.dispose)` after each, as the newer tests do.
+  - `[false]` `[reject]` (edge) `onClose` is skipped when the owner disposes the controller in the frame the anchor leaves, so `_MenuHost.closed` never clears `open` — documented on `ZsMenuController` ("unless the owner has disposed the controller by then"), and `_MenuHostController.attach` already clears a stale `open` when the host mounts again; before this story no close was reported at all.
+  - `[false]` `[reject]` (edge) `_FocusProbe`'s `??=` could mask a null focus at the first build — the probe builds once (its parent `ValueListenableBuilder` rebuilds only when `showDialog` changes), and the expectation `same(button)` fails on any other node.
+  - `[medium]` `[patch]` (verification-gap) no call-site test covers `_RadioRow`'s row hover or `ZsFieldListRow`'s press, both moved onto `ZsHoverPressBuilder`, and Marionette cannot reach hover — patched: a row-hover test in `zs_radio_test.dart` and a press test in `zs_field_list_test.dart`.
+  - `[low]` `[reject]` (verification-gap) `_RadioRow` now rebuilds on press as well — same as the blind row above.
+  - `[false]` `[reject]` (intent) coupling remains in other forms (`GlobalKey<RawTooltipState>`, `GlobalKey<ZsMenuPanelState>`, the anchor's render-object link, `TickerProvider`, last-handed-in copies) — the rule forbids the widget, its `State` and a `BuildContext`; the keys predate the story (the controller creates them and hands them to the widget), a render object is none of the three, a `TickerProvider` is named as fine, and values handed in by calls are what the rule prescribes.
+  - `[false]` `[reject]` (intent) `ZsSplitDivider`, `ZsTooltip` and `ZsSurface` keep their `State`s instead of the ledger's proposed refactors — decision 12.h refactors where removal changes no behaviour; each kept `State`'s WHY names the behaviour removal would change (the divider's reported value reset that only `didUpdateWidget` sees, the tooltip's focus timer that must end with the element, the surface tree its tests assert).
+  - `[medium]` `[patch]` (intent) only the close edge of the `isOpen` listener contract is tested; the open edge reads false — same defect as the first row; patched there.
+  - `[maybe-false]` `[reject]` (intent) the builder's fit with Story 12.9b's `_CollapseButton` (forwards `onEnter`), `_ClearButton` (press from tap down/up/cancel) and `_ListItem` / `_MaskRow` (also track focus) is not checked — if true it is low: an outer `MouseRegion` gives `onEnter`, focus stays separate, and only `_ClearButton`'s press look would last while the pointer drags off until release; settles when Story 12.9b moves them.
+  - `[false]` `[reject]` (intent) "no behaviour change" rests on existing tests and the diff accepts observable shifts — the shifts are the spec's (presence on frames), equivalent (the bubble's hosts: `ZsTooltip` watches its animation, the inspector calls `markClosed`, the graph's `_TipBubble` never reverses, so it never reported before either), or Story 12.9b's (`_CopyIdController`).
+  - `[false]` `[reject]` (intent) the I1–I6 outcomes, check records and commits are missing — the review runs before Finalize, which writes `## Auto Run Result` and commits.
+
 ## Design Notes
 
 **Controller rules (apply to every controller in both packages).**
@@ -147,3 +197,54 @@ App callers (owner of each new `ZsMenuController`; "+dispose" = owner's `dispose
 
 **Manual checks:**
 - Marionette in the running catalogue (`launch_app` with target `widgetbook/main.dart` in `$R/app`, then `zanshinCatalogue.open`): the pages named in the AC, in Paper and Night.
+
+**Verification notes (2026-11-21, final tree after the review patches; the full gate is not run, by the run's gate rule):**
+- Witness searches over `packages/zanshin_ui/lib` and `packages/zanshin_shell/lib`: both `rg` searches return nothing (exit 1); the read of every `ChangeNotifier` / `_*Controller` / `_*Drag` / `_*Motion` / `_*Focus` / `_*View` class found no widget-, `State`- or `BuildContext`-typed field.
+- Ignores search: every `avoid_stateful_widget` ignore left in both packages names an accepted reason (vsync, owned `FocusNode`s, owned text/scroll controllers, the test harness `zs_host.dart`) or is `ZsHoverPressBuilder`, `ZsSplitDivider`, `ZsTooltip` or `ZsSurface` with the behaviour removal would change; `zanshin_shell` has none left.
+- `dart analyze`: `zanshin_ui` 13 issues (all `prefer_single_widget_per_file`, the baseline), `zanshin_shell` no issues, `app` 34 issues (all `prefer_single_widget_per_file`, the baseline).
+- `dcm analyze --root-folder=$R`: `zanshin_ui` 36, `zanshin_shell` 3, `app` 116, all `prefer-match-file-name` (the baseline). The review's two new tests first added 6 `prefer-moving-to-variable` warnings; fixed, back to 36.
+- `dart format --output=none --set-exit-if-changed` over the three packages: 448 files, 0 changed, exit 0.
+- MCP `run_tests`: `zanshin_ui` 504 passed (501 before the review's three new tests), `zanshin_shell` 27 passed.
+- `cargo make test-app`: 2693 passed, exit 0 (222 s).
+- Marionette (implementer, before the review patches): the catalogue's control pages (states matrix, menus, menu and split buttons, select, text field, disclosure, split divider, tooltips) in Paper and Night behave as before; hover cannot be driven there, and the new row-hover and press tests cover it. The review patches (open-notification order, the select's motion lookup) were checked by tests only.
+
+## Auto Run Result
+
+**Status:** done. Code commit `4e10f664`; this spec, the deferred-work mirror and sprint-status in the commit after it.
+
+**Summary.** Every controller in `zanshin_ui` and `zanshin_shell` now holds state and logic only: inputs arrive as call arguments (`attach` / `follow`), widget callbacks are wired in build, and lookups (`ZsMotion.of`, `View.of`, `findRenderObject`, strings) happen in the view. `ZsMenuController` became a caller-owned `ChangeNotifier` that holds the whole menu session, so `ZsMenuAnchor` is stateless; a private render-object link reports `onClose` when the anchor leaves the tree while its menu is open. A new `ZsHoverPressBuilder` carries hover and press; `_RadioRow` and `ZsFieldListRow` use it. `ZsPresence`, `ZsTooltipBubble`, `ZsDisclosure` (controlled only) and `FolderDropTarget` turned stateless; `ZsSplitDivider`, `ZsTooltip` and `ZsSurface` keep their `State` with a WHY that names the behaviour removal would change. Every `app` caller follows the API changes.
+
+**Ledger items:**
+- **I1** — fixed (`4e10f664`): `zs_glass_test.dart`'s `_Probe` is stateless and the test compares elements; its `avoid-unnecessary-stateful-widgets` ignore is gone.
+- **I2** — partly done (`4e10f664`): Story 12.9a's part is in. `ZsMenuController` is a `Listenable` with `isOpen`; listeners hear the open (with `isOpen` already true), the start of the exit and the close; `ZsMenuAnchor` reports `onClose` when it leaves the tree while open, unless the owner has disposed the controller by then. Left for Story 12.9b: `ProjectCapsule` turns stateless; its controller must belong to an owner that outlives the capsule, or the leave report is skipped.
+- **I3** — partly done (`4e10f664`): `ZsHoverPressBuilder` is in `zanshin_ui` (builder `(context, {hovered, pressed})`, named because of `avoid_positional_boolean_parameters`). Left for Story 12.9b: `_CollapseButton`, `_ClearButton`, `_ListItem` and `_MaskRow` move onto it; `_CollapseButton` needs an outer `MouseRegion` for its `onEnter`, and `_ClearButton`'s press look would then last while the pointer drags off until the release (it ends at tap cancel today).
+- **I4** — fixed under decision 12.h (`4e10f664`): seven of the ten turned stateless (`ZsMenuAnchor`, `ZsPresence`, `ZsTooltipBubble`, `ZsDisclosure`, `FolderDropTarget`, `_RadioRow`, `ZsFieldListRow`). `ZsSplitDivider`, `ZsTooltip` and `ZsSurface` keep their `State` as the exceptions 12.h allows: removing them would change behaviour (the divider's reported value reset that only `didUpdateWidget` sees and the cursor portal ending with the element; the tooltip's focus timer ending with the element; the surface tree its tests assert). Nothing is left for this story.
+- **I5** — fixed (`4e10f664`): `_FocusProbe` (`zs_menu_test.dart`) records the focus on its first build, and both `_Probe`s (`zs_fade_test.dart`, `zs_glass_test.dart`) are stateless; the tests compare elements.
+- **I6** — partly done (`4e10f664`): Story 12.9a's part is in; no controller in either package holds a widget, `State` or `BuildContext` (witness searches empty). Left for Story 12.9b: the `app` controllers. `RenderFolderDropTarget` (a render object, not a controller) still holds its widget; that is a question for Ralph in `deferred:`.
+
+**Files changed** (code commit):
+- `packages/zanshin_ui/lib/src/controls/zs_menu.dart` — `ZsMenuController` holds the session and notifies; anchor stateless with the render-object link; panel controller decoupled.
+- `zs_menu_button.dart`, `zs_split_button.dart` — take a required `ZsMenuController`.
+- `zs_select.dart` — non-generic `_SelectController`; view mapping in top-level functions; motion read in build.
+- `zs_control_core.dart`, `zs_text_field.dart`, `zs_segmented.dart`, `zs_slider.dart`, `zs_scroll_area.dart`, `zs_resize_edge.dart`, `zs_split_divider.dart`, `zs_badge.dart`, `zs_confirm_dialog.dart` — controllers decoupled (one shared `_FieldController` for both fields; `_SliderInput` gone).
+- `zs_radio.dart`, `zs_field_list.dart` — rows on `ZsHoverPressBuilder`, stateless.
+- `zs_disclosure.dart` — stateless, `required bool open`, `initiallyOpen` gone.
+- `zs_tooltip.dart` — `_TooltipFocus` decoupled, watches the bubble's animation; `ZsTooltipBubble` stateless; `markClosed` public; `isWarm` test hook.
+- `zs_presence.dart` — stateless on `TweenAnimationBuilder`.
+- `zs_hover_press_builder.dart` (new, exported) — the shared hover/press builder.
+- `materials/zs_sheet.dart`, `materials/zs_surface_transition.dart` — controllers decoupled, exit end reported through a listener; `materials/zs_surface.dart` — WHY only.
+- `packages/zanshin_shell/lib/src/folder_drop_target.dart` — stateless; the render object registers its view.
+- Tests (`zanshin_ui`, `zanshin_shell`) — controllers passed and disposed; menu session, hover/press, disclosure, folder-drop view change, open notification, radio row hover and field-list press tests; probes stateless.
+- `app/lib/**` (bookmark list, card menu, inspector, inspector diff, project capsule, projects tree, immutable page, remotes group, settings view model, operation changes), `app/widgetbook/folders/{controls,graph,projects}.dart`, `app/test/features/graph/{graph_inspector,inspector_diff}_test.dart` — own and dispose their menu controllers; the copy-id bubble starts the warm window when it leaves.
+
+**Review findings:** 31 findings (high 0, medium 4, low 16, false 10, maybe-false 1); see the Review Triage Log.
+- Patches applied (4 entries): the open notification now fires after `show()` (medium; three duplicate rows); call-site tests for the radio row hover and the field-list press (medium); the select's motion lookup moved out of the pointer-up callback (low); three tests dispose their controllers (low).
+- Deferred: nothing new from the review; the two `deferred:` items the implementer added are mirrored in deferred-work.md "Surfaced in Story 12.9a". The review found that the folder-drop note's "public `zanshin_shell` API change" is wrong (the barrel exports only `FolderDragDetails` and `FolderDropTarget`); the mirror says so.
+- Rejected: every `false`, `maybe-false` and `low` row in the triage log carries its reason (shared controllers, disposal order, unpruned chip map, `_RadioRow`'s extra rebuilds, disclosure without `onToggle`, `isWarm`, the tooltip swap branch, `optionsMenu`'s assert, presence rebuilds, test imports, the confirm dialog's ternary, the three kept `State`s, the builder's fit with Story 12.9b's widgets).
+
+**Follow-up review recommended:** false. Patched on this first pass: medium 2, low 2, high 0. Two medium entries were patched, but no specific risk stays unverified: the open-notification and radio-row tests fail on the old code (checked by reverting), the field-list press test asserts the `--fl-on` fill only a pressed row paints, and the suites are green. The select's lookup move (low) has no test of its own; the select suite passes.
+
+**Residual risks:**
+- The catalogue was not driven again after the review patches; tests cover both.
+- `ZsMenuController` reports a leave only when its owner outlives the anchor's frame; Story 12.9b's capsule must pick its owner accordingly.
+- The inspector's chip-menu map keeps one small controller per distinct ref shown while the project is open.
