@@ -38,7 +38,7 @@ class ZsRoot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZsAppearance effective = ZsAppearanceOverride.maybeOf(context)?.applyTo(appearance) ?? appearance;
+    final ZsAppearance effective = appearance.withOverride(ZsAppearanceOverride.maybeOf(context));
     final ThemeData theme = ZsAppTheme.build(effective);
     final ZsColors colors = theme.extension<ZsColors>() ?? ZsColors.resolve(effective);
     final MediaQueryData media = MediaQuery.maybeOf(context) ?? MediaQueryData.fromView(View.of(context));
@@ -67,20 +67,20 @@ class ZsRoot extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The macOS highlight in the appearance that matches the theme (night → darkAqua, paper → aqua), the unemphasized
-  /// one in an inactive window; `--accent-select` / `--select-inactive` without a system value (DS readme.md:175-177).
-  Color _selectionColor(ZsAppearance appearance, ZsColors colors, ShellTheme? shell) {
-    final night = appearance.theme == ZsTheme.night;
-    if (appearance.inactive) {
-      final Color? system = night
-          ? shell?.unemphasizedSelectedTextBackgroundDark
-          : shell?.unemphasizedSelectedTextBackgroundLight;
-      return system ?? colors.selectInactive;
-    }
-    final Color? system = night ? shell?.selectedTextBackgroundDark : shell?.selectedTextBackgroundLight;
-    return system ?? colors.accentSelect;
+/// The macOS highlight in the appearance that matches the theme (night → darkAqua, paper → aqua), the unemphasized
+/// one in an inactive window; `--accent-select` / `--select-inactive` without a system value (DS readme.md:175-177).
+Color _selectionColor(ZsAppearance appearance, ZsColors colors, ShellTheme? shell) {
+  final night = appearance.theme == ZsTheme.night;
+  if (appearance.inactive) {
+    final Color? system = night
+        ? shell?.unemphasizedSelectedTextBackgroundDark
+        : shell?.unemphasizedSelectedTextBackgroundLight;
+    return system ?? colors.selectInactive;
   }
+  final Color? system = night ? shell?.selectedTextBackgroundDark : shell?.selectedTextBackgroundLight;
+  return system ?? colors.accentSelect;
 }
 
 /// Provides the shell's last report below a [ZsRoot]: the scroll area reads `ShellTheme.scrollerStyle` and

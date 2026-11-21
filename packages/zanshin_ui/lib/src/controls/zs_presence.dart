@@ -10,6 +10,9 @@ import 'package:flutter/widgets.dart';
 ///
 /// [exit] comes from the motion tokens — `--dur-exit` for menus, popovers, callouts, select lists and tooltips,
 /// `--dur-exit-lg` for sheets and toasts (DS Presence.prompt.md) — never a literal 120.
+// WHY: the exit Timer and whether the layer is mounted live as long as this widget's element, and its parent only
+// hands a bool; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsPresence extends StatefulWidget {
   /// Shows [builder] while [open] and for [exit] after it.
   const ZsPresence({required this.open, required this.exit, required this.builder, super.key});
@@ -28,44 +31,73 @@ class ZsPresence extends StatefulWidget {
 }
 
 class _ZsPresenceState extends State<ZsPresence> {
-  late bool _mounted = widget.open;
-  var _closing = false;
-  Timer? _timer;
+  late final _presence = _PresenceTimer(open: widget.open);
 
   @override
   void didUpdateWidget(ZsPresence oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _presence.follow(widget, oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _presence.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _presence,
+    builder: (context, _) => _presence.shown ? widget.builder(context, _presence.closing) : const SizedBox.shrink(),
+  );
+}
+
+/// Whether the layer is mounted and leaving, and the timer that ends its exit. It notifies where the presence used
+/// to rebuild: when the exit ends.
+class _PresenceTimer extends ChangeNotifier {
+  _PresenceTimer({required bool open}) : shown = open;
+
+  /// Whether the layer is built.
+  bool shown;
+
+  /// Whether the layer leaves.
+  var closing = false;
+
+  Timer? _timer;
+
+  // Stands in for the State's `mounted`.
+  var _disposed = false;
+
+  /// Opens the layer, or starts its exit, when [widget]'s `open` differs from [oldWidget]'s.
+  void follow(ZsPresence widget, ZsPresence oldWidget) {
     if (widget.open == oldWidget.open) {
       return;
     }
     _timer?.cancel();
     _timer = null;
     if (widget.open) {
-      _mounted = true;
-      _closing = false;
-    } else if (_mounted) {
-      _closing = true;
+      shown = true;
+      closing = false;
+    } else if (shown) {
+      closing = true;
       _timer = Timer(widget.exit, _unmount);
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => _mounted ? widget.builder(context, _closing) : const SizedBox.shrink();
-
   void _unmount() {
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
-    setState(() {
-      _mounted = false;
-      _closing = false;
-      _timer = null;
-    });
+    shown = false;
+    closing = false;
+    _timer = null;
+    notifyListeners();
   }
 }

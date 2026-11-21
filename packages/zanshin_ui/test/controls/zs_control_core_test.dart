@@ -279,6 +279,30 @@ void main() {
     expect(status.pressed, isTrue);
   });
 
+  testWidgets('a new states controller takes over from the old one', (tester) async {
+    final first = WidgetStatesController();
+    final second = WidgetStatesController();
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
+    var builds = 0;
+    void count(ZsControlStatus value) {
+      builds++;
+      status = value;
+    }
+
+    await tester.pumpWidget(zsHost(_Probe(onStatus: count, enabled: false, statesController: first)));
+    await tester.pumpWidget(zsHost(_Probe(onStatus: count, enabled: false, statesController: second)));
+    expect(status.disabled, isTrue, reason: 'the widget seeds the new controller');
+    final before = builds;
+    first.update(WidgetState.hovered, true);
+    await tester.pump();
+    expect(builds, before, reason: 'the old controller no longer drives the control');
+    second.update(WidgetState.hovered, true);
+    await tester.pump();
+    expect(builds, greaterThan(before));
+    expect(status.hovered, isTrue);
+  });
+
   testWidgets('the cursor is the arrow', (tester) async {
     await tester.pumpWidget(zsHost(_Probe(onStatus: record, onActivate: () {})));
     await hover(tester, find.byType(_Probe));

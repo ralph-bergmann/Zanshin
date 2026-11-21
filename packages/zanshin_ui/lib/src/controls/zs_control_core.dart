@@ -71,6 +71,8 @@ class ZsControlStatus {
 /// **Semantics:** one container node with [identifier], the control's [semantics], enabled, the reason as hint, the
 /// text of an enclosing `ZsTooltip` as tooltip (unless it repeats the label or hint), and a tap action that
 /// activates; the painted child's own semantics are excluded unless [excludeChildSemantics] is false.
+// WHY: Flutter needs a State for the FocusNode the core owns when the caller gives none.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsControlCore extends StatefulWidget {
   /// Builds a control from its [ZsControlStatus].
   const ZsControlCore({
@@ -162,6 +164,45 @@ class ZsControlCore extends StatefulWidget {
 }
 
 class _ZsControlCoreState extends State<ZsControlCore> {
+  late final _core = _CoreController(this);
+
+  @override
+  void initState() {
+    super.initState();
+    _core.attach();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _core.followAppearance();
+  }
+
+  @override
+  void didUpdateWidget(ZsControlCore oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _core.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _core.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _core,
+    builder: (context, _) => _CoreBody(core: _core),
+  );
+}
+
+/// What the core keeps beside its widget: the states controller and focus node it owns when the caller gives none,
+/// the hover, the held key and the inactive window. It reads the widget and context through the
+/// [_ZsControlCoreState] it lives and dies with, and notifies where the core used to rebuild.
+class _CoreController extends ChangeNotifier {
+  _CoreController(this._state);
+
   static bool _isActivationKey(LogicalKeyboardKey key) =>
       key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space;
 
@@ -171,6 +212,7 @@ class _ZsControlCoreState extends State<ZsControlCore> {
     return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;
   }
 
+  final _ZsControlCoreState _state;
   WidgetStatesController? _ownStates;
   FocusNode? _ownFocus;
 
@@ -178,35 +220,37 @@ class _ZsControlCoreState extends State<ZsControlCore> {
   var _keyDown = false;
   var _inactive = false;
 
-  WidgetStatesController get _states => widget.statesController ?? (_ownStates ??= WidgetStatesController());
+  // Stands in for the State's `mounted`: the pointer's hit path outlives a control removed mid-press.
+  var _disposed = false;
 
-  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsControlCore'));
+  ZsControlCore get _widget => _state.widget;
 
-  bool get _disabled => !widget.enabled || widget.disabledReason != null;
+  WidgetStatesController get _states => _widget.statesController ?? (_ownStates ??= WidgetStatesController());
 
-  bool get _interactive => !_disabled && !widget.busy;
+  FocusNode get _focus => _widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsControlCore'));
 
-  @override
-  void initState() {
-    super.initState();
+  bool get _disabled => !_widget.enabled || _widget.disabledReason != null;
+
+  bool get _interactive => !_disabled && !_widget.busy;
+
+  /// Starts following the states controller and adds the states the widget drives.
+  void attach() {
     _states.addListener(_changed);
     _seed();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final bool inactive = ZsAppearance.of(context).inactive;
+  /// Takes the window's key state from the appearance.
+  void followAppearance() {
+    final bool inactive = ZsAppearance.of(_state.context).inactive;
     if (inactive != _inactive) {
       _inactive = inactive;
       _syncHover();
     }
   }
 
-  @override
-  void didUpdateWidget(ZsControlCore oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.statesController != widget.statesController) {
+  /// Follows the new widget: another states controller, and the flags that changed against [oldWidget].
+  void follow(ZsControlCore oldWidget) {
+    if (oldWidget.statesController != _widget.statesController) {
       (oldWidget.statesController ?? _ownStates)?.removeListener(_changed);
       _states.addListener(_changed);
       _seed();
@@ -221,112 +265,24 @@ class _ZsControlCoreState extends State<ZsControlCore> {
           ..update(WidgetState.hovered, false);
       }
     }
-    if (oldWidget.selected != widget.selected) {
-      _states.update(WidgetState.selected, widget.selected);
+    if (oldWidget.selected != _widget.selected) {
+      _states.update(WidgetState.selected, _widget.selected);
     }
-    if (oldWidget.error != widget.error) {
-      _states.update(WidgetState.error, widget.error);
+    if (oldWidget.error != _widget.error) {
+      _states.update(WidgetState.error, _widget.error);
     }
-    if (oldWidget.busy != widget.busy) {
+    if (oldWidget.busy != _widget.busy) {
       _syncHover();
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _states.removeListener(_changed);
     _ownStates?.dispose();
     _ownFocus?.dispose();
     super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final String? reason = widget.disabledReason;
-    final SemanticsProperties s = widget.semantics;
-    final status = ZsControlStatus(
-      states: Set<WidgetState>.of(_states.value),
-      busy: widget.busy,
-      inactive: _inactive,
-    );
-    Widget visual = widget.builder(context, status);
-    final ZsRingPlacement? ring = widget.ring;
-    if (ring != null) {
-      visual = ZsFocusRing(
-        visible: status.focusVisible,
-        placement: ring,
-        radius: widget.ringRadius,
-        child: visual,
-      );
-    }
-    if (_disabled && widget.dimWhenDisabled) {
-      visual = Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: visual);
-    }
-    if (widget.excludeChildSemantics) {
-      visual = ExcludeSemantics(child: visual);
-    }
-    final String? hint = reason ?? s.hint;
-    Widget control = Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: _handleKey,
-      child: FocusableActionDetector(
-        enabled: !_disabled,
-        focusNode: _focus,
-        shortcuts: widget.shortcuts,
-        actions: widget.actions,
-        mouseCursor: widget.busy ? SystemMouseCursors.progress : widget.cursor,
-        onShowHoverHighlight: _handleHover,
-        onShowFocusHighlight: _handleFocusHighlight,
-        onFocusChange: _handleFocusChange,
-        child: Listener(
-          onPointerDown: _pointerDown,
-          onPointerUp: _pointerUp,
-          onPointerCancel: _pointerUp,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: widget.onActivate == null || !widget.activateOnTap ? null : _activate,
-            child: visual,
-          ),
-        ),
-      ),
-    );
-    control = Semantics(
-      container: true,
-      identifier: widget.identifier,
-      enabled: !_disabled,
-      label: s.label,
-      value: widget.busy ? zsStrings(context).busyValue : s.value,
-      hint: hint,
-      tooltip: _tooltip(s.label, hint),
-      button: s.button,
-      link: s.link,
-      toggled: s.toggled,
-      checked: s.checked,
-      mixed: s.mixed,
-      selected: s.selected,
-      inMutuallyExclusiveGroup: s.inMutuallyExclusiveGroup,
-      slider: s.slider,
-      textField: s.textField,
-      readOnly: s.readOnly,
-      expanded: s.expanded,
-      header: s.header,
-      increasedValue: s.increasedValue,
-      decreasedValue: s.decreasedValue,
-      onIncrease: _disabled ? null : s.onIncrease,
-      onDecrease: _disabled ? null : s.onDecrease,
-      onTap: _interactive ? (s.onTap ?? (widget.onActivate == null ? null : _activate)) : null,
-      child: control,
-    );
-    if (reason != null) {
-      control = ZsTooltip(
-        message: reason,
-        child: IgnorePointer(child: ExcludeFocus(child: control)),
-      );
-    }
-    return control;
   }
 
   /// Adds the states the widget drives to a new controller, keeping whatever it was forced to.
@@ -334,17 +290,17 @@ class _ZsControlCoreState extends State<ZsControlCore> {
     if (_disabled) {
       _states.update(WidgetState.disabled, true);
     }
-    if (widget.selected) {
+    if (_widget.selected) {
       _states.update(WidgetState.selected, true);
     }
-    if (widget.error) {
+    if (_widget.error) {
       _states.update(WidgetState.error, true);
     }
   }
 
   void _changed() {
-    if (mounted) {
-      setState(() {});
+    if (!_disposed) {
+      notifyListeners();
     }
   }
 
@@ -368,7 +324,7 @@ class _ZsControlCoreState extends State<ZsControlCore> {
 
   void _activate() {
     if (_interactive) {
-      widget.onActivate?.call();
+      _widget.onActivate?.call();
     }
   }
 
@@ -380,13 +336,13 @@ class _ZsControlCoreState extends State<ZsControlCore> {
 
   void _pointerUp(PointerEvent event) {
     // The pointer's hit path outlives a control removed mid-press (the inspector's edge closing during a drag).
-    if (mounted && !_keyDown) {
+    if (!_disposed && !_keyDown) {
       _states.update(WidgetState.pressed, false);
     }
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (!widget.activateOnKeys || !_focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
+    if (!_widget.activateOnKeys || !_focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
       return KeyEventResult.ignored;
     }
     if (event is KeyUpEvent) {
@@ -410,9 +366,108 @@ class _ZsControlCoreState extends State<ZsControlCore> {
     _states.update(WidgetState.pressed, false);
     return KeyEventResult.handled;
   }
+}
 
-  String? _tooltip(String? label, String? hint) {
-    final String? text = ZsTooltip.semanticsOf(context);
-    return text == null || text == label || text == hint ? null : text;
+/// The core's tree for the current states of [core].
+class _CoreBody extends StatelessWidget {
+  const _CoreBody({required this.core});
+
+  final _CoreController core;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsControlCore widget = core._widget;
+    final bool disabled = core._disabled;
+    final String? reason = widget.disabledReason;
+    final SemanticsProperties s = widget.semantics;
+    final status = ZsControlStatus(
+      states: Set<WidgetState>.of(core._states.value),
+      busy: widget.busy,
+      inactive: core._inactive,
+    );
+    Widget visual = widget.builder(context, status);
+    final ZsRingPlacement? ring = widget.ring;
+    if (ring != null) {
+      visual = ZsFocusRing(
+        visible: status.focusVisible,
+        placement: ring,
+        radius: widget.ringRadius,
+        child: visual,
+      );
+    }
+    if (disabled && widget.dimWhenDisabled) {
+      visual = Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: visual);
+    }
+    if (widget.excludeChildSemantics) {
+      visual = ExcludeSemantics(child: visual);
+    }
+    final String? hint = reason ?? s.hint;
+    Widget control = Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: core._handleKey,
+      child: FocusableActionDetector(
+        enabled: !disabled,
+        focusNode: core._focus,
+        shortcuts: widget.shortcuts,
+        actions: widget.actions,
+        mouseCursor: widget.busy ? SystemMouseCursors.progress : widget.cursor,
+        onShowHoverHighlight: core._handleHover,
+        onShowFocusHighlight: core._handleFocusHighlight,
+        onFocusChange: core._handleFocusChange,
+        child: Listener(
+          onPointerDown: core._pointerDown,
+          onPointerUp: core._pointerUp,
+          onPointerCancel: core._pointerUp,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: widget.onActivate == null || !widget.activateOnTap ? null : core._activate,
+            child: visual,
+          ),
+        ),
+      ),
+    );
+    control = Semantics(
+      container: true,
+      identifier: widget.identifier,
+      enabled: !disabled,
+      label: s.label,
+      value: widget.busy ? zsStrings(context).busyValue : s.value,
+      hint: hint,
+      tooltip: _tooltipFor(context, s.label, hint),
+      button: s.button,
+      link: s.link,
+      toggled: s.toggled,
+      checked: s.checked,
+      mixed: s.mixed,
+      selected: s.selected,
+      inMutuallyExclusiveGroup: s.inMutuallyExclusiveGroup,
+      slider: s.slider,
+      textField: s.textField,
+      readOnly: s.readOnly,
+      expanded: s.expanded,
+      header: s.header,
+      increasedValue: s.increasedValue,
+      decreasedValue: s.decreasedValue,
+      onIncrease: disabled ? null : s.onIncrease,
+      onDecrease: disabled ? null : s.onDecrease,
+      onTap: core._interactive ? (s.onTap ?? (widget.onActivate == null ? null : core._activate)) : null,
+      child: control,
+    );
+    if (reason != null) {
+      control = ZsTooltip(
+        message: reason,
+        child: IgnorePointer(child: ExcludeFocus(child: control)),
+      );
+    }
+    return control;
   }
+}
+
+/// The enclosing `ZsTooltip`'s text as the node's tooltip, unless it repeats [label] or [hint].
+String? _tooltipFor(BuildContext context, String? label, String? hint) {
+  final String? text = ZsTooltip.semanticsOf(context);
+  return text == null || text == label || text == hint ? null : text;
 }

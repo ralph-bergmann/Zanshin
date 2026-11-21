@@ -170,7 +170,8 @@ class ZsDragGhost extends StatelessWidget {
                     ),
                   ),
                 if (kind == ZsDragGhostKind.change && workingCopy) _AtBadge(colors: colors, radius: metrics.radiusXs),
-                if (kind == ZsDragGhostKind.change && changeId != null) _id(colors, changeId!),
+                if (kind == ZsDragGhostKind.change && changeId != null)
+                  _ChangeId(colors: colors, id: changeId!, prefix: prefix),
                 Flexible(
                   child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: labelStyle),
                 ),
@@ -223,9 +224,18 @@ class ZsDragGhost extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The id as menus and the card show it: the prefix bold, max(prefix, 8) characters, one `Text.rich`.
-  Widget _id(ZsColors colors, String id) {
+/// The id as menus and the card show it: the prefix bold, max(prefix, 8) characters, one `Text.rich`.
+class _ChangeId extends StatelessWidget {
+  const _ChangeId({required this.colors, required this.id, required this.prefix});
+
+  final ZsColors colors;
+  final String id;
+  final int prefix;
+
+  @override
+  Widget build(BuildContext context) {
     final int bold = prefix.clamp(0, id.length);
     final int shown = math.max(bold, 8).clamp(0, id.length);
     final TextStyle style = zsMono(ZsType.fsId, height: 1.2).copyWith(color: colors.textFaint);

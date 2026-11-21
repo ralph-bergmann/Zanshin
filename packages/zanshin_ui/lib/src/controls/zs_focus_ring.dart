@@ -34,6 +34,8 @@ enum ZsRingPlacement {
 ///
 /// The control decides [visible] — keyboard focus only (`ZsControlCore` reports it; [zsRingFollowsInput] keeps a
 /// pointer press from counting as keyboard).
+// WHY: Flutter needs a State as the vsync of the ring's entrance AnimationController.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsFocusRing extends StatefulWidget {
   /// Rings [child] while [visible].
   const ZsFocusRing({

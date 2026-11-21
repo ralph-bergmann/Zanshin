@@ -30,6 +30,8 @@ _SwitchLook _lerpSwitch(_SwitchLook a, _SwitchLook b, double t) => (
 /// neutral accent of the tokens.
 ///
 /// A Tab stop; Space and ↩ toggle, as macOS. VoiceOver: a switch (toggled) named [label].
+// WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which slide the knob.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSwitch extends StatefulWidget implements ZsControl {
   /// A switch showing [value].
   const ZsSwitch({
@@ -142,7 +144,7 @@ class _ZsSwitchState extends State<ZsSwitch> with TickerProviderStateMixin, Togg
         duration: motion.durToggle,
         curve: motion.easeGlide,
         builder: (context, stretch, _) => ZsLerpBuilder<_SwitchLook>(
-          value: _look(ZsColors.of(context), status),
+          value: _switchLook(ZsColors.of(context), status, on: widget.value),
           lerp: _lerpSwitch,
           duration: motion.durHover,
           curve: motion.easeState,
@@ -154,19 +156,19 @@ class _ZsSwitchState extends State<ZsSwitch> with TickerProviderStateMixin, Togg
       );
     },
   );
+}
 
-  _SwitchLook _look(ZsColors c, ZsControlStatus s) {
-    const clear = Color(0x00000000);
-    if (widget.value) {
-      return (track: c.accent, edge: c.accentLine, knob: c.accentInk, veil: s.hovered ? c.fillOnHover : clear);
-    }
-    return (
-      track: c.bgCard2,
-      edge: s.hovered ? c.edgeHov : c.borderStrong,
-      knob: s.hovered ? c.textMuted : c.textDim,
-      veil: clear,
-    );
+_SwitchLook _switchLook(ZsColors c, ZsControlStatus s, {required bool on}) {
+  const clear = Color(0x00000000);
+  if (on) {
+    return (track: c.accent, edge: c.accentLine, knob: c.accentInk, veil: s.hovered ? c.fillOnHover : clear);
   }
+  return (
+    track: c.bgCard2,
+    edge: s.hovered ? c.edgeHov : c.borderStrong,
+    knob: s.hovered ? c.textMuted : c.textDim,
+    veil: clear,
+  );
 }
 
 class _SwitchPainter extends CustomPainter {

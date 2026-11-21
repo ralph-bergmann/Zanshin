@@ -43,6 +43,9 @@ import 'zs_fade.dart';
 /// Every surface shows the arrow cursor (`SystemMouseCursors.basic`), takes the pointer inside its shape (the
 /// rounded corners let it through) and is a semantics container. Its content's text and icons default to `--text`,
 /// as every DS surface sets `color:var(--text)`, so content shown through an overlay never takes its anchor's colour.
+// WHY: the GlobalKey that carries the content's state across the filter's coming and going must live exactly as long
+// as the surface's element, and only a State does; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSurface extends StatefulWidget {
   /// Paints [child] on the surface the values describe.
   const ZsSurface({

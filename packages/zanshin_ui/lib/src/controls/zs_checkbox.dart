@@ -67,6 +67,8 @@ _CheckLook _lerpCheck(_CheckLook a, _CheckLook b, double t) => (
 /// [value] null is mixed (only with [tristate]); a click on a mixed box selects all. A Tab stop; Space and ↩ toggle.
 /// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip. A [presentational] box
 /// takes no pointer and no focus and is hidden from VoiceOver: the button around it owns the role.
+// WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which draw the mark.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsCheckbox extends StatefulWidget implements ZsControl {
   /// A checkbox showing [value].
   const ZsCheckbox({
@@ -182,7 +184,11 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
     if (widget.presentational) {
       return IgnorePointer(
         child: ExcludeSemantics(
-          child: _box(context, ZsControlStatus(states: <WidgetState>{if (_marked) WidgetState.selected})),
+          child: _Box(
+            checkbox: widget,
+            draw: _draw,
+            status: ZsControlStatus(states: <WidgetState>{if (_marked) WidgetState.selected}),
+          ),
         ),
       );
     }
@@ -202,52 +208,62 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
       ),
       ring: ZsRingPlacement.outside,
       ringRadius: widget.size.radius,
-      builder: _box,
+      builder: (context, status) => _Box(checkbox: widget, draw: _draw, status: status),
     );
     final String? label = widget.label;
     return label == null ? box : ZsTooltip(message: label, child: box);
   }
+}
 
-  _CheckLook _look(ZsColors c, ZsControlStatus s) {
-    const clear = Color(0x00000000);
-    final add = widget.tone == ZsCheckboxTone.add;
-    final Color ink = add ? c.addInk : c.accentInk;
-    if (_marked) {
-      return (
-        fill: add ? c.add : c.accent,
-        edge: add ? c.add : c.accentLine,
-        veil: s.pressed ? c.fillOnPress : (s.hovered ? c.fillOnHover : clear),
-        mark: ink,
-      );
-    }
-    final Color hoverEdge = add ? c.add : c.textMuted;
-    return (
-      fill: s.pressed ? c.flOn : clear,
-      edge: s.hovered || s.pressed ? hoverEdge : c.textFaint,
-      veil: clear,
-      mark: ink,
-    );
-  }
+/// The painted box of [checkbox] for [status]; [draw] draws its mark in.
+class _Box extends StatelessWidget {
+  const _Box({required this.checkbox, required this.draw, required this.status});
 
-  Widget _box(BuildContext context, ZsControlStatus status) {
+  final ZsCheckbox checkbox;
+  final Animation<double> draw;
+  final ZsControlStatus status;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsMotion motion = ZsMotion.of(context);
     return ZsLerpBuilder<double>(
-      value: widget.value == null ? 1 : 0,
+      value: checkbox.value == null ? 1 : 0,
       lerp: (a, b, t) => a + (b - a) * t,
       duration: motion.durToggle,
       curve: motion.easeGlide,
       builder: (context, morph, _) => ZsLerpBuilder<_CheckLook>(
-        value: _look(ZsColors.of(context), status),
+        value: _checkLook(ZsColors.of(context), status, marked: checkbox.value != false, tone: checkbox.tone),
         lerp: _lerpCheck,
         duration: status.pressed ? motion.durInstant : motion.durHover,
         curve: motion.easeState,
         builder: (context, look, _) => CustomPaint(
-          size: Size.square(widget.size.side),
-          painter: _CheckboxPainter(look: look, size: widget.size, draw: _draw, morph: morph),
+          size: Size.square(checkbox.size.side),
+          painter: _CheckboxPainter(look: look, size: checkbox.size, draw: draw, morph: morph),
         ),
       ),
     );
   }
+}
+
+_CheckLook _checkLook(ZsColors c, ZsControlStatus s, {required bool marked, required ZsCheckboxTone tone}) {
+  const clear = Color(0x00000000);
+  final add = tone == ZsCheckboxTone.add;
+  final Color ink = add ? c.addInk : c.accentInk;
+  if (marked) {
+    return (
+      fill: add ? c.add : c.accent,
+      edge: add ? c.add : c.accentLine,
+      veil: s.pressed ? c.fillOnPress : (s.hovered ? c.fillOnHover : clear),
+      mark: ink,
+    );
+  }
+  final Color hoverEdge = add ? c.add : c.textMuted;
+  return (
+    fill: s.pressed ? c.flOn : clear,
+    edge: s.hovered || s.pressed ? hoverEdge : c.textFaint,
+    veil: clear,
+    mark: ink,
+  );
 }
 
 class _CheckboxPainter extends CustomPainter {

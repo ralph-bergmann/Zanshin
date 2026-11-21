@@ -88,6 +88,35 @@ void main() {
       expect(field, paints..something(ringOf(color: c.accentLine, inset: 1)));
     });
 
+    testWidgets('a new text controller and focus node take over from the old ones', (tester) async {
+      final first = ZsTextEditingController();
+      final second = ZsTextEditingController();
+      final firstFocus = FocusNode();
+      final secondFocus = FocusNode();
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      addTearDown(firstFocus.dispose);
+      addTearDown(secondFocus.dispose);
+      await tester.pumpWidget(_field(ZsTextField(controller: first, focusNode: firstFocus, placeholder: 'Summary')));
+      await tester.pumpWidget(_field(ZsTextField(controller: second, focusNode: secondFocus, placeholder: 'Summary')));
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      first.text = 'old';
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'the old controller no longer drives the field');
+      firstFocus.requestFocus();
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      final Finder field = find.byType(ZsTextField);
+      expect(field, paints..something(ringOf(color: c.flBorder, inset: 1)), reason: 'nor does the old focus node');
+      second.text = 'new';
+      await tester.pump();
+      expect(find.text('Summary'), findsNothing);
+      secondFocus.requestFocus();
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(field, paints..something(ringOf(color: c.accentLine, inset: 1)));
+    });
+
     testWidgets('error: an --error edge, an --error-ring halo when focused, and the message line', (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       await tester.pumpWidget(
@@ -394,6 +423,39 @@ void main() {
       addTearDown(states.dispose);
       await tester.pumpWidget(_field(ZsSearchField(statesController: states, shortcutLabel: '/')));
       expect(find.byType(ZsKbd), findsNothing);
+    });
+
+    testWidgets('a new text controller and focus node take over from the old ones', (tester) async {
+      final first = ZsTextEditingController();
+      final second = ZsTextEditingController();
+      final firstFocus = FocusNode();
+      final secondFocus = FocusNode();
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      addTearDown(firstFocus.dispose);
+      addTearDown(secondFocus.dispose);
+      await tester.pumpWidget(
+        _field(ZsSearchField(controller: first, focusNode: firstFocus, shortcutLabel: '/')),
+      );
+      await tester.pumpWidget(
+        _field(ZsSearchField(controller: second, focusNode: secondFocus, shortcutLabel: '/')),
+      );
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      first.text = 'old';
+      expect(tester.binding.hasScheduledFrame, isFalse, reason: 'the old controller no longer drives the field');
+      final Finder keyCap = find.byType(ZsKbd);
+      firstFocus.requestFocus();
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(keyCap, findsOneWidget, reason: 'nor does the old focus node');
+      secondFocus.requestFocus();
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(keyCap, findsNothing);
+      second.text = 'zan';
+      await tester.pump();
+      expect(find.bySemanticsLabel('Clear'), findsOneWidget);
     });
 
     testWidgets('the key cap shows while empty and unfocused; the ✕ replaces it with a query', (tester) async {

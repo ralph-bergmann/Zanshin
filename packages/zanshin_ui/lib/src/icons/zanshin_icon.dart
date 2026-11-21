@@ -31,37 +31,39 @@ class ZanshinIcon extends LeafRenderObjectWidget {
 
   @override
   RenderZanshinIcon createRenderObject(BuildContext context) =>
-      RenderZanshinIcon(picture: _picture(context), side: size.size, color: _color(context));
+      RenderZanshinIcon(picture: _glyph(context, name), side: size.size, color: _tint(context, color));
 
   @override
   void updateRenderObject(BuildContext context, RenderZanshinIcon renderObject) {
     renderObject
-      ..picture = _picture(context)
+      ..picture = _glyph(context, name)
       ..side = size.size
-      ..color = _color(context);
+      ..color = _tint(context, color);
   }
-
-  PictureInfo? _picture(BuildContext context) {
-    final IconRegistry? registry = IconRegistryScope.maybeOf(context);
-    final PictureInfo? picture = registry?[name];
-    // Reported rather than thrown, so the icon still lays out and paints nothing.
-    assert(() {
-      if (registry != null && picture == null) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: FlutterError('ZanshinIcon: no glyph named "$name" in the icon registry.'),
-            library: 'zanshin',
-          ),
-        );
-      }
-      return true;
-    }());
-    return picture;
-  }
-
-  Color _color(BuildContext context) =>
-      color ?? context.dependOnInheritedWidgetOfExactType<IconTheme>()?.data.color ?? ZsColors.of(context).text;
 }
+
+/// The picture of the glyph [name] from the registry above [context], or null.
+PictureInfo? _glyph(BuildContext context, String name) {
+  final IconRegistry? registry = IconRegistryScope.maybeOf(context);
+  final PictureInfo? picture = registry?[name];
+  // Reported rather than thrown, so the icon still lays out and paints nothing.
+  assert(() {
+    if (registry != null && picture == null) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: FlutterError('ZanshinIcon: no glyph named "$name" in the icon registry.'),
+          library: 'zanshin',
+        ),
+      );
+    }
+    return true;
+  }());
+  return picture;
+}
+
+/// [color], else the nearest [IconTheme]'s colour, else `--text`.
+Color _tint(BuildContext context, Color? color) =>
+    color ?? context.dependOnInheritedWidgetOfExactType<IconTheme>()?.data.color ?? ZsColors.of(context).text;
 
 /// The render box of a [ZanshinIcon].
 class RenderZanshinIcon extends RenderBox {

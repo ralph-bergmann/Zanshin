@@ -112,8 +112,9 @@ Widget _everything(ZsAppearance appearance) => zsHost(
 
 /// A stateful leaf, to prove that content keeps its state when the glass turns solid and back.
 // WHY: the test "… paints every glass solid, and switching it at runtime swaps both ways" reads this widget's State
-// objects with `tester.stateList` and checks that the same ones survive the switch.
-// ignore: avoid-unnecessary-stateful-widgets
+// objects with `tester.stateList` and checks that the same ones survive the switch; a test harness whose State is
+// what the test observes; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget, avoid-unnecessary-stateful-widgets
 class _Probe extends StatefulWidget {
   const _Probe();
 

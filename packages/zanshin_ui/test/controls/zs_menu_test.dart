@@ -874,6 +874,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
+    expect(heard, <String>['Commit on', 'Commit off'], reason: 'the highlight goes when the exit starts');
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
     expect(find.byType(ZsMenuPanel), findsNothing);
@@ -883,6 +884,9 @@ void main() {
 }
 
 /// Records the focus at the moment it is first built.
+// WHY: a test harness that reports the focus from its State's `initState`, the moment the widget under test mounts it;
+// no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _FocusProbe extends StatefulWidget {
   const _FocusProbe({required this.onInit, required this.child});
 

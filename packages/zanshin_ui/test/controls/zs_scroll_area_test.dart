@@ -239,6 +239,21 @@ void main() {
       expect(area, noThumb);
     });
 
+    testWidgets('a swapped controller is followed: scrolling the new one shows the bar', (tester) async {
+      await tester.pumpWidget(_area(_controller()));
+      await tester.pump();
+      final ScrollController second = _controller();
+      await tester.pumpWidget(_area(second));
+      await tester.pump();
+      final Finder area = find.byType(ZsScrollArea);
+      expect(area, isNot(_thumb(_c.scrollThumb)));
+      second.jumpTo(100);
+      await tester.pump();
+      await tester.pump(ZsMotion.full.durHover + const Duration(milliseconds: 1));
+      expect(area, _thumb(_c.scrollThumb));
+      await tester.pump(ZsMotion.full.delayScrollHide);
+    });
+
     testWidgets('the legacy scroller style ("Show scroll bars: Always") shows it at rest', (tester) async {
       final ScrollController controller = _controller();
       await tester.pumpWidget(_area(controller, shell: _shell(style: ScrollerStyle.legacy)));

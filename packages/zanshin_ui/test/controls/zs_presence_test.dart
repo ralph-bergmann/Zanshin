@@ -41,6 +41,15 @@ void main() {
     expect(layer, findsNothing);
   });
 
+  testWidgets('removed during its exit, it ends quietly: the exit timer dies with it', (tester) async {
+    await tester.pumpWidget(presence(open: true));
+    await tester.pumpWidget(presence(open: false));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(exit * 2);
+    expect(find.text('layer'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('opening again within the exit keeps the child mounted and not closing', (tester) async {
     final Widget opened = presence(open: true);
     await tester.pumpWidget(opened);

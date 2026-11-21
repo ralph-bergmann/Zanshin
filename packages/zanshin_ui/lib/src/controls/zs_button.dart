@@ -214,77 +214,93 @@ class ZsButton extends StatelessWidget implements ZsControl {
       semantics: SemanticsProperties(button: true, label: label),
       ring: ZsRingPlacement.outside,
       ringRadius: radius,
-      builder: (context, status) => _paint(context, status, metrics, radius),
+      builder: (context, status) => _ButtonFace(button: this, status: status, metrics: metrics, radius: radius),
     );
     return iconOnly ? ZsTooltip(message: label, child: button) : button;
   }
+}
 
-  _Look _look(ZsColors c, ZsControlStatus s, {required bool contrast}) {
-    final bool hover = s.hovered;
-    final bool press = s.pressed;
-    final Color edge = contrast ? c.borderStrong : _clear;
-    switch (variant) {
-      case ZsButtonVariant.quiet:
-        return _flat(
-          press ? c.flPress : (hover ? c.flOn : c.flHover),
-          hover || press ? c.text : c.textMuted,
-          edge: edge,
-        );
-      case ZsButtonVariant.ghost:
-        return _flat(press ? c.flOn : (hover ? c.flHover : _clear), hover || press ? c.text : c.textDim, edge: edge);
-      case ZsButtonVariant.danger:
-        return _flat(
-          press ? c.dangerPress : (hover ? c.dangerHover : _clear),
-          hover || press ? c.rem : c.textDim,
-          edge: edge,
-        );
-      case ZsButtonVariant.primary:
-        return (
-          fillA: press ? c.primaryFillAPress : (hover ? c.primaryFillAHover : c.primaryFillA),
-          fillB: press ? c.primaryFillBPress : (hover ? c.primaryFillBHover : c.primaryFillB),
-          ring: hover || press ? c.primaryRingHover : c.primaryRing,
-          edge: _clear,
-          text: c.text,
-          icon: c.primaryIcon,
-        );
-      case ZsButtonVariant.destructive:
-        return (
-          fillA: press ? c.destructiveFillAPress : (hover ? c.destructiveFillAHover : c.destructiveFillA),
-          fillB: press ? c.destructiveFillBPress : (hover ? c.destructiveFillBHover : c.destructiveFillB),
-          ring: hover || press ? c.destructiveRingHover : c.destructiveRing,
-          edge: _clear,
-          text: c.text,
-          icon: c.rem,
-        );
-    }
+_Look _buttonLook(ZsColors c, ZsControlStatus s, ZsButtonVariant variant, {required bool contrast}) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
+  final Color edge = contrast ? c.borderStrong : _clear;
+  switch (variant) {
+    case ZsButtonVariant.quiet:
+      return _flat(
+        press ? c.flPress : (hover ? c.flOn : c.flHover),
+        hover || press ? c.text : c.textMuted,
+        edge: edge,
+      );
+    case ZsButtonVariant.ghost:
+      return _flat(press ? c.flOn : (hover ? c.flHover : _clear), hover || press ? c.text : c.textDim, edge: edge);
+    case ZsButtonVariant.danger:
+      return _flat(
+        press ? c.dangerPress : (hover ? c.dangerHover : _clear),
+        hover || press ? c.rem : c.textDim,
+        edge: edge,
+      );
+    case ZsButtonVariant.primary:
+      return (
+        fillA: press ? c.primaryFillAPress : (hover ? c.primaryFillAHover : c.primaryFillA),
+        fillB: press ? c.primaryFillBPress : (hover ? c.primaryFillBHover : c.primaryFillB),
+        ring: hover || press ? c.primaryRingHover : c.primaryRing,
+        edge: _clear,
+        text: c.text,
+        icon: c.primaryIcon,
+      );
+    case ZsButtonVariant.destructive:
+      return (
+        fillA: press ? c.destructiveFillAPress : (hover ? c.destructiveFillAHover : c.destructiveFillA),
+        fillB: press ? c.destructiveFillBPress : (hover ? c.destructiveFillBHover : c.destructiveFillB),
+        ring: hover || press ? c.destructiveRingHover : c.destructiveRing,
+        edge: _clear,
+        text: c.text,
+        icon: c.rem,
+      );
   }
+}
 
-  Widget _paint(BuildContext context, ZsControlStatus status, ZsMetrics metrics, double radius) {
+/// The painted face of [button] for [status].
+class _ButtonFace extends StatelessWidget {
+  const _ButtonFace({required this.button, required this.status, required this.metrics, required this.radius});
+
+  final ZsButton button;
+  final ZsControlStatus status;
+  final ZsMetrics metrics;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsButtonVariant variant = button.variant;
+    final bool busy = button.busy;
+    final bool iconOnly = button.iconOnly;
+    final bool large = button._large;
+    final bool withChevron = button._chevron;
     final ZsColors colors = ZsColors.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final bool contrast = ZsAppearance.of(context).increasedContrast;
-    final double height = _large ? metrics.controlXl : metrics.controlMd;
-    final ZsIconSize iconSize = _large ? ZsIconSize.lg : ZsIconSize.md;
+    final double height = large ? metrics.controlXl : metrics.controlMd;
+    final ZsIconSize iconSize = large ? ZsIconSize.lg : ZsIconSize.md;
     return ZsLerpBuilder<_Look>(
-      value: _look(colors, status, contrast: contrast),
+      value: _buttonLook(colors, status, variant, contrast: contrast),
       lerp: _lerpLook,
       duration: status.pressed ? motion.durInstant : motion.durHover,
       curve: motion.easeState,
       builder: (context, look, _) {
-        final String? glyph = icon;
+        final String? glyph = button.icon;
         final Widget? mark = busy
             ? ZsSpinner(size: iconSize, color: look.icon)
             : (glyph == null ? null : ZanshinIcon(glyph, size: iconSize, color: look.icon));
-        final double gap = _large ? 8 : 7;
+        final double gap = large ? 8 : 7;
         // The menu's chevron sits 5 after the label and 4 nearer the edge (DS actions.css `.zs-menubtn>span{gap:5px}`,
         // `.zs-btn.zs-menubtn{padding-right:8px}`).
-        final double chevronPull = _chevron ? 4 : 0;
+        final double chevronPull = withChevron ? 4 : 0;
         final Widget chevron = ZanshinIcon(
           ZI.chevronDown,
           size: ZsIconSize.sm,
           color: look.text.withValues(alpha: look.text.a * .75),
         );
-        final Widget content = iconOnly && _chevron
+        final Widget content = iconOnly && withChevron
             // The icon-only menu button: 26 high, padding 0 5 0 6, the glyph and the chevron 2 apart (DS
             // components/actions/actions.css `.zs-menubtn.is-icon`).
             ? SizedBox(
@@ -296,9 +312,9 @@ class ZsButton extends StatelessWidget implements ZsControl {
                     spacing: 2,
                     children: <Widget>[
                       ZanshinIcon(
-                        icon!,
+                        button.icon!,
                         size: ZsIconSize.md,
-                        color: _active && onPressed != null ? colors.accent : look.icon,
+                        color: button._active && button.onPressed != null ? colors.accent : look.icon,
                       ),
                       chevron,
                     ],
@@ -314,7 +330,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
                 height: height,
                 child: Padding(
                   // `padding:0 12px` (lg `0 16px 0 13px`; DS components/actions/actions.css:4, :8).
-                  padding: _large
+                  padding: large
                       ? EdgeInsets.fromLTRB(13, 0, 16 - chevronPull, 0)
                       : EdgeInsets.fromLTRB(12, 0, 12 - chevronPull, 0),
                   child: Row(
@@ -322,20 +338,20 @@ class ZsButton extends StatelessWidget implements ZsControl {
                     children: <Widget>[
                       if (mark != null) ...<Widget>[mark, SizedBox(width: gap)],
                       Text(
-                        label,
+                        button.label,
                         style: ZsType.control.copyWith(
                           color: look.text,
-                          fontSize: _large ? ZsType.fsBase : null,
+                          fontSize: large ? ZsType.fsBase : null,
                         ),
                         softWrap: false,
                       ),
-                      if (_chevron) ...<Widget>[const SizedBox(width: 5), chevron],
+                      if (withChevron) ...<Widget>[const SizedBox(width: 5), chevron],
                     ],
                   ),
                 ),
               );
         final Widget painted = CustomPaint(painter: _LookPainter(look, radius), child: content);
-        if (!(_large && variant == ZsButtonVariant.primary)) {
+        if (!(large && variant == ZsButtonVariant.primary)) {
           return painted;
         }
         final ZsElevation elevation = ZsElevation.of(context);

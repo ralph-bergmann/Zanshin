@@ -57,6 +57,8 @@ class ZsToastAction {
 /// [actionFocusSkip] keeps the buttons out of Tab (the toast is not in the Tab order while you work; DS
 /// Toast.prompt.md:15) — they still take focus when it is moved to them. VoiceOver: success and warn are a polite live
 /// region, error a `SemanticsRole.alert`; the label is the plain text.
+// WHY: Flutter needs a State for the buttons' FocusNodes it owns.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsToast extends StatefulWidget {
   /// A toast saying [message].
   const ZsToast({
@@ -97,8 +99,11 @@ class ZsToast extends StatefulWidget {
 
   @override
   State<ZsToast> createState() => _ZsToastState();
+}
 
-  /// This toast with [actionFocusSkip] set to [skip] (the host decides it).
+/// The host's copy of a [ZsToast] with another [ZsToast.actionFocusSkip].
+extension ZsToastActionFocusSkip on ZsToast {
+  /// This toast with [ZsToast.actionFocusSkip] set to [skip] (the host decides it).
   ZsToast withActionFocusSkip(bool skip) => ZsToast(
     message: message,
     tone: tone,
@@ -113,15 +118,11 @@ class ZsToast extends StatefulWidget {
 }
 
 class _ZsToastState extends State<ZsToast> {
-  // One per action, then the ×'s. A node of its own, not an `ExcludeFocusTraversal` above: a `Focus` rebuilt under one
-  // writes its node's ancestor-derived `skipTraversal` back as its own, and the button would stay skipped.
-  final _nodes = <FocusNode>[];
+  final _nodes = _ToastNodes();
 
   @override
   void dispose() {
-    for (final FocusNode node in _nodes) {
-      node.dispose();
-    }
+    _nodes.dispose();
     super.dispose();
   }
 
@@ -159,10 +160,16 @@ class _ZsToastState extends State<ZsToast> {
           Padding(
             // `margin-left:4px` (DS components/overlays/overlays.css:17).
             padding: EdgeInsets.only(left: i == 0 ? 4 : 0),
-            child: _ActionButton(action: action, focusNode: _node(i)),
+            child: _ActionButton(
+              action: action,
+              focusNode: _nodes.node(i, skip: widget.actionFocusSkip),
+            ),
           ),
         if (widget.onDismiss case final VoidCallback dismiss)
-          _DismissButton(onPressed: dismiss, focusNode: _node(actions.length)),
+          _DismissButton(
+            onPressed: dismiss,
+            focusNode: _nodes.node(actions.length, skip: widget.actionFocusSkip),
+          ),
       ],
     );
     return Semantics(
@@ -183,12 +190,26 @@ class _ZsToastState extends State<ZsToast> {
       ),
     );
   }
+}
 
-  FocusNode _node(int i) {
+/// The toast's button focus nodes: one per action, then the ×'s. A node of its own, not an `ExcludeFocusTraversal`
+/// above: a `Focus` rebuilt under one writes its node's ancestor-derived `skipTraversal` back as its own, and the
+/// button would stay skipped.
+class _ToastNodes {
+  final _nodes = <FocusNode>[];
+
+  /// The node of button [i], made on first use, with Tab skipping it when [skip].
+  FocusNode node(int i, {required bool skip}) {
     while (_nodes.length <= i) {
       _nodes.add(FocusNode(debugLabel: 'ZsToast button'));
     }
-    return _nodes[i]..skipTraversal = widget.actionFocusSkip;
+    return _nodes[i]..skipTraversal = skip;
+  }
+
+  void dispose() {
+    for (final FocusNode node in _nodes) {
+      node.dispose();
+    }
   }
 }
 

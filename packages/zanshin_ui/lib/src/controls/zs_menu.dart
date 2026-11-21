@@ -157,7 +157,7 @@ final class ZsMenuNote extends ZsMenuEntry {
 
 /// Opens and closes a [ZsMenuAnchor]'s menu.
 class ZsMenuController {
-  _ZsMenuAnchorState? _anchor;
+  _MenuAnchorController? _anchor;
 
   /// Whether the menu shows (also while it leaves).
   bool get isOpen => _anchor?._menu.isOpen ?? false;
@@ -205,6 +205,9 @@ class ZsMenuController {
 /// VoiceOver: the menu is a container named by [semanticLabel], else by [subject]; each row a button named by its
 /// label, its dot's meaning and its command (the Project menu's bookmark; checked for a check item, in a mutually
 /// exclusive group for a radio item), the highlighted one selected and focused.
+// WHY: the anchor owns its RawMenuAnchor's MenuController, its own ZsMenuController when none is given, and whether
+// the menu leaves; no parent hands it a listenable to keep them in; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsMenuAnchor extends StatefulWidget implements ZsControl {
   /// A menu of [entries] over the widget [builder] builds.
   const ZsMenuAnchor({
@@ -270,6 +273,49 @@ class ZsMenuAnchor extends StatefulWidget implements ZsControl {
 }
 
 class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
+  late final _anchor = _MenuAnchorController(this);
+
+  @override
+  void initState() {
+    super.initState();
+    _anchor.attach();
+  }
+
+  @override
+  void didUpdateWidget(ZsMenuAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _anchor.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _anchor.dispose();
+    super.dispose();
+  }
+
+  // RawMenuAnchor puts its builder's child in the menu's tap group, so a click there would count as inside. The
+  // anchor wraps an empty, never-hit box of the content's rect instead: a click anywhere outside the panel (the content
+  // too, the menu button itself) closes the menu and is consumed, while placement keeps the content's rect.
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _anchor,
+    builder: (context, _) => Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        widget.builder(context, _anchor._controller),
+        Positioned.fill(child: _MenuAnchorOverlay(anchor: _anchor)),
+      ],
+    ),
+  );
+}
+
+/// What a [ZsMenuAnchor] keeps: its RawMenuAnchor's controller, its own [ZsMenuController] when none is given, the
+/// opener and whether the menu leaves. It reads the anchor's widget through the [_ZsMenuAnchorState] it lives and dies
+/// with, and notifies where the anchor used to rebuild.
+class _MenuAnchorController extends ChangeNotifier {
+  _MenuAnchorController(this._state);
+
+  final _ZsMenuAnchorState _state;
   final _menu = MenuController();
   ZsMenuController? _ownController;
   FocusNode? _opener;
@@ -277,18 +323,16 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
   var _refocus = false;
   VoidCallback? _hide;
 
-  ZsMenuController get _controller => widget.controller ?? (_ownController ??= ZsMenuController());
+  ZsMenuAnchor get _widget => _state.widget;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller._anchor = this;
-  }
+  ZsMenuController get _controller => _widget.controller ?? (_ownController ??= ZsMenuController());
 
-  @override
-  void didUpdateWidget(ZsMenuAnchor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
+  /// Lets the anchor's controller reach this one.
+  void attach() => _controller._anchor = this;
+
+  /// Moves the link to the new widget's controller when it is another one than [oldWidget]'s.
+  void follow(ZsMenuAnchor oldWidget) {
+    if (oldWidget.controller != _widget.controller) {
       (oldWidget.controller ?? _ownController)?._anchor = null;
       _controller._anchor = this;
     }
@@ -301,18 +345,6 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
     }
     super.dispose();
   }
-
-  // RawMenuAnchor puts its builder's child in the menu's tap group, so a click there would count as inside. The
-  // anchor wraps an empty, never-hit box of the content's rect instead: a click anywhere outside the panel (the content
-  // too, the menu button itself) closes the menu and is consumed, while placement keeps the content's rect.
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.passthrough,
-    children: <Widget>[
-      widget.builder(context, _controller),
-      Positioned.fill(child: _anchor()),
-    ],
-  );
 
   void _open(Offset? position) {
     // Opened again while open (a caller's `open` while the menu shows; clicks in the anchor area only close it): focus
@@ -331,6 +363,8 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
     _menu.close();
   }
 
+  void _dismiss() => _close(refocus: true);
+
   void _refocusOpener() {
     final FocusNode? opener = _opener;
     if (opener != null && opener != FocusManager.instance.rootScope && (opener.context?.mounted ?? false)) {
@@ -344,29 +378,52 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
     _close(refocus: false);
   }
 
-  Widget _anchor() => RawMenuAnchor(
-    controller: _menu,
+  void _openRequested(Offset? position, VoidCallback show) {
+    _hide = null;
+    _closing = false;
+    notifyListeners();
+    show();
+  }
+
+  void _closeRequested(VoidCallback hide) {
+    if (_closing) {
+      return;
+    }
+    _hide = hide;
+    _closing = true;
+    notifyListeners();
+  }
+
+  void _closed() {
+    if (_refocus) {
+      _refocusOpener();
+    }
+    _refocus = false;
+    _widget.onClose?.call();
+  }
+
+  /// The panel's exit is over: the overlay goes.
+  void _exited() {
+    final VoidCallback? hide = _hide;
+    _hide = null;
+    hide?.call();
+  }
+}
+
+/// The anchor's RawMenuAnchor and the menu it shows.
+class _MenuAnchorOverlay extends StatelessWidget {
+  const _MenuAnchorOverlay({required this.anchor});
+
+  final _MenuAnchorController anchor;
+
+  @override
+  Widget build(BuildContext context) => RawMenuAnchor(
+    controller: anchor._menu,
     consumeOutsideTaps: true,
-    onOpenRequested: (position, show) {
-      _hide = null;
-      setState(() => _closing = false);
-      show();
-    },
-    onCloseRequested: (hide) {
-      if (_closing) {
-        return;
-      }
-      _hide = hide;
-      setState(() => _closing = true);
-    },
-    onOpen: widget.onOpen,
-    onClose: () {
-      if (_refocus) {
-        _refocusOpener();
-      }
-      _refocus = false;
-      widget.onClose?.call();
-    },
+    onOpenRequested: anchor._openRequested,
+    onCloseRequested: anchor._closeRequested,
+    onOpen: anchor._widget.onOpen,
+    onClose: anchor._closed,
     overlayBuilder: (context, info) => Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: _MenuLayout(anchor: info.anchorRect, position: info.position),
@@ -374,26 +431,22 @@ class _ZsMenuAnchorState extends State<ZsMenuAnchor> {
           groupId: info.tapRegionGroupId,
           // A root anchor closes only its submenus on an outside tap; the menu closes itself. A click in the anchor's own
           // area is consumed, so the opener gets focus back there (a list keeps taking its keys).
-          onTapOutside: (event) => _close(refocus: info.anchorRect.contains(event.position)),
+          onTapOutside: (event) => anchor._close(refocus: info.anchorRect.contains(event.position)),
           child: Semantics(
-            identifier: widget.identifier,
+            identifier: anchor._widget.identifier,
             child: ZsMenuPanel(
-              entries: widget.entries,
-              subject: widget.subject,
-              semanticLabel: widget.semanticLabel,
-              headLeading: widget.headLeading,
-              blink: widget.blink,
-              minWidth: widget.width ?? ZsMenuPanel.defaultMinWidth,
-              maxWidth: widget.width ?? widget.maxWidth,
-              cmdMaxWidth: widget.cmdMaxWidth,
-              closing: _closing,
-              onClosed: () {
-                final VoidCallback? hide = _hide;
-                _hide = null;
-                hide?.call();
-              },
-              onActivated: _activated,
-              onDismiss: () => _close(refocus: true),
+              entries: anchor._widget.entries,
+              subject: anchor._widget.subject,
+              semanticLabel: anchor._widget.semanticLabel,
+              headLeading: anchor._widget.headLeading,
+              blink: anchor._widget.blink,
+              minWidth: anchor._widget.width ?? ZsMenuPanel.defaultMinWidth,
+              maxWidth: anchor._widget.width ?? anchor._widget.maxWidth,
+              cmdMaxWidth: anchor._widget.cmdMaxWidth,
+              closing: anchor._closing,
+              onClosed: anchor._exited,
+              onActivated: anchor._activated,
+              onDismiss: anchor._dismiss,
             ),
           ),
         ),
@@ -478,6 +531,8 @@ class _SubmenuLayout extends SingleChildLayoutDelegate {
 
 /// The menu panel itself: the material, the rows, the keys, the highlight, submenus and the blink. Shared by
 /// [ZsMenuAnchor], the select's list and the text field's context menu; not exported.
+// WHY: Flutter needs a State for the panel's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsMenuPanel extends StatefulWidget {
   /// A panel of [entries].
   const ZsMenuPanel({
@@ -582,10 +637,41 @@ class ZsMenuPanel extends StatefulWidget {
   State<ZsMenuPanel> createState() => ZsMenuPanelState();
 }
 
-/// The panel's state; an owner activates a row through [activateEntry] (the select's press – drag – release).
+/// The panel's state; an owner activates a row through its [controller] (the select's press – drag – release).
 class ZsMenuPanelState extends State<ZsMenuPanel> {
-  /// `padding:5px` (DS components/menus/menus.css:6).
-  static const double _padding = 5;
+  /// The panel's focus, highlight, submenus, typeahead and blink, which live and die with this state.
+  late final controller = ZsMenuPanelController._(this);
+
+  @override
+  void initState() {
+    super.initState();
+    controller._attach();
+  }
+
+  @override
+  void didUpdateWidget(ZsMenuPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    controller._follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _Panel(panel: controller),
+  );
+}
+
+/// What a [ZsMenuPanel] keeps: its focus, the highlight, the open submenu, typeahead and the blink. It reads the
+/// panel's widget and context through the [ZsMenuPanelState] it lives and dies with, and notifies where the panel used
+/// to rebuild. An owner activates a row through [activateEntry].
+class ZsMenuPanelController extends ChangeNotifier {
+  ZsMenuPanelController._(this._state);
 
   static bool _inTriangle(Offset p, Offset a, Offset b, Offset c) {
     double side(Offset u, Offset v, Offset w) => (u.dx - w.dx) * (v.dy - w.dy) - (v.dx - w.dx) * (u.dy - w.dy);
@@ -597,8 +683,9 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     return !(negative && positive);
   }
 
+  final ZsMenuPanelState _state;
   final _focus = FocusNode(debugLabel: 'ZsMenuPanel');
-  late int _hiValue = widget.highlight ?? -1;
+  late int _hiValue = _widget.highlight ?? -1;
 
   /// The row whose `ZsMenuItem.onHighlight` last heard true, or −1.
   var _announced = -1;
@@ -623,46 +710,68 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
   Timer? _typeTimer;
   final _blinkTimers = <Timer>[];
 
+  // Stands in for the State's `mounted`: a microtask, a post-frame callback or a timer may still run after the panel
+  // is gone.
+  var _disposed = false;
+
+  ZsMenuPanel get _widget => _state.widget;
+
+  BuildContext get _context => _state.context;
+
   int get _hi => _hiValue;
 
   set _hi(int value) {
     _hiValue = value;
-    if (!widget.closing) {
+    if (!_widget.closing) {
       _announce(value);
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.highlight != null) {
-      _keyboard = true;
-      // The first highlight is set while the overlay builds: tell its row once that is over.
-      scheduleMicrotask(() {
-        if (mounted && !widget.closing && _announced == -1) {
-          _announce(_hi);
+  /// Activates the entry at [index] as a click does: the blink, then `ZsMenuPanel.onActivated`.
+  void activateEntry(int index) {
+    if (_busy || index < 0 || index >= _widget.entries.length) {
+      return;
+    }
+    final ZsMenuEntry entry = _widget.entries[index];
+    if (entry is! ZsMenuItem || !entry.actionable) {
+      return;
+    }
+    if (entry.submenu != null) {
+      _openSub(index, byKey: _keyboard);
+      return;
+    }
+    if (!_widget.blink) {
+      _widget.onActivated(entry);
+      return;
+    }
+    final Duration blink = ZsMotion.of(_context).durBlink;
+    _busy = true;
+    _hi = index;
+    _blinkAt = index;
+    notifyListeners();
+    _blinkTimers.add(
+      Timer(blink, () {
+        if (_disposed) {
+          return;
         }
-      });
-    }
-    if (widget.takeFocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !widget.closing) {
-          _focus.requestFocus();
-        }
-      });
-    }
-  }
-
-  @override
-  void didUpdateWidget(ZsMenuPanel oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.closing && !oldWidget.closing) {
-      _announceGone();
-    }
+        _blinkAt = -1;
+        notifyListeners();
+        _blinkTimers.add(
+          Timer(blink, () {
+            if (_disposed) {
+              return;
+            }
+            _busy = false;
+            _widget.onActivated(entry);
+          }),
+        );
+      }),
+    );
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _announceGone();
     _subTimer?.cancel();
     _typeTimer?.cancel();
@@ -673,69 +782,33 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final children = <Widget>[];
-    final String? subject = widget.subject;
-    final Widget? leading = widget.headLeading;
-    if (subject != null || leading != null) {
-      children.add(_Head(subject: subject, leading: leading));
-    }
-    for (var i = 0; i < widget.entries.length; i++) {
-      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
-      children.add(switch (widget.entries[i]) {
-        ZsMenuSeparator() => _Separator(key: key),
-        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
-        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
-        final ZsMenuItem item => _row(context, i, item, key),
+  void _attach() {
+    if (_widget.highlight != null) {
+      _keyboard = true;
+      // The first highlight is set while the overlay builds: tell its row once that is over.
+      scheduleMicrotask(() {
+        if (!_disposed && !_widget.closing && _announced == -1) {
+          _announce(_hi);
+        }
       });
     }
-    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
-    // and padding come off the content's.
-    const double edges = 2 * (_padding + ZsSurface.borderWidth);
-    final Widget body = ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: math.max(0, widget.minWidth - edges),
-        maxWidth: math.max(0, widget.maxWidth - edges),
-      ),
-      child: IntrinsicWidth(
-        child: SingleChildScrollView(
-          controller: widget.scrollController,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
-        ),
-      ),
-    );
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: widget.semanticLabel ?? subject,
-      child: ZsSurfaceTransition(
-        motion: ZsSurfaceMotion.menu,
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        origin: widget.origin,
-        child: Focus(
-          focusNode: _focus,
-          onKeyEvent: _handleKey,
-          skipTraversal: true,
-          includeSemantics: false,
-          child: MouseRegion(
-            onEnter: (_) => widget.onPointerEnter?.call(),
-            onHover: (event) => _hover(event.position),
-            onExit: (_) => _leave(),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(color: colors.text),
-              child: ZsMenuMaterial(padding: const EdgeInsets.all(_padding), child: body),
-            ),
-          ),
-        ),
-      ),
-    );
+    if (_widget.takeFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed && !_widget.closing) {
+          _focus.requestFocus();
+        }
+      });
+    }
   }
 
-  ZsMenuItem? _itemAt(int index) => index >= 0 && index < widget.entries.length
-      ? switch (widget.entries[index]) {
+  void _follow(ZsMenuPanel oldWidget) {
+    if (_widget.closing && !oldWidget.closing) {
+      _announceGone();
+    }
+  }
+
+  ZsMenuItem? _itemAt(int index) => index >= 0 && index < _widget.entries.length
+      ? switch (_widget.entries[index]) {
           final ZsMenuItem item => item,
           _ => null,
         }
@@ -770,11 +843,10 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       return;
     }
     _closeSub();
-    setState(() {
-      _sub = index;
-      _subByKey = byKey;
-      _subKeys[index] = GlobalKey(debugLabel: 'ZsMenuPanel submenu $index');
-    });
+    _sub = index;
+    _subByKey = byKey;
+    _subKeys[index] = GlobalKey(debugLabel: 'ZsMenuPanel submenu $index');
+    notifyListeners();
     _subController(index).open();
   }
 
@@ -784,51 +856,21 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       return;
     }
     _subControllers[open]?.close();
-    if (mounted) {
-      setState(() => _sub = -1);
+    if (!_disposed) {
+      _sub = -1;
+      notifyListeners();
     }
   }
 
-  /// Activates the entry at [index] as a click does: the blink, then `ZsMenuPanel.onActivated`.
-  void activateEntry(int index) {
-    if (_busy || index < 0 || index >= widget.entries.length) {
-      return;
-    }
-    final ZsMenuEntry entry = widget.entries[index];
-    if (entry is! ZsMenuItem || !entry.actionable) {
-      return;
-    }
-    if (entry.submenu != null) {
-      _openSub(index, byKey: _keyboard);
-      return;
-    }
-    if (!widget.blink) {
-      widget.onActivated(entry);
-      return;
-    }
-    final Duration blink = ZsMotion.of(context).durBlink;
-    setState(() {
-      _busy = true;
-      _hi = index;
-      _blinkAt = index;
-    });
-    _blinkTimers.add(
-      Timer(blink, () {
-        if (!mounted) {
-          return;
-        }
-        setState(() => _blinkAt = -1);
-        _blinkTimers.add(
-          Timer(blink, () {
-            if (!mounted) {
-              return;
-            }
-            _busy = false;
-            widget.onActivated(entry);
-          }),
-        );
-      }),
-    );
+  /// A submenu's ← or Esc: it closes, and focus comes back to this panel.
+  void _dismissSub() {
+    _closeSub();
+    _focus.requestFocus();
+  }
+
+  void _tap(int index) {
+    _keyboard = false;
+    activateEntry(index);
   }
 
   /// Whether [point] lies in the triangle from the pointer's last spot to the open submenu's near corners (DS
@@ -849,18 +891,19 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     if (_busy) {
       return;
     }
-    final ZsMenuEntry entry = widget.entries[index];
+    final ZsMenuEntry entry = _widget.entries[index];
     if (entry is! ZsMenuItem || !entry.actionable) {
       return;
     }
     _subTimer?.cancel();
-    final ZsMotion motion = ZsMotion.of(context);
+    final ZsMotion motion = ZsMotion.of(_context);
     if (_sub >= 0 && _sub != index && _aiming(position)) {
       _subTimer = Timer(motion.delaySubmenuOut, () {
-        if (!mounted) {
+        if (_disposed) {
           return;
         }
-        setState(() => _hi = index);
+        _hi = index;
+        notifyListeners();
         if (entry.submenu != null) {
           _openSub(index, byKey: false);
         } else {
@@ -869,14 +912,13 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       });
       return;
     }
-    setState(() {
-      _keyboard = false;
-      _hi = index;
-    });
+    _keyboard = false;
+    _hi = index;
+    notifyListeners();
     if (entry.submenu != null) {
       if (_sub != index) {
         _subTimer = Timer(motion.delaySubmenu, () {
-          if (mounted) {
+          if (!_disposed) {
             _openSub(index, byKey: false);
           }
         });
@@ -888,7 +930,8 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
 
   void _hover(Offset position) {
     if (_keyboard) {
-      setState(() => _keyboard = false);
+      _keyboard = false;
+      notifyListeners();
     }
     if (_sub < 0 || !_aiming(position)) {
       _lastPointer = position;
@@ -897,23 +940,23 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
 
   void _leave() {
     if (!_keyboard && _sub < 0 && !_busy) {
-      setState(() => _hi = -1);
+      _hi = -1;
+      notifyListeners();
     }
   }
 
   void _type(String character) {
     _typeTimer?.cancel();
     _typed += character.toLowerCase();
-    _typeTimer = Timer(ZsMotion.of(context).durTypeahead, () => _typed = '');
-    final List<ZsMenuEntry> entries = widget.entries;
+    _typeTimer = Timer(ZsMotion.of(_context).durTypeahead, () => _typed = '');
+    final List<ZsMenuEntry> entries = _widget.entries;
     final int from = math.max(0, _typed.length > 1 ? _hi : _hi + 1);
     for (var n = 0; n < entries.length; n++) {
       final int j = (from + n) % entries.length;
       if (entries[j] case final ZsMenuItem item when item.actionable && item._match.startsWith(_typed)) {
-        setState(() {
-          _keyboard = true;
-          _hi = j;
-        });
+        _keyboard = true;
+        _hi = j;
+        notifyListeners();
         return;
       }
     }
@@ -927,23 +970,21 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       return KeyEventResult.handled;
     }
     final LogicalKeyboardKey key = event.logicalKey;
-    final List<ZsMenuEntry> entries = widget.entries;
+    final List<ZsMenuEntry> entries = _widget.entries;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       final down = key == LogicalKeyboardKey.arrowDown;
       _closeSub();
-      setState(() {
-        _keyboard = true;
-        _hi = ZsMenuPanel.step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
-      });
+      _keyboard = true;
+      _hi = ZsMenuPanel.step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
+      notifyListeners();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
-      setState(() {
-        _keyboard = true;
-        _hi = key == LogicalKeyboardKey.home
-            ? ZsMenuPanel.step(entries, -1, 1)
-            : ZsMenuPanel.step(entries, entries.length, -1);
-      });
+      _keyboard = true;
+      _hi = key == LogicalKeyboardKey.home
+          ? ZsMenuPanel.step(entries, -1, 1)
+          : ZsMenuPanel.step(entries, entries.length, -1);
+      notifyListeners();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
@@ -962,13 +1003,13 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowLeft) {
-      if (widget.submenu) {
-        widget.onDismiss();
+      if (_widget.submenu) {
+        _widget.onDismiss();
       }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
-      widget.onDismiss();
+      _widget.onDismiss();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.tab) {
@@ -981,47 +1022,126 @@ class ZsMenuPanelState extends State<ZsMenuPanel> {
     }
     return KeyEventResult.ignored;
   }
+}
 
-  Widget _row(BuildContext context, int index, ZsMenuItem item, Key? key) {
+/// The panel's material, head and rows, with its keys and pointer tracking.
+class _Panel extends StatelessWidget {
+  const _Panel({required this.panel});
+
+  /// `padding:5px` (DS components/menus/menus.css:6).
+  static const double _padding = 5;
+
+  final ZsMenuPanelController panel;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMenuPanel widget = panel._widget;
+    final children = <Widget>[];
+    final String? subject = widget.subject;
+    final Widget? leading = widget.headLeading;
+    if (subject != null || leading != null) {
+      children.add(_Head(subject: subject, leading: leading));
+    }
+    for (var i = 0; i < widget.entries.length; i++) {
+      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
+      children.add(switch (widget.entries[i]) {
+        ZsMenuSeparator() => _Separator(key: key),
+        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
+        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
+        final ZsMenuItem item => _PanelRow(panel: panel, index: i, item: item, rowKey: key),
+      });
+    }
+    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
+    // and padding come off the content's.
+    const double edges = 2 * (_padding + ZsSurface.borderWidth);
+    final Widget body = ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: math.max(0, widget.minWidth - edges),
+        maxWidth: math.max(0, widget.maxWidth - edges),
+      ),
+      child: IntrinsicWidth(
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
+        ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: widget.semanticLabel ?? subject,
+      child: ZsSurfaceTransition(
+        motion: ZsSurfaceMotion.menu,
+        closing: widget.closing,
+        onClosed: widget.onClosed,
+        origin: widget.origin,
+        child: Focus(
+          focusNode: panel._focus,
+          onKeyEvent: panel._handleKey,
+          skipTraversal: true,
+          includeSemantics: false,
+          child: MouseRegion(
+            onEnter: (_) => panel._widget.onPointerEnter?.call(),
+            onHover: (event) => panel._hover(event.position),
+            onExit: (_) => panel._leave(),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: colors.text),
+              child: ZsMenuMaterial(padding: const EdgeInsets.all(_padding), child: body),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An action row of the panel, with its submenu when it has one.
+class _PanelRow extends StatelessWidget {
+  const _PanelRow({required this.panel, required this.index, required this.item, required this.rowKey});
+
+  final ZsMenuPanelController panel;
+  final int index;
+  final ZsMenuItem item;
+
+  /// The owner's key for the row, so it can measure it.
+  final Key? rowKey;
+
+  @override
+  Widget build(BuildContext context) {
     final List<ZsMenuEntry>? submenu = item.submenu;
     final Widget built = _Row(
-      key: key,
+      key: rowKey,
       item: item,
-      cmdMaxWidth: widget.cmdMaxWidth,
-      highlighted: index == _hi && _blinkAt != index && item.actionable,
-      blinking: index == _blinkAt,
-      submenuOpen: index == _sub,
-      onEnter: (position) => _enter(index, position),
-      onTap: () {
-        _keyboard = false;
-        activateEntry(index);
-      },
+      cmdMaxWidth: panel._widget.cmdMaxWidth,
+      highlighted: index == panel._hi && panel._blinkAt != index && item.actionable,
+      blinking: index == panel._blinkAt,
+      submenuOpen: index == panel._sub,
+      onEnter: (position) => panel._enter(index, position),
+      onTap: () => panel._tap(index),
     );
     final Widget row = item.wrap?.call(built) ?? built;
     if (submenu == null) {
       return row;
     }
     return RawMenuAnchor(
-      controller: _subController(index),
+      controller: panel._subController(index),
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: _SubmenuLayout(row: info.anchorRect),
           child: TapRegion(
             groupId: info.tapRegionGroupId,
             child: ZsMenuPanel(
-              key: _subKeys[index],
+              key: panel._subKeys[index],
               entries: submenu,
-              blink: widget.blink,
-              cmdMaxWidth: widget.cmdMaxWidth,
+              blink: panel._widget.blink,
+              cmdMaxWidth: panel._widget.cmdMaxWidth,
               submenu: true,
-              takeFocus: _subByKey,
-              highlight: _subByKey ? ZsMenuPanel.step(submenu, -1, 1) : null,
-              onActivated: widget.onActivated,
-              onPointerEnter: () => _subTimer?.cancel(),
-              onDismiss: () {
-                _closeSub();
-                _focus.requestFocus();
-              },
+              takeFocus: panel._subByKey,
+              highlight: panel._subByKey ? ZsMenuPanel.step(submenu, -1, 1) : null,
+              onActivated: panel._widget.onActivated,
+              onPointerEnter: () => panel._subTimer?.cancel(),
+              onDismiss: panel._dismissSub,
             ),
           ),
         ),

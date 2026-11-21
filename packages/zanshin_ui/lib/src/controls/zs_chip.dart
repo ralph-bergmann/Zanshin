@@ -171,7 +171,7 @@ class ZsChip extends StatelessWidget implements ZsControl {
         };
         final String? glyph = kind == ZsChipKind.add ? ZI.plus : icon;
         return ZsLerpBuilder<_ChipLook>(
-          value: _look(colors, status, contrast: contrast),
+          value: _chipLook(colors, status, kind: kind, on: on, contrast: contrast),
           lerp: _lerpChip,
           duration: status.pressed ? motion.durInstant : motion.durHover,
           curve: motion.easeState,
@@ -212,43 +212,49 @@ class ZsChip extends StatelessWidget implements ZsControl {
       },
     );
   }
+}
 
-  _ChipLook _look(ZsColors c, ZsControlStatus s, {required bool contrast}) {
-    final bool hover = s.hovered;
-    final bool press = s.pressed;
-    final Color edge = contrast && kind != ZsChipKind.add
-        ? (kind == ZsChipKind.toggle && on ? c.accentLine : c.borderStrong)
-        : _clear;
-    if (kind == ZsChipKind.toggle && on) {
-      return (
-        fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
-        text: hover || press ? c.text : c.accentText,
-        edge: edge,
-      );
-    }
-    if (kind == ZsChipKind.not && on) {
-      return (
-        fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
-        text: hover || press ? c.text : c.rem,
-        edge: edge,
-      );
-    }
-    if (kind == ZsChipKind.add) {
-      return (
-        fill: press ? c.flOn : (hover ? c.flHover : _clear),
-        text: hover || press ? c.text : c.textMuted,
-        edge: c.borderStrong,
-      );
-    }
-    if (kind == ZsChipKind.filter) {
-      return (fill: c.flOn, text: c.text, edge: edge);
-    }
+_ChipLook _chipLook(
+  ZsColors c,
+  ZsControlStatus s, {
+  required ZsChipKind kind,
+  required bool on,
+  required bool contrast,
+}) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
+  final Color edge = contrast && kind != ZsChipKind.add
+      ? (kind == ZsChipKind.toggle && on ? c.accentLine : c.borderStrong)
+      : _clear;
+  if (kind == ZsChipKind.toggle && on) {
     return (
-      fill: press ? c.flPress : (hover ? c.flOn : c.flHover),
-      text: hover || press ? c.text : c.textMuted,
+      fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
+      text: hover || press ? c.text : c.accentText,
       edge: edge,
     );
   }
+  if (kind == ZsChipKind.not && on) {
+    return (
+      fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
+      text: hover || press ? c.text : c.rem,
+      edge: edge,
+    );
+  }
+  if (kind == ZsChipKind.add) {
+    return (
+      fill: press ? c.flOn : (hover ? c.flHover : _clear),
+      text: hover || press ? c.text : c.textMuted,
+      edge: c.borderStrong,
+    );
+  }
+  if (kind == ZsChipKind.filter) {
+    return (fill: c.flOn, text: c.text, edge: edge);
+  }
+  return (
+    fill: press ? c.flPress : (hover ? c.flOn : c.flHover),
+    text: hover || press ? c.text : c.textMuted,
+    edge: edge,
+  );
 }
 
 class _ChipPainter extends CustomPainter {

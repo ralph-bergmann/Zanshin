@@ -89,14 +89,27 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
   Widget build(BuildContext context) => ZsMenuAnchor(
     entries: entries,
     maxWidth: maxWidth,
-    builder: _shape,
+    builder: (context, controller) => _SplitShape(button: this, controller: controller),
   );
+}
 
-  Widget _shape(BuildContext context, ZsMenuController controller) {
+/// [button]'s shape: the label part, the divider and the chevron part, which opens [controller]'s menu.
+class _SplitShape extends StatelessWidget {
+  const _SplitShape({required this.button, required this.controller});
+
+  final ZsSplitButton button;
+  final ZsMenuController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label = button.label;
+    final String? disabledReason = button.disabledReason;
+    final String? menuDisabledReason = button.menuDisabledReason;
+    final String? identifier = button.identifier;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final small = size == ZsSplitButtonSize.sm;
-    final primary = variant == ZsButtonVariant.primary;
+    final small = button.size == ZsSplitButtonSize.sm;
+    final primary = button.variant == ZsButtonVariant.primary;
     final bool contrast = ZsAppearance.of(context).increasedContrast;
     final double radius = small ? 8 : metrics.radiusBtn;
     final _Look rest = primary
@@ -110,51 +123,29 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
           )
         : _flat(colors.flHover, colors.textMuted, edge: contrast ? colors.borderStrong : _clear);
     final String more = zsStrings(context).splitButtonMore(label);
-    Widget labelPart = _part(
-      context,
+    Widget labelPart = _SplitPart(
+      button: button,
       leading: true,
       radius: radius,
-      onActivate: disabledReason == null ? onPressed : null,
+      onActivate: disabledReason == null ? button.onPressed : null,
       disabledReason: disabledReason,
       semanticLabel: label,
       identifier: identifier,
-      states: statesController,
-      content: (color) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: small ? 10 : 12),
-        child: Center(
-          widthFactor: 1,
-          child: Text(
-            label,
-            style: ZsType.control.copyWith(color: color, fontSize: small ? ZsType.fsMd : null),
-            softWrap: false,
-          ),
-        ),
-      ),
+      states: button.statesController,
     );
-    final String? tip = tooltip;
+    final String? tip = button.tooltip;
     if (tip != null) {
-      labelPart = ZsTooltip(message: tip, cmd: cmd, child: labelPart);
+      labelPart = ZsTooltip(message: tip, cmd: button.cmd, child: labelPart);
     }
-    Widget chevron = _part(
-      context,
+    Widget chevron = _SplitPart(
+      button: button,
       leading: false,
       radius: radius,
       onActivate: menuDisabledReason == null ? controller.open : null,
       disabledReason: menuDisabledReason,
       semanticLabel: more,
       identifier: identifier == null ? null : '$identifier-more',
-      states: menuStatesController,
-      content: (color) => Padding(
-        padding: EdgeInsets.symmetric(horizontal: small ? 6 : 7),
-        child: Center(
-          widthFactor: 1,
-          child: ZanshinIcon(
-            ZI.chevronDown,
-            size: ZsIconSize.sm,
-            color: primary ? colors.gold : color.withValues(alpha: color.a * .8),
-          ),
-        ),
-      ),
+      states: button.menuStatesController,
     );
     if (menuDisabledReason == null) {
       chevron = ZsTooltip(message: more, child: chevron);
@@ -183,19 +174,33 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
       ),
     );
   }
+}
 
-  /// One part: its own control, painting its half's hover and press step over the shape.
-  Widget _part(
-    BuildContext context, {
-    required bool leading,
-    required double radius,
-    required VoidCallback? onActivate,
-    required String? disabledReason,
-    required String semanticLabel,
-    required String? identifier,
-    required WidgetStatesController? states,
-    required Widget Function(Color color) content,
-  }) => ZsControlCore(
+/// One part of [button]: its own control, painting its half's hover and press step over the shape; the [leading] part
+/// shows the label, the other the chevron.
+class _SplitPart extends StatelessWidget {
+  const _SplitPart({
+    required this.button,
+    required this.leading,
+    required this.radius,
+    required this.onActivate,
+    required this.disabledReason,
+    required this.semanticLabel,
+    required this.identifier,
+    required this.states,
+  });
+
+  final ZsSplitButton button;
+  final bool leading;
+  final double radius;
+  final VoidCallback? onActivate;
+  final String? disabledReason;
+  final String semanticLabel;
+  final String? identifier;
+  final WidgetStatesController? states;
+
+  @override
+  Widget build(BuildContext context) => ZsControlCore(
     identifier: identifier,
     statesController: states,
     onActivate: onActivate,
@@ -209,7 +214,8 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
     builder: (context, status) {
       final ZsColors colors = ZsColors.of(context);
       final ZsMotion motion = ZsMotion.of(context);
-      final primary = variant == ZsButtonVariant.primary;
+      final primary = button.variant == ZsButtonVariant.primary;
+      final small = button.size == ZsSplitButtonSize.sm;
       final bool lit = status.hovered || status.pressed;
       final Color fill = primary
           ? (status.pressed
@@ -221,10 +227,35 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
         lerp: _lerpLook,
         duration: status.pressed ? motion.durInstant : motion.durHover,
         curve: motion.easeState,
-        builder: (context, look, _) => CustomPaint(
-          painter: _HalfPainter(look.fillA, radius, leading: leading),
-          child: content(look.text),
-        ),
+        builder: (context, look, _) {
+          final Color color = look.text;
+          return CustomPaint(
+            painter: _HalfPainter(look.fillA, radius, leading: leading),
+            child: leading
+                ? Padding(
+                    padding: EdgeInsets.symmetric(horizontal: small ? 10 : 12),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        button.label,
+                        style: ZsType.control.copyWith(color: color, fontSize: small ? ZsType.fsMd : null),
+                        softWrap: false,
+                      ),
+                    ),
+                  )
+                : Padding(
+                    padding: EdgeInsets.symmetric(horizontal: small ? 6 : 7),
+                    child: Center(
+                      widthFactor: 1,
+                      child: ZanshinIcon(
+                        ZI.chevronDown,
+                        size: ZsIconSize.sm,
+                        color: primary ? colors.gold : color.withValues(alpha: color.a * .8),
+                      ),
+                    ),
+                  ),
+          );
+        },
       );
     },
   );

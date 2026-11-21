@@ -15,6 +15,9 @@ import '../helpers/material_paints.dart';
 import '../helpers/zs_host.dart';
 
 /// A stateful probe that counts its own `initState`s, so a test sees whether the content kept its state.
+// WHY: a test harness whose State is what the test observes: each new State counts one `initState`; no accepted
+// reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _Probe extends StatefulWidget {
   const _Probe();
 

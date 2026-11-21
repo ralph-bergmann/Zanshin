@@ -18,6 +18,8 @@ import 'zs_lerp_builder.dart';
 /// `--dur-shimmer`, linear; under reduce motion the fill spans the groove and pulses (opacity 1 → .45 → 1). Under
 /// increased contrast the groove has a 1 px `--border-strong` edge (DS tokens/contrast.css:23). Not focusable.
 /// VoiceOver: a progress indicator named [label] with the value in percent, or "in progress".
+// WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsProgressBar extends StatefulWidget implements ZsControl {
   /// A bar at [value] of [max], or indeterminate without a value.
   const ZsProgressBar({this.value, this.max = 1, this.label, this.width = 200, this.identifier, super.key})
@@ -59,13 +61,13 @@ class _ZsProgressBarState extends State<ZsProgressBar> with SingleTickerProvider
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _run();
+    _runSweep(_sweep, widget.value, context);
   }
 
   @override
   void didUpdateWidget(ZsProgressBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _run();
+    _runSweep(_sweep, widget.value, context);
   }
 
   @override
@@ -121,18 +123,19 @@ class _ZsProgressBarState extends State<ZsProgressBar> with SingleTickerProvider
       child: bar,
     );
   }
+}
 
-  void _run() {
-    if (widget.value == null) {
-      final Duration period = ZsMotion.of(context).durShimmer;
-      if (!_sweep.isAnimating || _sweep.duration != period) {
-        _sweep
-          ..duration = period
-          ..repeat();
-      }
-    } else if (_sweep.isAnimating) {
-      _sweep.stop();
+/// Runs [sweep] on `--dur-shimmer` while there is no [value], and stops it once there is one.
+void _runSweep(AnimationController sweep, double? value, BuildContext context) {
+  if (value == null) {
+    final Duration period = ZsMotion.of(context).durShimmer;
+    if (!sweep.isAnimating || sweep.duration != period) {
+      sweep
+        ..duration = period
+        ..repeat();
     }
+  } else if (sweep.isAnimating) {
+    sweep.stop();
   }
 }
 

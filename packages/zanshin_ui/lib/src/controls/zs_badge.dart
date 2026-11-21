@@ -29,6 +29,8 @@ enum ZsBadgeTone {
 /// glide); hiding shrinks it out (`--dur-exit`, exit). Every scale and rise is × `--motion`, so under reduce motion
 /// it only fades. It takes no pointer and is not focusable; its count belongs in its button's label, so it is
 /// hidden from VoiceOver.
+// WHY: Flutter needs a State as the vsync of the enter/leave and roll AnimationControllers.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsBadge extends StatefulWidget implements ZsControl {
   /// A badge showing [count].
   const ZsBadge({this.count, this.max = 99, this.tone = ZsBadgeTone.accent, this.identifier, super.key});
@@ -68,49 +70,104 @@ class ZsBadge extends StatefulWidget implements ZsControl {
 }
 
 class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
-  static bool _visible(Object? count) => count != null && count != false && count != 0;
-
-  late final _presence = AnimationController(vsync: this);
-  late final _roll = AnimationController(vsync: this, value: 1);
-  late final _in = CurvedAnimation(parent: _presence, curve: ZsMotion.full.easeGlide);
-  late final _out = CurvedAnimation(parent: _presence, curve: ZsMotion.full.easeExit.flipped);
-  late final _rollIn = CurvedAnimation(parent: _roll, curve: ZsMotion.full.easeGlide);
-
-  /// The value shown, kept while the badge leaves.
-  Object? _shown;
-  var _leaving = false;
-  var _started = false;
+  late final _badge = _BadgeMotion(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      if (_visible(widget.count)) {
-        _shown = widget.count;
-        _enter();
-      }
-    }
+    _badge.start(widget, context);
   }
 
   @override
   void didUpdateWidget(ZsBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _badge.follow(widget, ZsMotion.of(context));
+  }
+
+  @override
+  void dispose() {
+    _badge.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _badge,
+    builder: (context, _) =>
+        _BadgePill(badge: _badge, tone: widget.tone, max: widget.max, identifier: widget.identifier),
+  );
+}
+
+/// Whether [count] shows a badge: null, 0 and false hide it.
+bool _visible(Object? count) => count != null && count != false && count != 0;
+
+/// What a badge with [count] reads: nothing for a dot, "max+" above [max].
+String _badgeText(Object? count, int max) {
+  if (count == true) {
+    return '';
+  }
+  if (count is int && count > max) {
+    return '$max+';
+  }
+  return '$count';
+}
+
+/// What the badge owns beside its count: the enter/leave and roll animations, the value shown and whether it leaves.
+/// It notifies where the badge used to rebuild: when a leave ends.
+class _BadgeMotion extends ChangeNotifier {
+  _BadgeMotion({required TickerProvider vsync})
+    : _presence = AnimationController(vsync: vsync),
+      _roll = AnimationController(vsync: vsync, value: 1);
+
+  final AnimationController _presence;
+  final AnimationController _roll;
+  late final _in = CurvedAnimation(parent: _presence, curve: ZsMotion.full.easeGlide);
+  late final _out = CurvedAnimation(parent: _presence, curve: ZsMotion.full.easeExit.flipped);
+
+  /// The roll a new number rises on.
+  late final rollIn = CurvedAnimation(parent: _roll, curve: ZsMotion.full.easeGlide);
+
+  /// The value shown, kept while the badge leaves.
+  Object? shown;
+
+  /// Whether the badge leaves.
+  var leaving = false;
+
+  var _started = false;
+
+  // Stands in for the State's `mounted`: a leave that ends with the dispose still calls back.
+  var _disposed = false;
+
+  /// The enter or the leave, whichever plays.
+  Animation<double> get presence => leaving ? _out : _in;
+
+  /// Shows [widget]'s count the first time the badge sees its dependencies.
+  void start(ZsBadge widget, BuildContext context) {
+    if (!_started) {
+      _started = true;
+      if (_visible(widget.count)) {
+        shown = widget.count;
+        _enter(ZsMotion.of(context).durPop);
+      }
+    }
+  }
+
+  /// Rolls in a changed number, enters a badge that was gone, or leaves when [widget]'s count hides it.
+  void follow(ZsBadge widget, ZsMotion motion) {
     final bool show = _visible(widget.count);
-    final ZsMotion motion = ZsMotion.of(context);
     if (show) {
-      final bool wasGone = _shown == null || _leaving;
-      if (!wasGone && _text(widget.count) != _text(_shown)) {
+      final bool wasGone = shown == null || leaving;
+      if (!wasGone && _badgeText(widget.count, widget.max) != _badgeText(shown, widget.max)) {
         _roll
           ..duration = motion.durPop
           ..forward(from: 0);
       }
-      _shown = widget.count;
+      shown = widget.count;
       if (wasGone) {
-        _enter();
+        _enter(motion.durPop);
       }
-    } else if (_shown != null && !_leaving) {
-      _leaving = true;
+    } else if (shown != null && !leaving) {
+      leaving = true;
       _presence
         ..reverseDuration = motion.durExit
         ..reverse(from: 1).whenCompleteOrCancel(_gone);
@@ -119,26 +176,53 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _disposed = true;
     _in.dispose();
     _out.dispose();
-    _rollIn.dispose();
+    rollIn.dispose();
     _presence.dispose();
     _roll.dispose();
     super.dispose();
   }
 
+  void _enter(Duration durPop) {
+    leaving = false;
+    _presence
+      ..duration = durPop
+      ..forward(from: 0);
+  }
+
+  void _gone() {
+    if (!_disposed && leaving) {
+      shown = null;
+      leaving = false;
+      notifyListeners();
+    }
+  }
+}
+
+/// The badge's pill as [badge] shows it.
+class _BadgePill extends StatelessWidget {
+  const _BadgePill({required this.badge, required this.tone, required this.max, required this.identifier});
+
+  final _BadgeMotion badge;
+  final ZsBadgeTone tone;
+  final int max;
+  final String? identifier;
+
   @override
   Widget build(BuildContext context) {
-    final Object? shown = _shown;
+    final Object? shown = badge.shown;
     if (shown == null) {
       return const SizedBox.shrink();
     }
     final ZsColors colors = ZsColors.of(context);
     final double m = ZsMotion.of(context).motion;
-    final accent = widget.tone == ZsBadgeTone.accent;
+    final accent = tone == ZsBadgeTone.accent;
     final dot = shown == true;
     final Color ink = accent ? colors.accentInk : colors.textMuted;
-    final Animation<double> presence = _leaving ? _out : _in;
+    final Animation<double> presence = badge.presence;
+    final CurvedAnimation rollIn = badge.rollIn;
     Widget pill = CustomPaint(
       painter: _BadgePainter(
         fill: accent ? colors.accent : colors.flOn,
@@ -159,16 +243,16 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
                   child: Center(
                     widthFactor: 1,
                     child: AnimatedBuilder(
-                      animation: _rollIn,
+                      animation: rollIn,
                       builder: (context, child) => Opacity(
-                        opacity: _rollIn.value,
+                        opacity: rollIn.value,
                         child: Transform.translate(
-                          offset: Offset(0, ZsBadge._roll * m * (1 - _rollIn.value)),
+                          offset: Offset(0, ZsBadge._roll * m * (1 - rollIn.value)),
                           child: child,
                         ),
                       ),
                       child: Text(
-                        _text(shown),
+                        _badgeText(shown, max),
                         style: zsMono(ZsType.fs2xs, weight: FontWeight.w700).copyWith(color: ink),
                         softWrap: false,
                       ),
@@ -189,35 +273,9 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
     // The identifier sits inside the exclusion: the count is read by the control the badge sits on.
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: widget.identifier == null ? pill : Semantics(identifier: widget.identifier, child: pill),
+        child: identifier == null ? pill : Semantics(identifier: identifier, child: pill),
       ),
     );
-  }
-
-  void _enter() {
-    _leaving = false;
-    _presence
-      ..duration = ZsMotion.of(context).durPop
-      ..forward(from: 0);
-  }
-
-  void _gone() {
-    if (mounted && _leaving) {
-      setState(() {
-        _shown = null;
-        _leaving = false;
-      });
-    }
-  }
-
-  String _text(Object? count) {
-    if (count == true) {
-      return '';
-    }
-    if (count is int && count > widget.max) {
-      return '${widget.max}+';
-    }
-    return '$count';
   }
 }
 

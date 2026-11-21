@@ -127,6 +127,9 @@ _RowLook _lerpRow(_RowLook a, _RowLook b, double t) => (
 /// under increased contrast (DS tokens/contrast.css:26); hover is `--fl-hover` and never moves the keyboard row;
 /// pressed `--fl-on`. What the list [shown] is carries a check in `--accent-text`, never a fill. A [danger] row's
 /// text and icon are `--rem`. It takes no focus — focus stays in the field.
+// WHY: the hover and press looks must end with the row's element (a MouseRegion that leaves the tree reports no exit),
+// the list hands nothing that could hold them per row, and only a State sees that; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsFieldListRow extends StatefulWidget implements ZsControl {
   /// A row showing [child].
   const ZsFieldListRow({
@@ -209,11 +212,7 @@ class _ZsFieldListRowState extends State<ZsFieldListRow> {
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: Listener(
-          onPointerDown: (event) {
-            if (event.buttons & kPrimaryButton != 0) {
-              setState(() => _pressed = true);
-            }
-          },
+          onPointerDown: (event) => event.buttons & kPrimaryButton != 0 ? setState(() => _pressed = true) : null,
           onPointerUp: (_) => setState(() => _pressed = false),
           onPointerCancel: (_) => setState(() => _pressed = false),
           child: GestureDetector(

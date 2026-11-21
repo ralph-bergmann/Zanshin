@@ -47,6 +47,9 @@ Widget zsHost(
 
 /// An `Overlay` whose one entry shows [child], rebuilt when [child] changes (an `Overlay`'s initial entries are read
 /// only once).
+// WHY: a test harness that rebuilds the widget under test when the test pumps a new child, through the OverlayEntry
+// its State owns.
+// ignore: inject_lints/avoid_stateful_widget
 class _OverlayHost extends StatefulWidget {
   const _OverlayHost({required this.child});
 

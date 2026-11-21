@@ -76,6 +76,8 @@ enum ZsSurfaceMotion {
 /// opacity above a `BackdropFilter` drops the blur for the whole fade (deferred-work, Story 11.2). The surface takes
 /// no pointer and no focus while it closes, so no key reaches a leaving surface (DS
 /// components/surfaces/surfaces.css:57-59).
+// WHY: Flutter needs a State as the vsync of the transition's AnimationController.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSurfaceTransition extends StatefulWidget {
   /// Animates [child] in and out as [motion].
   const ZsSurfaceTransition({
@@ -108,44 +110,25 @@ class ZsSurfaceTransition extends StatefulWidget {
 }
 
 class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this)..addListener(_onTick);
-
-  /// The entrance runs the controller forward on the glide curve.
-  late final CurvedAnimation _enter;
-
-  /// The exit runs it back from 1 on the exit curve, flipped so the value is the remaining opacity.
-  late final CurvedAnimation _exit;
-
-  var _started = false;
-
-  /// Whether the running exit has reported [ZsSurfaceTransition.onClosed].
-  var _reported = false;
+  late final _motion = _SurfaceMotion(this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      final ZsMotion motion = ZsMotion.of(context);
-      _enter = CurvedAnimation(parent: _controller, curve: motion.easeGlide);
-      _exit = CurvedAnimation(parent: _controller, curve: motion.easeExit.flipped);
-      _run();
-    }
+    _motion.start();
   }
 
   @override
   void didUpdateWidget(ZsSurfaceTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.closing != oldWidget.closing) {
-      _run();
+      _motion.run();
     }
   }
 
   @override
   void dispose() {
-    _enter.dispose();
-    _exit.dispose();
-    _controller.dispose();
+    _motion.dispose();
     super.dispose();
   }
 
@@ -154,7 +137,7 @@ class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTi
     final double m = ZsMotion.of(context).motion;
     final bool closing = widget.closing;
     final _Pose pose = closing ? widget.motion._to(m) : widget.motion._from(m);
-    final CurvedAnimation progress = closing ? _exit : _enter;
+    final CurvedAnimation progress = closing ? _motion._exit : _motion._enter;
     return IgnorePointer(
       ignoring: closing,
       child: ExcludeFocus(
@@ -171,26 +154,65 @@ class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTi
       ),
     );
   }
+}
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
+/// The transition's animation: one controller run forward for the entrance and back for the exit, built with the
+/// [_ZsSurfaceTransitionState] it lives and dies with as its vsync; it reads the widget and context through it.
+class _SurfaceMotion {
+  _SurfaceMotion(this._state);
+
+  final _ZsSurfaceTransitionState _state;
+  late final _controller = AnimationController(vsync: _state)..addListener(_onTick);
+
+  /// The entrance runs the controller forward on the glide curve.
+  late final CurvedAnimation _enter;
+
+  /// The exit runs it back from 1 on the exit curve, flipped so the value is the remaining opacity.
+  late final CurvedAnimation _exit;
+
+  var _started = false;
+
+  /// Whether the running exit has reported [ZsSurfaceTransition.onClosed].
+  var _reported = false;
+
+  ZsSurfaceTransition get _widget => _state.widget;
+
+  /// Builds the curves and plays the first run, once, when the motion tokens are first readable.
+  void start() {
+    if (!_started) {
+      _started = true;
+      final ZsMotion motion = ZsMotion.of(_state.context);
+      _enter = CurvedAnimation(parent: _controller, curve: motion.easeGlide);
+      _exit = CurvedAnimation(parent: _controller, curve: motion.easeExit.flipped);
+      run();
+    }
+  }
+
+  void run() {
+    final ZsMotion motion = ZsMotion.of(_state.context);
+    if (_widget.closing) {
       _reported = false;
       _controller
-        ..reverseDuration = widget.motion._exitDuration(motion)
+        ..reverseDuration = _widget.motion._exitDuration(motion)
         ..reverse(from: 1);
     } else {
       _controller
-        ..duration = widget.motion._enterDuration(motion)
+        ..duration = _widget.motion._enterDuration(motion)
         ..forward(from: 0);
     }
   }
 
+  void dispose() {
+    _enter.dispose();
+    _exit.dispose();
+    _controller.dispose();
+  }
+
   // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
   void _onTick() {
-    if (widget.closing && !_reported && _controller.value == 0) {
+    if (_widget.closing && !_reported && _controller.value == 0) {
       _reported = true;
-      widget.onClosed?.call();
+      _widget.onClosed?.call();
     }
   }
 }

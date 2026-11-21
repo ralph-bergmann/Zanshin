@@ -49,6 +49,9 @@ enum ZsTooltipPlacement {
 ///
 /// **Semantics.** The bubble is not in the semantics tree; the text joins the control's own node: a Zs control below
 /// reads it through [semanticsOf] (the description VoiceOver gets, DS Tooltip.prompt.md:14; r4out a11y KVS-9).
+// WHY: the RawTooltip's GlobalKey and the focus Timer must live and end with this widget's element, and its parent
+// hands nothing that could hold them; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsTooltip extends StatefulWidget implements ZsControl {
   /// Shows [message] for [child].
   const ZsTooltip({
@@ -123,13 +126,11 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
 }
 
 class _ZsTooltipState extends State<ZsTooltip> {
-  final _tooltip = GlobalKey<RawTooltipState>();
-  Timer? _focusTimer;
-  var _shownByFocus = false;
+  late final _focus = _TooltipFocus(this);
 
   @override
   void dispose() {
-    _focusTimer?.cancel();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -140,7 +141,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
     return ValueListenableBuilder<bool>(
       valueListenable: ZsTooltip._warm,
       builder: (context, warm, child) => RawTooltip(
-        key: _tooltip,
+        key: _focus.tooltip,
         semanticsTooltip: null,
         hoverDelay: warm ? Duration.zero : motion.delayTooltip,
         dismissDelay: Duration.zero,
@@ -153,7 +154,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
           curve: motion.easeGlide,
           reverseCurve: motion.easeExit.flipped,
         ),
-        positionDelegate: _position,
+        positionDelegate: _focus.position,
         tooltipBuilder: (context, animation) => ZsTooltipBubble(
           animation: animation,
           message: widget.message,
@@ -169,20 +170,40 @@ class _ZsTooltipState extends State<ZsTooltip> {
         canRequestFocus: false,
         skipTraversal: true,
         includeSemantics: false,
-        onFocusChange: _handleFocusChange,
+        onFocusChange: _focus.handleFocusChange,
         child: _ZsTooltipScope(description: description, child: widget.child),
       ),
     );
   }
+}
 
-  void _handleFocusChange(bool focused) {
+/// What the tooltip owns beside its widget: the key of its `RawTooltip`, the timer that shows it after keyboard focus
+/// arrives and whether focus showed it. It reads the tooltip's widget and context through the [_ZsTooltipState] it
+/// lives and dies with.
+class _TooltipFocus {
+  _TooltipFocus(this._state);
+
+  final _ZsTooltipState _state;
+
+  /// The key of the tooltip's `RawTooltip`.
+  final tooltip = GlobalKey<RawTooltipState>();
+
+  Timer? _focusTimer;
+  var _shownByFocus = false;
+
+  void dispose() {
+    _focusTimer?.cancel();
+  }
+
+  /// Shows the tooltip after the delay when focus arrives inside the control, and hides it when focus leaves.
+  void handleFocusChange(bool focused) {
     _focusTimer?.cancel();
     _focusTimer = null;
     if (focused) {
-      final Duration delay = ZsTooltip._warm.value ? Duration.zero : ZsMotion.of(context).delayTooltip;
+      final Duration delay = ZsTooltip._warm.value ? Duration.zero : ZsMotion.of(_state.context).delayTooltip;
       _focusTimer = Timer(delay, () {
         _focusTimer = null;
-        _shownByFocus = _tooltip.currentState?.ensureTooltipVisible() ?? false;
+        _shownByFocus = tooltip.currentState?.ensureTooltipVisible() ?? false;
       });
     } else if (_shownByFocus) {
       _shownByFocus = false;
@@ -190,7 +211,8 @@ class _ZsTooltipState extends State<ZsTooltip> {
     }
   }
 
-  Offset _position(TooltipPositionContext layout) {
+  /// Where the bubble goes: on the preferred side, flipped and shifted to stay inside the window.
+  Offset position(TooltipPositionContext layout) {
     const double gap = ZsTooltip._gap;
     const double margin = ZsTooltip._gap;
     final Size tip = layout.tooltipSize;
@@ -207,7 +229,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
     final bool fitsAbove = above >= margin;
     final bool fitsRight = right + tip.width <= window.width - margin;
     final bool fitsLeft = left >= margin;
-    return switch (widget.placement) {
+    return switch (_state.widget.placement) {
       ZsTooltipPlacement.below => Offset(clampX(centre.dx - tip.width / 2), !fitsBelow && fitsAbove ? above : below),
       ZsTooltipPlacement.above => Offset(clampX(centre.dx - tip.width / 2), !fitsAbove && fitsBelow ? below : above),
       ZsTooltipPlacement.right => Offset(!fitsRight && fitsLeft ? left : right, clampY(centre.dy - tip.height / 2)),
@@ -228,6 +250,9 @@ class _ZsTooltipScope extends InheritedWidget {
 /// The [ZsTooltip]'s bubble, for a layer that places it itself (the graph's affordance tooltips, Story 10.6): it fades
 /// in with [animation] and a 2 px drift × `--motion` from the [placement] side, takes no pointer of its own (the host
 /// puts it under `IgnorePointer`), is not in the semantics tree, and reports its closing to the shared warm window.
+// WHY: the status listener on the handed-in animation must be added and removed with this widget's element, and only
+// a State sees that; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsTooltipBubble extends StatefulWidget {
   /// A bubble showing [message].
   const ZsTooltipBubble({
@@ -267,24 +292,23 @@ class ZsTooltipBubble extends StatefulWidget {
 }
 
 class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
+  late final _closing = _BubbleClosing(this);
+
   @override
   void initState() {
     super.initState();
-    widget.animation.addStatusListener(_onStatus);
+    _closing.attach();
   }
 
   @override
   void didUpdateWidget(ZsTooltipBubble oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.animation != widget.animation) {
-      oldWidget.animation.removeStatusListener(_onStatus);
-      widget.animation.addStatusListener(_onStatus);
-    }
+    _closing.follow(oldWidget);
   }
 
   @override
   void dispose() {
-    widget.animation.removeStatusListener(_onStatus);
+    _closing.dispose();
     super.dispose();
   }
 
@@ -361,10 +385,40 @@ class _ZsTooltipBubbleState extends State<ZsTooltipBubble> {
       ),
     );
   }
+}
+
+/// Reports the bubble's closing to the shared warm window: it listens to the status of the bubble's animation, and
+/// follows the animation when the widget gets another one. It reads the bubble through the [_ZsTooltipBubbleState] it
+/// lives and dies with.
+class _BubbleClosing {
+  _BubbleClosing(this._state);
+
+  final _ZsTooltipBubbleState _state;
+
+  // Stands in for the State's `mounted`.
+  var _disposed = false;
+
+  Animation<double> get _animation => _state.widget.animation;
+
+  /// Starts listening to the animation's status.
+  void attach() => _animation.addStatusListener(_onStatus);
+
+  /// Moves the listener to the new widget's animation when it is another one than [oldWidget]'s.
+  void follow(ZsTooltipBubble oldWidget) {
+    if (oldWidget.animation != _animation) {
+      oldWidget.animation.removeStatusListener(_onStatus);
+      _animation.addStatusListener(_onStatus);
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    _animation.removeStatusListener(_onStatus);
+  }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.reverse && mounted) {
-      ZsTooltip._markClosed(ZsMotion.of(context).durTooltipWarm);
+    if (status == AnimationStatus.reverse && !_disposed) {
+      ZsTooltip._markClosed(ZsMotion.of(_state.context).durTooltipWarm);
     }
   }
 }

@@ -37,6 +37,8 @@ enum ZsConfirmTone {
 /// gold primary has focus, ↩ confirms. Esc cancels; Tab stays inside; a click on the scrim does nothing; focus
 /// returns to the opener (all `ZsSheet`'s). While [busy] the confirm button shows a spinner and ⌘↩, ↩ and Esc do
 /// nothing. VoiceOver: the sheet named by the title.
+// WHY: Flutter needs a State for the Cancel and confirm buttons' FocusNodes it owns.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// A confirmation asking [title].
   const ZsConfirmDialog({
@@ -99,15 +101,11 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
 }
 
 class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
-  final _cancel = FocusNode(debugLabel: 'ZsConfirmDialog cancel');
-  final _confirm = FocusNode(debugLabel: 'ZsConfirmDialog confirm');
-
-  bool get _destructive => widget.tone == ZsConfirmTone.destructive;
+  late final _keys = _ConfirmKeys(this);
 
   @override
   void dispose() {
-    _cancel.dispose();
-    _confirm.dispose();
+    _keys.dispose();
     super.dispose();
   }
 
@@ -117,13 +115,14 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
     final metrics = ZsMetrics.of(context);
     final String? cmd = widget.cmd;
     final Widget? body = widget.body;
+    final bool destructive = _keys.destructive;
     return ZsSheet(
       semanticLabel: widget.title,
       onCancel: widget.onCancel,
       busy: widget.busy,
       closing: widget.closing,
       onClosed: widget.onClosed,
-      initialFocus: _destructive ? _cancel : _confirm,
+      initialFocus: destructive ? _keys.cancel : _keys.confirm,
       width: ZsConfirmDialog._width,
       child: Semantics(
         identifier: widget.identifier,
@@ -131,7 +130,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
           canRequestFocus: false,
           skipTraversal: true,
           includeSemantics: false,
-          onKeyEvent: _handleKey,
+          onKeyEvent: _keys.handleKey,
           child: Padding(
             // `padding:20px 20px 16px` (DS components/controls/controls.css:127).
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
@@ -180,7 +179,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
                     spacing: 8,
                     children: <Widget>[
                       Expanded(
-                        child: _destructive
+                        child: destructive
                             ? Text(
                                 zsStrings(context).confirmShortcutHint,
                                 style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
@@ -190,20 +189,16 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
                       ZsButton(
                         label: widget.cancelLabel ?? zsStrings(context).confirmCancel,
                         size: ZsButtonSize.md,
-                        focusNode: _cancel,
-                        onPressed: () {
-                          if (!widget.busy) {
-                            widget.onCancel();
-                          }
-                        },
+                        focusNode: _keys.cancel,
+                        onPressed: _keys.cancelIfIdle,
                       ),
                       ZsButton(
                         label: widget.confirmLabel,
                         size: ZsButtonSize.md,
-                        variant: _destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
-                        focusNode: _confirm,
+                        variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
+                        focusNode: _keys.confirm,
                         busy: widget.busy,
-                        onPressed: _confirmIfIdle,
+                        onPressed: _keys.confirmIfIdle,
                       ),
                     ],
                   ),
@@ -215,24 +210,57 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
       ),
     );
   }
+}
 
-  void _confirmIfIdle() {
-    if (!widget.busy) {
-      widget.onConfirm();
+/// The dialog's two button focus nodes and what its buttons and ⌘↩ do. It reads the dialog through the
+/// [_ZsConfirmDialogState] it lives and dies with.
+class _ConfirmKeys {
+  _ConfirmKeys(this._state);
+
+  final _ZsConfirmDialogState _state;
+
+  /// Cancel's focus.
+  final cancel = FocusNode(debugLabel: 'ZsConfirmDialog cancel');
+
+  /// The confirm button's focus.
+  final confirm = FocusNode(debugLabel: 'ZsConfirmDialog confirm');
+
+  ZsConfirmDialog get _widget => _state.widget;
+
+  /// Whether the dialog is destructive: focus starts on Cancel and ⌘↩ confirms.
+  bool get destructive => _widget.tone == ZsConfirmTone.destructive;
+
+  void dispose() {
+    cancel.dispose();
+    confirm.dispose();
+  }
+
+  /// Cancels unless the confirmed action runs.
+  void cancelIfIdle() {
+    if (!_widget.busy) {
+      _widget.onCancel();
     }
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
+  /// Confirms unless the confirmed action runs.
+  void confirmIfIdle() {
+    if (!_widget.busy) {
+      _widget.onConfirm();
+    }
+  }
+
+  /// ⌘↩ (or ⌃↩) confirms a destructive dialog.
+  KeyEventResult handleKey(FocusNode node, KeyEvent event) {
     final LogicalKeyboardKey key = event.logicalKey;
     if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
       return KeyEventResult.ignored;
     }
     final HardwareKeyboard keyboard = HardwareKeyboard.instance;
-    if (!_destructive || !(keyboard.isMetaPressed || keyboard.isControlPressed)) {
+    if (!destructive || !(keyboard.isMetaPressed || keyboard.isControlPressed)) {
       return KeyEventResult.ignored;
     }
     if (event is KeyDownEvent) {
-      _confirmIfIdle();
+      confirmIfIdle();
     }
     return KeyEventResult.handled;
   }

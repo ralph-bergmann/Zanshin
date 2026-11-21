@@ -88,7 +88,7 @@ class ZsWindowScaffold extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _header(context, colors, metrics),
+        _WindowHeader(scaffold: this, colors: colors, metrics: metrics),
         Flexible(child: body),
       ],
     );
@@ -127,10 +127,24 @@ class ZsWindowScaffold extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _header(BuildContext context, ZsColors colors, ZsMetrics metrics) {
+/// The window's header row: the title and the header controls on the drag area, centred on the traffic lights.
+class _WindowHeader extends StatelessWidget {
+  const _WindowHeader({required this.scaffold, required this.colors, required this.metrics});
+
+  final ZsWindowScaffold scaffold;
+  final ZsColors colors;
+  final ZsMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final String title = scaffold.title;
+    final List<Widget> header = scaffold.header;
+    final ZsWindowHeaderAlign align = scaffold.align;
+    final Widget? sidebar = scaffold.sidebar;
     final bool inactive = ZsAppearance.maybeOf(context)?.inactive ?? false;
-    final Widget? titleText = titleHidden
+    final Widget? titleText = scaffold.titleHidden
         ? null
         : IgnorePointer(
             child: Semantics(
@@ -140,7 +154,7 @@ class ZsWindowScaffold extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: _titleStyle.copyWith(color: inactive ? colors.textDim : colors.text),
+                style: ZsWindowScaffold._titleStyle.copyWith(color: inactive ? colors.textDim : colors.text),
               ),
             ),
           );

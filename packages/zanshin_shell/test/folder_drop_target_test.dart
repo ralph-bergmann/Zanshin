@@ -323,12 +323,23 @@ class _RecordingTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FolderDropTarget(
-    onDragUpdate: (details) {
-      log.add('$name:update ${details.localPosition}');
-      return accepts;
-    },
+    onDragUpdate: _UpdateLog(name: name, log: log, accepts: accepts).update,
     onDragExit: () => log.add('$name:exit'),
     onDrop: (details) => log.add('$name:drop ${details.paths} ${details.localPosition} ${details.globalPosition}'),
     child: child ?? const SizedBox.expand(),
   );
+}
+
+/// Logs a [_RecordingTarget]'s updates and answers with whether it accepts.
+class _UpdateLog {
+  const _UpdateLog({required this.name, required this.log, required this.accepts});
+
+  final String name;
+  final List<String> log;
+  final bool accepts;
+
+  bool update(FolderDragDetails details) {
+    log.add('$name:update ${details.localPosition}');
+    return accepts;
+  }
 }

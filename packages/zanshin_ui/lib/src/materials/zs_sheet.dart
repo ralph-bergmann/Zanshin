@@ -36,6 +36,8 @@ import 'zs_surface_transition.dart';
 /// proposal: at the start of the exit rather than at unmount, so no key reaches a leaving sheet), or at dispose if
 /// it never closed; an opener that is gone by then gets nothing. VoiceOver reads the sheet as a route named
 /// [semanticLabel] until the exit starts; from then on it reads what lies beneath again.
+// WHY: Flutter needs a State as the vsync of the fade's AnimationController and for the FocusScopeNode it owns.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSheet extends StatefulWidget {
   /// Shows [child] on a sheet over a scrim.
   const ZsSheet({
@@ -111,76 +113,34 @@ class ZsSheet extends StatefulWidget {
 }
 
 class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
-  static const _keys = <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.escape): DismissIntent()};
-
-  late final _fade = AnimationController(vsync: this)..addListener(_onTick);
-  late final CurvedAnimation _fadeIn;
-
-  /// Runs the controller back from 1 on the exit curve, flipped so the value is the remaining opacity.
-  late final CurvedAnimation _fadeOut;
-
-  late final _actions = <Type, Action<Intent>>{
-    DismissIntent: CallbackAction<DismissIntent>(onInvoke: _cancel),
-  };
+  late final _sheet = _SheetController(this);
 
   final _scrimGroup = BackdropKey();
 
   /// Moves the faded layer, and the content's state with it, when the scrim's filter comes or goes.
   final GlobalKey _layer = GlobalKey();
 
-  final _scope = FocusScopeNode(debugLabel: 'ZsSheet');
-
-  FocusNode? _opener;
-  var _focusReturned = false;
-
-  /// Whether the running exit has reported [ZsSheet.onClosed].
-  var _reported = false;
-  var _started = false;
-
-  /// The view this sheet counts in [ZsSheet.openViews].
-  int? _viewId;
-
   @override
   void initState() {
     super.initState();
-    _opener = FocusManager.instance.primaryFocus;
-    WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
+    _sheet.attach();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_started) {
-      _started = true;
-      _viewId = View.of(context).viewId;
-      ZsSheet._opened(_viewId!);
-      final ZsMotion motion = ZsMotion.of(context);
-      _fadeIn = CurvedAnimation(parent: _fade, curve: motion.easeState);
-      _fadeOut = CurvedAnimation(parent: _fade, curve: motion.easeExit.flipped);
-      _run();
-    }
+    _sheet.start();
   }
 
   @override
   void didUpdateWidget(ZsSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.closing != oldWidget.closing) {
-      _run();
-      // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
-      WidgetsBinding.instance.addPostFrameCallback(widget.closing ? (_) => _returnFocus() : _focusInitial);
-    }
+    _sheet.follow(oldWidget);
   }
 
   @override
   void dispose() {
-    if (_viewId case final int viewId) {
-      ZsSheet._gone(viewId);
-    }
-    _returnFocus();
-    _fadeIn.dispose();
-    _fadeOut.dispose();
-    _fade.dispose();
-    _scope.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -189,7 +149,7 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
     final ZsColors colors = ZsColors.of(context);
     final ZsElevation elevation = ZsElevation.of(context);
     final bool closing = widget.closing;
-    final CurvedAnimation fade = closing ? _fadeOut : _fadeIn;
+    final CurvedAnimation fade = closing ? _sheet._fadeOut : _sheet._fadeIn;
     Widget layer = FadeTransition(
       key: _layer,
       opacity: fade,
@@ -206,7 +166,11 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
           Center(
             child: Padding(
               padding: const EdgeInsets.all(ZsSheet._margin / 2),
-              child: SizedBox(width: widget.width, height: widget.height, child: _sheet(colors, elevation, closing)),
+              child: SizedBox(
+                width: widget.width,
+                height: widget.height,
+                child: _SheetPanel(sheet: _sheet, colors: colors, elevation: elevation, closing: closing),
+              ),
             ),
           ),
         ],
@@ -237,10 +201,88 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// What the sheet owns beside its look: the fade, the focus scope, the Esc action, the opener focus returns to and
+/// the count in [ZsSheet.openViews]. It is built with the [_ZsSheetState] it lives and dies with as its vsync, and
+/// reads the widget and context through it.
+class _SheetController {
+  _SheetController(this._state);
+
+  static const _keys = <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.escape): DismissIntent()};
+
+  final _ZsSheetState _state;
+
+  late final _fade = AnimationController(vsync: _state)..addListener(_onTick);
+  late final CurvedAnimation _fadeIn;
+
+  /// Runs the controller back from 1 on the exit curve, flipped so the value is the remaining opacity.
+  late final CurvedAnimation _fadeOut;
+
+  late final _actions = <Type, Action<Intent>>{
+    DismissIntent: CallbackAction<DismissIntent>(onInvoke: _cancel),
+  };
+
+  final _scope = FocusScopeNode(debugLabel: 'ZsSheet');
+
+  FocusNode? _opener;
+  var _focusReturned = false;
+
+  /// Whether the running exit has reported [ZsSheet.onClosed].
+  var _reported = false;
+  var _started = false;
+
+  /// The view this sheet counts in [ZsSheet.openViews].
+  int? _viewId;
+
+  // Stands in for the State's `mounted`: the first frame's focus move may run after the sheet is gone.
+  var _disposed = false;
+
+  ZsSheet get _widget => _state.widget;
+
+  /// Remembers the node focus returns to and moves focus into the sheet after the first frame.
+  void attach() {
+    _opener = FocusManager.instance.primaryFocus;
+    WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
+  }
+
+  /// Counts the sheet in its view and plays the entrance, once, when the view and the motion tokens are readable.
+  void start() {
+    if (!_started) {
+      _started = true;
+      _viewId = View.of(_state.context).viewId;
+      ZsSheet._opened(_viewId!);
+      final ZsMotion motion = ZsMotion.of(_state.context);
+      _fadeIn = CurvedAnimation(parent: _fade, curve: motion.easeState);
+      _fadeOut = CurvedAnimation(parent: _fade, curve: motion.easeExit.flipped);
+      _run();
+    }
+  }
+
+  /// Plays the exit or the entrance again when [ZsSheet.closing] turns.
+  void follow(ZsSheet oldWidget) {
+    if (_widget.closing != oldWidget.closing) {
+      _run();
+      // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
+      WidgetsBinding.instance.addPostFrameCallback(_widget.closing ? (_) => _returnFocus() : _focusInitial);
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+    if (_viewId case final int viewId) {
+      ZsSheet._gone(viewId);
+    }
+    _returnFocus();
+    _fadeIn.dispose();
+    _fadeOut.dispose();
+    _fade.dispose();
+    _scope.dispose();
+  }
 
   void _run() {
-    final ZsMotion motion = ZsMotion.of(context);
-    if (widget.closing) {
+    final ZsMotion motion = ZsMotion.of(_state.context);
+    if (_widget.closing) {
       _reported = false;
       _fade
         ..reverseDuration = motion.durExitLg
@@ -255,24 +297,24 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
 
   // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
   void _onTick() {
-    if (widget.closing && !_reported && _fade.value == 0) {
+    if (_widget.closing && !_reported && _fade.value == 0) {
       _reported = true;
-      widget.onClosed?.call();
+      _widget.onClosed?.call();
     }
   }
 
   Object? _cancel(DismissIntent intent) {
-    if (!widget.busy && !widget.closing) {
-      widget.onCancel();
+    if (!_widget.busy && !_widget.closing) {
+      _widget.onCancel();
     }
     return null;
   }
 
   void _focusInitial([Duration? _]) {
-    if (!mounted || widget.closing) {
+    if (_disposed || _widget.closing) {
       return;
     }
-    final FocusNode? initial = widget.initialFocus;
+    final FocusNode? initial = _widget.initialFocus;
     if (initial != null && initial.context != null && initial.canRequestFocus) {
       initial.requestFocus();
       return;
@@ -292,15 +334,27 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
     }
     opener.requestFocus();
   }
+}
 
-  Widget _sheet(ZsColors colors, ZsElevation elevation, bool closing) => ExcludeSemantics(
+/// The sheet itself: the dialog route VoiceOver reads, entering and leaving on its surface, with the content in the
+/// sheet's focus scope under its Esc shortcut.
+class _SheetPanel extends StatelessWidget {
+  const _SheetPanel({required this.sheet, required this.colors, required this.elevation, required this.closing});
+
+  final _SheetController sheet;
+  final ZsColors colors;
+  final ZsElevation elevation;
+  final bool closing;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
     excluding: closing,
     child: Semantics(
       container: true,
       scopesRoute: true,
       namesRoute: true,
       explicitChildNodes: true,
-      label: widget.semanticLabel,
+      label: sheet._widget.semanticLabel,
       child: ZsSurfaceTransition(
         motion: ZsSurfaceMotion.sheet,
         closing: closing,
@@ -314,10 +368,10 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
           child: ExcludeFocus(
             excluding: closing,
             child: Shortcuts(
-              shortcuts: _keys,
+              shortcuts: _SheetController._keys,
               child: Actions(
-                actions: _actions,
-                child: FocusScope(node: _scope, child: widget.child),
+                actions: sheet._actions,
+                child: FocusScope(node: sheet._scope, child: sheet._widget.child),
               ),
             ),
           ),

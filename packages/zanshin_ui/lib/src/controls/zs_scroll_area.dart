@@ -40,6 +40,8 @@ import 'zs_lerp_builder.dart';
 /// V2 §4), with the ring inside; while it has focus ↑ ↓ (and ← → with a horizontal controller) move 40, Page Up / Page
 /// Down and Space / ⇧Space one page less 40, Home / End to the ends. VoiceOver: a region named [label]; the bars are
 /// decoration.
+// WHY: Flutter needs a State for the viewport's FocusNode it owns.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsScrollArea extends StatefulWidget implements ZsControl {
   /// A scroll area over [child].
   const ZsScrollArea({
@@ -88,18 +90,90 @@ class ZsScrollArea extends StatefulWidget implements ZsControl {
 }
 
 class _ZsScrollAreaState extends State<ZsScrollArea> {
-  static bool _scrolls(ScrollController? controller) =>
-      controller != null &&
-      controller.hasClients &&
-      controller.position.hasContentDimensions &&
-      controller.position.maxScrollExtent > controller.position.minScrollExtent;
+  late final _view = _ScrollAreaView(this);
 
-  final _viewport = FocusNode(debugLabel: 'ZsScrollArea');
-  var _tabStop = false;
-  var _focused = false;
+  @override
+  void initState() {
+    super.initState();
+    _view.attach();
+  }
+
+  @override
+  void didUpdateWidget(ZsScrollArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _view.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _view,
+    builder: (context, _) => _AreaBody(area: widget, view: _view),
+  );
+}
+
+/// Whether [controller] has a scrollable that can move.
+bool _scrolls(ScrollController? controller) =>
+    controller != null &&
+    controller.hasClients &&
+    controller.position.hasContentDimensions &&
+    controller.position.maxScrollExtent > controller.position.minScrollExtent;
+
+/// Whether [controller] had a scrollable to move; without one the key is left to the areas around.
+bool _jump(ScrollController? controller, double delta) {
+  if (controller == null || !controller.hasClients) {
+    return false;
+  }
+  final ScrollPosition position = controller.position;
+  controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
+  return true;
+}
+
+/// Whether [controller] had a scrollable to move, as [_jump].
+bool _jumpTo(ScrollController? controller, {required bool end}) {
+  if (controller == null || !controller.hasClients) {
+    return false;
+  }
+  final ScrollPosition position = controller.position;
+  controller.jumpTo(end ? position.maxScrollExtent : position.minScrollExtent);
+  return true;
+}
+
+/// What the scroll area owns beside its widget: the viewport's focus node, whether it is a Tab stop and focused,
+/// the bars' scroll, hover and drag looks with their hide timer, the shell's bar preferences and the bars' drags. It
+/// reads the area's widget and context through the [_ZsScrollAreaState] it lives and dies with, and notifies where the
+/// area used to rebuild.
+class _ScrollAreaView extends ChangeNotifier {
+  _ScrollAreaView(this._state);
+
+  final _ZsScrollAreaState _state;
+
+  /// The viewport's focus.
+  final viewport = FocusNode(debugLabel: 'ZsScrollArea');
+
+  /// The vertical bar's drag.
+  late final vertical = _BarDrag(this, Axis.vertical);
+
+  /// The horizontal bar's drag.
+  late final horizontal = _BarDrag(this, Axis.horizontal);
+
+  /// Whether the viewport is a Tab stop.
+  var tabStop = false;
+
+  /// Whether the viewport has the primary focus.
+  var focused = false;
+
   var _scrolling = false;
-  Axis? _hover;
-  Axis? _drag;
+
+  /// The bar under the pointer, and the bar dragged.
+  Axis? hover;
+  Axis? drag;
+
   Timer? _hide;
 
   /// The shell's scroll bar preferences as the last build read them, so a track press reads the current ones.
@@ -107,199 +181,93 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
   var _shellJumps = false;
   var _evaluating = false;
 
-  bool get _alwaysShow => widget.alwaysShowScrollBars ?? _shellAlwaysShows;
+  // Stands in for the State's `mounted`: a scroll, the hide timer or a post-frame check may still call after the area
+  // is gone.
+  var _disposed = false;
 
-  bool get _jumpToSpot => widget.jumpToClickedSpot ?? _shellJumps;
+  ZsScrollArea get _widget => _state.widget;
 
-  @override
-  void initState() {
-    super.initState();
-    _viewport.addListener(_focusChanged);
-    widget.controller.addListener(_scrolled);
-    widget.horizontalController?.addListener(_scrolled);
+  bool get _alwaysShow => _widget.alwaysShowScrollBars ?? _shellAlwaysShows;
+
+  /// Whether a track press jumps to the spot.
+  bool get jumpToSpot => _widget.jumpToClickedSpot ?? _shellJumps;
+
+  /// Whether the bars show.
+  bool get show => _alwaysShow || _scrolling || hover != null || drag != null;
+
+  /// Starts following the viewport's focus and the scroll positions.
+  void attach() {
+    viewport.addListener(_focusChanged);
+    _widget.controller.addListener(_scrolled);
+    _widget.horizontalController?.addListener(_scrolled);
   }
 
-  @override
-  void didUpdateWidget(ZsScrollArea oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
+  /// Follows the new widget's scroll controllers when they are other ones than [oldWidget]'s.
+  void follow(ZsScrollArea oldWidget) {
+    if (oldWidget.controller != _widget.controller) {
       oldWidget.controller.removeListener(_scrolled);
-      widget.controller.addListener(_scrolled);
+      _widget.controller.addListener(_scrolled);
     }
-    if (oldWidget.horizontalController != widget.horizontalController) {
+    if (oldWidget.horizontalController != _widget.horizontalController) {
       oldWidget.horizontalController?.removeListener(_scrolled);
-      widget.horizontalController?.addListener(_scrolled);
+      _widget.horizontalController?.addListener(_scrolled);
     }
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _hide?.cancel();
-    widget.controller.removeListener(_scrolled);
-    widget.horizontalController?.removeListener(_scrolled);
-    _viewport
+    _widget.controller.removeListener(_scrolled);
+    _widget.horizontalController?.removeListener(_scrolled);
+    viewport
       ..removeListener(_focusChanged)
       ..dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// Reads the shell's scroll bar preferences for the build in [context].
+  void readShell(BuildContext context) {
     _shellAlwaysShows = ZsShellScope.alwaysShowsScrollBars(context);
     _shellJumps = ZsShellScope.jumpsToClickedSpot(context);
-    _scheduleTabStop();
-    final metrics = ZsMetrics.of(context);
-    final ScrollController? horizontal = widget.horizontalController;
-    final bool show = _alwaysShow || _scrolling || _hover != null || _drag != null;
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: (_) {
-        _scheduleTabStop();
-        return false;
-      },
-      child: Semantics(
-        container: true,
-        identifier: widget.identifier,
-        label: widget.label,
-        child: Focus(
-          focusNode: _viewport,
-          canRequestFocus: _tabStop,
-          skipTraversal: !_tabStop,
-          onKeyEvent: _handleKey,
-          child: ZsFocusRing(
-            visible: _focused,
-            placement: ZsRingPlacement.inside,
-            child: Builder(
-              builder: (context) => MouseRegion(
-                onHover: (event) => _pointerHover(event.localPosition, context.size!, metrics.scrollGutter),
-                onExit: (_) {
-                  if (_hover != null) {
-                    setState(() => _hover = null);
-                  }
-                },
-                // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight
-                // constraints and hugs a short scrollable under loose ones (a popover below its max height).
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: <Widget>[
-                    // WHY: on macOS the default scroll behaviour wraps every scrollable in a `RawScrollbar` of its
-                    // own, a second bar beside this one while scrolling; the area draws the only bar.
-                    ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                      child: widget.child,
-                    ),
-                    Positioned(
-                      top: ZsScrollArea._inset,
-                      bottom: ZsScrollArea._inset,
-                      right: 0,
-                      width: metrics.scrollGutter,
-                      child: _HitWhen(
-                        active: () => _scrolls(widget.controller),
-                        child: _Bar(
-                          axis: Axis.vertical,
-                          controller: widget.controller,
-                          visible: show,
-                          hovered: _hover == Axis.vertical,
-                          dragging: _drag == Axis.vertical,
-                          jumpToSpot: () => _jumpToSpot,
-                          onDrag: (dragging) => setState(() => _drag = dragging ? Axis.vertical : null),
-                        ),
-                      ),
-                    ),
-                    if (horizontal != null)
-                      Positioned(
-                        left: ZsScrollArea._inset,
-                        right: ZsScrollArea._inset,
-                        bottom: 0,
-                        height: metrics.scrollGutter,
-                        child: _HitWhen(
-                          active: () => _scrolls(horizontal),
-                          child: _Bar(
-                            axis: Axis.horizontal,
-                            controller: horizontal,
-                            visible: show,
-                            hovered: _hover == Axis.horizontal,
-                            dragging: _drag == Axis.horizontal,
-                            jumpToSpot: () => _jumpToSpot,
-                            onDrag: (dragging) => setState(() => _drag = dragging ? Axis.horizontal : null),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _focusChanged() {
-    final bool focused = _viewport.hasPrimaryFocus;
-    if (focused != _focused) {
-      setState(() => _focused = focused);
-    }
-  }
-
-  void _scrolled() {
-    if (!mounted) {
-      return;
-    }
-    _hide?.cancel();
-    _hide = Timer(ZsMotion.of(context).delayScrollHide, () {
-      if (mounted) {
-        setState(() => _scrolling = false);
-      }
-    });
-    setState(() => _scrolling = true);
   }
 
   /// Whether the viewport is a Tab stop: it scrolls and nothing below it takes focus (r4out a11y KVS-1).
-  void _scheduleTabStop() {
+  void scheduleTabStop() {
     if (_evaluating) {
       return;
     }
     _evaluating = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _evaluating = false;
-      if (!mounted) {
+      if (_disposed) {
         return;
       }
-      final bool scrolls = _scrolls(widget.controller) || _scrolls(widget.horizontalController);
-      final bool holdsFocusable = _viewport.descendants.any((node) => node.canRequestFocus && !node.skipTraversal);
+      final bool scrolls = _scrolls(_widget.controller) || _scrolls(_widget.horizontalController);
+      final bool holdsFocusable = viewport.descendants.any((node) => node.canRequestFocus && !node.skipTraversal);
       final bool stop = scrolls && !holdsFocusable;
-      if (stop != _tabStop) {
-        setState(() => _tabStop = stop);
+      if (stop != tabStop) {
+        tabStop = stop;
+        notifyListeners();
       }
     });
   }
 
-  /// Whether [controller] had a scrollable to move; without one the key is left to the areas around.
-  bool _jump(ScrollController? controller, double delta) {
-    if (controller == null || !controller.hasClients) {
-      return false;
-    }
-    final ScrollPosition position = controller.position;
-    controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
-    return true;
+  /// Whether the widget's vertical scrollable can move, asked at hit-test time.
+  bool scrollsVertically() => _scrolls(_widget.controller);
+
+  /// A change of the content's size: the Tab stop may change; the notification goes on up.
+  bool metricsChanged(ScrollMetricsNotification notification) {
+    scheduleTabStop();
+    return false;
   }
 
-  /// Whether [controller] had a scrollable to move, as [_jump].
-  bool _jumpTo(ScrollController? controller, {required bool end}) {
-    if (controller == null || !controller.hasClients) {
-      return false;
-    }
-    final ScrollPosition position = controller.position;
-    controller.jumpTo(end ? position.maxScrollExtent : position.minScrollExtent);
-    return true;
-  }
-
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (event is KeyUpEvent || !_viewport.hasPrimaryFocus) {
+  KeyEventResult handleKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent || !viewport.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    final ScrollController vertical = widget.controller;
-    final ScrollController? horizontal = widget.horizontalController;
+    final ScrollController vertical = _widget.controller;
+    final ScrollController? horizontal = _widget.horizontalController;
     final double page = vertical.hasClients
         ? math.max(0, vertical.position.viewportDimension - ZsScrollArea._keyStep)
         : 0;
@@ -319,16 +287,145 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
     return moved ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
-  void _pointerHover(Offset local, Size size, double gutter) {
+  /// The bar under the pointer at [local] in an area of [size] with a [gutter] wide gutter.
+  void pointerHover(Offset local, Size size, double gutter) {
     Axis? hover;
-    if (size.width - local.dx <= gutter && _scrolls(widget.controller)) {
+    if (size.width - local.dx <= gutter && _scrolls(_widget.controller)) {
       hover = Axis.vertical;
-    } else if (size.height - local.dy <= gutter && _scrolls(widget.horizontalController)) {
+    } else if (size.height - local.dy <= gutter && _scrolls(_widget.horizontalController)) {
       hover = Axis.horizontal;
     }
-    if (hover != _hover) {
-      setState(() => _hover = hover);
+    if (hover != this.hover) {
+      this.hover = hover;
+      notifyListeners();
     }
+  }
+
+  /// The pointer left the area: no bar is under it.
+  void pointerExit(PointerExitEvent event) {
+    if (hover != null) {
+      hover = null;
+      notifyListeners();
+    }
+  }
+
+  /// The bar along [axis] starts or ends a drag.
+  void dragged(Axis axis, {required bool dragging}) {
+    drag = dragging ? axis : null;
+    notifyListeners();
+  }
+
+  void _focusChanged() {
+    final bool focused = viewport.hasPrimaryFocus;
+    if (focused != this.focused) {
+      this.focused = focused;
+      notifyListeners();
+    }
+  }
+
+  void _scrolled() {
+    if (_disposed) {
+      return;
+    }
+    _hide?.cancel();
+    _hide = Timer(ZsMotion.of(_state.context).delayScrollHide, () {
+      if (!_disposed) {
+        _scrolling = false;
+        notifyListeners();
+      }
+    });
+    _scrolling = true;
+    notifyListeners();
+  }
+}
+
+/// The area as [view] shows it: the content with its bars, the focus ring and the keys.
+class _AreaBody extends StatelessWidget {
+  const _AreaBody({required this.area, required this.view});
+
+  final ZsScrollArea area;
+  final _ScrollAreaView view;
+
+  @override
+  Widget build(BuildContext context) {
+    view
+      ..readShell(context)
+      ..scheduleTabStop();
+    final metrics = ZsMetrics.of(context);
+    final ScrollController? horizontal = area.horizontalController;
+    final bool show = view.show;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: view.metricsChanged,
+      child: Semantics(
+        container: true,
+        identifier: area.identifier,
+        label: area.label,
+        child: Focus(
+          focusNode: view.viewport,
+          canRequestFocus: view.tabStop,
+          skipTraversal: !view.tabStop,
+          onKeyEvent: view.handleKey,
+          child: ZsFocusRing(
+            visible: view.focused,
+            placement: ZsRingPlacement.inside,
+            child: Builder(
+              builder: (context) => MouseRegion(
+                onHover: (event) => view.pointerHover(event.localPosition, context.size!, metrics.scrollGutter),
+                onExit: view.pointerExit,
+                // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight
+                // constraints and hugs a short scrollable under loose ones (a popover below its max height).
+                child: Stack(
+                  fit: StackFit.passthrough,
+                  children: <Widget>[
+                    // WHY: on macOS the default scroll behaviour wraps every scrollable in a `RawScrollbar` of its
+                    // own, a second bar beside this one while scrolling; the area draws the only bar.
+                    ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                      child: area.child,
+                    ),
+                    Positioned(
+                      top: ZsScrollArea._inset,
+                      bottom: ZsScrollArea._inset,
+                      right: 0,
+                      width: metrics.scrollGutter,
+                      child: _HitWhen(
+                        active: view.scrollsVertically,
+                        child: _Bar(
+                          axis: Axis.vertical,
+                          controller: area.controller,
+                          visible: show,
+                          hovered: view.hover == Axis.vertical,
+                          dragging: view.drag == Axis.vertical,
+                          drag: view.vertical,
+                        ),
+                      ),
+                    ),
+                    if (horizontal != null)
+                      Positioned(
+                        left: ZsScrollArea._inset,
+                        right: ZsScrollArea._inset,
+                        bottom: 0,
+                        height: metrics.scrollGutter,
+                        child: _HitWhen(
+                          active: () => _scrolls(horizontal),
+                          child: _Bar(
+                            axis: Axis.horizontal,
+                            controller: horizontal,
+                            visible: show,
+                            hovered: view.hover == Axis.horizontal,
+                            dragging: view.drag == Axis.horizontal,
+                            drag: view.horizontal,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -367,15 +464,14 @@ _BarLook _lerpBar(_BarLook a, _BarLook b, double t) => (
 
 /// One overlay bar: its gutter takes the pointer; a press on the thumb drags it, a press on the track pages or
 /// jumps and then drags.
-class _Bar extends StatefulWidget {
+class _Bar extends StatelessWidget {
   const _Bar({
     required this.axis,
     required this.controller,
     required this.visible,
     required this.hovered,
     required this.dragging,
-    required this.jumpToSpot,
-    required this.onDrag,
+    required this.drag,
   });
 
   final Axis axis;
@@ -383,48 +479,26 @@ class _Bar extends StatefulWidget {
   final bool visible;
   final bool hovered;
   final bool dragging;
-  final bool Function() jumpToSpot;
-  final ValueChanged<bool> onDrag;
-
-  @override
-  State<_Bar> createState() => _BarState();
-}
-
-class _BarState extends State<_Bar> {
-  /// The pointer's position along the axis and the scroll offset where the current drag started.
-  double? _dragFrom;
-  double _offsetFrom = 0;
-
-  bool get _vertical => widget.axis == Axis.vertical;
-
-  ScrollPosition? get _position {
-    final ScrollController controller = widget.controller;
-    if (!controller.hasClients) {
-      return null;
-    }
-    // The newest client: while a primary scroll view is swapped for another, both are attached for one frame.
-    final ScrollPosition position = controller.positions.last;
-    return position.hasContentDimensions && position.hasViewportDimension ? position : null;
-  }
+  final _BarDrag drag;
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final bool wide = widget.hovered || widget.dragging;
+    final bool wide = hovered || dragging;
     final _BarLook look = (
-      opacity: widget.visible ? 1 : 0,
+      opacity: visible ? 1 : 0,
       track: wide ? colors.scrollTrack : const Color(0x00000000),
-      thumb: widget.dragging ? colors.scrollThumbDrag : (widget.hovered ? colors.scrollThumbHover : colors.scrollThumb),
+      thumb: dragging ? colors.scrollThumbDrag : (hovered ? colors.scrollThumbHover : colors.scrollThumb),
     );
     return ExcludeSemantics(
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: _down,
-        onPointerMove: _move,
-        onPointerUp: _up,
-        onPointerCancel: _up,
+        onPointerDown: (event) => drag.down(event, controller, context.findRenderObject() as RenderBox?),
+        onPointerMove: (event) => drag.move(event, controller, context.findRenderObject() as RenderBox?),
+        onPointerUp: drag.up,
+        onPointerCancel: drag.up,
         child: ZsLerpBuilder<double>(
           value: wide ? metrics.scrollWHover : metrics.scrollW,
           lerp: (a, b, t) => a + (b - a) * t,
@@ -433,15 +507,15 @@ class _BarState extends State<_Bar> {
           builder: (context, width, _) => ZsLerpBuilder<_BarLook>(
             value: look,
             lerp: _lerpBar,
-            duration: widget.visible ? motion.durHover : motion.durExitLg,
+            duration: visible ? motion.durHover : motion.durExitLg,
             curve: motion.easeState,
             builder: (context, look, _) => ListenableBuilder(
-              listenable: widget.controller,
+              listenable: controller,
               builder: (context, _) => CustomPaint(
                 size: Size.infinite,
                 painter: _BarPainter(
-                  axis: widget.axis,
-                  position: _position,
+                  axis: axis,
+                  position: _barPosition(controller),
                   look: look,
                   thumbWidth: width,
                   gutter: metrics.scrollGutter,
@@ -455,26 +529,49 @@ class _BarState extends State<_Bar> {
       ),
     );
   }
+}
 
-  /// The thumb's start and length along a track [track] long.
-  (double, double) _thumb(ScrollPosition position, double track) {
-    final double content = position.maxScrollExtent - position.minScrollExtent + position.viewportDimension;
-    final double length = math.min(
-      track,
-      math.max(ZsScrollArea._minThumb, track * position.viewportDimension / content),
-    );
-    final double range = position.maxScrollExtent - position.minScrollExtent;
-    final double fraction = range <= 0 ? 0 : ((position.pixels - position.minScrollExtent) / range).clamp(0, 1);
-    return (fraction * (track - length), length);
+/// The bar's position of [controller], once it has its dimensions.
+ScrollPosition? _barPosition(ScrollController controller) {
+  if (!controller.hasClients) {
+    return null;
   }
+  // The newest client: while a primary scroll view is swapped for another, both are attached for one frame.
+  final ScrollPosition position = controller.positions.last;
+  return position.hasContentDimensions && position.hasViewportDimension ? position : null;
+}
 
-  double _along(Offset local) => _vertical ? local.dy : local.dx;
+/// The thumb's start and length along a track [track] long.
+(double, double) _thumb(ScrollPosition position, double track) {
+  final double content = position.maxScrollExtent - position.minScrollExtent + position.viewportDimension;
+  final double length = math.min(
+    track,
+    math.max(ZsScrollArea._minThumb, track * position.viewportDimension / content),
+  );
+  final double range = position.maxScrollExtent - position.minScrollExtent;
+  final double fraction = range <= 0 ? 0 : ((position.pixels - position.minScrollExtent) / range).clamp(0, 1);
+  return (fraction * (track - length), length);
+}
 
-  double _trackLength(Size size) => _vertical ? size.height : size.width;
+/// A bar's drag: a press on the thumb drags it, a press on the track pages or jumps and then drags. It lives with the
+/// [_ScrollAreaView] that owns the bars, tells it when the drag starts and ends and reads its track-press preference.
+class _BarDrag {
+  _BarDrag(this._area, this.axis);
 
-  void _down(PointerDownEvent event) {
-    final ScrollPosition? position = _position;
-    final box = context.findRenderObject() as RenderBox?;
+  final _ScrollAreaView _area;
+
+  /// The bar's axis.
+  final Axis axis;
+
+  /// The pointer's position along the axis and the scroll offset where the current drag started.
+  double? _dragFrom;
+  double _offsetFrom = 0;
+
+  bool get _vertical => axis == Axis.vertical;
+
+  /// A press at [event] on a bar of [box] over [controller].
+  void down(PointerDownEvent event, ScrollController controller, RenderBox? box) {
+    final ScrollPosition? position = _barPosition(controller);
     if (position == null ||
         box == null ||
         event.buttons & kPrimaryButton == 0 ||
@@ -485,7 +582,7 @@ class _BarState extends State<_Bar> {
     final double at = _along(event.localPosition);
     final (double start, double length) = _thumb(position, track);
     if (at < start || at > start + length) {
-      final spot = widget.jumpToSpot() != HardwareKeyboard.instance.isAltPressed;
+      final spot = _area.jumpToSpot != HardwareKeyboard.instance.isAltPressed;
       final double range = position.maxScrollExtent - position.minScrollExtent;
       double target;
       if (spot) {
@@ -497,17 +594,17 @@ class _BarState extends State<_Bar> {
         final double page = math.max(0, position.viewportDimension - ZsScrollArea._keyStep);
         target = position.pixels + (at < start ? -page : page);
       }
-      widget.controller.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+      controller.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
     }
     _dragFrom = at;
-    _offsetFrom = widget.controller.position.pixels;
-    widget.onDrag(true);
+    _offsetFrom = controller.position.pixels;
+    _area.dragged(axis, dragging: true);
   }
 
-  void _move(PointerMoveEvent event) {
+  /// A move of the pressed pointer at [event] on a bar of [box] over [controller].
+  void move(PointerMoveEvent event, ScrollController controller, RenderBox? box) {
     final double? from = _dragFrom;
-    final ScrollPosition? position = _position;
-    final box = context.findRenderObject() as RenderBox?;
+    final ScrollPosition? position = _barPosition(controller);
     if (from == null || position == null || box == null) {
       return;
     }
@@ -519,15 +616,20 @@ class _BarState extends State<_Bar> {
     }
     final double range = position.maxScrollExtent - position.minScrollExtent;
     final double target = _offsetFrom + (_along(event.localPosition) - from) * range / travel;
-    widget.controller.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+    controller.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
   }
 
-  void _up(PointerEvent event) {
+  /// The pointer's release or cancel ends the drag.
+  void up(PointerEvent event) {
     if (_dragFrom != null) {
       _dragFrom = null;
-      widget.onDrag(false);
+      _area.dragged(axis, dragging: false);
     }
   }
+
+  double _along(Offset local) => _vertical ? local.dy : local.dx;
+
+  double _trackLength(Size size) => _vertical ? size.height : size.width;
 }
 
 class _BarPainter extends CustomPainter {

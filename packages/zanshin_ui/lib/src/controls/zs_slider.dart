@@ -40,7 +40,7 @@ _SliderLook _lerpSlider(_SliderLook a, _SliderLook b, double t) => (
 /// The value never tweens: a drag follows the pointer, a press on the track jumps there and continues as a drag, and
 /// keys land at once — ← ↓ one step down, → ↑ one up, Page Down / Page Up ten steps (at most to the ends), Home / End
 /// the ends (DS readme.md:282). VoiceOver: a slider named [label] whose value reads with [unit] ("240 px").
-class ZsSlider extends StatefulWidget implements ZsControl {
+class ZsSlider extends StatelessWidget implements ZsControl {
   /// A slider showing [value].
   const ZsSlider({
     required this.value,
@@ -122,34 +122,24 @@ class ZsSlider extends StatefulWidget implements ZsControl {
   @override
   final String? identifier;
 
-  @override
-  State<ZsSlider> createState() => _ZsSliderState();
-}
-
-class _ZsSliderState extends State<ZsSlider> {
-  final GlobalKey _track = GlobalKey();
-
-  bool get _enabled => widget.onChanged != null && widget.disabledReason == null;
+  bool get _enabled => onChanged != null && disabledReason == null;
 
   List<double> get _marks {
-    final List<double>? values = widget.tickValues;
+    final List<double>? values = tickValues;
     if (values != null) {
       return values;
     }
-    if (!widget.ticks) {
+    if (!ticks) {
       return const <double>[];
     }
-    final int n = ((widget.max - widget.min) / widget.step).round();
-    return n > ZsSlider._maxTickIntervals
-        ? const <double>[]
-        : <double>[for (var i = 0; i <= n; i++) widget.min + i * widget.step];
+    final int n = ((max - min) / step).round();
+    return n > ZsSlider._maxTickIntervals ? const <double>[] : <double>[for (var i = 0; i <= n; i++) min + i * step];
   }
 
   @override
   Widget build(BuildContext context) {
-    final double step = widget.step;
-    final double value = widget.value;
-    void by(double delta) => _set(value + delta);
+    final input = _SliderInput(this);
+    void by(double delta) => input.set(value + delta);
     final shortcuts = <ShortcutActivator, Intent>{
       const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => by(-step)),
       const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(() => by(-step)),
@@ -157,24 +147,24 @@ class _ZsSliderState extends State<ZsSlider> {
       const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(() => by(step)),
       const SingleActivator(LogicalKeyboardKey.pageUp): VoidCallbackIntent(() => by(step * ZsSlider._page)),
       const SingleActivator(LogicalKeyboardKey.pageDown): VoidCallbackIntent(() => by(-step * ZsSlider._page)),
-      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => _set(widget.min)),
-      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => _set(widget.max)),
+      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => input.set(min)),
+      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => input.set(max)),
     };
     return ZsControlCore(
-      identifier: widget.identifier,
-      focusNode: widget.focusNode,
-      statesController: widget.statesController,
-      enabled: widget.onChanged != null,
-      disabledReason: widget.disabledReason,
+      identifier: identifier,
+      focusNode: focusNode,
+      statesController: statesController,
+      enabled: onChanged != null,
+      disabledReason: disabledReason,
       activateOnKeys: false,
       shortcuts: shortcuts,
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       semantics: SemanticsProperties(
         slider: true,
-        label: widget.label,
-        value: _format(value),
-        increasedValue: _format(_snap(value + step)),
-        decreasedValue: _format(_snap(value - step)),
+        label: label,
+        value: input.format(value),
+        increasedValue: input.format(input.snap(value + step)),
+        decreasedValue: input.format(input.snap(value - step)),
         onIncrease: () => by(step),
         onDecrease: () => by(-step),
       ),
@@ -196,22 +186,12 @@ class _ZsSliderState extends State<ZsSlider> {
           duration: motion.durHover,
           curve: motion.easeState,
           builder: (context, look, _) {
-            final Widget track = Listener(
-              onPointerDown: (event) {
-                if (_enabled && event.buttons & kPrimaryButton != 0) {
-                  _toPointer(event.position);
-                }
-              },
-              onPointerMove: (event) {
-                if (_enabled && event.buttons & kPrimaryButton != 0) {
-                  _toPointer(event.position);
-                }
-              },
+            final Widget track = _TrackListener(
+              slider: this,
               child: _SliderTrack(
-                key: _track,
-                width: widget.width,
-                fraction: (value - widget.min) / (widget.max - widget.min),
-                marks: <double>[for (final double m in _marks) (m - widget.min) / (widget.max - widget.min)],
+                width: width,
+                fraction: (value - min) / (max - min),
+                marks: <double>[for (final double m in _marks) (m - min) / (max - min)],
                 fill: colors.accentLine,
                 groove: look.groove,
                 edge: look.edge,
@@ -225,7 +205,7 @@ class _ZsSliderState extends State<ZsSlider> {
                 ringWidth: metrics.focusW,
               ),
             );
-            if (!widget.showValue) {
+            if (!showValue) {
               return track;
             }
             return Row(
@@ -235,7 +215,10 @@ class _ZsSliderState extends State<ZsSlider> {
                 track,
                 ConstrainedBox(
                   constraints: const BoxConstraints(minWidth: ZsSlider._readoutWidth),
-                  child: Text(_format(value), style: zsMono(ZsType.fsSm, height: 1.35).copyWith(color: look.readout)),
+                  child: Text(
+                    input.format(value),
+                    style: zsMono(ZsType.fsSm, height: 1.35).copyWith(color: look.readout),
+                  ),
                 ),
               ],
             );
@@ -244,34 +227,71 @@ class _ZsSliderState extends State<ZsSlider> {
       },
     );
   }
+}
 
-  double _snap(double value) {
-    final double clamped = value.clamp(widget.min, widget.max);
-    final double snapped = widget.min + ((clamped - widget.min) / widget.step).roundToDouble() * widget.step;
-    return snapped.clamp(widget.min, widget.max);
+/// How [slider]'s value changes: keys and VoiceOver step it, a press or a drag on the [track] sets it.
+class _SliderInput {
+  _SliderInput(this.slider, {this.track});
+
+  final ZsSlider slider;
+
+  /// The element around the track; null where no pointer reaches.
+  final BuildContext? track;
+
+  double snap(double value) {
+    final double clamped = value.clamp(slider.min, slider.max);
+    final double snapped = slider.min + ((clamped - slider.min) / slider.step).roundToDouble() * slider.step;
+    return snapped.clamp(slider.min, slider.max);
   }
 
-  void _set(double value) {
-    final double next = _snap(value);
-    if (next != widget.value) {
-      widget.onChanged?.call(next);
+  void set(double value) {
+    final double next = snap(value);
+    if (next != slider.value) {
+      slider.onChanged?.call(next);
+    }
+  }
+
+  String format(double value) {
+    final number = value == value.roundToDouble() ? value.toInt().toString() : value.toString();
+    return '$number${slider.unit}';
+  }
+
+  void down(PointerDownEvent event) => _drag(event);
+
+  void move(PointerMoveEvent event) => _drag(event);
+
+  void _drag(PointerEvent event) {
+    if (slider._enabled && event.buttons & kPrimaryButton != 0) {
+      _toPointer(event.position);
     }
   }
 
   void _toPointer(Offset global) {
-    final box = _track.currentContext?.findRenderObject() as RenderBox?;
+    // The pointer's hit path outlives a track removed mid-drag.
+    final BuildContext? context = track;
+    final RenderBox? box = context != null && context.mounted ? context.findRenderObject() as RenderBox? : null;
     if (box == null) {
       return;
     }
     final double x = box.globalToLocal(global).dx;
     final double travel = box.size.width - ZsSlider._thumb;
     final double p = ((x - ZsSlider._thumb / 2) / travel).clamp(0, 1);
-    _set(widget.min + p * (widget.max - widget.min));
+    set(slider.min + p * (slider.max - slider.min));
   }
+}
 
-  String _format(double value) {
-    final number = value == value.roundToDouble() ? value.toInt().toString() : value.toString();
-    return '$number${widget.unit}';
+/// Sends presses and drags on [child], the track, to [slider]'s value. Its render object is the listener's box, which
+/// has the track's size and origin because the listener sizes itself to its child.
+class _TrackListener extends StatelessWidget {
+  const _TrackListener({required this.slider, required this.child});
+
+  final ZsSlider slider;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final input = _SliderInput(slider, track: context);
+    return Listener(onPointerDown: input.down, onPointerMove: input.move, child: child);
   }
 }
 
@@ -291,7 +311,6 @@ class _SliderTrack extends LeafRenderObjectWidget {
     required this.ring,
     required this.ringGap,
     required this.ringWidth,
-    super.key,
   });
 
   final double width;

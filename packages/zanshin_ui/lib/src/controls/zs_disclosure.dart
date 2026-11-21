@@ -28,6 +28,9 @@ import 'zs_text_rung.dart';
 ///
 /// The ring sits inside the header. Space / ↩ toggle, → opens, ← closes. VoiceOver: a button, expanded or collapsed.
 /// [open] makes it controlled; otherwise it starts at [initiallyOpen].
+// WHY: an uncontrolled disclosure keeps its own open state, which lives exactly as long as its element and no parent
+// hands anything that could hold it; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsDisclosure extends StatefulWidget implements ZsControl {
   /// A disclosure labelled [label] over [child].
   const ZsDisclosure({
@@ -74,22 +77,62 @@ class ZsDisclosure extends StatefulWidget implements ZsControl {
 }
 
 class _ZsDisclosureState extends State<ZsDisclosure> {
-  late bool _own = widget.initiallyOpen;
+  late final _disclosure = _DisclosureController(this);
 
-  bool get _open => widget.open ?? _own;
+  @override
+  void dispose() {
+    _disclosure.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _disclosure,
+    builder: (context, _) => _DisclosureBody(disclosure: _disclosure),
+  );
+}
+
+/// The open state an uncontrolled disclosure keeps. It reads the widget through the [_ZsDisclosureState] it lives and
+/// dies with, and notifies where the disclosure used to rebuild.
+class _DisclosureController extends ChangeNotifier {
+  _DisclosureController(this._state);
+
+  final _ZsDisclosureState _state;
+  late bool _own = _widget.initiallyOpen;
+
+  ZsDisclosure get _widget => _state.widget;
+
+  bool get _open => _widget.open ?? _own;
+
+  void _set(bool open) {
+    if (open == _open) {
+      return;
+    }
+    _own = open;
+    notifyListeners();
+    _widget.onToggle?.call(open);
+  }
+}
+
+/// The disclosure's header and section for the current state of [disclosure].
+class _DisclosureBody extends StatelessWidget {
+  const _DisclosureBody({required this.disclosure});
+
+  final _DisclosureController disclosure;
 
   @override
   Widget build(BuildContext context) {
+    final ZsDisclosure widget = disclosure._widget;
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final bool open = _open;
+    final bool open = disclosure._open;
     final Widget header = ZsControlCore(
       identifier: widget.identifier,
       statesController: widget.statesController,
-      onActivate: () => _set(!open),
+      onActivate: () => disclosure._set(!open),
       shortcuts: <ShortcutActivator, Intent>{
-        const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(() => _set(true)),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => _set(false)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(() => disclosure._set(true)),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => disclosure._set(false)),
       },
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       semantics: SemanticsProperties(button: true, expanded: open, label: widget.label, value: widget.meta),
@@ -174,13 +217,5 @@ class _ZsDisclosureState extends State<ZsDisclosure> {
         ),
       ],
     );
-  }
-
-  void _set(bool open) {
-    if (open == _open) {
-      return;
-    }
-    setState(() => _own = open);
-    widget.onToggle?.call(open);
   }
 }

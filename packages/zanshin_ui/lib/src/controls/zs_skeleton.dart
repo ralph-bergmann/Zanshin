@@ -28,6 +28,8 @@ enum ZsSkeletonKind {
 /// It paints nothing until `--delay-skeleton` has passed, so a load that ends sooner never flashes it. Under reduce
 /// motion the highlight stays off the bars and they pulse instead (opacity 1 → .55 → 1; DS
 /// components/controls/controls.css:66-67). Hidden from VoiceOver; the region it stands in is the busy one.
+// WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSkeleton extends StatefulWidget implements ZsControl {
   /// A placeholder of [kind].
   const ZsSkeleton({
@@ -102,7 +104,7 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
       ZsSkeletonKind.bar => SizedBox(
         width: widget.width ?? double.infinity,
         height: widget.height,
-        child: _bar(width: widget.width, height: widget.height, radius: widget.radius),
+        child: _SkeletonBar(sweep: _sweep, width: widget.width, height: widget.height, radius: widget.radius),
       ),
       ZsSkeletonKind.card => DecoratedBox(
         decoration: BoxDecoration(
@@ -123,11 +125,11 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
                   Row(
                     spacing: 8,
                     children: <Widget>[
-                      _bar(width: 38, height: 9),
-                      _bar(width: box.maxWidth * .58, height: 9),
+                      _SkeletonBar(sweep: _sweep, width: 38, height: 9),
+                      _SkeletonBar(sweep: _sweep, width: box.maxWidth * .58, height: 9),
                     ],
                   ),
-                  _bar(width: box.maxWidth * .36, height: 7),
+                  _SkeletonBar(sweep: _sweep, width: box.maxWidth * .36, height: 7),
                 ],
               ),
             ),
@@ -141,14 +143,18 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
           child: Row(
             spacing: 8,
             children: <Widget>[
-              _bar(width: 14, height: 14, radius: 3),
+              _SkeletonBar(sweep: _sweep, width: 14, height: 14, radius: 3),
               Flexible(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: widget.width ?? double.infinity),
-                  child: SizedBox(width: double.infinity, height: 8, child: _bar(height: 8)),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 8,
+                    child: _SkeletonBar(sweep: _sweep, height: 8),
+                  ),
                 ),
               ),
-              _bar(width: 34, height: 8),
+              _SkeletonBar(sweep: _sweep, width: 34, height: 8),
             ],
           ),
         ),
@@ -158,11 +164,22 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
       child: widget.identifier == null ? shape : Semantics(identifier: widget.identifier, child: shape),
     );
   }
+}
 
-  Widget _bar({required double height, double? width, double? radius}) => CustomPaint(
+/// One `--skeleton` bar with the [sweep]'s band; [radius] defaults to `--radius-xs`.
+class _SkeletonBar extends StatelessWidget {
+  const _SkeletonBar({required this.sweep, required this.height, this.width, this.radius});
+
+  final Animation<double> sweep;
+  final double height;
+  final double? width;
+  final double? radius;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
     size: Size(width ?? 0, height),
     painter: _SkeletonPainter(
-      sweep: _sweep,
+      sweep: sweep,
       base: ZsColors.of(context).skeleton,
       high: ZsColors.of(context).skeletonHi,
       radius: radius ?? ZsMetrics.of(context).radiusXs,

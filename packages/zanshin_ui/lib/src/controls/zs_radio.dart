@@ -49,6 +49,8 @@ class ZsRadioOption<T> {
 ///
 /// `RawRadio` gives the group's keys (arrows move, wrap and skip disabled options; Tab reaches the chosen one) and the
 /// radio semantics (checked, in a mutually exclusive group); [ZsRadioGroup] puts the label beside it.
+// WHY: Flutter needs a State for the radio's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsRadio<T> extends StatefulWidget implements ZsControl {
   /// A radio for [value].
   const ZsRadio({
@@ -86,37 +88,76 @@ class ZsRadio<T> extends StatefulWidget implements ZsControl {
 }
 
 class _ZsRadioState<T> extends State<ZsRadio<T>> {
-  final _focus = FocusNode(debugLabel: 'ZsRadio');
+  late final _radio = _RadioController<T>(this);
 
   @override
   void initState() {
     super.initState();
-    widget.statesController?.addListener(_changed);
+    _radio.attach();
   }
 
   @override
   void didUpdateWidget(ZsRadio<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.statesController != widget.statesController) {
-      oldWidget.statesController?.removeListener(_changed);
-      widget.statesController?.addListener(_changed);
+    _radio.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _radio.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _radio,
+    builder: (context, _) => _RadioBody<T>(radio: _radio),
+  );
+}
+
+/// What the radio keeps beside its widget: its focus node, and the forced states it follows. It reads the widget
+/// through the [_ZsRadioState] it lives and dies with, and notifies where the radio used to rebuild.
+class _RadioController<T> extends ChangeNotifier {
+  _RadioController(this._state);
+
+  final _ZsRadioState<T> _state;
+  final _focus = FocusNode(debugLabel: 'ZsRadio');
+
+  ZsRadio<T> get _widget => _state.widget;
+
+  /// Starts following the forced states.
+  void attach() => _widget.statesController?.addListener(notifyListeners);
+
+  /// Follows the new widget's states controller when it is another one than [oldWidget]'s.
+  void follow(ZsRadio<T> oldWidget) {
+    if (oldWidget.statesController != _widget.statesController) {
+      oldWidget.statesController?.removeListener(notifyListeners);
+      _widget.statesController?.addListener(notifyListeners);
     }
   }
 
   @override
   void dispose() {
-    widget.statesController?.removeListener(_changed);
+    _widget.statesController?.removeListener(notifyListeners);
     _focus.dispose();
     super.dispose();
   }
+}
+
+/// The radio's tree for the current state of [radio].
+class _RadioBody<T> extends StatelessWidget {
+  const _RadioBody({required this.radio});
+
+  final _RadioController<T> radio;
 
   @override
   Widget build(BuildContext context) {
-    final Widget radio = RawRadio<T>(
+    final ZsRadio<T> widget = radio._widget;
+    final Widget result = RawRadio<T>(
       value: widget.value,
       mouseCursor: const WidgetStatePropertyAll<MouseCursor>(SystemMouseCursors.basic),
       toggleable: false,
-      focusNode: _focus,
+      focusNode: radio._focus,
       autofocus: false,
       groupRegistry: RadioGroup.maybeOf<T>(context),
       enabled: widget.enabled,
@@ -137,7 +178,7 @@ class _ZsRadioState<T> extends State<ZsRadio<T>> {
             duration: motion.durToggle,
             curve: motion.easeGlide,
             builder: (context, dot, _) => ZsLerpBuilder<_RadioLook>(
-              value: _look(ZsColors.of(context), on: on, hover: hover, press: press),
+              value: _radioLook(ZsColors.of(context), on: on, hover: hover, press: press),
               lerp: _lerpRadio,
               duration: press ? motion.durInstant : motion.durHover,
               curve: motion.easeState,
@@ -150,28 +191,26 @@ class _ZsRadioState<T> extends State<ZsRadio<T>> {
         );
       },
     );
-    return widget.identifier == null ? radio : Semantics(identifier: widget.identifier, child: radio);
+    return widget.identifier == null ? result : Semantics(identifier: widget.identifier, child: result);
   }
+}
 
-  void _changed() => setState(() {});
-
-  _RadioLook _look(ZsColors c, {required bool on, required bool hover, required bool press}) {
-    const clear = Color(0x00000000);
-    if (on) {
-      return (
-        fill: c.accent,
-        edge: c.accentLine,
-        veil: press ? c.fillOnPress : (hover ? c.fillOnHover : clear),
-        dot: c.accentInk,
-      );
-    }
+_RadioLook _radioLook(ZsColors c, {required bool on, required bool hover, required bool press}) {
+  const clear = Color(0x00000000);
+  if (on) {
     return (
-      fill: press ? c.flOn : clear,
-      edge: hover || press ? c.textMuted : c.textFaint,
-      veil: clear,
+      fill: c.accent,
+      edge: c.accentLine,
+      veil: press ? c.fillOnPress : (hover ? c.fillOnHover : clear),
       dot: c.accentInk,
     );
   }
+  return (
+    fill: press ? c.flOn : clear,
+    edge: hover || press ? c.textMuted : c.textFaint,
+    veil: clear,
+    dot: c.accentInk,
+  );
 }
 
 class _RadioPainter extends CustomPainter {
@@ -256,11 +295,7 @@ class ZsRadioGroup<T> extends StatelessWidget implements ZsControl {
       explicitChildNodes: true,
       child: RadioGroup<T>(
         groupValue: value,
-        onChanged: (chosen) {
-          if (chosen != null) {
-            onChanged?.call(chosen);
-          }
-        },
+        onChanged: _chosenOnly(onChanged),
         child: direction == Axis.vertical
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -274,6 +309,17 @@ class ZsRadioGroup<T> extends StatelessWidget implements ZsControl {
   }
 }
 
+/// Passes a chosen value on to [onChanged]; `RadioGroup` also reports null, which the group never chooses.
+ValueChanged<T?> _chosenOnly<T>(ValueChanged<T>? onChanged) => (chosen) {
+  if (chosen != null) {
+    onChanged?.call(chosen);
+  }
+};
+
+// WHY: the row's hover, which hovers its radio too, must end with the row's element (a MouseRegion that leaves the
+// tree reports no exit), the group hands nothing that could hold it, and only a State sees that; no accepted reason,
+// for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _RadioRow<T> extends StatefulWidget {
   const _RadioRow({required this.option, required this.onChanged});
 

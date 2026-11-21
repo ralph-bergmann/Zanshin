@@ -34,6 +34,9 @@ class FolderDragDetails {
 /// Every visit of a target — from its first [onDragUpdate] until the drag
 /// leaves it — ends with exactly one [onDragExit] or [onDrop]. Keep hover
 /// styling in these callbacks rather than in a `MouseRegion`.
+// WHY: the target keeps its view registered with the drop dispatcher from its first dependency change until it
+// leaves the tree, and only a State sees both ends; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class FolderDropTarget extends StatefulWidget {
   const FolderDropTarget({required this.onDrop, required this.child, this.onDragUpdate, this.onDragExit, super.key});
 

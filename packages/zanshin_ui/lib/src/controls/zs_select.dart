@@ -107,6 +107,8 @@ _TriggerLook _lerpTrigger(_TriggerLook a, _TriggerLook b, double t) => (
 /// row, refocuses the trigger and calls [onChanged]; Esc closes and refocuses the trigger; a click outside closes it
 /// without refocusing. VoiceOver: a button named "‹label›: ‹value›", expanded while open; the list a menu of radio
 /// rows.
+// WHY: Flutter needs a State for the trigger's FocusNode and the list's ScrollController it owns.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSelect<T> extends StatefulWidget implements ZsControl {
   /// A select over [options] showing [value].
   const ZsSelect({
@@ -187,6 +189,28 @@ class ZsSelect<T> extends StatefulWidget implements ZsControl {
 }
 
 class _ZsSelectState<T> extends State<ZsSelect<T>> {
+  late final _select = _SelectController<T>(this);
+
+  @override
+  void dispose() {
+    _select.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _select,
+    builder: (context, _) => _SelectAnchor<T>(select: _select),
+  );
+}
+
+/// What a [ZsSelect] keeps: the list's anchor and panel, the trigger's focus, the list's scroll position, the press
+/// that may pick a row on release, and whether the list leaves. It reads the select's widget and context through the
+/// [_ZsSelectState] it lives and dies with, and notifies where the select used to rebuild.
+class _SelectController<T> extends ChangeNotifier {
+  _SelectController(this._state);
+
+  final _ZsSelectState<T> _state;
   final _menu = MenuController();
   final _panel = GlobalKey<ZsMenuPanelState>();
   FocusNode? _ownFocus;
@@ -201,13 +225,17 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
   var _scrollOpening = -1;
   PointerDownEvent? _press;
 
-  FocusNode get _focus => widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsSelect'));
+  ZsSelect<T> get _widget => _state.widget;
 
-  bool get _enabled => widget.onChanged != null && widget.disabledReason == null;
+  BuildContext get _context => _state.context;
+
+  FocusNode get _focus => _widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsSelect'));
+
+  bool get _enabled => _widget.onChanged != null && _widget.disabledReason == null;
 
   ZsSelectOption<T>? get _current {
-    for (final ZsSelectEntry<T> entry in widget.options) {
-      if (entry is ZsSelectOption<T> && entry.value == widget.value) {
+    for (final ZsSelectEntry<T> entry in _widget.options) {
+      if (entry is ZsSelectOption<T> && entry.value == _widget.value) {
         return entry;
       }
     }
@@ -215,35 +243,35 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
   }
 
   List<ZsMenuEntry> get _entries => <ZsMenuEntry>[
-    for (final ZsSelectEntry<T> entry in widget.options)
+    for (final ZsSelectEntry<T> entry in _widget.options)
       switch (entry) {
         ZsSelectOption<T>() => ZsMenuItem(
           label: entry.label,
           text: entry.text,
-          mono: widget.mono || entry.mono,
+          mono: _widget.mono || entry.mono,
           enabled: entry.enabled,
-          checked: entry.value == widget.value,
+          checked: entry.value == _widget.value,
           radio: true,
           onSelected: () {
-            if (entry.value != widget.value) {
-              widget.onChanged?.call(entry.value);
+            if (entry.value != _widget.value) {
+              _widget.onChanged?.call(entry.value);
             }
           },
         ),
         ZsSelectSeparator<T>() => const ZsMenuSeparator(),
         ZsSelectHeader<T>(:final String label) => ZsMenuHeader(label),
         ZsSelectCustom<T>(:final String? label) => ZsMenuItem(
-          label: label ?? zsStrings(context).selectCustom,
-          onSelected: widget.onCustom,
+          label: label ?? zsStrings(_context).selectCustom,
+          onSelected: _widget.onCustom,
         ),
       },
   ];
 
   /// A menu row's height at the density (the menu's rows add `--row-step`).
-  double get _rowHeight => ZsSelect._row + ZsMetrics.of(context).rowStep;
+  double get _rowHeight => ZsSelect._row + ZsMetrics.of(_context).rowStep;
 
   int get _chosenIndex =>
-      widget.options.indexWhere((entry) => entry is ZsSelectOption<T> && entry.value == widget.value);
+      _widget.options.indexWhere((entry) => entry is ZsSelectOption<T> && entry.value == _widget.value);
 
   @override
   void dispose() {
@@ -252,62 +280,35 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final metrics = ZsMetrics.of(context);
-    final ZsSelectOption<T>? current = _current;
-    final String? label = widget.label;
-    final String valueText = current?.text ?? current?.label ?? '—';
-    return RawMenuAnchor(
-      controller: _menu,
-      consumeOutsideTaps: true,
-      onOpenRequested: (position, show) {
-        _hide = null;
-        setState(() => _closing = false);
-        show();
-      },
-      onCloseRequested: (hide) {
-        if (_closing) {
-          return;
-        }
-        _hide = hide;
-        setState(() => _closing = true);
-      },
-      onClose: () {
-        if (_refocus && (_focus.context?.mounted ?? false)) {
-          _focus.requestFocus();
-        }
-        _refocus = false;
-        setState(() {});
-      },
-      overlayBuilder: _list,
-      builder: (context, controller, child) => Listener(
-        onPointerDown: _pointerDown,
-        onPointerUp: _pointerUp,
-        child: ZsControlCore(
-          identifier: widget.identifier,
-          focusNode: _focus,
-          statesController: widget.statesController,
-          onActivate: _open,
-          activateOnTap: false,
-          enabled: widget.onChanged != null,
-          disabledReason: widget.disabledReason,
-          shortcuts: <ShortcutActivator, Intent>{
-            const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(_open),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(_open),
-          },
-          actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-          semantics: SemanticsProperties(
-            button: true,
-            label: label == null ? valueText : '$label: $valueText',
-            expanded: _menu.isOpen,
-          ),
-          ring: ZsRingPlacement.outside,
-          ringRadius: metrics.radiusMd,
-          builder: (context, status) => _trigger(context, status, current),
-        ),
-      ),
-    );
+  void _openRequested(Offset? position, VoidCallback show) {
+    _hide = null;
+    _closing = false;
+    notifyListeners();
+    show();
+  }
+
+  void _closeRequested(VoidCallback hide) {
+    if (_closing) {
+      return;
+    }
+    _hide = hide;
+    _closing = true;
+    notifyListeners();
+  }
+
+  void _closed() {
+    if (_refocus && (_focus.context?.mounted ?? false)) {
+      _focus.requestFocus();
+    }
+    _refocus = false;
+    notifyListeners();
+  }
+
+  /// The list's exit is over: the overlay goes.
+  void _exited() {
+    final VoidCallback? hide = _hide;
+    _hide = null;
+    hide?.call();
   }
 
   ScrollController _scrollFor(double offset) {
@@ -325,14 +326,14 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
     double y = ZsSelect._inset;
     double rowTop = ZsSelect._inset;
     final int chosen = _chosenIndex;
-    for (var i = 0; i < widget.options.length; i++) {
+    for (var i = 0; i < _widget.options.length; i++) {
       if (i > 0) {
         y += ZsSelect._gap;
       }
       if (i == chosen) {
         rowTop = y;
       }
-      y += switch (widget.options[i]) {
+      y += switch (_widget.options[i]) {
         ZsSelectOption<T>() || ZsSelectCustom<T>() => row,
         ZsSelectSeparator<T>() => ZsSelect._separator,
         // The caps line (`--type-caps`, 10.5 × 1.2) with `padding:7px … 3px` (the first 3 on top).
@@ -346,7 +347,7 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
     if (!_enabled || _menu.isOpen) {
       return;
     }
-    _rowKeys = <GlobalKey>[for (var i = 0; i < widget.options.length; i++) GlobalKey()];
+    _rowKeys = <GlobalKey>[for (var i = 0; i < _widget.options.length; i++) GlobalKey()];
     _openings++;
     _menu.open();
   }
@@ -358,6 +359,8 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
     _refocus = refocus;
     _menu.close();
   }
+
+  void _dismiss() => _close(refocus: true);
 
   void _picked(ZsMenuItem item) {
     if (_focus.context?.mounted ?? false) {
@@ -395,24 +398,85 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
       final row = _rowKeys[i].currentContext?.findRenderObject() as RenderBox?;
       // In the row's own units: a zoomed window scales the row, so a global rect from its local size would miss.
       if (row != null && row.hasSize && (Offset.zero & row.size).contains(row.globalToLocal(event.position))) {
-        _panel.currentState?.activateEntry(i);
+        _panel.currentState?.controller.activateEntry(i);
         return;
       }
     }
   }
+}
 
-  Widget _trigger(BuildContext context, ZsControlStatus status, ZsSelectOption<T>? current) {
+/// The select's anchor: the trigger, and the list it opens.
+class _SelectAnchor<T> extends StatelessWidget {
+  const _SelectAnchor({required this.select});
+
+  final _SelectController<T> select;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final ZsSelect<T> widget = select._widget;
+    final ZsSelectOption<T>? current = select._current;
+    final String? label = widget.label;
+    final String valueText = current?.text ?? current?.label ?? '—';
+    return RawMenuAnchor(
+      controller: select._menu,
+      consumeOutsideTaps: true,
+      onOpenRequested: select._openRequested,
+      onCloseRequested: select._closeRequested,
+      onClose: select._closed,
+      overlayBuilder: (context, info) => _SelectList<T>(select: select, info: info),
+      builder: (context, controller, child) => Listener(
+        onPointerDown: select._pointerDown,
+        onPointerUp: select._pointerUp,
+        child: ZsControlCore(
+          identifier: widget.identifier,
+          focusNode: select._focus,
+          statesController: widget.statesController,
+          onActivate: select._open,
+          activateOnTap: false,
+          enabled: widget.onChanged != null,
+          disabledReason: widget.disabledReason,
+          shortcuts: <ShortcutActivator, Intent>{
+            const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(select._open),
+            const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(select._open),
+          },
+          actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+          semantics: SemanticsProperties(
+            button: true,
+            label: label == null ? valueText : '$label: $valueText',
+            expanded: select._menu.isOpen,
+          ),
+          ring: ZsRingPlacement.outside,
+          ringRadius: metrics.radiusMd,
+          builder: (context, status) => _SelectTrigger<T>(select: select, status: status, current: current),
+        ),
+      ),
+    );
+  }
+}
+
+/// The trigger's well, value and chevron.
+class _SelectTrigger<T> extends StatelessWidget {
+  const _SelectTrigger({required this.select, required this.status, required this.current});
+
+  final _SelectController<T> select;
+  final ZsControlStatus status;
+  final ZsSelectOption<T>? current;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final bool open = _menu.isOpen && !_closing;
+    final bool open = select._menu.isOpen && !select._closing;
     const clear = Color(0x00000000);
     final _TriggerLook look = (
       fill: colors.fieldBg,
       veil: status.pressed ? colors.flHover : clear,
       border: status.hovered || open ? colors.borderStrong : colors.flBorder,
     );
-    final bool mono = widget.mono || (current?.mono ?? false);
+    final ZsSelectOption<T>? current = this.current;
+    final bool mono = select._widget.mono || (current?.mono ?? false);
     final TextStyle style = mono
         ? zsMono(ZsType.fsMd, height: ZsType.lhSnug).copyWith(color: colors.text)
         : zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: colors.text);
@@ -453,18 +517,27 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
       ),
     );
   }
+}
 
-  Widget _list(BuildContext context, RawMenuOverlayInfo info) {
+/// The open list, placed over or below the trigger.
+class _SelectList<T> extends StatelessWidget {
+  const _SelectList({required this.select, required this.info});
+
+  final _SelectController<T> select;
+  final RawMenuOverlayInfo info;
+
+  @override
+  Widget build(BuildContext context) {
     final Rect trigger = info.anchorRect;
     final Size window = info.overlaySize;
-    final over = widget.placement == ZsSelectPlacement.over;
-    final (double content, double rowTop) = _geometry();
+    final over = select._widget.placement == ZsSelectPlacement.over;
+    final (double content, double rowTop) = select._geometry();
     final double maxHeight = math.max(0, window.height - 2 * ZsSelect._margin);
     final double height = math.min(content, maxHeight);
     double top;
     var scroll = 0.0;
     if (over) {
-      top = trigger.top - rowTop + ((trigger.height - _rowHeight) / 2).roundToDouble() - 1;
+      top = trigger.top - rowTop + ((trigger.height - select._rowHeight) / 2).roundToDouble() - 1;
       if (top < ZsSelect._margin) {
         final double under = ZsSelect._margin - top;
         top += under;
@@ -486,36 +559,32 @@ class _ZsSelectState<T> extends State<ZsSelect<T>> {
       over ? trigger.width + ZsSelect._extraWidth : trigger.width,
     );
     final double left = over ? trigger.left - ZsSelect._left : trigger.left;
-    final int chosen = _chosenIndex;
-    final double originY = over ? (rowTop - scroll + _rowHeight / 2) : 0;
+    final int chosen = select._chosenIndex;
+    final double originY = over ? (rowTop - scroll + select._rowHeight / 2) : 0;
     return Positioned.fill(
       child: CustomSingleChildLayout(
         delegate: _ListLayout(Offset(left, top)),
         child: TapRegion(
           groupId: info.tapRegionGroupId,
           // A root anchor closes only its submenus on an outside tap; the list closes itself, without refocusing.
-          onTapOutside: (_) => _close(refocus: false),
+          onTapOutside: (_) => select._close(refocus: false),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: height),
             child: ZsMenuPanel(
-              key: _panel,
-              entries: _entries,
-              rowKeys: _rowKeys,
+              key: select._panel,
+              entries: select._entries,
+              rowKeys: select._rowKeys,
               highlight: chosen >= 0 ? chosen : null,
               minWidth: minWidth,
               maxWidth: math.max(minWidth, ZsSelect._maxWidth),
-              scrollController: _scrollFor(scroll),
+              scrollController: select._scrollFor(scroll),
               origin: over
                   ? Alignment(-1 + 2 * ZsSelect._left / minWidth, -1 + 2 * originY / math.max(1, height))
                   : Alignment.topLeft,
-              closing: _closing,
-              onClosed: () {
-                final VoidCallback? hide = _hide;
-                _hide = null;
-                hide?.call();
-              },
-              onActivated: _picked,
-              onDismiss: () => _close(refocus: true),
+              closing: select._closing,
+              onClosed: select._exited,
+              onActivated: select._picked,
+              onDismiss: select._dismiss,
             ),
           ),
         ),

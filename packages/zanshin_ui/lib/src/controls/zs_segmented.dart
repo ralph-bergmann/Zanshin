@@ -84,6 +84,8 @@ enum ZsSegmentedSize {
 /// One Tab stop, the chosen segment — the first enabled one when the chosen one is disabled (r4out a11y KVS-11); ←/→
 /// (and ↑/↓) choose, skipping disabled segments, and wrap. VoiceOver: a radio group named [label] of radios (tabs:
 /// selected tabs).
+// WHY: Flutter needs a State as the vsync of the thumb's AnimationController and for the segments' FocusNodes.
+// ignore: inject_lints/avoid_stateful_widget
 class ZsSegmented<T> extends StatefulWidget implements ZsControl {
   /// A segmented control over [segments] showing [value].
   const ZsSegmented({
@@ -129,29 +131,18 @@ class ZsSegmented<T> extends StatefulWidget implements ZsControl {
 class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProviderStateMixin {
   late final _slide = AnimationController(vsync: this, value: 1);
   late final _glide = CurvedAnimation(parent: _slide, curve: ZsMotion.full.easeGlide);
-  final _nodes = <FocusNode>[];
-
-  int get _selected => widget.segments.indexWhere((segment) => segment.value == widget.value);
-
-  /// The one Tab stop: the chosen segment, else the first enabled one.
-  int get _tabStop {
-    final int selected = _selected;
-    if (selected >= 0 && _enabled(selected)) {
-      return selected;
-    }
-    return List<int>.generate(widget.segments.length, (i) => i).firstWhere(_enabled, orElse: () => -1);
-  }
+  late final _segments = _SegmentedController<T>(this);
 
   @override
   void initState() {
     super.initState();
-    _syncNodes();
+    _segments.syncNodes();
   }
 
   @override
   void didUpdateWidget(ZsSegmented<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncNodes();
+    _segments.syncNodes();
     if (oldWidget.value != widget.value) {
       _slide
         ..duration = ZsMotion.of(context).durToggle
@@ -163,9 +154,7 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
   void dispose() {
     _glide.dispose();
     _slide.dispose();
-    for (final FocusNode node in _nodes) {
-      node.dispose();
-    }
+    _segments.dispose();
     super.dispose();
   }
 
@@ -186,8 +175,8 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
     };
     final double trackRadius = tabs ? metrics.radiusCard : metrics.radiusMd;
     final double segmentRadius = tabs ? metrics.radiusChip : metrics.radiusSm;
-    final int stop = _tabStop;
-    final int selected = _selected;
+    final int stop = _segments._tabStop;
+    final int selected = _segments._selected;
     final bool contrast = ZsAppearance.of(context).increasedContrast;
     return Semantics(
       container: true,
@@ -198,7 +187,7 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
         canRequestFocus: false,
         skipTraversal: true,
         includeSemantics: false,
-        onKeyEvent: _handleKey,
+        onKeyEvent: _segments._handleKey,
         child: _SegmentTrack(
           padding: pad,
           gap: 2,
@@ -213,28 +202,67 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
             for (var i = 0; i < widget.segments.length; i++)
               ExcludeFocus(
                 excluding: i != stop,
-                child: _segment(context, i, height, segmentRadius, selected: i == selected),
+                child: _Segment<T>(
+                  segments: _segments,
+                  index: i,
+                  height: height,
+                  radius: segmentRadius,
+                  selected: i == selected,
+                ),
               ),
           ],
         ),
       ),
     );
   }
+}
 
-  bool _enabled(int index) => widget.onChanged != null && widget.segments[index].disabledReason == null;
+/// What the segmented control keeps beside its widget: one focus node per segment, the choice and the arrow keys. It
+/// reads the widget through the [_ZsSegmentedState] it lives and dies with.
+class _SegmentedController<T> {
+  _SegmentedController(this._state);
 
-  void _syncNodes() {
-    while (_nodes.length < widget.segments.length) {
+  final _ZsSegmentedState<T> _state;
+  final _nodes = <FocusNode>[];
+
+  // Stands in for the State's `mounted`: an arrow key's focus move runs after the frame.
+  var _disposed = false;
+
+  ZsSegmented<T> get _widget => _state.widget;
+
+  int get _selected => _widget.segments.indexWhere((segment) => segment.value == _widget.value);
+
+  /// The one Tab stop: the chosen segment, else the first enabled one.
+  int get _tabStop {
+    final int selected = _selected;
+    if (selected >= 0 && _enabled(selected)) {
+      return selected;
+    }
+    return List<int>.generate(_widget.segments.length, (i) => i).firstWhere(_enabled, orElse: () => -1);
+  }
+
+  /// Keeps one focus node per segment.
+  void syncNodes() {
+    while (_nodes.length < _widget.segments.length) {
       _nodes.add(FocusNode(debugLabel: 'ZsSegment ${_nodes.length}'));
     }
-    while (_nodes.length > widget.segments.length) {
+    while (_nodes.length > _widget.segments.length) {
       _nodes.removeLast().dispose();
     }
   }
 
+  void dispose() {
+    _disposed = true;
+    for (final FocusNode node in _nodes) {
+      node.dispose();
+    }
+  }
+
+  bool _enabled(int index) => _widget.onChanged != null && _widget.segments[index].disabledReason == null;
+
   void _choose(int index) {
-    if (_enabled(index) && widget.segments[index].value != widget.value) {
-      widget.onChanged?.call(widget.segments[index].value);
+    if (_enabled(index) && _widget.segments[index].value != _widget.value) {
+      _widget.onChanged?.call(_widget.segments[index].value);
     }
   }
 
@@ -249,14 +277,14 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
     if (step == 0) {
       return KeyEventResult.ignored;
     }
-    final int count = widget.segments.length;
+    final int count = _widget.segments.length;
     final int from = _nodes.indexWhere((node) => node.hasPrimaryFocus);
     for (var k = 1; k <= count; k++) {
       final int j = (from + step * k + count * 2) % count;
       if (_enabled(j)) {
         _choose(j);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && j < _nodes.length) {
+          if (!_disposed && j < _nodes.length) {
             _nodes[j].requestFocus();
           }
         });
@@ -265,16 +293,35 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
     }
     return KeyEventResult.handled;
   }
+}
 
-  Widget _segment(BuildContext context, int index, double height, double radius, {required bool selected}) {
+/// Segment [index] of [segments]' control.
+class _Segment<T> extends StatelessWidget {
+  const _Segment({
+    required this.segments,
+    required this.index,
+    required this.height,
+    required this.radius,
+    required this.selected,
+  });
+
+  final _SegmentedController<T> segments;
+  final int index;
+  final double height;
+  final double radius;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsSegmented<T> widget = segments._widget;
     final ZsSegment<T> segment = widget.segments[index];
     final tabs = widget.variant == ZsSegmentedVariant.tabs;
     final small = widget.size == ZsSegmentedSize.sm;
     final List<WidgetStatesController>? controllers = widget.statesControllers;
     return ZsControlCore(
-      focusNode: _nodes[index],
+      focusNode: segments._nodes[index],
       statesController: controllers != null && index < controllers.length ? controllers[index] : null,
-      onActivate: () => _choose(index),
+      onActivate: () => segments._choose(index),
       enabled: widget.onChanged != null,
       disabledReason: segment.disabledReason,
       selected: selected,

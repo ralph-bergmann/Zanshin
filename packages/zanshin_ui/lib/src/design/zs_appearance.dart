@@ -270,6 +270,19 @@ class ZsAppearance {
     density: density ?? this.density,
   );
 
+  /// This appearance with every value [override] sets replaced; this appearance itself without an override.
+  ZsAppearance withOverride(ZsAppearanceOverride? override) => override == null
+      ? this
+      : copyWith(
+          theme: override.theme,
+          family: override.family,
+          increasedContrast: override.increasedContrast,
+          reduceMotion: override.reduceMotion,
+          reduceTransparency: override.reduceTransparency,
+          inactive: override.inactive,
+          fullScreen: override.fullScreen,
+        );
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -343,17 +356,6 @@ class ZsAppearanceOverride extends InheritedWidget {
 
   /// Replaces [ZsAppearance.fullScreen] when set.
   final bool? fullScreen;
-
-  /// [base] with every value this override sets replaced.
-  ZsAppearance applyTo(ZsAppearance base) => base.copyWith(
-    theme: theme,
-    family: family,
-    increasedContrast: increasedContrast,
-    reduceMotion: reduceMotion,
-    reduceTransparency: reduceTransparency,
-    inactive: inactive,
-    fullScreen: fullScreen,
-  );
 
   @override
   bool updateShouldNotify(ZsAppearanceOverride oldWidget) =>
