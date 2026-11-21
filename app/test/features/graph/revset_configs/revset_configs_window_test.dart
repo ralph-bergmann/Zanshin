@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -778,6 +779,52 @@ void main() {
     await rig.settle(tester);
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey], reason: '↩ on an entry is OK, not a selection');
     expect(rig.search.view, const GraphAllView(), reason: 'OK shows the selected entry, not the focused one');
+  });
+
+  _testWindow('the focused entry shows the ring; hover and press fill an entry, the selected one in the accent', (
+    tester,
+    rig,
+  ) async {
+    await rig.setUp(tester);
+    const log = 'revset-configs-item-log';
+    const all = 'revset-configs-item-all';
+    const mine = 'revset-configs-item-c1';
+    final ZsColors colors = ZsColors.of(tester.element(find.bySemanticsIdentifier(log)));
+    Finder within(String identifier, Type type) =>
+        find.descendant(of: find.bySemanticsIdentifier(identifier), matching: find.byType(type));
+    bool ring(String identifier) => tester.widget<ZsFocusRing>(within(identifier, ZsFocusRing)).visible;
+    // The entry's fill: the first box under its ring.
+    Color? fill(String identifier) =>
+        (tester.widget<DecoratedBox>(within(identifier, DecoratedBox).first).decoration as BoxDecoration).color;
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect((ring(all), ring(log)), (true, false), reason: 'the ring follows the keyboard focus');
+
+    final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    final Offset at = tester.getCenter(find.bySemanticsIdentifier(mine));
+    await mouse.moveTo(at);
+    await tester.pump();
+    final (Color? hovered, Color? focused) = (fill(mine), fill(all));
+    expect(hovered, colors.flHover);
+    expect(focused, const Color(0x00000000), reason: 'the focused entry has no fill');
+    await mouse.down(at);
+    await tester.pump();
+    final Color? pressed = fill(mine);
+    expect(pressed, colors.flOn);
+    await mouse.up();
+    await rig.settle(tester);
+    expect(rig.state.draft.selected, 'c1');
+    final Color? selected = fill(mine);
+    expect(selected, colors.accentSoft);
+    await mouse.down(at);
+    await tester.pump();
+    final Color? selectedPressed = fill(mine);
+    expect(selectedPressed, colors.accentSoftHi);
+    await mouse.up();
+    await rig.settle(tester);
   });
 
   _testWindow('a click on another entry, then ↩: OK shows the clicked entry (the focus stayed where it was)', (

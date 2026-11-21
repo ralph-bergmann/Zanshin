@@ -7,19 +7,24 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../projects/project_capsule.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
 import '../shell/shell_toast.dart';
 import 'open_report_toast.dart';
 
-/// The project window page's own state: it refreshes [_session] each time the window turns active again, and shows the
-/// session's creation reports as toasts. It never notifies; the page only calls into it.
+/// The project window page's own state: it refreshes [_session] each time the window turns active again, shows the
+/// session's creation reports as toasts and owns the project capsule's menu. It never notifies; the page only calls
+/// into it.
 @inject
 class HomePageViewModel extends ChangeNotifier {
   /// The page's state over the open project.
   HomePageViewModel(this._session);
 
   final ProjectSession _session;
+
+  /// The project capsule's menu, kept across project switches as the capsule is.
+  final capsuleMenu = ProjectCapsuleMenu();
 
   /// The window's toast queue, while the reports show in it.
   ShellToasts? _toasts;
@@ -59,6 +64,7 @@ class HomePageViewModel extends ChangeNotifier {
     if (_toasts != null) {
       _session.openReport.removeListener(_report);
     }
+    capsuleMenu.dispose();
     super.dispose();
   }
 

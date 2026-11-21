@@ -222,6 +222,22 @@ void main() {
       expect(find.text('Failed to write the config'), findsWidgets);
       expect(tester.widget<EditableText>(rig.field('settings-user-email')).controller.text, 'me@example.com');
     });
+
+    testWidgets('an edited field writes once when it loses focus', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump(project: false);
+      final Finder email = rig.field('settings-user-email');
+
+      await tester.tap(email);
+      await rig.settle();
+      await tester.enterText(email, 'me@example.com');
+      await rig.settle();
+      expect(rig.calls, isEmpty, reason: 'typing writes nothing');
+
+      FocusManager.instance.primaryFocus?.unfocus();
+      await rig.settle();
+      expect(rig.calls, <String>['set user user.email me@example.com']);
+    });
   });
 
   group("Diffs: jj's color-words keys (Story 5.12)", () {
@@ -249,9 +265,19 @@ void main() {
 
     double top(_Rig rig, String identifier) => rig.tester.getRect(rig.id(identifier)).top;
 
-    // The General tab of [rig]'s window alone, its editors detected by [editors] (Story 10.39).
+    // The General tab of [rig]'s window alone, its editors detected by [editors], over a view model of its own: the
+    // window's goes with the window, and the editor's choice lives in the view model.
     Future<void> pumpGeneral(WidgetTester tester, _Rig rig, List<String> Function() editors) async {
-      final SettingsViewModel vm = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab)).vm;
+      final SettingsViewModel window = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab)).vm;
+      final vm = SettingsViewModel.withReads(
+        store: window.store,
+        environment: window.environment,
+        session: window.session,
+        graph: window.graph,
+        codeFonts: window.codeFonts,
+        readsOf: (_) => rig.reads,
+      );
+      addTearDown(vm.dispose);
       await tester.pumpWidget(
         shellHost(
           ListenableBuilder(
@@ -484,6 +510,73 @@ void main() {
         expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
       },
     );
+
+    testWidgets("a tab, page or project switch starts the Editor's Custom choice and Trunk's Custom… field over", (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final Finder command = rig.id('settings-editor-command');
+      final Finder trunk = rig.id('settings-trunk-custom');
+
+      await pick(tester, rig, 'settings-editor', 'Custom command');
+      expect(command, findsOneWidget);
+      rig.state.selectTab(SettingsTab.project);
+      await rig.settle();
+      await pick(tester, rig, 'settings-trunk', 'Custom…');
+      expect(trunk, findsOneWidget);
+
+      rig.state.selectTab(SettingsTab.general);
+      await rig.settle();
+      expect(command, findsNothing, reason: 'the tab switch');
+      rig.state.selectTab(SettingsTab.project);
+      await rig.settle();
+      expect(trunk, findsNothing, reason: 'the tab switch');
+
+      await pick(tester, rig, 'settings-trunk', 'Custom…');
+      rig.state.openPage(SettingsPage.immutableCommits);
+      await rig.settle();
+      rig.state.closePage();
+      await rig.settle();
+      expect(trunk, findsNothing, reason: 'the page');
+
+      await pick(tester, rig, 'settings-trunk', 'Custom…');
+      expect(trunk, findsOneWidget);
+      await tester.runAsync(() => rig.session.open('/r/other'));
+      await rig.settle();
+      expect(rig.state.tab, SettingsTab.project);
+      expect(trunk, findsNothing, reason: 'the project switch');
+      expect(rig.calls, isEmpty, reason: 'choosing Custom writes nothing');
+    });
+
+    testWidgets('the editor launchers are detected once per page and again after a tab or project switch', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final SettingsViewModel vm = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab)).vm;
+      var detects = 0;
+      List<String> counting() {
+        detects++;
+        return const <String>['zed'];
+      }
+
+      vm.editorsFound(counting);
+      expect(detects, 0, reason: 'the General tab detected them when it built');
+
+      rig.state.selectTab(SettingsTab.project);
+      await rig.settle();
+      expect(vm.editorsFound(counting), const <String>['zed']);
+      // ignore: prefer-moving-to-variable, asks again to show the answer is kept
+      vm.editorsFound(counting);
+      expect(detects, 1, reason: 'the tab switch: detected again, once');
+
+      await tester.runAsync(() => rig.session.open('/r/other'));
+      await rig.settle();
+      // ignore: prefer-moving-to-variable, asks again after the project switch
+      vm.editorsFound(counting);
+      expect(detects, 2, reason: 'the project switch');
+    });
 
     testWidgets('Story 10.33: the user config\'s context 5 shows in the Context lines row', (tester) async {
       final rig = _Rig(tester);

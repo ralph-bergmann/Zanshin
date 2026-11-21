@@ -83,6 +83,7 @@ class ZanshinWindowRoot extends StatelessWidget {
           lightTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.paper)),
           darkTheme: ZsAppTheme.build(appearance.copyWith(theme: ZsTheme.night)),
           builder: (context, navigator) => WindowChromeBuilder(
+            watch: vm.chromeWatch,
             builder: (context, chrome) => ListenableBuilder(
               listenable: _tracker,
               builder: (context, _) => MediaQuery(

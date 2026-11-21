@@ -7,8 +7,8 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 /// A pane whose pick boxes show on demand (Story 10.42; design calm-study.css:21-23): while the pointer is over it or
 /// the keyboard moved focus inside it, every [InspectorCheck] below shows; otherwise only the picked and half-picked
 /// ones do. Focus a click left inside counts again only after the next key. Each pane is its own scope, so hovering one reveals only its boxes.
-// WHY: the HardwareKeyboard handler must be removed when the scope's element goes, and the hover must end with it (a
-// MouseRegion that leaves the tree reports no exit); only a State sees that; no accepted reason, for Ralph.
+// WHY: the keyboard handler and the hover, focus and keyboard flags end with this pane's element: a caller-owned flag
+// would survive a pane remount, a shared one would reset every pane.
 // ignore: inject_lints/avoid_stateful_widget
 class InspectorCheckReveal extends StatefulWidget {
   /// The scope over [child].

@@ -127,15 +127,19 @@ class CatalogueWindowRoot extends StatelessWidget {
     theme: theme,
     child: ZsShellScope(
       shellTheme: shellTheme,
-      child: WindowChromeBuilder(
-        builder: (context, chrome) => ListenableBuilder(
-          listenable: tracker,
-          builder: (context, _) => catalogueAppBuilder(
-            context,
-            KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: child),
-            chrome: chrome,
-            inactive: !tracker.isActive(View.of(context).viewId),
-            sizeToContent: sizeToContent,
+      // The window's chrome watch lives and ends with this root.
+      child: catalogueViewModelFactory(WindowChromeWatch.new)(
+        builder: (context, watch, _) => WindowChromeBuilder(
+          watch: watch,
+          builder: (context, chrome) => ListenableBuilder(
+            listenable: tracker,
+            builder: (context, _) => catalogueAppBuilder(
+              context,
+              KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: child),
+              chrome: chrome,
+              inactive: !tracker.isActive(View.of(context).viewId),
+              sizeToContent: sizeToContent,
+            ),
           ),
         ),
       ),

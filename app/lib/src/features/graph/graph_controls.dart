@@ -9,6 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../shell/calm_controller.dart';
+import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import '../window/app_window_actions.dart';
 import 'graph_gap_legend.dart';
@@ -185,13 +186,7 @@ class GraphViewOptionsButton extends StatefulWidget {
 }
 
 class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
-  late final _view = _ViewOptions(widget, context: context);
-
-  @override
-  void didUpdateWidget(GraphViewOptionsButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _view.button = widget;
-  }
+  final _view = _ViewOptions();
 
   @override
   void dispose() {
@@ -207,7 +202,7 @@ class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
       consumeOutsideTaps: true,
       onOpenRequested: _view.openRequested,
       onCloseRequested: _view.closeRequested,
-      onOpen: _view.opened,
+      onOpen: () => _view.opened(ShellScope.maybeOf(context)),
       onClose: _view.closed,
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
@@ -224,7 +219,7 @@ class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
                   preferences: widget.preferences,
                   closing: _view.closing,
                   onClosed: _view.popoverClosed,
-                  onSettings: widget.onSettings == null ? null : _view.settings,
+                  onSettings: widget.onSettings == null ? null : () => _view.settings(widget.onSettings),
                 ),
               ),
             ),
@@ -244,14 +239,9 @@ class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
 }
 
 /// What the View options button does beside showing itself: the menu, the button's and the popover's focus, whether
-/// the popover is open or leaving, the calm hold while it shows and the keys. It notifies where the button used to
-/// rebuild.
+/// the popover is open or leaving, the calm hold while it shows and the keys. The shell and the button's `onSettings`
+/// come in with the calls. It notifies where the button used to rebuild.
 class _ViewOptions extends ChangeNotifier {
-  _ViewOptions(this.button, {required this.context});
-
-  /// The button's element; the shell scope is looked up from it.
-  final BuildContext context;
-
   /// Opens and closes the popover.
   final menu = MenuController();
 
@@ -260,9 +250,6 @@ class _ViewOptions extends ChangeNotifier {
 
   /// The popover's focus scope.
   final popover = FocusScopeNode(debugLabel: 'View options popover');
-
-  /// The button; the State swaps it when it gets another one.
-  GraphViewOptionsButton button;
 
   /// Whether the popover is open (the button shows active).
   var open = false;
@@ -274,7 +261,7 @@ class _ViewOptions extends ChangeNotifier {
   VoidCallback? _hide;
   CalmHold? _hold;
 
-  // Stands in for the State's `mounted`: the focus request runs after a frame.
+  // The focus request runs after a frame, when the controller may be disposed.
   var _disposed = false;
 
   /// The menu asks to open: the popover shows at once.
@@ -304,10 +291,10 @@ class _ViewOptions extends ChangeNotifier {
     hide?.call();
   }
 
-  /// "Appearance, diffs and more": closes the popover, then runs the button's `onSettings`.
-  void settings() {
+  /// "Appearance, diffs and more": closes the popover, then runs the button's [onSettings].
+  void settings(VoidCallback? onSettings) {
     _close(refocus: false);
-    button.onSettings?.call();
+    onSettings?.call();
   }
 
   /// A press outside the popover closes it, focus staying where the press put it.
@@ -322,10 +309,10 @@ class _ViewOptions extends ChangeNotifier {
     }
   }
 
-  /// The popover opened: it holds the shell's calm scrolling and takes focus after this frame.
-  void opened() {
+  /// The popover opened: it holds the [shell]'s calm scrolling and takes focus after this frame.
+  void opened(ShellController? shell) {
     _hold?.release();
-    _hold = ShellScope.maybeOf(context)?.openSurface();
+    _hold = shell?.openSurface();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed && !closing) {
         popover.requestFocus();

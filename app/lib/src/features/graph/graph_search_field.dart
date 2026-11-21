@@ -14,6 +14,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../shell/calm_controller.dart';
+import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
 import 'graph_ports.dart' show GraphAction, GraphNew, jjLogCommand;
@@ -124,18 +125,29 @@ class GraphSearchField extends StatefulWidget {
 }
 
 class _GraphSearchFieldState extends State<GraphSearchField> {
-  late final _field = _SearchFieldController(this);
+  final _field = _SearchFieldController();
 
   @override
   void initState() {
     super.initState();
-    _field.attach();
+    _field
+      ..editRequests.addListener(() => widget.onEditConfigurations?.call())
+      ..attach(widget.search, canEdit: widget.onEditConfigurations != null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _field.shell = ShellScope.maybeOf(context);
   }
 
   @override
   void didUpdateWidget(GraphSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _field.follow(oldWidget);
+    _field
+      ..follow(widget.search, canEdit: widget.onEditConfigurations != null)
+      // The shell lookup adds no dependency: a parent rebuild is when it can change.
+      ..shell = ShellScope.maybeOf(context);
   }
 
   @override
@@ -152,12 +164,9 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
 }
 
 /// What the search field owns beside its search: the text, focus, list and scroll controllers, the open list and its
-/// rows, the hover and press looks. It reads the field's widget and context through the [_GraphSearchFieldState] it
-/// lives and dies with, and notifies where the field used to rebuild.
+/// rows, the hover and press looks. It keeps the search, whether Edit Configurations… is enabled and the shell as
+/// last handed in, for its listeners and the shortcut, and notifies where the field used to rebuild.
 class _SearchFieldController extends ChangeNotifier {
-  _SearchFieldController(this._state);
-
-  final _GraphSearchFieldState _state;
   final _text = ZsTextEditingController();
   final _focus = FocusNode(debugLabel: 'Graph search');
   final _list = ZsFieldListController();
@@ -188,14 +197,19 @@ class _SearchFieldController extends ChangeNotifier {
   /// The suggestions the open list shows; null for Recent or no list.
   GraphSuggestions? suggestions;
 
-  // Stands in for the State's `mounted`: a listener or the shortcut may still call after the field is gone.
+  /// Counts the picks of Edit Configurations…; the field's State calls its callback on each.
+  final editRequests = ValueNotifier<int>(0);
+
+  late GraphSearchController _search;
+
+  /// Whether Edit Configurations… is enabled.
+  var _canEdit = false;
+
+  /// The shell whose calm an open list holds; the State keeps it current.
+  ShellController? shell;
+
+  // A listener or the shortcut may still call after the controller is disposed.
   var _disposed = false;
-
-  GraphSearchField get _widget => _state.widget;
-
-  BuildContext get _context => _state.context;
-
-  GraphSearchController get _search => _widget.search;
 
   GraphViewModel get _model => _search.model;
 
@@ -260,8 +274,11 @@ class _SearchFieldController extends ChangeNotifier {
   /// The row showing a ref row's buttons: the hovered one, else the keyboard row.
   int get _buttonRow => _hoverRow >= 0 ? _hoverRow : _list.active;
 
-  /// Shows the shown view and starts following the focus, the search, its model and the keyboard row.
-  void attach() {
+  /// Shows [search]'s shown view and starts following the focus, [search], its model and the keyboard row;
+  /// [canEdit] enables Edit Configurations….
+  void attach(GraphSearchController search, {required bool canEdit}) {
+    _search = search;
+    _canEdit = canEdit;
     _revert();
     _focus.addListener(_focusChanged);
     _search.addListener(_changed);
@@ -270,14 +287,15 @@ class _SearchFieldController extends ChangeNotifier {
     _search.fieldFocus = _focusFromShortcut;
   }
 
-  /// Follows the new widget's search when it is another one than [oldWidget]'s.
-  void follow(GraphSearchField oldWidget) {
-    if (oldWidget.search != _widget.search) {
-      oldWidget.search
+  /// Follows [search] when it is another one than the kept one; [canEdit] enables Edit Configurations….
+  void follow(GraphSearchController search, {required bool canEdit}) {
+    _canEdit = canEdit;
+    if (search != _search) {
+      _search
         ..removeListener(_changed)
         ..fieldFocus = null;
-      oldWidget.search.model.removeListener(_changed);
-      _search
+      _model.removeListener(_changed);
+      _search = search
         ..addListener(_changed)
         ..fieldFocus = _focusFromShortcut;
       _model.addListener(_changed);
@@ -297,6 +315,7 @@ class _SearchFieldController extends ChangeNotifier {
     _text.dispose();
     _list.dispose();
     _scroll.dispose();
+    editRequests.dispose();
     super.dispose();
   }
 
@@ -415,7 +434,7 @@ class _SearchFieldController extends ChangeNotifier {
         _menu = <_MenuRow>[for (final String v in _variants) _MenuRow.variant(v), ..._MenuRow.scopes, _MenuRow.edit];
         count = _menu.length;
         start = _menu.indexOf(_currentMenuRow);
-        enabled = (i) => _menu[i] != _MenuRow.edit || _widget.onEditConfigurations != null;
+        enabled = (i) => _menu[i] != _MenuRow.edit || _canEdit;
       case _Popup.suggestions:
         final String q = _text.text.trim();
         if (q.isEmpty) {
@@ -453,7 +472,7 @@ class _SearchFieldController extends ChangeNotifier {
         _popup == _Popup.menu ||
         (_popup == _Popup.suggestions && (suggestions != null || _rows.isNotEmpty || _model.revsetError != null));
     if (visible && _hold == null) {
-      _hold = ShellScope.maybeOf(_context)?.openSurface();
+      _hold = shell?.openSurface();
     } else if (!visible) {
       _hold?.release();
       _hold = null;
@@ -590,7 +609,7 @@ class _SearchFieldController extends ChangeNotifier {
         _pickScope(GraphSearchScope.description);
       case _MenuKind.edit:
         _leave();
-        _widget.onEditConfigurations?.call();
+        editRequests.value++;
     }
   }
 
@@ -1200,7 +1219,7 @@ class _MenuList extends StatelessWidget {
         ),
         _MenuKind.edit => Text(s.graphSearchEditConfigurations, style: TextStyle(color: colors.textMuted)),
       };
-      final bool disabled = r == _MenuRow.edit && field._widget.onEditConfigurations == null;
+      final bool disabled = r == _MenuRow.edit && !field._canEdit;
       final Widget built = ZsFieldListRow(
         key: field._rowKeys.length > i ? field._rowKeys[i] : null,
         active: field._list.active == i,
@@ -2102,52 +2121,37 @@ class _FooterBox extends StatelessWidget {
 }
 
 /// The field's ✕ (DS search.css:30-32): 22 px, radius `--radius-sm`. It takes no focus, so a click keeps the field's.
-// WHY: the hover and press looks must end with the button's element (a MouseRegion that leaves the tree reports no
-// exit, and the ✕ leaves it when the field clears), and only a State sees that; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _ClearButton extends StatefulWidget {
+/// Its press follows the tap, so a pointer dragged off ends it.
+class _ClearButton extends StatelessWidget {
   const _ClearButton({required this.tooltip, required this.onPressed});
 
   final String tooltip;
   final VoidCallback onPressed;
 
   @override
-  State<_ClearButton> createState() => _ClearButtonState();
-}
-
-class _ClearButtonState extends State<_ClearButton> {
-  var _hovered = false;
-  var _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final bool lit = _hovered || _pressed;
     return ZsTooltip(
-      message: widget.tooltip,
+      message: tooltip,
       child: Semantics(
         button: true,
-        label: widget.tooltip,
+        label: tooltip,
         identifier: 'graph-search-clear',
-        onTap: widget.onPressed,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onPressed,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _pressed ? colors.flPress : (_hovered ? colors.flOn : const Color(0x00000000)),
-                borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusSm),
-              ),
-              child: SizedBox.square(
-                dimension: 22,
-                child: Center(
-                  child: ZanshinIcon(ZI.close, size: ZsIconSize.xs, color: lit ? colors.text : colors.textDim),
+        onTap: onPressed,
+        child: ZsHoverPressBuilder(
+          onTap: onPressed,
+          builder: (context, {required hovered, required pressed}) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: pressed ? colors.flPress : (hovered ? colors.flOn : const Color(0x00000000)),
+              borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusSm),
+            ),
+            child: SizedBox.square(
+              dimension: 22,
+              child: Center(
+                child: ZanshinIcon(
+                  ZI.close,
+                  size: ZsIconSize.xs,
+                  color: hovered || pressed ? colors.text : colors.textDim,
                 ),
               ),
             ),
@@ -2214,39 +2218,29 @@ class GraphSearchShortcuts extends StatelessWidget {
     canRequestFocus: false,
     skipTraversal: true,
     includeSemantics: false,
-    onKeyEvent: _SlashKey(context, search).onKey,
+    onKeyEvent: (_, event) => _slash(event, search, covered: ModalRoute.of(context)?.isCurrent == false),
     child: child,
   );
 }
 
-/// The `/` key of a [GraphSearchShortcuts] built in [context].
-class _SlashKey {
-  const _SlashKey(this.context, this.search);
+bool _inTextField() =>
+    FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
 
-  static bool _inTextField() =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
-  /// The shortcuts' element; it tells whether a modal route covers them.
-  final BuildContext context;
-
-  /// The search the key focuses; null ignores every key.
-  final GraphSearchController? search;
-
-  /// `/` outside a text field and below no modal route focuses [search]'s field.
-  KeyEventResult onKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || ModalRoute.of(context)?.isCurrent == false) {
-      return KeyEventResult.ignored;
-    }
-    final HardwareKeyboard keys = HardwareKeyboard.instance;
-    final bool slash =
-        (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
-        !keys.isMetaPressed &&
-        !keys.isControlPressed &&
-        !keys.isAltPressed &&
-        !_inTextField();
-    if (slash && (search?.focusField() ?? false)) {
-      return KeyEventResult.handled;
-    }
+/// The `/` key of a [GraphSearchShortcuts]: `/` outside a text field focuses [search]'s field, unless [covered] says a
+/// modal route covers the shortcuts; a null [search] ignores every key.
+KeyEventResult _slash(KeyEvent event, GraphSearchController? search, {required bool covered}) {
+  if (event is! KeyDownEvent || covered) {
     return KeyEventResult.ignored;
   }
+  final HardwareKeyboard keys = HardwareKeyboard.instance;
+  final bool slash =
+      (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
+      !keys.isMetaPressed &&
+      !keys.isControlPressed &&
+      !keys.isAltPressed &&
+      !_inTextField();
+  if (slash && (search?.focusField() ?? false)) {
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
 }

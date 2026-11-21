@@ -45,18 +45,12 @@ const double graphGapLegendWidth = 320;
 final _counts = Expando<({int dashed, int ends})>('gap counts');
 
 class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProviderStateMixin {
-  late final _legend = _LegendControl(vsync: this, legend: widget);
+  late final _legend = _LegendControl(vsync: this);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _legend.start(ZsMotion.of(context));
-  }
-
-  @override
-  void didUpdateWidget(GraphGapLegend oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _legend.legend = widget;
   }
 
   @override
@@ -70,7 +64,7 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
     listenable: _legend,
     builder: (context, _) => ListenableBuilder(
       listenable: widget.model,
-      builder: (context, _) => _LegendChip(control: _legend, layout: widget.model.layout),
+      builder: (context, _) => _LegendChip(control: _legend, model: widget.model, search: widget.search),
     ),
   );
 }
@@ -78,7 +72,7 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
 /// What the legend owns beside its model: the popover's portal, anchor and fade, its open and close delays, and the
 /// chip's hover and focus. It notifies where the legend used to rebuild.
 class _LegendControl extends ChangeNotifier {
-  _LegendControl({required TickerProvider vsync, required this.legend}) : fade = AnimationController(vsync: vsync) {
+  _LegendControl({required TickerProvider vsync}) : fade = AnimationController(vsync: vsync) {
     fade.addStatusListener(_fadeStatus);
   }
 
@@ -90,9 +84,6 @@ class _LegendControl extends ChangeNotifier {
 
   /// The popover's fade.
   final AnimationController fade;
-
-  /// The legend shown; the State swaps it when it gets another one.
-  GraphGapLegend legend;
 
   /// Whether the pointer is over the chip.
   var hover = false;
@@ -173,17 +164,16 @@ class _LegendControl extends ChangeNotifier {
     return KeyEventResult.ignored;
   }
 
-  /// "Show `all()`".
-  void showAll() {
+  /// "Show `all()`" through [search], else through [model]'s revset.
+  void showAll({required GraphSearchController? search, required GraphViewModel model}) {
     _timer?.cancel();
     // The popover goes at once; the pointer left it with it.
     _hovered = 0;
     fade.reverse(from: 0);
-    final GraphSearchController? search = legend.search;
     if (search != null) {
       search.showAll();
     } else {
-      legend.model.setRevset('all()'); // l10n-ignore: jj revset
+      model.setRevset('all()'); // l10n-ignore: jj revset
     }
   }
 
@@ -247,16 +237,17 @@ class _LegendControl extends ChangeNotifier {
   }
 }
 
-/// The chip and its popover for [layout]'s gaps; nothing while it has none.
+/// The chip and its popover for the gaps of [model]'s layout; nothing while it has none.
 class _LegendChip extends StatelessWidget {
-  const _LegendChip({required this.control, required this.layout});
+  const _LegendChip({required this.control, required this.model, required this.search});
 
   final _LegendControl control;
-  final GraphLayout? layout;
+  final GraphViewModel model;
+  final GraphSearchController? search;
 
   @override
   Widget build(BuildContext context) {
-    final GraphLayout? layout = this.layout;
+    final GraphLayout? layout = model.layout;
     final ({int dashed, int ends}) counts = layout == null
         ? (dashed: 0, ends: 0)
         : (_counts[layout] ??= graphGapCounts(layout));
@@ -282,7 +273,10 @@ class _LegendChip extends StatelessWidget {
             onExit: control.popoverExited,
             child: FadeTransition(
               opacity: control.fade,
-              child: _LegendPopover(counts: counts, onShowAll: control.showAll),
+              child: _LegendPopover(
+                counts: counts,
+                onShowAll: () => control.showAll(search: search, model: model),
+              ),
             ),
           ),
         ),

@@ -12,6 +12,7 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../../widgetbook/catalogue_view_model.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 
@@ -46,8 +47,14 @@ final _recent = <ProjectEntry>[
   ProjectEntry(path: '/r/tools', name: 'tools', bookmark: 'trunk', lastOpened: DateTime.utc(2026, 10, 14)),
 ];
 
-/// The capsule at the bar's PLACE position (91, 4), under a focus node that counts the Esc presses that reach it.
+/// The capsule at the bar's PLACE position (91, 4), under a focus node that counts the Esc presses that reach it. It
+/// owns the capsule's menu until the test ends.
 class _Rig {
+  _Rig() {
+    addTearDown(menu.dispose);
+  }
+
+  final menu = ProjectCapsuleMenu();
   final opened = <String>[];
   var escapes = 0;
   var allProjects = 0;
@@ -71,6 +78,7 @@ class _Rig {
                 onAllProjects: actions ? () => allProjects++ : null,
                 onProjectSettings: actions ? () => projectSettings++ : null,
                 onSettings: actions ? () => settings++ : null,
+                menu: menu,
               ),
             ),
           ],
@@ -501,12 +509,14 @@ void main() {
     useShellWindow(tester);
     final controller = ShellController();
     addTearDown(controller.dispose);
+    final menu = ProjectCapsuleMenu();
+    addTearDown(menu.dispose);
     await tester.pumpWidget(
       shellHost(
         FloatingShell(
           controller: controller,
           graph: ListView.builder(itemCount: 200, itemExtent: 40, itemBuilder: (context, i) => Text('row $i')),
-          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}),
+          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}, menu: menu),
         ),
       ),
     );
@@ -530,17 +540,55 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
-  testWidgets('a capsule that leaves the tree with its menu open releases its calm hold', (tester) async {
+  testWidgets('a capsule that leaves the tree with its menu open releases the calm hold once; the menu reads closed', (
+    tester,
+  ) async {
     useShellWindow(tester);
     final controller = ShellController();
     addTearDown(controller.dispose);
+    final menu = ProjectCapsuleMenu();
     final Widget graph = ListView.builder(itemCount: 200, itemExtent: 40, itemBuilder: (context, i) => Text('row $i'));
     await tester.pumpWidget(
       shellHost(
         FloatingShell(
           controller: controller,
           graph: graph,
-          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}),
+          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}, menu: menu),
+        ),
+      ),
+    );
+    await _openByClick(tester);
+    final CalmController calm = controller.calm;
+    expect(calm.held, isTrue);
+    final ZsMenuController anchorMenu = menu.menu;
+    expect((menu.open, anchorMenu.isOpen), (true, true));
+
+    await tester.pumpWidget(shellHost(FloatingShell(controller: controller, graph: graph)));
+    await _settleClose(tester);
+    expect(calm.held, isFalse, reason: 'the menu that outlives its capsule ends with it');
+    expect((menu.open, anchorMenu.isOpen), (false, false));
+
+    // The owner's dispose releases nothing twice: one new hold still holds.
+    menu.dispose();
+    final CalmHold other = controller.openSurface();
+    expect(calm.held, isTrue, reason: 'the hold was released once, not twice');
+    other.release();
+    expect(calm.held, isFalse);
+  });
+
+  testWidgets('a menu owner that goes with its capsule while the menu is open leaves no calm hold', (tester) async {
+    useShellWindow(tester);
+    final controller = ShellController();
+    addTearDown(controller.dispose);
+    final Widget graph = ListView.builder(itemCount: 200, itemExtent: 40, itemBuilder: (context, i) => Text('row $i'));
+    await tester.pumpWidget(
+      shellHost(
+        catalogueViewModelFactory(ProjectCapsuleMenu.new)(
+          builder: (context, menu, _) => FloatingShell(
+            controller: controller,
+            graph: graph,
+            projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}, menu: menu),
+          ),
         ),
       ),
     );
@@ -550,7 +598,39 @@ void main() {
 
     await tester.pumpWidget(shellHost(FloatingShell(controller: controller, graph: graph)));
     await _settleClose(tester);
-    expect(calm.held, isFalse, reason: 'the menu reports no close; the capsule releases the hold itself');
+    expect(calm.held, isFalse);
+  });
+
+  testWidgets('an owner that disposes the open menu releases the calm hold; the capsule leaving later calls nothing', (
+    tester,
+  ) async {
+    useShellWindow(tester);
+    final controller = ShellController();
+    addTearDown(controller.dispose);
+    final menu = ProjectCapsuleMenu();
+    final Widget graph = ListView.builder(itemCount: 200, itemExtent: 40, itemBuilder: (context, i) => Text('row $i'));
+    await tester.pumpWidget(
+      shellHost(
+        FloatingShell(
+          controller: controller,
+          graph: graph,
+          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}, menu: menu),
+        ),
+      ),
+    );
+    await _openByClick(tester);
+    final CalmController calm = controller.calm;
+    expect(calm.held, isTrue);
+
+    menu.dispose();
+    expect(calm.held, isFalse, reason: "the owner's dispose released the hold");
+
+    await tester.pumpWidget(shellHost(FloatingShell(controller: controller, graph: graph)));
+    await _settleClose(tester);
+    expect(tester.takeException(), isNull);
+    final CalmHold other = controller.openSurface();
+    expect(calm.held, isTrue, reason: 'the hold was released once, not twice');
+    other.release();
   });
 
   testWidgets('after the capsule gets another project and Recent order, its menu shows them', (tester) async {

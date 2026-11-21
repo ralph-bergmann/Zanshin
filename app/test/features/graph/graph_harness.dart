@@ -164,29 +164,24 @@ RecordedGraphLayout chainLayout(int rows, {int cols = 6, String? head, Map<Strin
   return handLayout(nodes, edges: <(int, int)>[for (var i = 0; i + 1 < nodes.length; i++) (i, i + 1)]);
 }
 
-/// What the test cards saw: builds and State inits per key, taps in order.
+/// What the test cards saw: builds and the elements built per key, taps in order.
 class CardLog {
   final builds = <String, int>{};
-  final inits = <String, int>{};
+  final elements = <String, Set<Element>>{};
   final taps = <String>[];
 
   int get buildCount => builds.values.fold(0, (a, b) => a + b);
 
-  int get initCount => inits.values.fold(0, (a, b) => a + b);
-
   void clear() {
     builds.clear();
-    inits.clear();
+    elements.clear();
     taps.clear();
   }
 }
 
-/// A card that logs its builds and inits, paints a rect in the colour `0xFF000000 + node` and the key as text, inside
-/// the overhang the viewport lays every card child out with (so its rect is the card rect).
-// WHY: a test harness whose State is what the test observes: each new State counts one `initState`; no accepted
-// reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class TestCard extends StatefulWidget {
+/// A card that logs its builds and the element it builds in, paints a rect in the colour `0xFF000000 + node` and the
+/// key as text, inside the overhang the viewport lays every card child out with (so its rect is the card rect).
+class TestCard extends StatelessWidget {
   const TestCard({required this.nodeKey, required this.node, required this.log, super.key});
 
   final String nodeKey;
@@ -194,29 +189,19 @@ class TestCard extends StatefulWidget {
   final CardLog log;
 
   @override
-  State<TestCard> createState() => _TestCardState();
-}
-
-class _TestCardState extends State<TestCard> {
-  @override
-  void initState() {
-    super.initState();
-    widget.log.inits.update(widget.nodeKey, (n) => n + 1, ifAbsent: () => 1);
-  }
-
-  @override
   Widget build(BuildContext context) {
-    widget.log.builds.update(widget.nodeKey, (n) => n + 1, ifAbsent: () => 1);
+    log.builds.update(nodeKey, (n) => n + 1, ifAbsent: () => 1);
+    log.elements.putIfAbsent(nodeKey, () => <Element>{}).add(context as Element);
     // The semantics node first, so `getSemantics` of a TestCard finds its own node.
     return Semantics(
       container: true,
       child: Padding(
         padding: const EdgeInsets.all(graphCardOverhang),
         child: GestureDetector(
-          onTap: () => widget.log.taps.add(widget.nodeKey),
+          onTap: () => log.taps.add(nodeKey),
           child: ColoredBox(
-            color: Color(0xFF000000 + widget.node),
-            child: Text(widget.nodeKey, textDirection: TextDirection.ltr),
+            color: Color(0xFF000000 + node),
+            child: Text(nodeKey, textDirection: TextDirection.ltr),
           ),
         ),
       ),

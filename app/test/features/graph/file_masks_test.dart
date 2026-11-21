@@ -3,10 +3,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/file_masks.dart';
+import 'package:zanshin/src/features/shell/calm_controller.dart' show CalmController;
+import 'package:zanshin/src/features/shell/graph_insets.dart';
+import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_layout.dart';
+import 'package:zanshin/src/features/shell/shell_scope.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -153,31 +159,49 @@ void main() {
       expect(restarted.value.general.fileMasks, masks(), reason: 'a store loaded again reads the same masks');
     });
 
+    // The anchor in a shell slot of [shell] when it is given.
     Future<MenuController> pump(
       WidgetTester tester, {
       List<String> paths = const <String>[],
       FocusNode? opener,
       Size window = shellWindow,
+      ShellController? shell,
     }) async {
       addTearDown(() => settleSettingsWrites(tester, settings));
       useShellWindow(tester, window);
       final controller = MenuController();
+      Widget slot(Widget child) => shell == null
+          ? child
+          : ShellScope(
+              controller: shell,
+              layout: const ShellLayout(
+                panelWidth: 300,
+                inspectorWidth: 460,
+                collapsed: false,
+                insets: GraphInsets(top: 0, left: 0, right: 0, bottom: 0, inspectorWidth: 0, minimapWidth: 0),
+                panelMax: 440,
+                inspectorMax: 720,
+              ),
+              child: child,
+            );
       await tester.pumpWidget(
         shellHost(
-          Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: const EdgeInsets.all(40),
-              child: FileMasksAnchor(
-                settings: settings,
-                paths: paths,
-                controller: controller,
-                builder: (context, open) => Focus(
-                  focusNode: opener,
-                  child: FileMasksButton(
-                    active: FileMaskMatcher(settings.value.general.fileMasks).activeCount,
-                    open: open,
-                    onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+          slot(
+            Align(
+              alignment: Alignment.topLeft,
+              child: Padding(
+                padding: const EdgeInsets.all(40),
+                child: FileMasksAnchor(
+                  settings: settings,
+                  paths: paths,
+                  controller: controller,
+                  builder: (context, open) => Focus(
+                    focusNode: opener,
+                    child: FileMasksButton(
+                      active: FileMaskMatcher(settings.value.general.fileMasks).activeCount,
+                      open: open,
+                      onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+                    ),
                   ),
                 ),
               ),
@@ -232,6 +256,65 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await settle(tester);
       expect(popover, findsNothing);
+    });
+
+    testWidgets('a row shows its × while hovered or while focus is inside it', (tester) async {
+      await pump(tester);
+      await tester.tap(_id('inspector-file-masks'));
+      await settle(tester);
+      final Finder row = _semantics('file-mask-0');
+      double shown() => tester
+          .widget<Opacity>(find.ancestor(of: _id('file-mask-0-remove'), matching: find.byType(Opacity)).first)
+          .opacity;
+      bool focusInRow() {
+        final focused = FocusManager.instance.primaryFocus!.context! as Element;
+        return row.evaluate().any(focused.debugGetDiagnosticChain().contains);
+      }
+
+      final double atRest = shown();
+      expect(atRest, 0);
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(row));
+      await tester.pump();
+      final double hovered = shown();
+      expect(hovered, 1, reason: 'hovered');
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      final double left = shown();
+      expect(left, 0, reason: 'the pointer left');
+
+      for (var i = 0; i < 10 && !focusInRow(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      // ignore: prefer-moving-to-variable, reads the focus and the × again after the Tabs
+      final (bool focusedIn, double focusedShown) = (focusInRow(), shown());
+      expect((focusedIn, focusedShown), (true, 1), reason: 'focus inside the row');
+      // ignore: prefer-moving-to-variable, reads the focus again after each Tab
+      for (var i = 0; i < 10 && focusInRow(); i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      // ignore: prefer-moving-to-variable, reads the focus and the × again after the Tabs
+      final (bool stillIn, double leftShown) = (focusInRow(), shown());
+      expect((stillIn, leftShown), (false, 0), reason: 'focus left the row');
+    });
+
+    testWidgets('while the popover is open it holds the shell calm', (tester) async {
+      final shell = ShellController();
+      addTearDown(shell.dispose);
+      final CalmController calm = shell.calm;
+      await pump(tester, shell: shell);
+      expect(calm.held, isFalse);
+      await tester.tap(_id('inspector-file-masks'));
+      await settle(tester);
+      expect(calm.held, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(_semantics('file-masks-popover'), findsNothing);
+      expect(calm.held, isFalse);
     });
 
     testWidgets('the funnel shows the ticked count in --accent and its tooltip names it', (tester) async {

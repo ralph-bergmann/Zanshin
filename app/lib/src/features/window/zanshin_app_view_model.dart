@@ -12,6 +12,7 @@ import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import 'code_font.dart';
+import 'window_chrome_builder.dart';
 import 'window_zoom.dart';
 
 /// Theme state for a window root: the persisted [ThemeMode] and accent choice
@@ -34,6 +35,9 @@ class ZanshinAppViewModel extends ChangeNotifier {
   };
 
   static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
+
+  /// The window's chrome report, for its `WindowChromeBuilder`.
+  final chromeWatch = WindowChromeWatch();
 
   final SettingsStore _settings;
   final InstalledCodeFonts _codeFonts;
@@ -108,6 +112,7 @@ class ZanshinAppViewModel extends ChangeNotifier {
     _settings.removeListener(notifyListeners);
     _codeFonts.removeListener(notifyListeners);
     unawaited(_subscription?.cancel());
+    chromeWatch.dispose();
     super.dispose();
   }
 

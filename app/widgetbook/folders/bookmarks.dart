@@ -160,13 +160,23 @@ class _DemoHost extends StatelessWidget {
   Widget build(BuildContext context) => viewModelFactory(
     builder: (context, model, _) {
       if (demo == _Demo.deleteBookmark) {
-        return const _DeleteSheet(
-          request: RefDeleteRequest(kind: RefKind.bookmark, name: 'feature/auth-flow', remotes: <String>['origin']),
+        return _DeleteSheet(
+          request: const RefDeleteRequest(
+            kind: RefKind.bookmark,
+            name: 'feature/auth-flow',
+            remotes: <String>['origin'],
+          ),
+          choice: model.choice,
         );
       }
       if (demo == _Demo.deleteTag) {
-        return const _DeleteSheet(
-          request: RefDeleteRequest(kind: RefKind.tag, name: 'v1.5.0-rc1', remotes: <String>['origin', 'upstream']),
+        return _DeleteSheet(
+          request: const RefDeleteRequest(
+            kind: RefKind.tag,
+            name: 'v1.5.0-rc1',
+            remotes: <String>['origin', 'upstream'],
+          ),
+          choice: model.choice,
         );
       }
       return ListenableBuilder(
@@ -232,12 +242,16 @@ class _DemoModel extends ChangeNotifier {
 
   late final RefDeleteFlow deletes;
 
+  /// The delete sheet demos' chosen option.
+  final choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
+
   @override
   void dispose() {
     list
       ..removeListener(_goStale)
       ..dispose();
     deletes.dispose();
+    choice.dispose();
     _search.dispose();
     graph.dispose();
     super.dispose();
@@ -283,12 +297,14 @@ class _RowButtons extends StatelessWidget {
 }
 
 class _DeleteSheet extends StatelessWidget {
-  const _DeleteSheet({required this.request});
+  const _DeleteSheet({required this.request, required this.choice});
 
   final RefDeleteRequest request;
+  final ValueNotifier<RefDeleteChoice> choice;
 
   @override
-  Widget build(BuildContext context) => RefDeleteSheet(request: request, onConfirm: (_) {}, onCancel: () {});
+  Widget build(BuildContext context) =>
+      RefDeleteSheet(request: request, choice: choice, onConfirm: (_) {}, onCancel: () {});
 }
 
 /// The demo list: [list], or jj's stale refusal after one good read.

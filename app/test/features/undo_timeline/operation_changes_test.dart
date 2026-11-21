@@ -234,6 +234,48 @@ void main() {
     });
   });
 
+  testWidgets('the diff header announces Copied once the clipboard took the path, and nothing when it refused', (
+    tester,
+  ) async {
+    var refuse = false;
+    final announced = <String>[];
+    final TestDefaultBinaryMessenger messenger = tester.binding.defaultBinaryMessenger
+      ..setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData' && refuse) {
+          throw PlatformException(code: 'refused');
+        }
+        return null;
+      })
+      ..setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (message) async {
+        final event = message! as Map<Object?, Object?>;
+        if (event['type'] == 'announce') {
+          announced.add((event['data']! as Map<Object?, Object?>)['message']! as String);
+        }
+        return null;
+      });
+    addTearDown(
+      () => messenger
+        ..setMockMethodCallHandler(SystemChannels.platform, null)
+        ..setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, null),
+    );
+    final changes = FakeOperationChangesSource(
+      testOpShow(testOperation(1, now: _now), <OpChangedCommit>[_abandonedChange()]),
+      diff: (call) => testDiff(const <String>['gone.txt']),
+    )..root = '/r/repo';
+    await withView(tester, changes, () async {
+      final Finder path = _id('inspector-diff-path');
+      await tester.tap(path);
+      await tester.pump();
+      expect(announced, <String>['Copied']);
+      await tester.pump(const Duration(seconds: 2));
+      refuse = true;
+      await tester.tap(path);
+      await tester.pump();
+      expect(announced, <String>['Copied'], reason: 'a refused write is not announced');
+      expect(find.byKey(const ValueKey<String>('inspector-diff-path-copied')), findsNothing);
+    });
+  });
+
   testWidgets('a masked file is not listed; the hint has no box; Show lists it dimmed; Masks… opens the '
       'popover', (tester) async {
     addTearDown(() => settleSettingsWrites(tester, settings));

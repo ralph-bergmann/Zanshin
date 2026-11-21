@@ -12,6 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../shell/calm_controller.dart';
+import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'inspector_diff.dart' show InspectorTextButton;
 
@@ -340,13 +341,7 @@ class FileMasksAnchor extends StatefulWidget {
 }
 
 class _FileMasksAnchorState extends State<FileMasksAnchor> {
-  late final _masks = _MasksAnchorController(widget, context: context);
-
-  @override
-  void didUpdateWidget(FileMasksAnchor oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _masks.anchor = widget;
-  }
+  final _masks = _MasksAnchorController();
 
   @override
   void dispose() {
@@ -362,17 +357,17 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
       consumeOutsideTaps: true,
       onOpenRequested: _masks.openRequested,
       onCloseRequested: _masks.closeRequested,
-      onOpen: _masks.opened,
+      onOpen: () => _masks.opened(ShellScope.maybeOf(context)),
       onClose: _masks.closed,
       overlayBuilder: (context, info) => Positioned.fill(
         child: CustomSingleChildLayout(
           delegate: _MasksLayout(info.anchorRect),
           child: TapRegion(
             groupId: info.tapRegionGroupId,
-            onTapOutside: (_) => _masks.close(refocus: false),
+            onTapOutside: (_) => _masks.close(widget.controller, refocus: false),
             child: FocusScope(
               node: _masks.popover,
-              onKeyEvent: _masks.onKey,
+              onKeyEvent: (_, event) => _masks.onKey(event, widget.controller),
               child: ListenableBuilder(
                 listenable: widget.settings,
                 builder: (context, _) => FileMasksPopover(
@@ -394,16 +389,8 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
 /// What a [FileMasksAnchor] does beside showing the popover: whether it shows or leaves, the focus to give back on
 /// Esc, and the shell's calm hold while it is open. It notifies where the anchor used to rebuild.
 class _MasksAnchorController extends ChangeNotifier {
-  _MasksAnchorController(this.anchor, {required this.context});
-
-  /// The anchor's element; the shell's calm hold is taken from it.
-  final BuildContext context;
-
   /// The popover's focus scope.
   final popover = FocusScopeNode(debugLabel: 'File masks popover');
-
-  /// The anchor; the State swaps it when it gets another one.
-  FileMasksAnchor anchor;
 
   /// Whether the popover shows.
   var open = false;
@@ -444,18 +431,18 @@ class _MasksAnchorController extends ChangeNotifier {
     hide?.call();
   }
 
-  /// Closes the popover; with [refocus] the focus goes back to what had it when it opened.
-  void close({required bool refocus}) {
-    if (anchor.controller.isOpen) {
+  /// Closes the popover through [menu]; with [refocus] the focus goes back to what had it when it opened.
+  void close(MenuController menu, {required bool refocus}) {
+    if (menu.isOpen) {
       _refocus = refocus;
-      anchor.controller.close();
+      menu.close();
     }
   }
 
-  /// The popover opened: the shell stays calm while it shows.
-  void opened() {
+  /// The popover opened: [shell] stays calm while it shows.
+  void opened(ShellController? shell) {
     _hold?.release();
-    _hold = ShellScope.maybeOf(context)?.openSurface();
+    _hold = shell?.openSurface();
   }
 
   /// The popover closed: the calm hold ends and, after Esc, the focus goes back.
@@ -470,10 +457,10 @@ class _MasksAnchorController extends ChangeNotifier {
     _opener = null;
   }
 
-  /// Esc in the popover closes it and gives the focus back.
-  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+  /// Esc in the popover closes it through [menu] and gives the focus back.
+  KeyEventResult onKey(KeyEvent event, MenuController menu) {
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      close(refocus: true);
+      close(menu, refocus: true);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -544,7 +531,7 @@ class FileMasksPopover extends StatefulWidget {
 }
 
 class _FileMasksPopoverState extends State<FileMasksPopover> {
-  late final _field = _MaskField(widget);
+  final _field = _MaskField();
 
   @override
   void initState() {
@@ -554,12 +541,6 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
         _field.focus.requestFocus();
       }
     });
-  }
-
-  @override
-  void didUpdateWidget(FileMasksPopover oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _field.popover = widget;
   }
 
   @override
@@ -607,7 +588,7 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
               mono: true,
               placeholder: strings.fileMasksPlaceholder,
               label: strings.fileMasksFieldLabel,
-              onSubmitted: _field.add,
+              onSubmitted: (text) => _field.add(text, widget.settings),
               identifier: 'file-masks-field',
             ),
             // Only the entries scroll: the title, the field and the footer stay put in a short window.
@@ -655,20 +636,15 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
 
 /// The popover's new-mask field: its text and focus, and ↩ that adds the text as a mask.
 class _MaskField {
-  _MaskField(this.popover);
-
   /// The field's text.
   final text = ZsTextEditingController();
 
   /// The field's focus.
   final focus = FocusNode(debugLabel: 'New file mask');
 
-  /// The popover; the State swaps it when it gets another one.
-  FileMasksPopover popover;
-
-  /// Adds [text] as a mask, clears the field and keeps the focus in it.
-  void add(String text) {
-    popover.settings.addFileMask(text);
+  /// Adds [text] as a mask to [settings], clears the field and keeps the focus in it.
+  void add(String text, SettingsStore settings) {
+    settings.addFileMask(text);
     this.text.clear();
     focus.requestFocus();
   }
@@ -681,10 +657,7 @@ class _MaskField {
 }
 
 /// One entry of the popover: radius 6, hover `--fl-hover`; the × shows on hover or keyboard focus in the row.
-// WHY: the hover must end with the row's element (a MouseRegion that leaves the tree reports no exit), and only a
-// State sees that; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _MaskRow extends StatefulWidget {
+class _MaskRow extends StatelessWidget {
   const _MaskRow({
     required this.index,
     required this.mask,
@@ -701,88 +674,81 @@ class _MaskRow extends StatefulWidget {
   final VoidCallback onRemove;
 
   @override
-  State<_MaskRow> createState() => _MaskRowState();
-}
-
-class _MaskRowState extends State<_MaskRow> {
-  var _hovered = false;
-  var _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final FileMask mask = widget.mask;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Focus(
+    return ZsHoverPressBuilder(
+      builder: (context, {required hovered, required pressed}) => Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onFocusChange: (focused) => setState(() => _focused = focused),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onToggle,
-          child: Semantics(
-            identifier: 'file-mask-${widget.index}',
-            container: true,
-            child: Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: _hovered ? colors.flHover : colors.flHover.withValues(alpha: 0),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(
-                spacing: 9,
-                children: <Widget>[
-                  ZsCheckbox(
-                    value: mask.active,
-                    onChanged: (_) => widget.onToggle(),
-                    label: mask.active ? strings.fileMasksStopHiding(mask.mask) : strings.fileMasksHideMask(mask.mask),
-                    size: ZsCheckboxSize.sm,
-                  ),
-                  Expanded(
-                    child: Text(
-                      mask.mask,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: ZsType.id.copyWith(color: colors.text),
+        // Rebuilds when focus moves into or out of the row, to show or hide the ×.
+        child: Builder(
+          builder: (context) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onToggle,
+            child: Semantics(
+              identifier: 'file-mask-$index',
+              container: true,
+              child: Container(
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: hovered ? colors.flHover : colors.flHover.withValues(alpha: 0),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Row(
+                  spacing: 9,
+                  children: <Widget>[
+                    ZsCheckbox(
+                      value: mask.active,
+                      onChanged: (_) => onToggle(),
+                      label: mask.active
+                          ? strings.fileMasksStopHiding(mask.mask)
+                          : strings.fileMasksHideMask(mask.mask),
+                      size: ZsCheckboxSize.sm,
                     ),
-                  ),
-                  Text(
-                    widget.count == 0 ? '' : '${widget.count}',
-                    style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
-                  ),
-                  Opacity(
-                    opacity: _hovered || _focused ? 1 : 0,
-                    child: ZsTooltip(
-                      message: strings.fileMasksRemoveTooltip,
-                      child: ZsControlCore(
-                        identifier: 'file-mask-${widget.index}-remove',
-                        onActivate: widget.onRemove,
-                        ring: ZsRingPlacement.inside,
-                        ringRadius: 5,
-                        semantics: SemanticsProperties(button: true, label: strings.fileMasksRemove(mask.mask)),
-                        builder: (context, status) => Container(
-                          width: 20,
-                          height: 20,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: status.hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: ZanshinIcon(
-                            ZI.close,
-                            size: ZsIconSize.sm,
-                            color: status.hovered ? colors.text : colors.textFaint,
+                    Expanded(
+                      child: Text(
+                        mask.mask,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: ZsType.id.copyWith(color: colors.text),
+                      ),
+                    ),
+                    Text(
+                      count == 0 ? '' : '$count',
+                      style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
+                    ),
+                    Opacity(
+                      opacity: hovered || Focus.of(context).hasFocus ? 1 : 0,
+                      child: ZsTooltip(
+                        message: strings.fileMasksRemoveTooltip,
+                        child: ZsControlCore(
+                          identifier: 'file-mask-$index-remove',
+                          onActivate: onRemove,
+                          ring: ZsRingPlacement.inside,
+                          ringRadius: 5,
+                          semantics: SemanticsProperties(button: true, label: strings.fileMasksRemove(mask.mask)),
+                          builder: (context, status) => Container(
+                            width: 20,
+                            height: 20,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: status.hovered ? colors.flOn : colors.flOn.withValues(alpha: 0),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: ZanshinIcon(
+                              ZI.close,
+                              size: ZsIconSize.sm,
+                              color: status.hovered ? colors.text : colors.textFaint,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -26,7 +26,10 @@ final projectsFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Project capsule',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'States', builder: (context) => const _CapsuleStates()),
+        WidgetbookUseCase(
+          name: 'States',
+          builder: (context) => _CapsuleStates(viewModelFactory: catalogueViewModelFactory(_CapsuleStatesModel.new)),
+        ),
         WidgetbookUseCase(
           name: 'Menu open',
           builder: (context) =>
@@ -237,43 +240,57 @@ final demoProjects = <ProjectEntry>[
   ),
 ];
 
-/// The demo's capsule over [demoProjects]; its rows open nothing.
-ProjectCapsule demoCapsule({ProjectEntry? project, ZsMenuController? menuController}) => ProjectCapsule(
-  project: project ?? demoProjects.first,
-  recent: demoProjects,
-  onOpen: (_) {},
-  menuController: menuController,
-);
+/// The demo's capsule over [demoProjects] with [menu], which its caller owns; its rows open nothing.
+ProjectCapsule demoCapsule({required ProjectCapsuleMenu menu, ProjectEntry? project}) =>
+    ProjectCapsule(project: project ?? demoProjects.first, recent: demoProjects, onOpen: (_) {}, menu: menu);
 
-/// The capsule in each state: clean, dirty, ahead, behind, diverged, conflict, stale, no status and a name past
-/// 220 px.
+/// The capsule's states: clean, dirty, ahead, behind, diverged, conflict, stale, no status and a name past 220 px.
+final _capsuleStates = <ProjectEntry>[
+  demoProjects.first.copyWith(status: ProjectStatus.clean),
+  demoProjects.first,
+  demoProjects.first.copyWith(status: ProjectStatus.ahead),
+  demoProjects.first.copyWith(status: ProjectStatus.behind),
+  demoProjects.first.copyWith(status: ProjectStatus.diverged),
+  demoProjects.first.copyWith(status: ProjectStatus.conflict),
+  demoProjects.first.copyWith(status: ProjectStatus.stale),
+  // Not redundant: the generated copyWith tells an explicit null from no argument.
+  // ignore: avoid_redundant_argument_values
+  demoProjects.first.copyWith(status: null),
+  demoProjects.first.copyWith(name: 'a-project-whose-name-is-far-too-long-for-the-capsule'),
+];
+
+/// The capsule in each of [_capsuleStates].
 class _CapsuleStates extends StatelessWidget {
-  const _CapsuleStates();
+  const _CapsuleStates({required this.viewModelFactory});
+
+  final ViewModelFactory<_CapsuleStatesModel> viewModelFactory;
 
   @override
-  Widget build(BuildContext context) {
-    final ProjectEntry open = demoProjects.first;
-    final states = <ProjectEntry>[
-      open.copyWith(status: ProjectStatus.clean),
-      open,
-      open.copyWith(status: ProjectStatus.ahead),
-      open.copyWith(status: ProjectStatus.behind),
-      open.copyWith(status: ProjectStatus.diverged),
-      open.copyWith(status: ProjectStatus.conflict),
-      open.copyWith(status: ProjectStatus.stale),
-      // Not redundant: the generated copyWith tells an explicit null from no argument.
-      // ignore: avoid_redundant_argument_values
-      open.copyWith(status: null),
-      open.copyWith(name: 'a-project-whose-name-is-far-too-long-for-the-capsule'),
-    ];
-    return Padding(
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) => Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 16,
-        children: <Widget>[for (final ProjectEntry project in states) demoCapsule(project: project)],
+        children: <Widget>[
+          for (final (int i, ProjectEntry project) in _capsuleStates.indexed)
+            demoCapsule(project: project, menu: model.menus[i]),
+        ],
       ),
-    );
+    ),
+  );
+}
+
+/// One menu for each capsule of [_CapsuleStates].
+class _CapsuleStatesModel extends ChangeNotifier {
+  final menus = List<ProjectCapsuleMenu>.generate(_capsuleStates.length, (_) => ProjectCapsuleMenu());
+
+  @override
+  void dispose() {
+    for (final ProjectCapsuleMenu menu in menus) {
+      menu.dispose();
+    }
+    super.dispose();
   }
 }
 
@@ -291,7 +308,7 @@ class _CapsuleMenuOpen extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: EdgeInsets.fromLTRB(ZsMetrics.of(context).chromeFirstX, ZsMetrics.of(context).chromeBarY, 0, 0),
-        child: demoCapsule(menuController: model.menu),
+        child: demoCapsule(menu: model.menu),
       ),
     ),
   );
@@ -301,7 +318,7 @@ class _CapsuleMenuOpen extends StatelessWidget {
 /// from.
 class _CapsuleMenuOpenModel extends ChangeNotifier {
   final GlobalKey key = GlobalKey();
-  final menu = ZsMenuController();
+  final menu = ProjectCapsuleMenu();
   var _disposed = false;
 
   void start() => WidgetsBinding.instance.addPostFrameCallback(_open);
@@ -316,7 +333,7 @@ class _CapsuleMenuOpenModel extends ChangeNotifier {
   void _open(Duration _) {
     final BuildContext? context = key.currentContext;
     if (!_disposed && context != null) {
-      menu.open(position: ProjectCapsule.menuPositionOf(context));
+      menu.menu.open(position: ProjectCapsule.menuPositionOf(context));
     }
   }
 }

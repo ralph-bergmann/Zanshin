@@ -263,6 +263,34 @@ void main() {
     });
   });
 
+  testWidgets(
+    'the hover follows the pointer from row to row: only the row under it shows Restore to here and the fill',
+    (
+      tester,
+    ) async {
+      await withTimeline(tester, FakeTimelineSource(_log(3)), actions: FakeTimelineActions(), (model) async {
+        Color? fillOf(String text) => tester
+            .widgetList<DecoratedBox>(find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox)))
+            .map((box) => box.decoration)
+            .whereType<BoxDecoration>()
+            .firstWhere((d) => d.borderRadius == BorderRadius.circular(6))
+            .color;
+        final Color hover = ZsColors.night.flHover;
+        final TestGesture gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(gesture.removePointer);
+        await gesture.addPointer(location: Offset.zero);
+        for (final (int row, int left) in const <(int, int)>[(1, 2), (2, 1), (1, 2)]) {
+          await gesture.moveTo(tester.getCenter(find.text('operation $row')));
+          await tester.pump();
+          expect(_button('undo-timeline-restore-$row'), findsOneWidget, reason: 'row $row is hovered');
+          expect(fillOf('operation $row'), hover, reason: 'row $row is hovered');
+          expect(_button('undo-timeline-restore-$left'), findsNothing, reason: 'the pointer left row $left');
+          expect(fillOf('operation $left'), isNull, reason: 'the pointer left row $left');
+        }
+      });
+    },
+  );
+
   testWidgets('keyboard focus on a row shows its Restore to here and Show changes; losing it hides them', (
     tester,
   ) async {

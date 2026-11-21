@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:widgetbook/widgetbook.dart';
+import 'package:zanshin/src/features/projects/project_capsule.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -129,7 +130,7 @@ class FloatingShellDemo extends StatelessWidget {
               railItems: _items,
               canvas: const ZsCanvas(),
               graph: const _StandInGraph(),
-              projectCapsule: demoCapsule(),
+              projectCapsule: demoCapsule(menu: model.capsuleMenu),
               view: const _DemoText('View · search and view controls (10.21, 10.7)'),
               syncGroup: const _DemoIsland(icon: ZI.fetch, text: 'Sync', width: 120),
               newChange: const _DemoIsland(icon: ZI.plus, text: 'New change', width: 118),
@@ -147,12 +148,13 @@ class FloatingShellDemo extends StatelessWidget {
   }
 }
 
-/// The demo's shell controller, opened in its state, and the timer that keeps the calm phase on.
+/// The demo's shell controller, opened in its state, the capsule's menu, and the timer that keeps the calm phase on.
 class _ShellDemoModel extends ChangeNotifier {
   _ShellDemoModel(this.state);
 
   final ShellDemoState state;
   final controller = ShellController();
+  final capsuleMenu = ProjectCapsuleMenu();
   Timer? _scrolling;
   var _disposed = false;
 
@@ -160,6 +162,7 @@ class _ShellDemoModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _scrolling?.cancel();
+    capsuleMenu.dispose();
     controller.dispose();
     super.dispose();
   }

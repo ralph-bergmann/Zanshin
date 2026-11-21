@@ -426,6 +426,15 @@ class SettingsViewModel extends ChangeNotifier {
   /// The Immutable commits page's "Add bookmark" menu.
   final immutableAddMenu = ZsMenuController();
 
+  /// General's Editor chose Custom and no command is stored yet; starts over with the page ([pageChanged]).
+  var editorCustom = false;
+
+  /// Project's Trunk chose Custom…, which shows its field; starts over with the page ([pageChanged]).
+  var trunkCustom = false;
+
+  /// The editor launchers found on the login shell's `PATH`, detected once per page ([editorsFound]).
+  List<String>? _editorsFound;
+
   final _flushes = <Object, Future<void> Function()>{};
 
   /// The current load; a superseded load's results are dropped.
@@ -911,5 +920,28 @@ class SettingsViewModel extends ChangeNotifier {
     if (root case final String path) {
       unawaited(store.projectStates.of(path)?.update((_) => const ProjectState()));
     }
+  }
+
+  /// The editor launchers [detect] finds; it runs once per page, when the Editor group first builds.
+  List<String> editorsFound(List<String> Function() detect) => _editorsFound ??= detect();
+
+  /// General's Editor chose Custom ([custom]) or another choice.
+  void chooseEditorCustom({required bool custom}) {
+    editorCustom = custom;
+    _notify();
+  }
+
+  /// Project's Trunk chose Custom….
+  void chooseTrunkCustom() {
+    trunkCustom = true;
+    _notify();
+  }
+
+  /// The window shows another tab, page or project: the page's choices start over, as a new page's would. Nothing is
+  /// notified, because the change itself rebuilds the page.
+  void pageChanged() {
+    editorCustom = false;
+    trunkCustom = false;
+    _editorsFound = null;
   }
 }

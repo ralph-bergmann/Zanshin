@@ -191,6 +191,9 @@ class OperationChangesModel extends ChangeNotifier {
   /// The diff's options menu.
   final diffOptions = ZsMenuController();
 
+  /// The file masks popover.
+  final masks = MenuController();
+
   DiffLayoutSetting _layout;
   bool _wordMarks;
   DiffWhitespaceSetting _whitespace;
@@ -1054,23 +1057,13 @@ class _CommitRow extends StatelessWidget {
 /// The selected commit's files and the focused file's diff, or the refusal in their place. Only the shown
 /// files are rows (hidden ones dimmed while shown); while ticked masks hide files the hint row follows the rows, without
 /// a checkbox, its Masks… the popover's anchor.
-// WHY: Flutter needs a State for the masks popover's MenuController.
-// ignore: inject_lints/avoid_stateful_widget
-class _Files extends StatefulWidget {
+class _Files extends StatelessWidget {
   const _Files({required this.model});
 
   final OperationChangesModel model;
 
   @override
-  State<_Files> createState() => _FilesState();
-}
-
-class _FilesState extends State<_Files> {
-  final _masks = MenuController();
-
-  @override
   Widget build(BuildContext context) {
-    final OperationChangesModel model = widget.model;
     final Widget child;
     if (model.filesError case final ZanshinFfiException error?) {
       child = _Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-files-error'));
@@ -1111,14 +1104,14 @@ class _FilesState extends State<_Files> {
                 FileMasksAnchor(
                   settings: model.settings,
                   paths: <String>[for (final FileDiff file in diff.files) file.path],
-                  controller: _masks,
+                  controller: model.masks,
                   builder: (context, open) => masked.isEmpty
                       ? const SizedBox.shrink()
                       : FileMasksHint(
                           count: masked.length,
                           showing: model.showMasked,
                           onShow: model.toggleShowMasked,
-                          onMasks: _masks.open,
+                          onMasks: model.masks.open,
                         ),
                 ),
                 if (focused != null)

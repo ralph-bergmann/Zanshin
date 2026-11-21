@@ -11,6 +11,9 @@ import 'package:zanshin/src/features/graph/vertical_layout.dart';
 
 import 'graph_harness.dart';
 
+/// The test card of [key], on or off screen.
+Finder cardOf(String key) => find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == key, skipOffstage: false);
+
 /// The cards fully on screen, with where they are.
 Map<String, Offset> onScreen(WidgetTester tester, GraphHarness g) => <String, Offset>{
   for (final String key in g.expectedMounted(cache: 0))
@@ -44,22 +47,29 @@ Future<GraphHarness> pumpChain(WidgetTester tester, {Offset scroll = const Offse
 
 void main() {
   group('(j) anchoring', () {
-    testWidgets('a reload that adds a head keeps every card in place, and only entering nodes init a State', (
+    testWidgets('a reload that adds a head keeps every card in place, and only entering nodes get a new element', (
       tester,
     ) async {
       final GraphHarness g = await pumpChain(tester);
       final Map<String, Offset> before = onScreen(tester, g);
-      final Set<String> mountedBefore = g.mounted(tester);
-      final inits = Map<String, int>.of(g.log.inits);
+      final elements = <String, Element>{
+        for (final String key in g.mounted(tester)) key: tester.element(cardOf(key)),
+      };
+      final built = <String, int>{
+        for (final MapEntry<String, Set<Element>>(:key, :value) in g.log.elements.entries) key: value.length,
+      };
       g.layout = chainLayout(200, head: 'new');
       await tester.pumpWidget(g.build());
       expect(g.v.offset, 8000 + 110, reason: 'every card moved down one pitch');
       for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
         expect(g.screenOf(tester, key), value, reason: key);
       }
-      final Set<String> mountedAfter = g.mounted(tester);
-      for (final key in mountedAfter) {
-        expect(g.log.inits[key], mountedBefore.contains(key) ? inits[key] : 1, reason: key);
+      for (final String key in g.mounted(tester)) {
+        if (elements[key] case final Element element) {
+          expect(tester.element(cardOf(key)), same(element), reason: key);
+        }
+        // A card that stays builds in no new element; an entering one in exactly one.
+        expect(g.log.elements[key], hasLength(elements.containsKey(key) ? built[key] : 1), reason: key);
       }
     });
 
@@ -223,27 +233,29 @@ void main() {
   });
 
   group('(o) pinning', () {
-    testWidgets('a pinned key keeps its State when pinned, scrolled out and moved by a reload', (tester) async {
+    testWidgets('a pinned key keeps its element when pinned, scrolled out and moved by a reload', (tester) async {
       final GraphHarness g = await pumpChain(tester);
       final String key = nearestCentre(g);
-      final Map<String, int> inits = g.log.inits;
+      final Element element = tester.element(cardOf(key));
+      // The card's first element, found only while it stays mounted.
+      final Finder kept = find.byElementPredicate((e) => identical(e, element), skipOffstage: false);
       final Matcher containsKey = contains(key);
       g.pinned = <String>{key};
       // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
-      expect(inits[key], 1);
+      expect(kept, findsOneWidget);
 
       g.v.jumpTo(100);
       await tester.pump();
       expect(g.mounted(tester), containsKey);
-      expect(inits[key], 1);
+      expect(kept, findsOneWidget);
 
       final int col = g.layout.colOf(g.layout.indexOfKey(key)!);
       g.layout = chainLayout(200, head: 'new', colOf: <String, int>{key: (col + 1) % 6});
       // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.mounted(tester), containsKey);
-      expect(inits[key], 1);
+      expect(kept, findsOneWidget);
       expect(g.mounted(tester), g.expectedMounted());
 
       g.pinned = const <String>{};

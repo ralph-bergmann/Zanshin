@@ -18,7 +18,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart' show GraphFlas
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/vertical_layout.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry;
+import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../widgetbook/graph/graph_recordings.g.dart';
@@ -485,13 +485,14 @@ void main() {
       GraphLayout layout, {
       ValueListenable<GraphFlash?>? flash,
       ZsAppearance appearance = const ZsAppearance(),
+      Future<ShowEntry> Function(String commitId)? showChange,
     }) => shellHost(
       GraphCanvas(
         layout: layout,
         cards: cards,
         flash: flash,
         onShowGap: shown.add,
-        showChange: (commitId) async => showEntryOf(commitId, <String>['hidden0123456789']),
+        showChange: showChange ?? (commitId) async => showEntryOf(commitId, <String>['hidden0123456789']),
       ),
       appearance: appearance,
     );
@@ -501,13 +502,14 @@ void main() {
       GraphLayout? layout,
       ValueListenable<GraphFlash?>? flash,
       ZsAppearance appearance = const ZsAppearance(),
+      Future<ShowEntry> Function(String commitId)? showChange,
     }) async {
       useShellWindow(tester, const Size(800, 600));
       final GraphLayout shownLayout = layout ?? tall();
       cards = GraphCardController(now: 0);
       addTearDown(cards.dispose);
       shown = <GraphGapTarget>[];
-      await tester.pumpWidget(canvasOf(shownLayout, flash: flash, appearance: appearance));
+      await tester.pumpWidget(canvasOf(shownLayout, flash: flash, appearance: appearance, showChange: showChange));
       await tester.pump();
       return _place(shownLayout);
     }
@@ -707,6 +709,74 @@ void main() {
       await tester.pump();
       expect(callout, findsNothing, reason: 'a card menu');
       cards.menuOpen.value = null;
+      await mouse.moveTo(away);
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets("a stub's callout reads jj show once per open, keeps that read while open and drops it on close", (
+      tester,
+    ) async {
+      final firstReads = <String>[];
+      final _Placed p = await pump(
+        tester,
+        showChange: (commitId) async {
+          firstReads.add(commitId);
+          return showEntryOf(commitId, <String>['hidden0123456789']);
+        },
+      );
+      final List<GraphGap> gaps = p.gaps.gaps;
+      final GraphGap stub = gaps.firstWhere((g) => g.isStub);
+      final GraphGap marker = gaps.firstWhere((g) => !g.isStub);
+      final Finder callout = find.byType(GraphGapCallout);
+      Future<List<String>>? hiddenShown() => tester.widget<GraphGapCallout>(callout).hidden;
+      final TestGesture mouse = await mouseAt(tester, away);
+
+      await mouse.moveTo(stub.point);
+      await tester.pump(const Duration(milliseconds: 370));
+      expect(firstReads, isEmpty, reason: 'nothing is read before the callout opens');
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump();
+      expect(firstReads, <String>['s']);
+      final Future<List<String>>? hidden = hiddenShown();
+      expect(hidden, isNotNull);
+
+      // Another show function while open: the callout keeps its read, nothing is read again.
+      final secondReads = <String>[];
+      await tester.pumpWidget(
+        canvasOf(
+          p.layout,
+          showChange: (commitId) async {
+            secondReads.add(commitId);
+            return showEntryOf(commitId, <String>['other0123456789']);
+          },
+        ),
+      );
+      await tester.pump();
+      // ignore: prefer-moving-to-variable, reads the callout again after a pump
+      expect(hiddenShown(), same(hidden));
+      expect(find.text('hidden01'), findsOneWidget);
+      expect(firstReads, <String>['s']);
+      expect(secondReads, isEmpty);
+
+      // Closed, then opened again: a new read with the current show function.
+      await mouse.moveTo(away);
+      await tester.pump(const Duration(seconds: 1));
+      expect(callout, findsNothing);
+      await openAt(tester, mouse, stub.point);
+      expect(secondReads, <String>['s']);
+      expect(firstReads, <String>['s']);
+      // ignore: prefer-moving-to-variable, reads the callout again after a pump
+      expect(hiddenShown(), isNot(same(hidden)));
+      await tester.pump();
+      expect(find.text('other012'), findsOneWidget);
+
+      // A marker's callout reads nothing.
+      await mouse.moveTo(away);
+      await tester.pump(const Duration(seconds: 1));
+      await openAt(tester, mouse, marker.point);
+      // ignore: prefer-moving-to-variable, reads the callout again after a pump
+      expect(hiddenShown(), isNull);
+      expect(secondReads, <String>['s']);
       await mouse.moveTo(away);
       await tester.pump(const Duration(seconds: 1));
     });

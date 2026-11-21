@@ -39,7 +39,7 @@ Widget shellHost(Widget child, {ZsAppearance appearance = const ZsAppearance()})
             shortcuts: WidgetsApp.defaultShortcuts,
             child: Actions(
               actions: WidgetsApp.defaultActions,
-              child: FocusTraversalGroup(child: _OverlayHost(child: child)),
+              child: FocusTraversalGroup(child: Overlay.wrap(child: child)),
             ),
           ),
         ),
@@ -67,37 +67,3 @@ const demoRailItems = <ShellRailItem>[
     panel: Text('The operation log'),
   ),
 ];
-
-/// An `Overlay` whose one entry shows [child], rebuilt when [child] changes.
-// WHY: a test harness that rebuilds the widget under test when the test pumps a new child, through the OverlayEntry
-// its State owns.
-// ignore: inject_lints/avoid_stateful_widget
-class _OverlayHost extends StatefulWidget {
-  const _OverlayHost({required this.child});
-
-  final Widget child;
-
-  @override
-  State<_OverlayHost> createState() => _OverlayHostState();
-}
-
-class _OverlayHostState extends State<_OverlayHost> {
-  late final _entry = OverlayEntry(builder: (_) => widget.child);
-
-  @override
-  void didUpdateWidget(_OverlayHost oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _entry.markNeedsBuild();
-  }
-
-  @override
-  void dispose() {
-    _entry
-      ..remove()
-      ..dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Overlay(initialEntries: <OverlayEntry>[_entry]);
-}

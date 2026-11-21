@@ -281,22 +281,28 @@ class SettingsTextField extends StatefulWidget {
 }
 
 class _SettingsTextFieldState extends State<SettingsTextField> {
-  late final _field = _SettingsTextFieldController(this);
+  late final _field = _SettingsTextFieldController(value: widget.value);
 
   @override
   void initState() {
     super.initState();
-    _field.attach();
+    // The write reads the widget's validate when it starts and its onCommit once the text is valid.
+    Future<void> commit() => _field.commit(validate: widget.validate, onCommit: (text) => widget.onCommit(text));
+    _field
+      ..blurs.addListener(() => unawaited(commit()))
+      ..attach();
+    widget.register(_field, commit);
   }
 
   @override
   void didUpdateWidget(SettingsTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _field.showRead();
+    _field.showRead(widget.value);
   }
 
   @override
   void dispose() {
+    widget.unregister(_field);
     _field.dispose();
     super.dispose();
   }
@@ -312,7 +318,8 @@ class _SettingsTextFieldState extends State<SettingsTextField> {
       placeholder: widget.placeholder,
       error: _field.invalid ?? widget.error,
       identifier: widget.identifier,
-      onSubmitted: (_) => unawaited(_field.commit()),
+      onSubmitted: (_) =>
+          unawaited(_field.commit(validate: widget.validate, onCommit: (text) => widget.onCommit(text))),
     ),
   );
 }
@@ -320,7 +327,8 @@ class _SettingsTextFieldState extends State<SettingsTextField> {
 /// What the field owns beside its widget: the text, the focus, the last value read or written and the refusal of the
 /// last text; [commit] is its write. It notifies where the field used to rebuild.
 class _SettingsTextFieldController extends ChangeNotifier {
-  _SettingsTextFieldController(this._page) : _last = _page.widget.value ?? '' {
+  /// A field showing [value], the value read (null when there is none).
+  _SettingsTextFieldController({required String? value}) : _last = value ?? '' {
     text = ZsTextEditingController(text: _last);
   }
 
@@ -330,42 +338,43 @@ class _SettingsTextFieldController extends ChangeNotifier {
   /// The field's focus.
   final focus = FocusNode(debugLabel: 'settings field');
 
+  /// Ticks when the field loses focus, which writes the text; its State runs the write.
+  final blurs = ValueNotifier<int>(0);
+
   /// The refusal of the last text, or null.
   String? invalid;
-
-  /// The State this controller lives and dies with; its widget carries the value and the callbacks.
-  final State<SettingsTextField> _page;
 
   String _last;
   var _committing = false;
 
-  // Stands in for the State's `mounted`: a commit may still finish after the field is gone.
+  // A commit may still finish after the controller is disposed.
   var _disposed = false;
 
-  /// Starts writing on focus loss and registers the pending write for the window's close.
-  void attach() {
-    focus.addListener(_focusChanged);
-    _page.widget.register(this, commit);
-  }
+  /// Starts ticking [blurs] when the field loses focus.
+  void attach() => focus.addListener(_focusChanged);
 
-  /// Shows a new read, unless the field holds an edit.
-  void showRead() {
-    final String value = _page.widget.value ?? '';
-    if (value != _last && text.text == _last && !focus.hasFocus) {
-      _last = value;
-      text.text = value;
+  /// Shows [value], a new read (null when there is none), unless the field holds an edit.
+  void showRead(String? value) {
+    final String read = value ?? '';
+    if (read != _last && text.text == _last && !focus.hasFocus) {
+      _last = read;
+      text.text = read;
     }
   }
 
-  /// Writes the text when it differs from the last value read or written and is valid.
-  Future<void> commit() async {
+  /// Writes the text through [onCommit] when it differs from the last value read or written and [validate] (if any)
+  /// does not refuse it.
+  Future<void> commit({
+    required Future<String?> Function(String text)? validate,
+    required Future<bool> Function(String text) onCommit,
+  }) async {
     final String draft = text.text;
     if (draft == _last || _committing) {
       return;
     }
     _committing = true;
     try {
-      final String? refusal = await _page.widget.validate?.call(draft);
+      final String? refusal = await validate?.call(draft);
       if (refusal != null) {
         if (!_disposed) {
           invalid = refusal;
@@ -373,7 +382,7 @@ class _SettingsTextFieldController extends ChangeNotifier {
         }
         return;
       }
-      if (await _page.widget.onCommit(draft)) {
+      if (await onCommit(draft)) {
         _last = draft;
       }
       if (!_disposed) {
@@ -387,10 +396,10 @@ class _SettingsTextFieldController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _page.widget.unregister(this);
     focus
       ..removeListener(_focusChanged)
       ..dispose();
+    blurs.dispose();
     text.dispose();
     _disposed = true;
     super.dispose();
@@ -398,7 +407,7 @@ class _SettingsTextFieldController extends ChangeNotifier {
 
   void _focusChanged() {
     if (!focus.hasFocus) {
-      unawaited(commit());
+      blurs.value++;
     }
   }
 }

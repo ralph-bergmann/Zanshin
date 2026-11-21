@@ -11,6 +11,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/calm_controller.dart';
 import '../shell/graph_insets.dart';
+import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'at_pill.dart';
 import 'graph_canvas.dart';
@@ -121,24 +122,37 @@ class GraphView extends StatefulWidget {
 }
 
 class _GraphViewState extends State<GraphView> {
-  late final _view = _GraphViewController(this);
+  late final _view = _GraphViewController(model: widget.model);
 
   @override
   void initState() {
     super.initState();
-    _view.attach();
+    _view
+      ..attach()
+      // The drag's start and its ghost look up the shell and the overlay when the drag changes.
+      ..dragTicks.addListener(
+        () => _view.dragChanged(
+          shell: ShellScope.maybeOf(context),
+          overlay: Overlay.maybeOf(context, rootOverlay: true),
+        ),
+      );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _view.dependenciesChanged();
+    _view.dependenciesChanged(
+      inactive: ZsAppearance.of(context).inactive,
+      windowSize: MediaQuery.maybeSizeOf(context),
+      // A registered dependency, so a swapped shell controller runs this again and the calm listener follows it.
+      calm: context.dependOnInheritedWidgetOfExactType<ShellScope>()?.controller.calm,
+    );
   }
 
   @override
   void didUpdateWidget(GraphView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _view.follow(oldWidget);
+    _view.follow(widget.model);
   }
 
   @override
@@ -150,7 +164,7 @@ class _GraphViewState extends State<GraphView> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _view,
-    builder: (context, _) => _GraphBody(view: _view),
+    builder: (context, _) => _GraphBody(graph: widget, view: _view),
   );
 
   // Debug only (hot reload): a changed layout or router shows without a jj operation.
@@ -162,18 +176,21 @@ class _GraphViewState extends State<GraphView> {
 }
 
 /// What the graph view owns beside its model: the cards, the graph's focus, the hover gate, the drag's calm hold and
-/// ghost. It reads the view's widget and context through the [_GraphViewState] it lives and dies with, and notifies
-/// where the view used to rebuild.
+/// ghost. The model comes in with [follow], the window's state with [dependenciesChanged]; the shell and the overlay a
+/// drag needs come in through the listener the view adds to [dragTicks]. It notifies where the view used to rebuild.
 class _GraphViewController extends ChangeNotifier {
-  _GraphViewController(this._state);
-
-  final _GraphViewState _state;
+  _GraphViewController({required this._model});
 
   /// The cards' selection, focus, hover and menus.
-  late final cards = GraphCardController(now: _widget.model.now.value)..onEdit = _edit;
+  late final cards = GraphCardController(now: _model.now.value)..onEdit = _edit;
 
   /// The graph's one Tab stop.
   final focus = FocusNode(debugLabel: 'graph');
+
+  // Ticks when the model's drag changes.
+  final _dragTicks = ValueNotifier<int>(0);
+
+  GraphViewModel _model;
 
   /// The focus came from a press: no focus card (no ring, no reveal) until Enter or Space, or focus leaves.
   var _pointerFocus = false;
@@ -185,54 +202,50 @@ class _GraphViewController extends ChangeNotifier {
   CalmHold? _dragHold;
   OverlayEntry? _ghost;
 
-  // Stands in for the State's `mounted`: a post-frame callback may still run after the view is gone.
+  // A post-frame callback may still run after the controller is disposed.
   var _disposed = false;
 
-  GraphView get _widget => _state.widget;
-
-  BuildContext get _context => _state.context;
+  /// Notifies when the model's drag changes; the view's listener then calls [dragChanged].
+  Listenable get dragTicks => _dragTicks;
 
   /// Whether the visible rect shows a caption: a failed load, or an empty graph without a revset error.
-  bool get showsCaption {
-    final GraphViewModel model = _widget.model;
-    return model.error != null || (model.empty && model.revsetError == null);
-  }
+  bool get showsCaption => _model.error != null || (_model.empty && _model.revsetError == null);
 
   /// Starts following the model, the selection and the focus.
   void attach() {
-    _attach(_widget.model);
+    _attach(_model);
     cards.selected.addListener(_selectionChanged);
     focus.addListener(_focusChanged);
   }
 
-  /// Follows the window's activity and size and the shell's calm scrolling.
-  void dependenciesChanged() {
-    final bool inactive = ZsAppearance.of(_context).inactive;
+  /// Follows the window's activity ([inactive]) and [windowSize], and the shell's [calm] scrolling.
+  void dependenciesChanged({
+    required bool inactive,
+    required Size? windowSize,
+    required ValueListenable<CalmPhase>? calm,
+  }) {
     if (_inactive == true && !inactive) {
       // After this build: the new "now" rebuilds the canvas's day axis; the reload's snapshot takes in what other
       // apps changed in the working copy meanwhile.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed) {
-          _widget.model
+          _model
             ..refreshNow()
             ..reload();
         }
       });
     }
-    final Size? size = MediaQuery.maybeSizeOf(_context);
     // A window that turns inactive or changes size closes an open card menu or bookmark popover (Story 10.15); after
     // this build, since the menus close through setState.
-    if ((inactive && _inactive == false) || (_windowSize != null && size != _windowSize)) {
+    if ((inactive && _inactive == false) || (_windowSize != null && windowSize != _windowSize)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_disposed) {
           cards.closeMenus();
         }
       });
     }
-    _windowSize = size;
+    _windowSize = windowSize;
     _inactive = inactive;
-    // A registered dependency, so a swapped shell controller runs this again and the calm listener follows it.
-    final ValueListenable<CalmPhase>? calm = _context.dependOnInheritedWidgetOfExactType<ShellScope>()?.controller.calm;
     if (!identical(calm, _calm)) {
       _calm?.removeListener(_hoverGate);
       _calm = calm?..addListener(_hoverGate);
@@ -240,11 +253,12 @@ class _GraphViewController extends ChangeNotifier {
     _hoverGate();
   }
 
-  /// Follows the new widget's model when it is another one than [oldWidget]'s.
-  void follow(GraphView oldWidget) {
-    if (!identical(oldWidget.model, _widget.model)) {
-      _detach(oldWidget.model);
-      _attach(_widget.model);
+  /// Follows [model] when it is another one than the model followed so far.
+  void follow(GraphViewModel model) {
+    if (!identical(model, _model)) {
+      _detach(_model);
+      _model = model;
+      _attach(model);
     }
   }
 
@@ -257,12 +271,29 @@ class _GraphViewController extends ChangeNotifier {
   /// Closes an open card menu or bookmark popover.
   void closeMenus(PointerEvent _) => cards.closeMenus();
 
-  /// Opens the gap through the graph search, else through the model alone.
-  void showGap(GraphGapTarget gap) =>
-      unawaited(_widget.search?.showGap(gap) ?? _widget.model.showGap(gap).then((_) {}));
-
-  /// Feeds a user scroll to the shell's calm scrolling.
-  void reportUserScroll(double amount) => ShellScope.maybeOf(_context)?.reportUserScroll(amount);
+  /// The model's drag changed: a starting drag closes the menus and holds the [shell]'s calm scrolling, an ending one
+  /// releases it; the ghost comes and goes on [overlay].
+  void dragChanged({required ShellController? shell, required OverlayState? overlay}) {
+    final GraphDrag drag = _model.drag;
+    if (drag.active && _dragHold == null) {
+      // Drag start: menus and popovers close, a pending click-select is dropped, hover goes off.
+      cards
+        ..closeMenus()
+        ..cancelClick();
+      _dragHold = shell?.startItemDrag() ?? CalmHold(() {});
+    } else if (drag.payload == null && _dragHold != null) {
+      _dragHold!.release();
+      _dragHold = null;
+    }
+    _hoverGate();
+    if (drag.ghost != null && _ghost == null) {
+      _ghost = OverlayEntry(builder: (context) => _GraphDragGhostLayer(drag: drag));
+      overlay!.insert(_ghost!);
+    } else if (drag.ghost == null && _ghost != null) {
+      _ghost!.remove();
+      _ghost = null;
+    }
+  }
 
   /// Esc closes an open card menu, then clears the selection (the 2026-10-14 order); Enter or Space selects the focus
   /// card; ← collapses the focused member's expanded run, → expands a focused stack card. Only while the graph has
@@ -293,7 +324,7 @@ class _GraphViewController extends ChangeNotifier {
         _focusChanged();
       }
       final String? focused = cards.focused.value;
-      final GraphLayout? layout = _widget.model.layout;
+      final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       final Rect? rect = node == null || layout!.isStackNode(node) ? null : cards.cardRect?.call(focused!);
       if (rect == null) {
@@ -308,7 +339,7 @@ class _GraphViewController extends ChangeNotifier {
         _focusChanged();
       }
       final String? focused = cards.focused.value;
-      final GraphLayout? layout = _widget.model.layout;
+      final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       if (node != null && layout!.isStackNode(node)) {
         // A stack card expands; it is never selected (Story 10.17).
@@ -327,7 +358,7 @@ class _GraphViewController extends ChangeNotifier {
         _focusChanged();
       }
       final String? focused = cards.focused.value;
-      final GraphLayout? layout = _widget.model.layout;
+      final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       final int? run = node == null ? null : layout!.runOf(node);
       if (run == null) {
@@ -348,31 +379,11 @@ class _GraphViewController extends ChangeNotifier {
 
   /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
   void _hoverGate() =>
-      cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _widget.model.drag.payload == null;
+      cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _model.drag.payload == null;
 
-  void _dragChanged() {
-    final GraphDrag drag = _widget.model.drag;
-    if (drag.active && _dragHold == null) {
-      // Drag start: menus and popovers close, a pending click-select is dropped, hover goes off.
-      cards
-        ..closeMenus()
-        ..cancelClick();
-      _dragHold = ShellScope.maybeOf(_context)?.startItemDrag() ?? CalmHold(() {});
-    } else if (drag.payload == null && _dragHold != null) {
-      _dragHold!.release();
-      _dragHold = null;
-    }
-    _hoverGate();
-    if (drag.ghost != null && _ghost == null) {
-      _ghost = OverlayEntry(builder: (context) => _GraphDragGhostLayer(drag: drag));
-      Overlay.of(_context, rootOverlay: true).insert(_ghost!);
-    } else if (drag.ghost == null && _ghost != null) {
-      _ghost!.remove();
-      _ghost = null;
-    }
-  }
+  void _dragTick() => _dragTicks.value++;
 
-  void _edit(String key) => unawaited(_widget.model.edit(key));
+  void _edit(String key) => unawaited(_model.edit(key));
 
   /// While the graph has focus, the focus card is the selection, else @ (the roving focus rests there, design
   /// question (c)).
@@ -385,7 +396,7 @@ class _GraphViewController extends ChangeNotifier {
       cards.focused.value = null;
       return;
     }
-    final GraphLayout? layout = _widget.model.layout;
+    final GraphLayout? layout = _model.layout;
     final int? at = layout?.workingCopyIndex;
     final String? current = cards.focused.value;
     // A folded focus key moves to its stack card (Story 10.17), which is shown and expands on Enter.
@@ -401,7 +412,7 @@ class _GraphViewController extends ChangeNotifier {
     model
       ..addListener(_modelChanged)
       ..now.addListener(_nowChanged)
-      ..drag.addListener(_dragChanged);
+      ..drag.addListener(_dragTick);
     cards
       ..drag = model.drag
       ..selected.value = model.selected
@@ -413,7 +424,7 @@ class _GraphViewController extends ChangeNotifier {
     model
       ..removeListener(_modelChanged)
       ..now.removeListener(_nowChanged)
-      ..drag.removeListener(_dragChanged)
+      ..drag.removeListener(_dragTick)
       ..drag.cancel();
     _dragHold?.release();
     _dragHold = null;
@@ -423,16 +434,16 @@ class _GraphViewController extends ChangeNotifier {
 
   void _modelChanged() {
     cards
-      ..selected.value = _widget.model.selected
-      ..actionsEnabled.value = _widget.model.actionsEnabled;
+      ..selected.value = _model.selected
+      ..actionsEnabled.value = _model.actionsEnabled;
     _focusChanged();
     notifyListeners();
   }
 
-  void _nowChanged() => cards.now.value = _widget.model.now.value;
+  void _nowChanged() => cards.now.value = _model.now.value;
 
   void _selectionChanged() {
-    _widget.model.select(cards.selected.value);
+    _model.select(cards.selected.value);
     _focusChanged();
   }
 
@@ -440,7 +451,8 @@ class _GraphViewController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _calm?.removeListener(_hoverGate);
-    _detach(_widget.model);
+    _detach(_model);
+    _dragTicks.dispose();
     focus.dispose();
     cards.dispose();
     super.dispose();
@@ -449,17 +461,17 @@ class _GraphViewController extends ChangeNotifier {
 
 /// The graph's focus, pointer handling, canvas, card menus and caption, as the view's state lays them out.
 class _GraphBody extends StatelessWidget {
-  const _GraphBody({required this.view});
+  const _GraphBody({required this.graph, required this.view});
 
+  final GraphView graph;
   final _GraphViewController view;
 
   @override
   Widget build(BuildContext context) {
-    final GraphView widget = view._widget;
-    final GraphViewModel model = widget.model;
+    final GraphViewModel model = graph.model;
     final GraphInsets? shell = context.dependOnInheritedWidgetOfExactType<ShellScope>()?.layout.insets;
     final EdgeInsets insets = shell == null
-        ? widget.insets
+        ? graph.insets
         : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
     final GraphLayout? layout = model.layout;
     final GraphCardController cards = view.cards;
@@ -479,14 +491,14 @@ class _GraphBody extends StatelessWidget {
                 key: const ValueKey<String>('graph-canvas'),
                 layout: layout,
                 cards: cards,
-                options: widget.options,
+                options: graph.options,
                 insets: insets,
                 reveal: model.reveal,
                 pulse: model.pulse,
                 pendingKeys: model.pendingKeys,
                 anchorHint: model.anchorHint,
                 content: model.content,
-                onUserScroll: view.reportUserScroll,
+                onUserScroll: (amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount),
                 onWorkingCopyDirection: model.setWorkingCopyDirection,
                 minimapSource: model.minimapSource,
                 inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
@@ -494,20 +506,21 @@ class _GraphBody extends StatelessWidget {
                 onExpandStack: model.expandStack,
                 onCollapseStack: model.collapseStack,
                 flash: model.flash,
-                onShowGap: view.showGap,
+                // Through the graph search, else through the model alone.
+                onShowGap: (gap) => unawaited(graph.search?.showGap(gap) ?? model.showGap(gap).then((_) {})),
                 showChange: model.showChange,
                 transition: model.transition,
                 drag: model.drag,
               ),
             if (layout != null) ...<Widget>[
-              GraphCardMenuHost(cards: cards, model: model, inspector: widget.inspectorModel),
+              GraphCardMenuHost(cards: cards, model: model, inspector: graph.inspectorModel),
               GraphBookmarkMenuHost(
                 cards: cards,
                 model: model,
-                bookmarks: widget.bookmarks,
-                deleteBookmark: widget.deleteBookmark,
+                bookmarks: graph.bookmarks,
+                deleteBookmark: graph.deleteBookmark,
               ),
-              GraphTagMenuHost(cards: cards, model: model, tags: widget.tags, deleteTag: widget.deleteTag),
+              GraphTagMenuHost(cards: cards, model: model, tags: graph.tags, deleteTag: graph.deleteTag),
             ],
             if (view.showsCaption)
               Padding(

@@ -125,14 +125,11 @@ class UndoTimelinePanel extends StatefulWidget {
 }
 
 class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
-  late final _panel = _UndoTimelinePanelController(changes: widget.changes, actions: widget.actions);
+  final _panel = _UndoTimelinePanelController();
 
   @override
   void didUpdateWidget(UndoTimelinePanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _panel
-      ..changes = widget.changes
-      ..actions = widget.actions;
     // Another repository: the open view read the old one.
     if (!identical(oldWidget.model, widget.model)) {
       _panel.close();
@@ -181,6 +178,8 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
                   index: index,
                   model: model,
                   panel: _panel,
+                  changes: widget.changes,
+                  actions: widget.actions,
                 );
               },
             );
@@ -191,35 +190,20 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
   );
 }
 
-/// What the panel owns beside its model: the list's focus, the open operation view, the hovered row and the runner
-/// the rows act through.
+/// What the panel owns beside its model: the list's focus and the open operation view.
 class _UndoTimelinePanelController extends ChangeNotifier {
-  _UndoTimelinePanelController({required this.changes, required this.actions});
-
   /// The list's focus, where focus returns from the operation view.
   final list = FocusNode(debugLabel: 'undo timeline list', skipTraversal: true);
-
-  /// The hovered row's element, or null. The element stands for the row, so a row built anew starts unhovered, as
-  /// a row's own State would.
-  final hovered = ValueNotifier<BuildContext?>(null);
-
-  /// Builds the view Show changes opens; the panel swaps it when it gets another one.
-  OperationChangesOf changes;
-
-  /// The runner, or null; the panel swaps it when it gets another one.
-  UndoTimelineActions? actions;
 
   /// The operation view shown instead of the list, or null.
   ({Operation operation, OperationChangesModel model})? open;
 
-  // Stands in for the State's `mounted`: the post-frame focus may run after the panel is gone.
+  // The post-frame focus may run after this controller is disposed.
   var _disposed = false;
 
-  /// Shows [operation]'s changes instead of the list.
-  void show(Operation operation) {
+  /// Shows [operation]'s changes, built by [changes], instead of the list.
+  void show(Operation operation, OperationChangesOf changes) {
     open?.model.dispose();
-    // The rows leave without a pointer exit.
-    hovered.value = null;
     open = (operation: operation, model: changes(operation: operation.id));
     notifyListeners();
   }
@@ -242,21 +226,14 @@ class _UndoTimelinePanelController extends ChangeNotifier {
     open = null;
   }
 
-  /// The pointer left [row].
-  void exit(BuildContext row) {
-    if (identical(hovered.value, row)) {
-      hovered.value = null;
-    }
-  }
-
-  /// Restore to here: `jj op restore` of [operation].
-  void restore(Operation operation) => unawaited(actions!.restoreOperation(shortOperationId(operation.id)));
+  /// Restore to here: `jj op restore` of [operation] through [actions].
+  void restore(Operation operation, UndoTimelineActions actions) =>
+      unawaited(actions.restoreOperation(shortOperationId(operation.id)));
 
   @override
   void dispose() {
     open?.model.dispose();
     list.dispose();
-    hovered.dispose();
     _disposed = true;
     super.dispose();
   }
@@ -303,6 +280,8 @@ class _OperationRow extends StatelessWidget {
     required this.index,
     required this.model,
     required this.panel,
+    required this.changes,
+    required this.actions,
     super.key,
   });
 
@@ -311,21 +290,22 @@ class _OperationRow extends StatelessWidget {
   final UndoTimelineModel model;
   final _UndoTimelinePanelController panel;
 
+  /// Builds the view Show changes opens.
+  final OperationChangesOf changes;
+
+  /// The runner, or null.
+  final UndoTimelineActions? actions;
+
   bool get _newest => index == 0;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => panel.hovered.value = context,
-    onExit: (_) => panel.exit(context),
-    child: Focus(
+  Widget build(BuildContext context) => ZsHoverPressBuilder(
+    builder: (context, {required hovered, required pressed}) => Focus(
       // The keyboard path to a row's hidden actions: Tab lands on the row, which shows them.
       canRequestFocus: !_newest,
       skipTraversal: _newest,
       includeSemantics: false,
-      child: ValueListenableBuilder<BuildContext?>(
-        valueListenable: panel.hovered,
-        builder: (_, hovered, _) => _OperationRowBody(row: this, hovered: identical(hovered, context)),
-      ),
+      child: _OperationRowBody(row: this, hovered: hovered),
     ),
   );
 }
@@ -338,7 +318,7 @@ class _OperationRowBody extends StatelessWidget {
   final bool hovered;
 
   /// Whether Restore to here can run now.
-  bool get _restorable => !row._newest && !row.operation.rootOp && (row.panel.actions?.actionsEnabled ?? false);
+  bool get _restorable => !row._newest && !row.operation.rootOp && (row.actions?.actionsEnabled ?? false);
 
   @override
   Widget build(BuildContext context) {
@@ -378,7 +358,8 @@ class _OperationRowBody extends StatelessWidget {
               // VoiceOver's path to Restore to here, which shows only on hover or keyboard focus.
               customSemanticsActions: _restorable
                   ? <CustomSemanticsAction, VoidCallback>{
-                      CustomSemanticsAction(label: strings.undoTimelineRestore): () => row.panel.restore(operation),
+                      CustomSemanticsAction(label: strings.undoTimelineRestore): () =>
+                          row.panel.restore(operation, row.actions!),
                     }
                   : null,
               child: ExcludeSemantics(
@@ -485,7 +466,7 @@ class _OperationButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final UndoTimelineActions? actions = row.panel.actions;
+    final UndoTimelineActions? actions = row.actions;
     final UndoTimelineModel model = row.model;
     final Operation operation = row.operation;
     final String short = shortOperationId(operation.id);
@@ -495,7 +476,7 @@ class _OperationButtons extends StatelessWidget {
       command: jjOpShowCommand(short),
       identifier: 'undo-timeline-show-$n',
       reason: null,
-      onPressed: () => row.panel.show(operation),
+      onPressed: () => row.panel.show(operation, row.changes),
     );
     final String? runner = actions == null
         ? strings.undoTimelineNoRunner
@@ -546,7 +527,7 @@ class _OperationButtons extends StatelessWidget {
             command: GraphOpRestore(short).command,
             identifier: 'undo-timeline-restore-$n',
             reason: runner,
-            onPressed: () => row.panel.restore(operation),
+            onPressed: () => row.panel.restore(operation, actions!),
           ),
         show,
       ];

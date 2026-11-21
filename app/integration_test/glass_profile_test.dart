@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
+import 'package:zanshin/src/features/projects/project_capsule.dart' show ProjectCapsuleMenu;
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
@@ -126,7 +127,7 @@ class _Scene extends StatelessWidget {
               builder: (context, _) => GraphView(model: model, options: preferences.options),
             ),
           ),
-          projectCapsule: demoCapsule(),
+          projectCapsule: demoCapsule(menu: scene.capsuleMenu),
           view: GraphViewControls(model: model, preferences: preferences),
           syncGroup: SyncIsland(onReload: model.reload),
           newChange: NewChangeButton(model: model),
@@ -145,9 +146,16 @@ class _SceneModel extends ChangeNotifier {
   late final _source = FakeGraphSource((_) => _layout);
   final model = GraphViewModel();
   final shell = ShellController();
+  final capsuleMenu = ProjectCapsuleMenu();
   final GlobalKey graph = GlobalKey();
   GraphPreferences? preferences;
   InspectorViewModel? inspector;
+
+  @override
+  void dispose() {
+    capsuleMenu.dispose();
+    super.dispose();
+  }
 
   void start() => unawaited(_load());
 

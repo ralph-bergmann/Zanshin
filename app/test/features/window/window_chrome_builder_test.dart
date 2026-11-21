@@ -30,11 +30,17 @@ void main() {
     });
   });
 
-  /// The builder over a probe that records every report it is built with.
-  Future<List<WindowChrome?>> pumpBuilder(WidgetTester tester) async {
+  /// The builder over [watch] (a new one, disposed after the test, while null) and a probe that records every report
+  /// it is built with.
+  Future<List<WindowChrome?>> pumpBuilder(WidgetTester tester, {WindowChromeWatch? watch}) async {
     final reports = <WindowChrome?>[];
+    final WindowChromeWatch shown = watch ?? WindowChromeWatch();
+    if (watch == null) {
+      addTearDown(shown.dispose);
+    }
     await tester.pumpWidget(
       WindowChromeBuilder(
+        watch: shown,
         builder: (context, chrome) {
           reports.add(chrome);
           return const SizedBox.shrink();
@@ -93,12 +99,16 @@ void main() {
     expect(reports.last, _block, reason: 'after full screen the block is back');
   });
 
-  testWidgets('leaving the tree cancels the stream and unwatches the view; a late answer is dropped', (tester) async {
+  testWidgets('disposing the watch cancels the stream and unwatches the view; a late answer is dropped', (
+    tester,
+  ) async {
     shell.chromeAnswer = Completer<WindowChrome>();
-    final List<WindowChrome?> reports = await pumpBuilder(tester);
+    final watch = WindowChromeWatch();
+    final List<WindowChrome?> reports = await pumpBuilder(tester, watch: watch);
     final int viewId = tester.view.viewId;
 
     await tester.pumpWidget(const SizedBox.shrink());
+    watch.dispose();
 
     expect(shell.calls, <String>['watchWindowChrome:$viewId', 'unwatchWindowChrome:$viewId']);
     expect(shell.chromeChanges.hasListener, isFalse);
@@ -106,6 +116,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(reports, <WindowChrome?>[null]);
+  });
+
+  testWidgets("following another view unwatches the old one and drops the old view's late answer and changes", (
+    tester,
+  ) async {
+    final watch = WindowChromeWatch();
+    addTearDown(watch.dispose);
+    final old = Completer<WindowChrome>();
+    shell.chromeAnswer = old;
+    watch.follow(1);
+    shell
+      ..chromeAnswer = null
+      ..chrome = _block;
+    watch
+      ..follow(2)
+      ..follow(2);
+    await tester.pump();
+    expect(shell.calls, <String>['watchWindowChrome:1', 'unwatchWindowChrome:1', 'watchWindowChrome:2']);
+    expect(watch.chrome, _block);
+
+    old.complete(const WindowChrome(fullScreen: true));
+    shell.chromeChanges.add((viewId: 1, chrome: const WindowChrome(fullScreen: true)));
+    await tester.pump();
+    expect(watch.chrome, _block, reason: 'the old view is no longer followed');
   });
 
   testWidgets('a failed watch is logged at warning and leaves the report null', (tester) async {

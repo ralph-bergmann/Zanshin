@@ -18,6 +18,13 @@ import '../../helpers/shell_host.dart';
 List<String> _commands(RefDeleteRequest request, RefDeleteChoice choice) =>
     refDeleteCommands(refDeleteSteps(request, choice));
 
+/// A sheet's chosen option at the default, disposed after the test.
+ValueNotifier<RefDeleteChoice> _defaultChoice() {
+  final choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
+  addTearDown(choice.dispose);
+  return choice;
+}
+
 void main() {
   setUpIconRegistry();
 
@@ -153,6 +160,7 @@ void main() {
             name: 'v1.5.0-rc1',
             remotes: <String>['origin', 'upstream'],
           ),
+          choice: _defaultChoice(),
           onConfirm: chosen.add,
           onCancel: () {},
         ),
@@ -199,6 +207,7 @@ void main() {
       shellHost(
         RefDeleteSheet(
           request: const RefDeleteRequest(kind: RefKind.bookmark, name: 'feat', remotes: <String>['origin']),
+          choice: _defaultChoice(),
           onConfirm: (_) {},
           onCancel: () {},
         ),
@@ -238,6 +247,7 @@ void main() {
       shellHost(
         RefDeleteSheet(
           request: const RefDeleteRequest(kind: RefKind.bookmark, name: 'feat', remotes: <String>['origin']),
+          choice: _defaultChoice(),
           onConfirm: (_) {},
           onCancel: () {},
         ),
@@ -278,5 +288,61 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(sheet, findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('every new sheet starts at the default choice; the shown and the leaving sheet keep their own', (
+    tester,
+  ) async {
+    useShellWindow(tester);
+    final rig = BookmarkRig(FakeBookmarkListSource(const <Bookmark>[]));
+    addTearDown(rig.dispose);
+    await tester.pumpWidget(shellHost(RefDeleteHost(flow: rig.deletes, child: const SizedBox.expand())));
+    RefDeleteChoice? chosen() =>
+        tester.widget<RadioGroup<RefDeleteChoice>>(find.byType(RadioGroup<RefDeleteChoice>)).groupValue;
+    Future<void> chooseOnlyHere() async {
+      await tester.tap(find.text('Only here — keep it on origin', findRichText: true));
+      await tester.pump();
+    }
+
+    const feat = RefDeleteRequest(kind: RefKind.bookmark, name: 'feat', remotes: <String>['origin']);
+    const wip = RefDeleteRequest(kind: RefKind.bookmark, name: 'wip', remotes: <String>['origin']);
+    rig.deletes.delete(feat);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await chooseOnlyHere();
+    final RefDeleteChoice? chosenFirst = chosen();
+    expect(chosenFirst, RefDeleteChoice.onlyHere);
+
+    rig.deletes.delete(feat);
+    await tester.pump();
+    final RefDeleteChoice? chosenAgain = chosen();
+    expect(chosenAgain, RefDeleteChoice.onlyHere, reason: 'the same request keeps its sheet');
+
+    rig.deletes.cancel();
+    await tester.pump();
+    final RefDeleteChoice? chosenLeaving = chosen();
+    expect(chosenLeaving, RefDeleteChoice.onlyHere, reason: 'the leaving sheet keeps its choice');
+
+    rig.deletes.delete(wip);
+    await tester.pump();
+    expect(find.text('Delete wip?'), findsOneWidget);
+    final RefDeleteChoice? chosenNext = chosen();
+    expect(chosenNext, RefDeleteChoice.onPush, reason: 'another request is a new sheet');
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await chooseOnlyHere();
+    rig.deletes.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(RadioGroup<RefDeleteChoice>), findsNothing);
+
+    rig.deletes.delete(wip);
+    await tester.pump();
+    final RefDeleteChoice? chosenReopened = chosen();
+    expect(chosenReopened, RefDeleteChoice.onPush, reason: 'after the sheet is gone, the same request is a new sheet');
+    rig.deletes.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
   });
 }

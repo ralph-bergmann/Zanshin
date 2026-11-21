@@ -78,14 +78,11 @@ class ImmutableCount extends StatelessWidget {
   }
 }
 
-/// Settings › Project (Story 11.7): Remotes (the remote list with its verbs, Story 11.18; Fetch from `git.fetch`, Push
-/// to `git.push`, Check for remote changes),
-/// History (Trunk `revset-aliases."trunk()"`, Immutable commits ›), Identity (a repo-scope `user.email`) and View state
-/// (Reset view state, Story 10.37).
-// WHY: the Custom… trunk field shows from its choice until this tab's element goes (a tab switch hides it again), and
-// no owner outside it lives exactly that long.
-// ignore: inject_lints/avoid_stateful_widget
-class SettingsProjectTab extends StatefulWidget {
+/// Settings › Project: Remotes (the remote list with its verbs; Fetch from `git.fetch`, Push to `git.push`, Check for
+/// remote changes), History (Trunk `revset-aliases."trunk()"`, Immutable commits ›), Identity (a repo-scope
+/// `user.email`) and View state (Reset view state). The Custom… trunk field shows once Custom… was chosen
+/// ([SettingsViewModel.trunkCustom]), until the page starts over.
+class SettingsProjectTab extends StatelessWidget {
   /// The tab over [vm]; [onImmutableCommits] opens the page.
   @assistedInject
   const SettingsProjectTab({
@@ -98,41 +95,6 @@ class SettingsProjectTab extends StatefulWidget {
   final SettingsViewModel vm;
 
   /// Opens the Immutable commits page.
-  final VoidCallback onImmutableCommits;
-
-  @override
-  State<SettingsProjectTab> createState() => _SettingsProjectTabState();
-}
-
-class _SettingsProjectTabState extends State<SettingsProjectTab> {
-  /// Whether Custom… was chosen for Trunk.
-  final _customTrunk = ValueNotifier<bool>(false);
-
-  SettingsViewModel get vm => widget.vm;
-
-  @override
-  void dispose() {
-    _customTrunk.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: _customTrunk,
-    builder: (context, _, _) => _ProjectRows(
-      vm: vm,
-      customTrunk: _customTrunk,
-      onImmutableCommits: widget.onImmutableCommits,
-    ),
-  );
-}
-
-/// The Project tab's groups; the Custom… trunk field while [customTrunk] holds true.
-class _ProjectRows extends StatelessWidget {
-  const _ProjectRows({required this.vm, required this.customTrunk, required this.onImmutableCommits});
-
-  final SettingsViewModel vm;
-  final ValueNotifier<bool> customTrunk;
   final VoidCallback onImmutableCommits;
 
   @override
@@ -181,8 +143,8 @@ class _ProjectRows extends StatelessWidget {
         SettingsGroup(
           title: s.settingsHistory,
           children: <Widget>[
-            _TrunkRow(vm: vm, value: entry(trunkKey), customTrunk: customTrunk),
-            if (customTrunk.value)
+            _TrunkRow(vm: vm, value: entry(trunkKey)),
+            if (vm.trunkCustom)
               SettingsRow(
                 label: s.settingsTrunkCustom,
                 stack: true,
@@ -337,13 +299,12 @@ void _setRemote(SettingsViewModel vm, String key, String shown, String remote) {
 }
 
 /// Trunk: a select of the default fetch remote's bookmarks as `<name>@<remote>`, jj's default while unset, and
-/// Custom… for a mono field ([customTrunk]).
+/// Custom… for a mono field ([SettingsViewModel.chooseTrunkCustom]).
 class _TrunkRow extends StatelessWidget {
-  const _TrunkRow({required this.vm, required this.value, required this.customTrunk});
+  const _TrunkRow({required this.vm, required this.value});
 
   final SettingsViewModel vm;
   final ConfigEntry? value;
-  final ValueNotifier<bool> customTrunk;
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +329,7 @@ class _TrunkRow extends StatelessWidget {
           ZsSelectCustom<String>(label: s.settingsTrunkCustomEllipsis),
         ],
         value: shown,
-        onCustom: () => customTrunk.value = true,
+        onCustom: vm.chooseTrunkCustom,
         onChanged: (choice) => _setTrunk(vm, shown, choice),
       ),
     );

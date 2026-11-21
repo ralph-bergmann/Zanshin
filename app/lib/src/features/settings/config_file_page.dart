@@ -167,12 +167,14 @@ class SettingsConfigFilePage extends StatefulWidget {
 }
 
 class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
-  late final _page = _ConfigFilePageController(this);
+  late final _page = _ConfigFilePageController(vm: widget.vm, scope: widget.scope);
 
   @override
   void initState() {
     super.initState();
-    _page.attach();
+    _page
+      ..editing.addListener(() => widget.onEditing(_page.editing.value))
+      ..attach();
   }
 
   @override
@@ -213,7 +215,18 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
 /// What the page owns beside its widget: the editor's text, focus, undo history and scroll positions, the saved text,
 /// the last Save's refusal, the *✓ Saved* mark and the watch on the file. It notifies where the page used to rebuild.
 class _ConfigFilePageController extends ChangeNotifier {
-  _ConfigFilePageController(this._state);
+  /// The page editing [scope]'s file through [vm]'s environment.
+  _ConfigFilePageController({required this.vm, required this.scope});
+
+  /// The Settings view model: the environment, the project, the re-read after a save.
+  final SettingsViewModel vm;
+
+  /// The file's scope: user (General) or repo (Project).
+  final ConfigScope scope;
+
+  /// Whether the draft differs from the saved text; the page reports each change, and a dispose with edits reports
+  /// false.
+  final editing = ValueNotifier<bool>(false);
 
   /// The editor's text.
   final text = _ConfigEditingController();
@@ -251,11 +264,7 @@ class _ConfigFilePageController extends ChangeNotifier {
   /// The file's text on disk while it differs from the saved text under edits (the notice shows), else null.
   String? disk;
 
-  /// The State this controller lives and dies with; its widget carries the view model, the scope and the callbacks.
-  final State<SettingsConfigFilePage> _state;
-
   var _saved = '';
-  var _editing = false;
   var _saving = false;
 
   /// The draft the last refused Save sent; the spot is marked only while the text still is that draft.
@@ -264,7 +273,7 @@ class _ConfigFilePageController extends ChangeNotifier {
   Timer? _justSavedTimer;
   StreamSubscription<void>? _watch;
 
-  // Stands in for the State's `mounted`: a read, a save or the timer may still finish after the page is gone.
+  // A read, a save or the timer may still finish after the controller is disposed.
   var _disposed = false;
 
   /// jj's spot in the text, while the text is still the refused draft, else null.
@@ -303,7 +312,6 @@ class _ConfigFilePageController extends ChangeNotifier {
       return;
     }
     final String draft = text.text;
-    final SettingsViewModel vm = _state.widget.vm;
     _saving = true;
     try {
       await vm.environment.configFileWrite(path, draft, workspaceRoot: vm.root);
@@ -332,7 +340,7 @@ class _ConfigFilePageController extends ChangeNotifier {
     _justSavedTimer?.cancel();
     _justSavedTimer = Timer(const Duration(milliseconds: 1600), _savedShown);
     _changed();
-    await _state.widget.vm.configFileSaved();
+    await vm.configFileSaved();
   }
 
   /// Show: the caret goes to the marked spot.
@@ -348,9 +356,9 @@ class _ConfigFilePageController extends ChangeNotifier {
   @override
   void dispose() {
     // A page dropped with edits (a project switch re-keys it) leaves no edits behind.
-    if (_editing) {
-      _state.widget.onEditing(false);
-    }
+    editing
+      ..value = false
+      ..dispose();
     unawaited(_watch?.cancel());
     _justSavedTimer?.cancel();
     text.dispose();
@@ -365,11 +373,7 @@ class _ConfigFilePageController extends ChangeNotifier {
   void _refocused() => notifyListeners();
 
   void _changed() {
-    final bool dirty = this.dirty;
-    if (dirty != _editing) {
-      _editing = dirty;
-      _state.widget.onEditing(dirty);
-    }
+    editing.value = dirty;
     notifyListeners();
   }
 
@@ -380,8 +384,7 @@ class _ConfigFilePageController extends ChangeNotifier {
     }
   }
 
-  Future<ConfigFileText> _read() =>
-      _state.widget.vm.environment.configFileRead(_state.widget.scope, workspaceRoot: _state.widget.vm.root);
+  Future<ConfigFileText> _read() => vm.environment.configFileRead(scope, workspaceRoot: vm.root);
 
   Future<void> _load() async {
     try {
@@ -395,9 +398,7 @@ class _ConfigFilePageController extends ChangeNotifier {
       text.text = file.text;
       // An empty file leaves the text as it was: no notification rebuilds the page.
       _changed();
-      _watch = _state.widget.vm.environment
-          .fileChanges(file.path)
-          .listen((_) => unawaited(_diskChanged()), onError: (Object _) {});
+      _watch = vm.environment.fileChanges(file.path).listen((_) => unawaited(_diskChanged()), onError: (Object _) {});
     } on ZanshinFfiException catch (error) {
       if (!_disposed) {
         loading = false;

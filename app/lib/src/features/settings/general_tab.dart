@@ -449,11 +449,8 @@ class _DiffNumberRow extends StatelessWidget {
 /// Settings › General › Editor (Story 10.39; Claude's proposal in the style of the rows): "Open files in" chooses
 /// None, a launcher found on the login shell's `PATH` (the stored one even when not found) or "Custom command"; with
 /// Custom a "Command" row takes the command line, refused without `{file}`. Choosing Custom writes nothing until a
-/// command is committed.
-// WHY: the Custom choice and the detected launchers last as long as this group's element (a tab switch starts them
-// over), and no owner outside it lives exactly that long; the tab is also built on its own in tests.
-// ignore: inject_lints/avoid_stateful_widget
-class _EditorGroup extends StatefulWidget {
+/// command is committed. The Custom choice and the launchers [detect] finds live in [vm] and start over with the page.
+class _EditorGroup extends StatelessWidget {
   const _EditorGroup({required this.vm, required this.editor, required this.detect});
 
   final SettingsViewModel vm;
@@ -461,7 +458,55 @@ class _EditorGroup extends StatefulWidget {
   final List<String> Function() detect;
 
   @override
-  State<_EditorGroup> createState() => _EditorGroupState();
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String? editor = this.editor;
+    final bool launcher = editorLaunchers.contains(editor);
+    final bool custom = vm.editorCustom || (editor != null && !launcher);
+    final List<String> found = vm.editorsFound(detect);
+    final launchers = <String>[
+      for (final String each in editorLaunchers)
+        if (found.contains(each) || each == editor) each,
+    ];
+    return SettingsGroup(
+      title: s.settingsEditor,
+      children: <Widget>[
+        SettingsRow(
+          label: s.settingsEditorOpenIn,
+          child: ZsSelect<String>(
+            label: s.settingsEditorOpenIn,
+            identifier: 'settings-editor',
+            options: <ZsSelectEntry<String>>[
+              ZsSelectOption<String>(value: _none, label: s.settingsEditorNone),
+              for (final String each in launchers)
+                ZsSelectOption<String>(value: each, label: s.settingsEditorLauncher(_appOf(each), each)),
+              ZsSelectOption<String>(value: _customChoice, label: s.settingsEditorCustom),
+            ],
+            value: custom ? _customChoice : (editor ?? _none),
+            onChanged: (choice) => _chooseEditor(vm, choice),
+          ),
+        ),
+        if (custom)
+          SettingsRow(
+            label: s.settingsEditorCommand,
+            hint: s.settingsEditorCommandHint(_file, _line),
+            child: SizedBox(
+              width: 240,
+              child: SettingsTextField(
+                value: launcher ? '' : editor,
+                label: s.settingsEditorCommand,
+                identifier: 'settings-editor-command',
+                mono: true,
+                register: vm.registerFlush,
+                unregister: vm.unregisterFlush,
+                validate: (text) async => text.contains(_file) ? null : s.settingsEditorCommandNoFile(_file),
+                onCommit: (text) => _commitEditor(vm, text),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 const _none = 'none';
@@ -475,104 +520,20 @@ String _appOf(String launcher) => switch (launcher) {
   _ => 'Zed', // l10n-ignore: a product name
 };
 
-class _EditorGroupState extends State<_EditorGroup> {
-  late final _editor = _EditorController(widget);
-
-  @override
-  void didUpdateWidget(_EditorGroup oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _editor.group = widget;
+/// "Open files in" chose [choice] in [vm]'s Editor group.
+void _chooseEditor(SettingsViewModel vm, String choice) {
+  vm.chooseEditorCustom(custom: choice == _customChoice);
+  // Custom writes once its command is committed; until then the stored editor stays.
+  if (choice != _customChoice) {
+    _writeEditor(vm, choice == _none ? null : choice);
   }
-
-  @override
-  void dispose() {
-    _editor.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _editor,
-    builder: (context, _) {
-      final AppLocalizations s = context.l10n;
-      final String? editor = widget.editor;
-      final bool launcher = editorLaunchers.contains(editor);
-      final bool custom = _editor.custom || (editor != null && !launcher);
-      final launchers = <String>[
-        for (final String each in editorLaunchers)
-          if (_editor.found.contains(each) || each == editor) each,
-      ];
-      return SettingsGroup(
-        title: s.settingsEditor,
-        children: <Widget>[
-          SettingsRow(
-            label: s.settingsEditorOpenIn,
-            child: ZsSelect<String>(
-              label: s.settingsEditorOpenIn,
-              identifier: 'settings-editor',
-              options: <ZsSelectEntry<String>>[
-                ZsSelectOption<String>(value: _none, label: s.settingsEditorNone),
-                for (final String each in launchers)
-                  ZsSelectOption<String>(value: each, label: s.settingsEditorLauncher(_appOf(each), each)),
-                ZsSelectOption<String>(value: _customChoice, label: s.settingsEditorCustom),
-              ],
-              value: custom ? _customChoice : (editor ?? _none),
-              onChanged: _editor.choose,
-            ),
-          ),
-          if (custom)
-            SettingsRow(
-              label: s.settingsEditorCommand,
-              hint: s.settingsEditorCommandHint(_file, _line),
-              child: SizedBox(
-                width: 240,
-                child: SettingsTextField(
-                  value: launcher ? '' : editor,
-                  label: s.settingsEditorCommand,
-                  identifier: 'settings-editor-command',
-                  mono: true,
-                  register: widget.vm.registerFlush,
-                  unregister: widget.vm.unregisterFlush,
-                  validate: (text) async => text.contains(_file) ? null : s.settingsEditorCommandNoFile(_file),
-                  onCommit: _editor.commit,
-                ),
-              ),
-            ),
-        ],
-      );
-    },
-  );
 }
 
-/// The Editor group's choice: the launchers detected once, and whether Custom is chosen while no command is stored.
-/// Notifies when Custom is chosen or left.
-class _EditorController extends ChangeNotifier {
-  _EditorController(this.group) : found = group.detect();
-
-  /// The group; its State swaps it when it gets another one.
-  _EditorGroup group;
-
-  /// The launchers found on the login shell's `PATH`.
-  final List<String> found;
-
-  /// Custom was chosen and no command is stored yet.
-  var custom = false;
-
-  /// "Open files in" chose [choice].
-  void choose(String choice) {
-    custom = choice == _customChoice;
-    notifyListeners();
-    // Custom writes once its command is committed; until then the stored editor stays.
-    if (choice != _customChoice) {
-      _write(choice == _none ? null : choice);
-    }
-  }
-
-  /// The Command field committed [text].
-  Future<bool> commit(String text) async {
-    _write(text);
-    return true;
-  }
-
-  void _write(String? editor) => group.vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));
+/// The Command field committed [text].
+Future<bool> _commitEditor(SettingsViewModel vm, String text) async {
+  _writeEditor(vm, text);
+  return true;
 }
+
+void _writeEditor(SettingsViewModel vm, String? editor) =>
+    vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));

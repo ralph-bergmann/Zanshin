@@ -94,8 +94,8 @@ void main() {
     final String target = big.keyOf(big.nodeCount ~/ 2);
     g.controller.reveal(target, animate: true);
     await tester.pump();
-    final Map<String, int> inits = g.log.inits;
-    final Set<String> built = inits.keys.toSet();
+    final Map<String, int> builds = g.log.builds;
+    final Set<String> built = builds.keys.toSet();
     expect(built, g.expectedMounted().difference(start));
     expect(g.mounted(tester), contains(target));
     final double half = g.cardRect(big.indexOfKey(target)!).top;
@@ -103,7 +103,7 @@ void main() {
       expect((g.cardRect(big.indexOfKey(key)!).top - half).abs(), lessThan(1200), reason: '$key lies between');
     }
     await tester.pumpAndSettle();
-    final Set<String> builtAfterSettle = inits.keys.toSet();
+    final Set<String> builtAfterSettle = builds.keys.toSet();
     expect(builtAfterSettle, built, reason: 'no glide builds cards on the way');
   });
 

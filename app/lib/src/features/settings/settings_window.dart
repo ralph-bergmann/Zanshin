@@ -86,13 +86,12 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   @override
   void initState() {
     super.initState();
-    controller = SettingsWindowController._(widget);
-  }
-
-  @override
-  void didUpdateWidget(SettingsWindow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    controller.widget = widget;
+    controller = SettingsWindowController._(
+      windows: widget.windows,
+      windowKey: widget.windowKey,
+      state: widget.state,
+      viewModel: widget.viewModel,
+    );
   }
 
   @override
@@ -140,8 +139,9 @@ class SettingsWindowContentState extends State<SettingsWindow> {
       // Until the user resizes the window its height follows the tab; afterwards the body fills it.
       final bool following = follower?.following ?? true;
       // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
-      // writes into the new project's config.
-      final Widget page = KeyedSubtree(key: ValueKey<Object>((state.tab, state.page, vm.root)), child: content);
+      // writes into the new project's config. The controller starts the page's choices in the view model over on
+      // the same key.
+      final Widget page = KeyedSubtree(key: ValueKey<Object>(controller._pageShown), child: content);
       return ProjectWindowTitle(
         title: title,
         child: Semantics(
@@ -229,23 +229,46 @@ class SettingsWindowContentState extends State<SettingsWindow> {
 }
 
 /// What the Settings window's content does beside showing it: the close handler and close guard, the Discard sheet's
-/// question and the window's height follower. Notifies when the sheet or the follower changes, so the content
-/// rebuilds; lives and dies with the content's [State].
+/// question, the window's height follower, and the page's choices starting over when the tab, the page or the project
+/// changes. Notifies when the sheet or the follower changes, so the content rebuilds; lives and dies with the content's
+/// [State].
 class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserver {
-  /// Starts [widget]'s view model, follows its session, registers the close handler and the close guard, and binds the
-  /// window after the first frame.
-  SettingsWindowController._(this.widget) {
+  /// Starts [viewModel], follows its session, registers the close handler and the close guard of [windowKey] with
+  /// [windows], follows [state]'s page, and binds the window after the first frame.
+  SettingsWindowController._({
+    required this.windows,
+    required this.windowKey,
+    required this.state,
+    required this.viewModel,
+  }) {
     viewModel.init();
     viewModel.session.addListener(_sessionChanged);
     _sessionChanged();
-    widget.windows.setCloseHandler(widget.windowKey, close);
-    widget.state.confirmDiscard = _confirmDiscard;
-    _removeGuard = widget.windows.addCloseGuard(_guard);
+    windows.setCloseHandler(windowKey, close);
+    state.confirmDiscard = _confirmDiscard;
+    _removeGuard = windows.addCloseGuard(_guard);
+    _shown = _pageShown;
+    _pageInputs.addListener(_pageInputsChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bindWindow());
   }
 
-  /// The content; its State swaps it when it gets another one.
-  SettingsWindow widget;
+  /// The app's windows (the close handler).
+  final AppWindows windows;
+
+  /// The window's key.
+  final String windowKey;
+
+  /// The tab and page shown.
+  final SettingsWindowState state;
+
+  /// The window's data and writes.
+  final SettingsViewModel viewModel;
+
+  /// What keys the content's page: a change replaces the page, so its choices start over.
+  late final _pageInputs = Listenable.merge(<Listenable>[state, viewModel]);
+
+  /// The tab, page and project the page was last keyed by.
+  late (SettingsTab, SettingsPage?, String?) _shown;
 
   VoidCallback? _removeGuard;
 
@@ -259,35 +282,43 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// The window calls waiting for a frame to end, in order.
   final _waiting = <VoidCallback>[];
 
-  /// Whether the content is gone.
+  /// Whether this controller is disposed.
   var _disposed = false;
 
-  /// The window's data and writes.
-  SettingsViewModel get viewModel => widget.viewModel;
+  /// The tab, page and project the content keys its page by.
+  (SettingsTab, SettingsPage?, String?) get _pageShown => (state.tab, state.page, viewModel.root);
 
   double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
 
-  void _sessionChanged() => widget.state.projectOpen = viewModel.session.repo != null;
+  void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
+
+  void _pageInputsChanged() {
+    final (SettingsTab, SettingsPage?, String?) shown = _pageShown;
+    if (shown != _shown) {
+      _shown = shown;
+      viewModel.pageChanged();
+    }
+  }
 
   /// The red button and ⌘W: a config page with edits asks first; then a pending valid field is written, and the
   /// window goes and its pages with it.
   Future<void> close() async {
-    if (!await widget.state.mayLeave()) {
+    if (!await state.mayLeave()) {
       return;
     }
     await viewModel.flushPending();
-    widget.state.windowClosed();
+    state.windowClosed();
     _unbindWindow();
-    widget.windows.close(widget.windowKey);
+    windows.close(windowKey);
   }
 
   /// Closing the project or quitting: the window comes forward and asks while a config page has edits.
   Future<bool> _guard() async {
-    if (!widget.state.asksBeforeLeaving) {
+    if (!state.asksBeforeLeaving) {
       return true;
     }
-    widget.windows.activate(widget.windowKey);
-    return widget.state.mayLeave();
+    windows.activate(windowKey);
+    return state.mayLeave();
   }
 
   /// Shows "Discard your edits to …?" (or joins the one showing); true once Discard let the edits go.
@@ -322,7 +353,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     if (_disposed || _window != null) {
       return;
     }
-    if (widget.windows.controllerOf(widget.windowKey) case final DialogWindowController window) {
+    if (windows.controllerOf(windowKey) case final DialogWindowController window) {
       _window = window..addListener(_windowChanged);
       // A native resize runs the engine's next frame synchronously, which asserts inside a frame (the first-frame
       // binding and the content's height arrive in post-frame callbacks): there it waits for the frame to end, and
@@ -396,9 +427,10 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   @override
   void dispose() {
     viewModel.session.removeListener(_sessionChanged);
-    widget.windows.setCloseHandler(widget.windowKey, null);
-    if (widget.state.confirmDiscard == _confirmDiscard) {
-      widget.state.confirmDiscard = null;
+    _pageInputs.removeListener(_pageInputsChanged);
+    windows.setCloseHandler(windowKey, null);
+    if (state.confirmDiscard == _confirmDiscard) {
+      state.confirmDiscard = null;
     }
     _removeGuard?.call();
     if (_asking case final _Discard asking when !asking.result.isCompleted) {

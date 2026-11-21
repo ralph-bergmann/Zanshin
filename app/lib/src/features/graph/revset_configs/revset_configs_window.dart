@@ -100,7 +100,12 @@ class _Discard {
 /// The window's state; [draft] is open for the catalogue and tests, and its [controller] holds Apply, OK and Cancel.
 class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   /// The window's logic and the objects its fields need, which live and die with this state.
-  late final controller = RevsetConfigsWindowController._(this);
+  late final controller = RevsetConfigsWindowController._(
+    settings: widget.settings,
+    graph: widget.graph,
+    windows: widget.windows,
+    windowKey: widget.windowKey,
+  );
 
   /// The configurations being edited.
   RevsetConfigsDraft get draft => controller.draft;
@@ -120,21 +125,29 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
-    builder: (context, _) => _Window(controller: controller),
+    builder: (context, _) => _Window(controller: controller, openUrl: widget.openUrl),
   );
 }
 
 /// The jj log Configurations window's logic: the draft, the fields that follow it, the project window's graph it
-/// counts at, the close guard, the "Discard changes?" question and the copied note. It reads its window's widget and
-/// context through the [RevsetConfigsWindowState] it lives and dies with, and notifies where the window used to
-/// rebuild. [apply], [ok] and [cancel] are the footer's Apply, OK and Cancel.
+/// counts at, the close guard, the "Discard changes?" question and the copied note. It is built with the window's
+/// settings, graph, windows and key, and notifies where the window used to rebuild. [apply], [ok] and [cancel] are the
+/// footer's Apply, OK and Cancel.
 class RevsetConfigsWindowController extends ChangeNotifier {
-  RevsetConfigsWindowController._(this._state);
+  RevsetConfigsWindowController._({
+    required this._settings,
+    required this._graph,
+    required this._windows,
+    required this._windowKey,
+  });
 
   static bool get _inTextField =>
       FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
 
-  final RevsetConfigsWindowState _state;
+  final SettingsStore _settings;
+  final ActiveGraph _graph;
+  final AppWindows _windows;
+  final String _windowKey;
 
   /// The configurations being edited.
   late final RevsetConfigsDraft draft;
@@ -153,13 +166,8 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   /// The entry that takes the window's first focus (the selection it opened with; DS: focus starts there).
   String? _initialFocus;
 
-  // Stands in for the State's `mounted`: a listener, a post-frame callback or the copied timer may still run after the
-  // window is gone.
+  // A listener, a post-frame callback or the copied timer may still run after the controller is disposed.
   var _disposed = false;
-
-  RevsetConfigsWindow get _widget => _state.widget;
-
-  BuildContext get _context => _state.context;
 
   GraphSearchController? get _search => _bound?.search;
 
@@ -167,19 +175,19 @@ class RevsetConfigsWindowController extends ChangeNotifier {
 
   void _attach() {
     _bind();
-    draft = RevsetConfigsDraft(_widget.settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
+    draft = RevsetConfigsDraft(_settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
     _initialFocus = draft.selected;
     _syncFields();
-    _widget.graph.addListener(_graphChanged);
-    _widget.windows.setCloseHandler(_widget.windowKey, () async => cancel());
+    _graph.addListener(_graphChanged);
+    _windows.setCloseHandler(_windowKey, () async => cancel());
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _widget.graph.removeListener(_graphChanged);
+    _graph.removeListener(_graphChanged);
     _unbind();
-    _widget.windows.setCloseHandler(_widget.windowKey, null);
+    _windows.setCloseHandler(_windowKey, null);
     _removeGuard?.call();
     if (_asking case final _Discard asking when !asking.result.isCompleted) {
       asking.result.complete(true);
@@ -199,7 +207,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   // ── The project's graph ───────────────────────────────────────────────────
 
   void _bind() {
-    _bound = _widget.graph.value;
+    _bound = _graph.value;
     _bound?.search?.addListener(_rebuild);
     _bound?.model.addListener(_modelChanged);
     _modelChanged();
@@ -248,7 +256,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   void _draftChanged() {
     final bool dirty = draft.dirty;
     if (dirty && _removeGuard == null) {
-      _removeGuard = _widget.windows.addCloseGuard(_guard);
+      _removeGuard = _windows.addCloseGuard(_guard);
     } else if (!dirty) {
       _removeGuard?.call();
       _removeGuard = null;
@@ -282,8 +290,9 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     }
   }
 
-  void _add() {
-    draft.add(_context.l10n.revsetConfigsNewName);
+  /// Adds a configuration named [newName] and puts the focus in its name field, the name selected.
+  void _add(String newName) {
+    draft.add(newName);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_disposed) {
         _nameFocus.requestFocus();
@@ -292,18 +301,17 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     });
   }
 
-  /// Duplicates the selected configuration, named after [name].
-  void _duplicate(String name) {
-    final AppLocalizations s = _context.l10n;
+  /// Duplicates the selected configuration, named after [name] in [s].
+  void _duplicate(String name, AppLocalizations s) {
     draft.duplicate(s.revsetConfigsCopyName(name.isEmpty ? s.revsetConfigsUnnamed : name));
   }
 
   // ── Saving and leaving ────────────────────────────────────────────────────
 
   void _save() {
-    final GraphSettings saved = draft.applyTo(_widget.settings.value.graph);
+    final GraphSettings saved = draft.applyTo(_settings.value.graph);
     unawaited(
-      _widget.settings
+      _settings
           .update((s) => s.copyWith(graph: draft.applyTo(s.graph)))
           .catchError(
             (Object error, StackTrace stack) => _log.warning('saving the configurations failed', error, stack),
@@ -334,7 +342,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     } else {
       _save();
     }
-    _widget.windows.close(_widget.windowKey);
+    _windows.close(_windowKey);
   }
 
   /// Cancel (Esc, ⌘W, the red button): closes, asking first while the draft is dirty.
@@ -342,12 +350,12 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     if (draft.dirty && !await _ask()) {
       return;
     }
-    _widget.windows.close(_widget.windowKey);
+    _windows.close(_windowKey);
   }
 
   /// The close guard while dirty: the window comes forward and asks; Discard drops the edits and lets the close on.
   Future<bool> _guard() async {
-    _widget.windows.activate(_widget.windowKey);
+    _windows.activate(_windowKey);
     return _ask();
   }
 
@@ -371,7 +379,7 @@ class RevsetConfigsWindowController extends ChangeNotifier {
       notifyListeners();
     }
     if (asking.confirmed) {
-      draft.reset(_widget.settings.value.graph);
+      draft.reset(_settings.value.graph);
     }
     if (!asking.result.isCompleted) {
       asking.result.complete(asking.confirmed);
@@ -414,12 +422,13 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     };
   }
 
-  void _copy(String command) {
+  /// Copies [command] and shows the copied note for [copiedFor].
+  void _copy(String command, Duration copiedFor) {
     unawaited(Clipboard.setData(ClipboardData(text: command)));
     _copiedTimer?.cancel();
     _copied = true;
     notifyListeners();
-    _copiedTimer = Timer(ZsMotion.of(_context).durCopied, () {
+    _copiedTimer = Timer(copiedFor, () {
       if (!_disposed) {
         _copied = false;
         notifyListeners();
@@ -432,9 +441,10 @@ class RevsetConfigsWindowController extends ChangeNotifier {
 /// It asks the search for the preview's count and marks the rule (and the span in a raw rule's field) the count's
 /// error points at.
 class _Window extends StatelessWidget {
-  const _Window({required this.controller});
+  const _Window({required this.controller, required this.openUrl});
 
   final RevsetConfigsWindowController controller;
+  final OpenUrl openUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -543,7 +553,7 @@ class _Window extends StatelessWidget {
                         ],
                       ),
                     ),
-                    _Footer(controller: controller),
+                    _Footer(controller: controller, openUrl: openUrl),
                   ],
                 ),
               ),
@@ -599,7 +609,7 @@ class _List extends StatelessWidget {
                   icon: ZI.plus,
                   label: s.revsetConfigsAdd,
                   size: ZsIconButtonSize.sm,
-                  onPressed: controller._add,
+                  onPressed: () => controller._add(s.revsetConfigsNewName),
                   identifier: 'revset-configs-add',
                 ),
                 ZsIconButton(
@@ -613,7 +623,7 @@ class _List extends StatelessWidget {
                   icon: ZI.copy,
                   label: s.revsetConfigsDuplicate,
                   size: ZsIconButtonSize.sm,
-                  onPressed: index < 0 ? null : () => controller._duplicate(configs[index].name),
+                  onPressed: index < 0 ? null : () => controller._duplicate(configs[index].name, s),
                   identifier: 'revset-configs-duplicate',
                 ),
                 Padding(
@@ -691,7 +701,7 @@ class _List extends StatelessWidget {
                       label: s.revsetConfigsAdd,
                       icon: ZI.plus,
                       variant: ZsButtonVariant.ghost,
-                      onPressed: controller._add,
+                      onPressed: () => controller._add(s.revsetConfigsNewName),
                       identifier: 'revset-configs-list-add',
                     ),
                   ),
@@ -759,7 +769,7 @@ class _Editor extends StatelessWidget {
               label: s.revsetConfigsAdd,
               icon: ZI.plus,
               size: ZsButtonSize.md,
-              onPressed: controller._add,
+              onPressed: () => controller._add(s.revsetConfigsNewName),
               identifier: 'revset-configs-empty-add',
             ),
           ],
@@ -1278,7 +1288,9 @@ class _PreviewBlock extends StatelessWidget {
                       ZsLink(
                         label: controller._copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
                         quiet: true,
-                        onPressed: command.isEmpty ? null : () => controller._copy(command),
+                        onPressed: command.isEmpty
+                            ? null
+                            : () => controller._copy(command, ZsMotion.of(context).durCopied),
                         identifier: 'revset-configs-copy',
                       ),
                     ],
@@ -1295,15 +1307,15 @@ class _PreviewBlock extends StatelessWidget {
 
 /// The footer: Revset reference, Cancel, Apply (while there is something to save) and OK.
 class _Footer extends StatelessWidget {
-  const _Footer({required this.controller});
+  const _Footer({required this.controller, required this.openUrl});
 
   final RevsetConfigsWindowController controller;
+  final OpenUrl openUrl;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final OpenUrl openUrl = controller._widget.openUrl;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.flBorder)),
@@ -1395,11 +1407,8 @@ class _Tag extends StatelessWidget {
 }
 
 /// A list entry (`.zs-rsd-item`, DS search.css:126-135): [name] (and [tag]) over an optional [detail]; hover
-/// `--fl-hover`, pressed `--fl-on`, selected `--accent-soft`.
-// WHY: the hover, pressed and focus-ring looks must end with the entry's element (a MouseRegion that leaves the tree
-// reports no exit), and only a State sees that; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _ListItem extends StatefulWidget {
+/// `--fl-hover`, pressed `--fl-on` (it follows the tap, so a pointer dragged off ends it), selected `--accent-soft`.
+class _ListItem extends StatelessWidget {
   const _ListItem({
     required this.on,
     required this.onPressed,
@@ -1409,6 +1418,12 @@ class _ListItem extends StatefulWidget {
     this.detail,
     this.autofocus = false,
   });
+
+  // Space selects the focused entry; ↩ goes on to the window's OK (a click selects without moving the focus, so a
+  // ↩ here must not re-select the focused entry).
+  static const _keys = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
 
   final bool on;
   final VoidCallback onPressed;
@@ -1421,63 +1436,44 @@ class _ListItem extends StatefulWidget {
   final bool autofocus;
 
   @override
-  State<_ListItem> createState() => _ListItemState();
-}
-
-class _ListItemState extends State<_ListItem> {
-  // Space selects the focused entry; ↩ goes on to the window's OK (a click selects without moving the focus, so a
-  // ↩ here must not re-select the focused entry).
-  static const _keys = <ShortcutActivator, Intent>{
-    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-  };
-
-  var _hovered = false;
-  var _pressed = false;
-  var _ring = false;
-
-  late final _actions = <Type, Action<Intent>>{
-    ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onPressed()),
-  };
-
-  @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final bool inactive = ZsAppearance.of(context).inactive;
-    final Color fill = widget.on
-        ? (_pressed ? colors.accentSoftHi : colors.accentSoft)
-        : _pressed
-        ? colors.flOn
-        : _hovered && !inactive
-        ? colors.flHover
-        : const Color(0x00000000);
-    final Widget? detail = widget.detail;
+    final Widget? detail = this.detail;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Semantics(
         button: true,
-        selected: widget.on,
-        identifier: widget.identifier,
-        onTap: widget.onPressed,
-        child: MouseRegion(
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onPressed,
-            child: FocusableActionDetector(
-              autofocus: widget.autofocus,
-              shortcuts: _keys,
-              actions: _actions,
-              onShowFocusHighlight: (ring) => setState(() => _ring = ring),
-              child: ZsFocusRing(
-                visible: _ring,
+        selected: on,
+        identifier: identifier,
+        onTap: onPressed,
+        child: ZsHoverPressBuilder(
+          onTap: onPressed,
+          builder: (context, {required hovered, required pressed}) => FocusableActionDetector(
+            autofocus: autofocus,
+            shortcuts: _keys,
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onPressed()),
+            },
+            // The ring the detector would report: focused while the highlight mode is traditional, which on macOS it
+            // always is; the builder rebuilds on focus changes.
+            child: Builder(
+              builder: (context) => ZsFocusRing(
+                visible:
+                    Focus.of(context).hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
                 radius: metrics.radiusMd,
                 child: DecoratedBox(
-                  decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(metrics.radiusMd)),
+                  decoration: BoxDecoration(
+                    color: on
+                        ? (pressed ? colors.accentSoftHi : colors.accentSoft)
+                        : pressed
+                        ? colors.flOn
+                        : hovered && !inactive
+                        ? colors.flHover
+                        : const Color(0x00000000),
+                    borderRadius: BorderRadius.circular(metrics.radiusMd),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                     child: Column(
@@ -1487,8 +1483,8 @@ class _ListItemState extends State<_ListItem> {
                         Row(
                           spacing: 6,
                           children: <Widget>[
-                            Flexible(child: widget.name),
-                            widget.tag,
+                            Flexible(child: name),
+                            tag,
                           ],
                         ),
                         ?detail,

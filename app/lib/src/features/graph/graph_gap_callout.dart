@@ -30,16 +30,35 @@ Offset graphGapCalloutPosition(Offset point, Size size, Rect area) {
   );
 }
 
+/// The node whose commit a gap of [node] leaves from: a stack node's oldest member.
+int graphGapCommitNode(GraphLayout layout, int node) =>
+    layout.isStackNode(node) ? layout.runMembersOf(layout.runOf(node)!).first : node;
+
+/// A stub [gap]'s hidden parents in [layout]: one [show] of its commit, keeping the parents [layout] does not show.
+Future<List<String>> graphGapHiddenParents(
+  GraphLayout layout,
+  GraphGap gap,
+  Future<ShowEntry> Function(String commitId) show,
+) {
+  final Future<List<String>> hidden = show(layout.commitIdOf(graphGapCommitNode(layout, gap.node))).then(
+    (entry) => <String>[
+      for (final String parent in entry.change.parents)
+        if (layout.indexOfKey(parent) == null) parent,
+    ],
+  );
+  // A failed read shows no rows; the future's error is consumed here.
+  unawaited(hidden.then((_) {}, onError: (Object _) {}));
+  return hidden;
+}
+
 /// The gap callout (Story 10.19; design/graph-gaps.jsx:159-193, without the count) on the one menu material, no
 /// arrow: the title per kind; the chain — the child's row (its change id with jj's prefix bold, max(prefix, 8)
 /// characters, its subject, the member count of a stack), the glyph with "Hidden commits" or "Older history not
-/// shown", then the shown ancestors' rows, or for a Missing edge the hidden parents' ids (from one [show] of the
-/// child, a skeleton while it loads) with "parent, not in revset"; the description; "Show in `all()`" with its hint.
-// WHY: the callout keeps its one `jj show` Future while mounted and no parent owns it; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class GraphGapCallout extends StatefulWidget {
+/// shown", then the shown ancestors' rows, or for a Missing edge the hidden parents' ids ([hidden], a skeleton while
+/// it loads) with "parent, not in revset"; the description; "Show in `all()`" with its hint.
+class GraphGapCallout extends StatelessWidget {
   /// The callout of [gap] in [layout].
-  const GraphGapCallout({required this.layout, required this.gap, this.content, this.show, this.onShow, super.key});
+  const GraphGapCallout({required this.layout, required this.gap, this.content, this.hidden, this.onShow, super.key});
 
   /// The layout shown.
   final GraphLayout layout;
@@ -50,46 +69,16 @@ class GraphGapCallout extends StatefulWidget {
   /// The rows' content cache (Story 10.11).
   final GraphContent? content;
 
-  /// `jj show` of a commit id: a Missing edge's hidden parents; null shows none.
-  final Future<ShowEntry> Function(String commitId)? show;
+  /// A Missing edge's hidden parents, from one [graphGapHiddenParents] read per open; null shows none.
+  final Future<List<String>>? hidden;
 
   /// "Show in `all()`"; null disables it.
   final VoidCallback? onShow;
 
   @override
-  State<GraphGapCallout> createState() => _GraphGapCalloutState();
-}
-
-/// The node whose commit a gap of [node] leaves from: a stack node's oldest member.
-int graphGapCommitNode(GraphLayout layout, int node) =>
-    layout.isStackNode(node) ? layout.runMembersOf(layout.runOf(node)!).first : node;
-
-class _GraphGapCalloutState extends State<GraphGapCallout> {
-  Future<List<String>>? _hidden;
-
-  @override
-  void initState() {
-    super.initState();
-    final Future<ShowEntry> Function(String commitId)? show = widget.show;
-    if (widget.gap.isStub && show != null) {
-      final GraphLayout layout = widget.layout;
-      _hidden = show(layout.commitIdOf(graphGapCommitNode(layout, widget.gap.node))).then(
-        (entry) => <String>[
-          for (final String parent in entry.change.parents)
-            if (layout.indexOfKey(parent) == null) parent,
-        ],
-      );
-      // A failed read shows no rows; the future's error is consumed here.
-      unawaited(_hidden!.then((_) {}, onError: (Object _) {}));
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final GraphLayout layout = widget.layout;
-    final GraphGap gap = widget.gap;
     final TextStyle mid = ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1.2, color: colors.textDim);
     return SizedBox(
       width: graphGapCalloutWidth,
@@ -124,7 +113,7 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 2,
                   children: <Widget>[
-                    _NodeRow(layout: layout, node: gap.node, content: widget.content),
+                    _NodeRow(layout: layout, node: gap.node, content: content),
                     Padding(
                       padding: const EdgeInsets.only(left: 10),
                       child: Row(
@@ -140,9 +129,9 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
                     ),
                     if (gap.isStub)
                       FutureBuilder<List<String>>(
-                        future: _hidden,
+                        future: hidden,
                         builder: (context, snapshot) {
-                          if (_hidden != null && snapshot.connectionState != ConnectionState.done) {
+                          if (hidden != null && snapshot.connectionState != ConnectionState.done) {
                             return const _SkeletonRow(key: ValueKey<String>('gap-callout-skeleton'));
                           }
                           return Column(
@@ -156,7 +145,7 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
                       )
                     else
                       for (final int edge in gap.edges)
-                        _NodeRow(layout: layout, node: layout.parentOf(edge), content: widget.content),
+                        _NodeRow(layout: layout, node: layout.parentOf(edge), content: content),
                   ],
                 ),
               ),
@@ -176,7 +165,7 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
               children: <Widget>[
                 ZsButton(
                   label: strings.gapShowIn('all()'), // l10n-ignore: jj revset
-                  onPressed: widget.onShow,
+                  onPressed: onShow,
                   identifier: 'graph-gap-show-all',
                 ),
                 Text(

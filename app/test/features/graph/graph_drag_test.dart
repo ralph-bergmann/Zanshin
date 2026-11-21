@@ -22,6 +22,10 @@ import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport_render.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
+import 'package:zanshin/src/features/shell/graph_insets.dart';
+import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_layout.dart';
+import 'package:zanshin/src/features/shell/shell_scope.dart';
 import 'package:zanshin/src/features/window/window_zoom.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -763,6 +767,50 @@ void main() {
       expect(find.byType(ZsDragGhost), findsNothing);
       expect(model.transition?.dropped?.key, 'a', reason: 'the landing glides a from the ghost');
       expect(model.transition?.dropped?.rect.isEmpty, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+
+    testWidgets("a card drag holds the shell's item drag until the drag is over", (tester) async {
+      useShellWindow(tester);
+      final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+      final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
+      final shell = ShellController();
+      addTearDown(shell.dispose);
+      await tester.pumpWidget(
+        shellHost(
+          ShellScope(
+            controller: shell,
+            layout: const ShellLayout(
+              panelWidth: 300,
+              inspectorWidth: 460,
+              collapsed: false,
+              insets: GraphInsets(top: 0, left: 0, right: 0, bottom: 0, inspectorWidth: 0, minimapWidth: 0),
+              panelMax: 440,
+              inspectorMax: 720,
+            ),
+            child: GraphView(model: model),
+          ),
+        ),
+      );
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(shell.itemDragging, isFalse);
+
+      final GraphDrag drag = model.drag;
+      final Offset from = _centre(tester, 'a');
+      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      await mouse.moveTo(Offset.lerp(from, _centre(tester, 'c'), .5)!);
+      await tester.pump();
+      expect(drag.active, isTrue);
+      expect(shell.itemDragging, isTrue, reason: 'the drag holds the shell');
+
+      await mouse.moveTo(from);
+      await mouse.up();
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(drag.active, isFalse);
+      expect(shell.itemDragging, isFalse, reason: 'the drag released the shell');
       await tester.pumpWidget(const SizedBox());
       model.dispose();
     });

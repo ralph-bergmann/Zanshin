@@ -407,7 +407,7 @@ class _FormRowState extends State<_FormRow> {
   @override
   void initState() {
     super.initState();
-    _form = _FormController(widget);
+    _form = _FormController(mode: widget.mode, remote: widget.remote);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -420,12 +420,6 @@ class _FormRowState extends State<_FormRow> {
   }
 
   @override
-  void didUpdateWidget(_FormRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _form.row = widget;
-  }
-
-  @override
   void dispose() {
     _form.dispose();
     super.dispose();
@@ -434,18 +428,25 @@ class _FormRowState extends State<_FormRow> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _form,
-    builder: (context, _) => _FormView(form: _form),
+    builder: (context, _) => _FormView(
+      form: _form,
+      vm: widget.vm,
+      mode: widget.mode,
+      remote: widget.remote,
+      onDone: widget.onDone,
+      onCancel: widget.onCancel,
+    ),
   );
 }
 
-/// What a form row does beside showing it: its fields, the command they make, the run and jj's refusal. Notifies when
-/// a field changes, the run starts or ends, or jj refuses.
+/// What a form row does beside showing it: its fields, the command they make with the row's remote, the run and jj's
+/// refusal. Notifies when a field changes, the run starts or ends, or jj refuses.
 class _FormController extends ChangeNotifier {
-  _FormController(this.row) {
-    final Remote? remote = row.remote;
+  /// The [mode] form, its fields filled from [remote] (none for Add).
+  _FormController({required this.mode, required Remote? remote}) {
     // A URL holding a credential starts empty: its scrubbed form is the placeholder.
-    String keep(String? url) => row.mode == _Mode.url && url != null && !remoteUrlHasCredential(url) ? url : '';
-    name = ZsTextEditingController(text: row.mode == _Mode.rename ? remote?.name ?? '' : '');
+    String keep(String? url) => mode == _Mode.url && url != null && !remoteUrlHasCredential(url) ? url : '';
+    name = ZsTextEditingController(text: mode == _Mode.rename ? remote?.name ?? '' : '');
     url = ZsTextEditingController(text: keep(remote?.url));
     push = ZsTextEditingController(text: keep(remote?.pushUrl));
   }
@@ -456,8 +457,8 @@ class _FormController extends ChangeNotifier {
     return t.isNotEmpty && t != was ? t : null;
   }
 
-  /// The row; its State swaps it when it gets another one.
-  _FormRow row;
+  /// Which form it is; a row keeps its mode (it is keyed by it).
+  final _Mode mode;
 
   late final ZsTextEditingController name;
   late final ZsTextEditingController url;
@@ -474,42 +475,39 @@ class _FormController extends ChangeNotifier {
 
   var _disposed = false;
 
-  /// The command the fields make.
-  RemoteOp get op {
-    final Remote? remote = row.remote;
-    return switch (row.mode) {
-      _Mode.add => RemoteAdd(
-        name.text.trim(),
-        url: url.text.trim(),
-        pushUrl: push.text.trim().isEmpty ? null : push.text.trim(),
-      ),
-      _Mode.rename => RemoteRename(remote!.name, name.text.trim()),
-      _Mode.url => RemoteSetUrl(
-        remote!.name,
-        url: _side(url.text, remote.url),
-        pushUrl: _side(push.text, remote.pushUrl ?? remote.url),
-      ),
-    };
-  }
+  /// The command the fields make for [remote] (none for Add).
+  RemoteOp op(Remote? remote) => switch (mode) {
+    _Mode.add => RemoteAdd(
+      name.text.trim(),
+      url: url.text.trim(),
+      pushUrl: push.text.trim().isEmpty ? null : push.text.trim(),
+    ),
+    _Mode.rename => RemoteRename(remote!.name, name.text.trim()),
+    _Mode.url => RemoteSetUrl(
+      remote!.name,
+      url: _side(url.text, remote.url),
+      pushUrl: _side(push.text, remote.pushUrl ?? remote.url),
+    ),
+  };
 
-  /// Whether the command would change something.
-  bool get ready => switch (op) {
+  /// Whether the command for [remote] would change something.
+  bool ready(Remote? remote) => switch (op(remote)) {
     RemoteAdd(:final String name, :final String url) => name.isNotEmpty && url.isNotEmpty,
     RemoteRename(:final String name, :final String newName) => newName.isNotEmpty && newName != name,
     RemoteSetUrl(:final String? url, :final String? pushUrl) => url != null || pushUrl != null,
     RemoteRemove() => true,
   };
 
-  /// Runs the command; a refusal shows under the fields, anything else closes the form.
-  Future<void> run() async {
-    if (!ready || running) {
+  /// Runs the command for [remote] through [vm]; a refusal shows under the fields, anything else calls [onDone].
+  Future<void> run({required SettingsViewModel vm, required Remote? remote, required VoidCallback onDone}) async {
+    if (!ready(remote) || running) {
       return;
     }
     running = true;
     notifyListeners();
     RemoteOutcome? outcome;
     try {
-      outcome = await row.vm.runRemote(op);
+      outcome = await vm.runRemote(op(remote));
     } finally {
       if (!_disposed) {
         running = false;
@@ -523,7 +521,7 @@ class _FormController extends ChangeNotifier {
       refusal = refused;
       notifyListeners();
     } else {
-      row.onDone();
+      onDone();
     }
   }
 
@@ -531,15 +529,6 @@ class _FormController extends ChangeNotifier {
   void edited(String _) {
     refusal = null;
     notifyListeners();
-  }
-
-  /// Esc cancels the form.
-  KeyEventResult onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      row.onCancel();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
   }
 
   @override
@@ -553,24 +542,45 @@ class _FormController extends ChangeNotifier {
   }
 }
 
-/// A form row's content.
+/// Esc cancels the form ([onCancel]).
+KeyEventResult _escape(KeyEvent event, VoidCallback onCancel) {
+  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+    onCancel();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
+/// A form row's content: the [mode] form of [remote] (none for Add), run through [vm].
 class _FormView extends StatelessWidget {
-  const _FormView({required this.form});
+  const _FormView({
+    required this.form,
+    required this.vm,
+    required this.mode,
+    required this.remote,
+    required this.onDone,
+    required this.onCancel,
+  });
 
   final _FormController form;
+  final SettingsViewModel vm;
+  final _Mode mode;
+  final Remote? remote;
+  final VoidCallback onDone;
+  final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final _FormRow row = form.row;
-    final Remote? remote = row.remote;
+    final Remote? remote = this.remote;
     String? scrubbed(String? url) => remoteUrlHasCredential(url) ? scrubRemoteUrl(url!) : null;
-    final String head = switch (row.mode) {
+    void run() => unawaited(form.run(vm: vm, remote: remote, onDone: onDone));
+    final String head = switch (mode) {
       _Mode.add => s.settingsRemoteAddTitle,
       _ => remote!.name,
     };
-    final String? what = switch (row.mode) {
+    final String? what = switch (mode) {
       _Mode.add => null,
       _Mode.rename => s.settingsRemoteRenameTitle,
       _Mode.url => s.settingsRemoteSetUrlTitle,
@@ -578,10 +588,11 @@ class _FormView extends StatelessWidget {
     final RemoteRefusal? refusal = form.refusal;
     final marks = refusal != null;
     final fields = <Widget>[
-      ...switch (row.mode) {
+      ...switch (mode) {
         _Mode.add => <Widget>[
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemoteName,
             controller: form.name,
             first: true,
@@ -590,6 +601,7 @@ class _FormView extends StatelessWidget {
           ),
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemoteUrl,
             controller: form.url,
             mono: true,
@@ -597,6 +609,7 @@ class _FormView extends StatelessWidget {
           ),
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemotePushUrl,
             controller: form.push,
             mono: true,
@@ -607,6 +620,7 @@ class _FormView extends StatelessWidget {
         _Mode.rename => <Widget>[
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemoteNewName,
             controller: form.name,
             first: true,
@@ -620,6 +634,7 @@ class _FormView extends StatelessWidget {
         _Mode.url => <Widget>[
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemoteUrl,
             controller: form.url,
             first: true,
@@ -629,6 +644,7 @@ class _FormView extends StatelessWidget {
           ),
           _Field(
             form: form,
+            onRun: run,
             label: s.settingsRemotePushUrl,
             controller: form.push,
             mono: true,
@@ -645,7 +661,7 @@ class _FormView extends StatelessWidget {
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onKeyEvent: form.onKey,
+        onKeyEvent: (_, event) => _escape(event, onCancel),
         child: ColoredBox(
           color: colors.flOn,
           child: Padding(
@@ -686,7 +702,7 @@ class _FormView extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             child: Text(
-                              form.op.command,
+                              form.op(remote).command,
                               style: ZsType.id.copyWith(height: 1.55, color: colors.textMuted),
                             ),
                           ),
@@ -708,10 +724,10 @@ class _FormView extends StatelessWidget {
                             label: s.settingsRemoteCancel,
                             size: ZsButtonSize.md,
                             identifier: 'settings-remote-cancel',
-                            onPressed: row.onCancel,
+                            onPressed: onCancel,
                           ),
                           ZsButton(
-                            label: switch (row.mode) {
+                            label: switch (mode) {
                               _Mode.add => s.settingsRemoteAddVerb,
                               _Mode.rename => s.settingsRemoteRenameVerb,
                               _Mode.url => s.settingsRemoteSetUrlVerb,
@@ -720,7 +736,7 @@ class _FormView extends StatelessWidget {
                             size: ZsButtonSize.md,
                             busy: form.running,
                             identifier: 'settings-remote-run',
-                            onPressed: form.ready ? () => unawaited(form.run()) : null,
+                            onPressed: form.ready(remote) ? run : null,
                           ),
                         ],
                       ),
@@ -736,10 +752,11 @@ class _FormView extends StatelessWidget {
   }
 }
 
-/// A form field on the 72 px label column, its [hint] under it.
+/// A form field on the 72 px label column, its [hint] under it; ↩ runs the form ([onRun]).
 class _Field extends StatelessWidget {
   const _Field({
     required this.form,
+    required this.onRun,
     required this.label,
     required this.controller,
     this.first = false,
@@ -750,6 +767,7 @@ class _Field extends StatelessWidget {
   });
 
   final _FormController form;
+  final VoidCallback onRun;
   final String label;
   final ZsTextEditingController controller;
 
@@ -795,7 +813,7 @@ class _Field extends StatelessWidget {
                 placeholder: placeholder,
                 error: error ? '' : null,
                 onChanged: form.edited,
-                onSubmitted: (_) => unawaited(form.run()),
+                onSubmitted: (_) => onRun(),
               ),
               if (hint != null) Text(hint, style: ZsType.meta.copyWith(height: 1.4, color: colors.textDim)),
             ],

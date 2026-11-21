@@ -14,45 +14,30 @@ final _log = Logger('zanshin.window');
 /// `zanshin_shell` measures them for this widget's Flutter view (Story 11.4).
 ///
 /// The report is null until the shell answered, off macOS and when the watch failed; the token layer then takes the
-/// DS reference geometry. On macOS it listens to the shell's changes for its view first, then watches the view, and
-/// rebuilds only for a changed report; leaving the tree cancels the subscription and unwatches the view, and a late
-/// answer is dropped. One builder per window root: 11.12's per-window roots reuse it.
-// WHY: the watch follows the widget's Flutter view, and only a State sees that dependency change
-// (didChangeDependencies).
-// ignore: inject_lints/avoid_stateful_widget
-class WindowChromeBuilder extends StatefulWidget {
-  /// Hands the window's chrome report to [builder].
-  const WindowChromeBuilder({required this.builder, super.key});
+/// DS reference geometry. [watch] follows this widget's view: on macOS it listens to the shell's changes for the view
+/// first, then watches the view, and the builder rebuilds only for a changed report. Disposing [watch] cancels the
+/// subscription and unwatches the view, and a late answer is dropped. One builder per window root: 11.12's per-window
+/// roots reuse it.
+class WindowChromeBuilder extends StatelessWidget {
+  /// Hands the window's chrome report, as [watch] has it, to [builder].
+  const WindowChromeBuilder({required this.watch, required this.builder, super.key});
+
+  /// The watch of this widget's view; its owner disposes it.
+  final WindowChromeWatch watch;
 
   /// Builds the window root from the report, null while there is none.
   final Widget Function(BuildContext context, WindowChrome? chrome) builder;
 
   @override
-  State<WindowChromeBuilder> createState() => _WindowChromeBuilderState();
-}
-
-class _WindowChromeBuilderState extends State<WindowChromeBuilder> {
-  final _watch = _WindowChromeWatch();
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _watch.follow(View.of(context).viewId);
+  Widget build(BuildContext context) {
+    // Rebuilds when the view changes; the watch then stops the old view and follows the new one.
+    watch.follow(View.of(context).viewId);
+    return ListenableBuilder(listenable: watch, builder: (context, _) => builder(context, watch.chrome));
   }
-
-  @override
-  void dispose() {
-    _watch.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) =>
-      ListenableBuilder(listenable: _watch, builder: (context, _) => widget.builder(context, _watch.chrome));
 }
 
 /// Watches one Flutter view's chrome report through the shell; notifies when the report changes.
-class _WindowChromeWatch extends ChangeNotifier {
+class WindowChromeWatch extends ChangeNotifier {
   static bool get _onMacOS => !kIsWeb && Platform.isMacOS;
 
   /// The view's report, null while there is none.
@@ -61,11 +46,11 @@ class _WindowChromeWatch extends ChangeNotifier {
   int? _viewId;
   StreamSubscription<WindowChromeChange>? _changes;
 
-  // Stands in for the State's `mounted`: the shell may answer after the builder left the tree.
+  // The shell may answer after the watch was disposed.
   var _disposed = false;
 
   /// Follows [viewId] instead of the current view, unless it is the current one. Does not notify: the builder
-  /// rebuilds after its dependencies change anyway.
+  /// calls it while it builds.
   void follow(int viewId) {
     if (viewId == _viewId) {
       return;
@@ -96,7 +81,7 @@ class _WindowChromeWatch extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Applies [report] for [viewId] unless the builder left the tree, watches another view now or has it already.
+  /// Applies [report] for [viewId] unless the watch was disposed, watches another view now or has it already.
   void _apply(int viewId, WindowChrome report) {
     if (_disposed || viewId != _viewId || report == chrome) {
       return;

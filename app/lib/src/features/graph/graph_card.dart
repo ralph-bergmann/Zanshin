@@ -627,12 +627,12 @@ class GraphCard extends StatefulWidget {
 }
 
 class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
-  late final _motion = _CardMotion(vsync: this, card: widget);
+  late final _motion = _CardMotion(vsync: this);
 
   @override
   void initState() {
     super.initState();
-    _motion.attach();
+    _motion.attach(cards: widget.controller, content: widget.content, layout: widget.layout, node: widget.node);
   }
 
   @override
@@ -644,7 +644,7 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(GraphCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _motion.follow(widget);
+    _motion.follow(cards: widget.controller, content: widget.content, layout: widget.layout, node: widget.node);
   }
 
   @override
@@ -685,9 +685,10 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
 }
 
 /// What a card owns beside its facts: the affordances' reveal and the skeleton's delay and sweep. It follows hover and
-/// focus through [GraphCard.controller] and the content cache, and notifies where the card used to rebuild.
+/// focus through the card controller and the content cache last handed in, and notifies where the card used to
+/// rebuild.
 class _CardMotion extends ChangeNotifier {
-  _CardMotion({required TickerProvider vsync, required this.card})
+  _CardMotion({required TickerProvider vsync})
     : reveal = AnimationController(vsync: vsync, duration: ZsMotion.full.durHover),
       sweep = AnimationController(vsync: vsync, duration: ZsMotion.full.durShimmer);
 
@@ -697,8 +698,11 @@ class _CardMotion extends ChangeNotifier {
   /// The skeleton's sweep.
   final AnimationController sweep;
 
-  /// The card shown; the State swaps it when it gets another one.
-  GraphCard card;
+  // The card's inputs as last handed in; the listeners and the skeleton timer read them.
+  late GraphCardController _cards;
+  GraphContent? _content;
+  late GraphLayout _layout;
+  late int _node;
 
   /// Whether the window is not key.
   var inactive = false;
@@ -714,20 +718,28 @@ class _CardMotion extends ChangeNotifier {
   var _disposed = false;
 
   /// Whether this card waits for its content: a loader exists, it is not the root, and nothing has arrived.
-  bool get _waiting => card.content != null && card.node != card.layout.rootIndex && _contentNow == null;
+  bool get _waiting => _content != null && _node != _layout.rootIndex && _contentNow == null;
 
   bool get _revealed {
-    final GraphCardController c = card.controller;
-    final String key = card.layout.keyOf(card.node);
-    return (!inactive && c.hovered.value == key) || c.focused.value == key;
+    final String key = _layout.keyOf(_node);
+    return (!inactive && _cards.hovered.value == key) || _cards.focused.value == key;
   }
 
-  GraphCommitContent? get _contentNow => card.content?.of(card.layout, card.node);
+  GraphCommitContent? get _contentNow => _content?.of(_layout, _node);
 
-  /// Starts following hover, focus and the content cache.
-  void attach() {
-    _listen(card.controller);
-    card.content?.addListener(_contentChanged);
+  /// Starts following hover and focus through [cards], and the [content] cache, for [node] of [layout].
+  void attach({
+    required GraphCardController cards,
+    required GraphContent? content,
+    required GraphLayout layout,
+    required int node,
+  }) {
+    _cards = cards;
+    _content = content;
+    _layout = layout;
+    _node = node;
+    _listen(cards);
+    content?.addListener(_contentChanged);
   }
 
   /// Takes the window's key state and the durations of [motion].
@@ -740,18 +752,25 @@ class _CardMotion extends ChangeNotifier {
     _syncSkeleton();
   }
 
-  /// Follows [next] instead, when the State gets another card.
-  void follow(GraphCard next) {
-    final GraphCard old = card;
-    card = next;
-    if (!identical(old.controller, next.controller)) {
-      _unlisten(old.controller);
-      _listen(next.controller);
+  /// Follows the inputs of the card's new widget, against the ones last handed in.
+  void follow({
+    required GraphCardController cards,
+    required GraphContent? content,
+    required GraphLayout layout,
+    required int node,
+  }) {
+    if (!identical(_cards, cards)) {
+      _unlisten(_cards);
+      _listen(cards);
     }
-    if (!identical(old.content, next.content)) {
-      old.content?.removeListener(_contentChanged);
-      next.content?.addListener(_contentChanged);
+    if (!identical(_content, content)) {
+      _content?.removeListener(_contentChanged);
+      content?.addListener(_contentChanged);
     }
+    _cards = cards;
+    _content = content;
+    _layout = layout;
+    _node = node;
     _update();
     _syncSkeleton();
   }
@@ -759,8 +778,8 @@ class _CardMotion extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _unlisten(card.controller);
-    card.content?.removeListener(_contentChanged);
+    _unlisten(_cards);
+    _content?.removeListener(_contentChanged);
     _skeletonWait?.cancel();
     reveal.dispose();
     sweep.dispose();

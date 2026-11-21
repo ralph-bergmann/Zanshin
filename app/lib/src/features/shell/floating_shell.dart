@@ -163,7 +163,7 @@ class FloatingShell extends StatefulWidget {
 }
 
 class _FloatingShellState extends State<FloatingShell> {
-  late final _view = _ShellView(widget);
+  final _view = _ShellView();
 
   @override
   void initState() {
@@ -180,7 +180,6 @@ class _FloatingShellState extends State<FloatingShell> {
   @override
   void didUpdateWidget(FloatingShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _view.shell = widget;
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.calm.decideInspectorPinned = null;
       widget.controller.calm.decideInspectorPinned = _view.typingInInspector;
@@ -203,7 +202,7 @@ class _FloatingShellState extends State<FloatingShell> {
         focusNode: _view.escape,
         autofocus: true,
         includeSemantics: false,
-        onKeyEvent: _view.key,
+        onKeyEvent: (_, event) => _view.key(event, widget.controller, hasToast: widget.toast != null),
         child: LayoutBuilder(
           builder: (context, box) => ListenableBuilder(
             listenable: Listenable.merge(<Listenable?>[
@@ -225,10 +224,8 @@ bool get _controlHeld => HardwareKeyboard.instance.isControlPressed;
 
 /// What the shell owns beside its controller: the focus of the View island, the inspector slot, the bottom slot and
 /// the shell itself, the rail's tap-region group, the last inspector, stale notice and preview kept for their exits,
-/// and where focus was before F6. Its handlers read the current [shell].
+/// and where focus was before F6. Its handlers take the shell's controller as an argument.
 class _ShellView {
-  _ShellView(this.shell);
-
   /// The View island's focus: VIEW stays while focus is inside it.
   final viewFocus = FocusNode(debugLabel: 'View island', canRequestFocus: false, skipTraversal: true);
 
@@ -243,9 +240,6 @@ class _ShellView {
 
   /// The tap-region group of the rail and the flyout.
   final railGroup = Object();
-
-  /// The shell; the State swaps it when it gets a new one.
-  FloatingShell shell;
 
   /// The last preview item, kept for its exit.
   ShellRailItem? shownPreview;
@@ -269,18 +263,18 @@ class _ShellView {
     return context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null;
   }
 
-  /// Esc closes the preview, then the flyout; F6 moves to the toast.
-  KeyEventResult key(FocusNode node, KeyEvent event) {
+  /// Esc closes [controller]'s preview, then its flyout; F6 moves to the toast while the shell [hasToast].
+  KeyEventResult key(KeyEvent event, ShellController controller, {required bool hasToast}) {
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.f6) {
-      return _focusToast() ? KeyEventResult.handled : KeyEventResult.ignored;
+      return _focusToast(hasToast: hasToast) ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    return shell.controller.handleEscape() ? KeyEventResult.handled : KeyEventResult.ignored;
+    return controller.handleEscape() ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Focus leaving the toast because it went (×, its action, the hold) returns to where F6 took it from.
@@ -299,17 +293,17 @@ class _ShellView {
     }
   }
 
-  /// Wheel scrolling counts as user scrolling.
-  void signal(PointerSignalEvent event) {
+  /// Wheel scrolling counts as [controller]'s user scrolling.
+  void signal(PointerSignalEvent event, ShellController controller) {
     if (event is PointerScrollEvent && !_controlHeld) {
-      shell.controller.reportUserScroll(event.scrollDelta.dx.abs() + event.scrollDelta.dy.abs());
+      controller.reportUserScroll(event.scrollDelta.dx.abs() + event.scrollDelta.dy.abs());
     }
   }
 
-  /// The trackpad's pan counts as user scrolling while it neither zooms nor rotates.
-  void panZoom(PointerPanZoomUpdateEvent event) {
+  /// The trackpad's pan counts as [controller]'s user scrolling while it neither zooms nor rotates.
+  void panZoom(PointerPanZoomUpdateEvent event, ShellController controller) {
     if (event.scale == 1 && event.rotation == 0 && !_controlHeld) {
-      shell.controller.reportUserScroll(event.panDelta.dx.abs() + event.panDelta.dy.abs());
+      controller.reportUserScroll(event.panDelta.dx.abs() + event.panDelta.dy.abs());
     }
   }
 
@@ -321,9 +315,10 @@ class _ShellView {
     escape.dispose();
   }
 
-  /// F6 moves to the toast region (DS components/overlays/Toast.prompt.md:15): focus lands on its first button.
-  bool _focusToast() {
-    if (shell.toast == null) {
+  /// F6 moves to the toast region (DS components/overlays/Toast.prompt.md:15) while the shell [hasToast]: focus lands
+  /// on its first button.
+  bool _focusToast({required bool hasToast}) {
+    if (!hasToast) {
       return false;
     }
     for (final FocusNode node in bottomFocus.descendants) {
@@ -546,8 +541,8 @@ class _Layers extends StatelessWidget {
           Positioned.fill(
             key: const ValueKey<String>('shell-graph-layer'),
             child: Listener(
-              onPointerSignal: view.signal,
-              onPointerPanZoomUpdate: view.panZoom,
+              onPointerSignal: (event) => view.signal(event, controller),
+              onPointerPanZoomUpdate: (event) => view.panZoom(event, controller),
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[

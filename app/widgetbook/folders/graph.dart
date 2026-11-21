@@ -40,6 +40,7 @@ import 'package:zanshin/src/features/graph/layout_invariants.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/stale_notice.dart';
+import 'package:zanshin/src/features/projects/project_capsule.dart' show ProjectCapsuleMenu;
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
@@ -132,6 +133,7 @@ final graphFolder = WidgetbookFolder(
             return _withClearance(
               clearance,
               _GraphDemo(
+                viewModelFactory: catalogueViewModelFactory(_GraphDemoModel.new),
                 layout: recordedLayout(sample, options),
                 options: options,
                 insets: _insets(context),
@@ -154,6 +156,7 @@ final graphFolder = WidgetbookFolder(
               () => syntheticLayout(size, free: options.layout == GraphMode.free),
             );
             return _GraphDemo(
+              viewModelFactory: catalogueViewModelFactory(_GraphDemoModel.new),
               layout: layout,
               options: options,
               insets: _insets(context),
@@ -173,7 +176,8 @@ final graphFolder = WidgetbookFolder(
               options: const <String>['none', 'stale', 'sibling_operation', 'operation_not_found'],
             );
             return _ViewModelDemo(
-              key: _viewModelDemoKeys[WidgetbookState.of(context)] ??= GlobalKey<_ViewModelDemoState>(),
+              key: _viewModelDemoKeys[WidgetbookState.of(context)] ??= GlobalKey(),
+              viewModelFactory: catalogueViewModelFactory(_ViewModelDemoModel.new),
               revset: revset,
               stacks: context.knobs.boolean(label: 'group stacks', initialValue: true),
               options: _options(context),
@@ -198,7 +202,8 @@ final graphFolder = WidgetbookFolder(
                 : (recordedLayout(sample, options), recordedLayout('design-all', options));
             final int nowMs = synthetic ? _syntheticNowMs(from) : recordedNowMs(sample);
             return _OperationDemo(
-              key: _operationDemoKeys[WidgetbookState.of(context)] ??= GlobalKey<_OperationDemoState>(),
+              key: _operationDemoKeys[WidgetbookState.of(context)] ??= GlobalKey(),
+              viewModelFactory: catalogueViewModelFactory(_OperationDemoModel.new),
               from: from,
               to: to,
               ran: context.knobs.boolean(label: 'run operation'),
@@ -223,7 +228,8 @@ final graphFolder = WidgetbookFolder(
               options: const <String>['jj log', 'all()'],
             );
             return _MinimapDemo(
-              key: _minimapDemoKeys[WidgetbookState.of(context)] ??= GlobalKey<_MinimapDemoState>(),
+              key: _minimapDemoKeys[WidgetbookState.of(context)] ??= GlobalKey(),
+              viewModelFactory: catalogueViewModelFactory(_MinimapDemoModel.new),
               revset: revset,
               options: _options(context),
             );
@@ -238,6 +244,7 @@ final graphFolder = WidgetbookFolder(
             final int lanes = context.knobs.int.slider(label: 'columns', initialValue: 6, min: 1, max: 24);
             return _MinimapDemo(
               key: ValueKey<int>(lanes),
+              viewModelFactory: catalogueViewModelFactory(_MinimapDemoModel.new),
               revset: 'jj log',
               options: _options(context),
               layoutOf: (request) => _fixture(
@@ -555,10 +562,9 @@ int _syntheticNowMs(GraphLayout layout) =>
 
 /// A [GraphCanvas] over [layout] on the window canvas, with a card controller whose "now" is [nowMs] (the app's view
 /// model owns "now"; the samples keep theirs).
-// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _GraphDemo extends StatefulWidget {
+class _GraphDemo extends StatelessWidget {
   const _GraphDemo({
+    required this.viewModelFactory,
     required this.layout,
     required this.options,
     required this.insets,
@@ -566,6 +572,7 @@ class _GraphDemo extends StatefulWidget {
     this.transition,
   });
 
+  final ViewModelFactory<_GraphDemoModel> viewModelFactory;
   final GraphLayout layout;
   final GraphViewOptions options;
   final EdgeInsets insets;
@@ -575,40 +582,43 @@ class _GraphDemo extends StatefulWidget {
   final GraphTransition? transition;
 
   @override
-  State<_GraphDemo> createState() => _GraphDemoState();
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) => Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const ZsCanvas(),
+        GraphCanvas(
+          layout: layout,
+          cards: model.follow(nowMs),
+          options: options,
+          insets: insets,
+          transition: transition,
+        ),
+      ],
+    ),
+  );
 }
 
-class _GraphDemoState extends State<_GraphDemo> {
-  late final _cards = GraphCardController(now: widget.nowMs);
-
-  @override
-  void didUpdateWidget(_GraphDemo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.nowMs != widget.nowMs) {
-      _cards.now.value = widget.nowMs;
-    }
-  }
+/// [_GraphDemo]'s card controller.
+class _GraphDemoModel extends ChangeNotifier {
+  GraphCardController? _cards;
+  int? _nowMs;
 
   @override
   void dispose() {
-    _cards.dispose();
+    _cards?.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: <Widget>[
-      const ZsCanvas(),
-      GraphCanvas(
-        layout: widget.layout,
-        cards: _cards,
-        options: widget.options,
-        insets: widget.insets,
-        transition: widget.transition,
-      ),
-    ],
-  );
+  /// The card controller: made with [nowMs] on the first call; its "now" follows a changed [nowMs] after that.
+  GraphCardController follow(int nowMs) {
+    final GraphCardController cards = _cards ??= GraphCardController(now: nowMs);
+    if (_nowMs != null && _nowMs != nowMs) {
+      cards.now.value = nowMs;
+    }
+    _nowMs = nowMs;
+    return cards;
+  }
 }
 
 /// "Viewport / Operation"'s pairs (Story 10.20): a recording and its `all()` view, or the synthetic 10k with one newest
@@ -620,16 +630,15 @@ const _operationPairs = <String>[
 ];
 
 /// One key per Widgetbook instance (see [_viewModelDemoKeys]): the "run operation" toggle swaps the layouts of one
-/// state.
-final _operationDemoKeys = Expando<GlobalKey<_OperationDemoState>>('operation demo key');
+/// model.
+final _operationDemoKeys = Expando<GlobalKey>('operation demo key');
 
 /// "Viewport / Operation" (Story 10.20): [ran] shows [to], else [from]; each toggle lands the other layout with a
 /// [GraphTransition] from the shown one — with [born], the first key new in the target whose parent was shown grows
 /// out of that parent; with [flash], the first key both show flashes. Slow it down with the TimeDilation addon.
-// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _OperationDemo extends StatefulWidget {
+class _OperationDemo extends StatelessWidget {
   const _OperationDemo({
+    required this.viewModelFactory,
     required this.from,
     required this.to,
     required this.ran,
@@ -641,6 +650,7 @@ class _OperationDemo extends StatefulWidget {
     super.key,
   });
 
+  final ViewModelFactory<_OperationDemoModel> viewModelFactory;
   final GraphLayout from;
   final GraphLayout to;
   final bool ran;
@@ -650,49 +660,48 @@ class _OperationDemo extends StatefulWidget {
   final EdgeInsets insets;
   final int nowMs;
 
-  /// The layout shown: [to] once [ran], else [from].
-  GraphLayout get _shown => ran ? to : from;
-
   @override
-  State<_OperationDemo> createState() => _OperationDemoState();
-}
-
-class _OperationDemoState extends State<_OperationDemo> {
-  GraphTransition? _transition;
-
-  @override
-  void didUpdateWidget(_OperationDemo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _transition = _operationTransition(oldWidget, widget);
-  }
-
-  @override
-  Widget build(BuildContext context) => _GraphDemo(
-    layout: widget._shown,
-    options: widget.options,
-    insets: widget.insets,
-    nowMs: widget.nowMs,
-    transition: _transition,
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) {
+      // The layout shown: [to] once [ran], else [from].
+      final GraphLayout shown = ran ? to : from;
+      return _GraphDemo(
+        viewModelFactory: catalogueViewModelFactory(_GraphDemoModel.new),
+        layout: shown,
+        options: options,
+        insets: insets,
+        nowMs: nowMs,
+        transition: model.transitionFor(shown, ran: ran, born: born, flash: flash),
+      );
+    },
   );
 }
 
-/// The transition from [old]'s shown layout to [demo]'s, or null when the toggle stayed.
-GraphTransition? _operationTransition(_OperationDemo old, _OperationDemo demo) {
-  final GraphLayout before = old._shown;
-  final GraphLayout after = demo._shown;
-  if (old.ran == demo.ran || identical(before, after)) {
-    // Another pair or option: no operation.
-    return null;
+/// [_OperationDemo]'s last shown layout and toggle.
+class _OperationDemoModel extends ChangeNotifier {
+  GraphLayout? _shown;
+  bool? _ran;
+
+  /// The transition from the layout shown last to [shown], or null on the first call and when the toggle stayed.
+  GraphTransition? transitionFor(GraphLayout shown, {required bool ran, required bool born, required bool flash}) {
+    final GraphLayout? before = _shown;
+    final bool? wasRan = _ran;
+    _shown = shown;
+    _ran = ran;
+    if (before == null || wasRan == ran || identical(before, shown)) {
+      // Another pair or option: no operation.
+      return null;
+    }
+    final ({String born, String anchor})? birth = born ? _birth(before, shown) : null;
+    final String? kept = flash ? _kept(before, shown) : null;
+    return GraphTransition(
+      from: before,
+      to: shown,
+      anchor: birth?.anchor,
+      born: birth?.born,
+      flash: <String>{?kept},
+    );
   }
-  final ({String born, String anchor})? birth = demo.born ? _birth(before, after) : null;
-  final String? kept = demo.flash ? _kept(before, after) : null;
-  return GraphTransition(
-    from: before,
-    to: after,
-    anchor: birth?.anchor,
-    born: birth?.born,
-    flash: <String>{?kept},
-  );
 }
 
 /// The first shown key of [to] that [from] shows too.
@@ -729,11 +738,11 @@ String? _kept(GraphLayout from, GraphLayout to) {
 /// the last layout (or, picked before the first, over the empty canvas).
 ///
 /// Widgetbook 3.25 keys a use case on its route, knobs included (`workbench.dart:82`), so a knob change would build a
-/// fresh state with a fresh model; [_viewModelDemoKeys] moves the one state, source and model into the new subtree.
-// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _ViewModelDemo extends StatefulWidget {
+/// fresh demo with a fresh model; [_viewModelDemoKeys] moves the one demo, with its source and model, into the new
+/// subtree.
+class _ViewModelDemo extends StatelessWidget {
   const _ViewModelDemo({
+    required this.viewModelFactory,
     required this.revset,
     required this.stacks,
     required this.options,
@@ -742,6 +751,7 @@ class _ViewModelDemo extends StatefulWidget {
     super.key,
   });
 
+  final ViewModelFactory<_ViewModelDemoModel> viewModelFactory;
   final String revset;
 
   /// Group stacks (Story 10.17).
@@ -750,36 +760,55 @@ class _ViewModelDemo extends StatefulWidget {
   final EdgeInsets insets;
   final String? staleCause;
 
-  String get _logRevset => revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log;
-
   @override
-  State<_ViewModelDemo> createState() => _ViewModelDemoState();
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, demo, _) {
+      final GraphViewModel model = demo.follow(
+        revset: revset,
+        stacks: stacks,
+        mode: options.layout,
+        staleCause: staleCause,
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          GraphView(model: model, options: options, insets: insets),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 12,
+            child: Center(
+              heightFactor: 1,
+              child: ListenableBuilder(
+                listenable: model,
+                builder: (context, _) => GraphView.staleNotice(model) ?? const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          // The shell's bottom slot: 20 px up, centred over the visible graph.
+          Positioned(
+            left: insets.left,
+            right: insets.right,
+            bottom: 20,
+            child: Center(heightFactor: 1, child: GraphView.atPill(model)),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// One key per Widgetbook instance: its [WidgetbookState] lives as long as the instance, across knob changes, while a
-/// re-open (`ZanshinCatalogueModel.open`, a fresh Widgetbook) starts afresh with a new state and model.
-final _viewModelDemoKeys = Expando<GlobalKey<_ViewModelDemoState>>('view model demo key');
+/// re-open (`ZanshinCatalogueModel.open`, a fresh Widgetbook) starts afresh with a new demo and model.
+final _viewModelDemoKeys = Expando<GlobalKey>('view model demo key');
 
-class _ViewModelDemoState extends State<_ViewModelDemo> {
-  late final _source = FakeGraphSource(
-    (request) => requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request),
-    staleCause: widget.staleCause,
-  )..parentsLayout = _allParents;
-  late final _model = GraphViewModel();
-
-  @override
-  void initState() {
-    super.initState();
-    final int now = recordedNowMs('design-default');
-    _model.init(_source, clock: () => DateTime.fromMillisecondsSinceEpoch(now), stacks: widget.stacks);
-    _applyViewModelKnobs(widget, null, _model, _source);
-  }
-
-  @override
-  void didUpdateWidget(_ViewModelDemo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _applyViewModelKnobs(widget, oldWidget, _model, _source);
-  }
+/// [_ViewModelDemo]'s fake source and view model, which follow its knobs.
+class _ViewModelDemoModel extends ChangeNotifier {
+  final _model = GraphViewModel();
+  FakeGraphSource? _source;
+  String? _revset;
+  String? _staleCause;
 
   @override
   void dispose() {
@@ -787,59 +816,57 @@ class _ViewModelDemoState extends State<_ViewModelDemo> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: <Widget>[
-      const ZsCanvas(),
-      GraphView(model: _model, options: widget.options, insets: widget.insets),
-      Positioned(
-        left: 0,
-        right: 0,
-        top: 12,
-        child: Center(
-          heightFactor: 1,
-          child: ListenableBuilder(
-            listenable: _model,
-            builder: (context, _) => GraphView.staleNotice(_model) ?? const SizedBox.shrink(),
-          ),
-        ),
-      ),
-      // The shell's bottom slot: 20 px up, centred over the visible graph.
-      Positioned(
-        left: widget.insets.left,
-        right: widget.insets.right,
-        bottom: 20,
-        child: Center(heightFactor: 1, child: GraphView.atPill(_model)),
-      ),
-    ],
-  );
-}
-
-/// Applies [demo]'s knobs to [model] and [source]; [old] is null on the first call.
-void _applyViewModelKnobs(_ViewModelDemo demo, _ViewModelDemo? old, GraphViewModel model, FakeGraphSource source) {
-  model
-    ..setMode(demo.options.layout)
-    ..setStacks(demo.stacks);
-  if (old == null ? demo.revset == 'all()' : old.revset != demo.revset) {
-    model.setRevset(demo._logRevset);
-  }
-  if (old != null && old.staleCause != demo.staleCause) {
-    source.staleCause = demo.staleCause;
-    model.reload();
+  /// Applies the knobs to the view model and returns it; the first call makes the source with [staleCause] and starts
+  /// the view model on it.
+  GraphViewModel follow({
+    required String revset,
+    required bool stacks,
+    required GraphMode mode,
+    required String? staleCause,
+  }) {
+    final FakeGraphSource? source = _source;
+    if (source == null) {
+      final int now = recordedNowMs('design-default');
+      _model.init(
+        _source = FakeGraphSource(
+          (request) => requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request),
+          staleCause: staleCause,
+        )..parentsLayout = _allParents,
+        clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+        stacks: stacks,
+      );
+    }
+    _model
+      ..setMode(mode)
+      ..setStacks(stacks);
+    if (source == null ? revset == 'all()' : _revset != revset) {
+      _model.setRevset(revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
+    }
+    if (source != null && _staleCause != staleCause) {
+      source.staleCause = staleCause;
+      _model.reload();
+    }
+    _revset = revset;
+    _staleCause = staleCause;
+    return _model;
   }
 }
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys].
-final _minimapDemoKeys = Expando<GlobalKey<_MinimapDemoState>>('minimap demo key');
+final _minimapDemoKeys = Expando<GlobalKey>('minimap demo key');
 
 /// "Minimap / Recording" (Story 10.16): the floating shell over a [GraphView] on the view-model demo's fake source,
 /// with the minimap in its slot (no inspector, so it shows) and the @ pill.
-// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _MinimapDemo extends StatefulWidget {
-  const _MinimapDemo({required this.revset, required this.options, this.layoutOf, super.key});
+class _MinimapDemo extends StatelessWidget {
+  const _MinimapDemo({
+    required this.viewModelFactory,
+    required this.revset,
+    required this.options,
+    this.layoutOf,
+    super.key,
+  });
 
+  final ViewModelFactory<_MinimapDemoModel> viewModelFactory;
   final String revset;
   final GraphViewOptions options;
 
@@ -847,68 +874,71 @@ class _MinimapDemo extends StatefulWidget {
   final GraphLayout Function(GraphRequest request)? layoutOf;
 
   @override
-  State<_MinimapDemo> createState() => _MinimapDemoState();
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, demo, _) {
+      final GraphViewModel model = demo.follow(revset: revset, mode: options.layout, layoutOf: layoutOf);
+      return FloatingShell(
+        controller: demo.shell,
+        canvas: const ZsCanvas(),
+        graph: GraphView(model: model, options: options),
+        minimap: GraphView.minimap(model),
+        atPill: GraphView.atPill(model),
+      );
+    },
+  );
 }
 
-class _MinimapDemoState extends State<_MinimapDemo> {
+/// [_MinimapDemo]'s fake source, view model and shell; the view model follows its knobs.
+class _MinimapDemoModel extends ChangeNotifier {
+  /// The minimap demo's shell.
+  final shell = ShellController();
+  final _model = GraphViewModel();
+  GraphLayout Function(GraphRequest request)? _layoutOf;
   // The last layout answered: a given [_MinimapDemo.layoutOf]'s "now" is half a day after its newest day.
   GraphLayout? _last;
-  late final _source = FakeGraphSource(
-    (request) => _last = (widget.layoutOf ?? _designRecording)(request),
-  )..parentsLayout = widget.layoutOf == null ? _allParents : null;
-  final _model = GraphViewModel();
-  final _shell = ShellController();
-
-  @override
-  void initState() {
-    super.initState();
-    final int? now = widget.layoutOf == null ? recordedNowMs('design-default') : null;
-    _model.init(
-      _source,
-      clock: () => now != null
-          ? DateTime.fromMillisecondsSinceEpoch(now)
-          : _last == null
-          ? DateTime.now()
-          : DateTime.fromMillisecondsSinceEpoch(_syntheticNowMs(_last!)),
-      mode: widget.options.layout,
-    );
-    _applyMinimapKnobs(widget, null, _model);
-  }
-
-  @override
-  void didUpdateWidget(_MinimapDemo oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _applyMinimapKnobs(widget, oldWidget, _model);
-  }
+  String? _revset;
 
   @override
   void dispose() {
     _model.dispose();
-    _shell.dispose();
+    shell.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => FloatingShell(
-    controller: _shell,
-    canvas: const ZsCanvas(),
-    graph: GraphView(model: _model, options: widget.options),
-    minimap: GraphView.minimap(_model),
-    atPill: GraphView.atPill(_model),
-  );
+  /// Applies the knobs to the view model and returns it; the source asks the last [layoutOf] handed in, and the first
+  /// call starts the view model in [mode].
+  GraphViewModel follow({
+    required String revset,
+    required GraphMode mode,
+    required GraphLayout Function(GraphRequest request)? layoutOf,
+  }) {
+    _layoutOf = layoutOf;
+    final String? old = _revset;
+    if (old == null) {
+      final int? now = layoutOf == null ? recordedNowMs('design-default') : null;
+      _model.init(
+        FakeGraphSource((request) => _last = (_layoutOf ?? _designRecording)(request))
+          ..parentsLayout = layoutOf == null ? _allParents : null,
+        clock: () => now != null
+            ? DateTime.fromMillisecondsSinceEpoch(now)
+            : _last == null
+            ? DateTime.now()
+            : DateTime.fromMillisecondsSinceEpoch(_syntheticNowMs(_last!)),
+        mode: mode,
+      );
+    }
+    _model.setMode(mode);
+    if (old == null ? revset == 'all()' : old != revset) {
+      _model.setRevset(revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
+    }
+    _revset = revset;
+    return _model;
+  }
 }
 
 /// The design recordings: `all()` → design-all, anything else → design-default.
 GraphLayout _designRecording(GraphRequest request) =>
     requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
-
-/// Applies [demo]'s knobs to [model]; [old] is null on the first call.
-void _applyMinimapKnobs(_MinimapDemo demo, _MinimapDemo? old, GraphViewModel model) {
-  model.setMode(demo.options.layout);
-  if (old == null ? demo.revset == 'all()' : old.revset != demo.revset) {
-    model.setRevset(demo.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
-  }
-}
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys]: the width knob keeps the store, model and shell.
 final _shellControlsDemoKeys = Expando<GlobalKey>('shell controls demo key');
@@ -943,7 +973,7 @@ class _ShellControlsDemo extends StatelessWidget {
               listenable: preferences,
               builder: (context, _) => GraphView(model: graph, options: preferences.options, search: model.search),
             ),
-            projectCapsule: demoCapsule(),
+            projectCapsule: demoCapsule(menu: model.capsuleMenu),
             view: GraphViewControls(model: graph, preferences: preferences, search: model.search),
             syncGroup: SyncIsland(onReload: graph.reload),
             newChange: NewChangeButton(model: graph),
@@ -957,8 +987,8 @@ class _ShellControlsDemo extends StatelessWidget {
   );
 }
 
-/// [_ShellControlsDemo]'s graph, search, shell and toasts, and the View options and inspector once the settings file
-/// in its temp folder loads.
+/// [_ShellControlsDemo]'s graph, search, shell, toasts and capsule menu, and the View options and inspector once the
+/// settings file in its temp folder loads.
 class _ShellControlsDemoModel extends ChangeNotifier {
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_graph');
   // Anything but the default search shows the `all()` recording (Story 10.21's fake ports).
@@ -986,6 +1016,7 @@ class _ShellControlsDemoModel extends ChangeNotifier {
   final shell = ShellController();
   // Story 10.23: the graph's toasts, as the project window wires them.
   final toasts = ShellToasts();
+  final capsuleMenu = ProjectCapsuleMenu();
   late final _graphToasts = GraphToasts(graph, toasts);
   final _descriptions = <String, String>{};
   GraphPreferences? preferences;
@@ -1002,6 +1033,7 @@ class _ShellControlsDemoModel extends ChangeNotifier {
     _graphToasts.dispose();
     graph.dispose();
     toasts.dispose();
+    capsuleMenu.dispose();
     shell.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();

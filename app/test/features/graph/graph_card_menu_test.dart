@@ -1342,4 +1342,30 @@ void main() {
       });
     });
   });
+
+  testWidgets('menu hosts mounted while their card is open clear it after the first frame: its anchor is gone', (
+    tester,
+  ) async {
+    final cards = GraphCardController(now: 0)
+      ..menuOpen.value = _b
+      ..bookmarksOpen.value = _side;
+    final model = GraphViewModel();
+    addTearDown(() {
+      cards.dispose();
+      model.dispose();
+    });
+    await tester.pumpWidget(
+      shellHost(
+        Stack(
+          children: <Widget>[
+            GraphCardMenuHost(cards: cards, model: model),
+            GraphBookmarkMenuHost(cards: cards, model: model),
+          ],
+        ),
+      ),
+    );
+    expect(cards.menuOpen.value, isNull);
+    expect(cards.bookmarksOpen.value, isNull);
+    expect(find.byType(ZsMenuMaterial), findsNothing);
+  });
 }

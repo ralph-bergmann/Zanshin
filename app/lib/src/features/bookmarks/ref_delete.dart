@@ -168,7 +168,9 @@ class RefDeleteFlow extends ChangeNotifier {
 }
 
 /// Shows [flow]'s delete sheet in the root overlay while it asks, and lets it leave with its exit.
-// WHY: Flutter needs a State for the OverlayPortalController, which must live as long as the host.
+// WHY: the host is not keyed per project and follows the next project's flow; the shown sheet's overlay and its choice
+// must stay with the host so the sheet finishes its exit across a project switch, which a per-project owner would cut
+// off.
 // ignore: inject_lints/avoid_stateful_widget
 class RefDeleteHost extends StatefulWidget {
   /// The host of [flow]'s sheet around [child].
@@ -213,13 +215,15 @@ class _RefDeleteHostState extends State<RefDeleteHost> {
       overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: (context) {
         final RefDeleteRequest? shown = _host.shown;
-        if (shown == null) {
+        final ValueNotifier<RefDeleteChoice>? choice = _host.choice;
+        if (shown == null || choice == null) {
           return const SizedBox.shrink();
         }
         return Positioned.fill(
           child: RefDeleteSheet(
             key: ObjectKey(shown),
             request: shown,
+            choice: choice,
             closing: _host.closing,
             onClosed: _host.closed,
             onCancel: widget.flow.cancel,
@@ -244,12 +248,15 @@ class _RefDeleteHostController extends ChangeNotifier {
   /// The request the sheet shows, or null.
   RefDeleteRequest? shown;
 
+  /// The shown sheet's chosen option: a new one, at the default, with every new sheet.
+  ValueNotifier<RefDeleteChoice>? choice;
+
   /// Whether the shown sheet leaves.
   var closing = false;
 
   RefDeleteFlow _flow;
 
-  // Stands in for the State's `mounted`: a listener or a post-frame callback may still run after the host is gone.
+  // A post-frame callback may still run after the controller was disposed.
   var _disposed = false;
 
   /// Starts following the flow, and catches up after the first frame.
@@ -276,6 +283,15 @@ class _RefDeleteHostController extends ChangeNotifier {
     }
     final RefDeleteRequest? pending = _flow.pending;
     if (pending != null) {
+      // Another request gets a new sheet (it is keyed by the request), so it starts at the default choice.
+      if (!identical(pending, shown)) {
+        final ValueNotifier<RefDeleteChoice>? previous = choice;
+        choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
+        // The previous sheet leaves the tree in the next frame's build.
+        if (previous != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+        }
+      }
       shown = pending;
       closing = false;
       notifyListeners();
@@ -296,6 +312,7 @@ class _RefDeleteHostController extends ChangeNotifier {
   @override
   void dispose() {
     _flow.removeListener(changed);
+    choice?.dispose();
     _disposed = true;
     super.dispose();
   }
@@ -304,13 +321,11 @@ class _RefDeleteHostController extends ChangeNotifier {
 /// The delete sheet (Story 10.44): a destructive [ZsConfirmDialog] "Delete `name`?" whose body names the remotes and
 /// offers the three [RefDeleteChoice]s as a radio group, the default the middle one; each choice shows its label, its
 /// commands (mono, one per line) and its note, "now" in the danger tone. Delete (⌘↩) runs the chosen one.
-// WHY: the chosen option and the hovered row live in a controller this State owns, because the sheet also runs on its
-// own (catalogue, tests) where no parent holds them.
-// ignore: inject_lints/avoid_stateful_widget
-class RefDeleteSheet extends StatefulWidget {
-  /// The sheet of [request].
+class RefDeleteSheet extends StatelessWidget {
+  /// The sheet of [request], with the chosen option in [choice].
   const RefDeleteSheet({
     required this.request,
+    required this.choice,
     required this.onConfirm,
     required this.onCancel,
     this.closing = false,
@@ -320,6 +335,9 @@ class RefDeleteSheet extends StatefulWidget {
 
   /// What it asks about.
   final RefDeleteRequest request;
+
+  /// The chosen option; its owner gives every request a new one, at the middle option.
+  final ValueNotifier<RefDeleteChoice> choice;
 
   /// Runs with the chosen choice.
   final ValueChanged<RefDeleteChoice> onConfirm;
@@ -334,40 +352,21 @@ class RefDeleteSheet extends StatefulWidget {
   final VoidCallback? onClosed;
 
   @override
-  State<RefDeleteSheet> createState() => _RefDeleteSheetState();
-}
-
-class _RefDeleteSheetState extends State<RefDeleteSheet> {
-  late final _sheet = _RefDeleteSheetController(widget);
-
-  @override
-  void didUpdateWidget(RefDeleteSheet oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sheet.widget = widget;
-  }
-
-  @override
-  void dispose() {
-    _sheet.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _sheet,
+    listenable: choice,
     builder: (context, _) {
       final AppLocalizations strings = context.l10n;
-      final RefDeleteRequest request = widget.request;
       final String remotes = request.remotes.join(', '); // l10n-ignore: separator
       final tag = request.kind == RefKind.tag;
       return ZsConfirmDialog(
         title: strings.refDeleteTitle(request.name),
         confirmLabel: strings.refDeleteConfirm,
         identifier: 'ref-delete-sheet',
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        onCancel: widget.onCancel,
-        onConfirm: _sheet.confirm,
+        closing: closing,
+        onClosed: onClosed,
+        onCancel: onCancel,
+        // Delete (⌘↩) does nothing while the sheet leaves.
+        onConfirm: () => closing ? null : onConfirm(choice.value),
         body: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,32 +378,32 @@ class _RefDeleteSheetState extends State<RefDeleteSheet> {
               label: strings.refDeleteChoices,
               explicitChildNodes: true,
               child: RadioGroup<RefDeleteChoice>(
-                groupValue: _sheet.choice,
-                onChanged: _sheet.choose,
+                groupValue: choice.value,
+                // Null keeps the choice.
+                onChanged: (next) => choice.value = next ?? choice.value,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 4,
                   children: <Widget>[
-                    for (final RefDeleteChoice choice in RefDeleteChoice.values)
+                    for (final RefDeleteChoice option in RefDeleteChoice.values)
                       _ChoiceRow(
-                        choice: choice,
-                        on: choice == _sheet.choice,
-                        hovered: choice == _sheet.hovered,
-                        sheet: _sheet,
-                        label: switch (choice) {
+                        choice: option,
+                        on: option == choice.value,
+                        chosen: choice,
+                        label: switch (option) {
                           RefDeleteChoice.onlyHere => strings.refDeleteOnlyHere(remotes),
                           RefDeleteChoice.onPush => strings.refDeleteOnPush(remotes),
                           RefDeleteChoice.now => strings.refDeleteNow(remotes),
                         },
-                        note: switch (choice) {
+                        note: switch (option) {
                           RefDeleteChoice.onlyHere =>
                             tag ? strings.refDeleteOnlyHereNoteTag(remotes) : strings.refDeleteOnlyHereNote(remotes),
                           RefDeleteChoice.onPush => strings.refDeleteOnPushNote,
                           RefDeleteChoice.now =>
                             tag ? strings.refDeleteNowNoteTag(remotes) : strings.refDeleteNowNoteBookmark(remotes),
                         },
-                        commands: refDeleteCommands(refDeleteSteps(request, choice)),
+                        commands: refDeleteCommands(refDeleteSteps(request, option)),
                       ),
                   ],
                 ),
@@ -417,56 +416,14 @@ class _RefDeleteSheetState extends State<RefDeleteSheet> {
   );
 }
 
-/// The sheet's chosen option (the middle one at first) and the row under the pointer.
-class _RefDeleteSheetController extends ChangeNotifier {
-  _RefDeleteSheetController(this.widget);
-
-  /// The sheet; the State swaps it when it gets another one.
-  RefDeleteSheet widget;
-
-  /// The chosen option.
-  RefDeleteChoice choice = RefDeleteChoice.onPush;
-
-  /// The option whose row the pointer is over, or null.
-  RefDeleteChoice? hovered;
-
-  /// Chooses [next]; null keeps the choice.
-  void choose(RefDeleteChoice? next) {
-    choice = next ?? choice;
-    notifyListeners();
-  }
-
-  /// The pointer entered [over]'s row.
-  void hover(RefDeleteChoice over) {
-    hovered = over;
-    notifyListeners();
-  }
-
-  /// The pointer left [over]'s row.
-  void unhover(RefDeleteChoice over) {
-    if (hovered == over) {
-      hovered = null;
-      notifyListeners();
-    }
-  }
-
-  /// Delete (⌘↩): runs the chosen option, not while the sheet leaves.
-  void confirm() {
-    if (!widget.closing) {
-      widget.onConfirm(choice);
-    }
-  }
-}
-
 /// One choice (Refs Study `.rs-choice`): padding 10 12, radius `--radius-card`, `--fl-on` when chosen, `--fl-hover` on
 /// hover; the radio, then the label (500 `--fs-control`, with the default mark), the commands (mono `--fs-sm`/1.5,
-/// `--text-muted`) and the note (`--fs-id`/1.4, `--text-dim`); "now" in `--rem`.
+/// `--text-muted`) and the note (`--fs-id`/1.4, `--text-dim`); "now" in `--rem`. A tap chooses it in [chosen].
 class _ChoiceRow extends StatelessWidget {
   const _ChoiceRow({
     required this.choice,
     required this.on,
-    required this.hovered,
-    required this.sheet,
+    required this.chosen,
     required this.label,
     required this.note,
     required this.commands,
@@ -474,8 +431,7 @@ class _ChoiceRow extends StatelessWidget {
 
   final RefDeleteChoice choice;
   final bool on;
-  final bool hovered;
-  final _RefDeleteSheetController sheet;
+  final ValueNotifier<RefDeleteChoice> chosen;
   final String label;
   final String note;
   final List<String> commands;
@@ -495,13 +451,11 @@ class _ChoiceRow extends StatelessWidget {
         ...commands,
         note,
       ].join('. '), // l10n-ignore: separator
-      child: MouseRegion(
-        onEnter: (_) => sheet.hover(choice),
-        onExit: (_) => sheet.unhover(choice),
-        child: GestureDetector(
+      child: ZsHoverPressBuilder(
+        builder: (context, {required hovered, required pressed}) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: () => sheet.choose(choice),
+          onTap: () => chosen.value = choice,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: on

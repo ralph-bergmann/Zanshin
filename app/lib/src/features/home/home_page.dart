@@ -108,7 +108,7 @@ class HomePage extends StatelessWidget {
                       barRow: const WindowDragArea(child: ColoredBox(color: Color(0x00000000))),
                       projectCapsule: ListenableBuilder(
                         listenable: projects,
-                        builder: (context, _) => _Place(projects: projects),
+                        builder: (context, _) => _Place(projects: projects, menu: page.capsuleMenu),
                       ),
                       view: graph.view,
                       syncGroup: graph.sync,
@@ -133,12 +133,14 @@ class HomePage extends StatelessWidget {
 }
 
 /// PLACE: the capsule of the open project, else the empty island. All Projects… opens or brings forward the Projects
-/// window through the window's [AppWindowActionsScope] (Story 11.12) and stays disabled without one (a catalogue
-/// preview), and so do Project Settings… (the Project tab) and Settings… (the tab shown last; Story 11.7).
+/// window through the window's [AppWindowActionsScope] and stays disabled without one (a catalogue preview), and so do
+/// Project Settings… (the Project tab) and Settings… (the tab shown last). The page's view model owns the capsule's
+/// [menu].
 class _Place extends StatelessWidget {
-  const _Place({required this.projects});
+  const _Place({required this.projects, required this.menu});
 
   final ProjectSession projects;
+  final ProjectCapsuleMenu menu;
 
   @override
   Widget build(BuildContext context) {
@@ -154,6 +156,7 @@ class _Place extends StatelessWidget {
       onAllProjects: windows == null ? null : () => unawaited(windows.openProjects()),
       onProjectSettings: windows == null ? null : () => unawaited(windows.openSettings(target: SettingsTarget.project)),
       onSettings: windows == null ? null : () => unawaited(windows.openSettings()),
+      menu: menu,
     );
   }
 }
