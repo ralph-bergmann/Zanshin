@@ -15531,6 +15531,13 @@ Result: one correction per change and no feedback loop. A sampler after each com
 > - **A combined `dart analyze` over several packages drops `app`'s plugin findings** (seen in the same session, cause unknown): `dart analyze app packages/zanshin_ui` reports only `zanshin_ui`'s plugin findings, `dart analyze` in `app` alone reports all of them. The gate runs one package at a time and is not affected. To count findings, analyze each package on its own.
 > - **`ListModel` and the rail items** (Ralph's request, done in the same session): `BookmarkListModel` and `TagListModel` are one `ListModel` with the factory constructors `ListModel.bookmark` and `ListModel.tag`. The project graph tells the two apart through the qualifiers `bookmarkListModel` and `tagListModel`. The functions `bookmarksRailItem`, `tagsRailItem` and `undoTimelineRailItem` became the classes `ListRailItem` and `UndoTimelineRailItem`, subclasses of `ShellRailItem` in their feature folders. A constructor on `ShellRailItem` would make `shell` import `bookmarks` and `undo_timeline`, an import cycle that 11.24 rules out.
 
+> **Update 2026-11-21, after the 12.1–12.8 loop (Ralph, console session).** Ralph settled the questions the stories left in deferred-work.md:
+> - **12.h Refactor where possible.** A `State` that 12.3–12.8 kept without an accepted reason is refactored away: into a controller or `ValueNotifier` its owner creates, a view model, or a shared hover/press builder in `zanshin_ui`. Public API changes of `zanshin_ui` widgets are allowed; their callers follow in the same story. A `State` stays only where removing it would change behaviour (for example `InspectorCheckReveal`, where one shared notifier would reset every pane); it keeps its WHY ignore and the story lists it. Test probes are rewritten without a stateful probe where the test still checks the same thing (elements instead of `State`s). Stories 12.9a and 12.9b.
+> - **12.i Controllers stay decoupled from the view.** About 50 controllers from 12.3–12.8 hold their widget (swapped in `didUpdateWidget`), their `State` or a `BuildContext`; that moved the widget methods out without loosening the coupling. A controller or view model never holds its widget, the widget's `State` or a `BuildContext` (a `TickerProvider` interface is fine); changing inputs arrive as call arguments or as a `Listenable` the parent owns; the widget's own callbacks are wired in `build`; turning data into what the view shows stays in the view. Rule in project-context.md § Code Quality & Style Rules; 12.9a and 12.9b fix the existing controllers. An `inject_lints` rule that reports such fields follows with the two planned `assistedInject` rules after this epic.
+> - **12.j `prefer-moving-to-variable` does not apply to tests.** The DCM config excludes test files from it, and its ignores in test files go (12.9). Its ignores outside tests stay with their reasons.
+> - **12.k No topic dividers inside a class `inject_lints/member_ordering` sorts.** Dividers between top-level declarations stay; 12.9 removes the ones 12.1 stranded. Rule in project-context.md § Code Quality & Style Rules.
+> - **12.l Two more accepted ignore reasons:** a render-object argument Flutter fixes for the render object's life (`consistent-update-render-object` in `GraphViewport`), and the catalogue's stand-in for a generated `ViewModelFactory` (`avoid_manual_view_model_builder` in `app/widgetbook/catalogue_view_model.dart`).
+
 **House rules for this epic.**
 - **No change of behaviour.** These stories move code. They change nothing a user sees and nothing a test asserts. Existing tests change only where a symbol is renamed or a file moves. A story that touches a window checks it in the running catalogue with Marionette before it is done.
 - **Who owns which finding.** 12.1 and 12.2 own their rules in every file. 12.3–12.8 own every finding that is left in their files: the plugin rules, `prefer-extracting-callbacks` and `always-remove-listener`. 12.9 owns the file-structure rules in every file. A story leaves no finding it owns.
@@ -15540,10 +15547,12 @@ Result: one correction per change and no feedback loop. A sampler after each com
   - A test harness widget drives the widget under test through `setState`.
   - A test component needs several entry points (the plugin's README, `prefer_single_entry_point`).
   - A provider in a subcomponent's module scopes a singleton to that subcomponent (the plugin's README, `prefer_inject_over_provides`).
+  - A render-object argument Flutter fixes for the render object's life (decision 12.l).
+  - The catalogue's stand-in for a generated `ViewModelFactory` (decision 12.l).
   - Any other ignore is a question for Ralph, asked with a proposal.
 - **The gate between stories.** The gate stays red until 12.8 is done. Inside a `/story-loop`, the stories check with targeted runs and the full gate runs once at the end. Outside a loop, a story checks this: `dart analyze` and `dcm analyze` of the packages it touches report none of the findings it owns, and `flutter test` of those packages is green. 12.9 ends with a green `cargo make test-full`.
 
-**Sequencing.** 12.1 → 12.2 → 12.3–12.7 in any order → 12.8 → 12.9. 12.2 comes before the refactors because it touches nearly every test file. 12.8 follows the stories whose widgets its demos show.
+**Sequencing.** 12.1 → 12.2 → 12.3–12.7 in any order → 12.8 → 12.9a → 12.9b → 12.9. 12.2 comes before the refactors because it touches nearly every test file. 12.8 follows the stories whose widgets its demos show. 12.9b builds on 12.9a's `zanshin_ui` changes, and 12.9 splits and renames files once, after both.
 
 ---
 
@@ -15731,6 +15740,60 @@ Result: one correction per change and no feedback loop. A sampler after each com
 
 ---
 
+### Story 12.9a: States refactored, controllers decoupled — `zanshin_ui` and `zanshin_shell` [UI]
+*(Added 2026-11-21, Ralph — console session after the 12.1–12.8 loop; decisions 12.h and 12.i.)*
+
+**Motivation.** 12.7 kept ten `State`s in `zanshin_ui` and `zanshin_shell` without an accepted reason, and its controllers moved the widget methods out without loosening the coupling: nine of them hold the `State` that creates them (`_CoreController(this._state)`). Ralph decided to refactor where possible (12.h) and that a controller never holds its widget, the `State` or a `BuildContext` (12.i, project-context.md § Code Quality & Style Rules). The base package goes first, because 12.9b builds on its changes.
+
+**Scope.**
+1. Controllers that hold their `State`: `_CoreController` (`zs_control_core.dart`), `_SheetController` (`zs_sheet.dart`), `_MenuAnchorController` (`zs_menu.dart`), `_SegmentedController` (`zs_segmented.dart`), `_SelectController` (`zs_select.dart`), `_RadioController` (`zs_radio.dart`), `_DisclosureController` (`zs_disclosure.dart`), `_TextFieldController` and `_SearchFieldController` (`zs_text_field.dart`), and any other controller in the two packages that holds a widget, a `State` or a `BuildContext`. Each holds only its state and logic; changing inputs arrive as call arguments or a `Listenable`; the widget's callbacks are wired in `build`.
+2. The ten `State`s without an accepted reason (deferred-work.md "Surfaced in Story 12.7"): `ZsMenuAnchor` (`ZsMenuController` becomes a `ChangeNotifier` that owns the `MenuController`, reports `isOpen`, and reports the close when the anchor leaves the tree while open — 12.9b's `ProjectCapsule` needs exactly that), `ZsPresence`, `ZsSplitDivider`, `ZsTooltip`, `ZsTooltipBubble`, `ZsDisclosure` (drop the uncontrolled mode), `ZsSurface`, `FolderDropTarget`, `_RadioRow` and `ZsFieldListRow`. The ledger bullets name the proposed refactor for each.
+3. A shared hover/press builder in `zanshin_ui` that hands `hovered` and `pressed` to a builder and ends them when its element leaves the tree. `_RadioRow` and `ZsFieldListRow` use it; 12.9b's hover/press widgets will too. Its own `State` (a `MouseRegion` that leaves the tree reports no exit) is the one that remains, with a WHY ignore.
+4. The three test probes (`_FocusProbe` in `zs_menu_test.dart`, `_Probe` in `zs_fade_test.dart` and `zs_glass_test.dart`) turn stateless; the tests check the same thing through elements instead of `State`s.
+5. Callers in `app` follow every public API change in the same story, so the app still builds and its tests stay green.
+
+**Non-goals.** DI in `zanshin_ui`. Any change of a control's look, keys, semantics identifiers or keyboard behaviour. `app`'s own controllers (12.9b).
+
+**Depends on.** 12.7, 12.8.
+
+**Witnesses.**
+- No controller in `zanshin_ui` or `zanshin_shell` has a field of type `Widget`, `State` or `BuildContext`, and no `State` copies `widget` into a controller (checked with a search, its command recorded in the spec).
+- Every `avoid_stateful_widget` / `avoid-unnecessary-stateful-widgets` ignore left in the two packages names an accepted reason, or the story lists it as a behaviour-preserving exception.
+- `dart analyze` and `dcm analyze` of `zanshin_ui`, `zanshin_shell` and `app` report nothing new; `flutter test` is green in all three.
+- Marionette: the catalogue's control pages (states matrix, menus, select, text field, disclosure, split divider, tooltips) behave as before in Paper and Night.
+
+**Related:** 12.7, 12.9b.
+
+---
+
+### Story 12.9b: States refactored, controllers decoupled — `app`, the catalogue and the app's tests [UI]
+*(Added 2026-11-21, Ralph — console session after the 12.1–12.8 loop; decisions 12.h and 12.i.)*
+
+**Motivation.** 12.3–12.6 and 12.8 kept `State`s in `app` without an accepted reason, and about 40 of their controllers hold their widget (the `State` copies it in on every `didUpdateWidget`), the `State` or a `BuildContext`. Ralph decided to refactor where possible (12.h) and to keep controllers decoupled from the view (12.i).
+
+**Scope.**
+1. Controllers that hold their widget and get it swapped in `didUpdateWidget`: `ref_delete.dart`, `bookmark_list_view.dart`, `settings_window.dart`, `general_tab.dart`, `remotes_group.dart`, `project_capsule.dart`, `floating_shell.dart`, `graph_move_sheet.dart`, `graph_card_menu.dart` (3), `graph_inspector.dart` (3), `graph_gap_legend.dart`, `graph_controls.dart`, `file_masks.dart` (2).
+2. Controllers that hold their `State`: `_CanvasController` and `_CollapseHover` (`graph_canvas.dart`), `_GraphViewController`, `_MinimapController`, `_InspectorController` and `_CopyIdController` (`graph_inspector.dart`), `_DiffBodyController` (`inspector_diff.dart`), `_SearchFieldController` (`graph_search_field.dart`), `_ConfigFilePageController`, `_SettingsTextFieldController`.
+3. Controllers that keep a `BuildContext`: `push_sheet.dart:85`, `bookmark_list_view.dart:726`, `graph_search_field.dart:2220`, `graph_move_sheet.dart:275`, `graph_inspector.dart:3045`, `inspector_diff.dart:104`, `file_masks.dart:400`, `graph_card_menu.dart:846` and `:1581`, `graph_controls.dart:251`, `project_capsule.dart:161`. Lookups happen in the widget and reach the controller as arguments; flags that stand in for `mounted` go with them.
+4. The `State`s without an accepted reason (deferred-work.md "Surfaced in Story 12.3" to "12.6" and "12.8"): `RefDeleteSheet`, `WindowChromeBuilder`, `PushSheetHost`, `RefDeleteHost`, `BookmarkListPanel`, `_Files`, `ProjectCapsule` (on 12.9a's `ZsMenuController`), `_EditorGroup`, `SettingsProjectTab`, `_MenuHost`, `_NameSheetHost`, `_RefMenuHost`, `GraphMinimap`, `GraphGapCallout`, `_Description`, `_DiffPath` (a public API change of `InspectorDiffView` is allowed), `InspectorCheckReveal`, and the catalogue's `_GraphDemo`, `_OperationDemo`, `_ViewModelDemo`, `_MinimapDemo`. The ledger bullets name the proposed refactor for each.
+5. The hover/press widgets `_CollapseButton`, `_ClearButton`, `_ListItem` and `_MaskRow` use 12.9a's hover/press builder.
+6. Catalogue demo models that hold their demo widget or its `State` (check `_MatrixCellModel` in `controls.dart`, `_SheetModel` in `sync.dart`, `_DemoModel` in `undo_timeline.dart`, `_ShellDemoModel` in `shell.dart`) follow scope 1–3.
+7. `TestCard` (`graph_harness.dart`) turns stateless; the tests check that cards keep their state through elements instead of counting `initState`s.
+
+**Non-goals.** Any change of behaviour, look, keys or semantics identifiers. A refactor that would change behaviour is not done: that `State` keeps its WHY ignore and the story lists it (decision 12.h names `InspectorCheckReveal` as a likely case).
+
+**Depends on.** 12.9a.
+
+**Witnesses.**
+- No controller or view model in `app` (lib, widgetbook, test, integration_test) has a field of type `Widget`, `State` or `BuildContext`, and no `State` copies `widget` into a controller (checked with a search, its command recorded in the spec).
+- Every `avoid_stateful_widget` / `avoid-unnecessary-stateful-widgets` ignore left in `app` names an accepted reason, or the story lists it as a behaviour-preserving exception.
+- `dart analyze` and `dcm analyze` of `app` report nothing new; `flutter test` in `app` is green.
+- Marionette: the touched windows and catalogue folders behave as before (shell, bookmarks, push sheet, Projects, Settings, graph canvas and card menu, inspector, search, file masks, move sheet).
+
+**Related:** 12.3–12.6, 12.8, 12.9a.
+
+---
+
 ### Story 12.9: One public widget per file, each file named after its first class; DCM in the gate [lint]
 *(Added 2026-11-20, Ralph — console session. The same day decision 12.f took DCM's `prefer-single-widget-per-file` out, and decision 12.g brought it back as `inject_lints/prefer_single_widget_per_file`.)*
 
@@ -15741,15 +15804,18 @@ Result: one correction per change and no feedback loop. A sampler after each com
 2. `prefer-match-file-name` in the six packages. Move or rename a file, or move a class to the top, whichever keeps the folder easier to read. Imports, exports, tests and docs that name a moved file follow it. For test files, check DCM's options first; if a test file cannot match by nature, ask Ralph with a proposal.
 3. The gate runs `dcm analyze --fatal-style --fatal-warnings` for each Flutter package, next to its `dart analyze` step (Makefile.toml). `cargo xtask gate-plan` maps the package's paths and `linter/flutter.yaml` to that step (`crates/xtask/src/tasks/gate_plan.rs`).
 4. docs that list the gate's steps (CLAUDE.md, `_bmad-output/project-context.md`) name the DCM step.
+5. *(Added 2026-11-21, decision 12.j.)* The DCM config excludes test files from `prefer-moving-to-variable` (check how DCM 1.40 scopes a rule's `exclude`), and that rule's ignores in test files go. Its ignores outside tests stay.
+6. *(Added 2026-11-21, decision 12.k.)* Topic dividers (`// ---- name ----`) inside a class that `inject_lints/member_ordering` sorts go; dividers between top-level declarations stay.
 
 **Non-goals.** DCM for `packages/zanshin_core`, which uses `linter/dart.yaml`.
 
-**Depends on.** 12.1–12.8.
+**Depends on.** 12.1–12.8, 12.9a, 12.9b.
 
 **Witnesses.**
 - `dcm analyze` and `dart analyze` report no findings in the six Flutter packages, analyzed one package at a time.
 - `cargo make test-full` is green.
 - A DCM finding planted in a scratch change fails the gate (checked, then removed).
+- No `// ignore: prefer-moving-to-variable` is left in a test file, and DCM reports the rule in none.
 
 **Related:** 12.1.
 

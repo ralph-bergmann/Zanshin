@@ -469,6 +469,20 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   folders import each other without a cycle; `app/test/architecture/layers_test.dart`
   enforces both (Story 11.24).
 
+**Flutter widgets and their controllers (Ralph, 2026-11-21):**
+- A controller or view model holds state and logic only. It never holds its widget, the widget's
+  `State` or a `BuildContext`; an interface Flutter defines, such as `TickerProvider`, is fine.
+  Why: a controller that holds its widget needs the `State` to copy `widget` into it on every
+  `didUpdateWidget`, and a kept `BuildContext` looks things up after the element is gone.
+- Inputs that change reach the controller as arguments when the widget calls it
+  (`opened(ShellScope.maybeOf(context))`), or as a `Listenable` the parent owns.
+- The widget's own callbacks (`onOpen`, `onSelected`) are wired in `build`, not routed through the
+  controller. A callback stored in the controller goes stale when the parent rebuilds with a new one.
+- Turning data into what the view shows (menu entries, rows) stays in the view: a private widget or
+  a top-level function.
+- No topic dividers (`// ---- name ----`) inside a class that `inject_lints/member_ordering` sorts:
+  the sort groups members by kind and strands them. Dividers between top-level declarations stay.
+
 **Naming conventions:**
 - Rust: types `PascalCase`, functions/vars `snake_case`, consts `SCREAMING_SNAKE`,
   modules `snake_case`. `extern "C"` symbols `zanshin_<noun>_<verb>` (already in

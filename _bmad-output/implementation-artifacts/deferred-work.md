@@ -3280,24 +3280,28 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 12.1 (bmad-build-auto, 2026-11-20)
 
-- **Question for Ralph: an ignore whose reason is not one of Epic 12's four accepted ones — `consistent-update-render-object` on `GraphViewport.updateRenderObject`.** Low.
+- ~~**Question for Ralph: an ignore whose reason is not one of Epic 12's four accepted ones — `consistent-update-render-object` on `GraphViewport.updateRenderObject`.**~~ — DECIDED 2026-11-21 (Ralph, console session): accepted; the ignore stays with its reason, and "a render object argument Flutter fixes for the render object's life" joins Epic 12's accepted reasons (epics.md decision 12.l). Low.
   - `app/lib/src/features/graph/graph_viewport.dart`: `createRenderObject` passes `childManager: context as TwoDimensionalChildManager`; `updateRenderObject` sets every other argument. `RenderTwoDimensionalViewport` keeps the child manager final with no setter (Flutter's own `TwoDimensionalViewport` subclasses do the same), so DCM's finding has no code fix.
   - **Proposal:** keep the ignore with its reason ("the child manager is the element itself, fixed for the render object's life, and the render object has no setter for it") and accept it as a fifth reason: a render object argument Flutter fixes for the render object's life.
 - **Question for Ralph: the `avoid-unnecessary-stateful-widgets` ignore on the test leaf `_Probe` is not one of the four accepted reasons either.** Low.
   - `packages/zanshin_ui/test/materials/zs_glass_test.dart`: the test "… paints every glass solid, and switching it at runtime swaps both ways" reads `_Probe`'s `State` objects with `tester.stateList` and checks that the same ones survive the switch, so it must stay a `StatefulWidget` (the spec's own rule for this case).
   - **Proposal:** keep the ignore; it is the test's subject, not a harness widget's `setState`. Alternative without an ignore (found in review): make `_Probe` a `StatelessWidget` and compare `tester.elementList(find.byType(_Probe))` before and after the switch, since a surviving element also proves nothing was remounted; that changes what the test reads, so it waits for Ralph.
+  - **Follow-up:** Decided 2026-11-21 (Ralph, console session): refactor where possible — the test reads elements instead of `State`s, `_Probe` turns stateless (epics.md decision 12.h). Covered by Story 12.9a.
 - **The section dividers (`// ---- name ----`) no longer fit a class sorted by `inject_lints/member_ordering`.** Low.
   - The sort groups members by kind, so one topic spreads over fields, getters and methods; Story 12.1 moved each divider to the methods it names (e.g. `graph_card_render.dart`, `graph_stack_card.dart`, `projects_window.dart`), and fields and getters lost their labels. Stories 12.3–12.9 move code again and will strand dividers again.
   - **Follow-up:** Ralph decides the rule — drop topic dividers in sorted classes, or keep them on method blocks only — and it goes into `_bmad-output/project-context.md`; or "leave it".
+  - **2026-11-21, console session:** Ralph decided: no topic dividers inside a class `inject_lints/member_ordering` sorts; dividers between top-level declarations stay (epics.md decision 12.k; rule in project-context.md § Code Quality & Style Rules). Left: removing the stranded dividers. Covered by Story 12.9.
 
 ## Surfaced in Story 12.2 (bmad-build-auto, 2026-11-20)
 
 - **Question for Ralph: 275 ignores on repeated actions — `pumpAndSettle` (184) and `sendKeyEvent` / `sendKeyDownEvent` / `sendKeyUpEvent` / `sendKeyRepeatEvent` (91).** Medium.
   - DCM flags a repeated call whose result is not `void`, also as an awaited statement: `await tester.pumpAndSettle();` returns `Future<int>`, `sendKeyEvent` `Future<bool>`. A variable does not fit (it would be unused), so each occurrence carries `// ignore: prefer-moving-to-variable, settles again after a state change` or `… presses the key again after a state change`. This stretches the spec's accepted reason ("re-read after a state change on purpose, separate variables do not fit") from a value to an action. In most widget test files: `git grep -n 'settles again after a state change\|presses the key again after a state change'`.
   - **Follow-up:** Ralph picks one: accept the reason as written; or replace the ignores with one `Future<void>` test helper per package (an extension on `WidgetTester` that awaits `pumpAndSettle` / `sendKeyEvent` and drops the result — DCM skips `void` calls); or "leave it". The reason text sits on the first occurrence too, where "again" does not fit; reword it if the ignores stay.
+  - **2026-11-21, console session:** Ralph decided: `prefer-moving-to-variable` is excluded for test files in the DCM config, and the rule's ignores in test files go (epics.md decision 12.j). Covered by Story 12.9.
 - **Question for Ralph: 177 more ignores for awaited reads and for calls that must run again.** Low.
   - DCM also flags `final T x = await call();`, `final T x = call()!;` and the inner part of a chain kept whole as an initializer (`shell.calm.value.calm`), so per-state locals do not clear an awaited re-read. These got ignores with a reason: the real-repo reads in `app/test/features/graph/graph_ports_test.dart` (config, bookmarks, status, tags, remote bookmarks …, about 50), `await windows.mayClose()`, `await sync.pushConfig()`, `pushNow`, undo/delete re-runs, random draws (18; `graph_gaps_test.dart`, `graph_edges_test.dart`, `vertical_layout_test.dart`, `app/widgetbook/graph/synthetic_layout.dart`), `pumpWidget(g.build())` in `graph_anchor_test.dart` (17), and gesture starts. Full list: `git grep -n 'ignore: prefer-moving-to-variable' | grep -v 'settles again\|presses the key again'`. Two tests (`app/test/app/app_exit_handler_test.dart`, `app_window_coordinator_test.dart`) clear the rule instead by keeping the un-awaited `Future` in a local and awaiting it in the `expect`; the call runs at the same point.
   - **Follow-up:** Ralph confirms these reasons, or "leave it".
+  - **2026-11-21, console session:** Ralph decided: the ignores in test files go with the rule's exclusion for tests (epics.md decision 12.j); the ones outside tests (`app/widgetbook/graph/synthetic_layout.dart` and the like) stay with their reasons. Covered by Story 12.9.
 - **Tests that check what they check only because a call repeats (code unchanged, reasoned ignore on each call).** Low.
   - None of them passes by accident: in each the repeat is the point of the check (a cache, a fresh instance, a rebuild). No test was found that passes only because a value is read twice.
   - `app/test/features/graph/immutable_reasons_test.dart:57-65` — `reasons.reasonOf('op1', 'c1')` twice proves the cache, again after `invalidate()`.
@@ -3316,13 +3320,13 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 - **Question for Ralph: `RefDeleteSheet` keeps a `State` for its chosen option and hovered row.** Low.
   - `app/lib/src/features/bookmarks/ref_delete.dart`: the sheet runs on its own in `ref_delete_test.dart` and in `widgetbook/folders/bookmarks.dart`, where no parent holds the choice, so the flags stay in a `State` with an ignore whose `// WHY:` says the reason is not on the epic's list. The logic sits in `_RefDeleteSheetController`.
-  - **Follow-up:** Ralph picks one: accept the ignore; or the sheet takes a required `ValueNotifier<RefDeleteChoice>` that the host's controller creates per request (tests and catalogue create their own; changes the public constructor and two tests).
+  - **Follow-up:** Ralph picks one: accept the ignore; or the sheet takes a required `ValueNotifier<RefDeleteChoice>` that the host's controller creates per request (tests and catalogue create their own; changes the public constructor and two tests). Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `WindowChromeBuilder` keeps a `State` because it follows `View.of` in `didChangeDependencies`.** Low.
   - `app/lib/src/features/window/window_chrome_builder.dart`: the State holds only lifecycle methods; the watch moved to `_WindowChromeWatch`. The only other owner, `ZanshinAppViewModel`, would not follow a view change and would rebuild the whole `MaterialApp` per chrome report.
-  - **Follow-up:** accept the ignore, or add "a State that follows an inherited dependency such as `View.of`" to the epic's accepted reasons.
+  - **Follow-up:** accept the ignore, or add "a State that follows an inherited dependency such as `View.of`" to the epic's accepted reasons. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `OverlayPortalController` and `MenuController` as ignore reasons.** Low.
   - `PushSheetHost`, `RefDeleteHost` and `BookmarkListPanel` keep their `State` for an `OverlayPortalController` (with a text controller in the panel), and `_Files` in `app/lib/src/features/undo_timeline/operation_changes.dart` for the masks popover's `MenuController`. The epic names text, scroll and animation controllers; these two were read as the same kind.
-  - **Follow-up:** confirm, or move the portal state into `SyncModel` / `RefDeleteFlow` / `ListModel` (larger change).
+  - **Follow-up:** confirm, or move the portal state into `SyncModel` / `RefDeleteFlow` / `ListModel` (larger change). Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - ~~**Handed to Story 12.4: six new `prefer_injected_widget` findings in Settings.**~~ — RESOLVED 2026-11-21 (spec-12-4-widget-rules-projects-settings, commit f40c9d3c): the six Settings widgets take `@assistedInject` with every parameter `@assisted`; `prefer_injected_widget` is 0 in `app`. Medium.
   - `SettingsViewModel` is an `@inject` class now (the provider in `app_module.dart` is gone), so the plugin counts it as a graph type: `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup` take `vm`. Story 12.4 owns these files; 12.3 leaves them untouched.
   - **Follow-up:** Story 12.4 adds `@assistedInject` (with `vm` `@assisted`) there.
@@ -3334,64 +3338,64 @@ Ralph and Claude went through the inspector point by point; each point was check
   - **Follow-up:** none unless the switch looks different in the catalogue.
 - **inject.dart generator: an inline function type in an `@assisted` parameter is written without import prefixes.** Low.
   - The graph's factory for `ProjectGraphHost` emitted `Widget Function(BuildContext, ProjectGraphSlots)` unprefixed, which does not compile in `main.inject.dart`. A typedef (`ProjectGraphSlotsBuilder`) works around it. `dart analyze` does not see it because generated files are excluded.
-  - **Follow-up:** fix in inject.dart's generator; the typedef can stay.
+  - **Follow-up:** fix in inject.dart's generator; the typedef can stay. Decided 2026-11-21 (Ralph, console session): a session of its own in the inject.dart repo fixes it (proposed 2026-11-21; it needs the stable Flutter channel, which Ralph switches).
 - **The native menu bar was not looked at after the refactor.** Low.
   - The Marionette check in the catalogue covered the shell's pinned panel, the bookmarks row buttons and delete sheet, the undo timeline (Show changes, Tab to a row's actions), the push sheet (Allow) and the toast replay. `AppMenuBar` only gained `@assistedInject` (`app/lib/src/app/menu/app_menu.dart:738`) and has no catalogue page.
-  - **Follow-up:** none; a glance at the menu bar in the next real-app run.
+  - **Follow-up:** none; a glance at the menu bar in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
 ## Surfaced in Story 12.4 (bmad-build-auto, 2026-11-21)
 
 - **Question for Ralph: `ProjectCapsule` keeps a `State` to release its calm hold.** Low.
   - `app/lib/src/features/projects/project_capsule.dart`: no FocusNode or controller; `RawMenuAnchor` closes with `inDispose: true` and calls no `onClose` when it leaves the tree with its menu open, so only the capsule's own `dispose` can end the `CalmHold`. The ignore's `// WHY:` says so; the logic sits in `_CapsuleMenu`.
-  - **Follow-up:** accept the ignore; or in `zanshin_ui` make `ZsMenuController` a `Listenable` with `isOpen` and have `ZsMenuAnchor` report `onClose` when disposed while open, then the capsule turns stateless.
+  - **Follow-up:** accept the ignore; or in `zanshin_ui` make `ZsMenuController` a `Listenable` with `isOpen` and have `ZsMenuAnchor` report `onClose` when disposed while open, then the capsule turns stateless. Decided 2026-11-21 (Ralph, console session): refactor (epics.md decision 12.h). Covered by Story 12.9a (the `ZsMenuController` part) and Story 12.9b (the capsule).
 - **Question for Ralph: `_EditorGroup` (General tab) keeps a `State` for its Custom choice and detected launchers.** Low.
   - `app/lib/src/features/settings/general_tab.dart`: both last as long as the group's element (a tab switch starts them over); `settings_window_test.dart` pumps `SettingsGeneralTab` without the window, and `SettingsViewModel` was read-only in this story. Logic in `_EditorController`.
-  - **Follow-up:** accept the ignore; or move both into `SettingsViewModel` and reset them when the window's page key `(tab, page, root)` changes.
+  - **Follow-up:** accept the ignore; or move both into `SettingsViewModel` and reset them when the window's page key `(tab, page, root)` changes. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `SettingsProjectTab` keeps a `State` for the Custom… trunk flag.** Low.
   - `app/lib/src/features/settings/project_tab.dart`: the flag (`ValueNotifier<bool>`) shows the custom trunk field from its choice until the tab's element goes; no outside owner lives exactly that long, and the constructor (with its generated factory) stays as it is.
-  - **Follow-up:** accept the ignore; or hold the flag in `SettingsWindowController` (reset on a page-key change), which needs a new constructor parameter or a view-model field.
+  - **Follow-up:** accept the ignore; or hold the flag in `SettingsWindowController` (reset on a page-key change), which needs a new constructor parameter or a view-model field. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Note: the six Settings widgets carry `@assistedInject`, their factories are unused.** Low.
   - `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup`: every parameter `@assisted`, callers keep passing `vm`, as 12.3 did for `AppMenuBar`. Generated: `config_file_page.factory.dart`, `general_tab.factory.dart`, `immutable_page.factory.dart`, `project_tab.factory.dart`, `remotes_group.factory.dart`.
   - **Follow-up:** none.
 - **Note: the catalogue check of Projects and Settings was partial.** Low.
   - Looked at in Marionette: Projects window tree, filter, Moving (drag ghost, landing, faded source), clone form; Settings window General and Project tabs, Add remote form, Immutable commits page, Config file page with the Discard question. Not looked at: the capsule's menu, the General tab's lower groups (Editor, Identity) — the second window cannot be scrolled from Marionette, and the catalogue's main window lags while Settings is key. Tests cover both.
-  - **Follow-up:** a glance in the next real-app run.
+  - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
 ## Surfaced in Story 12.5 (bmad-build-auto, 2026-11-21)
 
 - **Question for Ralph: three card-menu hosts keep a `State` for state that lives exactly as long as their element.** Low.
   - `app/lib/src/features/graph/graph_card_menu.dart`: `_MenuHost` (the open card and its anchor box, resolved against the host's own render box; a remount drops them and clears `open`), `_NameSheetHost` (the shown sheet's request; its overlay portal hangs on the element), `_RefMenuHost` (the refs read on each opening). None has a FocusNode, ticker or controller; logic sits in `_MenuHostController`, `_SheetHostController`, `_RefReadController`.
-  - **Follow-up:** accept "state that lasts exactly as long as the element, with no outside owner" as an ignore reason; or keep one `State` per popover (`GraphCardMenuHost` / `_RefMenuHost` own one controller for menu, sheet and read state, `_MenuHost` / `_NameSheetHost` stateless, the render box through a `GlobalKey`) — fewer ignores, more code, a different rebuild scope to check.
+  - **Follow-up:** accept "state that lasts exactly as long as the element, with no outside owner" as an ignore reason; or keep one `State` per popover (`GraphCardMenuHost` / `_RefMenuHost` own one controller for menu, sheet and read state, `_MenuHost` / `_NameSheetHost` stateless, the render box through a `GlobalKey`) — fewer ignores, more code, a different rebuild scope to check. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `GraphMinimap` keeps a `State` without a vsync, FocusNode or own controller.** Low.
   - `app/lib/src/features/graph/graph_minimap.dart`: the `ScrollController` it watches is handed in; it owns the decoded raster `ui.Image`s, the `TextPainter`s and the hover notifier, which only the State's `dispose` frees when the minimap leaves the tree. Logic in `_MinimapController`.
-  - **Follow-up:** accept the ignore; or move raster and painter state into `GraphMinimapSource` / the view model — the images would then live as long as the view model, not the minimap.
+  - **Follow-up:** accept the ignore; or move raster and painter state into `GraphMinimapSource` / the view model — the images would then live as long as the view model, not the minimap. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `GraphGapCallout` keeps a `State` for its one `jj show` Future.** Low.
   - `app/lib/src/features/graph/graph_gap_callout.dart`: the Future for a Missing edge's hidden parents is created once in `initState`; no parent owns it (the canvas mounts the callout under `_GapFade(key: ValueKey(open))`).
-  - **Follow-up:** accept the ignore; or let the canvas controller create the Future when a gap opens and pass it in — the callout turns stateless, but its public parameter `show` becomes the Future.
+  - **Follow-up:** accept the ignore; or let the canvas controller create the Future when a gap opens and pass it in — the callout turns stateless, but its public parameter `show` becomes the Future. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: the canvas's `_CollapseButton` keeps a `State` for its hover look.** Low.
   - `app/lib/src/features/graph/graph_canvas.dart`: a `MouseRegion` that leaves the tree reports no exit, and the button leaves while hovered (a click collapses the run, the hot run changes, it scrolls out); a flag held by the canvas controller could show the hover look on a later button with no pointer over it. Logic in `_CollapseHover`, look in `_CollapseFace`.
-  - **Follow-up:** accept the ignore; or hold the flag in the canvas controller and reset it at every place the button can leave the tree.
+  - **Follow-up:** accept the ignore; or hold the flag in the canvas controller and reset it at every place the button can leave the tree. Decided 2026-11-21 (Ralph, console session): refactor where possible, through Story 12.9a's shared hover/press builder (epics.md decision 12.h). Covered by Story 12.9b.
 - **Note: the catalogue check of the graph was partial.** Low.
   - Looked at in Marionette: floating shell (select a card, inspector follows; right-click card menu opens), view-model viewport (select, scroll), Long history (minimap with day and year labels and viewport window, @ pill, card skeletons resolving while scrolling). Not reachable from Marionette: zoom (touch pinch is no ⌘-wheel/trackpad zoom), card drag, the gap legend popover (opens on hover or VoiceOver activation, not a pointer tap — same on the baseline). Tests cover them.
-  - **Follow-up:** a glance in the next real-app run.
+  - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
 ## Surfaced in Story 12.6 (bmad-build-auto, 2026-11-21)
 
 - **Question for Ralph: the inspector's `_Description` keeps a `State` for its "Show more" flag.** Low.
   - `app/lib/src/features/graph/graph_inspector.dart`: the flag must start closed whenever the element is replaced (it is keyed by change, and the describe form unmounts it). No listenable a parent owns has that lifetime; `InspectorViewModel` is off limits for UI state.
-  - **Follow-up:** accept the ignore; or a `ValueNotifier<bool>` in `_InspectorController`, reset by hand on each selection change and each form open/close.
+  - **Follow-up:** accept the ignore; or a `ValueNotifier<bool>` in `_InspectorController`, reset by hand on each selection change and each form open/close. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: three widgets keep a `State` so their hover or press look ends with their element.** Low.
   - `graph_search_field.dart` `_ClearButton` (the ✕ leaves when the field clears, usually under a still pointer), `revset_configs/revset_configs_window.dart` `_ListItem` (hover, press, focus ring; the list's children have no keys, so a state map keyed by entry would follow the id, not the pointer), `file_masks.dart` `_MaskRow`. Same case as Story 12.5's `_CollapseButton`: a `MouseRegion` that leaves the tree reports no exit.
-  - **Follow-up:** accept "interaction looks that end with the element" as an ignore reason; or a shared hover/press builder in `zanshin_ui` that hands `hovered`/`pressed` to a builder, used by these rows and buttons.
+  - **Follow-up:** accept "interaction looks that end with the element" as an ignore reason; or a shared hover/press builder in `zanshin_ui` that hands `hovered`/`pressed` to a builder, used by these rows and buttons. Decided 2026-11-21 (Ralph, console session): the shared hover/press builder (epics.md decision 12.h). Covered by Story 12.9a (the builder) and Story 12.9b (these three widgets).
 - **Question for Ralph: `InspectorDiffView`'s `_DiffPath` keeps a `State` for its "Copied" mark and timer.** Low.
   - `app/lib/src/features/graph/inspector_diff.dart`: the mark and its timer live exactly as long as the path's element; `InspectorDiffView` is public and stateless, and none of its callers (inspector, operation view, catalogue) owns a listenable. Logic in `_PathCopyController`.
-  - **Follow-up:** accept the ignore; or an optional `ValueListenable` parameter on `InspectorDiffView` that its callers own (public API change).
+  - **Follow-up:** accept the ignore; or an optional `ValueListenable` parameter on `InspectorDiffView` that its callers own (public API change). Decided 2026-11-21 (Ralph, console session): refactor where possible, a public API change is allowed (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: `InspectorCheckReveal` keeps a `State`.** Low.
   - `app/lib/src/features/graph/inspector_check_reveal.dart`: its `HardwareKeyboard` handler must be removed and its hover must end when the element goes. Logic in `_RevealController`.
-  - **Follow-up:** accept the ignore; or one keyboard-vs-pointer notifier owned by the inspector or shell and handed to every scope — a click in one pane would then reset every pane, a behaviour change.
+  - **Follow-up:** accept the ignore; or one keyboard-vs-pointer notifier owned by the inspector or shell and handed to every scope — a click in one pane would then reset every pane, a behaviour change. Decided 2026-11-21 (Ralph, console session): refactor where possible, without a behaviour change (epics.md decision 12.h). Covered by Story 12.9b.
 - **Note: the catalogue check of Story 12.6 was partial.** Low.
   - Driven in Marionette: inspector (file pick, arrow keys with the check reveal, diff options menu), graph search (menu, `a:` scope, author suggestions with the ✕), the Configurations window (select, duplicate, Cancel's Discard question), the move sheet (keyboard pick, the backwards warning), the file-masks popover. Not driven: hover looks and the copy-id bubble (no hover in Marionette). Tests cover them.
-  - **Follow-up:** a glance in the next real-app run.
+  - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
 ## Surfaced in Story 12.7 (bmad-build-auto, 2026-11-21)
 
@@ -3403,24 +3407,40 @@ Ralph and Claude went through the inspector point by point; each point was check
   - `zs_disclosure.dart` `ZsDisclosure`: its uncontrolled open flag. **Follow-up:** accept "an uncontrolled value the widget keeps"; or drop the uncontrolled mode (public API change).
   - `materials/zs_surface.dart` `ZsSurface`: the `GlobalKey` that keeps the content's state when the glass filter comes or goes. **Follow-up:** accept; or always keep clip and filter in the tree (more painting; the "no filter in the tree" contract goes).
   - `zanshin_shell` `FolderDropTarget`: retains and releases its view with the drop dispatcher. **Follow-up:** accept; or register the view in `RenderFolderDropTarget` (a render-object change).
+  - **Decided 2026-11-21 (Ralph, console session):** refactor where possible, public API changes in `zanshin_ui` allowed, callers follow; `_RadioRow` and `ZsFieldListRow` use the shared hover/press builder (epics.md decision 12.h). Covered by Story 12.9a.
 - **Question for Ralph: three `zanshin_ui` test probes keep a `State` because the test observes that `State`.** Low.
   - `test/controls/zs_menu_test.dart:886` `_FocusProbe` (focus from `initState`), `test/materials/zs_fade_test.dart:18` and `test/materials/zs_glass_test.dart:114` `_Probe` (count `initState`s, `tester.stateList`); none drives the widget under test through `setState`, the accepted harness reason.
-  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe.
+  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe. Decided 2026-11-21 (Ralph, console session): rewrite them without a stateful probe where the test still checks the same thing (epics.md decision 12.h). Covered by Story 12.9a.
 - ~~**The catalogue's split divider demo gets a maximum below its minimum in a narrow window.**~~ — RESOLVED 2026-11-21 (spec-12-8-widget-rules-catalogue-tests, commit 8f8f5032): the fixed 420 px sample gave max 88 < min 220 in any window; the side-by-side sample is now 720 px (max 388), so it drags; a smoke test fails on the old geometry. Low.
   - `app/widgetbook/folders/controls.dart:843`–`:844`: side by side, min 220 and max `room - 320`, so below 540 px of room the divider clamps (22 % in the Story 12.7 check) and does not drag. Pre-existing.
   - **Follow-up:** clamp the demo's maximum to at least its minimum, in Story 12.8 (it touches `app/widgetbook/`).
 - **Note: the catalogue check of Story 12.7 was partial.** Low.
   - Driven in Marionette (Paper and Night): the button state matrix, select (open, keyboard pick, focus back on the trigger), menu (keyboard to the Copy submenu, Esc), text field (focus, text, error border), scroll area, resize edge (drag), split divider (drag; the demo's maximum is below its minimum, so it clamps to 22 %). Not driven: hover looks (no hover in Marionette). Tests cover them.
-  - **Follow-up:** a glance in the next real-app run.
+  - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
 ## Surfaced in Story 12.8 (bmad-build-auto, 2026-11-21)
 
-- **Question for Ralph: the catalogue builds its `ViewModelBuilder` by hand.** Low.
+- ~~**Question for Ralph: the catalogue builds its `ViewModelBuilder` by hand.**~~ — DECIDED 2026-11-21 (Ralph, console session): accepted; the ignore stays with its reason, and "the catalogue's stand-in for a generated ViewModelFactory" joins Epic 12's accepted reasons (epics.md decision 12.l). Low.
   - `app/widgetbook/catalogue_view_model.dart` `catalogueViewModelFactory`: build_runner does not read `app/widgetbook`, so the catalogue has no generated factory; the one hand-built `ViewModelBuilder` carries an `inject_lints/avoid_manual_view_model_builder` ignore.
   - **Follow-up:** accept "the catalogue's stand-in for a generated factory"; or let build_runner read `app/widgetbook` and give the catalogue a DI component (more setup for a review tool).
 - **Question for Ralph: four graph demos keep a `State` because they follow their knobs in `didUpdateWidget`.** Low.
   - `app/widgetbook/folders/graph.dart` `_GraphDemo` (`nowMs` into its `GraphCardController`), `_OperationDemo` (the transition from the last shown layout), `_ViewModelDemo` and `_MinimapDemo` (re-apply the knobs to the kept model; kept across knobs by `Expando` keys). Their other methods moved to top-level functions.
-  - **Follow-up:** accept "a demo that follows its knobs"; or give `GraphCanvas` a `nowMs` input and let it work out the transition itself (touches `app/lib`), and give the two view-model demos a model that takes the knob values as setters, with the `Expando` key on its `ViewModelBuilder`.
+  - **Follow-up:** accept "a demo that follows its knobs"; or give `GraphCanvas` a `nowMs` input and let it work out the transition itself (touches `app/lib`), and give the two view-model demos a model that takes the knob values as setters, with the `Expando` key on its `ViewModelBuilder`. Decided 2026-11-21 (Ralph, console session): refactor where possible (epics.md decision 12.h). Covered by Story 12.9b.
 - **Question for Ralph: the graph test harness `TestCard` keeps a `State` because the test observes it.** Low.
   - `app/test/features/graph/graph_harness.dart` `TestCard`: the tests count its `initState`s to check that cards keep their state (same case as 12.7's `zanshin_ui` probes).
-  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe.
+  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe. Decided 2026-11-21 (Ralph, console session): rewrite them without a stateful probe where the test still checks the same thing (epics.md decision 12.h). Covered by Story 12.9b.
+
+## Surfaced in the console session after the Epic 12 loop (2026-11-21)
+
+- **About 50 controllers hold their widget, their `State` or a `BuildContext`.** Medium.
+  - The Epic 12 refactors moved widget methods into controllers that keep full access to the view. Widget held and swapped in `didUpdateWidget` (18, all in `app`, e.g. `project_capsule.dart:99` `_menu.capsule = widget`, `general_tab.dart:484`, `graph_move_sheet.dart:114`, `graph_inspector.dart:2311/:3010/:4233`, `graph_card_menu.dart:977/:1309/:1475`); `State` held (`_XController(this._state)`, about 20: `zs_control_core.dart:204`, `zs_menu.dart:316`, `zs_text_field.dart:425/:782`, `zs_sheet.dart:210`, `zs_select.dart:211`, `zs_segmented.dart:223`, `zs_radio.dart:121`, `zs_disclosure.dart:98`, `graph_canvas.dart:280/:2174`, `graph_view.dart:168`, `graph_minimap.dart:633`, `graph_inspector.dart:1430/:1850`, `inspector_diff.dart:1592`, `graph_search_field.dart:158`, `config_file_page.dart:216`, `settings_widgets.dart:323`); `BuildContext` held (11, e.g. `project_capsule.dart:161`, where a `_disposed` flag stands in for `mounted`). A forgotten mirror line leaves the controller on an old configuration, and lookups through a kept context can run after the element is gone.
+  - **Follow-up:** Ralph decided (2026-11-21): controllers hold state and logic only, never the widget, the `State` or a `BuildContext` (rule in project-context.md § Code Quality & Style Rules; epics.md decision 12.i). Covered by Story 12.9a (`zanshin_ui`, `zanshin_shell`) and Story 12.9b (`app`).
+- **An `inject_lints` rule that reports a `Widget`, `State` or `BuildContext` field in a controller.** Low.
+  - It would catch the pattern above in later stories; a class that is neither a widget nor a `State` (a `ChangeNotifier`, a `Listenable`) with a field of one of these types.
+  - **Follow-up:** Ralph decided (2026-11-21): build it in Ralph's lints repo together with the two planned `assistedInject` rules, after the Epic 12 loop.
+- **The test "Story 10.41: text_field.dart under -w" fails under a plain `flutter test`.** Low.
+  - It passes under `cargo make test-app`; it likely reads the local jj config (seen in the Story 12.8 run).
+  - **Follow-up:** pin the test's environment (console session, 2026-11-21).
+- **The catalogue's Floating shell › Controls demo overflows at a window width of 1000.** Low.
+  - A RenderFlex overflow error (seen in the Story 12.8 run).
+  - **Follow-up:** fix the demo's layout and check it with Marionette (console session, 2026-11-21).

@@ -12,7 +12,10 @@ context:
   - '{project-root}/../lints/README.md'
 warnings: ['oversized']
 deferred:
-  - 'catalogueViewModelFactory (app/widgetbook/catalogue_view_model.dart) builds the catalogue''s one ViewModelBuilder by hand behind an avoid_manual_view_model_builder ignore, because build_runner does not read app/widgetbook; proposal: accept, or let build_runner read app/widgetbook and give the catalogue a DI component'
+  - summary: >-
+      catalogueViewModelFactory (app/widgetbook/catalogue_view_model.dart) builds the catalogue's one ViewModelBuilder by hand behind an avoid_manual_view_model_builder ignore, because build_runner does not read app/widgetbook; proposal: accept, or let build_runner read app/widgetbook and give the catalogue a DI component
+    resolved: >-
+      2026-11-21 — decided (Ralph, console session): accepted; the ignore stays with its reason (epics.md decision 12.l).
   - '_GraphDemo, _OperationDemo, _ViewModelDemo and _MinimapDemo (app/widgetbook/folders/graph.dart) keep a State because they follow their knobs in didUpdateWidget; proposal: accept "a demo that follows its knobs", or give GraphCanvas a nowMs input and its own transition (touches app/lib) and the two view-model demos a model with knob setters, the Expando key on its ViewModelBuilder'
   - 'TestCard (app/test/features/graph/graph_harness.dart) keeps a State because the tests count its initStates; proposal: accept "a probe whose State is what the test observes" (as 12.7''s probes), or rewrite those tests without a stateful probe'
 ---
