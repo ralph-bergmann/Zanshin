@@ -3392,3 +3392,23 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Note: the catalogue check of Story 12.6 was partial.** Low.
   - Driven in Marionette: inspector (file pick, arrow keys with the check reveal, diff options menu), graph search (menu, `a:` scope, author suggestions with the ✕), the Configurations window (select, duplicate, Cancel's Discard question), the move sheet (keyboard pick, the backwards warning), the file-masks popover. Not driven: hover looks and the copy-id bubble (no hover in Marionette). Tests cover them.
   - **Follow-up:** a glance in the next real-app run.
+
+## Surfaced in Story 12.7 (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: ten `zanshin_ui` / `zanshin_shell` widgets keep a `State` without an accepted reason.** Low.
+  - `zs_menu.dart` `ZsMenuAnchor`: the RawMenuAnchor's `MenuController`, the `ZsMenuController` it makes when none is given, and whether the menu leaves. **Follow-up:** accept; or `ZsMenuController` as a `ChangeNotifier` that owns the `MenuController`, passed by every caller (public API change).
+  - `zs_presence.dart` `ZsPresence` (exit `Timer`), `zs_split_divider.dart` `ZsSplitDivider` (cursor `OverlayPortalController`, drag, last reported value). **Follow-up:** accept; or a controller owned by each caller (public API change).
+  - `zs_tooltip.dart` `ZsTooltip` (RawTooltip `GlobalKey`, focus timer) and `ZsTooltipBubble` (closing-animation listener). **Follow-up:** accept; or let the hosts report the closing (touches `ZsTooltip` and the graph's affordance layer).
+  - `zs_radio.dart` `_RadioRow` and `zs_field_list.dart` `ZsFieldListRow`: hover/press looks that must end with the element (same case as 12.5's `_CollapseButton`, 12.6's `_ClearButton`). **Follow-up:** accept "interaction looks that end with the element"; or a shared hover/press builder in `zanshin_ui`.
+  - `zs_disclosure.dart` `ZsDisclosure`: its uncontrolled open flag. **Follow-up:** accept "an uncontrolled value the widget keeps"; or drop the uncontrolled mode (public API change).
+  - `materials/zs_surface.dart` `ZsSurface`: the `GlobalKey` that keeps the content's state when the glass filter comes or goes. **Follow-up:** accept; or always keep clip and filter in the tree (more painting; the "no filter in the tree" contract goes).
+  - `zanshin_shell` `FolderDropTarget`: retains and releases its view with the drop dispatcher. **Follow-up:** accept; or register the view in `RenderFolderDropTarget` (a render-object change).
+- **Question for Ralph: three `zanshin_ui` test probes keep a `State` because the test observes that `State`.** Low.
+  - `test/controls/zs_menu_test.dart:886` `_FocusProbe` (focus from `initState`), `test/materials/zs_fade_test.dart:18` and `test/materials/zs_glass_test.dart:114` `_Probe` (count `initState`s, `tester.stateList`); none drives the widget under test through `setState`, the accepted harness reason.
+  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe.
+- **The catalogue's split divider demo gets a maximum below its minimum in a narrow window.** Low.
+  - `app/widgetbook/folders/controls.dart:843`–`:844`: side by side, min 220 and max `room - 320`, so below 540 px of room the divider clamps (22 % in the Story 12.7 check) and does not drag. Pre-existing.
+  - **Follow-up:** clamp the demo's maximum to at least its minimum, in Story 12.8 (it touches `app/widgetbook/`).
+- **Note: the catalogue check of Story 12.7 was partial.** Low.
+  - Driven in Marionette (Paper and Night): the button state matrix, select (open, keyboard pick, focus back on the trigger), menu (keyboard to the Copy submenu, Esc), text field (focus, text, error border), scroll area, resize edge (drag), split divider (drag; the demo's maximum is below its minimum, so it clamps to 22 %). Not driven: hover looks (no hover in Marionette). Tests cover them.
+  - **Follow-up:** a glance in the next real-app run.
