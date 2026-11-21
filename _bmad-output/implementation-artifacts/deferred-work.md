@@ -3441,6 +3441,12 @@ Ralph and Claude went through the inspector point by point; each point was check
   - `builder(context, hovered: …, pressed: …)` instead of the spec's positional `builder(context, hovered, pressed)`: the lint set enables `avoid_positional_boolean_parameters` and has no ignore for it.
   - **Follow-up:** none now; `_CollapseButton`, `_ClearButton`, `_ListItem` and `_MaskRow` take the named form when Story 12.9b moves them onto the builder.
 
+## Surfaced in Story 12.9b (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: the Project menu's owner is `HomePageViewModel`, not `FloatingShellViewModel`.** Low.
+  - The spec names `FloatingShellViewModel` (`shell/`) as the owner of the new `ProjectCapsuleMenu` (`projects/`). `projects/` already imports `shell/`, so the owner there would make the two feature folders import each other, which `app/test/architecture/layers_test.dart` rejects. `HomePageViewModel` (`home/`, which imports both) owns and disposes it instead and hands it to the capsule through `_Place`; both view models live exactly as long as the `HomePage`.
+  - **Follow-up:** leave it (proposal); or allow `shell/` → `projects/` in the layer rule and move the menu to `FloatingShellViewModel`.
+
 ## Surfaced in the console session after the Epic 12 loop (2026-11-21)
 
 - **About 50 controllers hold their widget, their `State` or a `BuildContext`.** Medium.
