@@ -2,11 +2,11 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -444,7 +444,6 @@ void main() {
     tester,
   ) async {
     actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
-    // ignore: prefer-moving-to-variable, runs the verb again after a state change
     await tester.runAsync(() => model.run(const GraphAbandon(<String>[_c])));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -457,7 +456,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     actions.refuse = staleError('stale');
-    // ignore: prefer-moving-to-variable, runs the verb again after a state change
     await tester.runAsync(() => model.run(const GraphAbandon(<String>[_c])));
     await tester.pump();
     expect(toasts.current, isNull);

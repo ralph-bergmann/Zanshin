@@ -5,24 +5,6 @@ import 'package:flutter/widgets.dart';
 
 import 'folder_drop_dispatcher.dart';
 
-/// A folder drag over a [FolderDropTarget].
-@immutable
-class FolderDragDetails {
-  const FolderDragDetails({required this.paths, required this.localPosition, required this.globalPosition});
-
-  /// The absolute paths of the dragged folders; never empty. Finder aliases and symlinks are resolved, packages
-  /// (`.app`, `.xcodeproj`, …) are left out, and each path appears once. Paths are not canonicalized (a symlinked
-  /// parent directory stays as dragged), and they are read when the drag enters, so check that they still exist
-  /// before using them.
-  final List<String> paths;
-
-  /// The pointer position in the target's coordinate space.
-  final Offset localPosition;
-
-  /// The pointer position in the view's logical pixels.
-  final Offset globalPosition;
-}
-
 /// Accepts folders dragged in from other apps, such as Finder (macOS).
 ///
 /// The target is the innermost [FolderDropTarget] under the pointer, found
@@ -57,6 +39,24 @@ class FolderDropTarget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _FolderDropRegion(target: this, child: child);
+}
+
+/// A folder drag over a [FolderDropTarget].
+@immutable
+class FolderDragDetails {
+  const FolderDragDetails({required this.paths, required this.localPosition, required this.globalPosition});
+
+  /// The absolute paths of the dragged folders; never empty. Finder aliases and symlinks are resolved, packages
+  /// (`.app`, `.xcodeproj`, …) are left out, and each path appears once. Paths are not canonicalized (a symlinked
+  /// parent directory stays as dragged), and they are read when the drag enters, so check that they still exist
+  /// before using them.
+  final List<String> paths;
+
+  /// The pointer position in the target's coordinate space.
+  final Offset localPosition;
+
+  /// The pointer position in the view's logical pixels.
+  final Offset globalPosition;
 }
 
 class _FolderDropRegion extends SingleChildRenderObjectWidget {

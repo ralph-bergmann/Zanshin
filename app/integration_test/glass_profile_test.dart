@@ -10,14 +10,15 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_flutter/inject_flutter.dart';
-import 'package:zanshin/src/features/graph/graph_controls.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
+import 'package:zanshin/src/features/graph/graph_view_controls.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
+import 'package:zanshin/src/features/graph/new_change_button.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/projects/project_capsule.dart' show ProjectCapsuleMenu;
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
@@ -42,11 +43,11 @@ import 'package:zanshin_core/zanshin_core.dart'
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../widgetbook/catalogue.dart' show catalogueAppBuilder;
 import '../widgetbook/catalogue_view_model.dart';
 import '../widgetbook/folders/projects.dart' show demoCapsule;
 import '../widgetbook/graph/fake_graph_source.dart';
 import '../widgetbook/graph/synthetic_layout.dart';
+import '../widgetbook/zanshin_catalogue.dart' show catalogueAppBuilder;
 
 /// `--dart-define=GLASS=off` paints every island solid (Reduce transparency: no `BackdropFilter`, DS
 /// tokens/transparency.css); anything else keeps the glass.

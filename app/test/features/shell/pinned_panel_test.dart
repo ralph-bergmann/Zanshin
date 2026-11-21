@@ -9,6 +9,7 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/graph_insets.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
+import 'package:zanshin/src/features/shell/shell_panel_motion.dart';
 import 'package:zanshin/src/features/shell/shell_scope.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -121,7 +122,6 @@ void main() {
   ) async {
     final _Rig rig = await _pump(tester);
     rig.controller.activate('bookmarks');
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsIdentifier('panel-close'));
     await tester.pump();
@@ -135,12 +135,10 @@ void main() {
     expect(find.byType(PinnedPanel), findsNothing);
 
     rig.controller.activate('bookmarks');
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     rig.controller.activate('undo');
     await tester.pump();
     expect(_opacity(tester), 0, reason: 'a new panel replaces the old one and enters again');
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(PinnedPanel), matching: find.text('Undo Timeline')), findsOneWidget);
   });
@@ -230,7 +228,6 @@ void main() {
   ) async {
     final _Rig rig = await _pump(tester, window: const Size(1192, 900), inspector: true);
     rig.controller.activate('bookmarks');
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final (double width, double panel, double inspector) in const <(double, double, double)>[
       (1192, 300, 460),
@@ -238,14 +235,12 @@ void main() {
       (1052, 240, 380),
     ]) {
       useShellWindow(tester, Size(width, 900));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(_panel(tester).width, panel, reason: '$width');
       expect(tester.getSize(find.byKey(const Key('inspector'))).width, inspector, reason: '$width');
     }
     final Finder pinnedPanel = find.byType(PinnedPanel);
     useShellWindow(tester, const Size(1051, 900));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(pinnedPanel, findsNothing);
     expect(_edge, findsNothing);
@@ -253,11 +248,9 @@ void main() {
     expect(rig.controller.pinnedId, 'bookmarks');
     expect(tester.widget<ZsIconButton>(_button('bookmarks')).active, isTrue);
     useShellWindow(tester, const Size(1111, 900));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(pinnedPanel, findsNothing);
     useShellWindow(tester, const Size(1112, 900));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_panel(tester).width, 300);
     expect(rig.controller.panelWidth, 300, reason: 'a narrow window never changes the stored width');
@@ -271,17 +264,14 @@ void main() {
       final ShellController controller = rig.controller..activate('undo');
       final Finder pinnedPanel = find.byType(PinnedPanel);
       final Finder bookmarksButton = _button('bookmarks');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(controller.flyoutOpen, isTrue, reason: 'a pin without room shows as the flyout');
       controller.closeFlyout();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pinnedPanel, findsNothing);
       final GraphInsets before = rig.insets.last;
 
       await tester.tap(bookmarksButton);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(controller.pinnedId, 'bookmarks');
       expect(_panel(tester, identifier: 'flyout'), const Rect.fromLTWH(76, 68, 300, 900 - 80));
@@ -297,26 +287,21 @@ void main() {
       );
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pinnedPanel, findsNothing);
       expect(controller.pinnedId, 'bookmarks');
 
       await tester.tap(bookmarksButton);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pinnedPanel, findsOneWidget);
       await tester.tapAt(const Offset(600, 500));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pinnedPanel, findsNothing);
       expect(controller.pinnedId, 'bookmarks');
 
       await tester.tap(bookmarksButton);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.tap(bookmarksButton);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pinnedPanel, findsNothing);
       expect(controller.pinnedId, isNull, reason: 'a click on its button while it shows closes it and unpins');
@@ -335,12 +320,10 @@ void main() {
       rig.controller
         ..panelWidth = remembered
         ..activate('undo');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(rig.controller.flyoutOpen, isTrue);
       expect(_panel(tester, identifier: 'flyout').width, shown, reason: 'remembered $remembered');
       rig.controller.unpin();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
     }
   });

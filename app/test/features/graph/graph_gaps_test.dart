@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
-import 'package:zanshin/src/features/graph/graph_edges.dart';
+import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
 import 'package:zanshin/src/features/graph/graph_gap_callout.dart';
 import 'package:zanshin/src/features/graph/graph_gaps.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
@@ -196,13 +196,9 @@ void main() {
       final double height = g.verticalBottoms.reduce(math.max) + 10;
       var hits = 0;
       for (var i = 0; i < 2000; i++) {
-        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double x0 = random.nextDouble() * width;
-        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double x1 = x0 + (i.isEven ? 6 : random.nextDouble() * 600);
-        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double y0 = random.nextDouble() * height;
-        // ignore: prefer-moving-to-variable, each call draws a new random number
         final double y1 = y0 + (i.isEven ? 2 : random.nextDouble() * 400);
         final List<int> expected = scan(x0, x1, y0, y1);
         hits += expected.length;
@@ -227,7 +223,6 @@ void main() {
       final double width = p.rows.metrics.planeWidth(layout.colCount);
       final double height = p.rows.contentHeight;
       for (var i = 0; i < 1000; i++) {
-        // ignore: prefer-moving-to-variable, each call draws a new random number
         final window = Rect.fromLTWH(random.nextDouble() * width, random.nextDouble() * height, 800, 600);
         expect(p.gaps.gapsIn(window), <int>[
           for (var g = 0; g < p.gaps.gaps.length; g++)
@@ -688,14 +683,12 @@ void main() {
       await tester.pumpAndSettle();
 
       await mouse.moveTo(away);
-      // ignore: prefer-moving-to-variable, each pump needs a new layout object, which is what closes the callout
       await tester.pumpWidget(canvasOf(tall()));
       await tester.pump(const Duration(seconds: 1));
       final Iterable<RenderGraphViewport> viewportsAfterPan = tester.allRenderObjects.whereType<RenderGraphViewport>();
       final RenderGraphViewport render = viewportsAfterPan.single;
       final Offset scrolled = marker - Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels);
       await openAt(tester, mouse, scrolled);
-      // ignore: prefer-moving-to-variable, each pump needs a new layout object, which is what closes the callout
       await tester.pumpWidget(canvasOf(tall()));
       expect(callout, findsNothing, reason: 'a new layout');
 
@@ -752,7 +745,6 @@ void main() {
         ),
       );
       await tester.pump();
-      // ignore: prefer-moving-to-variable, reads the callout again after a pump
       expect(hiddenShown(), same(hidden));
       expect(find.text('hidden01'), findsOneWidget);
       expect(firstReads, <String>['s']);
@@ -765,7 +757,6 @@ void main() {
       await openAt(tester, mouse, stub.point);
       expect(secondReads, <String>['s']);
       expect(firstReads, <String>['s']);
-      // ignore: prefer-moving-to-variable, reads the callout again after a pump
       expect(hiddenShown(), isNot(same(hidden)));
       await tester.pump();
       expect(find.text('other012'), findsOneWidget);
@@ -774,7 +765,6 @@ void main() {
       await mouse.moveTo(away);
       await tester.pump(const Duration(seconds: 1));
       await openAt(tester, mouse, marker.point);
-      // ignore: prefer-moving-to-variable, reads the callout again after a pump
       expect(hiddenShown(), isNull);
       expect(secondReads, <String>['s']);
       await mouse.moveTo(away);

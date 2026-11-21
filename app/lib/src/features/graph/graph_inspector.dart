@@ -27,22 +27,72 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../projects/projects_environment.dart' show DiffContext;
 import '../window/app_window_actions.dart';
-import 'file_masks.dart';
+import 'file_mask_matcher.dart';
+import 'file_masks_anchor.dart';
+import 'file_masks_button.dart';
+import 'file_masks_hint.dart';
+import 'graph_actions.dart';
 import 'graph_card.dart';
 import 'graph_drag.dart';
 import 'graph_layout.dart';
-import 'graph_ports.dart';
+import 'graph_source.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
-import 'immutable_reasons.dart';
+import 'immutable_reason_builder.dart';
+import 'inspector_check.dart';
+import 'inspector_check_gutter.dart';
 import 'inspector_check_reveal.dart';
-import 'inspector_diff.dart';
-import 'inspector_file_tree.dart';
-import 'inspector_path_label.dart';
+import 'inspector_diff_view.dart';
+import 'inspector_file_row.dart';
+import 'inspector_folder_row.dart';
+import 'inspector_list_row.dart';
+import 'inspector_text_button.dart';
 import 'inspector_viewed_store.dart';
 import 'project_files.dart';
 
 final _log = Logger('zanshin.inspector');
+
+/// The inspector (Story 10.8; DS ui_kits/desktop/inspector.jsx, kit.css:90-128): the selected change on the panel
+/// island. Story 10.38 (design `Inspector Study.html`, DESIGN-SYSTEM-SYNC #25): a fixed header, a top part at its
+/// natural height up to 48 % of the space below the header (then it scrolls: the title or a form, meta, chips,
+/// actions), and the split of files and diff filling the rest; the composer at the bottom. The split puts the files
+/// beside the diff once the inspector is 780 points wide and above it below 740; between the two the last layout stays.
+///
+/// - **Header:** the full change id, jj's unique prefix bold (one `Text.rich`, the commit id as its tooltip); the
+///   flags "@ Working copy" (gold), Immutable (the hatch swatch; not on the root), Empty, Merge, Conflict; Close (Esc).
+/// - **Title = describe:** the subject in `--type-inspector-title` and the rest of the description (at most 3 lines,
+///   then "Show more" / "Show less"); on a mutable
+///   change it is a control that opens the describe form (the pen on hover or focus), an undescribed one reading
+///   "Describe this change…". The form replaces it in place: Summary and Details, ↩ in Summary or ⌘↩ save, the
+///   command, Cancel and the gold Save.
+/// - **Meta:** author · date · parents; **chips:** the bookmarks with ✓ / local / remote.
+/// - **Actions** (hidden while the form is open): immutable "New change on top"; @ "New change", "Squash ▾",
+///   "Abandon"; else "Edit", "Squash ▾", "Abandon" — each tooltip the full command. The Squash menu button (Story
+///   10.36) opens "Squash into parent" and "Absorb into ancestors", each row's command its hint and its tooltip the
+///   reason it is off, else the command: Squash is disabled only with jj's refusal and opens the squash form when jj
+///   would ask for a combined description (Story 10.25); Absorb with jj's refusal, or when no hunk is absorbable.
+/// - **Changes:** the files pane — the file count, the viewed counter with Mark all / Reset, one row per file with its
+///   quiet word and ✓ in a scroll of its own (one Tab stop with Finder's keys: ↑ ↓ show the next file, Space picks, V
+///   marks Viewed) — and the focused file's diff block (Story 10.24) with a divider between them whose share is
+///   remembered per layout; or the empty, stale or refusal text. On a mutable change each row and the header have a
+///   checkbox, and a hunk of several parts a checkbox per part; each pane shows its unpicked boxes only while the
+///   pointer or keyboard focus is in it (Story 10.42, [InspectorCheckReveal]).
+/// - **Composer** (Story 10.25; DS inspector.jsx:40-79, kit.css:129-144): at the island's bottom while composing.
+/// - **Esc:** the squash form closes; in a composer field with a draft it leaves the field; in a field with a changed
+///   describe draft it leaves the field; else it closes the form, else on another change than @ it clears the picks
+///   (Story 10.26), else the selection.
+// WHY: Flutter needs a State for the top part's ScrollController and the inspector's and composer's FocusNodes.
+// ignore: inject_lints/avoid_stateful_widget
+class GraphInspector extends StatefulWidget {
+  /// The inspector of [model].
+  const GraphInspector({required this.model, super.key});
+
+  /// The model.
+  final InspectorViewModel model;
+
+  @override
+  State<GraphInspector> createState() => _GraphInspectorState();
+}
 
 /// The describe form's two fields.
 typedef InspectorDraft = ({String summary, String details});
@@ -1367,48 +1417,6 @@ class InspectorViewModel extends ChangeNotifier {
     }
     super.dispose();
   }
-}
-
-/// The inspector (Story 10.8; DS ui_kits/desktop/inspector.jsx, kit.css:90-128): the selected change on the panel
-/// island. Story 10.38 (design `Inspector Study.html`, DESIGN-SYSTEM-SYNC #25): a fixed header, a top part at its
-/// natural height up to 48 % of the space below the header (then it scrolls: the title or a form, meta, chips,
-/// actions), and the split of files and diff filling the rest; the composer at the bottom. The split puts the files
-/// beside the diff once the inspector is 780 points wide and above it below 740; between the two the last layout stays.
-///
-/// - **Header:** the full change id, jj's unique prefix bold (one `Text.rich`, the commit id as its tooltip); the
-///   flags "@ Working copy" (gold), Immutable (the hatch swatch; not on the root), Empty, Merge, Conflict; Close (Esc).
-/// - **Title = describe:** the subject in `--type-inspector-title` and the rest of the description (at most 3 lines,
-///   then "Show more" / "Show less"); on a mutable
-///   change it is a control that opens the describe form (the pen on hover or focus), an undescribed one reading
-///   "Describe this change…". The form replaces it in place: Summary and Details, ↩ in Summary or ⌘↩ save, the
-///   command, Cancel and the gold Save.
-/// - **Meta:** author · date · parents; **chips:** the bookmarks with ✓ / local / remote.
-/// - **Actions** (hidden while the form is open): immutable "New change on top"; @ "New change", "Squash ▾",
-///   "Abandon"; else "Edit", "Squash ▾", "Abandon" — each tooltip the full command. The Squash menu button (Story
-///   10.36) opens "Squash into parent" and "Absorb into ancestors", each row's command its hint and its tooltip the
-///   reason it is off, else the command: Squash is disabled only with jj's refusal and opens the squash form when jj
-///   would ask for a combined description (Story 10.25); Absorb with jj's refusal, or when no hunk is absorbable.
-/// - **Changes:** the files pane — the file count, the viewed counter with Mark all / Reset, one row per file with its
-///   quiet word and ✓ in a scroll of its own (one Tab stop with Finder's keys: ↑ ↓ show the next file, Space picks, V
-///   marks Viewed) — and the focused file's diff block (Story 10.24) with a divider between them whose share is
-///   remembered per layout; or the empty, stale or refusal text. On a mutable change each row and the header have a
-///   checkbox, and a hunk of several parts a checkbox per part; each pane shows its unpicked boxes only while the
-///   pointer or keyboard focus is in it (Story 10.42, [InspectorCheckReveal]).
-/// - **Composer** (Story 10.25; DS inspector.jsx:40-79, kit.css:129-144): at the island's bottom while composing.
-/// - **Esc:** the squash form closes; in a composer field with a draft it leaves the field; in a field with a changed
-///   describe draft it leaves the field; else it closes the form, else on another change than @ it clears the picks
-///   (Story 10.26), else the selection.
-// WHY: Flutter needs a State for the top part's ScrollController and the inspector's and composer's FocusNodes.
-// ignore: inject_lints/avoid_stateful_widget
-class GraphInspector extends StatefulWidget {
-  /// The inspector of [model].
-  const GraphInspector({required this.model, super.key});
-
-  /// The model.
-  final InspectorViewModel model;
-
-  @override
-  State<GraphInspector> createState() => _GraphInspectorState();
 }
 
 class _GraphInspectorState extends State<GraphInspector> {
@@ -3803,308 +3811,6 @@ class _ChangesSplit extends StatelessWidget {
         ),
         Expanded(child: diffPane),
       ],
-    );
-  }
-}
-
-/// The width of the file and folder rows' check column (Story 10.42; design calm-study.css `.cs-gut`).
-const double inspectorCheckGutter = 22;
-
-/// The space between a row's glyph, name and quiet word (design calm-study.css `.cs-ind`).
-const double _rowGap = 6;
-
-/// One file (DS components/content/FileRow; content.css:2-18; Story 10.39, design inspector-study.css:106-126; Story
-/// 10.42, design calm-study.jsx:234-243): 28 high; when [pickable] the 22 px check column at the left edge, its box
-/// shown on demand ([InspectorCheck]); then the file's **name** in `--text` and its quiet word — "new" in `--add`,
-/// "deleted" in `--rem` (both at .85), "from …" in `--text-faint` for a rename or copy (the old name, the old path
-/// when the folder changed), nothing for a modification — then (flat only) its **folder** with its `/` in
-/// `--text-faint` — the folder's head gives way first, then its last folder, then the name with its word
-/// ([InspectorPathLabel]) — then ✓ when viewed (name and folder at .55). A rename or copy shows its new path; the
-/// tooltip is the full path, `old → new` for a rename or copy. The focused row (its diff shows) is on `--fl-on` (in the
-/// inspector with the current row's [ring] while the list has focus), a highlight on `--fl-hover`. In the [tree] it
-/// shows the name only, indented 14 × [depth] + 20 after the check column (else after 8 px). Story 10.29's operation
-/// view reuses it flat, without Viewed and checkboxes.
-class InspectorFileRow extends StatelessWidget {
-  /// The row of [file].
-  const InspectorFileRow({
-    required this.file,
-    required this.focused,
-    required this.highlighted,
-    this.ring = false,
-    this.viewed = false,
-    this.masked = false,
-    this.pickable = false,
-    this.picked = false,
-    this.onPick,
-    this.tree = false,
-    this.depth = 0,
-    super.key,
-  });
-
-  /// Whether a ticked file mask hides it and it shows anyway: the row at .55 with the `eye-off` glyph
-  /// after the name.
-  final bool masked;
-
-  /// Whether the row sits in the tree: the name only, indented by [depth].
-  final bool tree;
-
-  /// The folders above it in the tree.
-  final int depth;
-
-  /// The file.
-  final FileChange file;
-
-  /// Whether its diff shows.
-  final bool focused;
-
-  /// Whether the pointer or a keyboard highlight is on it (`--fl-hover`).
-  final bool highlighted;
-
-  /// Whether it carries the current row's 1.5 px `--accent` ring (the inspector's list has focus, Story 10.38).
-  final bool ring;
-
-  /// Whether it is marked Viewed.
-  final bool viewed;
-
-  /// Whether the row has a checkbox (not on an immutable change).
-  final bool pickable;
-
-  /// Whether the composer takes the file: whole, none, or null for part of it (Story 10.26).
-  final bool? picked;
-
-  /// Toggles [picked].
-  final VoidCallback? onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-    final AppLocalizations strings = context.l10n;
-    final String? from = file.fromPath;
-    final TextStyle quiet = ZsType.secondary.copyWith(fontSize: 10.5);
-    final TextSpan? word = switch (file.kind) {
-      FileChangeKind.added => TextSpan(
-        text: strings.inspectorFileNew,
-        style: quiet.copyWith(color: colors.add.withValues(alpha: colors.add.a * .85)),
-      ),
-      FileChangeKind.removed => TextSpan(
-        text: strings.inspectorFileDeleted,
-        style: quiet.copyWith(color: colors.rem.withValues(alpha: colors.rem.a * .85)),
-      ),
-      FileChangeKind.renamed || FileChangeKind.copied when from != null => TextSpan(
-        text: strings.inspectorFileFrom(inspectorRenameSource(from, file.path)),
-        style: quiet.copyWith(color: colors.textFaint),
-      ),
-      _ => null,
-    };
-    final TextSpan? note = word == null && !masked
-        ? null
-        : TextSpan(
-            children: <InlineSpan>[
-              if (word != null) ...<InlineSpan>[const WidgetSpan(child: SizedBox(width: _rowGap)), word],
-              if (masked)
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: _rowGap),
-                    child: ZanshinIcon(
-                      ZI.eyeOff,
-                      size: ZsIconSize.sm,
-                      color: colors.textFaint,
-                      key: const ValueKey<String>('inspector-file-masked'),
-                    ),
-                  ),
-                ),
-            ],
-          );
-    final ({String name, String head, String tail}) parts = inspectorPathParts(file.path);
-    final TextStyle nameStyle = ZsType.id.copyWith(color: colors.text);
-    final Widget label = tree
-        ? Text.rich(
-            TextSpan(text: parts.name, children: <InlineSpan>[?note]),
-            style: nameStyle,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          )
-        : InspectorPathLabel(
-            name: parts.name,
-            head: parts.head,
-            tail: parts.tail,
-            nameStyle: nameStyle,
-            folderStyle: ZsType.id.copyWith(color: colors.textFaint),
-            note: note,
-          );
-    final Widget row = Container(
-      // 28 high, plus the density's step (DS density.css .zs-file).
-      constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
-      padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
-      decoration: BoxDecoration(
-        color: focused
-            ? colors.flOn
-            : highlighted
-            ? colors.flHover
-            : colors.flOn.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      // Always a decoration, so the ring coming and going keeps the row's checkbox (and its focus) in place.
-      foregroundDecoration: BoxDecoration(
-        border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (pickable)
-            _CheckGutter(value: picked, onPick: onPick, label: file.path, identifier: 'inspector-file-check'),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: tree ? 14.0 * depth + 14 + _rowGap : 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Opacity(opacity: viewed ? .55 : 1, child: label),
-              ),
-            ),
-          ),
-          if (viewed)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Semantics(
-                label: strings.inspectorViewed,
-                child: ZanshinIcon(
-                  ZI.check,
-                  size: ZsIconSize.xs,
-                  color: colors.add,
-                  key: const ValueKey<String>('inspector-file-viewed'),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-    final String tip = from == null ? file.path : '$from → ${file.path}'; // l10n-ignore: paths and an arrow
-    return ZsTooltip(
-      message: masked ? strings.fileMasksMaskedTooltip(tip) : tip,
-      child: Semantics(
-        selected: focused,
-        label: masked ? '${file.path}, ${strings.fileMasksMaskedLabel}' : file.path, // l10n-ignore: joins a path
-        child: masked ? Opacity(opacity: .55, child: row) : row,
-      ),
-    );
-  }
-}
-
-/// What a rename or copy's "from" names (Story 10.42): [from]'s file name while the folder stays, else its whole path.
-String inspectorRenameSource(String from, String path) {
-  final ({String name, String head, String tail}) old = inspectorPathParts(from);
-  final ({String name, String head, String tail}) now = inspectorPathParts(path);
-  return old.head + old.tail == now.head + now.tail ? old.name : from;
-}
-
-/// A row's check column (design calm-study.css `.cs-gut`): 22 px at the row's left edge, the box centred and shown on
-/// demand.
-class _CheckGutter extends StatelessWidget {
-  const _CheckGutter({required this.value, required this.onPick, required this.label, required this.identifier});
-
-  final bool? value;
-  final VoidCallback? onPick;
-  final String label;
-  final String identifier;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: inspectorCheckGutter,
-    child: Center(
-      child: InspectorCheck(
-        value: value,
-        child: ZsCheckbox(
-          value: value,
-          tristate: true,
-          onChanged: (_) => onPick?.call(),
-          label: label,
-          size: ZsCheckboxSize.sm,
-          identifier: identifier,
-        ),
-      ),
-    ),
-  );
-}
-
-/// A folder in the tree (Story 10.39; Story 10.42, design calm-study.jsx:224-231): when pickable the 22 px check column
-/// (mutable: picks or unpicks every file below; mixed when some), then indented 14 × depth the folder glyph — open
-/// while expanded, closed while collapsed, no chevron — and its name, 6 apart. Current like a file row.
-class InspectorFolderRow extends StatelessWidget {
-  /// The row of [folder].
-  const InspectorFolderRow({
-    required this.folder,
-    required this.current,
-    this.ring = false,
-    this.pickable = false,
-    this.picked = false,
-    this.onPick,
-    super.key,
-  });
-
-  /// The folder.
-  final InspectorFolderListRow folder;
-
-  /// Whether it is the list's current row (`--fl-on`).
-  final bool current;
-
-  /// Whether it carries the current row's ring.
-  final bool ring;
-
-  /// Whether the row has a checkbox.
-  final bool pickable;
-
-  /// All its files picked, none, or null for some.
-  final bool? picked;
-
-  /// Toggles [picked].
-  final VoidCallback? onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-    final Widget row = Container(
-      constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
-      padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
-      decoration: BoxDecoration(
-        color: current ? colors.flOn : colors.flOn.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      foregroundDecoration: BoxDecoration(
-        border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (pickable)
-            _CheckGutter(value: picked, onPick: onPick, label: folder.path, identifier: 'inspector-folder-check'),
-          SizedBox(width: 14.0 * folder.depth),
-          ZanshinIcon(
-            folder.open ? ZI.folderOpen : ZI.folder,
-            // 14 px, so a file's name below lines up at 14 + 6 (design calm-study.jsx:230).
-            size: ZsIconSize.md,
-            color: colors.textFaint,
-            key: const ValueKey<String>('inspector-folder-glyph'),
-          ),
-          const SizedBox(width: _rowGap),
-          Expanded(
-            child: Text(
-              folder.name,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: ZsType.id.copyWith(color: colors.text),
-            ),
-          ),
-        ],
-      ),
-    );
-    return ZsTooltip(
-      message: folder.path,
-      child: Semantics(selected: current, expanded: folder.open, label: folder.path, child: row),
     );
   }
 }

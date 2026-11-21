@@ -3,7 +3,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_colors.dart';
-import '../design/zs_values.dart';
+import '../design/zs_shadow.dart';
 import 'zs_surface.dart';
 
 /// The opaque surface of a window of its own — Settings, Projects, jj log Configurations (DS readme.md:90, :189;

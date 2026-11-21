@@ -157,7 +157,6 @@ void main() {
       final pointer = TestPointer(1, PointerDeviceKind.mouse);
       await tester.sendEventToBinding(pointer.hover(const Offset(400, 300)));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      // ignore: prefer-moving-to-variable, a new scroll event for each wheel turn
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
       await tester.pump();
@@ -165,7 +164,6 @@ void main() {
       await tester.sendEventToBinding(pointer.scroll(const Offset(50, 0)));
       await tester.pump();
       expect(g.scroll, const Offset(700, 5000));
-      // ignore: prefer-moving-to-variable, a new scroll event for each wheel turn
       await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
       await tester.pump();
       expect(g.scroll, const Offset(700, 5050), reason: 'a plain wheel stays vertical');
@@ -365,7 +363,6 @@ void main() {
       return (calls, cardNodes);
     }
 
-    // ignore: prefer-moving-to-variable, paints again after a state change
     final (List<Symbol> callsBefore, List<int> before) = painted();
     expect(callsBefore, isNot(contains(#drawPath)));
     expect(before, isNot(<int>[2, 1, 0]));
@@ -374,7 +371,6 @@ void main() {
       ..hovered = 'a'
       ..edges = ((context, origin, visible) => context.canvas.drawPath(Path(), Paint()));
     await tester.pumpWidget(g.build());
-    // ignore: prefer-moving-to-variable, paints again after a state change
     final (List<Symbol> callsAfter, List<int> after) = painted();
     expect(after, <int>[2, 1, 0], reason: 'base, selected, hovered');
     expect(callsAfter.indexOf(#drawPath), lessThan(callsAfter.indexOf(#drawParagraph)));

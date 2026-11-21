@@ -7,183 +7,18 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import 'graph_actions.dart';
 import 'graph_content.dart';
 import 'graph_drag.dart';
 import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_minimap.dart' show GraphMinimapSource;
-import 'graph_ports.dart';
+import 'graph_source.dart';
 import 'graph_viewport.dart' show GraphReveal, GraphRevealAlignment, GraphTransition;
 
 final _log = Logger('zanshin.graph');
 
 const _minuteMs = 60000;
-
-/// Why the working copy is stale (`jj.stale_working_copy`'s `<cause>`, docs/rust-error-codes.md).
-enum GraphStaleCause {
-  /// `@` was rewritten by an operation the working copy was never updated to.
-  stale,
-
-  /// The repo was loaded at a sibling of the working copy's operation.
-  siblingOperation,
-
-  /// The working copy's recorded operation does not exist.
-  operationNotFound,
-}
-
-/// The project-level stale state (Story 10.5 item 9, 2026-10-16): jj's message for the [cause] and the command its
-/// hint names, both as Rust sent them (cli_util.rs:3040-3075 @ v0.46.0).
-@immutable
-class GraphStale {
-  /// A stale state.
-  const GraphStale({required this.cause, required this.message, required this.command});
-
-  /// Reads a `jj.stale_working_copy` refusal: the cause from its context's first line
-  /// (`<cause>\n<working_copy_op_id>\n<repo_op_id>\n<message>`, docs/rust-error-codes.md; an unknown cause reads as
-  /// [GraphStaleCause.stale]), the message from its fourth, the command from the first backticked span of its first
-  /// hint.
-  factory GraphStale.fromError(ZanshinFfiException error) {
-    final List<String> lines = (error.context ?? '').split('\n');
-    final String? hint = error.hints.firstOrNull;
-    return GraphStale(
-      cause: switch (lines.first) {
-        'sibling_operation' => GraphStaleCause.siblingOperation,
-        'operation_not_found' => GraphStaleCause.operationNotFound,
-        _ => GraphStaleCause.stale,
-      },
-      message: lines.length > 3 ? lines[3] : null,
-      command: hint == null ? '' : (RegExp('`([^`]*)`').firstMatch(hint)?.group(1) ?? ''),
-    );
-  }
-
-  /// The cause.
-  final GraphStaleCause cause;
-
-  /// jj's message, null when the error carries none.
-  final String? message;
-
-  /// The command jj's hint names, empty when the error has no hint.
-  final String command;
-
-  @override
-  int get hashCode => Object.hash(cause, message, command);
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is GraphStale && other.cause == cause && other.message == message && other.command == command;
-}
-
-/// Where the working copy lies outside the unobscured area (Story 10.6 item 6).
-enum GraphDirection {
-  /// Wholly above it.
-  up,
-
-  /// Wholly below it.
-  down,
-
-  /// Beside it, to the left.
-  left,
-
-  /// Beside it, to the right.
-  right,
-}
-
-/// A go-to's pulse (Story 10.6 item 12): its [key] and a [serial] that tells a repeat onto the same card apart.
-@immutable
-class GraphPulse {
-  /// A pulse on [key].
-  const GraphPulse(this.key, this.serial);
-
-  /// The pulsing card's key.
-  final String key;
-
-  /// Increases with every go-to.
-  final int serial;
-
-  @override
-  int get hashCode => Object.hash(key, serial);
-
-  @override
-  bool operator ==(Object other) => other is GraphPulse && other.key == key && other.serial == serial;
-}
-
-/// One gap's "Show in `all()`" (Story 10.19): the gap's [child] key, its [commitId] (the one `show`), and the shown
-/// ancestors its dashed edges reach ([targets]; empty for a Missing edge's stub).
-@immutable
-class GraphGapTarget {
-  /// The gap below [child].
-  const GraphGapTarget({required this.child, required this.commitId, this.targets = const <String>[]});
-
-  /// The gap's child (a stack's oldest member, never a stack key).
-  final String child;
-
-  /// The child's commit id.
-  final String commitId;
-
-  /// The keys of the visible ancestors its dashed edges reach (a stack's newest member, never a stack key); empty
-  /// for a Missing edge.
-  final List<String> targets;
-
-  /// Whether the gap is a Missing edge's.
-  bool get missing => targets.isEmpty;
-}
-
-/// A gap reveal's flash (Story 10.19): every commit the gap hid, and a [serial] that tells a repeat apart.
-@immutable
-class GraphFlash {
-  /// A flash of [keys].
-  const GraphFlash(this.keys, this.serial);
-
-  /// The flashed keys (a folded member flashes its stack card).
-  final Set<String> keys;
-
-  /// Increases with every flash.
-  final int serial;
-
-  @override
-  int get hashCode => serial.hashCode;
-
-  @override
-  bool operator ==(Object other) => other is GraphFlash && other.serial == serial;
-}
-
-/// The cap of a gap's flash (Story 10.19): the walk over the hidden commits stops there, so at most this many flash.
-const graphGapFlashCap = 10000;
-
-/// The runner the Undo Timeline's actions go through: 10.9's `GraphViewModel` (busy, stale, the expect-head check, the
-/// published outcome the toast shows, Zanshin's own undo/redo state). It notifies when any of these change.
-abstract interface class UndoTimelineActions implements Listenable {
-  /// Whether a trigger may run an action now.
-  bool get actionsEnabled;
-
-  /// Zanshin's own latest undo while it is the op-log head; [redoLast] takes it back.
-  GraphOutcome? get redoable;
-
-  /// `jj undo` while [head] (an id) is still the op-log head; [of] names the operation it takes back.
-  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of);
-
-  /// `jj redo` of [redoable].
-  Future<GraphActionResult> redoLast();
-
-  /// `jj redo` while [head] (an id) is still the op-log head; [of] names the operation it brings back.
-  Future<GraphActionResult> redoOperation(String head, GraphLoggedOperation of);
-
-  /// `jj op restore <operation>`.
-  Future<GraphActionResult> restoreOperation(String operation);
-}
-
-/// How a menu names [id]: "@" for the working copy, else max(prefix, 8) characters (decision 16.35).
-String targetName(GraphViewModel model, String id) {
-  final GraphLayout? layout = model.layout;
-  final int? at = layout?.workingCopyIndex;
-  if (at != null && layout!.keyOf(at) == id) {
-    return '@'; // l10n-ignore: jj's symbol
-  }
-  final int? node = layout?.indexOfKey(id);
-  final int prefix = node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
-  return id.substring(0, math.min(id.length, math.max(prefix, 8)));
-}
 
 /// The graph's view model (Story 10.5): it requests layouts through a [GraphSource] and keeps the view coherent while
 /// jj re-derives the graph after every operation (ADR-0002).
@@ -1299,4 +1134,170 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     _content?.dispose();
     super.dispose();
   }
+}
+
+/// Why the working copy is stale (`jj.stale_working_copy`'s `<cause>`, docs/rust-error-codes.md).
+enum GraphStaleCause {
+  /// `@` was rewritten by an operation the working copy was never updated to.
+  stale,
+
+  /// The repo was loaded at a sibling of the working copy's operation.
+  siblingOperation,
+
+  /// The working copy's recorded operation does not exist.
+  operationNotFound,
+}
+
+/// The project-level stale state (Story 10.5 item 9, 2026-10-16): jj's message for the [cause] and the command its
+/// hint names, both as Rust sent them (cli_util.rs:3040-3075 @ v0.46.0).
+@immutable
+class GraphStale {
+  /// A stale state.
+  const GraphStale({required this.cause, required this.message, required this.command});
+
+  /// Reads a `jj.stale_working_copy` refusal: the cause from its context's first line
+  /// (`<cause>\n<working_copy_op_id>\n<repo_op_id>\n<message>`, docs/rust-error-codes.md; an unknown cause reads as
+  /// [GraphStaleCause.stale]), the message from its fourth, the command from the first backticked span of its first
+  /// hint.
+  factory GraphStale.fromError(ZanshinFfiException error) {
+    final List<String> lines = (error.context ?? '').split('\n');
+    final String? hint = error.hints.firstOrNull;
+    return GraphStale(
+      cause: switch (lines.first) {
+        'sibling_operation' => GraphStaleCause.siblingOperation,
+        'operation_not_found' => GraphStaleCause.operationNotFound,
+        _ => GraphStaleCause.stale,
+      },
+      message: lines.length > 3 ? lines[3] : null,
+      command: hint == null ? '' : (RegExp('`([^`]*)`').firstMatch(hint)?.group(1) ?? ''),
+    );
+  }
+
+  /// The cause.
+  final GraphStaleCause cause;
+
+  /// jj's message, null when the error carries none.
+  final String? message;
+
+  /// The command jj's hint names, empty when the error has no hint.
+  final String command;
+
+  @override
+  int get hashCode => Object.hash(cause, message, command);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GraphStale && other.cause == cause && other.message == message && other.command == command;
+}
+
+/// Where the working copy lies outside the unobscured area (Story 10.6 item 6).
+enum GraphDirection {
+  /// Wholly above it.
+  up,
+
+  /// Wholly below it.
+  down,
+
+  /// Beside it, to the left.
+  left,
+
+  /// Beside it, to the right.
+  right,
+}
+
+/// A go-to's pulse (Story 10.6 item 12): its [key] and a [serial] that tells a repeat onto the same card apart.
+@immutable
+class GraphPulse {
+  /// A pulse on [key].
+  const GraphPulse(this.key, this.serial);
+
+  /// The pulsing card's key.
+  final String key;
+
+  /// Increases with every go-to.
+  final int serial;
+
+  @override
+  int get hashCode => Object.hash(key, serial);
+
+  @override
+  bool operator ==(Object other) => other is GraphPulse && other.key == key && other.serial == serial;
+}
+
+/// One gap's "Show in `all()`" (Story 10.19): the gap's [child] key, its [commitId] (the one `show`), and the shown
+/// ancestors its dashed edges reach ([targets]; empty for a Missing edge's stub).
+@immutable
+class GraphGapTarget {
+  /// The gap below [child].
+  const GraphGapTarget({required this.child, required this.commitId, this.targets = const <String>[]});
+
+  /// The gap's child (a stack's oldest member, never a stack key).
+  final String child;
+
+  /// The child's commit id.
+  final String commitId;
+
+  /// The keys of the visible ancestors its dashed edges reach (a stack's newest member, never a stack key); empty
+  /// for a Missing edge.
+  final List<String> targets;
+
+  /// Whether the gap is a Missing edge's.
+  bool get missing => targets.isEmpty;
+}
+
+/// A gap reveal's flash (Story 10.19): every commit the gap hid, and a [serial] that tells a repeat apart.
+@immutable
+class GraphFlash {
+  /// A flash of [keys].
+  const GraphFlash(this.keys, this.serial);
+
+  /// The flashed keys (a folded member flashes its stack card).
+  final Set<String> keys;
+
+  /// Increases with every flash.
+  final int serial;
+
+  @override
+  int get hashCode => serial.hashCode;
+
+  @override
+  bool operator ==(Object other) => other is GraphFlash && other.serial == serial;
+}
+
+/// The cap of a gap's flash (Story 10.19): the walk over the hidden commits stops there, so at most this many flash.
+const graphGapFlashCap = 10000;
+
+/// The runner the Undo Timeline's actions go through: 10.9's `GraphViewModel` (busy, stale, the expect-head check, the
+/// published outcome the toast shows, Zanshin's own undo/redo state). It notifies when any of these change.
+abstract interface class UndoTimelineActions implements Listenable {
+  /// Whether a trigger may run an action now.
+  bool get actionsEnabled;
+
+  /// Zanshin's own latest undo while it is the op-log head; [redoLast] takes it back.
+  GraphOutcome? get redoable;
+
+  /// `jj undo` while [head] (an id) is still the op-log head; [of] names the operation it takes back.
+  Future<GraphActionResult> undoOperation(String head, GraphLoggedOperation of);
+
+  /// `jj redo` of [redoable].
+  Future<GraphActionResult> redoLast();
+
+  /// `jj redo` while [head] (an id) is still the op-log head; [of] names the operation it brings back.
+  Future<GraphActionResult> redoOperation(String head, GraphLoggedOperation of);
+
+  /// `jj op restore <operation>`.
+  Future<GraphActionResult> restoreOperation(String operation);
+}
+
+/// How a menu names [id]: "@" for the working copy, else max(prefix, 8) characters (decision 16.35).
+String targetName(GraphViewModel model, String id) {
+  final GraphLayout? layout = model.layout;
+  final int? at = layout?.workingCopyIndex;
+  if (at != null && layout!.keyOf(at) == id) {
+    return '@'; // l10n-ignore: jj's symbol
+  }
+  final int? node = layout?.indexOfKey(id);
+  final int prefix = node == null ? 2 : layout!.changeIdPrefixLengthOf(node);
+  return id.substring(0, math.min(id.length, math.max(prefix, 8)));
 }

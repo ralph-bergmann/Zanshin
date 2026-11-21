@@ -9,8 +9,8 @@ import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../widgetbook/catalogue.dart';
 import '../../widgetbook/catalogue_extension.dart';
+import '../../widgetbook/zanshin_catalogue.dart';
 import '../helpers/catalogue.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';

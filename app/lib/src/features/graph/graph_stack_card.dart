@@ -13,11 +13,51 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_card.dart';
-import 'graph_card_render.dart' show graphDragThreshold;
 import 'graph_content.dart';
 import 'graph_layout.dart';
-import 'graph_viewport_render.dart' show graphCardOverhang;
 import 'hatch_swatch.dart';
+import 'render_graph_card.dart' show graphDragThreshold;
+import 'render_graph_viewport.dart' show graphCardOverhang;
+
+/// One stack card (Story 10.17; DS components/graph/StackCard.*, graph.css:27-31): a collapsed linear run, drawn by one
+/// leaf [RenderGraphStackCard] in the box the viewport gives every card. A primary click expands it through
+/// [GraphCardController.onExpandStack]; it has no selection, double-click, bookmark control, ••• or menu, and it is
+/// neither a drag source nor a drop target. It rebuilds when a member's content arrives.
+class GraphStackCard extends StatelessWidget {
+  /// The card of the stack node [node] in [layout].
+  const GraphStackCard({required this.layout, required this.node, required this.controller, this.content, super.key});
+
+  /// The layout [node] belongs to.
+  final GraphLayout layout;
+
+  /// The stack node shown.
+  final int node;
+
+  /// The graph's card controller.
+  final GraphCardController controller;
+
+  /// The content cache; null shows the layout's own content.
+  final GraphContent? content;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    // A stable listenable keeps the builder's listener in place across rebuilds; without a cache nothing notifies.
+    listenable: content ?? kAlwaysCompleteAnimation,
+    builder: (context, _) {
+      final ZsColors colors = ZsColors.of(context);
+      return _GraphStackLeaf(
+        data: GraphStackData.of(layout, node, content: content),
+        theme: GraphTheme.of(context),
+        badgeFill: colors.bgCard2,
+        metrics: ZsMetrics.of(context),
+        inactive: ZsAppearance.maybeOf(context)?.inactive ?? false,
+        conflictIcon: IconRegistryScope.maybeOf(context)?[ZI.conflict]?.picture,
+        strings: context.l10n,
+        controller: controller,
+      );
+    },
+  );
+}
 
 /// What one stack card shows (Story 10.17), read from its run's members once per build.
 @immutable
@@ -144,46 +184,6 @@ String graphShortDateRange(AppLocalizations strings, int first, int second, {req
     return '${at(DateFormat.MMMd(locale), a)} – ${at(DateFormat.d(locale), b)}, ${at(DateFormat.y(locale), b)}';
   }
   return at(DateFormat.yMMMd(locale), a);
-}
-
-/// One stack card (Story 10.17; DS components/graph/StackCard.*, graph.css:27-31): a collapsed linear run, drawn by one
-/// leaf [RenderGraphStackCard] in the box the viewport gives every card. A primary click expands it through
-/// [GraphCardController.onExpandStack]; it has no selection, double-click, bookmark control, ••• or menu, and it is
-/// neither a drag source nor a drop target. It rebuilds when a member's content arrives.
-class GraphStackCard extends StatelessWidget {
-  /// The card of the stack node [node] in [layout].
-  const GraphStackCard({required this.layout, required this.node, required this.controller, this.content, super.key});
-
-  /// The layout [node] belongs to.
-  final GraphLayout layout;
-
-  /// The stack node shown.
-  final int node;
-
-  /// The graph's card controller.
-  final GraphCardController controller;
-
-  /// The content cache; null shows the layout's own content.
-  final GraphContent? content;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    // A stable listenable keeps the builder's listener in place across rebuilds; without a cache nothing notifies.
-    listenable: content ?? kAlwaysCompleteAnimation,
-    builder: (context, _) {
-      final ZsColors colors = ZsColors.of(context);
-      return _GraphStackLeaf(
-        data: GraphStackData.of(layout, node, content: content),
-        theme: GraphTheme.of(context),
-        badgeFill: colors.bgCard2,
-        metrics: ZsMetrics.of(context),
-        inactive: ZsAppearance.maybeOf(context)?.inactive ?? false,
-        conflictIcon: IconRegistryScope.maybeOf(context)?[ZI.conflict]?.picture,
-        strings: context.l10n,
-        controller: controller,
-      );
-    },
-  );
 }
 
 class _GraphStackLeaf extends LeafRenderObjectWidget {
@@ -505,8 +505,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     super.dispose();
   }
 
-  // ---- layout ----
-
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
       text.dispose();
@@ -667,8 +665,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  // ---- paint ----
-
   /// A box-shadow layer `0 [dy] 0 [spread]` of the card (CSS: the rect shifted, grown by the negative spread, its
   /// radius grown with it).
   RRect _layer(double dy, double spread) => RRect.fromRectAndRadius(
@@ -747,8 +743,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     canvas.restore();
   }
 
-  // ---- hit testing and input ----
-
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) {
     if (!_cardRRect.contains(position)) {
@@ -772,8 +766,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _area);
 
   void _exit(PointerExitEvent event) => _controller.leave(_data.key);
-
-  // ---- semantics ----
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {

@@ -14,13 +14,40 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
-import 'day_axis.dart';
 import 'graph_card.dart' show graphLocalDay;
+import 'graph_day_axis.dart';
 import 'graph_layout.dart';
 import 'graph_metrics.dart';
 import 'graph_view_model.dart';
-import 'minimap_raster.dart';
+import 'minimap_raster_input.dart';
 import 'vertical_layout.dart';
+
+/// The minimap (Story 10.16; design graph-view.jsx:440-541, DS ui_kits/desktop/kit.css:155-172): the whole graph in
+/// dots on a glass card, the day labels left of [minimapSplit], the viewport band, @ and the selection, and the
+/// current-day pill at the band's centre.
+///
+/// The dots and dotted edges are rasterised once per layout, card size, strip size and theme by [rasterMinimap] through
+/// [runRaster] (another isolate by default; one raster in flight, the latest key re-rastered once after it) and
+/// painted inside their own `RepaintBoundary`; scrolling, hover and the selection repaint only the overlay. A press or
+/// drag jumps the graph vertically (nothing is selected); the wheel and trackpad over it scroll both axes; all of it
+/// feeds the shell's calm scrolling.
+// WHY: the decoded raster images, the text painters and the hover and press must go with the minimap's element; an
+// owner above it would keep them while the minimap is hidden and across a project's reset, and would keep a stale
+// hover when the minimap leaves under the pointer.
+// ignore: inject_lints/avoid_stateful_widget
+class GraphMinimap extends StatefulWidget {
+  /// The minimap of [model]'s canvas.
+  const GraphMinimap({required this.model, this.runRaster = _isolateRaster, super.key});
+
+  /// The graph's view model: the canvas's [GraphViewModel.minimapSource], the selection and "now".
+  final GraphViewModel model;
+
+  /// Runs a raster; tests pass a synchronous one.
+  final MinimapRasterRunner runRaster;
+
+  @override
+  State<GraphMinimap> createState() => _GraphMinimapState();
+}
 
 // The design's constants (graph-view.jsx `minimapSize`, sync #22; DS ui_kits/desktop/kit.css:155-172), CSS px.
 
@@ -581,33 +608,6 @@ class _RasterKey {
       other.height == height &&
       other.dpr == dpr &&
       other.colors == colors;
-}
-
-/// The minimap (Story 10.16; design graph-view.jsx:440-541, DS ui_kits/desktop/kit.css:155-172): the whole graph in
-/// dots on a glass card, the day labels left of [minimapSplit], the viewport band, @ and the selection, and the
-/// current-day pill at the band's centre.
-///
-/// The dots and dotted edges are rasterised once per layout, card size, strip size and theme by [rasterMinimap] through
-/// [runRaster] (another isolate by default; one raster in flight, the latest key re-rastered once after it) and
-/// painted inside their own `RepaintBoundary`; scrolling, hover and the selection repaint only the overlay. A press or
-/// drag jumps the graph vertically (nothing is selected); the wheel and trackpad over it scroll both axes; all of it
-/// feeds the shell's calm scrolling.
-// WHY: the decoded raster images, the text painters and the hover and press must go with the minimap's element; an
-// owner above it would keep them while the minimap is hidden and across a project's reset, and would keep a stale
-// hover when the minimap leaves under the pointer.
-// ignore: inject_lints/avoid_stateful_widget
-class GraphMinimap extends StatefulWidget {
-  /// The minimap of [model]'s canvas.
-  const GraphMinimap({required this.model, this.runRaster = _isolateRaster, super.key});
-
-  /// The graph's view model: the canvas's [GraphViewModel.minimapSource], the selection and "now".
-  final GraphViewModel model;
-
-  /// Runs a raster; tests pass a synchronous one.
-  final MinimapRasterRunner runRaster;
-
-  @override
-  State<GraphMinimap> createState() => _GraphMinimapState();
 }
 
 enum _Text { label, pill, hoverPill, year }

@@ -8,13 +8,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_field.dart';
-import 'package:zanshin/src/features/graph/graph_search_model.dart';
+import 'package:zanshin/src/features/graph/graph_search_shortcuts.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
@@ -1262,14 +1264,12 @@ void main() {
       final Finder field = _field();
       await tester.tap(find.byType(ZsTextField));
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
       await tester.pump();
       final TextField fromTextField = tester.widget<TextField>(field);
       expect(fromTextField.focusNode!.hasFocus, isFalse);
       rig.plain.requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
       await tester.pump();
       final TextField fromOutside = tester.widget<TextField>(field);

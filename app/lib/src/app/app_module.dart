@@ -2,7 +2,7 @@
 
 import 'package:inject_annotation/inject_annotation.dart';
 
-import '../features/graph/graph_ports.dart' show RepoGraphSource;
+import '../features/graph/graph_source.dart' show RepoGraphSource;
 import '../features/graph/revset_configs/revset_configs_window.dart';
 import '../features/home/project_scope.dart';
 import '../features/projects/project_session.dart';

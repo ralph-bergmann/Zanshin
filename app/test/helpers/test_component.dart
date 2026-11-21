@@ -13,7 +13,7 @@ import 'package:zanshin/src/app/boot/boot_module.dart';
 import 'package:zanshin/src/app/zanshin_app.dart';
 import 'package:zanshin/src/app/zanshin_application.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart' show RepoGraphSource;
+import 'package:zanshin/src/features/graph/graph_source.dart' show RepoGraphSource;
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';

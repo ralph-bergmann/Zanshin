@@ -35,11 +35,9 @@ void main() {
     expect(_color(tester), c.accentLiveText);
     expect(_underlined(tester), isFalse);
     await hover(tester, find.byType(ZsLink));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_underlined(tester), isTrue);
     final TestGesture press = await tester.startGesture(tester.getCenter(find.byType(ZsLink)));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_color(tester), c.text);
     await press.up();

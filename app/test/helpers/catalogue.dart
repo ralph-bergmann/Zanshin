@@ -6,8 +6,8 @@ import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../widgetbook/catalogue.dart';
 import '../../widgetbook/folders/windows.dart';
+import '../../widgetbook/zanshin_catalogue.dart';
 import 'icon_registry.dart';
 
 /// The catalogue window's content at [route], as `widgetbook/main.dart` builds it (no window is opened), over

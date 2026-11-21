@@ -18,7 +18,7 @@ import 'package:zanshin/src/features/projects/projects_module.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
 import 'package:zanshin/src/features/projects/projects_tree.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
-import 'package:zanshin/src/features/projects/tree_drop.dart';
+import 'package:zanshin/src/features/projects/tree_drop_placement.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';

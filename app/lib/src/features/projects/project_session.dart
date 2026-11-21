@@ -13,117 +13,6 @@ import 'project_repos.dart';
 
 final _log = Logger('zanshin.projects');
 
-/// How a call of [ProjectSession] that opens, adds or creates a project ended.
-sealed class ProjectOpenOutcome {
-  const ProjectOpenOutcome();
-}
-
-/// The project is open (it already was, or it is now); a creation's [warnings] came with it.
-final class ProjectOpened extends ProjectOpenOutcome {
-  /// The project is open; [warnings] are a creation's, in the CLI's print order (9.33), empty for an open.
-  const ProjectOpened({this.warnings = const <ZanshinWarning>[]});
-
-  /// What the creating call warned about, the messages verbatim; empty when there was nothing to report.
-  final List<ZanshinWarning> warnings;
-}
-
-/// A creation that opened with warnings, for the project window's toast (Story 10.23, I2): Projects closes after
-/// every open, so the project window reports them.
-@immutable
-class ProjectOpenReport {
-  /// The project [name] opened with [warnings] and [trackableRemoteBookmarks].
-  const ProjectOpenReport({
-    required this.name,
-    required this.warnings,
-    this.trackableRemoteBookmarks = const <String>[],
-  });
-
-  /// The project's name.
-  final String name;
-
-  /// The creation's warnings, in the CLI's print order.
-  final List<ZanshinWarning> warnings;
-
-  /// The remote bookmarks the conversion left untracked (Story 11.22), `NAME@REMOTE` in jj's order.
-  final List<String> trackableRemoteBookmarks;
-}
-
-/// An open of `path` made outside Projects that ended in `outcome` — a [ProjectOpenFailed], or a missing path — for
-/// the Projects window's notice ([ProjectSession.failedOpen]).
-typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
-
-/// The jj workspace is in the registry at [path] without being opened ([ProjectSession.add]).
-final class ProjectAdded extends ProjectOpenOutcome {
-  /// The workspace is registered at [path].
-  const ProjectAdded(this.path);
-
-  /// The registry's key for it: the canonical path, or the spelling an existing entry already has.
-  final String path;
-}
-
-/// The path holds no jj workspace: [kind] is `pathNotFound` (the project is missing), `git` (Projects offers the
-/// conversion) or `neither` (Projects offers `jj git init`).
-final class ProjectNotARepo extends ProjectOpenOutcome {
-  /// The path is of [kind].
-  const ProjectNotARepo(this.kind);
-
-  /// What detect found.
-  final RepoKind kind;
-}
-
-/// The path lies inside the repository at [root], of [kind] (FR-JJ-14); the caller may offer it, the session never
-/// opens it by itself.
-final class ProjectInsideRepo extends ProjectOpenOutcome {
-  /// The enclosing repository at [root].
-  const ProjectInsideRepo(this.root, this.kind);
-
-  /// The enclosing repository's root.
-  final String root;
-
-  /// The enclosing repository's kind.
-  final RepoKind kind;
-}
-
-/// Detecting, opening or creating failed with [code] (`docs/rust-error-codes.md`); the current project stays.
-final class ProjectOpenFailed extends ProjectOpenOutcome {
-  /// The failure [code] with its [context], jj's [hints] and the failed call's [warnings].
-  const ProjectOpenFailed(
-    this.code,
-    this.context, {
-    this.hints = const <String>[],
-    this.warnings = const <ZanshinWarning>[],
-  });
-
-  /// The error code, e.g. `jj.repo_not_found`.
-  final String code;
-
-  /// The error's detail (a path, for instance), or null.
-  final String? context;
-
-  /// jj's hint lines for the failure, verbatim and in jj's order; empty when there are none.
-  final List<String> hints;
-
-  /// What the failed call warned about before it failed (9.35), the messages verbatim.
-  final List<ZanshinWarning> warnings;
-}
-
-/// The session refused before any jj call, with the jj CLI's [message] for the case — a clone into a folder that is
-/// not empty, for instance.
-final class ProjectRefused extends ProjectOpenOutcome {
-  /// Refused with [message].
-  const ProjectRefused(this.message);
-
-  /// The CLI's refusal, verbatim.
-  final String message;
-}
-
-/// Leaving the open project was refused ([ProjectSession.mayLeave] answered false — "Discard changes?" was
-/// cancelled, Story 10.22); the current project stays.
-final class ProjectSwitchCancelled extends ProjectOpenOutcome {
-  /// The switch was cancelled.
-  const ProjectSwitchCancelled();
-}
-
 /// The project the project window shows (Story 11.5 item 2; Story 11.6): opens, switches, creates and closes
 /// repositories through [ProjectRepos] and keeps the registry's last known state of the open project current.
 ///
@@ -621,6 +510,117 @@ class ProjectSession extends ChangeNotifier {
     }
     super.dispose();
   }
+}
+
+/// How a call of [ProjectSession] that opens, adds or creates a project ended.
+sealed class ProjectOpenOutcome {
+  const ProjectOpenOutcome();
+}
+
+/// The project is open (it already was, or it is now); a creation's [warnings] came with it.
+final class ProjectOpened extends ProjectOpenOutcome {
+  /// The project is open; [warnings] are a creation's, in the CLI's print order (9.33), empty for an open.
+  const ProjectOpened({this.warnings = const <ZanshinWarning>[]});
+
+  /// What the creating call warned about, the messages verbatim; empty when there was nothing to report.
+  final List<ZanshinWarning> warnings;
+}
+
+/// A creation that opened with warnings, for the project window's toast (Story 10.23, I2): Projects closes after
+/// every open, so the project window reports them.
+@immutable
+class ProjectOpenReport {
+  /// The project [name] opened with [warnings] and [trackableRemoteBookmarks].
+  const ProjectOpenReport({
+    required this.name,
+    required this.warnings,
+    this.trackableRemoteBookmarks = const <String>[],
+  });
+
+  /// The project's name.
+  final String name;
+
+  /// The creation's warnings, in the CLI's print order.
+  final List<ZanshinWarning> warnings;
+
+  /// The remote bookmarks the conversion left untracked (Story 11.22), `NAME@REMOTE` in jj's order.
+  final List<String> trackableRemoteBookmarks;
+}
+
+/// An open of `path` made outside Projects that ended in `outcome` — a [ProjectOpenFailed], or a missing path — for
+/// the Projects window's notice ([ProjectSession.failedOpen]).
+typedef ProjectFailedOpen = ({String path, ProjectOpenOutcome outcome});
+
+/// The jj workspace is in the registry at [path] without being opened ([ProjectSession.add]).
+final class ProjectAdded extends ProjectOpenOutcome {
+  /// The workspace is registered at [path].
+  const ProjectAdded(this.path);
+
+  /// The registry's key for it: the canonical path, or the spelling an existing entry already has.
+  final String path;
+}
+
+/// The path holds no jj workspace: [kind] is `pathNotFound` (the project is missing), `git` (Projects offers the
+/// conversion) or `neither` (Projects offers `jj git init`).
+final class ProjectNotARepo extends ProjectOpenOutcome {
+  /// The path is of [kind].
+  const ProjectNotARepo(this.kind);
+
+  /// What detect found.
+  final RepoKind kind;
+}
+
+/// The path lies inside the repository at [root], of [kind] (FR-JJ-14); the caller may offer it, the session never
+/// opens it by itself.
+final class ProjectInsideRepo extends ProjectOpenOutcome {
+  /// The enclosing repository at [root].
+  const ProjectInsideRepo(this.root, this.kind);
+
+  /// The enclosing repository's root.
+  final String root;
+
+  /// The enclosing repository's kind.
+  final RepoKind kind;
+}
+
+/// Detecting, opening or creating failed with [code] (`docs/rust-error-codes.md`); the current project stays.
+final class ProjectOpenFailed extends ProjectOpenOutcome {
+  /// The failure [code] with its [context], jj's [hints] and the failed call's [warnings].
+  const ProjectOpenFailed(
+    this.code,
+    this.context, {
+    this.hints = const <String>[],
+    this.warnings = const <ZanshinWarning>[],
+  });
+
+  /// The error code, e.g. `jj.repo_not_found`.
+  final String code;
+
+  /// The error's detail (a path, for instance), or null.
+  final String? context;
+
+  /// jj's hint lines for the failure, verbatim and in jj's order; empty when there are none.
+  final List<String> hints;
+
+  /// What the failed call warned about before it failed (9.35), the messages verbatim.
+  final List<ZanshinWarning> warnings;
+}
+
+/// The session refused before any jj call, with the jj CLI's [message] for the case — a clone into a folder that is
+/// not empty, for instance.
+final class ProjectRefused extends ProjectOpenOutcome {
+  /// Refused with [message].
+  const ProjectRefused(this.message);
+
+  /// The CLI's refusal, verbatim.
+  final String message;
+}
+
+/// Leaving the open project was refused ([ProjectSession.mayLeave] answered false — "Discard changes?" was
+/// cancelled, Story 10.22); the current project stays.
+final class ProjectSwitchCancelled extends ProjectOpenOutcome {
+  /// The switch was cancelled.
+  const ProjectSwitchCancelled();
 }
 
 /// A Recent row (the capsule's, File › Open Recent's): opens [path] in [session]; a failed open, a missing folder and

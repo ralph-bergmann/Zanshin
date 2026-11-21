@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_button.dart';
-import 'package:zanshin_ui/src/controls/zs_menu.dart';
+import 'package:zanshin_ui/src/controls/zs_menu_anchor.dart';
+import 'package:zanshin_ui/src/controls/zs_menu_panel.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 
 import '../helpers/controls.dart';
@@ -107,20 +108,16 @@ void main() {
       await tester.pumpWidget(_host(menu: menuController, onSplit: () => split++, before: before));
       before.requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(key);
       await tester.pump();
       expect(split, 1, reason: 'the label has focus first ($key)');
       final Finder menu = find.byType(ZsMenuPanel);
       expect(menu, findsNothing);
 
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(key);
       await _settleMenu(tester);
       expect(split, 1);

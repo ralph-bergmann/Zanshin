@@ -8,7 +8,7 @@ import 'package:zanshin_ui/src/controls/zs_scroll_area.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
-import 'package:zanshin_ui/src/design/zs_root.dart';
+import 'package:zanshin_ui/src/design/zs_shell_scope.dart';
 
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
@@ -151,11 +151,9 @@ void main() {
     expect(controller.offset, 40);
     await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
     expect(controller.offset, 200);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     expect(controller.offset, 360);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     expect(controller.offset, 200);

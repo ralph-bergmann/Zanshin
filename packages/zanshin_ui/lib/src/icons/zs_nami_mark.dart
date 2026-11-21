@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../design/zs_colors.dart';
 import '../design/zs_elevation.dart';
-import '../design/zs_values.dart';
+import '../design/zs_shadow.dart';
 
 /// Nami, the Zanshin mark: three gold waves on an indigo tile (DS components/brand/NamiMark.jsx; app icon #04).
 ///

@@ -13,7 +13,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/app/app_window_coordinator.dart';
-import 'package:zanshin/src/app/boot/zanshin_bootstrap.dart';
+import 'package:zanshin/src/app/boot/zanshin_boot_sequence.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';

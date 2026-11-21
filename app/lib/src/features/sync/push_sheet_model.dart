@@ -13,55 +13,6 @@ final _log = Logger('zanshin.sync');
 /// Runs a fetch or push with the project's dot on syncing (`ProjectSession.syncing`).
 typedef SyncRun = Future<T> Function<T>(Future<T> Function() run);
 
-/// A commit check jj lets a flag override (`push.rs:188-202` @ v0.46.0).
-enum PushAllow {
-  /// `--allow-empty-description`.
-  emptyDescription('--allow-empty-description'), // l10n-ignore: jj flag
-
-  /// `--allow-private`.
-  private('--allow-private'), // l10n-ignore: jj flag
-
-  /// `--allow-conflicts`.
-  conflicts('--allow-conflicts'); // l10n-ignore: jj flag
-
-  const PushAllow(this.flag);
-
-  /// The flag.
-  final String flag;
-
-  /// The flag for [reason], or null when no flag overrides it (no author and/or committer).
-  static PushAllow? of(PushRejectReason reason) => switch (reason) {
-    PushRejectReason.noDescription => emptyDescription,
-    PushRejectReason.private => private,
-    PushRejectReason.conflicts => conflicts,
-    PushRejectReason.noAuthor => null,
-  };
-}
-
-/// A row of the Push sheet: a bookmark or tag by name.
-typedef PushRowKey = ({PushRefKind kind, String name});
-
-/// A refusal with the remote whose plan reports it (the remote a fix-it acts on).
-typedef PushRemoteRefusal = ({PushRefusal refusal, String remote});
-
-/// Where the Push sheet is.
-enum PushSheetPhase {
-  /// The plans load.
-  loading,
-
-  /// The user chooses.
-  ready,
-
-  /// The push runs.
-  pushing,
-
-  /// The push failed in part; the sheet shows what happened.
-  done,
-}
-
-/// The change row's target: the change `id` and how the command names it, `rev` (`@`, else the short id).
-typedef PushChangeTarget = ({String id, String rev});
-
 /// The Push sheet's state (Story 11.8 item 7; DS components/push/PushDialog.prompt.md): exactly the parameters of
 /// `jj git push`, from 9.20's dry-run plans — nothing is derived app-side and nothing pushes before [push].
 ///
@@ -365,8 +316,6 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  // ---- rows ----
-
   Iterable<PushRef> _refsIn(GitPushResult? plan, PushRowKey key, {String? remote}) sync* {
     for (final PushRemote r in plan?.remotes ?? const <PushRemote>[]) {
       if (remote == null || r.name == remote) {
@@ -467,8 +416,6 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  // ---- change ----
-
   /// Ticks or unticks the change row; ticking it turns the mode custom.
   void setChange(bool on) {
     if (_busy || (on && !changeTickable)) {
@@ -488,8 +435,6 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  // ---- allow ----
-
   /// Allows or disallows [allow] for every commit.
   void setAllow(PushAllow allow, bool on) {
     if (_busy) {
@@ -502,8 +447,6 @@ class PushSheetModel extends ChangeNotifier {
     }
     _changed();
   }
-
-  // ---- fix-its (Story 11.22) ----
 
   /// [key]'s Track fix-it: `jj bookmark track <symbol>`, then the sheet re-plans.
   Future<void> track(PushRowKey key, String symbol) => _fix(key, () => _sync.track(<String>[symbol]));
@@ -541,8 +484,6 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  // ---- the command ----
-
   void _changed() {
     _recheck();
     _notify();
@@ -578,8 +519,6 @@ class PushSheetModel extends ChangeNotifier {
       _notify();
     }());
   }
-
-  // ---- push ----
 
   /// Runs the command. A full success finishes the sheet; a partial one shows [PushSheetPhase.done]; a refusal before
   /// the network keeps it ready with [pushError].
@@ -659,3 +598,52 @@ class PushSheetModel extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// A commit check jj lets a flag override (`push.rs:188-202` @ v0.46.0).
+enum PushAllow {
+  /// `--allow-empty-description`.
+  emptyDescription('--allow-empty-description'), // l10n-ignore: jj flag
+
+  /// `--allow-private`.
+  private('--allow-private'), // l10n-ignore: jj flag
+
+  /// `--allow-conflicts`.
+  conflicts('--allow-conflicts'); // l10n-ignore: jj flag
+
+  const PushAllow(this.flag);
+
+  /// The flag.
+  final String flag;
+
+  /// The flag for [reason], or null when no flag overrides it (no author and/or committer).
+  static PushAllow? of(PushRejectReason reason) => switch (reason) {
+    PushRejectReason.noDescription => emptyDescription,
+    PushRejectReason.private => private,
+    PushRejectReason.conflicts => conflicts,
+    PushRejectReason.noAuthor => null,
+  };
+}
+
+/// A row of the Push sheet: a bookmark or tag by name.
+typedef PushRowKey = ({PushRefKind kind, String name});
+
+/// A refusal with the remote whose plan reports it (the remote a fix-it acts on).
+typedef PushRemoteRefusal = ({PushRefusal refusal, String remote});
+
+/// Where the Push sheet is.
+enum PushSheetPhase {
+  /// The plans load.
+  loading,
+
+  /// The user chooses.
+  ready,
+
+  /// The push runs.
+  pushing,
+
+  /// The push failed in part; the sheet shows what happened.
+  done,
+}
+
+/// The change row's target: the change `id` and how the command names it, `rev` (`@`, else the short id).
+typedef PushChangeTarget = ({String id, String rev});

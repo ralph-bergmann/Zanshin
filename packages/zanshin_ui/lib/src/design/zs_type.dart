@@ -27,8 +27,6 @@ abstract final class ZsType {
   /// else.
   static const kanjiFamily = 'packages/zanshin_ui/ShipporiMincho';
 
-  // ---- font stacks · DS tokens/typography.css:7-9 (the web stacks; Flutter uses the pubspec families) ----
-
   /// `--font-sans` (DS tokens/typography.css:7).
   static const fontSans = <String>[
     'Inter',
@@ -45,8 +43,6 @@ abstract final class ZsType {
 
   /// `--font-kanji` (DS tokens/typography.css:9).
   static const fontKanji = <String>['Shippori Mincho', 'Hiragino Mincho ProN', 'Yu Mincho', 'serif'];
-
-  // ---- sizes · DS tokens/typography.css:11-20 ----
 
   /// `--fs-2xs` (DS tokens/typography.css:11).
   static const fs2xs = 9.5;
@@ -77,8 +73,6 @@ abstract final class ZsType {
 
   /// `--fs-2xl` (DS tokens/typography.css:20).
   static const double fs2xl = 18;
-
-  // ---- weights, line heights, tracking · DS tokens/typography.css:22-24 ----
 
   /// `--fw-regular` (DS tokens/typography.css:22).
   static const FontWeight fwRegular = FontWeight.w400;
@@ -122,8 +116,6 @@ abstract final class ZsType {
   /// `--tracking-tagline` in em (DS tokens/typography.css:24).
   static const trackingTagline = .17;
 
-  // ---- roles · DS tokens/typography.css:26-38 ----
-  //
   // Letter spacing is em × size where the DS pairs a role with a tracking token — inspector title with
   // `--tracking-title` (DS ui_kits/desktop/kit.css), dialog title with `--tracking-dialog` and caps with
   // `--tracking-caps` (the components) — and 0 otherwise. Claude's proposal (Story 11.1), from the DS's pairings.

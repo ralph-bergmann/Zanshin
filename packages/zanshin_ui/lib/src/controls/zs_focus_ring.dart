@@ -10,19 +10,6 @@ import '../design/zs_colors.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
 
-/// Where a control draws the one focus ring (DS components/base.css:24-28).
-enum ZsRingPlacement {
-  /// `--focus-offset` outside the control: buttons, switches, checkboxes, chips, links, the select trigger.
-  outside,
-
-  /// `--focus-offset-inset` inside the control: rows in lists and menus, flush segments, the rail icon button, scroll
-  /// viewports and anything in a clipping well (DS components/base.css:26).
-  inside,
-
-  /// `--focus-offset-card` outside, clear of a graph card's selection halo (DS components/base.css:28).
-  card,
-}
-
 /// The one focus ring (DS components/base.css:19-31; readme.md:135): a `--focus-w` stroke in `--focus-ring` at the
 /// [placement]'s offset around the control's rounded rect, its radius grown or shrunk by the offset (never below 0).
 ///
@@ -68,6 +55,19 @@ class ZsFocusRing extends StatefulWidget {
 
   @override
   State<ZsFocusRing> createState() => _ZsFocusRingState();
+}
+
+/// Where a control draws the one focus ring (DS components/base.css:24-28).
+enum ZsRingPlacement {
+  /// `--focus-offset` outside the control: buttons, switches, checkboxes, chips, links, the select trigger.
+  outside,
+
+  /// `--focus-offset-inset` inside the control: rows in lists and menus, flush segments, the rail icon button, scroll
+  /// viewports and anything in a clipping well (DS components/base.css:26).
+  inside,
+
+  /// `--focus-offset-card` outside, clear of a graph card's selection halo (DS components/base.css:28).
+  card,
 }
 
 class _ZsFocusRingState extends State<ZsFocusRing> with SingleTickerProviderStateMixin {

@@ -3,7 +3,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-import '../graph/graph_ports.dart' show exactNamePattern, jjCommand;
+import '../graph/graph_actions.dart' show exactNamePattern, jjCommand;
 import '../settings/immutable_heads.dart' show tomlStringValue;
 
 /// How the sync slice reaches a repository's remotes (Story 11.8): the CLI's default fetch and push remotes, every

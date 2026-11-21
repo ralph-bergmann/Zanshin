@@ -9,7 +9,7 @@ import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
-import 'package:zanshin/src/features/shell/top_bar.dart';
+import 'package:zanshin/src/features/shell/shell_empty_island.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/zanshin_window_root.dart';
 import 'package:zanshin/src/links.dart';
@@ -119,7 +119,6 @@ void main() {
     final TestComponent graph = await component(tester);
     void onOpened(ProjectOpened outcome) {}
 
-    // ignore: prefer-moving-to-variable, builds twice to show both builds share one search focus
     final Widget root = graph.coordinator.buildProjects(onOpened);
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', projectsWindowKey));
@@ -129,7 +128,6 @@ void main() {
     expect(content.session, same(graph.session));
     expect(content.registry, same(graph.registry));
     expect(content.environment, same(graph.environment));
-    // ignore: prefer-moving-to-variable, builds twice to show both builds share one search focus
     final next = (graph.coordinator.buildProjects(onOpened) as ZanshinWindowRoot).child as ProjectsWindow;
     expect(next.searchFocus, same(content.searchFocus), reason: "one ProjectsSearchFocus: the menu bar's Find");
     expect(content.searchFocus, same(graph.searchFocus));
@@ -157,7 +155,6 @@ void main() {
     final windows = AppWindows(exitProcess: () async {});
     final TestComponent graph = await component(tester, windows: windows);
 
-    // ignore: prefer-moving-to-variable, builds twice to show each window owns its view model
     final Widget root = graph.coordinator.buildSettings();
 
     expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', settingsWindowKey));
@@ -171,7 +168,6 @@ void main() {
     expect(content.viewModel.graph, same(graph.activeGraph));
     expect(content.windows, same(windows));
     expect(content.windowKey, settingsWindowKey);
-    // ignore: prefer-moving-to-variable, builds twice to show each window owns its view model
     final next = (graph.coordinator.buildSettings() as ZanshinWindowRoot).child as SettingsWindow;
     expect(next.viewModel, isNot(same(content.viewModel)), reason: 'each window owns its view model');
     expect(next.state, same(content.state), reason: 'the tab survives a close');
@@ -358,7 +354,6 @@ void main() {
 
     final int viewId = tester.view.viewId;
     shell.chromeChanges.add((viewId: viewId, chrome: block));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZsAppearance withBlock = appearance();
     expect(withBlock.fullScreen, isFalse);
@@ -368,7 +363,6 @@ void main() {
     expect(dragAreaWithBlock, const Rect.fromLTWH(0, 0, 1440, 68));
 
     shell.chromeChanges.add((viewId: viewId, chrome: const WindowChrome(fullScreen: true)));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZsAppearance backInFullScreen = appearance();
     expect(backInFullScreen.fullScreen, isTrue);

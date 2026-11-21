@@ -13,7 +13,7 @@ import '../shell/calm_controller.dart';
 import '../shell/graph_insets.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
-import 'at_pill.dart';
+import 'graph_at_pill.dart';
 import 'graph_canvas.dart';
 import 'graph_card.dart';
 import 'graph_card_menu.dart';
@@ -42,9 +42,9 @@ import 'stale_notice.dart';
 /// `--disabled-opacity` (Claude's proposal for 10.3 design question (e)) and its reload is anchored on
 /// [GraphViewModel.anchorHint].
 ///
-/// Story 10.15: the card menu and the bookmark popover ([GraphCardMenuHost], [GraphBookmarkMenuHost]) float over the
-/// graph; a scroll over it, a window resize and the window turning inactive close them. Story 10.45 adds the tag
-/// popover ([GraphTagMenuHost]); the context-menu key and ⇧F10 open the focused card's menu.
+/// The card menu, the bookmark popover and the tag popover ([GraphCardMenu]) float over the graph; a scroll over it, a
+/// window resize and the window turning inactive close them; the context-menu key and ⇧F10 open the focused card's
+/// menu.
 // WHY: Flutter needs a State for the graph's FocusNode.
 // ignore: inject_lints/avoid_stateful_widget
 class GraphView extends StatefulWidget {
@@ -512,16 +512,16 @@ class _GraphBody extends StatelessWidget {
                 transition: model.transition,
                 drag: model.drag,
               ),
-            if (layout != null) ...<Widget>[
-              GraphCardMenuHost(cards: cards, model: model, inspector: graph.inspectorModel),
-              GraphBookmarkMenuHost(
+            if (layout != null)
+              GraphCardMenu(
                 cards: cards,
                 model: model,
+                inspector: graph.inspectorModel,
                 bookmarks: graph.bookmarks,
                 deleteBookmark: graph.deleteBookmark,
+                tags: graph.tags,
+                deleteTag: graph.deleteTag,
               ),
-              GraphTagMenuHost(cards: cards, model: model, tags: graph.tags, deleteTag: graph.deleteTag),
-            ],
             if (view.showsCaption)
               Padding(
                 key: const ValueKey<String>('graph-caption'),

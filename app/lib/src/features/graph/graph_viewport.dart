@@ -7,11 +7,11 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import 'graph_child_delegate.dart';
 import 'graph_layout.dart';
 import 'graph_metrics.dart';
-import 'graph_viewport_render.dart';
+import 'render_graph_viewport.dart';
 import 'vertical_layout.dart';
 
 export 'graph_child_delegate.dart' show GraphCardBuilder, GraphChildDelegate;
-export 'graph_viewport_render.dart'
+export 'render_graph_viewport.dart'
     show
         GraphNodeOpacity,
         GraphPaintHook,

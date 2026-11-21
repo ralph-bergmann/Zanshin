@@ -4,22 +4,22 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart' show RefKind;
-import 'package:zanshin/src/features/bookmarks/ref_delete.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
+import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChangeTarget;
 import 'package:zanshin/src/features/sync/sync_model.dart';
-import 'package:zanshin/src/features/undo_timeline/operation_changes.dart';
+import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_settings/zanshin_settings.dart';
 

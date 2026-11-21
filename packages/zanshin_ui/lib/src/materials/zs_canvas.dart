@@ -3,7 +3,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_colors.dart';
-import '../design/zs_values.dart';
+import '../design/zs_linear_gradient.dart';
 
 /// The window canvas `--canvas` (DS tokens/colors.css:25, paper :82; readme.md:76, :88): the two static shaders under
 /// the graph — the linear base over the whole box, then the flat radial lift — painted opaque edge to edge.

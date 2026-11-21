@@ -333,11 +333,9 @@ void main() {
       final ProjectRepo repo = await repos.open(path);
       addTearDown(repo.close);
 
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect((await repo.read()).status, ProjectStatus.stale);
 
       expect((await a.workspaceUpdateStale()).outcome, StaleRecoveryOutcome.updated);
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect((await repo.read()).status, isNot(ProjectStatus.stale));
     });
 
@@ -346,11 +344,9 @@ void main() {
       final ProjectRepo repo = await repos.open(path);
       addTearDown(repo.close);
 
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.clean));
 
       File('$path/a.txt').writeAsStringSync('a\n');
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.dirty));
     });
 
@@ -371,11 +367,9 @@ void main() {
       final (String path, RepoHandle handle) = await initRepo('conflict');
       // Two siblings off root write `c.txt` differently; the merge of both is @, conflicted there.
       File('$path/c.txt').writeAsStringSync('left\n');
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       final WorkingCopyStatus left = await handle.status();
       await handle.newChange(<String>[left.parentChangeId!]);
       File('$path/c.txt').writeAsStringSync('right\n');
-      // ignore: prefer-moving-to-variable, reads the repository again after a change
       final WorkingCopyStatus right = await handle.status();
       await handle.newChange(<String>[left.workingCopyChangeId!, right.workingCopyChangeId!]);
       final ProjectRepo repo = await repos.open(path);

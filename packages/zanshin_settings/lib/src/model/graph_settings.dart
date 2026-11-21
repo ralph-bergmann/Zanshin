@@ -5,15 +5,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'graph_settings.freezed.dart';
 part 'graph_settings.g.dart';
 
-/// The graph's layout mode (Story 10.7): Free (rows follow commit time) or Compact (rows = dependency depth).
-enum GraphLayoutSetting {
-  /// Rows follow commit time (the default).
-  free,
-
-  /// Rows = dependency depth.
-  compact,
-}
-
 /// The graph's View options (Story 10.7 item 7), app-global: the layout, the card detail, stack grouping and the card
 /// width.
 @freezed
@@ -55,6 +46,15 @@ abstract class GraphSettings with _$GraphSettings {
           revsetConfigs.any((c) => c.id == revsetDefault)
       ? revsetDefault
       : revsetDefaultLog;
+}
+
+/// The graph's layout mode (Story 10.7): Free (rows follow commit time) or Compact (rows = dependency depth).
+enum GraphLayoutSetting {
+  /// Rows follow commit time (the default).
+  free,
+
+  /// Rows = dependency depth.
+  compact,
 }
 
 /// [GraphSettings.revsetDefault] naming the built-in `jj log`.

@@ -8,10 +8,10 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
 import 'graph_layout.dart';
-import 'graph_ports.dart';
 import 'graph_search_index.dart';
-import 'graph_search_model.dart';
 import 'graph_search_store.dart';
+import 'graph_shown_view.dart';
+import 'graph_source.dart';
 import 'graph_view_model.dart';
 import 'revset_configs/revset_config_expression.dart';
 
@@ -208,8 +208,6 @@ class GraphSearchController extends ChangeNotifier {
     _notify();
   }
 
-  // ── What the graph shows ──────────────────────────────────────────────────
-
   /// The default search: one request for its revset ([defaultSearchRevset]).
   void showDefault() => show(GraphShownView.defaultSearch);
 
@@ -282,8 +280,6 @@ class GraphSearchController extends ChangeNotifier {
   /// Focuses the field with its text selected (⌘F, `/`); false when there is none or it is disabled.
   bool focusField() => fieldFocus?.call() ?? false;
 
-  // ── Recent ────────────────────────────────────────────────────────────────
-
   void _addRecent(GraphRecent entry) {
     _recent = <GraphRecent>[entry, ..._recent.where((r) => r != entry)].take(maxRecent).toList();
     _store.saveRecent(_recent);
@@ -316,8 +312,6 @@ class GraphSearchController extends ChangeNotifier {
         .take(shownRecent)
         .toList();
   }
-
-  // ── Candidates ────────────────────────────────────────────────────────────
 
   /// Reads the bookmarks, the tags and @'s paths once per operation, and `user.email` once it answers (the field
   /// opened).
@@ -360,8 +354,6 @@ class GraphSearchController extends ChangeNotifier {
       userEmail: _email,
     );
   }
-
-  // ── Lookups and counts, per (operation, expression) ───────────────────────
 
   /// Drops every cache and pending ask when the shown layout's operation moved on: they are per operation.
   void _sync(String op) {

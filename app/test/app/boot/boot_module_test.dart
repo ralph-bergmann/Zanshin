@@ -6,7 +6,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin/src/app/boot/boot_module.dart';
-import 'package:zanshin/src/app/boot/zanshin_bootstrap.dart';
+import 'package:zanshin/src/app/boot/zanshin_boot_sequence.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';

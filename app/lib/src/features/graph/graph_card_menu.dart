@@ -10,14 +10,15 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../window/app_window_actions.dart';
+import 'graph_actions.dart';
 import 'graph_card.dart';
 import 'graph_content.dart';
 import 'graph_drag.dart';
 import 'graph_inspector.dart';
 import 'graph_layout.dart';
+import 'graph_menu_id.dart';
 import 'graph_move_sheet.dart';
-import 'graph_ports.dart';
-import 'graph_ref_name.dart';
+import 'graph_name_sheet.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
 
@@ -34,6 +35,53 @@ const double _cmdMaxWidth = 200;
 /// The widest the card and bookmark menus grow: the DS 320 fits commands without ids (`menus.css:6`), these show
 /// the short id (Story 10.15).
 const double _menuMaxWidth = 360;
+
+/// The menus over the graph for [cards]' open card in [model]: the card menu, then the bookmark popover, then the tag
+/// popover, painted and hit-tested in that order. Each gets the whole box, as when the graph's stack held them.
+class GraphCardMenu extends StatelessWidget {
+  /// The menus of [cards]' open card in [model].
+  const GraphCardMenu({
+    required this.cards,
+    required this.model,
+    this.inspector,
+    this.bookmarks,
+    this.deleteBookmark,
+    this.tags,
+    this.deleteTag,
+    super.key,
+  });
+
+  /// The graph's card controller.
+  final GraphCardController cards;
+
+  /// The graph's model.
+  final GraphViewModel model;
+
+  /// The inspector the card menu's Describe… opens; without it the row is disabled.
+  final InspectorViewModel? inspector;
+
+  /// `jj bookmark list --all-remotes` for the bookmark popover.
+  final Future<List<Bookmark>> Function()? bookmarks;
+
+  /// The project's delete flow for a bookmark.
+  final GraphDeleteBookmark? deleteBookmark;
+
+  /// `jj tag list --all-remotes` for the tag popover, as bookmark-shaped rows.
+  final Future<List<Bookmark>> Function()? tags;
+
+  /// The project's delete flow for a tag.
+  final GraphDeleteBookmark? deleteTag;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      _CardMenuHost(cards: cards, model: model, inspector: inspector),
+      _BookmarkMenuHost(cards: cards, model: model, bookmarks: bookmarks, deleteBookmark: deleteBookmark),
+      _TagMenuHost(cards: cards, model: model, tags: tags, deleteTag: deleteTag),
+    ],
+  );
+}
 
 /// Delete of the bookmark `name` through the project's delete flow (Story 10.44), given jj's `--all-remotes` [rows].
 typedef GraphDeleteBookmark = void Function(String name, List<Bookmark> rows);
@@ -692,43 +740,6 @@ List<ZsMenuEntry> graphTagMenuEntries(
   ];
 }
 
-/// A menu head's change id (decision 16.35): max(jj's unique prefix, 8) characters, the prefix bold, one `Text.rich`.
-class GraphMenuId extends StatelessWidget {
-  /// The id of [changeId] with its unique [prefix] length.
-  const GraphMenuId({required this.changeId, required this.prefix, super.key});
-
-  /// The full change id.
-  final String changeId;
-
-  /// jj's shortest unique prefix length.
-  final int prefix;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final int bold = prefix.clamp(0, changeId.length);
-    final int shown = (bold > 8 ? bold : 8).clamp(0, changeId.length);
-    final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textFaint);
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: <InlineSpan>[
-          TextSpan(
-            text: changeId.substring(0, bold),
-            style: style.copyWith(
-              fontWeight: FontWeight.w600,
-              fontVariations: const <FontVariation>[FontVariation.weight(600)],
-              color: colors.text,
-            ),
-          ),
-          TextSpan(text: changeId.substring(bold, shown)),
-        ],
-      ),
-      maxLines: 1,
-    );
-  }
-}
-
 /// Shows a [ZsMenuAnchor] at a card's anchor box while [popover] shows a card: the shared part of the card menu and the
 /// bookmark popover hosts. The box sits in the host's [stack], whose render box the host resolves the anchor against;
 /// a zero-size box opens at the pointer. The menu's own close (outside press, Esc, a row) clears [open].
@@ -1132,9 +1143,9 @@ void _placeMenu(
 // open card and drops a shown sheet); an owner above it would keep the sheet's portal and the menu controller open
 // across a remount.
 // ignore: inject_lints/avoid_stateful_widget
-class GraphCardMenuHost extends StatefulWidget {
+class _CardMenuHost extends StatefulWidget {
   /// The menu of [cards]' open card in [model].
-  const GraphCardMenuHost({required this.cards, required this.model, this.inspector, super.key});
+  const _CardMenuHost({required this.cards, required this.model, this.inspector});
 
   /// The graph's card controller.
   final GraphCardController cards;
@@ -1146,10 +1157,10 @@ class GraphCardMenuHost extends StatefulWidget {
   final InspectorViewModel? inspector;
 
   @override
-  State<GraphCardMenuHost> createState() => _GraphCardMenuHostState();
+  State<_CardMenuHost> createState() => _CardMenuHostState();
 }
 
-class _GraphCardMenuHostState extends State<GraphCardMenuHost> {
+class _CardMenuHostState extends State<_CardMenuHost> {
   final _popover = _PopoverController();
 
   /// The menu host's stack: the anchor box is resolved against its render box.
@@ -1168,7 +1179,7 @@ class _GraphCardMenuHostState extends State<GraphCardMenuHost> {
   }
 
   @override
-  void didUpdateWidget(GraphCardMenuHost oldWidget) {
+  void didUpdateWidget(_CardMenuHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     _popover.follow(widget.cards.menuOpen);
   }
@@ -1233,14 +1244,13 @@ String? _cardMenuSubject(AppLocalizations strings, GraphViewModel model, GraphLa
 /// [graphBookmarkMenuEntries]; each opening reads [bookmarks] for Track / Untrack, and Create / Rename / Move ask for a
 /// name in a [GraphNameSheet] in the root overlay. Delete goes to [deleteBookmark] with the read's rows (read first
 /// when the read has not landed yet).
-class GraphBookmarkMenuHost extends StatelessWidget {
+class _BookmarkMenuHost extends StatelessWidget {
   /// The popover of [cards]' open card in [model].
-  const GraphBookmarkMenuHost({
+  const _BookmarkMenuHost({
     required this.cards,
     required this.model,
     this.bookmarks,
     this.deleteBookmark,
-    super.key,
   });
 
   /// The graph's card controller.
@@ -1288,9 +1298,9 @@ class GraphBookmarkMenuHost extends StatelessWidget {
 /// [graphTagMenuEntries]; each opening reads [tags] for the rows' states and Track / Untrack, and Create / Move ask for
 /// a name in a [GraphNameSheet]. Delete… goes to [deleteTag] with the read's rows (read first when the read has not
 /// landed yet).
-class GraphTagMenuHost extends StatelessWidget {
+class _TagMenuHost extends StatelessWidget {
   /// The popover of [cards]' open card in [model].
-  const GraphTagMenuHost({required this.cards, required this.model, this.tags, this.deleteTag, super.key});
+  const _TagMenuHost({required this.cards, required this.model, this.tags, this.deleteTag});
 
   /// The graph's card controller.
   final GraphCardController cards;
@@ -1428,225 +1438,4 @@ class _RefMenuHostState extends State<_RefMenuHost> {
       )),
     ),
   );
-}
-
-/// The name sheet (Story 10.15): a [ZsSheet] with the [request]'s title, one mono field focused at open, the live jj
-/// command on [id] in a mono line, Cancel and the gold confirm (disabled while the field is empty); ↩ confirms, Esc
-/// cancels. A ref name (Story 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name
-/// rule as the field's error, which disables the confirm and ↩.
-// WHY: Flutter needs a State for the field's text controller and FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
-class GraphNameSheet extends StatefulWidget {
-  /// The sheet of [request].
-  const GraphNameSheet({
-    required this.request,
-    required this.id,
-    required this.onConfirm,
-    required this.onCancel,
-    this.initialText = '',
-    this.closing = false,
-    this.onClosed,
-    super.key,
-  });
-
-  /// What the sheet asks for.
-  final GraphNameRequest request;
-
-  /// The field's text at open, as if typed (the catalogue's states).
-  final String initialText;
-
-  /// The change id the shown command names (the short id).
-  final String id;
-
-  /// Runs with the typed text.
-  final ValueChanged<String> onConfirm;
-
-  /// Runs on Cancel and Esc.
-  final VoidCallback onCancel;
-
-  /// Whether the sheet leaves.
-  final bool closing;
-
-  /// Runs once the exit completes.
-  final VoidCallback? onClosed;
-
-  @override
-  State<GraphNameSheet> createState() => _GraphNameSheetState();
-}
-
-class _GraphNameSheetState extends State<GraphNameSheet> {
-  late final _sheet = _NameSheetController(refName: widget.request.refName, initialText: widget.initialText);
-
-  @override
-  void dispose() {
-    _sheet.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _sheet,
-    builder: (context, _) {
-      final AppLocalizations strings = context.l10n;
-      final ZsColors colors = ZsColors.of(context);
-      final String text = _sheet.text.text.trim();
-      final bool refName = widget.request.refName;
-      final String? error = _sheet.error(strings, text, refName: refName);
-      final String title = widget.request.title;
-      return ZsSheet(
-        semanticLabel: title,
-        onCancel: widget.onCancel,
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        initialFocus: _sheet.focus,
-        width: 420,
-        child: Semantics(
-          identifier: 'name-sheet',
-          child: Padding(
-            // ConfirmDialog's padding and rhythm (DS components/controls/controls.css:127).
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: ZsType.control.copyWith(
-                    fontSize: ZsType.fsLg,
-                    fontWeight: FontWeight.w600,
-                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                    color: colors.text,
-                  ),
-                ),
-                ZsTextField(
-                  controller: _sheet.text,
-                  focusNode: _sheet.focus,
-                  mono: true,
-                  label: widget.request.label,
-                  identifier: 'name-sheet-field',
-                  error: error,
-                  inputFormatters: refName ? <TextInputFormatter>[_sheet.clean] : null,
-                  onChanged: _sheet.changed,
-                  onSubmitted: (_) => _sheet.confirm(
-                    closing: widget.closing,
-                    refName: refName,
-                    strings: strings,
-                    onConfirm: widget.onConfirm,
-                  ),
-                ),
-                if (_sheet.replaced && error == null)
-                  Text(
-                    strings.nameSheetReplaced,
-                    key: const ValueKey<String>('name-sheet-replaced'),
-                    style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
-                  ),
-                Text(
-                  text.isEmpty ? ' ' : widget.request.action(text, widget.id).command,
-                  key: const ValueKey<String>('name-sheet-command'),
-                  style: ZsType.id.copyWith(color: colors.textMuted),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: 8,
-                    children: <Widget>[
-                      ZsButton(
-                        label: strings.nameSheetCancel,
-                        size: ZsButtonSize.md,
-                        identifier: 'name-sheet-cancel',
-                        onPressed: widget.onCancel,
-                      ),
-                      ZsButton(
-                        label: widget.request.confirm,
-                        size: ZsButtonSize.md,
-                        variant: ZsButtonVariant.primary,
-                        identifier: 'name-sheet-confirm',
-                        onPressed: text.isEmpty || error != null
-                            ? null
-                            : () => _sheet.confirm(
-                                closing: widget.closing,
-                                refName: refName,
-                                strings: strings,
-                                onConfirm: widget.onConfirm,
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
-
-/// What the name sheet does beside showing itself: the field's text and focus, the ref-name cleaning, whether
-/// characters were replaced, the error and the confirm. It notifies where the sheet used to rebuild.
-class _NameSheetController extends ChangeNotifier {
-  /// The field starts on [initialText], cleaned when it is a [refName].
-  _NameSheetController({required bool refName, required String initialText})
-    : text = ZsTextEditingController(text: refName ? graphCleanRefName(initialText) : initialText) {
-    replaced = text.text != initialText;
-  }
-
-  /// The field's text.
-  final ZsTextEditingController text;
-
-  /// The field's focus.
-  final focus = FocusNode(debugLabel: 'name sheet');
-
-  /// Whether characters were replaced since the field was last empty (Story 10.46).
-  var replaced = false;
-
-  /// Typing and paste take the same path: every edit is cleaned before it lands.
-  late final clean = TextInputFormatter.withFunction(_clean);
-
-  /// The broken whole-name rule of [text], for a [refName].
-  String? error(AppLocalizations strings, String text, {required bool refName}) =>
-      refName ? graphRefNameError(strings, text) : null;
-
-  /// The field changed to [value]; an empty field forgets the replacement note.
-  void changed(String value) {
-    if (value.isEmpty) {
-      replaced = false;
-    }
-    notifyListeners();
-  }
-
-  /// Hands the trimmed text to [onConfirm] unless it is empty, broken (for a [refName]) or the sheet is [closing].
-  void confirm({
-    required bool closing,
-    required bool refName,
-    required AppLocalizations strings,
-    required ValueChanged<String> onConfirm,
-  }) {
-    final String text = this.text.text.trim();
-    if (text.isNotEmpty && !closing && error(strings, text, refName: refName) == null) {
-      onConfirm(text);
-    }
-  }
-
-  TextEditingValue _clean(TextEditingValue oldValue, TextEditingValue newValue) {
-    final String cleaned = graphCleanRefName(newValue.text);
-    if (cleaned == newValue.text) {
-      return newValue;
-    }
-    // Through a notify: a replacement that leaves the text as it was (a space over a selected `_`) fires no onChanged.
-    if (!replaced) {
-      replaced = true;
-      notifyListeners();
-    }
-    return newValue.copyWith(text: cleaned);
-  }
-
-  @override
-  void dispose() {
-    text.dispose();
-    focus.dispose();
-    super.dispose();
-  }
 }

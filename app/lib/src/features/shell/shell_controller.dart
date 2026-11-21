@@ -8,44 +8,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import 'calm_controller.dart';
 import 'shell_layout.dart';
 
-/// One item of the rail (epics.md Story 11.3 item 4; Claude's proposal for the shape): Bookmarks (10.14) and the
-/// Undo Timeline (11.9) supply one each.
-@immutable
-class ShellRailItem {
-  /// An item.
-  const ShellRailItem({
-    required this.id,
-    required this.label,
-    required this.icon,
-    required this.preview,
-    required this.panel,
-    this.count,
-    this.scrolls = false,
-  });
-
-  /// Whether [panel] is its own scroll view (a lazy list, 11.9): the panel hands it its scroll controller as the
-  /// [PrimaryScrollController] instead of wrapping it in one, and the body's bottom padding is the panel's.
-  final bool scrolls;
-
-  /// The item's key; the rail button's identifier is `rail-<id>`.
-  final String id;
-
-  /// The button's name and the preview's and the panel's title.
-  final String label;
-
-  /// A `ZI` glyph.
-  final String icon;
-
-  /// The count in the preview's header ("12", "48 ops"), or null.
-  final String? count;
-
-  /// The preview's body.
-  final Widget preview;
-
-  /// The pinned panel's body.
-  final Widget panel;
-}
-
 /// The floating shell's state (epics.md Story 11.3; Design Notes of spec-11-3): the pinned rail item, the hover
 /// preview, the flyout, the holds that block calm scrolling, the remembered widths and the [calm] state machine.
 ///
@@ -401,4 +363,42 @@ class ShellController extends ChangeNotifier {
       ..dispose();
     super.dispose();
   }
+}
+
+/// One item of the rail (epics.md Story 11.3 item 4; Claude's proposal for the shape): Bookmarks (10.14) and the
+/// Undo Timeline (11.9) supply one each.
+@immutable
+class ShellRailItem {
+  /// An item.
+  const ShellRailItem({
+    required this.id,
+    required this.label,
+    required this.icon,
+    required this.preview,
+    required this.panel,
+    this.count,
+    this.scrolls = false,
+  });
+
+  /// Whether [panel] is its own scroll view (a lazy list, 11.9): the panel hands it its scroll controller as the
+  /// [PrimaryScrollController] instead of wrapping it in one, and the body's bottom padding is the panel's.
+  final bool scrolls;
+
+  /// The item's key; the rail button's identifier is `rail-<id>`.
+  final String id;
+
+  /// The button's name and the preview's and the panel's title.
+  final String label;
+
+  /// A `ZI` glyph.
+  final String icon;
+
+  /// The count in the preview's header ("12", "48 ops"), or null.
+  final String? count;
+
+  /// The preview's body.
+  final Widget preview;
+
+  /// The pinned panel's body.
+  final Widget panel;
 }

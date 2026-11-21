@@ -4,15 +4,6 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart' show immutable;
 
-/// How macOS shows scroll bars ("Show scroll bars" in System Settings), `NSScroller.preferredScrollerStyle`.
-enum ScrollerStyle {
-  /// Always-visible scroll bars that take layout space.
-  legacy,
-
-  /// Overlay scroll bars that appear while scrolling.
-  overlay,
-}
-
 /// A snapshot of the macOS system theme and accessibility state relevant to Zanshin.
 ///
 /// Flutter's macOS embedder reports none of the accessibility flags, so this is where Zanshin reads them. Every field
@@ -118,6 +109,15 @@ class ShellTheme {
       'unemphasizedSelectedTextBackgroundDark: $unemphasizedSelectedTextBackgroundDark, '
       'unemphasizedSelectedTextBackgroundLight: $unemphasizedSelectedTextBackgroundLight, '
       'scrollerStyle: ${scrollerStyle.name}, jumpToClickedSpot: $jumpToClickedSpot)';
+}
+
+/// How macOS shows scroll bars ("Show scroll bars" in System Settings), `NSScroller.preferredScrollerStyle`.
+enum ScrollerStyle {
+  /// Always-visible scroll bars that take layout space.
+  legacy,
+
+  /// Overlay scroll bars that appear while scrolling.
+  overlay,
 }
 
 /// Appearance override for the app window.

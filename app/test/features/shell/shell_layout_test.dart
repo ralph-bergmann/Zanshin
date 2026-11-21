@@ -131,11 +131,8 @@ void main() {
   });
 
   test('equal layouts are equal; toString shows the widths', () {
-    // ignore: prefer-moving-to-variable, builds two layouts to show they are equal
     expect(_layout(1192), _layout(1192));
-    // ignore: prefer-moving-to-variable, builds two layouts to show they hash the same
     expect(_layout(1192).hashCode, _layout(1192).hashCode);
-    // ignore: prefer-moving-to-variable, builds a fresh layout to compare
     expect(_layout(1192), isNot(_layout(1150)));
     expect(_layout(1192).toString(), contains('panel: 300.0'));
   });

@@ -9,10 +9,10 @@ import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
@@ -24,8 +24,7 @@ import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
-import 'package:zanshin/src/features/window/code_font.dart';
-import 'package:zanshin/src/features/window/window_chrome_builder.dart';
+import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show
@@ -38,12 +37,11 @@ import 'package:zanshin_core/zanshin_core.dart'
         ZanshinWarning,
         ZanshinWarningCode;
 import 'package:zanshin_settings/zanshin_settings.dart';
-import 'package:zanshin_shell/zanshin_shell.dart' show ShellTheme;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../catalogue.dart' show catalogueAppBuilder;
 import '../catalogue_view_model.dart';
-import '../demo_projects_fakes.dart';
+import '../catalogue_window_root.dart';
+import '../demo_projects_window.dart';
 import '../graph/fake_graph_search_source.dart';
 import '../graph/fake_graph_source.dart';
 import '../graph/graph_recordings.g.dart';
@@ -82,69 +80,6 @@ class CatalogueWindows extends InheritedWidget {
   @override
   bool updateShouldNotify(CatalogueWindows oldWidget) =>
       !identical(windows, oldWidget.windows) || !identical(tracker, oldWidget.tracker);
-}
-
-/// The root of every window the catalogue opens: [catalogueAppBuilder] over [child] with the window's chrome report
-/// (Story 11.4) and its key status from [tracker] (Story 11.12), so its root takes the measured traffic-light block,
-/// full screen and the inactive look as the app's window root does; the subtree is keyed `window:<windowKey>` for
-/// Marionette's `ancestor_keys`. [sizeToContent] for a window without a size.
-///
-/// One [WindowChromeBuilder] per window; the new window is no descendant of the catalogue's, so it takes the
-/// [shellTheme] and the [tracker] it was opened with.
-class CatalogueWindowRoot extends StatelessWidget {
-  /// The root of the catalogue window [windowKey] showing [child].
-  @assistedInject
-  const CatalogueWindowRoot({
-    @assisted required this.windowKey,
-    @assisted required this.tracker,
-    @assisted required this.shellTheme,
-    @assisted required this.child,
-    @assisted this.theme,
-    @assisted this.sizeToContent = false,
-    @assisted super.key,
-  });
-
-  /// The window's key.
-  final String windowKey;
-
-  /// The theme of the use case that opened the window (the Appearance addon's), or null to follow macOS.
-  final ZsTheme? theme;
-
-  /// Which window is key.
-  final ActiveWindowTracker tracker;
-
-  /// The shell theme as the catalogue had it when the window opened.
-  final ShellTheme? shellTheme;
-
-  /// Whether the window is sized to its content.
-  final bool sizeToContent;
-
-  /// The window's content.
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ZsAppearanceOverride(
-    theme: theme,
-    child: ZsShellScope(
-      shellTheme: shellTheme,
-      // The window's chrome watch lives and ends with this root.
-      child: catalogueViewModelFactory(WindowChromeWatch.new)(
-        builder: (context, watch, _) => WindowChromeBuilder(
-          watch: watch,
-          builder: (context, chrome) => ListenableBuilder(
-            listenable: tracker,
-            builder: (context, _) => catalogueAppBuilder(
-              context,
-              KeyedSubtree(key: ValueKey<String>('window:$windowKey'), child: child),
-              chrome: chrome,
-              inactive: !tracker.isActive(View.of(context).viewId),
-              sizeToContent: sizeToContent,
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 /// The "Windows" folder: use cases that open a real window of their own, as the app's dialog windows do.

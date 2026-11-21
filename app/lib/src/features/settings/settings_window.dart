@@ -18,15 +18,15 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../projects/project_window_title.dart';
-import '../shell/shell_toast.dart' show toastSlot, toastSpan;
+import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import '../window/app_windows.dart';
-import '../window/window_zoom.dart';
-import 'config_file_page.dart';
-import 'general_tab.dart';
-import 'immutable_page.dart';
-import 'project_tab.dart';
+import '../window/window_zoom_box.dart';
+import 'settings_config_file_page.dart';
+import 'settings_general_tab.dart';
+import 'settings_height_follower.dart';
+import 'settings_immutable_page.dart';
+import 'settings_project_tab.dart';
 import 'settings_view_model.dart';
-import 'settings_window_sizer.dart';
 import 'settings_window_state.dart';
 
 part 'settings_window.factory.dart';
@@ -346,8 +346,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
       asking.result.complete(asking.confirmed);
     }
   }
-
-  // ---- the window's height (Story 11.19) ----
 
   void _bindWindow() {
     if (_disposed || _window != null) {

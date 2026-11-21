@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: MIT
+
+import 'package:flutter/rendering.dart' show SemanticsProperties;
+import 'package:flutter/widgets.dart';
+import 'package:zanshin_ui/zanshin_ui.dart';
+
+/// A flat button on [ZsControlCore]: a click or ↩ / Space runs [onPressed]; [builder] paints it per state.
+class InspectorFlatButton extends StatelessWidget {
+  /// The button reading [label].
+  const InspectorFlatButton({
+    required this.identifier,
+    required this.label,
+    required this.onPressed,
+    required this.builder,
+    this.checked,
+    this.radius = 0,
+    super.key,
+  });
+
+  /// The node's identifier.
+  final String identifier;
+
+  /// What VoiceOver reads.
+  final String label;
+
+  /// Runs on activation.
+  final VoidCallback onPressed;
+
+  /// Paints the button in a state.
+  final Widget Function(ZsControlStatus status) builder;
+
+  /// A checkbox role with this value; null for a button.
+  final bool? checked;
+
+  /// The focus ring's corner radius.
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ZsControlCore(
+    identifier: identifier,
+    onActivate: onPressed,
+    ring: ZsRingPlacement.inside,
+    ringRadius: radius,
+    semantics: SemanticsProperties(button: checked == null, checked: checked, label: label),
+    builder: (context, status) => builder(status),
+  );
+}

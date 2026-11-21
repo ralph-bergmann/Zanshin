@@ -13,18 +13,6 @@ import 'zs_button.dart';
 import 'zs_control.dart';
 import 'zs_control_text.dart';
 
-/// A confirmation's tone (DS components/controls/ConfirmDialog.d.ts).
-enum ZsConfirmTone {
-  /// The filled red button is the one primary; focus starts on Cancel; ⌘↩ confirms.
-  destructive,
-
-  /// The gold primary, focused; the `conflict` mark in `--warn` before the title.
-  warn,
-
-  /// The gold primary, focused.
-  standard,
-}
-
 /// The confirmation sheet for the few things `jj undo` cannot take back (DS
 /// components/controls/ConfirmDialog.{d.ts,jsx,prompt.md}; controls.css:126-136), the content of 11.2's `ZsSheet`
 /// (420 wide): padding 20 20 16, rows 10 apart — the title (600 `--fs-lg`/1.35, `--tracking-dialog`; warn adds
@@ -98,6 +86,18 @@ class ZsConfirmDialog extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsConfirmDialog> createState() => _ZsConfirmDialogState();
+}
+
+/// A confirmation's tone (DS components/controls/ConfirmDialog.d.ts).
+enum ZsConfirmTone {
+  /// The filled red button is the one primary; focus starts on Cancel; ⌘↩ confirms.
+  destructive,
+
+  /// The gold primary, focused; the `conflict` mark in `--warn` before the title.
+  warn,
+
+  /// The gold primary, focused.
+  standard,
 }
 
 class _ZsConfirmDialogState extends State<ZsConfirmDialog> {

@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
-import 'package:zanshin/src/features/graph/graph_edges.dart';
+import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
@@ -217,13 +217,11 @@ void main() {
     });
 
     testWidgets('a describe (same keys, same rects) moves nothing', (tester) async {
-      // ignore: prefer-moving-to-variable, a separate layout with the same keys and rects lands on it
       final h = GraphHarness(chainLayout(6, cols: 3));
       await pumpGraph(tester, h);
       final before = <String, Offset>{
         for (final key in h.mounted(tester)) key: h.screenOf(tester, key),
       };
-      // ignore: prefer-moving-to-variable, a separate layout with the same keys and rects lands on it
       await land(tester, h, chainLayout(6, cols: 3));
       for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
         expect(h.render(tester).transitionEffectOf(key), isNull, reason: key);

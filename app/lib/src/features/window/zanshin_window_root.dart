@@ -7,9 +7,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'active_window_tracker.dart';
-import 'code_font.dart';
+import 'installed_code_fonts.dart';
 import 'window_chrome_builder.dart';
-import 'window_zoom.dart';
+import 'window_zoom_box.dart';
 import 'zanshin_app_view_model.dart';
 
 part 'zanshin_window_root.factory.dart';

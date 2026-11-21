@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/strings.dart';
-import 'splash_card_render.dart';
-import 'zanshin_bootstrap.dart';
+import 'splash_card_body.dart';
+import 'zanshin_boot_sequence.dart';
 
 /// Content size of the splash window.
 const splashWindowSize = Size(620, 400);

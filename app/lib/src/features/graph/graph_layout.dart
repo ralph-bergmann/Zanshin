@@ -3,142 +3,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show revsetStringLiteral;
 
-/// How a layout spaces its rows (docs/graph-layout.md §4.2): `free` follows compressed commit time (U = 16, the
-/// default), `compact` the dependency depth (U = 1).
-enum GraphMode {
-  /// Rows in 1/16 pitch units, from commit time.
-  free,
-
-  /// One row per pitch, from dependency depth.
-  compact,
-}
-
-/// jj's edge kinds that the layout keeps; Missing parents are not layout edges ([GraphLayout.elidedOf]).
-enum GraphEdgeKind {
-  /// The parent is the commit's real parent.
-  direct,
-
-  /// The parent is an ancestor reached through commits outside the revset.
-  indirect,
-}
-
-/// An edge's route class (docs/graph-layout.md §3 `route`).
-enum GraphEdgeShape {
-  /// Parent and child share the lane.
-  straight,
-
-  /// The child joins a second (or later) parent's lane.
-  merge,
-
-  /// The child leaves its parent's lane.
-  branchOff,
-}
-
-/// A time bucket's kind; the decided modes emit day buckets only (`free`).
-enum GraphBucketKind {
-  /// A calendar day; its value is the local-midnight instant in epoch ms.
-  day,
-}
-
-// revset.pest:24-29 @ v0.46.0: `identifier_part ~ (("." | "-"+ | "+") ~ identifier_part)*`.
-final _identifier = RegExp(r'^[\p{XID_Continue}_*/]+(?:(?:\.|-+|\+)[\p{XID_Continue}_*/]+)*$', unicode: true);
-
-/// [name] as jj prints a revset symbol (`format_symbol`, revset_parser.rs:676-710 @ v0.46.0): plain when it is a
-/// revset `identifier`, otherwise quoted by [revsetStringLiteral].
-String jjRevsetSymbol(String name) => _identifier.hasMatch(name) ? name : revsetStringLiteral(name);
-
-// core/src/ref_name.rs `is_safe_identifier` @ v0.46.0: split on `.`, `-`, `+`; every part non-empty ASCII
-// alphanumerics, `_` and `/`.
-final _safeRefPart = RegExp(r'^[A-Za-z0-9_/]+$');
-
-/// [name] as jj prints a ref or workspace name (`RefName::as_symbol()`'s Display, core/src/ref_name.rs @ v0.46.0):
-/// plain when `is_safe_identifier` holds, otherwise quoted by [revsetStringLiteral].
-String jjRefSymbol(String name) =>
-    name.split(RegExp('[.+-]')).every(_safeRefPart.hasMatch) ? name : revsetStringLiteral(name);
-
-/// A bookmark ref on a commit, a view fact (Story 10.3): jj's `CommitRef` (commit_templater.rs @ v0.46.0).
-@immutable
-class GraphRef {
-  /// A ref [name], on [remote] when it is a remote-tracking ref.
-  const GraphRef(this.name, {this.remote, this.synced = true, this.conflicted = false});
-
-  /// The bookmark's name.
-  final String name;
-
-  /// The remote, or null for a local ref.
-  final String? remote;
-
-  /// Whether a local ref is in sync with its tracked remotes.
-  final bool synced;
-
-  /// Whether the ref's target is conflicted.
-  final bool conflicted;
-
-  /// The ref as jj prints it: `name[@remote]`, each a revset symbol (`RefSymbolBuf`'s Display is `format_symbol`,
-  /// commit_templater.rs:1815-1831, :2132-2136 @ v0.46.0), then `??` when conflicted, else `*` for an unsynced local
-  /// ref (`impl Template for Rc<CommitRef>`).
-  String get display {
-    final String? remote = this.remote;
-    final sigil = conflicted
-        ? '??'
-        : remote == null && !synced
-        ? '*'
-        : '';
-    return '${jjRevsetSymbol(name)}${remote == null ? '' : '@${jjRevsetSymbol(remote)}'}$sigil';
-  }
-
-  @override
-  int get hashCode => Object.hash(name, remote, synced, conflicted);
-
-  @override
-  bool operator ==(Object other) =>
-      other is GraphRef &&
-      other.name == name &&
-      other.remote == remote &&
-      other.synced == synced &&
-      other.conflicted == conflicted;
-
-  @override
-  String toString() => 'GraphRef($display)';
-}
-
-/// A commit's content (Story 10.3), loaded lazily (10.11): null until it is.
-@immutable
-class GraphCommitContent {
-  /// The content of one commit.
-  const GraphCommitContent({
-    required this.subject,
-    this.description = '',
-    this.authorName = '',
-    this.authorEmail = '',
-    this.empty = false,
-    this.conflict = false,
-    this.timestampMs,
-  });
-
-  /// The description's first line, `''` when the description is empty (jj's `description.first_line()`).
-  final String subject;
-
-  /// The full description (jj's `description`), `''` when it is empty; the peek shows it below [subject].
-  final String description;
-
-  /// The author's name.
-  final String authorName;
-
-  /// The author's email.
-  final String authorEmail;
-
-  /// Whether the change is empty (jj's `empty()`).
-  final bool empty;
-
-  /// Whether the commit has a conflict (jj's `conflict()`).
-  final bool conflict;
-
-  /// The committer timestamp in epoch ms, when the content carries one: the card's date when the layout has none
-  /// (Story 10.11).
-  final int? timestampMs;
-}
-
 /// One computed layout of a revset (Story 10.1 item 2), read only through accessors so the backing store can be
 /// swapped (10.12). Consumers add accessors, never backing objects.
 ///
@@ -331,6 +195,142 @@ abstract class GraphLayout {
     }
     return stackNodeOf(runOf(node)!);
   }
+}
+
+/// How a layout spaces its rows (docs/graph-layout.md §4.2): `free` follows compressed commit time (U = 16, the
+/// default), `compact` the dependency depth (U = 1).
+enum GraphMode {
+  /// Rows in 1/16 pitch units, from commit time.
+  free,
+
+  /// One row per pitch, from dependency depth.
+  compact,
+}
+
+/// jj's edge kinds that the layout keeps; Missing parents are not layout edges ([GraphLayout.elidedOf]).
+enum GraphEdgeKind {
+  /// The parent is the commit's real parent.
+  direct,
+
+  /// The parent is an ancestor reached through commits outside the revset.
+  indirect,
+}
+
+/// An edge's route class (docs/graph-layout.md §3 `route`).
+enum GraphEdgeShape {
+  /// Parent and child share the lane.
+  straight,
+
+  /// The child joins a second (or later) parent's lane.
+  merge,
+
+  /// The child leaves its parent's lane.
+  branchOff,
+}
+
+/// A time bucket's kind; the decided modes emit day buckets only (`free`).
+enum GraphBucketKind {
+  /// A calendar day; its value is the local-midnight instant in epoch ms.
+  day,
+}
+
+// revset.pest:24-29 @ v0.46.0: `identifier_part ~ (("." | "-"+ | "+") ~ identifier_part)*`.
+final _identifier = RegExp(r'^[\p{XID_Continue}_*/]+(?:(?:\.|-+|\+)[\p{XID_Continue}_*/]+)*$', unicode: true);
+
+/// [name] as jj prints a revset symbol (`format_symbol`, revset_parser.rs:676-710 @ v0.46.0): plain when it is a
+/// revset `identifier`, otherwise quoted by [revsetStringLiteral].
+String jjRevsetSymbol(String name) => _identifier.hasMatch(name) ? name : revsetStringLiteral(name);
+
+// core/src/ref_name.rs `is_safe_identifier` @ v0.46.0: split on `.`, `-`, `+`; every part non-empty ASCII
+// alphanumerics, `_` and `/`.
+final _safeRefPart = RegExp(r'^[A-Za-z0-9_/]+$');
+
+/// [name] as jj prints a ref or workspace name (`RefName::as_symbol()`'s Display, core/src/ref_name.rs @ v0.46.0):
+/// plain when `is_safe_identifier` holds, otherwise quoted by [revsetStringLiteral].
+String jjRefSymbol(String name) =>
+    name.split(RegExp('[.+-]')).every(_safeRefPart.hasMatch) ? name : revsetStringLiteral(name);
+
+/// A bookmark ref on a commit, a view fact (Story 10.3): jj's `CommitRef` (commit_templater.rs @ v0.46.0).
+@immutable
+class GraphRef {
+  /// A ref [name], on [remote] when it is a remote-tracking ref.
+  const GraphRef(this.name, {this.remote, this.synced = true, this.conflicted = false});
+
+  /// The bookmark's name.
+  final String name;
+
+  /// The remote, or null for a local ref.
+  final String? remote;
+
+  /// Whether a local ref is in sync with its tracked remotes.
+  final bool synced;
+
+  /// Whether the ref's target is conflicted.
+  final bool conflicted;
+
+  /// The ref as jj prints it: `name[@remote]`, each a revset symbol (`RefSymbolBuf`'s Display is `format_symbol`,
+  /// commit_templater.rs:1815-1831, :2132-2136 @ v0.46.0), then `??` when conflicted, else `*` for an unsynced local
+  /// ref (`impl Template for Rc<CommitRef>`).
+  String get display {
+    final String? remote = this.remote;
+    final sigil = conflicted
+        ? '??'
+        : remote == null && !synced
+        ? '*'
+        : '';
+    return '${jjRevsetSymbol(name)}${remote == null ? '' : '@${jjRevsetSymbol(remote)}'}$sigil';
+  }
+
+  @override
+  int get hashCode => Object.hash(name, remote, synced, conflicted);
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphRef &&
+      other.name == name &&
+      other.remote == remote &&
+      other.synced == synced &&
+      other.conflicted == conflicted;
+
+  @override
+  String toString() => 'GraphRef($display)';
+}
+
+/// A commit's content (Story 10.3), loaded lazily (10.11): null until it is.
+@immutable
+class GraphCommitContent {
+  /// The content of one commit.
+  const GraphCommitContent({
+    required this.subject,
+    this.description = '',
+    this.authorName = '',
+    this.authorEmail = '',
+    this.empty = false,
+    this.conflict = false,
+    this.timestampMs,
+  });
+
+  /// The description's first line, `''` when the description is empty (jj's `description.first_line()`).
+  final String subject;
+
+  /// The full description (jj's `description`), `''` when it is empty; the peek shows it below [subject].
+  final String description;
+
+  /// The author's name.
+  final String authorName;
+
+  /// The author's email.
+  final String authorEmail;
+
+  /// Whether the change is empty (jj's `empty()`).
+  final bool empty;
+
+  /// Whether the commit has a conflict (jj's `conflict()`).
+  final bool conflict;
+
+  /// The committer timestamp in epoch ms, when the content carries one: the card's date when the layout has none
+  /// (Story 10.11).
+  final int? timestampMs;
 }
 
 var _nextLayoutVersion = 0;

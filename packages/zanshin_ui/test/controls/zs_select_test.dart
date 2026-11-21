@@ -3,7 +3,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin_ui/src/controls/zs_menu.dart';
+import 'package:zanshin_ui/src/controls/zs_menu_panel.dart';
 import 'package:zanshin_ui/src/controls/zs_select.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
@@ -220,7 +220,6 @@ void main() {
     await tester.pumpWidget(_select(value: 'r2', onChanged: picked.add, focusNode: focus));
     focus.requestFocus();
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await _settle(tester);
     final Finder chosen = find.descendant(of: find.byType(ZsMenuPanel), matching: find.text('remote-2'));
@@ -234,7 +233,6 @@ void main() {
     expect(focus.hasPrimaryFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await _settle(tester);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump(_m.durBlink * 2 + const Duration(milliseconds: 1));

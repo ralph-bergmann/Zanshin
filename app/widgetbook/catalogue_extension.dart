@@ -4,7 +4,7 @@ import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:widgetbook/widgetbook.dart' show FieldCodec;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import 'catalogue.dart';
+import 'zanshin_catalogue.dart';
 
 /// The Marionette extension's name (`ext.flutter.zanshinCatalogue.open` on the VM service).
 const catalogueExtensionName = 'zanshinCatalogue.open';

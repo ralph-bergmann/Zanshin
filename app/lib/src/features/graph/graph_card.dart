@@ -8,11 +8,40 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import 'day_axis.dart';
-import 'graph_card_render.dart';
 import 'graph_content.dart';
+import 'graph_day_axis.dart';
 import 'graph_drag.dart';
 import 'graph_layout.dart';
+import 'render_graph_card.dart';
+
+/// One commit card (Story 10.3): the detailed (62) or compact (40) card, drawn by one leaf [RenderGraphCard] in the
+/// box the viewport gives it — the card rect inflated by `graphCardOverhang` on every side.
+///
+/// Hover, selection, focus, an open menu, [GraphCardController.actionsEnabled] and the minute tick reach the render
+/// object through listeners and build nothing; the State owns the affordances' reveal animation and, with a [content]
+/// loader (Story 10.11), the skeleton: a non-root card still without content paints a skeleton bar in its subject slot
+/// once `--delay-skeleton` has passed, swept every `--dur-shimmer`, and rebuilds when its entry arrives.
+// WHY: Flutter needs a State for the card's reveal and skeleton AnimationControllers (vsync).
+// ignore: inject_lints/avoid_stateful_widget
+class GraphCard extends StatefulWidget {
+  /// The card of [node] in [layout].
+  const GraphCard({required this.layout, required this.node, required this.controller, this.content, super.key});
+
+  /// The layout [node] belongs to.
+  final GraphLayout layout;
+
+  /// The node shown.
+  final int node;
+
+  /// The graph's card controller.
+  final GraphCardController controller;
+
+  /// The content cache; null shows the layout's own content and never a skeleton.
+  final GraphContent? content;
+
+  @override
+  State<GraphCard> createState() => _GraphCardState();
+}
 
 /// The double-click window (Story 10.6 item 2; the prototype's 220 ms, GV:550-558): a click selects only after it.
 const graphDoubleClickWindow = Duration(milliseconds: 220);
@@ -596,35 +625,6 @@ typedef GraphCardIcons = ({
 
 /// A shown skeleton bar (Story 10.11): its sweep and its `--skeleton` / `--skeleton-hi` colours.
 typedef GraphCardSkeleton = ({Animation<double> sweep, Color base, Color high});
-
-/// One commit card (Story 10.3): the detailed (62) or compact (40) card, drawn by one leaf [RenderGraphCard] in the
-/// box the viewport gives it — the card rect inflated by `graphCardOverhang` on every side.
-///
-/// Hover, selection, focus, an open menu, [GraphCardController.actionsEnabled] and the minute tick reach the render
-/// object through listeners and build nothing; the State owns the affordances' reveal animation and, with a [content]
-/// loader (Story 10.11), the skeleton: a non-root card still without content paints a skeleton bar in its subject slot
-/// once `--delay-skeleton` has passed, swept every `--dur-shimmer`, and rebuilds when its entry arrives.
-// WHY: Flutter needs a State for the card's reveal and skeleton AnimationControllers (vsync).
-// ignore: inject_lints/avoid_stateful_widget
-class GraphCard extends StatefulWidget {
-  /// The card of [node] in [layout].
-  const GraphCard({required this.layout, required this.node, required this.controller, this.content, super.key});
-
-  /// The layout [node] belongs to.
-  final GraphLayout layout;
-
-  /// The node shown.
-  final int node;
-
-  /// The graph's card controller.
-  final GraphCardController controller;
-
-  /// The content cache; null shows the layout's own content and never a skeleton.
-  final GraphContent? content;
-
-  @override
-  State<GraphCard> createState() => _GraphCardState();
-}
 
 class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
   late final _motion = _CardMotion(vsync: this);

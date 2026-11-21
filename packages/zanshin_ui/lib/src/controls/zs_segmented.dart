@@ -18,53 +18,6 @@ import 'zs_control_text.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
-/// One segment of a [ZsSegmented].
-@immutable
-class ZsSegment<T> {
-  /// A segment for [value].
-  const ZsSegment({required this.value, this.label, this.icon, this.leading, this.tooltip, this.disabledReason})
-    : assert(label != null || icon != null || leading != null, 'A segment shows a label, an icon or a leading widget.');
-
-  /// The value it chooses.
-  final T value;
-
-  /// The text; an icon-only segment takes [tooltip] as its name.
-  final String? label;
-
-  /// A `ZI` glyph before the label.
-  final String? icon;
-
-  /// A widget before the label in place of [icon] (e.g. a brand mark); it keeps its own colours.
-  final Widget? leading;
-
-  /// The name of an icon-only segment.
-  final String? tooltip;
-
-  /// Why it cannot be chosen; it stays visible at .4, keeps its hover for the reason and is skipped by the arrows.
-  final String? disabledReason;
-}
-
-/// A segmented control's variant (DS components/forms/Segmented.d.ts; forms.css:16-22).
-enum ZsSegmentedVariant {
-  /// 26 (View options).
-  standard,
-
-  /// 36: the Settings window's scope tabs; VoiceOver reads tabs.
-  tabs,
-
-  /// 30: inside a settings row, on the darker `--seg-inset-bg` track.
-  inset,
-}
-
-/// A segmented control's size (DS components/forms/Segmented.d.ts).
-enum ZsSegmentedSize {
-  /// The variant's own height.
-  md,
-
-  /// 22: icon toggles in a diff toolbar.
-  sm,
-}
-
 /// A segmented control for 2–4 exclusive options (DS components/forms/Segmented.{d.ts,jsx,prompt.md};
 /// forms.css:5-22).
 ///
@@ -126,6 +79,53 @@ class ZsSegmented<T> extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsSegmented<T>> createState() => _ZsSegmentedState<T>();
+}
+
+/// One segment of a [ZsSegmented].
+@immutable
+class ZsSegment<T> {
+  /// A segment for [value].
+  const ZsSegment({required this.value, this.label, this.icon, this.leading, this.tooltip, this.disabledReason})
+    : assert(label != null || icon != null || leading != null, 'A segment shows a label, an icon or a leading widget.');
+
+  /// The value it chooses.
+  final T value;
+
+  /// The text; an icon-only segment takes [tooltip] as its name.
+  final String? label;
+
+  /// A `ZI` glyph before the label.
+  final String? icon;
+
+  /// A widget before the label in place of [icon] (e.g. a brand mark); it keeps its own colours.
+  final Widget? leading;
+
+  /// The name of an icon-only segment.
+  final String? tooltip;
+
+  /// Why it cannot be chosen; it stays visible at .4, keeps its hover for the reason and is skipped by the arrows.
+  final String? disabledReason;
+}
+
+/// A segmented control's variant (DS components/forms/Segmented.d.ts; forms.css:16-22).
+enum ZsSegmentedVariant {
+  /// 26 (View options).
+  standard,
+
+  /// 36: the Settings window's scope tabs; VoiceOver reads tabs.
+  tabs,
+
+  /// 30: inside a settings row, on the darker `--seg-inset-bg` track.
+  inset,
+}
+
+/// A segmented control's size (DS components/forms/Segmented.d.ts).
+enum ZsSegmentedSize {
+  /// The variant's own height.
+  md,
+
+  /// 22: icon toggles in a diff toolbar.
+  sm,
 }
 
 class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProviderStateMixin {

@@ -10,10 +10,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_elevation.dart';
+import 'package:zanshin_ui/src/design/zs_glass_filter.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_root.dart';
-import 'package:zanshin_ui/src/design/zs_values.dart';
-import 'package:zanshin_ui/src/materials/zs_glass.dart';
+import 'package:zanshin_ui/src/materials/zs_island.dart';
 import 'package:zanshin_ui/src/materials/zs_sheet.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 import 'package:zanshin_ui/src/materials/zs_surface_transition.dart';
@@ -172,10 +172,8 @@ void main() {
         ],
       ),
     );
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(10, 10));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(taps, 0);
     expect(cancels, 0);
@@ -275,12 +273,10 @@ void main() {
     expect(a.hasPrimaryFocus, isTrue);
     c.requestFocus();
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(a.hasPrimaryFocus, isTrue, reason: 'Tab from the last control reaches the first');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
@@ -297,16 +293,12 @@ void main() {
     final FocusNode? scope = FocusManager.instance.primaryFocus;
     expect(scope, isA<FocusScopeNode>());
     expect(find.descendant(of: find.byType(ZsSheet), matching: find.byWidget(scope!.context!.widget)), findsOne);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     final FocusNode? focusAfterTab = FocusManager.instance.primaryFocus;
     expect(focusAfterTab, scope, reason: 'Tab stays on the sheet');
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
     final FocusNode? focusAfterShiftTab = FocusManager.instance.primaryFocus;
@@ -315,11 +307,8 @@ void main() {
     await tester.pumpWidget(sheet(<FocusNode>[a, b]));
     final FocusNode? focusWithControls = FocusManager.instance.primaryFocus;
     expect(focusWithControls, scope);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
     await tester.pump();
     expect(a.hasPrimaryFocus || b.hasPrimaryFocus, isTrue);
@@ -514,7 +503,6 @@ void main() {
     );
     final Widget open = window();
     await tester.pumpWidget(open);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.pumpWidget(window(closing: true));
     await _pumpMs(tester, 60);
@@ -522,7 +510,6 @@ void main() {
     await tester.pumpWidget(open);
     await tester.pump();
     expect(a.hasPrimaryFocus, isTrue);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(_scrimOpacity(tester), 1);
     expect(closed, 0);
@@ -561,7 +548,6 @@ void main() {
     );
     final Widget open = window(closing: false);
     await tester.pumpWidget(open);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (var cycle = 1; cycle <= 2; cycle++) {
       await tester.pumpWidget(window(closing: true));
@@ -570,7 +556,6 @@ void main() {
       await _pumpMs(tester, 500);
       expect(closed, cycle, reason: 'once per exit');
       await tester.pumpWidget(open);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(closed, cycle, reason: 'reopening reports nothing');
     }

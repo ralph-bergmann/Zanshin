@@ -4,9 +4,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
@@ -407,11 +407,9 @@ void main() {
       for (var i = 0; i < 5; i++) {
         await tester.pump();
       }
-      // ignore: prefer-moving-to-variable, reads the sheet again after the push
       final PushSheetModel openSheet = rig.model.pushSheet!;
       expect(openSheet.canPush, isTrue);
       await openSheet.push();
-      // ignore: prefer-moving-to-variable, reads the sheet again after the push
       final PushSheetModel sheet = rig.model.pushSheet!;
       if (sheet.phase == PushSheetPhase.done) {
         sheet.done();
@@ -569,7 +567,6 @@ void main() {
         final rig = _Rig();
         await tester.pump();
         rig.sync.pushAnswer = (_) => throw const ZanshinFfiException('jj.network_error', 'x');
-        // ignore: prefer-moving-to-variable, pushes again after a state change
         expect(await rig.model.pushNow(request), isFalse);
         expect(rig.toasts.current?.tone, ZsToastTone.error);
         expect(await _toastText(tester, rig.toasts), 'The push failed: x');
@@ -584,7 +581,6 @@ void main() {
           warnings: <ZanshinWarning>[],
           hints: <String>['h1', 'h2'],
         );
-        // ignore: prefer-moving-to-variable, pushes again after a state change
         expect(await rig.model.pushNow(request), isFalse);
         expect(await _toastText(tester, rig.toasts), 'The push failed: x\nh1\nh2');
         final ZsToast hintsToast = tester.widget<ZsToast>(toast);

@@ -4,6 +4,46 @@ import 'package:flutter/widgets.dart';
 
 import '../design/zs_motion.dart';
 
+/// Plays [motion]'s entrance when it mounts and its exit while [closing] (see [ZsSurfaceMotion]); [onClosed] runs
+/// once each time an exit completes, so the parent can unmount the surface then (11.11's Presence).
+///
+/// It fades through a `FadeTransition`: wrap only opaque materials (the menu material, the sheet), never glass — an
+/// opacity above a `BackdropFilter` drops the blur for the whole fade (deferred-work, Story 11.2). The surface takes
+/// no pointer and no focus while it closes, so no key reaches a leaving surface (DS
+/// components/surfaces/surfaces.css:57-59).
+// WHY: Flutter needs a State as the vsync of the transition's AnimationController.
+// ignore: inject_lints/avoid_stateful_widget
+class ZsSurfaceTransition extends StatefulWidget {
+  /// Animates [child] in and out as [motion].
+  const ZsSurfaceTransition({
+    required this.motion,
+    required this.child,
+    this.closing = false,
+    this.onClosed,
+    this.origin,
+    super.key,
+  });
+
+  /// Which surface's entrance and exit to play.
+  final ZsSurfaceMotion motion;
+
+  /// Whether the surface is leaving; turning it back to false restarts the entrance.
+  final bool closing;
+
+  /// Runs once when an exit completes; never after the transition is disposed.
+  final VoidCallback? onClosed;
+
+  /// The transform origin, when [motion]'s does not fit (a submenu flipped to the left grows from its top right, DS
+  /// components/menus/menus.css:13).
+  final Alignment? origin;
+
+  /// The surface.
+  final Widget child;
+
+  @override
+  State<ZsSurfaceTransition> createState() => _ZsSurfaceTransitionState();
+}
+
 /// The DS's entrances and exits of the surfaces that float for a moment (DS components/base.css:52-62; tokens/
 /// motion.css:14-32). One curve per phase drives the fade and the transform together, as a CSS keyframe's timing
 /// function does; an entrance always starts from its start state and an exit always from rest, as a replaced CSS
@@ -67,46 +107,6 @@ enum ZsSurfaceMotion {
     popover => Alignment.topRight,
     callout || sheet => Alignment.center,
   };
-}
-
-/// Plays [motion]'s entrance when it mounts and its exit while [closing] (see [ZsSurfaceMotion]); [onClosed] runs
-/// once each time an exit completes, so the parent can unmount the surface then (11.11's Presence).
-///
-/// It fades through a `FadeTransition`: wrap only opaque materials (the menu material, the sheet), never glass — an
-/// opacity above a `BackdropFilter` drops the blur for the whole fade (deferred-work, Story 11.2). The surface takes
-/// no pointer and no focus while it closes, so no key reaches a leaving surface (DS
-/// components/surfaces/surfaces.css:57-59).
-// WHY: Flutter needs a State as the vsync of the transition's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
-class ZsSurfaceTransition extends StatefulWidget {
-  /// Animates [child] in and out as [motion].
-  const ZsSurfaceTransition({
-    required this.motion,
-    required this.child,
-    this.closing = false,
-    this.onClosed,
-    this.origin,
-    super.key,
-  });
-
-  /// Which surface's entrance and exit to play.
-  final ZsSurfaceMotion motion;
-
-  /// Whether the surface is leaving; turning it back to false restarts the entrance.
-  final bool closing;
-
-  /// Runs once when an exit completes; never after the transition is disposed.
-  final VoidCallback? onClosed;
-
-  /// The transform origin, when [motion]'s does not fit (a submenu flipped to the left grows from its top right, DS
-  /// components/menus/menus.css:13).
-  final Alignment? origin;
-
-  /// The surface.
-  final Widget child;
-
-  @override
-  State<ZsSurfaceTransition> createState() => _ZsSurfaceTransitionState();
 }
 
 class _ZsSurfaceTransitionState extends State<ZsSurfaceTransition> with SingleTickerProviderStateMixin {

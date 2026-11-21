@@ -19,7 +19,7 @@ import '../features/window/app_window_actions.dart';
 import '../features/window/app_windows.dart';
 import '../features/window/remembered_window_controller.dart' show windowFramesChannel;
 import '../l10n/strings.dart';
-import 'boot/zanshin_bootstrap.dart';
+import 'boot/zanshin_boot_sequence.dart';
 
 final _log = Logger('zanshin.window');
 

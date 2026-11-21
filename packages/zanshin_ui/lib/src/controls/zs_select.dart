@@ -18,74 +18,8 @@ import 'zs_control_core.dart';
 import 'zs_control_text.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
-import 'zs_menu.dart';
-
-/// One entry of a [ZsSelect]'s list.
-sealed class ZsSelectEntry<T> {
-  const ZsSelectEntry();
-}
-
-/// A value the select can show.
-final class ZsSelectOption<T> extends ZsSelectEntry<T> {
-  /// An option for [value] labelled [label].
-  const ZsSelectOption({required this.value, required this.label, this.text, this.mono = false, this.enabled = true});
-
-  /// The value.
-  final T value;
-
-  /// What the trigger and the row show.
-  final String label;
-
-  /// What typeahead matches, when it differs from [label].
-  final String? text;
-
-  /// Whether the label is JetBrains Mono.
-  final bool mono;
-
-  /// Whether it can be chosen; a disabled row shows at .4 and is skipped.
-  final bool enabled;
-}
-
-/// A hairline between groups of options.
-final class ZsSelectSeparator<T> extends ZsSelectEntry<T> {
-  /// A separator.
-  const ZsSelectSeparator();
-}
-
-/// A caps heading over a group of options.
-final class ZsSelectHeader<T> extends ZsSelectEntry<T> {
-  /// A heading reading [label].
-  const ZsSelectHeader(this.label);
-
-  /// The heading.
-  final String label;
-}
-
-/// The last row, "Custom…": it calls `ZsSelect.onCustom` instead of choosing a value.
-final class ZsSelectCustom<T> extends ZsSelectEntry<T> {
-  /// A custom row labelled [label].
-  const ZsSelectCustom({this.label});
-
-  /// The row's label; "Custom…" when null.
-  final String? label;
-}
-
-/// Where a select's list opens (DS components/forms/Select.d.ts).
-enum ZsSelectPlacement {
-  /// Over the trigger, the chosen row on it: picking a value (the macOS pop-up button).
-  over,
-
-  /// Below the trigger, its width: a pull-down that runs commands.
-  below,
-}
-
-typedef _TriggerLook = ({Color fill, Color veil, Color border});
-
-_TriggerLook _lerpTrigger(_TriggerLook a, _TriggerLook b, double t) => (
-  fill: Color.lerp(a.fill, b.fill, t)!,
-  veil: Color.lerp(a.veil, b.veil, t)!,
-  border: Color.lerp(a.border, b.border, t)!,
-);
+import 'zs_menu_anchor.dart';
+import 'zs_menu_panel.dart';
 
 /// The pop-up button for settings with a handful of fixed choices (DS components/forms/Select.{d.ts,jsx,prompt.md};
 /// forms.css:111-119).
@@ -187,6 +121,73 @@ class ZsSelect<T> extends StatefulWidget implements ZsControl {
   @override
   State<ZsSelect<T>> createState() => _ZsSelectState<T>();
 }
+
+/// One entry of a [ZsSelect]'s list.
+sealed class ZsSelectEntry<T> {
+  const ZsSelectEntry();
+}
+
+/// A value the select can show.
+final class ZsSelectOption<T> extends ZsSelectEntry<T> {
+  /// An option for [value] labelled [label].
+  const ZsSelectOption({required this.value, required this.label, this.text, this.mono = false, this.enabled = true});
+
+  /// The value.
+  final T value;
+
+  /// What the trigger and the row show.
+  final String label;
+
+  /// What typeahead matches, when it differs from [label].
+  final String? text;
+
+  /// Whether the label is JetBrains Mono.
+  final bool mono;
+
+  /// Whether it can be chosen; a disabled row shows at .4 and is skipped.
+  final bool enabled;
+}
+
+/// A hairline between groups of options.
+final class ZsSelectSeparator<T> extends ZsSelectEntry<T> {
+  /// A separator.
+  const ZsSelectSeparator();
+}
+
+/// A caps heading over a group of options.
+final class ZsSelectHeader<T> extends ZsSelectEntry<T> {
+  /// A heading reading [label].
+  const ZsSelectHeader(this.label);
+
+  /// The heading.
+  final String label;
+}
+
+/// The last row, "Custom…": it calls `ZsSelect.onCustom` instead of choosing a value.
+final class ZsSelectCustom<T> extends ZsSelectEntry<T> {
+  /// A custom row labelled [label].
+  const ZsSelectCustom({this.label});
+
+  /// The row's label; "Custom…" when null.
+  final String? label;
+}
+
+/// Where a select's list opens (DS components/forms/Select.d.ts).
+enum ZsSelectPlacement {
+  /// Over the trigger, the chosen row on it: picking a value (the macOS pop-up button).
+  over,
+
+  /// Below the trigger, its width: a pull-down that runs commands.
+  below,
+}
+
+typedef _TriggerLook = ({Color fill, Color veil, Color border});
+
+_TriggerLook _lerpTrigger(_TriggerLook a, _TriggerLook b, double t) => (
+  fill: Color.lerp(a.fill, b.fill, t)!,
+  veil: Color.lerp(a.veil, b.veil, t)!,
+  border: Color.lerp(a.border, b.border, t)!,
+);
 
 class _ZsSelectState<T> extends State<ZsSelect<T>> {
   late final _select = _SelectController();

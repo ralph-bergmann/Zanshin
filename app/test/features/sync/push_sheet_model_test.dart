@@ -231,7 +231,6 @@ void main() {
   });
 
   test('reloadRemotes reads the remotes again while idle, never while a push runs', () async {
-    // ignore: prefer-moving-to-variable, each call builds a separate sheet
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
     sync
       ..names = <String>['origin', 'fork']
@@ -244,7 +243,6 @@ void main() {
     sync.pushGate!.complete();
     await push;
 
-    // ignore: prefer-moving-to-variable, each call builds a separate sheet
     final (PushSheetModel idle, FakeRemoteSync idleSync, _) = await _sheet();
     idleSync.names = <String>['origin', 'fork'];
     await idle.reloadRemotes();

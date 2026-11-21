@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart' show Theme, ThemeExtension;
 
 import 'zs_accents.dart';
 import 'zs_appearance.dart';
-import 'zs_values.dart';
+import 'zs_linear_gradient.dart';
 
 /// The design system's theme-dependent colours: every colour and gradient token of DS tokens/colors.css,
 /// tokens/states.css and tokens/accents.css, aliases included. Names follow the CSS (`--card-solid-hi` →
@@ -665,8 +665,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// The colours of the nearest [Theme], or [night] when it carries none.
   static ZsColors of(BuildContext context) => Theme.of(context).extension<ZsColors>() ?? night;
 
-  // ---- base palette · DS tokens/colors.css:11-23 ----
-
   /// `--night-0` (DS tokens/colors.css:12).
   final Color night0;
 
@@ -772,8 +770,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--tl-ring` (DS tokens/colors.css:22; paper :81).
   final Color tlRing;
 
-  // ---- window canvas · DS tokens/colors.css:24-28 ----
-
   /// `--canvas` (DS tokens/colors.css:25; paper :82).
   final ZsCanvasGradient canvas;
 
@@ -782,8 +778,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--gold` (DS tokens/colors.css:27).
   final Color gold;
-
-  // ---- solid surfaces · DS tokens/colors.css:29-34 ----
 
   /// `--card-solid` (DS tokens/colors.css:30; paper :84).
   final Color cardSolid;
@@ -815,8 +809,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--scrim` (DS tokens/colors.css:33; paper :87).
   final Color scrim;
 
-  // ---- floating glass · DS tokens/colors.css:35-38 ----
-
   /// `--fl-bg` (DS tokens/colors.css:36; paper :88).
   final Color flBg;
 
@@ -838,8 +830,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--fl-on` (DS tokens/colors.css:38; paper :90).
   final Color flOn;
 
-  // ---- gold split by role · DS tokens/colors.css:39-43 ----
-
   /// `--primary-action` (DS tokens/colors.css:40; paper :91).
   final Color primaryAction;
 
@@ -848,8 +838,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--at-chrome-edge` (DS tokens/colors.css:42; paper :91).
   final Color atChromeEdge;
-
-  // ---- text ladder · DS tokens/colors.css:44-46 ----
 
   /// `--text` (DS tokens/colors.css:45; paper :93).
   final Color text;
@@ -863,15 +851,11 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--text-faint` (DS tokens/colors.css:45; paper :93).
   final Color textFaint;
 
-  // ---- graph lines · DS tokens/colors.css:47-49 ----
-
   /// `--edge` (DS tokens/colors.css:48; paper :94).
   final Color edge;
 
   /// `--edge-hov` (DS tokens/colors.css:48; paper :94).
   final Color edgeHov;
-
-  // ---- @ working copy (saffron) · DS tokens/colors.css:50-52 ----
 
   /// `--co` (DS tokens/colors.css:51; paper :96).
   final Color co;
@@ -890,8 +874,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--co-ink` (DS tokens/colors.css:51; paper :96).
   final Color coInk;
-
-  // ---- the accent role (moon under Multicolor) · DS tokens/colors.css:53-55 ----
 
   /// `--accent` (DS tokens/colors.css:55; paper :97).
   final Color accent;
@@ -917,8 +899,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--accent-select` (DS tokens/colors.css:55; paper :97).
   final Color accentSelect;
 
-  // ---- live copies of the accent · DS tokens/colors.css:56-58 ----
-
   /// `--accent-live-line` (DS tokens/colors.css:57; paper :98).
   final Color accentLiveLine;
 
@@ -927,8 +907,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--accent-live-text` (DS tokens/colors.css:57; paper :98).
   final Color accentLiveText;
-
-  // ---- moon as data · DS tokens/colors.css:59-63 ----
 
   /// `--status-m` (DS tokens/colors.css:60; paper :99).
   final Color statusM;
@@ -944,8 +922,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--remote` (DS tokens/colors.css:62; paper :99).
   final Color remote;
-
-  // ---- project status · DS tokens/colors.css:64-66 ----
 
   /// `--proj-clean` (DS tokens/colors.css:65; paper :101).
   final Color projClean;
@@ -973,8 +949,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--proj-stale` (DS tokens/colors.css:65; paper :101).
   final Color projStale;
-
-  // ---- semantic · DS tokens/colors.css:67-71 ----
 
   /// `--add` (DS tokens/colors.css:68; paper :103).
   final Color add;
@@ -1017,8 +991,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--focus-ring` (DS tokens/colors.css:76; paper :110).
   final Color focusRing;
 
-  // ---- fill ladder · DS tokens/states.css:8-16 ----
-
   /// `--fl-press` (DS tokens/states.css:9; paper :76).
   final Color flPress;
 
@@ -1039,8 +1011,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--seg-inset-bg` (DS tokens/states.css:15; paper :79).
   final Color segInsetBg;
-
-  // ---- gold primary · DS tokens/states.css:28-33 ----
 
   /// `--primary-fill-a` (DS tokens/states.css:29; paper :80).
   final Color primaryFillA;
@@ -1069,8 +1039,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--primary-icon` (DS tokens/states.css:32; paper :83).
   final Color primaryIcon;
 
-  // ---- destructive · DS tokens/states.css:34-39 ----
-
   /// `--destructive-fill-a` (DS tokens/states.css:35; paper :84).
   final Color destructiveFillA;
 
@@ -1095,15 +1063,11 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--destructive-ring-hover` (DS tokens/states.css:38; paper :87).
   final Color destructiveRingHover;
 
-  // ---- danger · DS tokens/states.css:40-42 ----
-
   /// `--danger-hover` (DS tokens/states.css:41; paper :88).
   final Color dangerHover;
 
   /// `--danger-press` (DS tokens/states.css:41; paper :88).
   final Color dangerPress;
-
-  // ---- tinted on-states · DS tokens/states.css:43-45 ----
 
   /// `--rem-bg-hover` (DS tokens/states.css:45; paper :89).
   final Color remBgHover;
@@ -1111,15 +1075,11 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--rem-bg-press` (DS tokens/states.css:45; paper :89).
   final Color remBgPress;
 
-  // ---- error · DS tokens/states.css:46-48 ----
-
   /// `--error` (DS tokens/states.css:47; paper :90).
   final Color error;
 
   /// `--error-ring` (DS tokens/states.css:47; paper :90).
   final Color errorRing;
-
-  // ---- thumbs · DS tokens/states.css:49-56 ----
 
   /// `--thumb` (DS tokens/states.css:50; paper :91).
   final Color thumb;
@@ -1145,8 +1105,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--progress-track` (DS tokens/states.css:55; paper :94).
   final Color progressTrack;
 
-  // ---- overlay scrollbar · DS tokens/states.css:57-60 ----
-
   /// `--scroll-thumb` (DS tokens/states.css:58; paper :95).
   final Color scrollThumb;
 
@@ -1159,15 +1117,11 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--scroll-track` (DS tokens/states.css:58; paper :95).
   final Color scrollTrack;
 
-  // ---- tooltip · DS tokens/states.css:61-64 ----
-
   /// `--tooltip-bg` (DS tokens/states.css:62; paper :96).
   final Color tooltipBg;
 
   /// `--tooltip-border` (DS tokens/states.css:62; paper :96).
   final Color tooltipBorder;
-
-  // ---- pending · DS tokens/states.css:65-67 ----
 
   /// `--skeleton` (DS tokens/states.css:66; paper :98).
   final Color skeleton;
@@ -1175,15 +1129,11 @@ class ZsColors extends ThemeExtension<ZsColors> {
   /// `--skeleton-hi` (DS tokens/states.css:66; paper :98).
   final Color skeletonHi;
 
-  // ---- text selection · DS tokens/states.css:68-74 ----
-
   /// `--selection-text-alt` (DS tokens/states.css:72; paper :99).
   final Color selectionTextAlt;
 
   /// `--select-inactive` (DS tokens/states.css:73; paper :99).
   final Color selectInactive;
-
-  // ---- readable aliases · DS tokens/colors.css:72-77 ----
 
   /// `--surface-window` = `--canvas` (DS tokens/colors.css:73; paper :107).
   ZsCanvasGradient get surfaceWindow => canvas;
@@ -1244,8 +1194,6 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// `--selection` = `--accent` (DS tokens/colors.css:76; paper :110).
   Color get selection => accent;
-
-  // ---- text selection aliases · DS tokens/states.css:71 ----
 
   /// `--selection-text` = `--text` (DS tokens/states.css:71).
   Color get selectionText => text;

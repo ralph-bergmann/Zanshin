@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: MIT
+
+import 'package:flutter/widgets.dart';
+import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_ui/zanshin_ui.dart';
+
+import '../../l10n/strings.dart';
+import 'inspector_check.dart';
+import 'inspector_check_gutter.dart';
+import 'inspector_path_label.dart';
+
+/// The space between a row's glyph, name and quiet word (design calm-study.css `.cs-ind`).
+const double inspectorRowGap = 6;
+
+/// One file (DS components/content/FileRow; content.css:2-18; Story 10.39, design inspector-study.css:106-126; Story
+/// 10.42, design calm-study.jsx:234-243): 28 high; when [pickable] the 22 px check column at the left edge, its box
+/// shown on demand ([InspectorCheck]); then the file's **name** in `--text` and its quiet word — "new" in `--add`,
+/// "deleted" in `--rem` (both at .85), "from …" in `--text-faint` for a rename or copy (the old name, the old path
+/// when the folder changed), nothing for a modification — then (flat only) its **folder** with its `/` in
+/// `--text-faint` — the folder's head gives way first, then its last folder, then the name with its word
+/// ([InspectorPathLabel]) — then ✓ when viewed (name and folder at .55). A rename or copy shows its new path; the
+/// tooltip is the full path, `old → new` for a rename or copy. The focused row (its diff shows) is on `--fl-on` (in the
+/// inspector with the current row's [ring] while the list has focus), a highlight on `--fl-hover`. In the [tree] it
+/// shows the name only, indented 14 × [depth] + 20 after the check column (else after 8 px). Story 10.29's operation
+/// view reuses it flat, without Viewed and checkboxes.
+class InspectorFileRow extends StatelessWidget {
+  /// The row of [file].
+  const InspectorFileRow({
+    required this.file,
+    required this.focused,
+    required this.highlighted,
+    this.ring = false,
+    this.viewed = false,
+    this.masked = false,
+    this.pickable = false,
+    this.picked = false,
+    this.onPick,
+    this.tree = false,
+    this.depth = 0,
+    super.key,
+  });
+
+  /// Whether a ticked file mask hides it and it shows anyway: the row at .55 with the `eye-off` glyph
+  /// after the name.
+  final bool masked;
+
+  /// Whether the row sits in the tree: the name only, indented by [depth].
+  final bool tree;
+
+  /// The folders above it in the tree.
+  final int depth;
+
+  /// The file.
+  final FileChange file;
+
+  /// Whether its diff shows.
+  final bool focused;
+
+  /// Whether the pointer or a keyboard highlight is on it (`--fl-hover`).
+  final bool highlighted;
+
+  /// Whether it carries the current row's 1.5 px `--accent` ring (the inspector's list has focus, Story 10.38).
+  final bool ring;
+
+  /// Whether it is marked Viewed.
+  final bool viewed;
+
+  /// Whether the row has a checkbox (not on an immutable change).
+  final bool pickable;
+
+  /// Whether the composer takes the file: whole, none, or null for part of it (Story 10.26).
+  final bool? picked;
+
+  /// Toggles [picked].
+  final VoidCallback? onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final AppLocalizations strings = context.l10n;
+    final String? from = file.fromPath;
+    final TextStyle quiet = ZsType.secondary.copyWith(fontSize: 10.5);
+    final TextSpan? word = switch (file.kind) {
+      FileChangeKind.added => TextSpan(
+        text: strings.inspectorFileNew,
+        style: quiet.copyWith(color: colors.add.withValues(alpha: colors.add.a * .85)),
+      ),
+      FileChangeKind.removed => TextSpan(
+        text: strings.inspectorFileDeleted,
+        style: quiet.copyWith(color: colors.rem.withValues(alpha: colors.rem.a * .85)),
+      ),
+      FileChangeKind.renamed || FileChangeKind.copied when from != null => TextSpan(
+        text: strings.inspectorFileFrom(inspectorRenameSource(from, file.path)),
+        style: quiet.copyWith(color: colors.textFaint),
+      ),
+      _ => null,
+    };
+    final TextSpan? note = word == null && !masked
+        ? null
+        : TextSpan(
+            children: <InlineSpan>[
+              if (word != null) ...<InlineSpan>[const WidgetSpan(child: SizedBox(width: inspectorRowGap)), word],
+              if (masked)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: inspectorRowGap),
+                    child: ZanshinIcon(
+                      ZI.eyeOff,
+                      size: ZsIconSize.sm,
+                      color: colors.textFaint,
+                      key: const ValueKey<String>('inspector-file-masked'),
+                    ),
+                  ),
+                ),
+            ],
+          );
+    final ({String name, String head, String tail}) parts = inspectorPathParts(file.path);
+    final TextStyle nameStyle = ZsType.id.copyWith(color: colors.text);
+    final Widget label = tree
+        ? Text.rich(
+            TextSpan(text: parts.name, children: <InlineSpan>[?note]),
+            style: nameStyle,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+          )
+        : InspectorPathLabel(
+            name: parts.name,
+            head: parts.head,
+            tail: parts.tail,
+            nameStyle: nameStyle,
+            folderStyle: ZsType.id.copyWith(color: colors.textFaint),
+            note: note,
+          );
+    final Widget row = Container(
+      // 28 high, plus the density's step (DS density.css .zs-file).
+      constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
+      padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
+      decoration: BoxDecoration(
+        color: focused
+            ? colors.flOn
+            : highlighted
+            ? colors.flHover
+            : colors.flOn.withValues(alpha: 0),
+        borderRadius: BorderRadius.circular(metrics.radiusMd),
+      ),
+      // Always a decoration, so the ring coming and going keeps the row's checkbox (and its focus) in place.
+      foregroundDecoration: BoxDecoration(
+        border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
+        borderRadius: BorderRadius.circular(metrics.radiusMd),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (pickable)
+            InspectorCheckGutter(value: picked, onPick: onPick, label: file.path, identifier: 'inspector-file-check'),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(left: tree ? 14.0 * depth + 14 + inspectorRowGap : 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Opacity(opacity: viewed ? .55 : 1, child: label),
+              ),
+            ),
+          ),
+          if (viewed)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Semantics(
+                label: strings.inspectorViewed,
+                child: ZanshinIcon(
+                  ZI.check,
+                  size: ZsIconSize.xs,
+                  color: colors.add,
+                  key: const ValueKey<String>('inspector-file-viewed'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    final String tip = from == null ? file.path : '$from → ${file.path}'; // l10n-ignore: paths and an arrow
+    return ZsTooltip(
+      message: masked ? strings.fileMasksMaskedTooltip(tip) : tip,
+      child: Semantics(
+        selected: focused,
+        label: masked ? '${file.path}, ${strings.fileMasksMaskedLabel}' : file.path, // l10n-ignore: joins a path
+        child: masked ? Opacity(opacity: .55, child: row) : row,
+      ),
+    );
+  }
+}
+
+/// What a rename or copy's "from" names (Story 10.42): [from]'s file name while the folder stays, else its whole path.
+String inspectorRenameSource(String from, String path) {
+  final ({String name, String head, String tail}) old = inspectorPathParts(from);
+  final ({String name, String head, String tail}) now = inspectorPathParts(path);
+  return old.head + old.tail == now.head + now.tail ? old.name : from;
+}

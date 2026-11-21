@@ -43,24 +43,30 @@ const ALL_STEPS: &[&str] = &[
     "test-cargo-doc",
     "test-flutter",
     "test-dart-analyze",
+    "test-dart-dcm",
     "test-dart-format",
     "test-runner",
     "test-core-analyze",
     "test-core-format",
     "test-shell",
     "test-shell-analyze",
+    "test-shell-dcm",
     "test-shell-format",
     "test-shell-pi",
     "test-shell-pi-analyze",
+    "test-shell-pi-dcm",
     "test-shell-pi-format",
     "test-shell-macos",
     "test-shell-macos-analyze",
+    "test-shell-macos-dcm",
     "test-shell-macos-format",
     "test-settings",
     "test-settings-analyze",
+    "test-settings-dcm",
     "test-settings-format",
     "test-ui",
     "test-ui-analyze",
+    "test-ui-dcm",
     "test-ui-format",
     "test-cargo-deny",
     "test-cargo-hygiene",
@@ -79,20 +85,36 @@ const RUST: &[&str] = &[
     "coverage",
 ];
 /// `app/`; its tests load the real cdylib.
-const APP: &[&str] = &["test-flutter", "test-dart-analyze", "test-dart-format"];
+const APP: &[&str] = &["test-flutter", "test-dart-analyze", "test-dart-dcm", "test-dart-format"];
 /// `app/macos/`: the runner's `XCTests`, the only witness of the native window chrome and menu state.
 const RUNNER: &[&str] = &["test-runner"];
 /// `packages/zanshin_core`; its tests run inside `coverage`, whose ratchet they feed.
 const CORE: &[&str] = &["test-core-analyze", "test-core-format", "coverage"];
-const SETTINGS: &[&str] = &["test-settings", "test-settings-analyze", "test-settings-format"];
-const SHELL: &[&str] = &["test-shell", "test-shell-analyze", "test-shell-format"];
+const SETTINGS: &[&str] = &[
+    "test-settings",
+    "test-settings-analyze",
+    "test-settings-dcm",
+    "test-settings-format",
+];
+const SHELL: &[&str] = &[
+    "test-shell",
+    "test-shell-analyze",
+    "test-shell-dcm",
+    "test-shell-format",
+];
 const SHELL_MACOS: &[&str] = &[
     "test-shell-macos",
     "test-shell-macos-analyze",
+    "test-shell-macos-dcm",
     "test-shell-macos-format",
 ];
-const SHELL_PI: &[&str] = &["test-shell-pi", "test-shell-pi-analyze", "test-shell-pi-format"];
-const UI: &[&str] = &["test-ui", "test-ui-analyze", "test-ui-format"];
+const SHELL_PI: &[&str] = &[
+    "test-shell-pi",
+    "test-shell-pi-analyze",
+    "test-shell-pi-dcm",
+    "test-shell-pi-format",
+];
+const UI: &[&str] = &["test-ui", "test-ui-analyze", "test-ui-dcm", "test-ui-format"];
 
 /// What one changed path needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,7 +398,7 @@ pub fn run_plan(args: &GatePlanArgs) -> Result<(), DynError> {
         match Stamp::read(&dir.join(LAST_GREEN)) {
             None => Plan::Full(format!("no green run recorded yet ({GATE_DIR}/{LAST_GREEN})")),
             Some(green) if green.toolchains != current.toolchains => {
-                Plan::Full("the Rust or Dart toolchain changed since the last green run".to_owned())
+                Plan::Full("the Rust or Dart toolchain or DCM changed since the last green run".to_owned())
             }
             Some(green) => match changed_paths(root, &green.tree, &current.tree) {
                 Ok(paths) => plan_for(&paths),
@@ -521,9 +543,9 @@ fn changed_paths(root: &Path, from: &str, to: &str) -> Result<Vec<String>, DynEr
         .collect())
 }
 
-/// The versions of the Rust and Dart toolchains the gate runs with, on one line.
+/// The versions of the Rust and Dart toolchains and of DCM the gate runs with, on one line.
 fn toolchains(root: &Path) -> String {
-    [("rustc", "-vV"), ("dart", "--version")]
+    [("rustc", "-vV"), ("dart", "--version"), ("dcm", "--version")]
         .iter()
         .map(|(program, arg)| {
             let text = Command::new(program).arg(arg).current_dir(root).output().map_or_else(
@@ -812,7 +834,7 @@ mod tests {
         assert!(
             found(
                 "the RULES entry of packages/zanshin_settings",
-                r#"missing [], unexpected ["test-ui", "test-ui-analyze", "test-ui-format"]"#
+                r#"missing [], unexpected ["test-ui", "test-ui-analyze", "test-ui-dcm", "test-ui-format"]"#
             ),
             "{problems:#?}"
         );
@@ -899,9 +921,11 @@ mod tests {
             [
                 "test-flutter",
                 "test-dart-analyze",
+                "test-dart-dcm",
                 "test-dart-format",
                 "test-ui",
                 "test-ui-analyze",
+                "test-ui-dcm",
                 "test-ui-format"
             ]
         );
@@ -912,7 +936,13 @@ mod tests {
     fn the_macos_runner_plans_its_xctests_and_the_app() {
         assert_eq!(
             steps(classify("app/macos/Runner/MainWindowChrome.swift").1),
-            ["test-flutter", "test-dart-analyze", "test-dart-format", "test-runner"]
+            [
+                "test-flutter",
+                "test-dart-analyze",
+                "test-dart-dcm",
+                "test-dart-format",
+                "test-runner"
+            ]
         );
         assert!(!steps(classify("app/lib/a.dart").1).contains(&"test-runner"));
     }
@@ -1015,6 +1045,7 @@ mod tests {
             [
                 "test-flutter",
                 "test-dart-analyze",
+                "test-dart-dcm",
                 "test-dart-format",
                 "test-core-analyze",
                 "test-core-format",
@@ -1064,6 +1095,23 @@ mod tests {
                     assert!(ALL_STEPS.contains(step), "{step} is not in ALL_STEPS");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_flutter_package_plans_its_own_dcm_step() {
+        for (path, step) in [
+            ("app/lib/a.dart", "test-dart-dcm"),
+            ("packages/zanshin_ui/lib/a.dart", "test-ui-dcm"),
+            ("packages/zanshin_settings/lib/a.dart", "test-settings-dcm"),
+            ("packages/zanshin_shell/lib/a.dart", "test-shell-dcm"),
+            ("packages/zanshin_shell_macos/lib/a.dart", "test-shell-macos-dcm"),
+            (
+                "packages/zanshin_shell_platform_interface/lib/a.dart",
+                "test-shell-pi-dcm",
+            ),
+        ] {
+            assert!(steps(classify(path).1).contains(&step), "{path} does not plan {step}");
         }
     }
 

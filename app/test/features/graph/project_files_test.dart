@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsToast, ZsToastTone;
 
@@ -218,11 +218,9 @@ void main() {
       final ProjectFiles project = files();
       fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
       await project.reveal('src');
-      // ignore: prefer-moving-to-variable, reads the toast again after a state change
       expect(await toastText(), 'Could not start /usr/bin/open: denied');
       await tester.runAsync(() => settings.update((s) => s.copyWith.general(editor: 'zed')));
       await project.openInEditor('src/a.dart');
-      // ignore: prefer-moving-to-variable, reads the toast again after a state change
       expect(await toastText(), "Could not start zed: not found on the login shell's PATH");
     });
   });

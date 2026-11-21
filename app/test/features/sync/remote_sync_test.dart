@@ -97,11 +97,9 @@ void main() {
       fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
     }
     final (String path, _, RemoteSync sync) = await repo();
-    // ignore: prefer-moving-to-variable, reads the config again after a state change
     final PushConfig configBefore = await sync.pushConfig();
     expect(configBefore.signOnPush, isFalse);
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.sign-on-push', 'true', workspaceRoot: path);
-    // ignore: prefer-moving-to-variable, reads the config again after a state change
     final PushConfig configAfter = await sync.pushConfig();
     expect(configAfter.signOnPush, isTrue);
   });

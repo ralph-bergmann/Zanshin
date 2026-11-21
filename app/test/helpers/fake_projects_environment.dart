@@ -117,8 +117,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   @override
   Future<void> revealInFinder(String path) async => revealed.add(path);
 
-  // ---- config (Settings, Story 11.7) ----
-
   @override
   Future<String?> configGet(String name, {String? workspaceRoot}) async {
     configGetReads.add('$name $workspaceRoot');
@@ -172,8 +170,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
 
   @override
   Future<String> configPath(ConfigScope scope, {String? workspaceRoot}) async => configPaths[scope] ?? '';
-
-  // ---- config file (Story 11.19) ----
 
   @override
   Future<ConfigFileText> configFileRead(ConfigScope scope, {String? workspaceRoot}) async {

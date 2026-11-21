@@ -9,8 +9,9 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet.dart';
+import 'package:zanshin/src/features/sync/push_sheet_host.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
@@ -253,7 +254,6 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.descendant(of: _id('push-change-name'), matching: find.byType(EditableText)));
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(rig.sync.pushes, isEmpty);
@@ -266,7 +266,6 @@ void main() {
     await tester.pump();
     final FocusNode? focusOnPush = FocusManager.instance.primaryFocus;
     expect(focusOnPush?.debugLabel, 'Push');
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));

@@ -11,41 +11,6 @@ import '../zs_strings.dart';
 import 'zs_focus_ring.dart';
 import 'zs_tooltip.dart';
 
-/// What a control shows at the moment: its [WidgetState]s as the core keeps them (or as a forced
-/// `WidgetStatesController` says), plus busy and the inactive window.
-@immutable
-class ZsControlStatus {
-  /// A status of [states].
-  const ZsControlStatus({required this.states, this.busy = false, this.inactive = false});
-
-  /// The states; a forced `focused` counts as focus-visible.
-  final Set<WidgetState> states;
-
-  /// Whether the control runs (a spinner shows, presses are ignored).
-  final bool busy;
-
-  /// Whether the window is not key.
-  final bool inactive;
-
-  /// The pointer is over the control (never in an inactive window).
-  bool get hovered => states.contains(WidgetState.hovered);
-
-  /// The pointer or ↩ / Space is down on the control.
-  bool get pressed => states.contains(WidgetState.pressed);
-
-  /// The control has keyboard focus: the ring shows.
-  bool get focusVisible => states.contains(WidgetState.focused);
-
-  /// The control is disabled, with or without a reason.
-  bool get disabled => states.contains(WidgetState.disabled);
-
-  /// The control is on (a toggled switch, a checked box, the chosen segment).
-  bool get selected => states.contains(WidgetState.selected);
-
-  /// The control is invalid.
-  bool get error => states.contains(WidgetState.error);
-}
-
 /// The one state core every Zs control takes its states from (story 11.11 item 1; RC §4): a
 /// `FocusableActionDetector`, a `WidgetStatesController`, a `MouseRegion` and one `Semantics` node, about the 40
 /// lines Material's `WidgetStateMixin` would be, but in the widgets layer.
@@ -161,6 +126,41 @@ class ZsControlCore extends StatefulWidget {
 
   @override
   State<ZsControlCore> createState() => _ZsControlCoreState();
+}
+
+/// What a control shows at the moment: its [WidgetState]s as the core keeps them (or as a forced
+/// `WidgetStatesController` says), plus busy and the inactive window.
+@immutable
+class ZsControlStatus {
+  /// A status of [states].
+  const ZsControlStatus({required this.states, this.busy = false, this.inactive = false});
+
+  /// The states; a forced `focused` counts as focus-visible.
+  final Set<WidgetState> states;
+
+  /// Whether the control runs (a spinner shows, presses are ignored).
+  final bool busy;
+
+  /// Whether the window is not key.
+  final bool inactive;
+
+  /// The pointer is over the control (never in an inactive window).
+  bool get hovered => states.contains(WidgetState.hovered);
+
+  /// The pointer or ↩ / Space is down on the control.
+  bool get pressed => states.contains(WidgetState.pressed);
+
+  /// The control has keyboard focus: the ring shows.
+  bool get focusVisible => states.contains(WidgetState.focused);
+
+  /// The control is disabled, with or without a reason.
+  bool get disabled => states.contains(WidgetState.disabled);
+
+  /// The control is on (a toggled switch, a checked box, the chosen segment).
+  bool get selected => states.contains(WidgetState.selected);
+
+  /// The control is invalid.
+  bool get error => states.contains(WidgetState.error);
 }
 
 class _ZsControlCoreState extends State<ZsControlCore> {

@@ -46,11 +46,9 @@ void main() {
     await tester.pumpWidget(titled(controller, 'zanshin'));
     expect(controller.title, 'zanshin');
 
-    // ignore: prefer-moving-to-variable, a fresh widget makes the title widget update
     await tester.pumpWidget(titled(controller, 'jj'));
     expect(controller.title, 'jj');
 
-    // ignore: prefer-moving-to-variable, a fresh widget makes the title widget update
     await tester.pumpWidget(titled(controller, 'jj'));
     expect(titles, <String>['zanshin', 'jj'], reason: 'an unchanged title is not set again');
   });

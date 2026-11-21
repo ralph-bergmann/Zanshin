@@ -9,12 +9,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
-import 'package:zanshin/src/features/graph/graph_card_render.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
+import 'package:zanshin/src/features/graph/render_graph_card.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../widgetbook/graph/graph_recordings.g.dart';
@@ -1053,7 +1053,6 @@ void main() {
     testWidgets('the affordances fade out when the hover ends', (tester) async {
       final controller = GraphCardController(now: _now)..hovered.value = 'kxwsnptmqrvl';
       final RenderGraphCard card = await pumpCard(tester, one(), controller);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       controller.hovered.value = null;
       await tester.pump();
@@ -1064,7 +1063,6 @@ void main() {
       ];
       expect(ovals, hasLength(2), reason: 'the add-bookmark circle, fill and border; no •••');
       expect(ovals.first.a, inExclusiveRange(0, 1), reason: 'mid-fade');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(paintCalls(card).where((call) => call.$1 == #drawOval), isEmpty);
     });
@@ -1250,13 +1248,11 @@ void main() {
       expect(hovered.value, 'a');
       expect(a.debugNeedsPaint, isTrue);
       expect(b.debugNeedsPaint || c.debugNeedsPaint, isFalse);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await mouse.moveTo(host.rectOf(1).center);
       expect(hovered.value, 'b');
       expect(a.debugNeedsPaint && b.debugNeedsPaint, isTrue);
       expect(c.debugNeedsPaint, isFalse);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(host.builds, 0);
 

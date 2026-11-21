@@ -7,6 +7,16 @@ import 'graph_preferences.dart';
 import 'graph_search_controller.dart';
 import 'graph_view_model.dart';
 
+/// The project window's graph (Story 11.24): its [GraphMenuBinding] while one is mounted, else null. The project
+/// window's graph host publishes to it and clears only its own binding; the menu bar, Settings and jj log Configurations
+/// read it.
+@inject
+@singleton
+class ActiveGraph extends ValueNotifier<GraphMenuBinding?> {
+  /// No graph yet.
+  ActiveGraph() : super(null);
+}
+
 /// What Change › Fetch and Push… and Settings' remote verbs use of the project window's sync (Story 11.8). It notifies
 /// when [canFetch] or [canPush] may have changed.
 abstract interface class GraphMenuSync implements Listenable {
@@ -58,14 +68,4 @@ class GraphMenuBinding {
 
   /// Change › Fetch and Push… (Story 11.8); null leaves them grey.
   final GraphMenuSync? sync;
-}
-
-/// The project window's graph (Story 11.24): its [GraphMenuBinding] while one is mounted, else null. The project
-/// window's graph host publishes to it and clears only its own binding; the menu bar, Settings and jj log Configurations
-/// read it.
-@inject
-@singleton
-class ActiveGraph extends ValueNotifier<GraphMenuBinding?> {
-  /// No graph yet.
-  ActiveGraph() : super(null);
 }

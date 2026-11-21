@@ -86,10 +86,8 @@ void main() {
     await tester.pumpWidget(_disclosure(onToggle: toggles.add));
     Focus.of(tester.element(find.text('Conflicts'))).requestFocus();
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);

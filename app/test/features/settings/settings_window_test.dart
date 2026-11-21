@@ -12,10 +12,10 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
-import 'package:zanshin/src/features/settings/general_tab.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
+import 'package:zanshin/src/features/settings/settings_general_tab.dart';
+import 'package:zanshin/src/features/settings/settings_row.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
-import 'package:zanshin/src/features/settings/settings_widgets.dart' show SettingsRow;
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
@@ -193,7 +193,6 @@ void main() {
 
       await tester.tap(rig.field('settings-user-name'));
       await rig.settle();
-      // ignore: prefer-moving-to-variable, unfocuses whatever has focus after a state change
       FocusManager.instance.primaryFocus?.unfocus();
       await rig.settle();
       expect(rig.calls, isEmpty, reason: 'the text is the value read');
@@ -206,7 +205,6 @@ void main() {
         findsOneWidget,
       );
 
-      // ignore: prefer-moving-to-variable, unfocuses whatever has focus after a state change
       FocusManager.instance.primaryFocus?.unfocus();
       await rig.settle();
       expect(rig.calls, hasLength(1), reason: 'the blur after the write changes nothing');
@@ -567,13 +565,11 @@ void main() {
       rig.state.selectTab(SettingsTab.project);
       await rig.settle();
       expect(vm.editorsFound(counting), const <String>['zed']);
-      // ignore: prefer-moving-to-variable, asks again to show the answer is kept
       vm.editorsFound(counting);
       expect(detects, 1, reason: 'the tab switch: detected again, once');
 
       await tester.runAsync(() => rig.session.open('/r/other'));
       await rig.settle();
-      // ignore: prefer-moving-to-variable, asks again after the project switch
       vm.editorsFound(counting);
       expect(detects, 2, reason: 'the project switch');
     });

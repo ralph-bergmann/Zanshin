@@ -2,7 +2,11 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin_ui/src/controls/zs_option_link.dart';
+import 'package:zanshin_ui/src/controls/zs_option_row.dart';
 import 'package:zanshin_ui/src/controls/zs_popover.dart';
+import 'package:zanshin_ui/src/controls/zs_popover_header.dart';
+import 'package:zanshin_ui/src/controls/zs_popover_separator.dart';
 import 'package:zanshin_ui/src/controls/zs_switch.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
@@ -61,7 +65,6 @@ void main() {
   testWidgets('the option link: hover --fl-hover with --text; its faint shortcut steps up a rung', (tester) async {
     var opened = 0;
     await tester.pumpWidget(_popover(onSettings: () => opened++));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Finder settings = find.text('Settings…');
     final Finder shortcut = find.text('⌘,');
@@ -71,7 +74,6 @@ void main() {
     expect(shortcutAtRest.style?.color, c.textFaint);
     final Finder link = find.byType(ZsOptionLink);
     await hover(tester, link);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(link, paints..something(rrectOf(color: c.flHover)));
     expect(tester.widget<Text>(find.text('More options')).style?.color, c.text);

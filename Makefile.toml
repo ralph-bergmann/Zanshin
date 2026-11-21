@@ -45,7 +45,7 @@ cwd = "app"
 # ─── test ───────────────────────────────────────────────────────────────────
 
 [tasks.test]
-description = "Run the quality gate for what changed since the last green run (clippy + fmt + doctests + flutter test + dart analyze + dart format + the runner's XCTests + cargo deny advisories+bans + cargo hygiene + the coverage ratchet, which runs the Rust and zanshin_core test suites). `cargo make test-full` runs every step."
+description = "Run the quality gate for what changed since the last green run (clippy + fmt + doctests + flutter test + dart analyze + dcm analyze + dart format + the runner's XCTests + cargo deny advisories+bans + cargo hygiene + the coverage ratchet, which runs the Rust and zanshin_core test suites). `cargo make test-full` runs every step."
 # WHY: `gate-plan` (cargo xtask gate-plan) maps every path changed since the last green run to the
 # steps it needs and writes them to target/gate/plan; each `gate-*` wrapper runs its step only when
 # the plan lists it, and `gate-stamp` records the verified tree once everything passed. No stamp, a
@@ -57,24 +57,30 @@ dependencies = [
     "gate-test-cargo-doc",
     "gate-test-flutter",
     "gate-test-dart-analyze",
+    "gate-test-dart-dcm",
     "gate-test-dart-format",
     "gate-test-runner",
     "gate-test-core-analyze",
     "gate-test-core-format",
     "gate-test-shell",
     "gate-test-shell-analyze",
+    "gate-test-shell-dcm",
     "gate-test-shell-format",
     "gate-test-shell-pi",
     "gate-test-shell-pi-analyze",
+    "gate-test-shell-pi-dcm",
     "gate-test-shell-pi-format",
     "gate-test-shell-macos",
     "gate-test-shell-macos-analyze",
+    "gate-test-shell-macos-dcm",
     "gate-test-shell-macos-format",
     "gate-test-settings",
     "gate-test-settings-analyze",
+    "gate-test-settings-dcm",
     "gate-test-settings-format",
     "gate-test-ui",
     "gate-test-ui-analyze",
+    "gate-test-ui-dcm",
     "gate-test-ui-format",
     "gate-test-cargo-deny",
     "gate-test-cargo-hygiene",
@@ -171,6 +177,15 @@ command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
 cwd = "app"
 
+[tasks.test-dart-dcm]
+private = true
+# WHY: `dart analyze` does not run the `dcm:` rules of linter/flutter.yaml; DCM (dcm.dev) runs them.
+# Every Flutter package has a `*-dcm` step like this one; `--no-analytics` keeps the gate from sending
+# usage statistics to dcm.dev.
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+cwd = "app"
+
 [tasks.test-dart-format]
 private = true
 command = "dart"
@@ -235,6 +250,12 @@ command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
 cwd = "packages/zanshin_shell"
 
+[tasks.test-shell-dcm]
+private = true
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+cwd = "packages/zanshin_shell"
+
 [tasks.test-shell-format]
 private = true
 command = "dart"
@@ -251,6 +272,12 @@ cwd = "packages/zanshin_shell_platform_interface"
 private = true
 command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
+cwd = "packages/zanshin_shell_platform_interface"
+
+[tasks.test-shell-pi-dcm]
+private = true
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
 cwd = "packages/zanshin_shell_platform_interface"
 
 [tasks.test-shell-pi-format]
@@ -271,6 +298,12 @@ command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
 cwd = "packages/zanshin_shell_macos"
 
+[tasks.test-shell-macos-dcm]
+private = true
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+cwd = "packages/zanshin_shell_macos"
+
 [tasks.test-shell-macos-format]
 private = true
 command = "dart"
@@ -289,6 +322,12 @@ command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
 cwd = "packages/zanshin_settings"
 
+[tasks.test-settings-dcm]
+private = true
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+cwd = "packages/zanshin_settings"
+
 [tasks.test-settings-format]
 private = true
 command = "dart"
@@ -305,6 +344,12 @@ cwd = "packages/zanshin_ui"
 private = true
 command = "dart"
 args = ["analyze", "--fatal-infos", "--fatal-warnings"]
+cwd = "packages/zanshin_ui"
+
+[tasks.test-ui-dcm]
+private = true
+command = "dcm"
+args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
 cwd = "packages/zanshin_ui"
 
 [tasks.test-ui-format]
@@ -468,6 +513,10 @@ run_task = "test-flutter"
 extend = "gate-step"
 run_task = "test-dart-analyze"
 
+[tasks.gate-test-dart-dcm]
+extend = "gate-step"
+run_task = "test-dart-dcm"
+
 [tasks.gate-test-dart-format]
 extend = "gate-step"
 run_task = "test-dart-format"
@@ -492,6 +541,10 @@ run_task = "test-shell"
 extend = "gate-step"
 run_task = "test-shell-analyze"
 
+[tasks.gate-test-shell-dcm]
+extend = "gate-step"
+run_task = "test-shell-dcm"
+
 [tasks.gate-test-shell-format]
 extend = "gate-step"
 run_task = "test-shell-format"
@@ -503,6 +556,10 @@ run_task = "test-shell-pi"
 [tasks.gate-test-shell-pi-analyze]
 extend = "gate-step"
 run_task = "test-shell-pi-analyze"
+
+[tasks.gate-test-shell-pi-dcm]
+extend = "gate-step"
+run_task = "test-shell-pi-dcm"
 
 [tasks.gate-test-shell-pi-format]
 extend = "gate-step"
@@ -516,6 +573,10 @@ run_task = "test-shell-macos"
 extend = "gate-step"
 run_task = "test-shell-macos-analyze"
 
+[tasks.gate-test-shell-macos-dcm]
+extend = "gate-step"
+run_task = "test-shell-macos-dcm"
+
 [tasks.gate-test-shell-macos-format]
 extend = "gate-step"
 run_task = "test-shell-macos-format"
@@ -528,6 +589,10 @@ run_task = "test-settings"
 extend = "gate-step"
 run_task = "test-settings-analyze"
 
+[tasks.gate-test-settings-dcm]
+extend = "gate-step"
+run_task = "test-settings-dcm"
+
 [tasks.gate-test-settings-format]
 extend = "gate-step"
 run_task = "test-settings-format"
@@ -539,6 +604,10 @@ run_task = "test-ui"
 [tasks.gate-test-ui-analyze]
 extend = "gate-step"
 run_task = "test-ui-analyze"
+
+[tasks.gate-test-ui-dcm]
+extend = "gate-step"
+run_task = "test-ui-dcm"
 
 [tasks.gate-test-ui-format]
 extend = "gate-step"

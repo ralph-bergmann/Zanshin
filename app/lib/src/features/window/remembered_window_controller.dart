@@ -9,6 +9,63 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/src/widgets/_window_macos.dart';
 import 'package:flutter/widgets.dart';
 
+/// A regular window that remembers its frame — size and position, together
+/// with the display it was on — under [key], and comes back there the next
+/// time a window with the same key is created.
+///
+/// The windowing API sets a content size but knows no position, so the runner
+/// applies the saved frame natively over the `zanshin/window_frames` channel,
+/// through the NSWindow handle, and keeps saving the frame on every move and
+/// resize. Use [create]: the frame must be in place before the engine shows
+/// the window on its first frame, so the controller is only ready once the
+/// native call has returned. The size is only the first-launch default.
+class RememberedWindowController extends WindowControllerMacOS {
+  RememberedWindowController._({
+    required this.key,
+    required super.size,
+    required super.delegate,
+    required super.resizable,
+    super.constraints,
+    super.title,
+  }) : super(owner: WidgetsBinding.instance.windowingOwner as WindowingOwnerMacOS);
+
+  /// Creates the native window (still hidden) as [plan] says and restores its frame with the plan's runner
+  /// arguments; without a saved frame the runner centres it, like the first launch used to.
+  ///
+  /// The runner also applies the project window's chrome ([WindowChromeKind.main]) — transparent full-size-content
+  /// titlebar, opaque canvas-base background, traffic-light overlay. It happens in this same round-trip and *before*
+  /// the frame, because `.fullSizeContentView` redefines what a frame means: applying one under the old style mask
+  /// would shave the titlebar height off the window on every launch.
+  static Future<RememberedWindowController> create(
+    ProjectWindowPlan plan, {
+    required WindowControllerDelegate delegate,
+  }) async {
+    final controller = RememberedWindowController._(
+      key: plan.key,
+      size: plan.size,
+      constraints: plan.constraints,
+      resizable: plan.resizable,
+      title: plan.title,
+      delegate: delegate,
+    );
+    await windowFramesChannel.invokeMethod<void>(
+      'restore',
+      plan.runnerArguments(window: controller.windowHandle.address),
+    );
+    return controller;
+  }
+
+  /// Identifies the remembered frame, e.g. `main`; the project window keeps the one key `main` whichever project it
+  /// shows (decision 16.42 j).
+  final String key;
+
+  /// Moves the traffic lights' centre line to [buttonMidY] native points from the window's top edge (a zoom change).
+  Future<void> placeButtons(double buttonMidY) => windowFramesChannel.invokeMethod<void>(
+    'placeButtons',
+    placeButtonsArguments(window: windowHandle.address, buttonMidY: buttonMidY),
+  );
+}
+
 /// The chrome the runner gives a window (Story 11.12 item 2).
 enum WindowChromeKind {
   /// The project window's (Story 11.4): miniaturizable and resizable, the 880 × 560 minimum, the canvas base.
@@ -159,61 +216,4 @@ final class DialogWindowPlan extends NativeWindowPlan {
 
   /// The first-launch content size, or null for a window sized to its content.
   final Size? size;
-}
-
-/// A regular window that remembers its frame — size and position, together
-/// with the display it was on — under [key], and comes back there the next
-/// time a window with the same key is created.
-///
-/// The windowing API sets a content size but knows no position, so the runner
-/// applies the saved frame natively over the `zanshin/window_frames` channel,
-/// through the NSWindow handle, and keeps saving the frame on every move and
-/// resize. Use [create]: the frame must be in place before the engine shows
-/// the window on its first frame, so the controller is only ready once the
-/// native call has returned. The size is only the first-launch default.
-class RememberedWindowController extends WindowControllerMacOS {
-  RememberedWindowController._({
-    required this.key,
-    required super.size,
-    required super.delegate,
-    required super.resizable,
-    super.constraints,
-    super.title,
-  }) : super(owner: WidgetsBinding.instance.windowingOwner as WindowingOwnerMacOS);
-
-  /// Creates the native window (still hidden) as [plan] says and restores its frame with the plan's runner
-  /// arguments; without a saved frame the runner centres it, like the first launch used to.
-  ///
-  /// The runner also applies the project window's chrome ([WindowChromeKind.main]) — transparent full-size-content
-  /// titlebar, opaque canvas-base background, traffic-light overlay. It happens in this same round-trip and *before*
-  /// the frame, because `.fullSizeContentView` redefines what a frame means: applying one under the old style mask
-  /// would shave the titlebar height off the window on every launch.
-  static Future<RememberedWindowController> create(
-    ProjectWindowPlan plan, {
-    required WindowControllerDelegate delegate,
-  }) async {
-    final controller = RememberedWindowController._(
-      key: plan.key,
-      size: plan.size,
-      constraints: plan.constraints,
-      resizable: plan.resizable,
-      title: plan.title,
-      delegate: delegate,
-    );
-    await windowFramesChannel.invokeMethod<void>(
-      'restore',
-      plan.runnerArguments(window: controller.windowHandle.address),
-    );
-    return controller;
-  }
-
-  /// Identifies the remembered frame, e.g. `main`; the project window keeps the one key `main` whichever project it
-  /// shows (decision 16.42 j).
-  final String key;
-
-  /// Moves the traffic lights' centre line to [buttonMidY] native points from the window's top edge (a zoom change).
-  Future<void> placeButtons(double buttonMidY) => windowFramesChannel.invokeMethod<void>(
-    'placeButtons',
-    placeButtonsArguments(window: windowHandle.address, buttonMidY: buttonMidY),
-  );
 }

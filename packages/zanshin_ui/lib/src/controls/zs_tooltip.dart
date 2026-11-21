@@ -5,29 +5,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-import '../design/zs_colors.dart';
-import '../design/zs_elevation.dart';
-import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
-import '../design/zs_type.dart';
-import '../materials/zs_surface.dart';
 import 'zs_control.dart';
-import 'zs_control_text.dart';
-
-/// The side a [ZsTooltip] prefers (DS components/controls/Tooltip.d.ts).
-enum ZsTooltipPlacement {
-  /// Below the control: the top bar's controls.
-  below,
-
-  /// Above the control: near the window's bottom edge.
-  above,
-
-  /// Right of the control: the rail.
-  right,
-
-  /// Left of the control.
-  left,
-}
+import 'zs_tooltip_bubble.dart';
 
 /// The Zs tooltip, "verbs first, jj underneath": [message] (with [shortcut] beside it) over the exact jj [cmd]
 /// (DS components/controls/Tooltip.{d.ts,jsx,prompt.md}; controls.css:36-50), on `RawTooltip`.
@@ -68,12 +48,6 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
   /// The gap between the control and the bubble, and the bubble's margin to the window edge (DS
   /// components/controls/controls.css:36; Tooltip.jsx:35).
   static const double _gap = 8;
-
-  /// `max-width:300px` (DS components/controls/controls.css:38).
-  static const double _maxWidth = 300;
-
-  /// The drift of the entrance (DS components/controls/controls.css:47-50).
-  static const double _drift = 2;
 
   /// Whether a Zs tooltip closed within `--dur-tooltip-warm`.
   static final _warm = ValueNotifier<bool>(false);
@@ -128,6 +102,21 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsTooltip> createState() => _ZsTooltipState();
+}
+
+/// The side a [ZsTooltip] prefers (DS components/controls/Tooltip.d.ts).
+enum ZsTooltipPlacement {
+  /// Below the control: the top bar's controls.
+  below,
+
+  /// Above the control: near the window's bottom edge.
+  above,
+
+  /// Right of the control: the rail.
+  right,
+
+  /// Left of the control.
+  left,
 }
 
 class _ZsTooltipState extends State<ZsTooltip> {
@@ -266,117 +255,4 @@ class _ZsTooltipScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_ZsTooltipScope oldWidget) => description != oldWidget.description;
-}
-
-/// The [ZsTooltip]'s bubble, for a layer that places it itself (the graph's affordance tooltips, Story 10.6): it fades
-/// in with [animation] and a 2 px drift × `--motion` from the [placement] side, takes no pointer of its own (the host
-/// puts it under `IgnorePointer`) and is not in the semantics tree. Its host reports its closing to the shared warm
-/// window with [ZsTooltip.markClosed] when the exit starts.
-class ZsTooltipBubble extends StatelessWidget {
-  /// A bubble showing [message].
-  const ZsTooltipBubble({
-    required this.animation,
-    required this.message,
-    this.cmd,
-    this.shortcut,
-    this.placement = ZsTooltipPlacement.below,
-    this.mono = false,
-    this.identifier,
-    super.key,
-  });
-
-  /// The entrance (forward) and exit (reverse).
-  final Animation<double> animation;
-
-  /// The label.
-  final String message;
-
-  /// The exact jj command, in mono on the second line.
-  final String? cmd;
-
-  /// A plain-text shortcut right of the label.
-  final String? shortcut;
-
-  /// The side the bubble sits on; the drift comes from it.
-  final ZsTooltipPlacement placement;
-
-  /// The [message] in mono `--fs-sm`, as jj prints it.
-  final bool mono;
-
-  /// The bubble's identifier.
-  final String? identifier;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final double drift = ZsTooltip._drift * ZsMotion.of(context).motion;
-    final Offset from = switch (placement) {
-      ZsTooltipPlacement.below => Offset(0, -drift),
-      ZsTooltipPlacement.above => Offset(0, drift),
-      ZsTooltipPlacement.right => Offset(-drift, 0),
-      ZsTooltipPlacement.left => Offset(drift, 0),
-    };
-    final TextStyle mono = zsMono(ZsType.fsSm, height: 1.35);
-    final TextStyle label = (this.mono ? mono : zsSans(ZsType.fsId, weight: FontWeight.w500, height: 1.35)).copyWith(
-      color: colors.text,
-    );
-    final String? shortcut = this.shortcut;
-    final String? cmd = this.cmd;
-    return ExcludeSemantics(
-      child: Semantics(
-        identifier: identifier,
-        child: FadeTransition(
-          opacity: animation,
-          child: AnimatedBuilder(
-            animation: animation,
-            builder: (context, child) => Transform.translate(offset: from * (1 - animation.value), child: child),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: ZsTooltip._maxWidth),
-              child: ZsSurface(
-                fill: colors.tooltipBg,
-                border: colors.tooltipBorder,
-                shadow: ZsElevation.of(context).shadowTooltip,
-                radius: ZsMetrics.of(context).radiusChip,
-                padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
-                // `width:max-content` with `.zs-tip-l{justify-content:space-between}`: the bubble is as wide as
-                // its widest line, and the shortcut keeps to its right edge (DS components/controls/controls.css:38,
-                // :44).
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 2,
-                    children: <Widget>[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        spacing: 14,
-                        children: <Widget>[
-                          Flexible(child: Text(message, style: label)),
-                          if (shortcut != null)
-                            Text(
-                              shortcut,
-                              style: zsWeighted(label, FontWeight.w400).copyWith(color: colors.textDim),
-                              softWrap: false,
-                            ),
-                        ],
-                      ),
-                      if (cmd != null)
-                        Text(
-                          cmd,
-                          style: mono.copyWith(color: colors.textDim),
-                          softWrap: false,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

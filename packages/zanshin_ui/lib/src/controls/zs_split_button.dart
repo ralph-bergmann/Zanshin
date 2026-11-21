@@ -2,15 +2,6 @@
 
 part of 'zs_button.dart';
 
-/// A split button's size (DS components/actions/SplitButton.d.ts).
-enum ZsSplitButtonSize {
-  /// 30 (`--control-md`): padding 0 12, the chevron 0 7, radius `--radius-btn`, `--type-control`.
-  md,
-
-  /// 26 (`--control-sm`): padding 0 10, the chevron 0 6, radius 8, 12 px.
-  sm,
-}
-
 /// A button whose label runs a command and whose divided chevron opens the alternatives (DS
 /// components/actions/SplitButton.{d.ts,jsx,prompt.md}; actions.css `.zs-splitbtn`). Buttons that look the same work
 /// the same: a split button runs its label, a [ZsMenuButton] only opens a menu.
@@ -98,6 +89,15 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
   );
 }
 
+/// A split button's size (DS components/actions/SplitButton.d.ts).
+enum ZsSplitButtonSize {
+  /// 30 (`--control-md`): padding 0 12, the chevron 0 7, radius `--radius-btn`, `--type-control`.
+  md,
+
+  /// 26 (`--control-sm`): padding 0 10, the chevron 0 6, radius 8, 12 px.
+  sm,
+}
+
 /// [button]'s shape: the label part, the divider and the chevron part, which opens [controller]'s menu.
 class _SplitShape extends StatelessWidget {
   const _SplitShape({required this.button, required this.controller});
@@ -117,16 +117,16 @@ class _SplitShape extends StatelessWidget {
     final primary = button.variant == ZsButtonVariant.primary;
     final bool contrast = ZsAppearance.of(context).increasedContrast;
     final double radius = small ? 8 : metrics.radiusBtn;
-    final _Look rest = primary
+    final ZsButtonLook rest = primary
         ? (
             fillA: colors.primaryFillA,
             fillB: colors.primaryFillB,
             ring: colors.primaryRing,
-            edge: _clear,
+            edge: zsButtonClear,
             text: colors.text,
             icon: colors.primaryIcon,
           )
-        : _flat(colors.flHover, colors.textMuted, edge: contrast ? colors.borderStrong : _clear);
+        : zsButtonFlat(colors.flHover, colors.textMuted, edge: contrast ? colors.borderStrong : zsButtonClear);
     final String more = zsStrings(context).splitButtonMore(label);
     Widget labelPart = _SplitPart(
       button: button,
@@ -156,7 +156,7 @@ class _SplitShape extends StatelessWidget {
       chevron = ZsTooltip(message: more, child: chevron);
     }
     return CustomPaint(
-      painter: _LookPainter(rest, radius),
+      painter: ZsButtonLookPainter(rest, radius),
       child: SizedBox(
         height: small ? metrics.controlSm : metrics.controlMd,
         child: Row(
@@ -225,11 +225,11 @@ class _SplitPart extends StatelessWidget {
       final Color fill = primary
           ? (status.pressed
                 ? colors.gold.withValues(alpha: colors.gold.a * .28)
-                : (status.hovered ? colors.gold.withValues(alpha: colors.gold.a * .16) : _clear))
-          : (status.pressed ? colors.flPress : (status.hovered ? colors.flOn : _clear));
-      return ZsLerpBuilder<_Look>(
-        value: _flat(fill, primary || lit ? colors.text : colors.textMuted),
-        lerp: _lerpLook,
+                : (status.hovered ? colors.gold.withValues(alpha: colors.gold.a * .16) : zsButtonClear))
+          : (status.pressed ? colors.flPress : (status.hovered ? colors.flOn : zsButtonClear));
+      return ZsLerpBuilder<ZsButtonLook>(
+        value: zsButtonFlat(fill, primary || lit ? colors.text : colors.textMuted),
+        lerp: lerpZsButtonLook,
         duration: status.pressed ? motion.durInstant : motion.durHover,
         curve: motion.easeState,
         builder: (context, look, _) {

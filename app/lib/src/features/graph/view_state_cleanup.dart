@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-import 'graph_ports.dart';
+import 'graph_source.dart';
 import 'graph_view_model.dart';
 import 'inspector_viewed_store.dart';
 

@@ -2,7 +2,9 @@
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_ui/zanshin_ui.dart';
+
+import 'inspector_check.dart';
+import 'inspector_checks_shown.dart';
 
 /// A pane whose pick boxes show on demand (Story 10.42; design calm-study.css:21-23): while the pointer is over it or
 /// the keyboard moved focus inside it, every [InspectorCheck] below shows; otherwise only the picked and half-picked
@@ -123,41 +125,4 @@ class _RevealScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_RevealScope oldWidget) => revealed != oldWidget.revealed;
-}
-
-/// Forces every [InspectorCheckReveal] below revealed — for the catalogue, where Marionette cannot hover.
-class InspectorChecksShown extends InheritedWidget {
-  /// Shows every pick box in [child].
-  const InspectorChecksShown({required super.child, super.key});
-
-  /// Whether one sits above [context].
-  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<InspectorChecksShown>() != null;
-
-  @override
-  bool updateShouldNotify(InspectorChecksShown oldWidget) => false;
-}
-
-/// One pick box: shown while its [InspectorCheckReveal] is revealed or its [value] is not `false` (picked or
-/// half-picked). Hidden, only its opacity changes: it keeps its size, focus, semantics and hit target, so no row shifts
-/// and VoiceOver and Tab still reach it. Outside any scope it always shows.
-class InspectorCheck extends StatelessWidget {
-  /// The wrapper of [child], the box of [value].
-  const InspectorCheck({required this.value, required this.child, super.key});
-
-  /// The box's value: picked, not picked, or null for half-picked.
-  final bool? value;
-
-  /// The box.
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final _RevealScope? scope = context.dependOnInheritedWidgetOfExactType<_RevealScope>();
-    return AnimatedOpacity(
-      opacity: scope == null || scope.revealed || value != false ? 1 : 0,
-      duration: ZsMotion.of(context).durHover,
-      alwaysIncludeSemantics: true,
-      child: child,
-    );
-  }
 }

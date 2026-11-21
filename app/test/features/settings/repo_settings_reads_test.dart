@@ -54,7 +54,6 @@ void main() {
       ];
 
       expect(await reads.remoteAdd(name: 'upstream', url: 'https://example.com/a.git'), isEmpty);
-      // ignore: prefer-moving-to-variable, reads the remotes again after a state change
       final List<Remote> afterAdd = await reads.remotes();
       expect(rows(afterAdd), <(String, String?, String?)>[
         ('upstream', 'https://example.com/a.git', null),
@@ -65,12 +64,10 @@ void main() {
       await reads.remoteRemove('twin');
 
       await reads.remoteRename('upstream', 'fork');
-      // ignore: prefer-moving-to-variable, reads the remotes again after a state change
       final List<Remote> afterRename = await reads.remotes();
       expect(rows(afterRename), <(String, String?, String?)>[('fork', 'https://example.com/a.git', null)]);
 
       await reads.remoteSetUrl(name: 'fork', url: 'https://example.com/b.git');
-      // ignore: prefer-moving-to-variable, reads the remotes again after a state change
       final List<Remote> afterSetUrl = await reads.remotes();
       expect(rows(afterSetUrl), <(String, String?, String?)>[('fork', 'https://example.com/b.git', null)]);
 
@@ -80,7 +77,6 @@ void main() {
       );
 
       await reads.remoteRemove('fork');
-      // ignore: prefer-moving-to-variable, reads the remotes again after a state change
       final List<Remote> afterRemove = await reads.remotes();
       expect(afterRemove, isEmpty);
     } finally {

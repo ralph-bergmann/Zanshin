@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_gaps.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/layout_invariants.dart';
+import 'package:zanshin/src/features/graph/layout_invariant.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 
 import '../../../widgetbook/graph/graph_recordings.g.dart';
@@ -79,7 +79,6 @@ void main() {
   });
 
   test('two layouts never share a version', () {
-    // ignore: prefer-moving-to-variable, two separate layouts so their versions can differ
     expect(recording('design-default free').version, isNot(recording('design-default free').version));
   });
 

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
 import 'package:zanshin_ui/src/controls/zs_control_text.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
+import 'package:zanshin_ui/src/controls/zs_tooltip_bubble.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_type.dart';
 

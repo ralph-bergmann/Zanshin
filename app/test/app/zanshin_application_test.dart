@@ -6,7 +6,7 @@ import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
-import 'package:zanshin/src/app/boot/zanshin_bootstrap.dart';
+import 'package:zanshin/src/app/boot/zanshin_boot_sequence.dart';
 import 'package:zanshin/src/app/zanshin_application.dart';
 import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';

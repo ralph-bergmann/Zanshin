@@ -6,13 +6,13 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../features/window/app_windows.dart';
-import '../features/window/code_font.dart';
+import '../features/window/installed_code_fonts.dart';
 import '../features/window/window_appearance_sync.dart';
-import '../features/window/window_zoom.dart';
+import '../features/window/window_zoom_box.dart';
 import 'app_exit_handler.dart';
 import 'app_window_coordinator.dart';
-import 'boot/zanshin_bootstrap.dart';
-import 'menu/app_menu.dart';
+import 'boot/zanshin_boot_sequence.dart';
+import 'menu/app_menu_model.dart';
 
 /// The app over its DI graph: what the boot starts once the graph exists.
 ///

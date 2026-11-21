@@ -13,11 +13,11 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue_view_model.dart';
-import '../demo_projects_fakes.dart';
+import '../demo_projects_window.dart';
 
 /// The "Projects" folder (Story 11.5): the project capsule in its states, and with the Project menu open — the menu
 /// opens after the first frame, as Marionette cannot click it open in a review. Story 11.6 adds the Projects window's
-/// content over the demo registry (`demo_projects_fakes.dart`) at 900 × 640 (680 × 440 for Narrow), scaled down when
+/// content over the demo registry (`demo_projects_window.dart`) at 900 × 640 (680 × 440 for Narrow), scaled down when
 /// the panel is smaller; each state is set up once the demo project is open, as Marionette cannot hover, drag a Finder
 /// folder or type into the window in a review.
 final projectsFolder = WidgetbookFolder(

@@ -4,15 +4,16 @@ import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 
-import '../bookmarks/bookmark_list_model.dart' show RefKind;
-import '../bookmarks/ref_delete.dart';
+import '../bookmarks/list_model.dart' show RefKind;
+import '../bookmarks/ref_delete_flow.dart';
 import '../graph/active_graph.dart';
-import '../graph/graph_controls.dart';
 import '../graph/graph_view.dart';
+import '../graph/graph_view_controls.dart';
 import '../graph/graph_view_model.dart';
 import '../graph/immutable_reasons.dart';
-import '../shell/shell_toast.dart';
-import '../sync/push_sheet.dart';
+import '../graph/new_change_button.dart';
+import '../shell/shell_toasts.dart';
+import '../sync/push_sheet_host.dart';
 import '../sync/sync_island.dart';
 import 'project_graph_host_view_model.dart';
 import 'project_scope.dart';
@@ -22,6 +23,38 @@ part 'project_graph_host.factory.dart';
 /// Builds the project window around the graph's [slots].
 // A named type: the DI generator writes an inline function type into the graph's factory without import prefixes.
 typedef ProjectGraphSlotsBuilder = Widget Function(BuildContext context, ProjectGraphSlots slots);
+
+/// The project window's graph (Story 10.12): its [ProjectGraphHostViewModel] holds one [ProjectScope] per open
+/// repository, its toasts in [toasts], and publishes the graph to the menu bar.
+class ProjectGraphHost extends StatelessWidget {
+  /// The graph of the open project's repository.
+  @assistedInject
+  const ProjectGraphHost({
+    required this.viewModelFactory,
+    required this.activeGraph,
+    @assisted required this.toasts,
+    @assisted required this.builder,
+    @assisted super.key,
+  });
+
+  /// Binds the host's view model, which owns the open repository's scope.
+  final ViewModelFactory<ProjectGraphHostViewModel> viewModelFactory;
+
+  /// The project window's graph, which this host publishes to.
+  final ActiveGraph activeGraph;
+
+  /// The window's toast queue.
+  final ShellToasts toasts;
+
+  /// Builds the window around the graph's slots; it rebuilds when the model or the preferences change.
+  final ProjectGraphSlotsBuilder builder;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (vm) => vm.start(toasts, activeGraph),
+    builder: (context, vm, _) => _Slots(vm: vm, builder: builder),
+  );
+}
 
 /// What the project window's shell shows of the graph (Story 10.12): the slot widgets, all null without an open
 /// repository but [sync], which then shows disabled.
@@ -65,38 +98,6 @@ class ProjectGraphSlots {
 
   /// The stale notice, while the working copy is stale.
   final Widget? staleNotice;
-}
-
-/// The project window's graph (Story 10.12): its [ProjectGraphHostViewModel] holds one [ProjectScope] per open
-/// repository, its toasts in [toasts], and publishes the graph to the menu bar.
-class ProjectGraphHost extends StatelessWidget {
-  /// The graph of the open project's repository.
-  @assistedInject
-  const ProjectGraphHost({
-    required this.viewModelFactory,
-    required this.activeGraph,
-    @assisted required this.toasts,
-    @assisted required this.builder,
-    @assisted super.key,
-  });
-
-  /// Binds the host's view model, which owns the open repository's scope.
-  final ViewModelFactory<ProjectGraphHostViewModel> viewModelFactory;
-
-  /// The project window's graph, which this host publishes to.
-  final ActiveGraph activeGraph;
-
-  /// The window's toast queue.
-  final ShellToasts toasts;
-
-  /// Builds the window around the graph's slots; it rebuilds when the model or the preferences change.
-  final ProjectGraphSlotsBuilder builder;
-
-  @override
-  Widget build(BuildContext context) => viewModelFactory(
-    init: (vm) => vm.start(toasts, activeGraph),
-    builder: (context, vm, _) => _Slots(vm: vm, builder: builder),
-  );
 }
 
 /// The graph's slots of [vm]'s scope, handed to [builder].

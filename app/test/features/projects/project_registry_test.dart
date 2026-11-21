@@ -28,7 +28,6 @@ void main() {
   ]..sort((a, b) => a.$1.compareTo(b.$1))).map((member) => member.$2).toList();
 
   test('add, group, move and reload: the value survives the file, every parent numbers its members 0..n', () async {
-    // ignore: prefer-moving-to-variable, each call loads the settings file again
     final ProjectRegistry registry = await load();
     await registry.add('/r/a');
     await registry.add('/r/b');
@@ -46,7 +45,6 @@ void main() {
     final List<String> topAfterReorder = orders(registry.value, null);
     expect(topAfterReorder, <String>['G:0', 'a:1']);
 
-    // ignore: prefer-moving-to-variable, each call loads the settings file again
     final ProjectRegistry reloaded = await load();
     expect(reloaded.value, registry.value);
     expect(reloaded.entry('/r/b'), const ProjectEntry(path: '/r/b', name: 'b', group: 'g1'));
@@ -279,11 +277,9 @@ void main() {
 
   group('Story 11.15', () {
     test('renameGroup persists across a reload; an unknown id or the same name writes nothing', () async {
-      // ignore: prefer-moving-to-variable, each call loads the settings file again
       final ProjectRegistry registry = await load();
       final String work = await registry.addGroup('Work');
       await registry.renameGroup(work, 'Clients');
-      // ignore: prefer-moving-to-variable, each call loads the settings file again
       expect((await load()).group(work)!.name, 'Clients');
 
       var notifications = 0;
@@ -294,7 +290,6 @@ void main() {
     });
 
     test('deleteGroup splices a project and a subgroup into its place, in order, keeping every project', () async {
-      // ignore: prefer-moving-to-variable, each call loads the settings file again
       final ProjectRegistry registry = await load();
       final String work = await registry.addGroup('Work');
       final String mobile = await registry.addGroup('Mobile', parent: work);
@@ -311,7 +306,6 @@ void main() {
       expect(registry.group(mobile)!.parent, isNull);
       expect(registry.entry('/r/app')!.group, mobile, reason: 'a subgroup keeps what it holds');
       expect(<String>{for (final ProjectEntry p in registry.value.projects) p.path}, paths);
-      // ignore: prefer-moving-to-variable, each call loads the settings file again
       expect((await load()).value, registry.value);
 
       final ProjectsSettings before = registry.value;

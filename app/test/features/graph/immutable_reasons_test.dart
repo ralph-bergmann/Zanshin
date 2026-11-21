@@ -54,15 +54,12 @@ void main() {
       ], const <ZanshinWarning>[]),
     );
 
-    // ignore: prefer-moving-to-variable, the test asks twice to check the cache
     expect(await reasons.reasonOf('op1', 'c1'), 'trunk()');
-    // ignore: prefer-moving-to-variable, the test asks twice to check the cache
     expect(await reasons.reasonOf('op1', 'c1'), 'trunk()');
     expect(reads, 1, reason: 'cached');
 
     alias = 'tags()';
     reasons.invalidate();
-    // ignore: prefer-moving-to-variable, asks again after the cache was invalidated
     expect(await reasons.reasonOf('op1', 'c1'), 'tags()');
     expect(reads, 2);
   });

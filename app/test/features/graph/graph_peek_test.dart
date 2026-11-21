@@ -84,7 +84,6 @@ void main() {
       await tester.pumpWidget(peek(null));
       expect(find.text('IMMUTABLE'), findsOneWidget, reason: 'no scope: the plain eyebrow');
 
-      // ignore: prefer-moving-to-variable, a new widget instance so the peek builds again
       await tester.pumpWidget(peek(reasons));
       await tester.pump();
       expect(find.text('IMMUTABLE · trunk()'), findsOneWidget);
@@ -95,7 +94,6 @@ void main() {
         'c0ffee & ::(untracked_remote_tags())',
       ], reason: 'builtin_immutable_heads() expanded as the CLI defines it');
 
-      // ignore: prefer-moving-to-variable, a new widget instance so the peek builds again
       await tester.pumpWidget(peek(reasons));
       await tester.pump();
       expect(asked, hasLength(1), reason: 'cached per operation and commit');

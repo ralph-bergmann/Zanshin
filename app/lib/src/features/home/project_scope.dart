@@ -7,29 +7,30 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark;
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting, SettingsStore;
 
-import '../bookmarks/bookmark_list_model.dart';
-import '../bookmarks/ref_delete.dart';
+import '../bookmarks/list_model.dart';
+import '../bookmarks/ref_delete_flow.dart';
 import '../graph/active_graph.dart';
+import '../graph/graph_actions.dart';
 import '../graph/graph_inspector.dart';
-import '../graph/graph_ports.dart';
 import '../graph/graph_preferences.dart';
 import '../graph/graph_search_controller.dart';
 import '../graph/graph_search_store.dart';
-import '../graph/graph_stack_store.dart';
+import '../graph/graph_source.dart';
 import '../graph/graph_toasts.dart';
 import '../graph/graph_view_model.dart';
 import '../graph/immutable_reasons.dart';
 import '../graph/inspector_viewed_store.dart';
 import '../graph/project_files.dart';
+import '../graph/project_stack_store.dart';
 import '../graph/view_state_cleanup.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
 import '../projects/projects_environment.dart';
 import '../settings/immutable_heads.dart';
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 import '../sync/remote_sync.dart';
 import '../sync/sync_model.dart';
-import '../undo_timeline/operation_changes.dart';
+import '../undo_timeline/operation_changes_model.dart';
 import '../undo_timeline/undo_timeline_model.dart';
 
 /// Marks the open repository's root folder in the project graph.
@@ -63,6 +64,111 @@ RemoteSyncOf repoRemoteSyncOf(ProjectsEnvironment environment) =>
       config: (name) async =>
           effectiveConfigEntry(await environment.configList(name: name, workspaceRoot: root))?.value,
     );
+
+/// The objects of one open repository. The project window's graph host gets one from a [ProjectComponent] per
+/// repository and disposes it, because inject.dart disposes nothing.
+@inject
+@singleton
+class ProjectScope {
+  /// The scope over the repository's objects. [preferences] comes right after [model] because it starts the model.
+  ProjectScope(
+    this.model,
+    this.preferences,
+    this._cleanup,
+    this.search,
+    this.inspector,
+    this.reasons,
+    this._toasts,
+    this.sync,
+    this.refDelete,
+    @bookmarkListModel this.bookmarks,
+    @tagListModel this.tags,
+    this.undoTimeline,
+    this.operationChanges,
+    this._environment,
+    this._repo,
+  ) {
+    // A config write in Settings changes the alias without an operation: the reasons are read again.
+    _environment.configWrites.addListener(reasons.invalidate);
+    // It may change `diff.color-words.*`: the open diff reads again.
+    _environment.configWrites.addListener(inspector.configChanged);
+    // Once each time Zanshin becomes the active app.
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(sync.poll()));
+  }
+
+  /// The graph's view model.
+  final GraphViewModel model;
+
+  /// The graph's View preferences.
+  final GraphPreferences preferences;
+
+  /// The graph search.
+  final GraphSearchController search;
+
+  /// The inspector of the graph's selection.
+  final InspectorViewModel inspector;
+
+  /// Why a change is immutable.
+  final ImmutableReasons reasons;
+
+  /// Fetch, Push and the remote-change poll.
+  final SyncModel sync;
+
+  /// The delete flow of bookmarks and tags.
+  final RefDeleteFlow refDelete;
+
+  /// The rail's bookmark list.
+  final ListModel bookmarks;
+
+  /// The rail's tag list.
+  final ListModel tags;
+
+  /// The rail's Undo Timeline.
+  final UndoTimelineModel undoTimeline;
+
+  /// Builds the Undo Timeline's Show changes view of one operation.
+  final OperationChangesOf operationChanges;
+
+  final ViewStateCleanup _cleanup;
+  final GraphToasts _toasts;
+  final ProjectsEnvironment _environment;
+  final ProjectRepo _repo;
+  late final AppLifecycleListener _lifecycle;
+
+  /// What the menu bar, Settings and jj log Configurations use of this graph.
+  late final binding = GraphMenuBinding(
+    model: model,
+    preferences: preferences,
+    search: search,
+    focusSearch: search.focusField,
+    squash: inspector.squash,
+    sync: sync,
+  );
+
+  /// The bookmark popover's `jj bookmark list --all-remotes`.
+  Future<List<Bookmark>> remoteBookmarks() => _repo.handle.bookmarks(allRemotes: true);
+
+  /// The tag popover's `jj tag list --all-remotes`, as bookmark-shaped rows (Story 10.45).
+  Future<List<Bookmark>> remoteTags() => RepoTagListSource(_repo).bookmarks();
+
+  /// Disposes the objects, those that read the graph before the graph.
+  void dispose() {
+    _lifecycle.dispose();
+    undoTimeline.dispose();
+    tags.dispose();
+    bookmarks.dispose();
+    refDelete.dispose();
+    sync.dispose();
+    _environment.configWrites.removeListener(reasons.invalidate);
+    _environment.configWrites.removeListener(inspector.configChanged);
+    _toasts.dispose();
+    _cleanup.dispose();
+    inspector.dispose();
+    search.dispose();
+    preferences.dispose();
+    model.dispose();
+  }
+}
 
 /// Provides the objects that exist once per open repository. Each is a `@singleton` of one [ProjectComponent], so a
 /// project switch gets a new set.
@@ -262,111 +368,6 @@ class ProjectModule {
   /// provider's parameter or a component getter, not from an `@inject` constructor.
   @provides
   OperationChangesOf operationChanges(OperationChangesModelFactory factory) => factory.create;
-}
-
-/// The objects of one open repository. The project window's graph host gets one from a [ProjectComponent] per
-/// repository and disposes it, because inject.dart disposes nothing.
-@inject
-@singleton
-class ProjectScope {
-  /// The scope over the repository's objects. [preferences] comes right after [model] because it starts the model.
-  ProjectScope(
-    this.model,
-    this.preferences,
-    this._cleanup,
-    this.search,
-    this.inspector,
-    this.reasons,
-    this._toasts,
-    this.sync,
-    this.refDelete,
-    @bookmarkListModel this.bookmarks,
-    @tagListModel this.tags,
-    this.undoTimeline,
-    this.operationChanges,
-    this._environment,
-    this._repo,
-  ) {
-    // A config write in Settings changes the alias without an operation: the reasons are read again.
-    _environment.configWrites.addListener(reasons.invalidate);
-    // It may change `diff.color-words.*`: the open diff reads again.
-    _environment.configWrites.addListener(inspector.configChanged);
-    // Once each time Zanshin becomes the active app.
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(sync.poll()));
-  }
-
-  /// The graph's view model.
-  final GraphViewModel model;
-
-  /// The graph's View preferences.
-  final GraphPreferences preferences;
-
-  /// The graph search.
-  final GraphSearchController search;
-
-  /// The inspector of the graph's selection.
-  final InspectorViewModel inspector;
-
-  /// Why a change is immutable.
-  final ImmutableReasons reasons;
-
-  /// Fetch, Push and the remote-change poll.
-  final SyncModel sync;
-
-  /// The delete flow of bookmarks and tags.
-  final RefDeleteFlow refDelete;
-
-  /// The rail's bookmark list.
-  final ListModel bookmarks;
-
-  /// The rail's tag list.
-  final ListModel tags;
-
-  /// The rail's Undo Timeline.
-  final UndoTimelineModel undoTimeline;
-
-  /// Builds the Undo Timeline's Show changes view of one operation.
-  final OperationChangesOf operationChanges;
-
-  final ViewStateCleanup _cleanup;
-  final GraphToasts _toasts;
-  final ProjectsEnvironment _environment;
-  final ProjectRepo _repo;
-  late final AppLifecycleListener _lifecycle;
-
-  /// What the menu bar, Settings and jj log Configurations use of this graph.
-  late final binding = GraphMenuBinding(
-    model: model,
-    preferences: preferences,
-    search: search,
-    focusSearch: search.focusField,
-    squash: inspector.squash,
-    sync: sync,
-  );
-
-  /// The bookmark popover's `jj bookmark list --all-remotes`.
-  Future<List<Bookmark>> remoteBookmarks() => _repo.handle.bookmarks(allRemotes: true);
-
-  /// The tag popover's `jj tag list --all-remotes`, as bookmark-shaped rows (Story 10.45).
-  Future<List<Bookmark>> remoteTags() => RepoTagListSource(_repo).bookmarks();
-
-  /// Disposes the objects, those that read the graph before the graph.
-  void dispose() {
-    _lifecycle.dispose();
-    undoTimeline.dispose();
-    tags.dispose();
-    bookmarks.dispose();
-    refDelete.dispose();
-    sync.dispose();
-    _environment.configWrites.removeListener(reasons.invalidate);
-    _environment.configWrites.removeListener(inspector.configChanged);
-    _toasts.dispose();
-    _cleanup.dispose();
-    inspector.dispose();
-    search.dispose();
-    preferences.dispose();
-    model.dispose();
-  }
 }
 
 /// The graph of one open repository: every `@singleton` in it exists once per [ProjectComponentFactory.create].

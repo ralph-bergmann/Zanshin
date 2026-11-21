@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:zanshin_settings/zanshin_settings.dart';
 
-import 'graph_search_model.dart';
+import 'graph_shown_view.dart';
 
 /// Where one repository's graph search state persists (Story 10.21 items 1 and 6): what the graph shows and Recent.
 abstract interface class GraphSearchStore {

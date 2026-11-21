@@ -8,7 +8,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../features/window/app_windows.dart';
 import '../../l10n/strings.dart';
-import 'zanshin_bootstrap.dart';
+import 'zanshin_boot_sequence.dart';
 
 final _log = Logger('zanshin.bootstrap');
 

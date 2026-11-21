@@ -20,7 +20,7 @@ const zanshinLocalizationsDelegates = <LocalizationsDelegate<Object>>[
 ];
 
 /// The app's strings in a widget tree.
-extension AppStrings on BuildContext {
+extension Strings on BuildContext {
   /// The window root's [AppLocalizations], or — for a widget pumped without the delegate (unit tests, the catalogue)
   /// — [platformStrings].
   AppLocalizations get l10n => AppLocalizations.of(this) ?? platformStrings();

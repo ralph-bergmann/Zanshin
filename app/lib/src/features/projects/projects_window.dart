@@ -18,9 +18,9 @@ import 'project_registry.dart';
 import 'project_repos.dart' show CloneTicket;
 import 'project_session.dart';
 import 'projects_environment.dart';
+import 'projects_item.dart';
 import 'projects_search_focus.dart';
 import 'projects_tree.dart';
-import 'projects_tree_model.dart';
 import 'relative_time.dart';
 
 part 'projects_window.factory.dart';
@@ -53,9 +53,9 @@ final _log = Logger('zanshin.projects');
 /// plain folder the offer to create one (`jj git init --no-colocate`), a folder inside a repository the offer to add
 /// that repository — sheets (`ZsConfirmDialog`, tone standard) showing the exact command; Cancel changes nothing. A
 /// creation's warnings show verbatim in the notice under the header while the window stays open (the project window
-/// shows them as its toast once it opens). New projects land in the selected group, else at
-/// the top level (Claude's proposal); a drop lands where `tree_drop.dart` places it. Several dropped folders register
-/// their jj workspaces without opening them and skip what the list holds; one dropped folder opens.
+/// shows them as its toast once it opens). New projects land in the selected group, else at the top level (Claude's
+/// proposal); a drop lands where `tree_drop_placement.dart` places it. Several dropped folders register their jj
+/// workspaces without opening them and skip what the list holds; one dropped folder opens.
 ///
 /// **Clone…** opens an inline form under the header: the URL, the destination (mono; pre-filled
 /// `‹last parent or ~›/‹name›` by the CLI's rule), Choose…, Cancel and Clone (gold, busy while it runs; its tooltip the
@@ -324,8 +324,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _search.selection = TextSelection(baseOffset: 0, extentOffset: _search.text.length);
   }
 
-  // ---- catalogue hooks ----
-
   /// Shows the tree filtered by [query], as if it were typed.
   void search(String query) {
     _search.text = query;
@@ -362,8 +360,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _selected = 'group:$id';
     notifyListeners();
   }
-
-  // ---- lifecycle ----
 
   /// Follows the session, failed opens and config writes, registers the search, starts the reads, and shows a failed
   /// open made before the content existed.
@@ -429,8 +425,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// A config write in Settings (Story 11.7): the identity footer reads again.
   void _configWritten() => unawaited(_readIdentity(_session.current?.path));
 
-  // ---- reads ----
-
   Future<void> _readVersions() async {
     final (String? version, String? jjLibVersion) = await (_environment.appVersion(), _environment.jjLibVersion()).wait;
     if (!_disposed) {
@@ -470,14 +464,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  // ---- helpers ----
-
   void _note(String title, [List<String?> lines = const <String?>[]]) {
     _notice = (title: title, lines: lines.nonNulls.where((line) => line.isNotEmpty).toList());
     notifyListeners();
   }
-
-  // ---- view events ----
 
   /// A Finder drag over the window shows the drop hint. While an offer sheet is up the drop waits: the sheet answers
   /// first (Claude's proposal).
@@ -604,8 +594,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       question.run();
     }
   }
-
-  // ---- flows ----
 
   Future<void> _addFolders(List<String> paths, ProjectsPlacement placement) async {
     final single = paths.length == 1;
@@ -911,8 +899,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     );
     notifyListeners();
   }
-
-  // ---- clone ----
 
   void _urlChanged(String url) {
     if (_destinationEdited) {

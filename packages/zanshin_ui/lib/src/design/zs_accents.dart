@@ -5,105 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'zs_appearance.dart';
 import 'zs_colors.dart';
 
-/// One accent family's 11 tokens in one theme: the 8 roles plus the live copies an inactive window keeps
-/// (DS tokens/accents.css:11-24).
-@immutable
-class ZsAccentTokens {
-  /// Creates one family's tokens.
-  const ZsAccentTokens({
-    required this.accent,
-    required this.accentInk,
-    required this.accentLine,
-    required this.accentText,
-    required this.accentSoft,
-    required this.accentSoftHi,
-    required this.accentRing,
-    required this.accentSelect,
-    required this.accentLiveLine,
-    required this.accentLiveRing,
-    required this.accentLiveText,
-  });
-
-  /// `--accent`.
-  final Color accent;
-
-  /// `--accent-ink`.
-  final Color accentInk;
-
-  /// `--accent-line`.
-  final Color accentLine;
-
-  /// `--accent-text`.
-  final Color accentText;
-
-  /// `--accent-soft`.
-  final Color accentSoft;
-
-  /// `--accent-soft-hi`.
-  final Color accentSoftHi;
-
-  /// `--accent-ring`.
-  final Color accentRing;
-
-  /// `--accent-select`.
-  final Color accentSelect;
-
-  /// `--accent-live-line`.
-  final Color accentLiveLine;
-
-  /// `--accent-live-ring`.
-  final Color accentLiveRing;
-
-  /// `--accent-live-text`.
-  final Color accentLiveText;
-
-  @override
-  int get hashCode => Object.hash(
-    accent,
-    accentInk,
-    accentLine,
-    accentText,
-    accentSoft,
-    accentSoftHi,
-    accentRing,
-    accentSelect,
-    accentLiveLine,
-    accentLiveRing,
-    accentLiveText,
-  );
-
-  /// The 11 tokens as `'--name' → value`.
-  Map<String, Color> toCss() => <String, Color>{
-    '--accent': accent,
-    '--accent-ink': accentInk,
-    '--accent-line': accentLine,
-    '--accent-text': accentText,
-    '--accent-soft': accentSoft,
-    '--accent-soft-hi': accentSoftHi,
-    '--accent-ring': accentRing,
-    '--accent-select': accentSelect,
-    '--accent-live-line': accentLiveLine,
-    '--accent-live-ring': accentLiveRing,
-    '--accent-live-text': accentLiveText,
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is ZsAccentTokens &&
-          other.accent == accent &&
-          other.accentInk == accentInk &&
-          other.accentLine == accentLine &&
-          other.accentText == accentText &&
-          other.accentSoft == accentSoft &&
-          other.accentSoftHi == accentSoftHi &&
-          other.accentRing == accentRing &&
-          other.accentSelect == accentSelect &&
-          other.accentLiveLine == accentLiveLine &&
-          other.accentLiveRing == accentLiveRing &&
-          other.accentLiveText == accentLiveText;
-}
-
 /// The eight named accent families (DS tokens/accents.css:28-51) and the app accent reported to macOS
 /// (`--accent-native`, `:57`). Multicolor is the moon set of [ZsColors.night] and [ZsColors.paper].
 abstract final class ZsAccents {
@@ -354,6 +255,105 @@ abstract final class ZsAccents {
 
   /// `--accent-native-dark`: the dark appearance's app accent (DS tokens/accents.css:57).
   static const nativeDark = Color(0xFF5162AD);
+}
+
+/// One accent family's 11 tokens in one theme: the 8 roles plus the live copies an inactive window keeps
+/// (DS tokens/accents.css:11-24).
+@immutable
+class ZsAccentTokens {
+  /// Creates one family's tokens.
+  const ZsAccentTokens({
+    required this.accent,
+    required this.accentInk,
+    required this.accentLine,
+    required this.accentText,
+    required this.accentSoft,
+    required this.accentSoftHi,
+    required this.accentRing,
+    required this.accentSelect,
+    required this.accentLiveLine,
+    required this.accentLiveRing,
+    required this.accentLiveText,
+  });
+
+  /// `--accent`.
+  final Color accent;
+
+  /// `--accent-ink`.
+  final Color accentInk;
+
+  /// `--accent-line`.
+  final Color accentLine;
+
+  /// `--accent-text`.
+  final Color accentText;
+
+  /// `--accent-soft`.
+  final Color accentSoft;
+
+  /// `--accent-soft-hi`.
+  final Color accentSoftHi;
+
+  /// `--accent-ring`.
+  final Color accentRing;
+
+  /// `--accent-select`.
+  final Color accentSelect;
+
+  /// `--accent-live-line`.
+  final Color accentLiveLine;
+
+  /// `--accent-live-ring`.
+  final Color accentLiveRing;
+
+  /// `--accent-live-text`.
+  final Color accentLiveText;
+
+  @override
+  int get hashCode => Object.hash(
+    accent,
+    accentInk,
+    accentLine,
+    accentText,
+    accentSoft,
+    accentSoftHi,
+    accentRing,
+    accentSelect,
+    accentLiveLine,
+    accentLiveRing,
+    accentLiveText,
+  );
+
+  /// The 11 tokens as `'--name' → value`.
+  Map<String, Color> toCss() => <String, Color>{
+    '--accent': accent,
+    '--accent-ink': accentInk,
+    '--accent-line': accentLine,
+    '--accent-text': accentText,
+    '--accent-soft': accentSoft,
+    '--accent-soft-hi': accentSoftHi,
+    '--accent-ring': accentRing,
+    '--accent-select': accentSelect,
+    '--accent-live-line': accentLiveLine,
+    '--accent-live-ring': accentLiveRing,
+    '--accent-live-text': accentLiveText,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ZsAccentTokens &&
+          other.accent == accent &&
+          other.accentInk == accentInk &&
+          other.accentLine == accentLine &&
+          other.accentText == accentText &&
+          other.accentSoft == accentSoft &&
+          other.accentSoftHi == accentSoftHi &&
+          other.accentRing == accentRing &&
+          other.accentSelect == accentSelect &&
+          other.accentLiveLine == accentLiveLine &&
+          other.accentLiveRing == accentLiveRing &&
+          other.accentLiveText == accentLiveText;
 }
 
 /// The accent tokens of a family.

@@ -10,6 +10,7 @@ import '../../l10n/strings.dart';
 import 'graph_card.dart';
 import 'graph_layout.dart';
 import 'hatch_swatch.dart';
+import 'immutable_reason_builder.dart';
 import 'immutable_reasons.dart';
 
 /// The peek's width (DS components/overlays/overlays.css:25).

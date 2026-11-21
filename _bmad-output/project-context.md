@@ -118,6 +118,15 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - Strict mode is implicit (Dart 3.x). Sound null safety always on.
 - `analysis_options.yaml` extends `package:flutter_lints` + a hand-curated set of rules
   (no `very_good_analysis` dependency). `dart format` enforced in CI.
+- The six Flutter packages include `linter/flutter.yaml`: the `inject_lints` analyzer plugin
+  (reported by `dart analyze`) and a `dcm:` rule list, which only DCM (`dcm analyze`, 1.40 on the
+  free plan) runs. The free plan takes no rule options and no per-rule `exclude`; a rule is turned
+  off for a folder by a nested `analysis_options.yaml` that includes the package's and sets
+  `- <rule>: false`. Every `test/` and `integration_test/` folder turns off `prefer-match-file-name`
+  and `prefer-moving-to-variable` that way, `app/widgetbook/folders/` turns off
+  `prefer-match-file-name`. Outside those folders each file is named after its first public
+  class, enum, extension or mixin. In every folder a file holds at most one public widget
+  (`inject_lints/prefer_single_widget_per_file`).
 - `dart:ffi` boundary lives ONLY in `packages/zanshin_core/lib/src/ffi/`. No `dart:ffi` imports elsewhere
   in `lib/`.
 - Async: use `Future`/`Stream` plus the single long-running worker isolate (AD-4).
@@ -582,6 +591,7 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `app/build/macos/Build/Products/Release/Zanshin.app` (dev mode — this is the
   WIP deliverable).
 - `cargo make test` — Rust workspace tests + Dart bootstrap tests +
+  `dart analyze` and `dcm analyze --fatal-style --fatal-warnings` per Flutter package +
   `cargo deny check advisories bans` + the **coverage ratchet** (runs
   `cargo make coverage`; gates per-file Rust coverage, see `docs/coverage.md`).
   (Full license-gate + `pana` deferred.) Changed 2026-10-17 (Ralph): it runs only
@@ -660,6 +670,7 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - `cargo fmt --check`
 - `cargo test --workspace` (Rust unit + integration tests; performance tests deferred)
 - `dart analyze --fatal-infos --fatal-warnings`
+- `dcm analyze --fatal-style --fatal-warnings` (per Flutter package)
 - `dart format --set-exit-if-changed`
 - `flutter test`
 - `cargo deny check advisories bans` (security backstop)

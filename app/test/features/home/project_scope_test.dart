@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart';
+import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 

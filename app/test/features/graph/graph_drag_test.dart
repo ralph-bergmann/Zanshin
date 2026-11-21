@@ -9,24 +9,24 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart'
     show GraphCanvas, graphAutoScrollStep, graphAutoScrollZone;
 import 'package:zanshin/src/features/graph/graph_card.dart' show GraphCardController;
-import 'package:zanshin/src/features/graph/graph_card_render.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_drop_menu.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_stack_card.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
-import 'package:zanshin/src/features/graph/graph_viewport_render.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
+import 'package:zanshin/src/features/graph/render_graph_card.dart';
+import 'package:zanshin/src/features/graph/render_graph_viewport.dart';
 import 'package:zanshin/src/features/shell/graph_insets.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_layout.dart';
 import 'package:zanshin/src/features/shell/shell_scope.dart';
-import 'package:zanshin/src/features/window/window_zoom.dart';
+import 'package:zanshin/src/features/window/window_zoom_box.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -551,9 +551,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
       final GraphDropKind? altReleased = drag.highlightedRow?.kind;
       expect(altReleased, GraphDropKind.moveHere);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       final GraphDropKind? twoDown = drag.highlightedRow?.kind;
       expect(twoDown, GraphDropKind.insertAfter);
@@ -717,7 +715,6 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       // The verb's operation moves a below c.
       source.respond = (_) => _opLayout(<String>['b', 'c', 'a'], 'op2');
@@ -752,7 +749,6 @@ void main() {
       final GraphCardController cardsDragging = _cards(tester);
       expect(cardsDragging.hoverEnabled, isFalse, reason: 'no hover under a drag');
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(_dropTarget(tester), isNull);
       expect(
@@ -793,7 +789,6 @@ void main() {
           ),
         ),
       );
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(shell.itemDragging, isFalse);
 
@@ -807,7 +802,6 @@ void main() {
 
       await mouse.moveTo(from);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(drag.active, isFalse);
       expect(shell.itemDragging, isFalse, reason: 'the drag released the shell');
@@ -821,7 +815,6 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(WindowZoomBox(scale: 1.25, child: shellHost(GraphView(model: model))));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       source.respond = (_) => _opLayout(<String>['b', 'c', 'a'], 'op2');
 
@@ -848,7 +841,6 @@ void main() {
       expect(expected.size, within(distance: 1e-6, from: ghost.size), reason: 'viewport units are the ghost\'s');
 
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.transition?.dropped?.rect, within(distance: 1e-6, from: expected));
       await tester.pumpWidget(const SizedBox());
@@ -862,7 +854,6 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphDrag drag = model.drag;
       final Offset from = _centre(tester, 'a');
@@ -892,7 +883,6 @@ void main() {
       await tester.pump();
       expect(drag.highlightedRow?.kind, GraphDropKind.insertBefore);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran.single.command, 'jj rebase -r a -B h');
       await tester.pumpWidget(const SizedBox());
@@ -964,7 +954,6 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => layout);
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset stack = tester.getCenter(find.byType(GraphStackCard));
       final TestGesture fromStack = await tester.startGesture(stack, kind: PointerDeviceKind.mouse);
@@ -972,7 +961,6 @@ void main() {
       await tester.pump();
       expect(model.drag.active, isFalse, reason: 'a stack does not drag');
       await fromStack.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset head = _centre(tester, 'head');
       final TestGesture mouse = await tester.startGesture(head, kind: PointerDeviceKind.mouse);
@@ -985,7 +973,6 @@ void main() {
       expect(_dropTarget(tester), isNull);
       expect(drops.calls, isEmpty);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -997,7 +984,6 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphCard a = tester.allRenderObjects.whereType<RenderGraphCard>().firstWhere(
         (c) => c.data.key == 'a',
@@ -1013,7 +999,6 @@ void main() {
       await tester.pump();
       expect(model.drag.payload, isNull);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -1027,7 +1012,6 @@ void main() {
       final actions = _Actions();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Offset from = _centre(tester, 'a');
       final Offset to = _centre(tester, 'c');
@@ -1040,7 +1024,6 @@ void main() {
       expect(find.descendant(of: find.byType(ZsDragGhost), matching: find.text('c is immutable')), findsOneWidget);
       expect(_dropTarget(tester), isNull);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -1053,7 +1036,6 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => keysLayout(keys, at: 'k0'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphDrag drag = model.drag;
       final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
@@ -1095,7 +1077,6 @@ void main() {
       expect(drag.menuOpen, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -1108,7 +1089,6 @@ void main() {
       final actions = _Actions()..gate = Completer<void>();
       final model = GraphViewModel()..init(source, actions: actions, drops: drops);
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       unawaited(model.run(const GraphRebase(source: <String>['b'], onto: <String>['c'])));
       await tester.pump();
@@ -1124,7 +1104,6 @@ void main() {
       expect(drops.calls, isEmpty);
       await mouse.up();
       actions.gate!.complete();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(actions.ran, hasLength(1), reason: 'only the gated verb ran');
       await tester.pumpWidget(const SizedBox());
@@ -1137,7 +1116,6 @@ void main() {
       final source = ScriptedGraphSource(respond: (_) => keysLayout(keys, at: 'k0'));
       final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
       await tester.pumpWidget(shellHost(GraphView(model: model)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphViewport render = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
       final Rect area = render.insets.deflateRect(Offset.zero & render.size);
@@ -1166,7 +1144,6 @@ void main() {
       expect(render.horizontalOffset.pixels, x);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await mouse.up();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       model.dispose();
@@ -1209,7 +1186,6 @@ void main() {
         final actions = _Actions();
         final model = GraphViewModel()..init(source, actions: actions, drops: drops);
         await tester.pumpWidget(shellHost(GraphView(model: model)));
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final command = 'jj bookmark move main --to c${backwards ? ' --allow-backwards' : ''}';
         final RenderGraphCard a = _card(tester, 'a');
@@ -1246,7 +1222,6 @@ void main() {
           if (backwards) ...List<String>.filled(3, _en.dragBackwardsWarning),
         ], reason: 'cached');
         await mouse.up();
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(actions.ran.map((a) => a.command), <String>[command], reason: 'the release runs the row');
         expect(model.drag.payload, isNull);

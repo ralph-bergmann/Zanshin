@@ -4,33 +4,6 @@ import 'package:flutter/widgets.dart';
 
 import 'zs_appearance.dart';
 
-/// The six icon sizes (DS tokens/spacing.css:17-23): the set is drawn on 16, the size follows the control.
-enum ZsIconSize {
-  /// `--icon-xs` (DS tokens/spacing.css:18).
-  xs(10),
-
-  /// `--icon-sm` (DS tokens/spacing.css:19).
-  sm(12),
-
-  /// `--icon-md` (DS tokens/spacing.css:20).
-  md(14),
-
-  /// `--icon-lg` (DS tokens/spacing.css:21).
-  lg(16),
-
-  /// `--icon-bar` (DS tokens/spacing.css:22).
-  bar(17),
-
-  /// `--icon-rail` (DS tokens/spacing.css:23).
-  rail(19),
-  ;
-
-  const ZsIconSize(this.size);
-
-  /// The side in logical pixels.
-  final double size;
-}
-
 /// The design system's geometry: spacing, control heights, the chrome geometry derived from the traffic lights,
 /// panel ranges, card and graph defaults (DS tokens/spacing.css), the radii and layers (tokens/effects.css:5-22,
 /// :40-48) and the focus, disabled and scroll-bar values (tokens/states.css:17-26, :59). Lengths are logical
@@ -925,4 +898,31 @@ class ZsMetrics {
           other.zDrop == zDrop &&
           other.zTooltip == zTooltip &&
           other.zDrag == zDrag;
+}
+
+/// The six icon sizes (DS tokens/spacing.css:17-23): the set is drawn on 16, the size follows the control.
+enum ZsIconSize {
+  /// `--icon-xs` (DS tokens/spacing.css:18).
+  xs(10),
+
+  /// `--icon-sm` (DS tokens/spacing.css:19).
+  sm(12),
+
+  /// `--icon-md` (DS tokens/spacing.css:20).
+  md(14),
+
+  /// `--icon-lg` (DS tokens/spacing.css:21).
+  lg(16),
+
+  /// `--icon-bar` (DS tokens/spacing.css:22).
+  bar(17),
+
+  /// `--icon-rail` (DS tokens/spacing.css:23).
+  rail(19),
+  ;
+
+  const ZsIconSize(this.size);
+
+  /// The side in logical pixels.
+  final double size;
 }

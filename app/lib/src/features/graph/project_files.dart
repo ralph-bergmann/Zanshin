@@ -12,7 +12,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 
 final _log = Logger('zanshin.project_files');
 

@@ -3,110 +3,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import 'graph_actions.dart';
 import 'graph_content.dart';
 import 'graph_layout.dart';
-import 'graph_ports.dart';
-import 'graph_search_model.dart';
+import 'graph_shown_view.dart';
 
 // The graph search's candidates and its suggestions (Story 10.21 item 4; DS design/graph-search.jsx:94-172): the
 // index gathers what is in memory — the shown topology, the content cache, the bookmarks and tags, @'s paths and the
 // changes `findChanges` found beyond the view — and [suggestGraphSearch] scores and groups the rows as the design does.
-
-/// One change a go-to can reach.
-@immutable
-class GraphSearchChange {
-  /// A change.
-  const GraphSearchChange({
-    required this.key,
-    required this.commitId,
-    required this.prefixLength,
-    this.subject,
-    this.authorName = '',
-    this.authorEmail = '',
-    this.inView = true,
-    this.workingCopy = false,
-    this.timestampMs,
-    this.symbolMatch = false,
-    this.bodyMatch = false,
-  });
-
-  /// The node key: the change id, or the commit id of a hidden or divergent commit.
-  final String key;
-
-  /// The full commit id.
-  final String commitId;
-
-  /// jj's shortest unique change-id prefix length.
-  final int prefixLength;
-
-  /// The description's first line; null while its content is not loaded.
-  final String? subject;
-
-  /// The author's name.
-  final String authorName;
-
-  /// The author's email.
-  final String authorEmail;
-
-  /// Whether the shown layout has it.
-  final bool inView;
-
-  /// Whether it is @.
-  final bool workingCopy;
-
-  /// The committer timestamp, when known.
-  final int? timestampMs;
-
-  /// `findChanges` resolved the input as a revset symbol to it.
-  final bool symbolMatch;
-
-  /// `findChanges` found it by its description (subject or body).
-  final bool bodyMatch;
-}
-
-/// jj's mirror of the colocated Git refs (`default_ignored_remote_name`, `../jj` cli/src/cli_util.rs): not a remote, so
-/// its rows are left out, as the Bookmarks view leaves them out.
-const _gitRemote = 'git'; // l10n-ignore: jj's remote name
-
-/// A bookmark or tag the search can go to (Story 10.47): its bare [name], its target's [key], its [remote] (null for
-/// the local ref) and whether a remote ref is [tracked].
-@immutable
-class GraphSearchRef {
-  /// A ref.
-  const GraphSearchRef(this.name, this.key, {this.remote, this.tracked = true});
-
-  /// The ref's name, without the remote.
-  final String name;
-
-  /// Its target's key.
-  final String key;
-
-  /// The remote, or null for the local ref.
-  final String? remote;
-
-  /// Whether a remote ref is tracked; true for a local one.
-  final bool tracked;
-
-  /// How the search shows it: `name`, or `name@remote`.
-  String get display => switch (remote) {
-    final String remote => '$name@$remote', // l10n-ignore: jj's symbol
-    null => name,
-  };
-
-  @override
-  int get hashCode => Object.hash(name, key, remote, tracked);
-
-  @override
-  bool operator ==(Object other) =>
-      other is GraphSearchRef &&
-      other.name == name &&
-      other.key == key &&
-      other.remote == remote &&
-      other.tracked == tracked;
-
-  @override
-  String toString() => 'GraphSearchRef($display → $key${tracked ? '' : ', untracked'})';
-}
 
 /// What the suggestions search (Story 10.21 item 4).
 @immutable
@@ -236,6 +140,102 @@ class GraphSearchIndex {
 
   /// The change carrying [key], or null.
   GraphSearchChange? change(String key) => changes.where((c) => c.key == key).firstOrNull;
+}
+
+/// One change a go-to can reach.
+@immutable
+class GraphSearchChange {
+  /// A change.
+  const GraphSearchChange({
+    required this.key,
+    required this.commitId,
+    required this.prefixLength,
+    this.subject,
+    this.authorName = '',
+    this.authorEmail = '',
+    this.inView = true,
+    this.workingCopy = false,
+    this.timestampMs,
+    this.symbolMatch = false,
+    this.bodyMatch = false,
+  });
+
+  /// The node key: the change id, or the commit id of a hidden or divergent commit.
+  final String key;
+
+  /// The full commit id.
+  final String commitId;
+
+  /// jj's shortest unique change-id prefix length.
+  final int prefixLength;
+
+  /// The description's first line; null while its content is not loaded.
+  final String? subject;
+
+  /// The author's name.
+  final String authorName;
+
+  /// The author's email.
+  final String authorEmail;
+
+  /// Whether the shown layout has it.
+  final bool inView;
+
+  /// Whether it is @.
+  final bool workingCopy;
+
+  /// The committer timestamp, when known.
+  final int? timestampMs;
+
+  /// `findChanges` resolved the input as a revset symbol to it.
+  final bool symbolMatch;
+
+  /// `findChanges` found it by its description (subject or body).
+  final bool bodyMatch;
+}
+
+/// jj's mirror of the colocated Git refs (`default_ignored_remote_name`, `../jj` cli/src/cli_util.rs): not a remote, so
+/// its rows are left out, as the Bookmarks view leaves them out.
+const _gitRemote = 'git'; // l10n-ignore: jj's remote name
+
+/// A bookmark or tag the search can go to (Story 10.47): its bare [name], its target's [key], its [remote] (null for
+/// the local ref) and whether a remote ref is [tracked].
+@immutable
+class GraphSearchRef {
+  /// A ref.
+  const GraphSearchRef(this.name, this.key, {this.remote, this.tracked = true});
+
+  /// The ref's name, without the remote.
+  final String name;
+
+  /// Its target's key.
+  final String key;
+
+  /// The remote, or null for the local ref.
+  final String? remote;
+
+  /// Whether a remote ref is tracked; true for a local one.
+  final bool tracked;
+
+  /// How the search shows it: `name`, or `name@remote`.
+  String get display => switch (remote) {
+    final String remote => '$name@$remote', // l10n-ignore: jj's symbol
+    null => name,
+  };
+
+  @override
+  int get hashCode => Object.hash(name, key, remote, tracked);
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphSearchRef &&
+      other.name == name &&
+      other.key == key &&
+      other.remote == remote &&
+      other.tracked == tracked;
+
+  @override
+  String toString() => 'GraphSearchRef($display → $key${tracked ? '' : ', untracked'})';
 }
 
 /// How a change row matched.

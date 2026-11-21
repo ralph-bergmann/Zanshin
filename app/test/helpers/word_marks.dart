@@ -3,7 +3,7 @@
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/graph/inspector_diff.dart';
+import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsColors;
 
 /// Every diff line with word marks in the pumped tree (Story 10.32, Story 5.10), by its shown text: its marked runs,

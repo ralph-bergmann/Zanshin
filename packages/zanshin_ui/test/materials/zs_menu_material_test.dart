@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_elevation.dart';
-import 'package:zanshin_ui/src/design/zs_values.dart';
+import 'package:zanshin_ui/src/design/zs_shadow.dart';
 import 'package:zanshin_ui/src/materials/zs_menu_material.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 

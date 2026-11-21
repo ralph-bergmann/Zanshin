@@ -73,6 +73,19 @@ dart pub global activate ffigen
 cargo install cargo-make
 ```
 
+### DCM
+
+The gate runs `dcm analyze --fatal-style --fatal-warnings` in every Flutter package for the `dcm:`
+rules of `linter/flutter.yaml`, which `dart analyze` does not run. Tested with DCM **1.40.4** on the
+free plan, which needs a license key from dcm.dev and takes no rule options (see
+`_bmad-output/project-context.md` § Dart).
+
+```sh
+brew tap CQLabs/dcm && brew install dcm
+dcm activate --license-key=<your key>
+dcm --version   # tested with 1.40.4
+```
+
 ### `cargo-sweep` (recommended)
 
 The gate's last step (`gate-sweep`) keeps `target/` under `ZANSHIN_TARGET_MAX_SIZE` (default

@@ -11,16 +11,630 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
+import '../graph/graph_actions.dart' show jjCommand;
 import '../graph/graph_layout.dart' show jjRefSymbol;
-import '../graph/graph_ports.dart' show jjCommand;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
 import '../projects/project_repos.dart';
 import '../projects/project_session.dart';
 import '../projects/projects_environment.dart';
-import '../window/code_font.dart' show InstalledCodeFonts;
+import '../window/installed_code_fonts.dart' show InstalledCodeFonts;
 import 'immutable_heads.dart';
 
 final _log = Logger('zanshin.settings');
+
+/// The Settings window's state and writes (Story 11.7): the app preferences in [store], the jj config through
+/// [environment]'s config verbs at the tab's scope, the open project's reads through a [SettingsRepoReads].
+///
+/// - Every jj row reads the effective value (`configList`, the last entry no layer overrides).
+/// - A write of a [SettingsKeys.graphKeys] key re-requests the bound graph's layout once ([graph]).
+/// - An identity write keeps `@`'s author fact ([workingCopyAuthor]) when jj reports one.
+/// - Text rows register their pending write ([registerFlush]); the window's close awaits [flushPending].
+class SettingsViewModel extends ChangeNotifier {
+  /// The view model over its ports, reading the open project through the repository. Each Settings window gets a new
+  /// one and owns it.
+  @inject
+  SettingsViewModel({
+    required this.store,
+    required this.environment,
+    required this.session,
+    required ActiveGraph this.graph,
+    required this.codeFonts,
+  }) : _readsOf = RepoSettingsReads.new;
+
+  /// The view model over its ports, reading the open project through `readsOf`.
+  SettingsViewModel.withReads({
+    required this.store,
+    required this.environment,
+    required this.session,
+    required this.graph,
+    required this.codeFonts,
+    required this._readsOf,
+  });
+
+  /// The app preferences.
+  final SettingsStore store;
+
+  /// The jj config.
+  final ProjectsEnvironment environment;
+
+  /// The open project.
+  final ProjectSession session;
+
+  /// The project window's graph, which a trunk or immutable write re-requests.
+  final ValueListenable<GraphMenuBinding?> graph;
+
+  /// The installed fixed-pitch families for the Code font row.
+  final InstalledCodeFonts codeFonts;
+
+  final SettingsReadsOf _readsOf;
+
+  var _disposed = false;
+  ProjectRepo? _repo;
+  SettingsRepoReads? _reads;
+
+  /// The General tab's config (the user-level stack), by key.
+  var userConfig = <String, List<ConfigEntry>>{};
+
+  /// The Project tab's config (the workspace's stack), by key.
+  var projectConfig = <String, List<ConfigEntry>>{};
+
+  /// `jj config path --user`, or null until read.
+  String? userPath;
+
+  /// `jj config path --repo`, or null until read.
+  String? repoPath;
+
+  /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]).
+  var remoteList = const <Remote>[];
+
+  /// What the last remote verb left under a row, by remote name; cleared by the next verb.
+  final remoteNotes = <String, RemoteOutcome>{};
+
+  /// The remote the Remove sheet asks about, or null.
+  String? removing;
+
+  /// Whether the Remove sheet leaves.
+  var removeClosing = false;
+
+  /// The remotes a fetch without `--remote` uses.
+  var fetchDefault = const <String>[];
+
+  /// The remotes a push without `--remote` uses.
+  var pushDefault = const <String>[];
+
+  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>`.
+  var trunkChoices = const <String>[];
+
+  /// The local bookmarks (the Immutable commits page's chips).
+  var bookmarks = const <String>[];
+
+  /// `::immutable_heads() ~ root()` counted, or null before or without an answer.
+  RevsetCount? immutableCount;
+
+  /// The names each built-in after `trunk()` matches here ([matchNames]), by term; an absent term is unread.
+  var builtinMatches = <String, List<String>>{};
+
+  /// `immutable_heads()` as [headLabels], or null before or without an answer; re-read with every recount.
+  List<String>? immutableHeadLabels;
+
+  /// `@`'s author after the last identity write that differs from it, else null.
+  WorkingCopyAuthor? workingCopyAuthor;
+
+  /// The last failed write per key.
+  final errors = <String, String>{};
+
+  /// The Immutable commits page's "Add bookmark" menu.
+  final immutableAddMenu = ZsMenuController();
+
+  /// General's Editor chose Custom and no command is stored yet; starts over with the page ([pageChanged]).
+  var editorCustom = false;
+
+  /// Project's Trunk chose Custom…, which shows its field; starts over with the page ([pageChanged]).
+  var trunkCustom = false;
+
+  /// The editor launchers found on the login shell's `PATH`, detected once per page ([editorsFound]).
+  List<String>? _editorsFound;
+
+  final _flushes = <Object, Future<void> Function()>{};
+
+  /// The current load; a superseded load's results are dropped.
+  var _generation = 0;
+
+  /// The remotes' names.
+  List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
+
+  /// The open project's root, or null.
+  String? get root => session.current?.path;
+
+  /// The open project's name, or null.
+  String? get projectName => session.current?.name;
+
+  /// The Immutable commits page's controls, from the effective alias.
+  ImmutableHeads get immutableHeads =>
+      ImmutableHeads.parse(stringValue(immutableHeadsKey, project: true), bookmarks: bookmarks);
+
+  /// Settings › General's preferences.
+  AppSettings get preferences => store.value;
+
+  /// The open project's "Check for remote changes".
+  RemotePollSetting get remotePoll => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes;
+
+  /// Starts reading and follows the open project.
+  void init() {
+    session.addListener(_sessionChanged);
+    store.addListener(_notify);
+    codeFonts.addListener(_notify);
+    unawaited(_load());
+    // A font installed while the app runs shows when the Settings window opens.
+    unawaited(codeFonts.refresh());
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    session.removeListener(_sessionChanged);
+    store.removeListener(_notify);
+    codeFonts.removeListener(_notify);
+    immutableAddMenu.dispose();
+    super.dispose();
+  }
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _sessionChanged() {
+    if (!identical(session.repo, _repo)) {
+      unawaited(_load());
+    } else {
+      _notify();
+    }
+  }
+
+  /// The effective entry of [name] in the General ([project] false) or the Project tab's stack.
+  ConfigEntry? effective(String name, {required bool project}) =>
+      effectiveConfigEntry((project ? projectConfig : userConfig)[name] ?? const <ConfigEntry>[]);
+
+  /// The effective string value of [name], or null when it is unset or no string.
+  String? stringValue(String name, {required bool project}) =>
+      tomlStringValue(effective(name, project: project)?.value);
+
+  /// Whether the open project's effective [name] comes from its repo or workspace config; false without a project.
+  bool projectSetsOwn(String name) => switch (effective(name, project: true)?.source) {
+    ConfigValueSource.repo || ConfigValueSource.workspace => true,
+    _ => false,
+  };
+
+  /// Whether [name] has a value in the repo config file.
+  bool hasRepoValue(String name) =>
+      (projectConfig[name] ?? const <ConfigEntry>[]).any((entry) => entry.source == ConfigValueSource.repo);
+
+  Future<void> _load() async {
+    final int generation = ++_generation;
+    _repo = session.repo;
+    final ProjectRepo? repo = _repo;
+    _reads = repo == null ? null : _readsOf(repo);
+    // Nothing of the project before survives the switch.
+    projectConfig = <String, List<ConfigEntry>>{};
+    repoPath = null;
+    remoteList = const <Remote>[];
+    remoteNotes.clear();
+    removing = null;
+    removeClosing = false;
+    fetchDefault = const <String>[];
+    pushDefault = const <String>[];
+    trunkChoices = const <String>[];
+    bookmarks = const <String>[];
+    immutableCount = null;
+    builtinMatches = <String, List<String>>{};
+    immutableHeadLabels = null;
+    errors.clear();
+    workingCopyAuthor = null;
+    _notify();
+    await Future.wait(<Future<void>>[_readGeneral(generation), if (repo != null) _readProject(generation)]);
+  }
+
+  Future<void> _readGeneral(int generation) async {
+    try {
+      final String path = await environment.configPath(ConfigScope.user);
+      final config = <String, List<ConfigEntry>>{
+        for (final String key in SettingsKeys.general) key: await environment.configList(name: key),
+      };
+      if (generation != _generation) {
+        return;
+      }
+      userPath = path;
+      userConfig = config;
+    } on ZanshinFfiException catch (error, stack) {
+      _log
+        ..warning('reading the user config failed: ${error.code}')
+        ..fine('user config failure', error, stack);
+    }
+    _notify();
+  }
+
+  Future<void> _readProject(int generation) async {
+    final String? workspace = root;
+    final SettingsRepoReads? reads = _reads;
+    if (workspace == null || reads == null) {
+      return;
+    }
+    try {
+      final String path = await environment.configPath(ConfigScope.repo, workspaceRoot: workspace);
+      final config = <String, List<ConfigEntry>>{
+        for (final String key in SettingsKeys.project)
+          key: await environment.configList(name: key, workspaceRoot: workspace),
+      };
+      if (generation != _generation) {
+        return;
+      }
+      repoPath = path;
+      projectConfig = config;
+    } on ZanshinFfiException catch (error, stack) {
+      _log
+        ..warning('reading the repo config failed: ${error.code}')
+        ..fine('repo config failure', error, stack);
+    }
+    _notify();
+    await Future.wait(<Future<void>>[
+      _readRemotes(reads, generation),
+      _readBookmarks(reads, generation),
+      for (final String term in immutableBuiltins.skip(1)) _readBuiltinMatches(reads, generation, term),
+      recountImmutable(),
+    ]);
+  }
+
+  Future<void> _readBuiltinMatches(SettingsRepoReads reads, int generation, String term) async {
+    try {
+      final List<String> names = matchNames(await reads.revsetMembers(term), term);
+      if (generation != _generation) {
+        return;
+      }
+      builtinMatches = <String, List<String>>{...builtinMatches, term: names};
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading $term failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  Future<void> _readRemotes(SettingsRepoReads reads, int generation) async {
+    try {
+      final List<Remote> list = await reads.remotes();
+      final List<String> fetch = await reads.defaultFetchRemotes();
+      final List<String> push = await reads.defaultPushRemotes();
+      final String? remote = fetch.firstOrNull;
+      final trunk = remote == null
+          ? const <String>[]
+          : <String>[for (final String name in await reads.remoteBookmarks(remote)) '$name@$remote'];
+      if (generation != _generation) {
+        return;
+      }
+      remoteList = list;
+      fetchDefault = fetch;
+      pushDefault = push;
+      trunkChoices = trunk;
+    } on ZanshinFfiException catch (error) {
+      // A native repository has no remotes; the rows show what they have.
+      _log.fine('reading the remotes failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  Future<void> _readBookmarks(SettingsRepoReads reads, int generation) async {
+    try {
+      final List<String> names = await reads.localBookmarks();
+      if (generation != _generation) {
+        return;
+      }
+      bookmarks = names;
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading the bookmarks failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  /// Counts the immutable changes again (`::immutable_heads() ~ root()`, cap 10,000); a failure shows no count.
+  Future<void> recountImmutable() async {
+    final SettingsRepoReads? reads = _reads;
+    if (reads == null) {
+      return;
+    }
+    try {
+      final RevsetCounts counts = await reads.revsetCounts(const <String>[
+        '::immutable_heads() ~ root()', // l10n-ignore: jj's revset
+      ], cap: 10000);
+      final RevsetCount? count = counts.firstOrNull;
+      if (!identical(reads, _reads)) {
+        return;
+      }
+      immutableCount = count?.error == null ? count : null;
+    } on ZanshinFfiException catch (error) {
+      _log.fine('counting the immutable changes failed: ${error.code}');
+      if (identical(reads, _reads)) {
+        immutableCount = null;
+      }
+    }
+    // The count shows without waiting for the heads.
+    _notify();
+    try {
+      const heads = 'immutable_heads()'; // l10n-ignore: jj's revset
+      final List<String> labels = headLabels(await reads.revsetMembers(heads));
+      if (!identical(reads, _reads)) {
+        return;
+      }
+      immutableHeadLabels = labels;
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading the immutable heads failed: ${error.code}');
+      if (identical(reads, _reads)) {
+        immutableHeadLabels = null;
+      }
+    }
+    _notify();
+  }
+
+  /// [revset]'s own error, or null when jj resolves it (`revsetCounts`, cap 0); a failed call is its error.
+  Future<String?> revsetError(String revset) async {
+    final SettingsRepoReads? reads = _reads;
+    if (reads == null) {
+      return null;
+    }
+    try {
+      final RevsetCount? count = (await reads.revsetCounts(<String>[revset], cap: 0)).firstOrNull;
+      final ZanshinFfiException? error = count?.error;
+      return error == null ? null : settingsErrorText(error);
+    } on ZanshinFfiException catch (error) {
+      return settingsErrorText(error);
+    }
+  }
+
+  /// `jj config set --<scope> NAME VALUE`; true when it landed. A failure is the key's [errors] entry.
+  Future<bool> setConfig(ConfigScope scope, String name, String value) async {
+    final String? workspace = root;
+    try {
+      final ConfigSetResult result = await environment.configSet(scope, name, value, workspaceRoot: workspace);
+      if (name == SettingsKeys.userName || name == SettingsKeys.userEmail) {
+        workingCopyAuthor = result.workingCopyAuthor;
+      }
+    } on ZanshinFfiException catch (error) {
+      errors[name] = settingsErrorText(error);
+      _notify();
+      return false;
+    }
+    await _written(scope, name);
+    return true;
+  }
+
+  /// `jj config unset --<scope> NAME`; true when it landed. A failure is the key's [errors] entry.
+  Future<bool> unsetConfig(ConfigScope scope, String name) async {
+    try {
+      await environment.configUnset(scope, name, workspaceRoot: root);
+    } on ZanshinFfiException catch (error) {
+      errors[name] = settingsErrorText(error);
+      _notify();
+      return false;
+    }
+    await _written(scope, name);
+    return true;
+  }
+
+  Future<void> _written(ConfigScope scope, String name) async {
+    errors.remove(name);
+    if (SettingsKeys.graphKeys.contains(name)) {
+      graph.value?.model.configChanged();
+    }
+    await _reread(name);
+    if (name == immutableHeadsKey || name == trunkKey) {
+      await recountImmutable();
+    }
+  }
+
+  Future<void> _reread(String name) async {
+    try {
+      if (SettingsKeys.general.contains(name)) {
+        userConfig = <String, List<ConfigEntry>>{...userConfig, name: await environment.configList(name: name)};
+      }
+      if (root case final String workspace when SettingsKeys.project.contains(name)) {
+        projectConfig = <String, List<ConfigEntry>>{
+          ...projectConfig,
+          name: await environment.configList(name: name, workspaceRoot: workspace),
+        };
+      }
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading $name again failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  /// The config page saved a file (Story 11.19): both tabs read everything again — the Project tab's remotes, trunk
+  /// and Immutable commits page included — and the graph re-requests its layout once.
+  Future<void> configFileSaved() async {
+    graph.value?.model.configChanged();
+    final int generation = _generation;
+    await Future.wait(<Future<void>>[_readGeneral(generation), _readProject(generation)]);
+  }
+
+  /// Writes the Immutable commits page's [heads] at repo scope, unless the alias already reads so.
+  Future<bool> writeImmutable(ImmutableHeads heads) {
+    final String alias = heads.compose();
+    if (alias == stringValue(immutableHeadsKey, project: true) ||
+        (alias == builtinImmutableHeads && effective(immutableHeadsKey, project: true) == null)) {
+      return Future<bool>.value(true);
+    }
+    return setConfig(ConfigScope.repo, immutableHeadsKey, alias);
+  }
+
+  /// Reset to jj's default: unsets the alias at repo scope.
+  Future<bool> resetImmutable() => unsetConfig(ConfigScope.repo, immutableHeadsKey);
+
+  /// Clears the notes under the rows (a form opens).
+  void clearRemoteNotes() {
+    if (remoteNotes.isNotEmpty) {
+      remoteNotes.clear();
+      _notify();
+    }
+  }
+
+  /// Runs [op]: a refusal is returned (and, for a remove, noted under its row); a landed verb re-reads the remotes
+  /// here and in the project window's sync, and returns Add's duplicate-URL warning (noted under the new row).
+  Future<RemoteOutcome?> runRemote(RemoteOp op) async {
+    final SettingsRepoReads? reads = _reads;
+    if (reads == null) {
+      return null;
+    }
+    final int generation = _generation;
+    remoteNotes.clear();
+    _notify();
+    final List<ZanshinWarning> warnings;
+    try {
+      warnings = await switch (op) {
+        RemoteAdd(:final String name, :final String url, :final String? pushUrl) => reads.remoteAdd(
+          name: name,
+          url: url,
+          pushUrl: pushUrl,
+        ),
+        RemoteRename(:final String name, :final String newName) => reads.remoteRename(name, newName),
+        RemoteSetUrl(:final String name, :final String? url, :final String? pushUrl) => reads.remoteSetUrl(
+          name: name,
+          url: url,
+          pushUrl: pushUrl,
+        ),
+        RemoteRemove(:final String name) => reads.remoteRemove(name),
+      };
+    } on ZanshinFfiException catch (error) {
+      _log.fine('the remote verb failed: ${error.code}');
+      if (generation != _generation) {
+        return null;
+      }
+      final RemoteRefusal refusal = remoteRefusal(error, op.typedName);
+      if (op is RemoteRemove) {
+        remoteNotes[op.name] = refusal;
+      }
+      _notify();
+      return refusal;
+    }
+    // The project switched while the verb ran: its results belong to the old project.
+    if (generation != _generation) {
+      return null;
+    }
+    final messages = <String>[
+      for (final ZanshinWarning warning in warnings)
+        if (warning.code == ZanshinWarningCode.remoteUrlDuplicate) warning.message,
+    ];
+    // CLI add.rs:111-115 @ v0.47.0 prints the hint once after the warnings.
+    final RemoteWarning? warning = op is RemoteAdd && messages.isNotEmpty
+        ? RemoteWarning(
+            messages.join('\n'),
+            hint:
+                'If this was a mistake, run `jj git remote remove ${jjRefSymbol(op.name)}`.', // l10n-ignore: jj's text
+          )
+        : null;
+    if (warning != null) {
+      remoteNotes[op.name] = warning;
+    }
+    unawaited(graph.value?.sync?.reloadRemotes());
+    await _readRemotes(reads, generation);
+    // jj rewrites a `trunk()` naming the remote in the repo config on rename and remove.
+    if (op is RemoteRename || op is RemoteRemove) {
+      await _reread(trunkKey);
+      await recountImmutable();
+    }
+    return warning;
+  }
+
+  /// Remove…: the sheet asks about [name].
+  void askRemove(String name) {
+    remoteNotes.clear();
+    removing = name;
+    removeClosing = false;
+    _notify();
+  }
+
+  /// The sheet's answer: it leaves, and [confirm] removes the remote.
+  void answerRemove({required bool confirm}) {
+    final String? name = removing;
+    if (name == null || removeClosing) {
+      return;
+    }
+    removeClosing = true;
+    _notify();
+    if (confirm) {
+      unawaited(runRemote(RemoteRemove(name)));
+    }
+  }
+
+  /// The sheet's exit ended.
+  void removeClosed() {
+    removing = null;
+    removeClosing = false;
+    _notify();
+  }
+
+  /// Registers [flush], [owner]'s pending write, for the window's close.
+  void registerFlush(Object owner, Future<void> Function() flush) => _flushes[owner] = flush;
+
+  /// Removes [owner]'s pending write.
+  void unregisterFlush(Object owner) => _flushes.remove(owner);
+
+  /// Runs every pending write (a valid one writes, an invalid one is dropped).
+  Future<void> flushPending() async {
+    for (final flush in List<Future<void> Function()>.of(_flushes.values)) {
+      try {
+        await flush();
+        // One failing write must not keep the window from closing; it is logged and the others still run.
+      } on Object catch (error, stack) {
+        _log.severe('a pending Settings write failed', error, stack);
+      }
+    }
+  }
+
+  /// Writes [change] to the store; a failed write keeps the value for the session (the store logs it).
+  void updatePreferences(AppSettings Function(AppSettings settings) change) =>
+      unawaited(store.update(change).onError<Object>((_, _) {}));
+
+  /// Persists the theme [mode]; every window's root follows the store, the native window chrome through
+  /// `WindowAppearanceSync`.
+  void setThemeMode(ThemeMode mode) => updatePreferences((s) => s.copyWith.appearance(themeMode: mode));
+
+  /// Sets the open project's "Check for remote changes".
+  void setRemotePoll(RemotePollSetting poll) {
+    if (root case final String path) {
+      unawaited(session.registry.setRemotePoll(path, poll));
+    }
+  }
+
+  /// Clears the open project's view state (Story 10.37): its Viewed marks and stack toggles; the graph and the
+  /// inspector follow at once.
+  void resetViewState() {
+    if (root case final String path) {
+      unawaited(store.projectStates.of(path)?.update((_) => const ProjectState()));
+    }
+  }
+
+  /// The editor launchers [detect] finds; it runs once per page, when the Editor group first builds.
+  List<String> editorsFound(List<String> Function() detect) => _editorsFound ??= detect();
+
+  /// General's Editor chose Custom ([custom]) or another choice.
+  void chooseEditorCustom({required bool custom}) {
+    editorCustom = custom;
+    _notify();
+  }
+
+  /// Project's Trunk chose Custom….
+  void chooseTrunkCustom() {
+    trunkCustom = true;
+    _notify();
+  }
+
+  /// The window shows another tab, page or project: the page's choices start over, as a new page's would. Nothing is
+  /// notified, because the change itself rebuilds the page.
+  void pageChanged() {
+    editorCustom = false;
+    trunkCustom = false;
+    _editorsFound = null;
+  }
+}
 
 /// The config keys of Settings' jj rows.
 abstract final class SettingsKeys {
@@ -321,627 +935,3 @@ RemoteRefusal remoteRefusal(ZanshinFfiException error, String typedName) =>
       ),
       _ => RemoteRefusal(settingsErrorText(error)),
     };
-
-/// The Settings window's state and writes (Story 11.7): the app preferences in [store], the jj config through
-/// [environment]'s config verbs at the tab's scope, the open project's reads through a [SettingsRepoReads].
-///
-/// - Every jj row reads the effective value (`configList`, the last entry no layer overrides).
-/// - A write of a [SettingsKeys.graphKeys] key re-requests the bound graph's layout once ([graph]).
-/// - An identity write keeps `@`'s author fact ([workingCopyAuthor]) when jj reports one.
-/// - Text rows register their pending write ([registerFlush]); the window's close awaits [flushPending].
-class SettingsViewModel extends ChangeNotifier {
-  /// The view model over its ports, reading the open project through the repository. Each Settings window gets a new
-  /// one and owns it.
-  @inject
-  SettingsViewModel({
-    required this.store,
-    required this.environment,
-    required this.session,
-    required ActiveGraph this.graph,
-    required this.codeFonts,
-  }) : _readsOf = RepoSettingsReads.new;
-
-  /// The view model over its ports, reading the open project through `readsOf`.
-  SettingsViewModel.withReads({
-    required this.store,
-    required this.environment,
-    required this.session,
-    required this.graph,
-    required this.codeFonts,
-    required this._readsOf,
-  });
-
-  /// The app preferences.
-  final SettingsStore store;
-
-  /// The jj config.
-  final ProjectsEnvironment environment;
-
-  /// The open project.
-  final ProjectSession session;
-
-  /// The project window's graph, which a trunk or immutable write re-requests.
-  final ValueListenable<GraphMenuBinding?> graph;
-
-  /// The installed fixed-pitch families for the Code font row.
-  final InstalledCodeFonts codeFonts;
-
-  final SettingsReadsOf _readsOf;
-
-  var _disposed = false;
-  ProjectRepo? _repo;
-  SettingsRepoReads? _reads;
-
-  /// The General tab's config (the user-level stack), by key.
-  var userConfig = <String, List<ConfigEntry>>{};
-
-  /// The Project tab's config (the workspace's stack), by key.
-  var projectConfig = <String, List<ConfigEntry>>{};
-
-  /// `jj config path --user`, or null until read.
-  String? userPath;
-
-  /// `jj config path --repo`, or null until read.
-  String? repoPath;
-
-  /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]).
-  var remoteList = const <Remote>[];
-
-  /// What the last remote verb left under a row, by remote name; cleared by the next verb.
-  final remoteNotes = <String, RemoteOutcome>{};
-
-  /// The remote the Remove sheet asks about, or null.
-  String? removing;
-
-  /// Whether the Remove sheet leaves.
-  var removeClosing = false;
-
-  /// The remotes a fetch without `--remote` uses.
-  var fetchDefault = const <String>[];
-
-  /// The remotes a push without `--remote` uses.
-  var pushDefault = const <String>[];
-
-  /// The trunk choices: the default fetch remote's bookmarks as `<name>@<remote>`.
-  var trunkChoices = const <String>[];
-
-  /// The local bookmarks (the Immutable commits page's chips).
-  var bookmarks = const <String>[];
-
-  /// `::immutable_heads() ~ root()` counted, or null before or without an answer.
-  RevsetCount? immutableCount;
-
-  /// The names each built-in after `trunk()` matches here ([matchNames]), by term; an absent term is unread.
-  var builtinMatches = <String, List<String>>{};
-
-  /// `immutable_heads()` as [headLabels], or null before or without an answer; re-read with every recount.
-  List<String>? immutableHeadLabels;
-
-  /// `@`'s author after the last identity write that differs from it, else null.
-  WorkingCopyAuthor? workingCopyAuthor;
-
-  /// The last failed write per key.
-  final errors = <String, String>{};
-
-  /// The Immutable commits page's "Add bookmark" menu.
-  final immutableAddMenu = ZsMenuController();
-
-  /// General's Editor chose Custom and no command is stored yet; starts over with the page ([pageChanged]).
-  var editorCustom = false;
-
-  /// Project's Trunk chose Custom…, which shows its field; starts over with the page ([pageChanged]).
-  var trunkCustom = false;
-
-  /// The editor launchers found on the login shell's `PATH`, detected once per page ([editorsFound]).
-  List<String>? _editorsFound;
-
-  final _flushes = <Object, Future<void> Function()>{};
-
-  /// The current load; a superseded load's results are dropped.
-  var _generation = 0;
-
-  /// The remotes' names.
-  List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
-
-  /// The open project's root, or null.
-  String? get root => session.current?.path;
-
-  /// The open project's name, or null.
-  String? get projectName => session.current?.name;
-
-  /// The Immutable commits page's controls, from the effective alias.
-  ImmutableHeads get immutableHeads =>
-      ImmutableHeads.parse(stringValue(immutableHeadsKey, project: true), bookmarks: bookmarks);
-
-  /// Settings › General's preferences.
-  AppSettings get preferences => store.value;
-
-  /// The open project's "Check for remote changes".
-  RemotePollSetting get remotePoll => session.current?.remotePoll ?? RemotePollSetting.fifteenMinutes;
-
-  /// Starts reading and follows the open project.
-  void init() {
-    session.addListener(_sessionChanged);
-    store.addListener(_notify);
-    codeFonts.addListener(_notify);
-    unawaited(_load());
-    // A font installed while the app runs shows when the Settings window opens.
-    unawaited(codeFonts.refresh());
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    session.removeListener(_sessionChanged);
-    store.removeListener(_notify);
-    codeFonts.removeListener(_notify);
-    immutableAddMenu.dispose();
-    super.dispose();
-  }
-
-  void _notify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
-  void _sessionChanged() {
-    if (!identical(session.repo, _repo)) {
-      unawaited(_load());
-    } else {
-      _notify();
-    }
-  }
-
-  // ---- reads ----
-
-  /// The effective entry of [name] in the General ([project] false) or the Project tab's stack.
-  ConfigEntry? effective(String name, {required bool project}) =>
-      effectiveConfigEntry((project ? projectConfig : userConfig)[name] ?? const <ConfigEntry>[]);
-
-  /// The effective string value of [name], or null when it is unset or no string.
-  String? stringValue(String name, {required bool project}) =>
-      tomlStringValue(effective(name, project: project)?.value);
-
-  /// Whether the open project's effective [name] comes from its repo or workspace config; false without a project.
-  bool projectSetsOwn(String name) => switch (effective(name, project: true)?.source) {
-    ConfigValueSource.repo || ConfigValueSource.workspace => true,
-    _ => false,
-  };
-
-  /// Whether [name] has a value in the repo config file.
-  bool hasRepoValue(String name) =>
-      (projectConfig[name] ?? const <ConfigEntry>[]).any((entry) => entry.source == ConfigValueSource.repo);
-
-  Future<void> _load() async {
-    final int generation = ++_generation;
-    _repo = session.repo;
-    final ProjectRepo? repo = _repo;
-    _reads = repo == null ? null : _readsOf(repo);
-    // Nothing of the project before survives the switch.
-    projectConfig = <String, List<ConfigEntry>>{};
-    repoPath = null;
-    remoteList = const <Remote>[];
-    remoteNotes.clear();
-    removing = null;
-    removeClosing = false;
-    fetchDefault = const <String>[];
-    pushDefault = const <String>[];
-    trunkChoices = const <String>[];
-    bookmarks = const <String>[];
-    immutableCount = null;
-    builtinMatches = <String, List<String>>{};
-    immutableHeadLabels = null;
-    errors.clear();
-    workingCopyAuthor = null;
-    _notify();
-    await Future.wait(<Future<void>>[_readGeneral(generation), if (repo != null) _readProject(generation)]);
-  }
-
-  Future<void> _readGeneral(int generation) async {
-    try {
-      final String path = await environment.configPath(ConfigScope.user);
-      final config = <String, List<ConfigEntry>>{
-        for (final String key in SettingsKeys.general) key: await environment.configList(name: key),
-      };
-      if (generation != _generation) {
-        return;
-      }
-      userPath = path;
-      userConfig = config;
-    } on ZanshinFfiException catch (error, stack) {
-      _log
-        ..warning('reading the user config failed: ${error.code}')
-        ..fine('user config failure', error, stack);
-    }
-    _notify();
-  }
-
-  Future<void> _readProject(int generation) async {
-    final String? workspace = root;
-    final SettingsRepoReads? reads = _reads;
-    if (workspace == null || reads == null) {
-      return;
-    }
-    try {
-      final String path = await environment.configPath(ConfigScope.repo, workspaceRoot: workspace);
-      final config = <String, List<ConfigEntry>>{
-        for (final String key in SettingsKeys.project)
-          key: await environment.configList(name: key, workspaceRoot: workspace),
-      };
-      if (generation != _generation) {
-        return;
-      }
-      repoPath = path;
-      projectConfig = config;
-    } on ZanshinFfiException catch (error, stack) {
-      _log
-        ..warning('reading the repo config failed: ${error.code}')
-        ..fine('repo config failure', error, stack);
-    }
-    _notify();
-    await Future.wait(<Future<void>>[
-      _readRemotes(reads, generation),
-      _readBookmarks(reads, generation),
-      for (final String term in immutableBuiltins.skip(1)) _readBuiltinMatches(reads, generation, term),
-      recountImmutable(),
-    ]);
-  }
-
-  Future<void> _readBuiltinMatches(SettingsRepoReads reads, int generation, String term) async {
-    try {
-      final List<String> names = matchNames(await reads.revsetMembers(term), term);
-      if (generation != _generation) {
-        return;
-      }
-      builtinMatches = <String, List<String>>{...builtinMatches, term: names};
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading $term failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  Future<void> _readRemotes(SettingsRepoReads reads, int generation) async {
-    try {
-      final List<Remote> list = await reads.remotes();
-      final List<String> fetch = await reads.defaultFetchRemotes();
-      final List<String> push = await reads.defaultPushRemotes();
-      final String? remote = fetch.firstOrNull;
-      final trunk = remote == null
-          ? const <String>[]
-          : <String>[for (final String name in await reads.remoteBookmarks(remote)) '$name@$remote'];
-      if (generation != _generation) {
-        return;
-      }
-      remoteList = list;
-      fetchDefault = fetch;
-      pushDefault = push;
-      trunkChoices = trunk;
-    } on ZanshinFfiException catch (error) {
-      // A native repository has no remotes; the rows show what they have.
-      _log.fine('reading the remotes failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  Future<void> _readBookmarks(SettingsRepoReads reads, int generation) async {
-    try {
-      final List<String> names = await reads.localBookmarks();
-      if (generation != _generation) {
-        return;
-      }
-      bookmarks = names;
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading the bookmarks failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  /// Counts the immutable changes again (`::immutable_heads() ~ root()`, cap 10,000); a failure shows no count.
-  Future<void> recountImmutable() async {
-    final SettingsRepoReads? reads = _reads;
-    if (reads == null) {
-      return;
-    }
-    try {
-      final RevsetCounts counts = await reads.revsetCounts(const <String>[
-        '::immutable_heads() ~ root()', // l10n-ignore: jj's revset
-      ], cap: 10000);
-      final RevsetCount? count = counts.firstOrNull;
-      if (!identical(reads, _reads)) {
-        return;
-      }
-      immutableCount = count?.error == null ? count : null;
-    } on ZanshinFfiException catch (error) {
-      _log.fine('counting the immutable changes failed: ${error.code}');
-      if (identical(reads, _reads)) {
-        immutableCount = null;
-      }
-    }
-    // The count shows without waiting for the heads.
-    _notify();
-    try {
-      const heads = 'immutable_heads()'; // l10n-ignore: jj's revset
-      final List<String> labels = headLabels(await reads.revsetMembers(heads));
-      if (!identical(reads, _reads)) {
-        return;
-      }
-      immutableHeadLabels = labels;
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading the immutable heads failed: ${error.code}');
-      if (identical(reads, _reads)) {
-        immutableHeadLabels = null;
-      }
-    }
-    _notify();
-  }
-
-  /// [revset]'s own error, or null when jj resolves it (`revsetCounts`, cap 0); a failed call is its error.
-  Future<String?> revsetError(String revset) async {
-    final SettingsRepoReads? reads = _reads;
-    if (reads == null) {
-      return null;
-    }
-    try {
-      final RevsetCount? count = (await reads.revsetCounts(<String>[revset], cap: 0)).firstOrNull;
-      final ZanshinFfiException? error = count?.error;
-      return error == null ? null : settingsErrorText(error);
-    } on ZanshinFfiException catch (error) {
-      return settingsErrorText(error);
-    }
-  }
-
-  // ---- jj writes ----
-
-  /// `jj config set --<scope> NAME VALUE`; true when it landed. A failure is the key's [errors] entry.
-  Future<bool> setConfig(ConfigScope scope, String name, String value) async {
-    final String? workspace = root;
-    try {
-      final ConfigSetResult result = await environment.configSet(scope, name, value, workspaceRoot: workspace);
-      if (name == SettingsKeys.userName || name == SettingsKeys.userEmail) {
-        workingCopyAuthor = result.workingCopyAuthor;
-      }
-    } on ZanshinFfiException catch (error) {
-      errors[name] = settingsErrorText(error);
-      _notify();
-      return false;
-    }
-    await _written(scope, name);
-    return true;
-  }
-
-  /// `jj config unset --<scope> NAME`; true when it landed. A failure is the key's [errors] entry.
-  Future<bool> unsetConfig(ConfigScope scope, String name) async {
-    try {
-      await environment.configUnset(scope, name, workspaceRoot: root);
-    } on ZanshinFfiException catch (error) {
-      errors[name] = settingsErrorText(error);
-      _notify();
-      return false;
-    }
-    await _written(scope, name);
-    return true;
-  }
-
-  Future<void> _written(ConfigScope scope, String name) async {
-    errors.remove(name);
-    if (SettingsKeys.graphKeys.contains(name)) {
-      graph.value?.model.configChanged();
-    }
-    await _reread(name);
-    if (name == immutableHeadsKey || name == trunkKey) {
-      await recountImmutable();
-    }
-  }
-
-  Future<void> _reread(String name) async {
-    try {
-      if (SettingsKeys.general.contains(name)) {
-        userConfig = <String, List<ConfigEntry>>{...userConfig, name: await environment.configList(name: name)};
-      }
-      if (root case final String workspace when SettingsKeys.project.contains(name)) {
-        projectConfig = <String, List<ConfigEntry>>{
-          ...projectConfig,
-          name: await environment.configList(name: name, workspaceRoot: workspace),
-        };
-      }
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading $name again failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  /// The config page saved a file (Story 11.19): both tabs read everything again — the Project tab's remotes, trunk
-  /// and Immutable commits page included — and the graph re-requests its layout once.
-  Future<void> configFileSaved() async {
-    graph.value?.model.configChanged();
-    final int generation = _generation;
-    await Future.wait(<Future<void>>[_readGeneral(generation), _readProject(generation)]);
-  }
-
-  /// Writes the Immutable commits page's [heads] at repo scope, unless the alias already reads so.
-  Future<bool> writeImmutable(ImmutableHeads heads) {
-    final String alias = heads.compose();
-    if (alias == stringValue(immutableHeadsKey, project: true) ||
-        (alias == builtinImmutableHeads && effective(immutableHeadsKey, project: true) == null)) {
-      return Future<bool>.value(true);
-    }
-    return setConfig(ConfigScope.repo, immutableHeadsKey, alias);
-  }
-
-  /// Reset to jj's default: unsets the alias at repo scope.
-  Future<bool> resetImmutable() => unsetConfig(ConfigScope.repo, immutableHeadsKey);
-
-  // ---- remote verbs ----
-
-  /// Clears the notes under the rows (a form opens).
-  void clearRemoteNotes() {
-    if (remoteNotes.isNotEmpty) {
-      remoteNotes.clear();
-      _notify();
-    }
-  }
-
-  /// Runs [op]: a refusal is returned (and, for a remove, noted under its row); a landed verb re-reads the remotes
-  /// here and in the project window's sync, and returns Add's duplicate-URL warning (noted under the new row).
-  Future<RemoteOutcome?> runRemote(RemoteOp op) async {
-    final SettingsRepoReads? reads = _reads;
-    if (reads == null) {
-      return null;
-    }
-    final int generation = _generation;
-    remoteNotes.clear();
-    _notify();
-    final List<ZanshinWarning> warnings;
-    try {
-      warnings = await switch (op) {
-        RemoteAdd(:final String name, :final String url, :final String? pushUrl) => reads.remoteAdd(
-          name: name,
-          url: url,
-          pushUrl: pushUrl,
-        ),
-        RemoteRename(:final String name, :final String newName) => reads.remoteRename(name, newName),
-        RemoteSetUrl(:final String name, :final String? url, :final String? pushUrl) => reads.remoteSetUrl(
-          name: name,
-          url: url,
-          pushUrl: pushUrl,
-        ),
-        RemoteRemove(:final String name) => reads.remoteRemove(name),
-      };
-    } on ZanshinFfiException catch (error) {
-      _log.fine('the remote verb failed: ${error.code}');
-      if (generation != _generation) {
-        return null;
-      }
-      final RemoteRefusal refusal = remoteRefusal(error, op.typedName);
-      if (op is RemoteRemove) {
-        remoteNotes[op.name] = refusal;
-      }
-      _notify();
-      return refusal;
-    }
-    // The project switched while the verb ran: its results belong to the old project.
-    if (generation != _generation) {
-      return null;
-    }
-    final messages = <String>[
-      for (final ZanshinWarning warning in warnings)
-        if (warning.code == ZanshinWarningCode.remoteUrlDuplicate) warning.message,
-    ];
-    // CLI add.rs:111-115 @ v0.47.0 prints the hint once after the warnings.
-    final RemoteWarning? warning = op is RemoteAdd && messages.isNotEmpty
-        ? RemoteWarning(
-            messages.join('\n'),
-            hint:
-                'If this was a mistake, run `jj git remote remove ${jjRefSymbol(op.name)}`.', // l10n-ignore: jj's text
-          )
-        : null;
-    if (warning != null) {
-      remoteNotes[op.name] = warning;
-    }
-    unawaited(graph.value?.sync?.reloadRemotes());
-    await _readRemotes(reads, generation);
-    // jj rewrites a `trunk()` naming the remote in the repo config on rename and remove.
-    if (op is RemoteRename || op is RemoteRemove) {
-      await _reread(trunkKey);
-      await recountImmutable();
-    }
-    return warning;
-  }
-
-  /// Remove…: the sheet asks about [name].
-  void askRemove(String name) {
-    remoteNotes.clear();
-    removing = name;
-    removeClosing = false;
-    _notify();
-  }
-
-  /// The sheet's answer: it leaves, and [confirm] removes the remote.
-  void answerRemove({required bool confirm}) {
-    final String? name = removing;
-    if (name == null || removeClosing) {
-      return;
-    }
-    removeClosing = true;
-    _notify();
-    if (confirm) {
-      unawaited(runRemote(RemoteRemove(name)));
-    }
-  }
-
-  /// The sheet's exit ended.
-  void removeClosed() {
-    removing = null;
-    removeClosing = false;
-    _notify();
-  }
-
-  // ---- pending text writes ----
-
-  /// Registers [flush], [owner]'s pending write, for the window's close.
-  void registerFlush(Object owner, Future<void> Function() flush) => _flushes[owner] = flush;
-
-  /// Removes [owner]'s pending write.
-  void unregisterFlush(Object owner) => _flushes.remove(owner);
-
-  /// Runs every pending write (a valid one writes, an invalid one is dropped).
-  Future<void> flushPending() async {
-    for (final flush in List<Future<void> Function()>.of(_flushes.values)) {
-      try {
-        await flush();
-        // One failing write must not keep the window from closing; it is logged and the others still run.
-      } on Object catch (error, stack) {
-        _log.severe('a pending Settings write failed', error, stack);
-      }
-    }
-  }
-
-  // ---- app preferences ----
-
-  /// Writes [change] to the store; a failed write keeps the value for the session (the store logs it).
-  void updatePreferences(AppSettings Function(AppSettings settings) change) =>
-      unawaited(store.update(change).onError<Object>((_, _) {}));
-
-  /// Persists the theme [mode]; every window's root follows the store, the native window chrome through
-  /// `WindowAppearanceSync`.
-  void setThemeMode(ThemeMode mode) => updatePreferences((s) => s.copyWith.appearance(themeMode: mode));
-
-  /// Sets the open project's "Check for remote changes".
-  void setRemotePoll(RemotePollSetting poll) {
-    if (root case final String path) {
-      unawaited(session.registry.setRemotePoll(path, poll));
-    }
-  }
-
-  /// Clears the open project's view state (Story 10.37): its Viewed marks and stack toggles; the graph and the
-  /// inspector follow at once.
-  void resetViewState() {
-    if (root case final String path) {
-      unawaited(store.projectStates.of(path)?.update((_) => const ProjectState()));
-    }
-  }
-
-  /// The editor launchers [detect] finds; it runs once per page, when the Editor group first builds.
-  List<String> editorsFound(List<String> Function() detect) => _editorsFound ??= detect();
-
-  /// General's Editor chose Custom ([custom]) or another choice.
-  void chooseEditorCustom({required bool custom}) {
-    editorCustom = custom;
-    _notify();
-  }
-
-  /// Project's Trunk chose Custom….
-  void chooseTrunkCustom() {
-    trunkCustom = true;
-    _notify();
-  }
-
-  /// The window shows another tab, page or project: the page's choices start over, as a new page's would. Nothing is
-  /// notified, because the change itself rebuilds the page.
-  void pageChanged() {
-    editorCustom = false;
-    trunkCustom = false;
-    _editorsFound = null;
-  }
-}

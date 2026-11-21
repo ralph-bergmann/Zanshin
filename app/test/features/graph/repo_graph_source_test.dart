@@ -8,7 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/backend_graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -208,7 +208,6 @@ void main() {
 
   // Last: it rewrites third.
   test("at_operation(): content reads pass the layout's extra operations, so a commit only there loads", () async {
-    // ignore: prefer-moving-to-variable, the request is built again after the repo changes
     final BackendGraphLayout before = await layoutOf(await request());
     final String oldCommit = before.commitIdOf(before.indexOfKey(third)!);
     final String earlier = (await repo.handle.opLog(limit: 1)).first.id;
@@ -218,7 +217,6 @@ void main() {
     final layout = load.layout as BackendGraphLayout;
     expect(layout.topology.extraOperationIds, isNotEmpty);
     // A later layout at the same operation without at_operation() keeps the extras of the shown one.
-    // ignore: prefer-moving-to-variable, builds a fresh request after the repo changed
     await source.layout(await request());
     final Map<String, GraphCommitContent> page = await source.content(layout.operationId, <String>[oldCommit]);
     expect(page[oldCommit]?.subject, 'three');

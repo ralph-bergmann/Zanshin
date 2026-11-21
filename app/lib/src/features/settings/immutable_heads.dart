@@ -13,6 +13,116 @@ const immutableHeadsKey = 'revset-aliases."immutable_heads()"'; // l10n-ignore: 
 /// The config key History › Trunk writes.
 const trunkKey = 'revset-aliases."trunk()"'; // l10n-ignore: jj's config key
 
+/// `revset-aliases."immutable_heads()"` as the Immutable commits page's controls (Story 11.7): the four built-ins,
+/// the bookmark chips (`present(<name>)`), "Other people's changes" and a custom revset.
+@immutable
+class ImmutableHeads {
+  /// The controls; jj's default when nothing is given.
+  const ImmutableHeads({
+    this.builtins = const <String>{...immutableBuiltins},
+    this.bookmarks = const <String>[],
+    this.others = false,
+    this.custom = '',
+  });
+
+  /// Maps [alias] — the effective alias's text, or null when it is unset (jj's default) — onto the controls: its
+  /// top-level `|` terms; `builtin_immutable_heads()` turns all four built-ins on, a built-in its switch,
+  /// `present(x)` or a bare name among the local [bookmarks] a chip (any other bare symbol — `@-`, `main@origin`, a
+  /// change id, a tag — stays custom), [othersImmutableTerm] its switch, the rest the custom revset in order,
+  /// `none()` nothing.
+  factory ImmutableHeads.parse(String? alias, {Iterable<String> bookmarks = const <String>[]}) {
+    if (alias == null) {
+      return const ImmutableHeads();
+    }
+    final Set<String> known = bookmarks.toSet();
+    final builtins = <String>{};
+    final chips = <String>[];
+    var others = false;
+    final custom = <String>[];
+    for (final String term in splitRevsetUnion(alias)) {
+      final String compact = term.replaceAll(RegExp(r'\s+'), '');
+      if (term == builtinImmutableHeads) {
+        builtins.addAll(immutableBuiltins);
+      } else if (immutableBuiltins.contains(term)) {
+        builtins.add(term);
+      } else if (compact == _othersCompact || '($compact)' == _othersCompact) {
+        others = true;
+      } else if (term == 'none()') {
+        // Nothing: the empty set.
+      } else if (_bookmarkOf(term, known) case final String name when !chips.contains(name)) {
+        chips.add(name);
+      } else {
+        custom.add(term);
+      }
+    }
+    return ImmutableHeads(builtins: builtins, bookmarks: chips, others: others, custom: custom.join(' | '));
+  }
+
+  static String _quoted(String name) => '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+  /// The bookmark name of a `present(x)` [term], or of a bare [term] among the [known] bookmarks, else null.
+  static String? _bookmarkOf(String term, Set<String> known) {
+    if (term.startsWith('present(') && term.endsWith(')')) {
+      final String inner = term.substring('present('.length, term.length - 1).trim();
+      if (_bareSymbol.hasMatch(inner)) {
+        return inner;
+      }
+      return inner.startsWith('"') ? tomlStringValue(inner) : null;
+    }
+    return known.contains(term) ? term : null;
+  }
+
+  /// The built-ins on, as their revset calls.
+  final Set<String> builtins;
+
+  /// The bookmark chips, by name.
+  final List<String> bookmarks;
+
+  /// Whether "Other people's changes" is on.
+  final bool others;
+
+  /// The custom revset, trimmed; empty for none.
+  final String custom;
+
+  /// Whether the controls write jj's default.
+  bool get isDefault => compose() == builtinImmutableHeads;
+
+  @override
+  int get hashCode => Object.hash(Object.hashAllUnordered(builtins), Object.hashAll(bookmarks), others, custom);
+
+  /// The alias the controls write: the built-ins (or `builtin_immutable_heads()` when all four are on), the chips as
+  /// `present(<name>)`, [othersImmutableTerm], the custom revset — joined with ` | ` (the lowest precedence, so no term
+  /// needs parentheses); `none()` when nothing is on.
+  String compose() {
+    final bool all = immutableBuiltins.every(builtins.contains);
+    final String customText = custom.trim();
+    final parts = <String>[
+      if (all) builtinImmutableHeads else ...immutableBuiltins.where(builtins.contains),
+      for (final String name in bookmarks) 'present(${_bareSymbol.hasMatch(name) ? name : _quoted(name)})',
+      if (others) othersImmutableTerm,
+      if (customText.isNotEmpty) customText,
+    ];
+    return parts.isEmpty ? 'none()' : parts.join(' | ');
+  }
+
+  /// A copy with the given fields replaced.
+  ImmutableHeads copyWith({Set<String>? builtins, List<String>? bookmarks, bool? others, String? custom}) =>
+      ImmutableHeads(
+        builtins: builtins ?? this.builtins,
+        bookmarks: bookmarks ?? this.bookmarks,
+        others: others ?? this.others,
+        custom: custom ?? this.custom,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ImmutableHeads &&
+      setEquals(other.builtins, builtins) &&
+      listEquals(other.bookmarks, bookmarks) &&
+      other.others == others &&
+      other.custom == custom;
+}
+
 /// One commit a revset denotes, as the Immutable commits page names it.
 @immutable
 class RevsetMember {
@@ -164,113 +274,3 @@ String tomlString(String text) => !text.contains('"')
     : !text.contains("'")
     ? "'$text'"
     : '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
-
-/// `revset-aliases."immutable_heads()"` as the Immutable commits page's controls (Story 11.7): the four built-ins,
-/// the bookmark chips (`present(<name>)`), "Other people's changes" and a custom revset.
-@immutable
-class ImmutableHeads {
-  /// The controls; jj's default when nothing is given.
-  const ImmutableHeads({
-    this.builtins = const <String>{...immutableBuiltins},
-    this.bookmarks = const <String>[],
-    this.others = false,
-    this.custom = '',
-  });
-
-  /// Maps [alias] — the effective alias's text, or null when it is unset (jj's default) — onto the controls: its
-  /// top-level `|` terms; `builtin_immutable_heads()` turns all four built-ins on, a built-in its switch,
-  /// `present(x)` or a bare name among the local [bookmarks] a chip (any other bare symbol — `@-`, `main@origin`, a
-  /// change id, a tag — stays custom), [othersImmutableTerm] its switch, the rest the custom revset in order,
-  /// `none()` nothing.
-  factory ImmutableHeads.parse(String? alias, {Iterable<String> bookmarks = const <String>[]}) {
-    if (alias == null) {
-      return const ImmutableHeads();
-    }
-    final Set<String> known = bookmarks.toSet();
-    final builtins = <String>{};
-    final chips = <String>[];
-    var others = false;
-    final custom = <String>[];
-    for (final String term in splitRevsetUnion(alias)) {
-      final String compact = term.replaceAll(RegExp(r'\s+'), '');
-      if (term == builtinImmutableHeads) {
-        builtins.addAll(immutableBuiltins);
-      } else if (immutableBuiltins.contains(term)) {
-        builtins.add(term);
-      } else if (compact == _othersCompact || '($compact)' == _othersCompact) {
-        others = true;
-      } else if (term == 'none()') {
-        // Nothing: the empty set.
-      } else if (_bookmarkOf(term, known) case final String name when !chips.contains(name)) {
-        chips.add(name);
-      } else {
-        custom.add(term);
-      }
-    }
-    return ImmutableHeads(builtins: builtins, bookmarks: chips, others: others, custom: custom.join(' | '));
-  }
-
-  static String _quoted(String name) => '"${name.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
-
-  /// The bookmark name of a `present(x)` [term], or of a bare [term] among the [known] bookmarks, else null.
-  static String? _bookmarkOf(String term, Set<String> known) {
-    if (term.startsWith('present(') && term.endsWith(')')) {
-      final String inner = term.substring('present('.length, term.length - 1).trim();
-      if (_bareSymbol.hasMatch(inner)) {
-        return inner;
-      }
-      return inner.startsWith('"') ? tomlStringValue(inner) : null;
-    }
-    return known.contains(term) ? term : null;
-  }
-
-  /// The built-ins on, as their revset calls.
-  final Set<String> builtins;
-
-  /// The bookmark chips, by name.
-  final List<String> bookmarks;
-
-  /// Whether "Other people's changes" is on.
-  final bool others;
-
-  /// The custom revset, trimmed; empty for none.
-  final String custom;
-
-  /// Whether the controls write jj's default.
-  bool get isDefault => compose() == builtinImmutableHeads;
-
-  @override
-  int get hashCode => Object.hash(Object.hashAllUnordered(builtins), Object.hashAll(bookmarks), others, custom);
-
-  /// The alias the controls write: the built-ins (or `builtin_immutable_heads()` when all four are on), the chips as
-  /// `present(<name>)`, [othersImmutableTerm], the custom revset — joined with ` | ` (the lowest precedence, so no term
-  /// needs parentheses); `none()` when nothing is on.
-  String compose() {
-    final bool all = immutableBuiltins.every(builtins.contains);
-    final String customText = custom.trim();
-    final parts = <String>[
-      if (all) builtinImmutableHeads else ...immutableBuiltins.where(builtins.contains),
-      for (final String name in bookmarks) 'present(${_bareSymbol.hasMatch(name) ? name : _quoted(name)})',
-      if (others) othersImmutableTerm,
-      if (customText.isNotEmpty) customText,
-    ];
-    return parts.isEmpty ? 'none()' : parts.join(' | ');
-  }
-
-  /// A copy with the given fields replaced.
-  ImmutableHeads copyWith({Set<String>? builtins, List<String>? bookmarks, bool? others, String? custom}) =>
-      ImmutableHeads(
-        builtins: builtins ?? this.builtins,
-        bookmarks: bookmarks ?? this.bookmarks,
-        others: others ?? this.others,
-        custom: custom ?? this.custom,
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      other is ImmutableHeads &&
-      setEquals(other.builtins, builtins) &&
-      listEquals(other.bookmarks, bookmarks) &&
-      other.others == others &&
-      other.custom == custom;
-}

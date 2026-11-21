@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_badge.dart';
 import 'package:zanshin_ui/src/controls/zs_button.dart';
+import 'package:zanshin_ui/src/controls/zs_icon_button.dart';
 import 'package:zanshin_ui/src/controls/zs_spinner.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';

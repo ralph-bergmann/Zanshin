@@ -7,24 +7,6 @@ import 'package:inject_annotation/inject_annotation.dart';
 
 import '../window/app_window_actions.dart';
 
-/// A tab of the Settings window.
-enum SettingsTab {
-  /// For Zanshin on this Mac, and the user's jj config.
-  general,
-
-  /// For the open project only.
-  project,
-}
-
-/// A page inside a tab.
-enum SettingsPage {
-  /// Immutable commits (`revset-aliases."immutable_heads()"`), in the Project tab.
-  immutableCommits,
-
-  /// The tab's config file as text (`jj config edit`, Story 11.19), in either tab.
-  configFile,
-}
-
 /// Which tab and page the Settings window shows (Stories 11.7, 11.19), one for the app and in memory only, so the tab
 /// survives a close (the pages do not).
 ///
@@ -164,4 +146,22 @@ class SettingsWindowState extends ChangeNotifier {
     }
     notifyListeners();
   }
+}
+
+/// A tab of the Settings window.
+enum SettingsTab {
+  /// For Zanshin on this Mac, and the user's jj config.
+  general,
+
+  /// For the open project only.
+  project,
+}
+
+/// A page inside a tab.
+enum SettingsPage {
+  /// Immutable commits (`revset-aliases."immutable_heads()"`), in the Project tab.
+  immutableCommits,
+
+  /// The tab's config file as text (`jj config edit`, Story 11.19), in either tab.
+  configFile,
 }

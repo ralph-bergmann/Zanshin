@@ -2,11 +2,13 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show AnimatedTheme, ThemeData;
-import 'package:zanshin_shell/zanshin_shell.dart' show ScrollerStyle, ShellTheme;
+import 'package:zanshin_shell/zanshin_shell.dart' show ShellTheme;
 
 import 'zs_app_theme.dart';
 import 'zs_appearance.dart';
+import 'zs_appearance_override.dart';
 import 'zs_colors.dart';
+import 'zs_shell_scope.dart';
 import 'zs_type.dart';
 
 /// The root scope of every window: resolves the effective [ZsAppearance] and installs the ambient defaults.
@@ -81,31 +83,6 @@ Color _selectionColor(ZsAppearance appearance, ZsColors colors, ShellTheme? shel
   }
   final Color? system = night ? shell?.selectedTextBackgroundDark : shell?.selectedTextBackgroundLight;
   return system ?? colors.accentSelect;
-}
-
-/// Provides the shell's last report below a [ZsRoot]: the scroll area reads `ShellTheme.scrollerStyle` and
-/// `ShellTheme.jumpToClickedSpot` from it at the moment it needs them.
-///
-/// Claude's proposal (Story 11.11): a scope of its own, so the controls never reach for the platform channel.
-class ZsShellScope extends InheritedWidget {
-  /// Provides [shellTheme] to [child].
-  const ZsShellScope({required this.shellTheme, required super.child, super.key});
-
-  /// The nearest report, or null.
-  static ShellTheme? maybeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ZsShellScope>()?.shellTheme;
-
-  /// Whether scroll bars always show: "Show scroll bars: Always", the legacy scroller style.
-  static bool alwaysShowsScrollBars(BuildContext context) => maybeOf(context)?.scrollerStyle == ScrollerStyle.legacy;
-
-  /// Whether a press in a scroll bar's track jumps to the spot clicked (`AppleScrollerPagingBehavior`).
-  static bool jumpsToClickedSpot(BuildContext context) => maybeOf(context)?.jumpToClickedSpot ?? false;
-
-  /// The shell's last report, or null until the platform answered (or without one).
-  final ShellTheme? shellTheme;
-
-  @override
-  bool updateShouldNotify(ZsShellScope oldWidget) => shellTheme != oldWidget.shellTheme;
 }
 
 /// The widgets layer's scrolling without an overscroll indicator: no Material glow or stretch.

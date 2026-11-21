@@ -6,7 +6,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_colors.dart';
-import '../design/zs_values.dart';
+import '../design/zs_glass_filter.dart';
+import '../design/zs_linear_gradient.dart';
+import '../design/zs_shadow.dart';
 import 'zs_fade.dart';
 
 /// The one paint path every material shares: the CSS box of `.zs-glass` and its siblings (DS components/base.css:2,

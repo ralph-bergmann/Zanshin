@@ -5,8 +5,9 @@ import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart' show GraphRevealAlignment, GraphTransition;
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
@@ -1026,7 +1027,6 @@ void main() {
         final GraphViewModel model = start(async, actions: actions);
         expect(model.undoable, isNull);
         GraphActionResult? result;
-        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(result, isA<GraphActionDisabled>().having((r) => r.reason, 'reason', GraphDisabledReason.nothingToUndo));
@@ -1035,7 +1035,6 @@ void main() {
         final GraphOutcome? own = model.undoable;
         expect(own?.action, isA<GraphEdit>());
         expect(own?.undoable, isTrue);
-        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(result, isA<GraphActionDone>());
@@ -1071,7 +1070,6 @@ void main() {
         heads(async);
         expect(model.undoable, isNull);
         GraphActionResult? result;
-        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         final TypeMatcher<GraphActionDisabled> disabled = isA<GraphActionDisabled>();
@@ -1080,7 +1078,6 @@ void main() {
         run(async, model, const GraphEdit('c'));
         expect(model.undoable, isNotNull);
         actions.head = 'foreign2';
-        // ignore: prefer-moving-to-variable, runs the undo again after a state change
         unawaited(model.undoLast().then((r) => result = r));
         async.flushMicrotasks();
         expect(
@@ -1100,7 +1097,6 @@ void main() {
           final GraphViewModel model = start(async, actions: actions);
           const head = GraphLoggedOperation('op0', 'describe commit 1', args: 'jj describe -m wip');
           GraphActionResult? result;
-          // ignore: prefer-moving-to-variable, runs the undo again after a state change
           unawaited(model.undoOperation('op0', head).then((r) => result = r));
           async.flushMicrotasks();
           expect(result, isA<GraphActionDone>());
@@ -1112,7 +1108,6 @@ void main() {
           expect(undone?.action, undo.having((a) => a.of.command, 'of', 'jj describe -m wip'));
           expect(model.redoable?.action, undo);
 
-          // ignore: prefer-moving-to-variable, runs the undo again after a state change
           unawaited(model.undoOperation('op0', head).then((r) => result = r));
           async.flushMicrotasks();
           expect(

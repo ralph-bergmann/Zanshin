@@ -10,9 +10,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/active_graph.dart' show GraphMenuSync;
-import '../graph/graph_ports.dart';
+import '../graph/graph_actions.dart';
 import '../graph/graph_view_model.dart';
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
@@ -161,8 +161,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  // ---- fetch ----
-
   /// `jj git fetch` with the default remotes.
   @override
   Future<void> fetch() async {
@@ -245,8 +243,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     ),
   );
 
-  // ---- poll ----
-
   void _schedule() {
     final Duration? interval = remotePollInterval(_pollSetting());
     if (interval == _interval && (interval == null || _timer != null)) {
@@ -290,8 +286,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _polling = false;
     }
   }
-
-  // ---- push ----
 
   /// Opens the Push sheet; nothing pushes before its Push.
   @override

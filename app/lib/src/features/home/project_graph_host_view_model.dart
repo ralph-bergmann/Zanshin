@@ -8,7 +8,7 @@ import 'package:inject_annotation/inject_annotation.dart';
 import '../graph/active_graph.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 import 'project_scope.dart';
 
 /// The project window's graph host state: one [ProjectScope] per open [ProjectRepo] of [_session], its toasts in the

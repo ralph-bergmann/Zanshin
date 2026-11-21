@@ -18,18 +18,17 @@ import 'package:zanshin/src/app/app_exit_handler.dart' as _i27;
 import 'package:zanshin/src/app/app_module.dart' as _i5;
 import 'package:zanshin/src/app/app_window_coordinator.dart' as _i22;
 import 'package:zanshin/src/app/boot/boot_module.dart' as _i3;
-import 'package:zanshin/src/app/menu/app_menu.dart' as _i28;
+import 'package:zanshin/src/app/menu/app_menu_model.dart' as _i28;
 import 'package:zanshin/src/app/zanshin_app.dart' as _i17;
 import 'package:zanshin/src/app/zanshin_application.dart' as _i23;
-import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart'
-    as _i44;
-import 'package:zanshin/src/features/bookmarks/ref_delete.dart' as _i47;
+import 'package:zanshin/src/features/bookmarks/list_model.dart' as _i44;
+import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart' as _i47;
 import 'package:zanshin/src/features/graph/active_graph.dart' as _i6;
 import 'package:zanshin/src/features/graph/graph_inspector.dart' as _i42;
-import 'package:zanshin/src/features/graph/graph_ports.dart' as _i38;
 import 'package:zanshin/src/features/graph/graph_preferences.dart' as _i36;
 import 'package:zanshin/src/features/graph/graph_search_controller.dart'
     as _i37;
+import 'package:zanshin/src/features/graph/graph_source.dart' as _i38;
 import 'package:zanshin/src/features/graph/graph_toasts.dart' as _i39;
 import 'package:zanshin/src/features/graph/graph_view_model.dart' as _i40;
 import 'package:zanshin/src/features/graph/immutable_reasons.dart' as _i41;
@@ -59,16 +58,16 @@ import 'package:zanshin/src/features/settings/settings_window_state.dart'
     as _i54;
 import 'package:zanshin/src/features/shell/floating_shell_view_model.dart'
     as _i30;
-import 'package:zanshin/src/features/shell/shell_toast.dart' as _i25;
+import 'package:zanshin/src/features/shell/shell_toasts.dart' as _i25;
 import 'package:zanshin/src/features/sync/sync_model.dart' as _i48;
-import 'package:zanshin/src/features/undo_timeline/operation_changes.dart'
+import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart'
     as _i45;
 import 'package:zanshin/src/features/undo_timeline/undo_timeline_model.dart'
     as _i49;
 import 'package:zanshin/src/features/window/active_window_tracker.dart' as _i7;
 import 'package:zanshin/src/features/window/app_window_actions.dart' as _i29;
 import 'package:zanshin/src/features/window/app_windows.dart' as _i8;
-import 'package:zanshin/src/features/window/code_font.dart' as _i34;
+import 'package:zanshin/src/features/window/installed_code_fonts.dart' as _i34;
 import 'package:zanshin/src/features/window/window_appearance_sync.dart'
     as _i58;
 import 'package:zanshin/src/features/window/zanshin_app_view_model.dart'

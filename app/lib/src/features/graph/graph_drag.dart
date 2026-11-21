@@ -10,337 +10,9 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZI;
 
 import '../../l10n/strings.dart';
-import 'graph_ports.dart';
+import 'graph_actions.dart';
 
 final _log = Logger('zanshin.graph.drag');
-
-/// A drag starts after this much travel from a press (Story 10.10); the 4 px tap slop has swallowed the click by then.
-const double graphDropDragThreshold = 5;
-
-/// The preview query waits this long after the target changes (Story 10.10).
-const graphDropDebounce = Duration(milliseconds: 60);
-
-/// A rest on a target this long opens the drop menu (Story 10.10; epics.md, the 2026-10-14 note).
-const graphDropMenuDelay = Duration(milliseconds: 260);
-
-/// The dragged card's opacity while the drag runs (Story 10.10).
-const graphDragSourceOpacity = .35;
-
-/// The ghost's offset from the pointer (DS components/overlays/DragGhost.prompt.md:10).
-const graphGhostOffset = Offset(14, 12);
-
-/// What is dragged (Story 10.10).
-@immutable
-sealed class GraphDragPayload {
-  const GraphDragPayload();
-
-  /// The preview's source.
-  DropSource get source;
-
-  /// The dragged card's key; null for a bookmark.
-  String? get key;
-}
-
-/// A change card: its [key] (the change id, a hidden or divergent one's commit id), what the ghost shows, and the
-/// [short] id a command shows.
-final class GraphChangeDrag extends GraphDragPayload {
-  /// A dragged change.
-  const GraphChangeDrag({
-    required this.key,
-    required this.changeId,
-    required this.prefix,
-    required this.short,
-    this.subject = '',
-    this.workingCopy = false,
-  });
-
-  @override
-  final String key;
-
-  /// The full change id.
-  final String changeId;
-
-  /// jj's shortest unique prefix length.
-  final int prefix;
-
-  /// The id as a command shows it (`graphShortId`).
-  final String short;
-
-  /// The subject, '' while unknown.
-  final String subject;
-
-  /// Whether it is the working copy.
-  final bool workingCopy;
-
-  @override
-  DropSource get source => ChangeDropSource(key);
-
-  @override
-  int get hashCode => key.hashCode;
-
-  @override
-  bool operator ==(Object other) => other is GraphChangeDrag && other.key == key;
-}
-
-/// A local bookmark, by [name].
-final class GraphBookmarkDrag extends GraphDragPayload {
-  /// A dragged bookmark.
-  const GraphBookmarkDrag(this.name);
-
-  /// The bookmark's name.
-  final String name;
-
-  @override
-  String? get key => null;
-
-  @override
-  DropSource get source => BookmarkDropSource(name);
-
-  @override
-  int get hashCode => name.hashCode;
-
-  @override
-  bool operator ==(Object other) => other is GraphBookmarkDrag && other.name == name;
-}
-
-/// Whether a bookmark ref drags (Story 10.10): local, its name without `@`.
-bool graphBookmarkDraggable(String name, {String? remote}) => remote == null && !name.contains('@');
-
-/// One of the drop menu's eight rows, in their fixed order.
-enum GraphDropKind {
-  /// `jj rebase -s S -o T`.
-  moveHere,
-
-  /// `jj rebase -r S -o T`.
-  moveOnly,
-
-  /// `jj rebase -r S -A T`.
-  insertAfter,
-
-  /// `jj rebase -r S -B T`.
-  insertBefore,
-
-  /// `jj squash --from S --into T`.
-  squash,
-
-  /// `jj new T S`.
-  newMerge,
-
-  /// `jj duplicate S -o T`.
-  duplicate,
-
-  /// `jj bookmark move N --to T`.
-  bookmark,
-}
-
-/// The drop menu's groups, separated by hairlines.
-enum GraphDropGroup {
-  /// Move here, Move only this change.
-  move,
-
-  /// Insert after, Insert before.
-  place,
-
-  /// Squash, New merge change.
-  combine,
-
-  /// Duplicate here.
-  copy,
-
-  /// Move N here.
-  bookmark,
-}
-
-/// One Available row of the drop menu (Story 10.10): its [kind], the full [command] (short ids) and the [action]
-/// (node keys) it runs; a bookmark row's [name] and its [backwards] note.
-@immutable
-class GraphDropRow {
-  /// A row.
-  const GraphDropRow({
-    required this.kind,
-    required this.command,
-    required this.action,
-    this.name,
-    this.backwards = false,
-  });
-
-  /// Which row.
-  final GraphDropKind kind;
-
-  /// The full jj command, shell-quoted.
-  final String command;
-
-  /// What the runner runs.
-  final GraphAction action;
-
-  /// A bookmark row's bookmark.
-  final String? name;
-
-  /// A bookmark row whose move is not a fast-forward (`--allow-backwards`): the ghost's warning names its effect.
-  final bool backwards;
-
-  /// Its group.
-  GraphDropGroup get group => switch (kind) {
-    GraphDropKind.moveHere || GraphDropKind.moveOnly => GraphDropGroup.move,
-    GraphDropKind.insertAfter || GraphDropKind.insertBefore => GraphDropGroup.place,
-    GraphDropKind.squash || GraphDropKind.newMerge => GraphDropGroup.combine,
-    GraphDropKind.duplicate => GraphDropGroup.copy,
-    GraphDropKind.bookmark => GraphDropGroup.bookmark,
-  };
-
-  /// Its glyph (a `ZI` name).
-  String get glyph => switch (kind) {
-    GraphDropKind.moveHere => ZI.moveOnto,
-    GraphDropKind.moveOnly => ZI.moveOnly,
-    GraphDropKind.insertAfter => ZI.insertAfter,
-    GraphDropKind.insertBefore => ZI.insertBefore,
-    GraphDropKind.squash => ZI.squashInto,
-    GraphDropKind.newMerge => ZI.merge,
-    GraphDropKind.duplicate => ZI.duplicate,
-    GraphDropKind.bookmark => ZI.bookmark,
-  };
-
-  /// The short verb in the right column (DS DropMenu.prompt.md:5-7).
-  String get short => switch (kind) {
-    GraphDropKind.moveHere => 'rebase -s', // l10n-ignore: jj command
-    GraphDropKind.moveOnly => 'rebase -r', // l10n-ignore: jj command
-    GraphDropKind.insertAfter => 'rebase -A', // l10n-ignore: jj command
-    GraphDropKind.insertBefore => 'rebase -B', // l10n-ignore: jj command
-    GraphDropKind.squash => 'squash', // l10n-ignore: jj command
-    GraphDropKind.newMerge => 'new', // l10n-ignore: jj command
-    GraphDropKind.duplicate => 'duplicate', // l10n-ignore: jj command
-    GraphDropKind.bookmark => 'bookmark move', // l10n-ignore: jj command
-  };
-
-  /// Its label.
-  String label(AppLocalizations s) => switch (kind) {
-    GraphDropKind.moveHere => s.dropMoveHere,
-    GraphDropKind.moveOnly => s.dropMoveOnly,
-    GraphDropKind.insertAfter => s.dropInsertAfter,
-    GraphDropKind.insertBefore => s.dropInsertBefore,
-    GraphDropKind.squash => s.dropSquash,
-    GraphDropKind.newMerge => s.dropNewMerge,
-    GraphDropKind.duplicate => s.dropDuplicate,
-    GraphDropKind.bookmark => s.dropMoveBookmark(name ?? ''),
-  };
-}
-
-/// The preview of one target: its Available rows in the fixed order, and the first refusal's text (`context ?? code`)
-/// among the eight when none is Available.
-typedef GraphDropPreview = ({List<GraphDropRow> rows, String? refusal});
-
-/// The location indices of the one query per target.
-const _onto = 0;
-const _after = 1;
-const _before = 2;
-
-/// The locations of the one query per target [t]: `-o T`, `-A T`, `-B T`.
-List<DropLocation> graphDropLocations(String t) => <DropLocation>[
-  DropLocation(onto: <String>[t]),
-  DropLocation(insertAfter: <String>[t]),
-  DropLocation(insertBefore: <String>[t]),
-];
-
-/// [actions]' rows for [payload] dropped on [targetKey] (shown as [targetShort]): only the eight drop rows, only the
-/// Available ones, in the fixed order (Story 10.10).
-GraphDropPreview graphDropRows(
-  GraphDragPayload payload, {
-  required String targetKey,
-  required String targetShort,
-  required DropActions actions,
-}) {
-  final outcomes = <GraphDropKind, ActionOutcome>{};
-  for (final DropAction a in actions.actions) {
-    final GraphDropKind? kind = switch ((payload, a.verb, a.location)) {
-      (GraphChangeDrag(), DropVerb.rebaseSource, _onto) => GraphDropKind.moveHere,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _onto) => GraphDropKind.moveOnly,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _after) => GraphDropKind.insertAfter,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _before) => GraphDropKind.insertBefore,
-      (GraphChangeDrag(), DropVerb.squash, _onto) => GraphDropKind.squash,
-      (GraphChangeDrag(), DropVerb.newMerge, _onto) => GraphDropKind.newMerge,
-      (GraphChangeDrag(), DropVerb.duplicate, _onto) => GraphDropKind.duplicate,
-      (GraphBookmarkDrag(), DropVerb.bookmarkMove, _onto) => GraphDropKind.bookmark,
-      _ => null,
-    };
-    if (kind != null) {
-      outcomes.putIfAbsent(kind, () => a.outcome);
-    }
-  }
-  final rows = <GraphDropRow>[];
-  String? refusal;
-  for (final GraphDropKind kind in GraphDropKind.values) {
-    final ActionOutcome? outcome = outcomes[kind];
-    if (outcome == null) {
-      continue;
-    }
-    if (outcome.status == ActionStatus.refused) {
-      final ActionRefusal? r = outcome.refusal;
-      refusal ??= r == null ? null : r.context ?? r.code;
-      continue;
-    }
-    if (outcome.status != ActionStatus.available) {
-      continue;
-    }
-    final ({GraphAction run, GraphAction shown}) action = switch (payload) {
-      GraphChangeDrag(:final String key, :final String short) => _changeAction(
-        kind,
-        key,
-        targetKey,
-        short,
-        targetShort,
-      ),
-      GraphBookmarkDrag(:final String name) => (
-        run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
-        shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
-      ),
-    };
-    rows.add(
-      GraphDropRow(
-        kind: kind,
-        command: action.shown.command,
-        action: action.run,
-        name: payload is GraphBookmarkDrag ? payload.name : null,
-        backwards: outcome.allowBackwardsNeeded,
-      ),
-    );
-  }
-  return (rows: rows, refusal: rows.isEmpty ? refusal : null);
-}
-
-({GraphAction run, GraphAction shown}) _changeAction(
-  GraphDropKind kind,
-  String s,
-  String t,
-  String sShort,
-  String tShort,
-) {
-  GraphAction of(String s, String t) => switch (kind) {
-    GraphDropKind.moveHere => GraphRebase(source: <String>[s], onto: <String>[t]),
-    GraphDropKind.moveOnly => GraphRebase(revisions: <String>[s], onto: <String>[t]),
-    GraphDropKind.insertAfter => GraphRebase(revisions: <String>[s], insertAfter: <String>[t]),
-    GraphDropKind.insertBefore => GraphRebase(revisions: <String>[s], insertBefore: <String>[t]),
-    GraphDropKind.squash => GraphSquash(from: <String>[s], into: t),
-    GraphDropKind.newMerge => GraphNew(parents: <String>[t, s]),
-    GraphDropKind.duplicate => GraphDuplicate(revisions: <String>[s], onto: <String>[t]),
-    GraphDropKind.bookmark => throw StateError('a change drag has no bookmark row'),
-  };
-  return (run: of(s, t), shown: of(sShort, tShort));
-}
-
-/// The index of the default row of [rows]: the first, or "Move only this change" while [alt] holds and it is there.
-int graphDropDefault(List<GraphDropRow> rows, {required bool alt}) {
-  if (alt) {
-    final int only = rows.indexWhere((r) => r.kind == GraphDropKind.moveOnly);
-    if (only >= 0) {
-      return only;
-    }
-  }
-  return 0;
-}
-
-/// Where a dropped change came from, viewport-local: the card `key` that glides from `rect` (null: none glides), and
-/// the rect a born change grows from (Story 10.10).
-typedef GraphDropOrigin = ({String? key, Rect rect});
 
 /// One graph drag (Story 10.10): the [payload] under the pointer, the target card and its previewed rows, the drop
 /// menu, ⌥ and ↑/↓, Esc, and the drop's verb.
@@ -754,6 +426,334 @@ class GraphDrag extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// A drag starts after this much travel from a press (Story 10.10); the 4 px tap slop has swallowed the click by then.
+const double graphDropDragThreshold = 5;
+
+/// The preview query waits this long after the target changes (Story 10.10).
+const graphDropDebounce = Duration(milliseconds: 60);
+
+/// A rest on a target this long opens the drop menu (Story 10.10; epics.md, the 2026-10-14 note).
+const graphDropMenuDelay = Duration(milliseconds: 260);
+
+/// The dragged card's opacity while the drag runs (Story 10.10).
+const graphDragSourceOpacity = .35;
+
+/// The ghost's offset from the pointer (DS components/overlays/DragGhost.prompt.md:10).
+const graphGhostOffset = Offset(14, 12);
+
+/// What is dragged (Story 10.10).
+@immutable
+sealed class GraphDragPayload {
+  const GraphDragPayload();
+
+  /// The preview's source.
+  DropSource get source;
+
+  /// The dragged card's key; null for a bookmark.
+  String? get key;
+}
+
+/// A change card: its [key] (the change id, a hidden or divergent one's commit id), what the ghost shows, and the
+/// [short] id a command shows.
+final class GraphChangeDrag extends GraphDragPayload {
+  /// A dragged change.
+  const GraphChangeDrag({
+    required this.key,
+    required this.changeId,
+    required this.prefix,
+    required this.short,
+    this.subject = '',
+    this.workingCopy = false,
+  });
+
+  @override
+  final String key;
+
+  /// The full change id.
+  final String changeId;
+
+  /// jj's shortest unique prefix length.
+  final int prefix;
+
+  /// The id as a command shows it (`graphShortId`).
+  final String short;
+
+  /// The subject, '' while unknown.
+  final String subject;
+
+  /// Whether it is the working copy.
+  final bool workingCopy;
+
+  @override
+  DropSource get source => ChangeDropSource(key);
+
+  @override
+  int get hashCode => key.hashCode;
+
+  @override
+  bool operator ==(Object other) => other is GraphChangeDrag && other.key == key;
+}
+
+/// A local bookmark, by [name].
+final class GraphBookmarkDrag extends GraphDragPayload {
+  /// A dragged bookmark.
+  const GraphBookmarkDrag(this.name);
+
+  /// The bookmark's name.
+  final String name;
+
+  @override
+  String? get key => null;
+
+  @override
+  DropSource get source => BookmarkDropSource(name);
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  bool operator ==(Object other) => other is GraphBookmarkDrag && other.name == name;
+}
+
+/// Whether a bookmark ref drags (Story 10.10): local, its name without `@`.
+bool graphBookmarkDraggable(String name, {String? remote}) => remote == null && !name.contains('@');
+
+/// One of the drop menu's eight rows, in their fixed order.
+enum GraphDropKind {
+  /// `jj rebase -s S -o T`.
+  moveHere,
+
+  /// `jj rebase -r S -o T`.
+  moveOnly,
+
+  /// `jj rebase -r S -A T`.
+  insertAfter,
+
+  /// `jj rebase -r S -B T`.
+  insertBefore,
+
+  /// `jj squash --from S --into T`.
+  squash,
+
+  /// `jj new T S`.
+  newMerge,
+
+  /// `jj duplicate S -o T`.
+  duplicate,
+
+  /// `jj bookmark move N --to T`.
+  bookmark,
+}
+
+/// The drop menu's groups, separated by hairlines.
+enum GraphDropGroup {
+  /// Move here, Move only this change.
+  move,
+
+  /// Insert after, Insert before.
+  place,
+
+  /// Squash, New merge change.
+  combine,
+
+  /// Duplicate here.
+  copy,
+
+  /// Move N here.
+  bookmark,
+}
+
+/// One Available row of the drop menu (Story 10.10): its [kind], the full [command] (short ids) and the [action]
+/// (node keys) it runs; a bookmark row's [name] and its [backwards] note.
+@immutable
+class GraphDropRow {
+  /// A row.
+  const GraphDropRow({
+    required this.kind,
+    required this.command,
+    required this.action,
+    this.name,
+    this.backwards = false,
+  });
+
+  /// Which row.
+  final GraphDropKind kind;
+
+  /// The full jj command, shell-quoted.
+  final String command;
+
+  /// What the runner runs.
+  final GraphAction action;
+
+  /// A bookmark row's bookmark.
+  final String? name;
+
+  /// A bookmark row whose move is not a fast-forward (`--allow-backwards`): the ghost's warning names its effect.
+  final bool backwards;
+
+  /// Its group.
+  GraphDropGroup get group => switch (kind) {
+    GraphDropKind.moveHere || GraphDropKind.moveOnly => GraphDropGroup.move,
+    GraphDropKind.insertAfter || GraphDropKind.insertBefore => GraphDropGroup.place,
+    GraphDropKind.squash || GraphDropKind.newMerge => GraphDropGroup.combine,
+    GraphDropKind.duplicate => GraphDropGroup.copy,
+    GraphDropKind.bookmark => GraphDropGroup.bookmark,
+  };
+
+  /// Its glyph (a `ZI` name).
+  String get glyph => switch (kind) {
+    GraphDropKind.moveHere => ZI.moveOnto,
+    GraphDropKind.moveOnly => ZI.moveOnly,
+    GraphDropKind.insertAfter => ZI.insertAfter,
+    GraphDropKind.insertBefore => ZI.insertBefore,
+    GraphDropKind.squash => ZI.squashInto,
+    GraphDropKind.newMerge => ZI.merge,
+    GraphDropKind.duplicate => ZI.duplicate,
+    GraphDropKind.bookmark => ZI.bookmark,
+  };
+
+  /// The short verb in the right column (DS DropMenu.prompt.md:5-7).
+  String get short => switch (kind) {
+    GraphDropKind.moveHere => 'rebase -s', // l10n-ignore: jj command
+    GraphDropKind.moveOnly => 'rebase -r', // l10n-ignore: jj command
+    GraphDropKind.insertAfter => 'rebase -A', // l10n-ignore: jj command
+    GraphDropKind.insertBefore => 'rebase -B', // l10n-ignore: jj command
+    GraphDropKind.squash => 'squash', // l10n-ignore: jj command
+    GraphDropKind.newMerge => 'new', // l10n-ignore: jj command
+    GraphDropKind.duplicate => 'duplicate', // l10n-ignore: jj command
+    GraphDropKind.bookmark => 'bookmark move', // l10n-ignore: jj command
+  };
+
+  /// Its label.
+  String label(AppLocalizations s) => switch (kind) {
+    GraphDropKind.moveHere => s.dropMoveHere,
+    GraphDropKind.moveOnly => s.dropMoveOnly,
+    GraphDropKind.insertAfter => s.dropInsertAfter,
+    GraphDropKind.insertBefore => s.dropInsertBefore,
+    GraphDropKind.squash => s.dropSquash,
+    GraphDropKind.newMerge => s.dropNewMerge,
+    GraphDropKind.duplicate => s.dropDuplicate,
+    GraphDropKind.bookmark => s.dropMoveBookmark(name ?? ''),
+  };
+}
+
+/// The preview of one target: its Available rows in the fixed order, and the first refusal's text (`context ?? code`)
+/// among the eight when none is Available.
+typedef GraphDropPreview = ({List<GraphDropRow> rows, String? refusal});
+
+/// The location indices of the one query per target.
+const _onto = 0;
+const _after = 1;
+const _before = 2;
+
+/// The locations of the one query per target [t]: `-o T`, `-A T`, `-B T`.
+List<DropLocation> graphDropLocations(String t) => <DropLocation>[
+  DropLocation(onto: <String>[t]),
+  DropLocation(insertAfter: <String>[t]),
+  DropLocation(insertBefore: <String>[t]),
+];
+
+/// [actions]' rows for [payload] dropped on [targetKey] (shown as [targetShort]): only the eight drop rows, only the
+/// Available ones, in the fixed order (Story 10.10).
+GraphDropPreview graphDropRows(
+  GraphDragPayload payload, {
+  required String targetKey,
+  required String targetShort,
+  required DropActions actions,
+}) {
+  final outcomes = <GraphDropKind, ActionOutcome>{};
+  for (final DropAction a in actions.actions) {
+    final GraphDropKind? kind = switch ((payload, a.verb, a.location)) {
+      (GraphChangeDrag(), DropVerb.rebaseSource, _onto) => GraphDropKind.moveHere,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _onto) => GraphDropKind.moveOnly,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _after) => GraphDropKind.insertAfter,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _before) => GraphDropKind.insertBefore,
+      (GraphChangeDrag(), DropVerb.squash, _onto) => GraphDropKind.squash,
+      (GraphChangeDrag(), DropVerb.newMerge, _onto) => GraphDropKind.newMerge,
+      (GraphChangeDrag(), DropVerb.duplicate, _onto) => GraphDropKind.duplicate,
+      (GraphBookmarkDrag(), DropVerb.bookmarkMove, _onto) => GraphDropKind.bookmark,
+      _ => null,
+    };
+    if (kind != null) {
+      outcomes.putIfAbsent(kind, () => a.outcome);
+    }
+  }
+  final rows = <GraphDropRow>[];
+  String? refusal;
+  for (final GraphDropKind kind in GraphDropKind.values) {
+    final ActionOutcome? outcome = outcomes[kind];
+    if (outcome == null) {
+      continue;
+    }
+    if (outcome.status == ActionStatus.refused) {
+      final ActionRefusal? r = outcome.refusal;
+      refusal ??= r == null ? null : r.context ?? r.code;
+      continue;
+    }
+    if (outcome.status != ActionStatus.available) {
+      continue;
+    }
+    final ({GraphAction run, GraphAction shown}) action = switch (payload) {
+      GraphChangeDrag(:final String key, :final String short) => _changeAction(
+        kind,
+        key,
+        targetKey,
+        short,
+        targetShort,
+      ),
+      GraphBookmarkDrag(:final String name) => (
+        run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
+        shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
+      ),
+    };
+    rows.add(
+      GraphDropRow(
+        kind: kind,
+        command: action.shown.command,
+        action: action.run,
+        name: payload is GraphBookmarkDrag ? payload.name : null,
+        backwards: outcome.allowBackwardsNeeded,
+      ),
+    );
+  }
+  return (rows: rows, refusal: rows.isEmpty ? refusal : null);
+}
+
+({GraphAction run, GraphAction shown}) _changeAction(
+  GraphDropKind kind,
+  String s,
+  String t,
+  String sShort,
+  String tShort,
+) {
+  GraphAction of(String s, String t) => switch (kind) {
+    GraphDropKind.moveHere => GraphRebase(source: <String>[s], onto: <String>[t]),
+    GraphDropKind.moveOnly => GraphRebase(revisions: <String>[s], onto: <String>[t]),
+    GraphDropKind.insertAfter => GraphRebase(revisions: <String>[s], insertAfter: <String>[t]),
+    GraphDropKind.insertBefore => GraphRebase(revisions: <String>[s], insertBefore: <String>[t]),
+    GraphDropKind.squash => GraphSquash(from: <String>[s], into: t),
+    GraphDropKind.newMerge => GraphNew(parents: <String>[t, s]),
+    GraphDropKind.duplicate => GraphDuplicate(revisions: <String>[s], onto: <String>[t]),
+    GraphDropKind.bookmark => throw StateError('a change drag has no bookmark row'),
+  };
+  return (run: of(s, t), shown: of(sShort, tShort));
+}
+
+/// The index of the default row of [rows]: the first, or "Move only this change" while [alt] holds and it is there.
+int graphDropDefault(List<GraphDropRow> rows, {required bool alt}) {
+  if (alt) {
+    final int only = rows.indexWhere((r) => r.kind == GraphDropKind.moveOnly);
+    if (only >= 0) {
+      return only;
+    }
+  }
+  return 0;
+}
+
+/// Where a dropped change came from, viewport-local: the card `key` that glides from `rect` (null: none glides), and
+/// the rect a born change grows from (Story 10.10).
+typedef GraphDropOrigin = ({String? key, Rect rect});
 
 /// A drag recognizer for the graph's drag sources (Story 10.10): it calls [onBegin] once the pointer travelled more
 /// than [graphDropDragThreshold] from the press — even when it won the arena earlier, as the last member after the tap

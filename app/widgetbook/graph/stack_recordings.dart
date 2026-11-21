@@ -2,7 +2,7 @@
 
 import 'dart:convert';
 
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 
 import 'graph_stack_recordings.g.dart';
 

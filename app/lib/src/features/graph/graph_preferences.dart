@@ -6,9 +6,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import 'graph_actions.dart';
 import 'graph_layout.dart';
 import 'graph_metrics.dart';
-import 'graph_ports.dart';
+import 'graph_source.dart';
 import 'graph_view_model.dart';
 
 /// The graph's View options as app-global preferences (Story 10.7 item 7) over `AppSettings.graph`: the view's

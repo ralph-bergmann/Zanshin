@@ -13,47 +13,6 @@ import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 import 'zs_tooltip.dart';
 
-/// A checkbox's size (DS components/forms/Checkbox.d.ts).
-enum ZsCheckboxSize {
-  /// 15 px, radius 4.5, edge 1.5, the mark on 10 (files, hunks, settings).
-  md(side: 15, radius: 4.5, edge: 1.5, mark: 10),
-
-  /// 13 px, radius 3.5, edge 1.4, the mark on 9 (inside the Viewed chip).
-  sm(side: 13, radius: 3.5, edge: 1.4, mark: 9);
-
-  const ZsCheckboxSize({required this.side, required this.radius, required this.edge, required this.mark});
-
-  /// The box's side (DS components/forms/forms.css:73, :83).
-  final double side;
-
-  /// The box's radius, the checkbox's own geometry (DS readme.md:94).
-  final double radius;
-
-  /// The edge's width.
-  final double edge;
-
-  /// The side the 16-unit mark is drawn at (DS components/forms/forms.css:79, :84).
-  final double mark;
-}
-
-/// A checkbox's tone (DS components/forms/Checkbox.d.ts).
-enum ZsCheckboxTone {
-  /// Selection: `--accent` with an `--accent-ink` mark.
-  accent,
-
-  /// The Viewed review state: `--add` with an `--add-ink` mark.
-  add,
-}
-
-typedef _CheckLook = ({Color fill, Color edge, Color veil, Color mark});
-
-_CheckLook _lerpCheck(_CheckLook a, _CheckLook b, double t) => (
-  fill: Color.lerp(a.fill, b.fill, t)!,
-  edge: Color.lerp(a.edge, b.edge, t)!,
-  veil: Color.lerp(a.veil, b.veil, t)!,
-  mark: Color.lerp(a.mark, b.mark, t)!,
-);
-
 /// A checkbox for selecting files and hunks, and at sm in the add tone the Viewed review state (DS
 /// components/forms/Checkbox.{d.ts,jsx,prompt.md}; forms.css:71-89), on `ToggleableStateMixin`.
 ///
@@ -130,6 +89,47 @@ class ZsCheckbox extends StatefulWidget implements ZsControl {
   @override
   State<ZsCheckbox> createState() => _ZsCheckboxState();
 }
+
+/// A checkbox's size (DS components/forms/Checkbox.d.ts).
+enum ZsCheckboxSize {
+  /// 15 px, radius 4.5, edge 1.5, the mark on 10 (files, hunks, settings).
+  md(side: 15, radius: 4.5, edge: 1.5, mark: 10),
+
+  /// 13 px, radius 3.5, edge 1.4, the mark on 9 (inside the Viewed chip).
+  sm(side: 13, radius: 3.5, edge: 1.4, mark: 9);
+
+  const ZsCheckboxSize({required this.side, required this.radius, required this.edge, required this.mark});
+
+  /// The box's side (DS components/forms/forms.css:73, :83).
+  final double side;
+
+  /// The box's radius, the checkbox's own geometry (DS readme.md:94).
+  final double radius;
+
+  /// The edge's width.
+  final double edge;
+
+  /// The side the 16-unit mark is drawn at (DS components/forms/forms.css:79, :84).
+  final double mark;
+}
+
+/// A checkbox's tone (DS components/forms/Checkbox.d.ts).
+enum ZsCheckboxTone {
+  /// Selection: `--accent` with an `--accent-ink` mark.
+  accent,
+
+  /// The Viewed review state: `--add` with an `--add-ink` mark.
+  add,
+}
+
+typedef _CheckLook = ({Color fill, Color edge, Color veil, Color mark});
+
+_CheckLook _lerpCheck(_CheckLook a, _CheckLook b, double t) => (
+  fill: Color.lerp(a.fill, b.fill, t)!,
+  edge: Color.lerp(a.edge, b.edge, t)!,
+  veil: Color.lerp(a.veil, b.veil, t)!,
+  mark: Color.lerp(a.mark, b.mark, t)!,
+);
 
 class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, ToggleableStateMixin {
   late final _draw = CurvedAnimation(parent: positionController, curve: ZsMotion.full.easeGlide);

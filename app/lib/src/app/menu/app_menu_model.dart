@@ -1,0 +1,774 @@
+// SPDX-License-Identifier: MIT
+
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
+import 'package:logging/logging.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show ProjectEntry, SettingsStore;
+import 'package:zanshin_shell/zanshin_shell.dart';
+import 'package:zanshin_ui/zanshin_ui.dart';
+
+import '../../features/graph/active_graph.dart';
+import '../../features/graph/graph_actions.dart';
+import '../../features/graph/graph_layout.dart';
+import '../../features/graph/graph_preferences.dart';
+import '../../features/graph/graph_view_model.dart';
+import '../../features/projects/project_session.dart';
+import '../../features/projects/projects_search_focus.dart';
+import '../../features/window/active_window_tracker.dart';
+import '../../features/window/app_window_actions.dart';
+import '../../features/window/app_windows.dart';
+import '../../features/window/window_zoom_box.dart';
+import '../../l10n/strings.dart';
+import '../../links.dart';
+
+part 'app_menu_model.factory.dart';
+
+final _log = Logger('zanshin.menu');
+
+/// The channel the menu bar sends what the engine cannot express over (Story 11.17): checkmarks, the system items'
+/// enabled state and the full-screen item's title (Story 11.28); the runner applies it to `NSApp.mainMenu`.
+const menuStateChannel = MethodChannel('zanshin/menu_state');
+
+/// The AppKit selectors of Window › Minimize, Window › Zoom and View › Enter Full Screen.
+const _minimize = 'performMiniaturize:'; // l10n-ignore: an AppKit selector
+const _zoom = 'performZoom:'; // l10n-ignore: an AppKit selector
+const _fullScreen = 'toggleFullScreen:'; // l10n-ignore: an AppKit selector
+
+/// The menu bar's state (Story 11.13; DS readme.md:196–209): the menus follow the key window, the open project, the
+/// sheets ([ZsSheet.openViews]), the focused text field and the [graph] the project window publishes. Every item runs
+/// its handler or is grey (`onSelected == null`) when none is reachable.
+///
+/// - **Key window** ([ActiveWindowTracker.keyView] through [AppWindows.keyOfView]): Close Window asks it to close as
+///   its red button does ([AppWindows.requestClose]); grey before the first focus event and while a sheet shows there.
+/// - **Project window items** (Close Window there, Open Recent, Reload, Find there, Undo/Redo, View-graph, Change, Go)
+///   are grey while a sheet shows in the project window (I3). The graph items are also grey while no graph is bound,
+///   while the runner is busy and while the working copy is stale ([GraphViewModel.actionsEnabled]).
+/// - **Change items** act on [GraphViewModel.actionTarget] (the selection, else @), pass its id in full and name it:
+///   "@", else max(prefix, 8) characters of the change id. Edit and Revert are grey while the target is @.
+/// - **Text first:** Undo and Redo act on a focused text field before the graph; Cut, Copy, Paste and Select All send
+///   their text intents to the focused text field and are grey without one.
+/// - Items whose handler story has not landed stay grey: Describe… and the app's Help. Edit Configurations… opens the
+///   jj log Configurations window (Story 10.22). Change › Fetch and Push… run the bound graph's sync (Story 11.8) while
+///   it allows them.
+///
+/// Its listeners hear a change after the current frame's work (a microtask): sheets come and go while the tree builds.
+@inject
+@singleton
+class AppMenuModel extends ChangeNotifier {
+  /// The model over [_tracker], [_session], [_settings], the project window's [graph], [_projectsSearch], the app's
+  /// [_windows], the window [_actions] (the coordinator) and [_openUrl] (Help › jj Documentation).
+  AppMenuModel(
+    this._tracker,
+    this._session,
+    this._settings,
+    this.graph,
+    this._projectsSearch,
+    this._windows,
+    this._actions,
+    this._openUrl,
+  ) {
+    _tracker.addListener(_changed);
+    _session.addListener(_changed);
+    _settings.addListener(_changed);
+    ZsSheet.openViews.addListener(_changed);
+    graph.addListener(_graphChanged);
+    FocusManager.instance.addListener(_changed);
+    _chromeChanges = ZanshinShell.onWindowChromeChanged.listen(_chromeChanged);
+    // The injected graph may hold a binding already.
+    _graphChanged();
+  }
+
+  /// The primary focus's context while it is inside a text field.
+  static BuildContext? get _textField {
+    final BuildContext? focus = FocusManager.instance.primaryFocus?.context;
+    return focus?.findAncestorStateOfType<EditableTextState>() == null ? null : focus;
+  }
+
+  /// Sends [intent] to the focused text field; grey without one.
+  static VoidCallback? _intent(Intent intent) {
+    final BuildContext? focus = _textField;
+    return focus == null ? null : () => Actions.maybeInvoke(focus, intent);
+  }
+
+  static VoidCallback _run(Future<Object?> Function() action) =>
+      () => unawaited(
+        action().catchError((Object error, StackTrace stackTrace) {
+          _log.severe('A menu command failed', error, stackTrace);
+          return null;
+        }),
+      );
+
+  /// "‹verb› ‹target›" of [action], for Undo and Redo.
+  static String actionName(AppLocalizations s, GraphViewModel model, GraphAction action) {
+    String name(String id) => targetName(model, id);
+    String names(List<String> ids) => ids.map(name).join(', ');
+    return switch (action) {
+      GraphAbandon(:final List<String> ids) => s.menuAbandonTarget(names(ids)),
+      GraphEdit(:final String id) => s.menuChangeEditTarget(name(id)),
+      GraphDescribe(:final String id) => s.menuDescribeTarget(name(id)),
+      GraphNew(:final List<String> parents) when parents.length > 1 => s.menuNewMerge(
+        name(parents.last),
+        names(parents.sublist(0, parents.length - 1)),
+      ),
+      GraphNew() => s.menuNewChange,
+      GraphRebase(
+        :final List<String> source,
+        :final List<String> revisions,
+        :final List<String> onto,
+        :final List<String> insertAfter,
+        :final List<String> insertBefore,
+      ) =>
+        insertAfter.isNotEmpty
+            ? s.menuRebaseAfter(names(<String>[...source, ...revisions]), names(insertAfter))
+            : insertBefore.isNotEmpty
+            ? s.menuRebaseBefore(names(<String>[...source, ...revisions]), names(insertBefore))
+            : s.menuRebaseOnto(names(<String>[...source, ...revisions]), names(onto)),
+      GraphDuplicate(:final List<String> revisions, :final List<String> onto) => s.menuDuplicateOnto(
+        names(revisions),
+        names(onto),
+      ),
+      GraphRevert(:final String id) => s.menuRevertTarget(name(id)),
+      GraphSquash(:final String? revision, :final List<String> from) => s.menuSquashTarget(
+        revision != null
+            ? name(revision)
+            : from.isNotEmpty
+            ? names(from)
+            : '@', // l10n-ignore: jj's symbol
+      ),
+      GraphAbsorb(:final String id) => s.menuAbsorbName(name(id)),
+      GraphCommit(:final String id) => s.menuCommitTarget(name(id)),
+      GraphSplit(:final String id) => s.menuSplitTarget(name(id)),
+      GraphBookmarkCreate(:final List<String> names) => s.menuBookmarkCreate(names.join(', ')),
+      GraphBookmarkDelete(:final List<String> names) => s.menuBookmarkDelete(names.join(', ')),
+      GraphBookmarkMove(:final List<String> names) => s.menuBookmarkMove(names.join(', ')),
+      GraphBookmarkRename(:final String oldName) => s.menuBookmarkRename(oldName),
+      GraphBookmarkTrack(:final String name, :final String remote) => s.menuBookmarkTrack(
+        '$name@$remote', // l10n-ignore: symbol
+      ),
+      GraphBookmarkUntrack(:final String name, :final String remote) => s.menuBookmarkUntrack(
+        '$name@$remote', // l10n-ignore: symbol
+      ),
+      GraphBookmarkForget(:final String name) => s.menuBookmarkForget(name),
+      GraphTagSet(:final List<String> names) => s.menuTagSet(names.join(', ')),
+      GraphTagDelete(:final List<String> names) => s.menuTagDelete(names.join(', ')),
+      GraphTagTrack(:final String name, :final String remote) => s.menuTagTrack(
+        '$name@$remote', // l10n-ignore: symbol
+      ),
+      GraphTagUntrack(:final String name, :final String remote) => s.menuTagUntrack(
+        '$name@$remote', // l10n-ignore: symbol
+      ),
+      GraphUndo(:final GraphAction of) || GraphRedo(:final GraphAction of) => actionName(s, model, of),
+      GraphLoggedOperation(:final String command) => command,
+      GraphOpRestore(:final String operation) => s.menuRestoreOperation(operation),
+    };
+  }
+
+  /// The menus before the model exists (the boot): the system's items only.
+  static List<PlatformMenuItem> bootMenus(AppLocalizations s) => <PlatformMenuItem>[
+    _appMenu(s, onSettings: null),
+    PlatformMenu(
+      label: s.menuWindow,
+      menus: const <PlatformMenuItem>[
+        PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.minimizeWindow),
+        PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.zoomWindow),
+        PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.arrangeWindowsInFront),
+      ],
+    ),
+  ];
+
+  static PlatformMenu _appMenu(AppLocalizations s, {required VoidCallback? onSettings}) => PlatformMenu(
+    label: mainWindowTitle,
+    menus: <PlatformMenuItem>[
+      const PlatformMenuItemGroup(
+        members: <PlatformMenuItem>[PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.about)],
+      ),
+      PlatformMenuItemGroup(
+        members: <PlatformMenuItem>[
+          PlatformMenuItem(
+            label: s.settingsEllipsis,
+            shortcut: const SingleActivator(LogicalKeyboardKey.comma, meta: true),
+            onSelected: onSettings,
+          ),
+        ],
+      ),
+      const PlatformMenuItemGroup(
+        members: <PlatformMenuItem>[PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.servicesSubmenu)],
+      ),
+      const PlatformMenuItemGroup(
+        members: <PlatformMenuItem>[
+          PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.hide),
+          PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.hideOtherApplications),
+          PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.showAllApplications),
+        ],
+      ),
+      const PlatformMenuItemGroup(
+        members: <PlatformMenuItem>[PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.quit)],
+      ),
+    ],
+  );
+
+  /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
+  /// grey with no key window and for Settings, Zoom only for Projects and Configurations, all for the project window.
+  /// While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story 11.28).
+  static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
+    final bool all = key != null && key != settingsWindowKey;
+    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey;
+    return <String, bool>{
+      _minimize: all && !resizableDialog && !fullScreen,
+      _zoom: all && !fullScreen,
+      _fullScreen: all && !resizableDialog,
+    };
+  }
+
+  /// The views whose windows are in full screen, after the shell's chrome reports. Each window root watches its view
+  /// before anyone can enter full screen, and the model is made before the first window opens (`main.dart` builds
+  /// `component.application` before `app.start()`), so the change stream alone sees every entry and exit. The engine
+  /// never reuses a view id, so a closed window's id left here is harmless.
+  final _fullScreenViews = <int>{};
+  late final StreamSubscription<WindowChromeChange> _chromeChanges;
+
+  final ActiveWindowTracker _tracker;
+  final ProjectSession _session;
+
+  /// The settings, whose `appearance.zoom` View › Zoom In, Zoom Out and Actual Size read and write (Story 11.20).
+  final SettingsStore _settings;
+
+  /// The Projects content's search, for Edit › Find while Projects is key.
+  final ProjectsSearchFocus _projectsSearch;
+  final AppWindows _windows;
+  final AppWindowActions _actions;
+
+  /// Opens a URL in the browser.
+  final OpenUrl _openUrl;
+
+  /// The project window's graph, once it publishes one; the model reads it and never disposes it.
+  final ActiveGraph graph;
+  GraphMenuBinding? _bound;
+
+  var _scheduled = false;
+  var _disposed = false;
+
+  /// The key of the key window, or null.
+  String? get _keyWindow => switch (_tracker.keyView) {
+    final int view => _windows.keyOfView(view),
+    null => null,
+  };
+
+  bool get _projectSheet => _sheetIn(mainWindowKey);
+
+  /// The bound graph while its items may act: no sheet in the project window, no action running, not stale.
+  GraphMenuBinding? get _ready {
+    final GraphMenuBinding? bound = graph.value;
+    return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;
+  }
+
+  void _chromeChanged(WindowChromeChange change) {
+    final bool changed = change.chrome.fullScreen
+        ? _fullScreenViews.add(change.viewId)
+        : _fullScreenViews.remove(change.viewId);
+    if (changed) {
+      _changed();
+    }
+  }
+
+  /// Sets the zoom to [percent]; null (grey) when [percent] is the zoom already.
+  VoidCallback? _zoomTo(int percent) {
+    if (percent == zoomStepOf(_settings.value.appearance.zoom)) {
+      return null;
+    }
+    return () => unawaited(_settings.update((s) => s.copyWith.appearance(zoom: percent)));
+  }
+
+  void _graphChanged() {
+    _bound?.model.removeListener(_changed);
+    _bound?.preferences.removeListener(_changed);
+    _bound?.sync?.removeListener(_changed);
+    _bound = graph.value;
+    _bound?.model.addListener(_changed);
+    _bound?.preferences.addListener(_changed);
+    _bound?.sync?.addListener(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    if (_scheduled || _disposed) {
+      return;
+    }
+    _scheduled = true;
+    scheduleMicrotask(() {
+      _scheduled = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
+  }
+
+  bool _sheetIn(String? key) {
+    final int? view = key == null ? null : _windows.viewIdOf(key);
+    return view != null && ZsSheet.openViews.value.contains(view);
+  }
+
+  /// The eight top menus in [s]'s strings.
+  List<PlatformMenuItem> menus(AppLocalizations s) {
+    final String? key = _keyWindow;
+    final bool projectSheet = _projectSheet;
+    final GraphMenuBinding? ready = _ready;
+    final GraphViewModel? model = ready?.model;
+    final GraphLayout? layout = model?.layout;
+    final BuildContext? text = _textField;
+
+    // Change: the target, and whether it is @.
+    final String? target = model != null && model.hasActions ? model.actionTarget : null;
+    final int? atNode = layout?.workingCopyIndex;
+    final bool targetIsAt = target != null && atNode != null && layout!.keyOf(atNode) == target;
+    final String? named = target == null ? null : targetName(model!, target);
+    VoidCallback? change(GraphAction Function(String id) action, {bool notOnAt = false}) =>
+        target == null || (notOnAt && targetIsAt) ? null : _run(() => model!.run(action(target)));
+
+    // Undo and Redo: a text field first, else Zanshin's own operation.
+    final GraphOutcome? undoable = model != null && model.hasActions ? model.undoable : null;
+    final GraphOutcome? redoable = model != null && model.hasActions ? model.redoable : null;
+
+    // Go: the selection's first parent and first child.
+    final String? selected = model?.selected;
+    final int? selectedNode = selected == null ? null : layout?.indexOfKey(selected);
+    String? parent;
+    String? child;
+    if (selectedNode != null) {
+      final ({int start, int end}) parents = layout!.parentEdges(selectedNode);
+      // A folded stack's node has a synthetic key no jj verb may get: it counts as none.
+      String? real(int node) => layout.isStackNode(node) ? null : layout.keyOf(node);
+      if (parents.start < parents.end) {
+        parent = real(layout.parentOf(parents.start));
+      }
+      final ({int start, int end}) children = layout.childEdges(selectedNode);
+      if (children.start < children.end) {
+        child = real(layout.childOf(layout.childEdgeAt(children.start)));
+      }
+    }
+    VoidCallback? goTo(String? key) => key == null
+        ? null
+        : () {
+            model!
+              ..select(key)
+              ..revealKey(key);
+          };
+
+    // Find: Projects' own search while it is key, else the graph search in the project window.
+    final VoidCallback? projects = key == projectsWindowKey ? _projectsSearch.focus : null;
+    final VoidCallback? focusSearch = ready?.focusSearch;
+    final VoidCallback? find = projects != null
+        ? (_sheetIn(projectsWindowKey) ? null : projects)
+        : focusSearch == null
+        ? null
+        : () {
+            _windows.activate(mainWindowKey);
+            focusSearch();
+          };
+
+    final GraphPreferences? preferences = ready?.preferences;
+    final bool canReload = (_session.repo != null || graph.value != null) && !projectSheet;
+    final int zoom = zoomStepOf(_settings.value.appearance.zoom);
+    final VoidCallback openProjects = _run(_actions.openProjects);
+
+    return <PlatformMenuItem>[
+      _appMenu(s, onSettings: _run(_actions.openSettings)),
+      PlatformMenu(
+        label: s.menuFile,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.capsuleAllProjects,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyO, meta: true, shift: true),
+                onSelected: openProjects,
+              ),
+              _openRecent(s, projectSheet ? null : _actions),
+              PlatformMenuItem(
+                label: s.capsuleProjectSettings,
+                onSelected: _session.repo == null
+                    ? null
+                    : _run(() => _actions.openSettings(target: SettingsTarget.project)),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuCloseWindow,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyW, meta: true),
+                onSelected: key == null || _sheetIn(key) ? null : () => _windows.requestClose(key),
+              ),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuEdit,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: text != null || undoable == null
+                    ? s.menuUndoPlain
+                    : s.menuUndo(actionName(s, model!, undoable.action)),
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyZ, meta: true),
+                onSelected: text != null
+                    ? () => Actions.maybeInvoke(text, const UndoTextIntent(SelectionChangedCause.keyboard))
+                    : undoable == null
+                    ? null
+                    : _run(model!.undoLast),
+              ),
+              PlatformMenuItem(
+                label: text != null || redoable == null
+                    ? s.menuRedoPlain
+                    : s.menuRedo(actionName(s, model!, redoable.action)),
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyZ, meta: true, shift: true),
+                onSelected: text != null
+                    ? () => Actions.maybeInvoke(text, const RedoTextIntent(SelectionChangedCause.keyboard))
+                    : redoable == null
+                    ? null
+                    : _run(model!.redoLast),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuCut,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyX, meta: true),
+                onSelected: _intent(const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard)),
+              ),
+              PlatformMenuItem(
+                label: s.menuCopy,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyC, meta: true),
+                onSelected: _intent(CopySelectionTextIntent.copy),
+              ),
+              PlatformMenuItem(
+                label: s.menuPaste,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyV, meta: true),
+                onSelected: _intent(const PasteTextIntent(SelectionChangedCause.keyboard)),
+              ),
+              PlatformMenuItem(
+                label: s.menuSelectAll,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyA, meta: true),
+                onSelected: _intent(const SelectAllTextIntent(SelectionChangedCause.keyboard)),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuFind,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyF, meta: true),
+                onSelected: find,
+              ),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuView,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuFree,
+                shortcut: const SingleActivator(LogicalKeyboardKey.digit1, meta: true),
+                onSelected: preferences == null ? null : () => preferences.setLayout(GraphMode.free),
+              ),
+              PlatformMenuItem(
+                label: s.menuCompact,
+                shortcut: const SingleActivator(LogicalKeyboardKey.digit2, meta: true),
+                onSelected: preferences == null ? null : () => preferences.setLayout(GraphMode.compact),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuDetailedCards,
+                onSelected: preferences == null
+                    ? null
+                    : () => preferences.setDetailedCards(!preferences.options.detailedCards),
+              ),
+              PlatformMenuItem(
+                label: s.menuGroupStacks,
+                onSelected: preferences == null ? null : () => preferences.setGroupStacks(!preferences.groupStacks),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuEditConfigurations,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyL, meta: true, alt: true),
+                onSelected: _run(_actions.openRevsetConfigs),
+              ),
+              PlatformMenuItem(
+                label: s.menuShowMinimap,
+                onSelected: preferences == null ? null : () => preferences.setShowMinimap(!preferences.showMinimap),
+              ),
+              PlatformMenuItem(
+                label: s.menuReload,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyR, meta: true),
+                onSelected: canReload
+                    ? () {
+                        _session.refresh();
+                        graph.value?.model.reload();
+                      }
+                    : null,
+              ),
+            ],
+          ),
+          // Zoom (Story 11.20; DS readme › View): Settings › General › Zoom's steps, in every window; each item grey
+          // at its end.
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuZoomIn,
+                shortcut: const CharacterActivator('+', meta: true),
+                onSelected: _zoomTo(zoomInFrom(zoom)),
+              ),
+              PlatformMenuItem(
+                label: s.menuZoomOut,
+                shortcut: const SingleActivator(LogicalKeyboardKey.minus, meta: true),
+                onSelected: _zoomTo(zoomOutFrom(zoom)),
+              ),
+              PlatformMenuItem(
+                label: s.menuActualSize,
+                shortcut: const SingleActivator(LogicalKeyboardKey.digit0, meta: true),
+                onSelected: _zoomTo(zoomActualSize),
+              ),
+            ],
+          ),
+          const PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.toggleFullScreen)],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuChange,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuNewChange,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyN, meta: true),
+                onSelected: change((id) => GraphNew(parents: <String>[id])),
+              ),
+              PlatformMenuItem(label: s.menuDescribe),
+              PlatformMenuItem(
+                label: named == null || targetIsAt ? s.menuChangeEdit : s.menuChangeEditTarget(named),
+                onSelected: change(GraphEdit.new, notOnAt: true),
+              ),
+              PlatformMenuItem(
+                label: named == null ? s.menuSquash : s.menuSquashTarget(named),
+                onSelected: switch (ready?.squash) {
+                  final ValueChanged<String> squash when target != null => () => squash(target),
+                  _ => change((id) => GraphSquash(revision: id)),
+                },
+              ),
+              PlatformMenuItem(
+                label: named == null ? s.menuAbsorb : s.menuAbsorbTarget(named),
+                onSelected: change(GraphAbsorb.new),
+              ),
+              PlatformMenuItem(
+                label: named == null || targetIsAt ? s.menuRevert : s.menuRevertTarget(named),
+                onSelected: change(GraphRevert.new, notOnAt: true),
+              ),
+              PlatformMenuItem(
+                label: named == null ? s.menuAbandon : s.menuAbandonTarget(named),
+                shortcut: const SingleActivator(LogicalKeyboardKey.backspace, meta: true),
+                onSelected: change((id) => GraphAbandon(<String>[id])),
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuFetch,
+                onSelected: switch (ready?.sync) {
+                  final GraphMenuSync sync when sync.canFetch => _run(sync.fetch),
+                  _ => null,
+                },
+              ),
+              PlatformMenuItem(
+                label: s.menuPush,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyP, meta: true, shift: true),
+                onSelected: switch (ready?.sync) {
+                  final GraphMenuSync sync when sync.canPush => sync.openPush,
+                  _ => null,
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuGo,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.menuGoSelection,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyJ, meta: true),
+                onSelected: selected == null ? null : model!.scrollToSelection,
+              ),
+              PlatformMenuItem(
+                label: s.menuGoWorkingCopy,
+                shortcut: const SingleActivator(LogicalKeyboardKey.keyJ, meta: true, shift: true),
+                onSelected: atNode == null ? null : model!.scrollToWorkingCopy,
+              ),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(label: s.menuGoParent, onSelected: goTo(parent)),
+              PlatformMenuItem(label: s.menuGoChild, onSelected: goTo(child)),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuWindow,
+        menus: <PlatformMenuItem>[
+          const PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.minimizeWindow),
+              PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.zoomWindow),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformMenuItem(
+                label: s.projectsTitle,
+                onSelected: openProjects,
+              ),
+            ],
+          ),
+          const PlatformMenuItemGroup(
+            members: <PlatformMenuItem>[
+              PlatformProvidedMenuItem(type: PlatformProvidedMenuItemType.arrangeWindowsInFront),
+            ],
+          ),
+        ],
+      ),
+      PlatformMenu(
+        label: s.menuHelp,
+        menus: <PlatformMenuItem>[
+          PlatformMenuItem(label: s.menuAppHelp(mainWindowTitle)),
+          PlatformMenuItem(
+            label: s.menuToolDocumentation('jj'), // l10n-ignore: jj's name
+            onSelected: _run(() => _openUrl(jjDocumentationUrl)),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  /// What `zanshin/menu_state`'s `apply` gets: the toggles' checked state, by top-menu and item title in [s]'s strings,
+  /// [windowItemsEnabled] of the key window, and the full-screen item's title by selector: "Exit Full Screen" while the
+  /// key window is in full screen, else "Enter Full Screen". The engine builds its menus without validation, so AppKit
+  /// never retitles or greys these items itself.
+  Map<String, Object> nativeState(AppLocalizations s) {
+    final GraphPreferences? preferences = graph.value?.preferences;
+    final String? key = _keyWindow;
+    // A key view without a live window counts as no key window, as for `enabled`.
+    final bool fullScreen = key != null && _fullScreenViews.contains(_tracker.keyView);
+    Map<String, Object> toggle(String item, bool checked) => <String, Object>{
+      'menu': s.menuView,
+      'item': item,
+      'checked': checked,
+    };
+    return <String, Object>{
+      'checked': <Map<String, Object>>[
+        toggle(s.menuDetailedCards, preferences?.options.detailedCards ?? false),
+        toggle(s.menuGroupStacks, preferences?.groupStacks ?? false),
+        toggle(s.menuShowMinimap, preferences?.showMinimap ?? false),
+      ],
+      'enabled': windowItemsEnabled(key, fullScreen: fullScreen),
+      'titles': <String, String>{_fullScreen: fullScreen ? s.menuExitFullScreen : s.menuEnterFullScreen},
+    };
+  }
+
+  /// File › Open Recent: the session's Recent, each opening as the capsule's row does; grey without [actions] or
+  /// without a recent project.
+  PlatformMenuItem _openRecent(AppLocalizations s, AppWindowActions? actions) {
+    final List<ProjectEntry> recent = _session.recent;
+    if (actions == null || recent.isEmpty) {
+      return PlatformMenuItem(label: s.menuOpenRecent);
+    }
+    return PlatformMenu(
+      label: s.menuOpenRecent,
+      menus: <PlatformMenuItem>[
+        for (final ProjectEntry project in recent)
+          PlatformMenuItem(
+            label: project.name,
+            onSelected: _run(() => openRecentProject(_session, actions, project.path)),
+          ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tracker.removeListener(_changed);
+    _session.removeListener(_changed);
+    ZsSheet.openViews.removeListener(_changed);
+    FocusManager.instance.removeListener(_changed);
+    unawaited(_chromeChanges.cancel());
+    _settings.removeListener(_changed);
+    graph.removeListener(_graphChanged);
+    _bound?.model.removeListener(_changed);
+    _bound?.preferences.removeListener(_changed);
+    _bound?.sync?.removeListener(_changed);
+    super.dispose();
+  }
+}
+
+/// The native menu bar over [child]: [model]'s menus, or the boot's system items until it arrives. Its shape stays the
+/// same either way, so [child] (the window manager) is never rebuilt from scratch.
+class AppMenuBar extends StatelessWidget {
+  /// The menu bar of [model] above [child].
+  @assistedInject
+  const AppMenuBar({@assisted required this.model, @assisted required this.child, @assisted super.key});
+
+  static Future<void> _apply(Map<String, Object> state) async {
+    try {
+      await menuStateChannel.invokeMethod<void>('apply', state);
+    } on MissingPluginException {
+      // No runner handler: tests and other platforms.
+    } on PlatformException catch (error) {
+      _log.warning('The menu state was not applied', error);
+    }
+  }
+
+  /// The menus' state; null during the boot.
+  final AppMenuModel? model;
+
+  /// The windows.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable?>[model]),
+    builder: (context, child) {
+      final AppLocalizations strings = platformStrings();
+      if (model case final AppMenuModel model) {
+        final Map<String, Object> state = model.nativeState(strings);
+        // After the frame: behind the engine's `Menu.setMenus` of this build on the same messenger.
+        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_apply(state)));
+      }
+      return PlatformMenuBar(
+        menus: model?.menus(strings) ?? AppMenuModel.bootMenus(strings),
+        child: child,
+      );
+    },
+    child: child,
+  );
+}

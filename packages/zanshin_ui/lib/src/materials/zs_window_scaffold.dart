@@ -9,15 +9,6 @@ import '../design/zs_metrics.dart';
 import '../design/zs_type.dart';
 import 'zs_window_fill.dart';
 
-/// Where a [ZsWindowScaffold]'s header row puts its items.
-enum ZsWindowHeaderAlign {
-  /// The title at the start, the header's controls after it at the end edge (`.zs-win-hd`; Projects).
-  start,
-
-  /// Everything centred in the window, both paddings `--chrome-first-x` (`.zs-win-hd.is-center`; Settings' tabs).
-  center,
-}
-
 /// A window of its own — Settings, Projects, jj log Configurations — as DS components/window/window.css:20-43 draws it
 /// (Window.prompt.md:14-23; readme.md:187-194): [ZsWindowFill] edge to edge, a 52 pt header row that shares its row
 /// with the system's traffic lights, a `--fl-border` hairline under it, then the [body].
@@ -127,6 +118,15 @@ class ZsWindowScaffold extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Where a [ZsWindowScaffold]'s header row puts its items.
+enum ZsWindowHeaderAlign {
+  /// The title at the start, the header's controls after it at the end edge (`.zs-win-hd`; Projects).
+  start,
+
+  /// Everything centred in the window, both paddings `--chrome-first-x` (`.zs-win-hd.is-center`; Settings' tabs).
+  center,
 }
 
 /// The window's header row: the title and the header controls on the drag area, centred on the traffic lights.

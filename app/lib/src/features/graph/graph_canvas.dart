@@ -12,12 +12,12 @@ import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry, ShowEntry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import 'day_axis.dart';
 import 'graph_card.dart';
 import 'graph_content.dart';
+import 'graph_day_axis.dart';
 import 'graph_drag.dart';
 import 'graph_drop_menu.dart';
-import 'graph_edges.dart';
+import 'graph_edge_painter.dart';
 import 'graph_focus.dart';
 import 'graph_gap_callout.dart';
 import 'graph_gaps.dart';
@@ -445,8 +445,6 @@ class _CanvasController extends ChangeNotifier {
   Duration? get _transitionElapsed =>
       _moving != null && _transition.isAnimating ? _transition.duration! * _transition.value : null;
 
-  // ---- lifecycle ----
-
   /// Keeps [inputs] and starts following their listenables and the scroll controllers.
   void attach(_CanvasInputs inputs) {
     _inputs = inputs;
@@ -606,8 +604,6 @@ class _CanvasController extends ChangeNotifier {
     super.dispose();
   }
 
-  // ---- content ----
-
   void _scheduleContent() {
     _settle?.cancel();
     _settle = _inputs.content == null ? null : Timer(graphContentSettle, _loadContent);
@@ -661,8 +657,6 @@ class _CanvasController extends ChangeNotifier {
       cards.cardRect = null;
     }
   }
-
-  // ---- drag-and-drop (Story 10.10) ----
 
   void _attachDrag(GraphDrag? drag) {
     drag
@@ -814,8 +808,6 @@ class _CanvasController extends ChangeNotifier {
     }
   }
 
-  // ---- hover: the focus path, the peek, the tooltips ----
-
   void _hoverChanged() {
     _updateFocus();
     _syncPeek();
@@ -926,8 +918,6 @@ class _CanvasController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- stacks (Story 10.17) ----
-
   /// The run [key] is a member or the stack of, with the member a toggle keeps in place.
   ({int run, String anchor})? _runOfKey(String key) {
     final GraphLayout layout = _inputs.layout;
@@ -1032,8 +1022,6 @@ class _CanvasController extends ChangeNotifier {
       );
     }
   }
-
-  // ---- gaps (Story 10.19) ----
 
   /// A hover over the canvas: the gap target under it (never over a card, while a menu is open or a pan runs).
   void _hoverAt(Offset local) {
@@ -1142,8 +1130,6 @@ class _CanvasController extends ChangeNotifier {
     );
   }
 
-  // ---- operations (Story 10.20) ----
-
   /// Runs [transition] from its start; a running one ends at once (the viewport starts from its landed rects).
   void _startTransition(GraphTransition transition) {
     _moving = transition;
@@ -1199,8 +1185,6 @@ class _CanvasController extends ChangeNotifier {
       _openPeek();
     }
   }
-
-  // ---- the gap reveal's flash (Story 10.19) ----
 
   void _flashChanged() {
     final GraphFlash? flash = _inputs.flash?.value;
@@ -1281,8 +1265,6 @@ class _CanvasController extends ChangeNotifier {
     _inputs.onUserScroll?.call(amount);
   }
 
-  // ---- reveals, the pulse, @'s direction ----
-
   void _userSelected() {
     final String? key = _inputs.cards.selected.value;
     if (key != null) {
@@ -1362,8 +1344,6 @@ class _CanvasController extends ChangeNotifier {
       Paint()..color = accent.withValues(alpha: accent.a * .8 * (1 - eased)),
     );
   }
-
-  // ---- what the build reads ----
 
   // A viewport resize changes the window without changing an offset.
   bool _onMetrics(ScrollMetricsNotification notification) {

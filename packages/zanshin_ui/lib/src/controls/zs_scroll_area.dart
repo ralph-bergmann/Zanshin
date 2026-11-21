@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../design/zs_colors.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
-import '../design/zs_root.dart';
+import '../design/zs_shell_scope.dart';
 import 'zs_control.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';

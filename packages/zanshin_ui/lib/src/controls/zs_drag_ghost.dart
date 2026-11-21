@@ -13,21 +13,6 @@ import '../icons/zanshin_icon.dart';
 import '../materials/zs_surface.dart';
 import 'zs_control_text.dart';
 
-/// What a [ZsDragGhost] carries (DS components/overlays/DragGhost.prompt.md:12). Story 10.10 adds the graph's kinds.
-enum ZsDragGhostKind {
-  /// A project of the Projects tree: its status dot, then its name.
-  project,
-
-  /// A group of the Projects tree: the folder glyph, then its name.
-  group,
-
-  /// A change of the graph (Story 10.10): the `@` badge on the working copy, the id, then the subject.
-  change,
-
-  /// A local bookmark (Story 10.10): the bookmark glyph, then its name in mono, on a pill.
-  bookmark,
-}
-
 /// The chip that follows the pointer while a row is dragged (Story 11.15 item 8; DS
 /// components/overlays/DragGhost.{prompt.md,jsx}; overlays.css:41-60).
 ///
@@ -224,6 +209,21 @@ class ZsDragGhost extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a [ZsDragGhost] carries (DS components/overlays/DragGhost.prompt.md:12). Story 10.10 adds the graph's kinds.
+enum ZsDragGhostKind {
+  /// A project of the Projects tree: its status dot, then its name.
+  project,
+
+  /// A group of the Projects tree: the folder glyph, then its name.
+  group,
+
+  /// A change of the graph (Story 10.10): the `@` badge on the working copy, the id, then the subject.
+  change,
+
+  /// A local bookmark (Story 10.10): the bookmark glyph, then its name in mono, on a pill.
+  bookmark,
 }
 
 /// The id as menus and the card show it: the prefix bold, max(prefix, 8) characters, one `Text.rich`.

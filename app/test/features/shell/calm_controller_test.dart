@@ -117,7 +117,6 @@ void main() {
 
   test('a phase prints its flags', () {
     expect(const CalmPhase(calm: true).toString(), 'CalmPhase(calm: true, inspectorPinned: false)');
-    // ignore: prefer-moving-to-variable, compares the hash codes of two equal phases
     expect(const CalmPhase(calm: true).hashCode, const CalmPhase(calm: true).hashCode);
   });
 }

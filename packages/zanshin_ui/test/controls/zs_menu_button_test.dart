@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_button.dart';
-import 'package:zanshin_ui/src/controls/zs_menu.dart';
+import 'package:zanshin_ui/src/controls/zs_menu_anchor.dart';
+import 'package:zanshin_ui/src/controls/zs_menu_panel.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
@@ -161,7 +162,6 @@ void main() {
 
     final Widget active = host(active: true);
     await tester.pumpWidget(active);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZanshinIcon whenActive = tester.widget<ZanshinIcon>(glyph);
     final Color accent = whenActive.color!;
@@ -170,12 +170,10 @@ void main() {
 
     // Disabled, an active glyph keeps the button's ink, not the accent.
     await tester.pumpWidget(host(active: true, disabledReason: 'Another action runs'));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZanshinIcon whenDisabled = tester.widget<ZanshinIcon>(glyph);
     expect(whenDisabled.color, isNot(accent));
     await tester.pumpWidget(active);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
 
     await tester.tap(menuButton);

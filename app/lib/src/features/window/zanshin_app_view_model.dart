@@ -11,9 +11,9 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import 'code_font.dart';
+import 'installed_code_fonts.dart';
 import 'window_chrome_builder.dart';
-import 'window_zoom.dart';
+import 'window_zoom_box.dart';
 
 /// Theme state for a window root: the persisted [ThemeMode] and accent choice
 /// plus the live macOS shell theme, resolved into the mode `MaterialApp` should

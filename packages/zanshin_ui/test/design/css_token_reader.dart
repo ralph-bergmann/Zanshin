@@ -19,7 +19,9 @@ import 'dart:ui' show Color;
 
 import 'package:flutter/animation.dart' show Curves;
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
-import 'package:zanshin_ui/src/design/zs_values.dart';
+import 'package:zanshin_ui/src/design/zs_glass_filter.dart';
+import 'package:zanshin_ui/src/design/zs_linear_gradient.dart';
+import 'package:zanshin_ui/src/design/zs_shadow.dart';
 
 /// The design system, relative to `packages/zanshin_ui/`, where `flutter test` runs.
 const dsRoot = '../../_bmad-output/implementation-artifacts/design_system';

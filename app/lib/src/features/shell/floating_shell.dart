@@ -9,13 +9,14 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'calm_controller.dart';
 import 'graph_insets.dart';
-import 'pinned_panel.dart';
-import 'rail.dart';
 import 'rail_preview.dart';
 import 'shell_controller.dart';
 import 'shell_layout.dart';
+import 'shell_panel_motion.dart';
+import 'shell_panels.dart';
+import 'shell_rail.dart';
 import 'shell_scope.dart';
-import 'top_bar.dart';
+import 'shell_top_bar.dart';
 
 /// How long the minimap card takes to follow a new width (design float.css `.gmini`, 200 ms on `--ease-state`).
 const _minimapResize = Duration(milliseconds: 200);

@@ -15,37 +15,6 @@ import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 import 'zs_tooltip.dart';
 
-/// A toast's tone (DS components/overlays/Toast.jsx:5; overlays.css:7-11).
-enum ZsToastTone {
-  /// What happened, with Undo: no glyph.
-  success,
-
-  /// Refused, nothing changed: the `conflict` glyph in `--warn`.
-  warn,
-
-  /// Failed, with an action such as Retry: the `alert` glyph in `--rem`, role alert.
-  error,
-}
-
-/// One of a toast's quiet pill buttons (Undo, Redo, Retry).
-@immutable
-class ZsToastAction {
-  /// A button labelled [label] whose tooltip is [tooltip], the jj command it runs.
-  const ZsToastAction({required this.label, required this.tooltip, required this.onPressed, this.identifier});
-
-  /// The verb.
-  final String label;
-
-  /// The jj command it runs.
-  final String tooltip;
-
-  /// Runs on activation.
-  final VoidCallback onPressed;
-
-  /// The button's `Semantics(identifier:)`.
-  final String? identifier;
-}
-
 /// The operation toast's look (DS components/overlays/Toast.{jsx,prompt.md}; overlays.css:4-22): a 36 px
 /// (`--control-lg`) glass pill — `ZsGlass(fill: strong, blur: regular, radius: radiusPill)` — padding 0 5 0 15, gap 8;
 /// the warn or error glyph (md, margin-left −3), [message] in `--type-control` `--text` on one line, ellipsized; the
@@ -99,6 +68,37 @@ class ZsToast extends StatefulWidget {
 
   @override
   State<ZsToast> createState() => _ZsToastState();
+}
+
+/// A toast's tone (DS components/overlays/Toast.jsx:5; overlays.css:7-11).
+enum ZsToastTone {
+  /// What happened, with Undo: no glyph.
+  success,
+
+  /// Refused, nothing changed: the `conflict` glyph in `--warn`.
+  warn,
+
+  /// Failed, with an action such as Retry: the `alert` glyph in `--rem`, role alert.
+  error,
+}
+
+/// One of a toast's quiet pill buttons (Undo, Redo, Retry).
+@immutable
+class ZsToastAction {
+  /// A button labelled [label] whose tooltip is [tooltip], the jj command it runs.
+  const ZsToastAction({required this.label, required this.tooltip, required this.onPressed, this.identifier});
+
+  /// The verb.
+  final String label;
+
+  /// The jj command it runs.
+  final String tooltip;
+
+  /// Runs on activation.
+  final VoidCallback onPressed;
+
+  /// The button's `Semantics(identifier:)`.
+  final String? identifier;
 }
 
 /// The host's copy of a [ZsToast] with another [ZsToast.actionFocusSkip].

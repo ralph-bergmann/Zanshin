@@ -10,11 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/backend_graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_cuts.dart';
-import 'package:zanshin/src/features/graph/graph_edges.dart';
+import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
 import 'package:zanshin/src/features/graph/graph_gaps.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
-import 'package:zanshin/src/features/graph/layout_invariants.dart';
+import 'package:zanshin/src/features/graph/layout_invariant.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 typedef _Reply = ({GraphTopologyView topology, GraphGridView grid});

@@ -6,8 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
-import 'package:zanshin_ui/src/controls/zs_field_list.dart';
+import 'package:zanshin_ui/src/controls/zs_field_list_row.dart';
 import 'package:zanshin_ui/src/controls/zs_kbd.dart';
+import 'package:zanshin_ui/src/controls/zs_search_field.dart';
 import 'package:zanshin_ui/src/controls/zs_text_field.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
@@ -79,11 +80,9 @@ void main() {
       addTearDown(states.dispose);
       await tester.pumpWidget(_field(ZsTextField(statesController: states)));
       final Finder field = find.byType(ZsTextField);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.borderStrong, inset: 1)));
       states.value = <WidgetState>{WidgetState.focused};
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.accentLine, inset: 1)));
     });
@@ -99,12 +98,10 @@ void main() {
       addTearDown(secondFocus.dispose);
       await tester.pumpWidget(_field(ZsTextField(controller: first, focusNode: firstFocus, placeholder: 'Summary')));
       await tester.pumpWidget(_field(ZsTextField(controller: second, focusNode: secondFocus, placeholder: 'Summary')));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       first.text = 'old';
       expect(tester.binding.hasScheduledFrame, isFalse, reason: 'the old controller no longer drives the field');
       firstFocus.requestFocus();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Finder field = find.byType(ZsTextField);
       expect(field, paints..something(ringOf(color: c.flBorder, inset: 1)), reason: 'nor does the old focus node');
@@ -112,7 +109,6 @@ void main() {
       await tester.pump();
       expect(find.text('Summary'), findsNothing);
       secondFocus.requestFocus();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.accentLine, inset: 1)));
     });
@@ -297,7 +293,6 @@ void main() {
           buttons: kSecondaryMouseButton,
         );
         await mouse.up();
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         for (final label in <String>['Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Select all']) {
           expect(find.text(label), findsOneWidget);
@@ -306,7 +301,6 @@ void main() {
         await tester.tap(find.text('Select all'));
         // The activation blink: off, then on, then the command.
         await tester.pump(const Duration(milliseconds: 200));
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(controller.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
       },
@@ -367,13 +361,10 @@ void main() {
       await tester.pumpWidget(_field(ZsTextField(focusNode: focus, fieldList: list)));
       focus.requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 0);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 2, reason: 'the disabled row is skipped');
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       expect(list.active, 0, reason: 'wrapping');
       await tester.sendKeyEvent(LogicalKeyboardKey.end);
@@ -409,11 +400,9 @@ void main() {
       addTearDown(states.dispose);
       await tester.pumpWidget(_field(ZsSearchField(statesController: states)));
       final Finder field = find.byType(ZsSearchField);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(rrectOf(color: c.flOn)));
       states.value = <WidgetState>{WidgetState.focused};
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(field, paints..something(ringOf(color: c.accentLine)));
     });
@@ -440,17 +429,14 @@ void main() {
       await tester.pumpWidget(
         _field(ZsSearchField(controller: second, focusNode: secondFocus, shortcutLabel: '/')),
       );
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       first.text = 'old';
       expect(tester.binding.hasScheduledFrame, isFalse, reason: 'the old controller no longer drives the field');
       final Finder keyCap = find.byType(ZsKbd);
       firstFocus.requestFocus();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(keyCap, findsOneWidget, reason: 'nor does the old focus node');
       secondFocus.requestFocus();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(keyCap, findsNothing);
       second.text = 'zan';
@@ -484,12 +470,10 @@ void main() {
       await tester.pumpWidget(_field(ZsSearchField(controller: controller, focusNode: focus)));
       focus.requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(controller.text, isEmpty);
       expect(focus.hasFocus, isTrue);
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(focus.hasFocus, isFalse);

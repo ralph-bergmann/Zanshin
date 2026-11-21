@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../widgetbook/catalogue.dart';
+import '../../widgetbook/zanshin_catalogue.dart';
 
 /// The DS manifest (`flutter test` runs in `app/`).
 const _manifest = '../_bmad-output/implementation-artifacts/design_system/_ds_manifest.json';

@@ -15,9 +15,9 @@ import '../../../l10n/strings.dart';
 import '../../../links.dart' show OpenUrl, jjDocumentationUrl;
 import '../../window/app_windows.dart';
 import '../active_graph.dart' show ActiveGraph, GraphMenuBinding;
-import '../graph_ports.dart' show jjLogCommand;
+import '../graph_actions.dart' show jjLogCommand;
 import '../graph_search_controller.dart';
-import '../graph_search_model.dart';
+import '../graph_shown_view.dart';
 import '../graph_view_model.dart';
 import 'revset_config_expression.dart';
 import 'revset_configs_draft.dart';
@@ -204,8 +204,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     super.dispose();
   }
 
-  // ── The project's graph ───────────────────────────────────────────────────
-
   void _bind() {
     _bound = _graph.value;
     _bound?.search?.addListener(_rebuild);
@@ -250,8 +248,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
       _ => null,
     };
   }
-
-  // ── The draft ─────────────────────────────────────────────────────────────
 
   void _draftChanged() {
     final bool dirty = draft.dirty;
@@ -305,8 +301,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
   void _duplicate(String name, AppLocalizations s) {
     draft.duplicate(s.revsetConfigsCopyName(name.isEmpty ? s.revsetConfigsUnnamed : name));
   }
-
-  // ── Saving and leaving ────────────────────────────────────────────────────
 
   void _save() {
     final GraphSettings saved = draft.applyTo(_settings.value.graph);
@@ -401,8 +395,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     }
     return KeyEventResult.ignored;
   }
-
-  // ── The preview ───────────────────────────────────────────────────────────
 
   /// The selected entry's command and the expression its count asks for (null: none to count).
   ({String command, String? expression, ({String text, List<({int start, int end})?> ranges})? built}) _preview() {

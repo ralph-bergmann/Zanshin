@@ -8,11 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
-import 'package:zanshin/src/features/graph/graph_search_model.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_draft.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
@@ -530,7 +530,6 @@ void main() {
     final RevsetConfigsDraft draft = rig.state.draft;
     final List<String> closed = rig.windows.closed;
     final Finder discardDialog = find.text('Discard changes?');
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await rig.settle(tester);
     expect(closed, <String>[revsetConfigsWindowKey]);
@@ -540,23 +539,18 @@ void main() {
     await rig.tap(tester, 'revset-configs-item-c1');
     await rig.tap(tester, 'revset-configs-default');
     unawaited(rig.windows.redButton!());
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(discardDialog, findsOneWidget);
     await tester.tap(find.text('Cancel').last);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(discardDialog, findsNothing);
     expect(closed, isEmpty);
     expect(draft.dirty, isTrue);
 
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(discardDialog, findsOneWidget);
     await tester.tap(find.text('Discard changes'));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(closed, <String>[revsetConfigsWindowKey]);
     expect(draft.dirty, isFalse);
@@ -567,30 +561,24 @@ void main() {
       'clean, it asks nothing', (tester, rig) async {
     await rig.setUp(tester);
     final RevsetConfigsDraft draft = rig.state.draft;
-    // ignore: prefer-moving-to-variable, asks the close guard again after a state change
     expect(await rig.windows.mayClose(), isTrue);
 
     await rig.tap(tester, 'revset-configs-add');
     final Future<bool> refused = rig.windows.mayClose();
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(rig.windows.activated, <String>[revsetConfigsWindowKey], reason: 'the window comes forward');
     expect(find.text('Discard changes?'), findsOneWidget);
     await tester.tap(find.text('Cancel').last);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await refused, isFalse);
     expect(draft.dirty, isTrue);
 
     final Future<bool> allowed = rig.windows.mayClose();
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard changes'));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await allowed, isTrue);
     expect(draft.dirty, isFalse);
-    // ignore: prefer-moving-to-variable, asks the close guard again after a state change
     expect(await rig.windows.mayClose(), isTrue, reason: 'clean again: the guard is gone');
   });
 
@@ -744,10 +732,8 @@ void main() {
     expect(valueOf(tester, 'revset-configs-rule-1-value'), '');
 
     final Future<bool> discarded = rig.windows.mayClose();
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     await tester.tap(find.text('Discard changes'));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     expect(await discarded, isTrue);
     expect(valueOf(tester, 'revset-configs-rule-1-value'), 'lena');
@@ -763,7 +749,6 @@ void main() {
         find.bySemanticsIdentifier(identifier).evaluate().any((e) => focused().debugGetDiagnosticChain().contains(e));
     expect(inEntry('revset-configs-item-log'), isTrue);
 
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(inEntry('revset-configs-item-all'), isTrue);
@@ -771,7 +756,6 @@ void main() {
     await tester.pump();
     expect(rig.state.draft.selected, revsetDefaultAll);
 
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(inEntry('revset-configs-item-c1'), isTrue);

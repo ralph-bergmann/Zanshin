@@ -5,36 +5,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'general_settings.freezed.dart';
 part 'general_settings.g.dart';
 
-/// How the inspector draws a file's diff (Story 10.24; Settings › Diffs binds it, 11.7).
-enum DiffLayoutSetting {
-  /// One column, removed above added (the default).
-  unified,
-
-  /// Two columns, the left side beside the right.
-  sideBySide,
-}
-
-/// How the diff treats whitespace (Story 10.33; the diff options menu and Settings › Diffs bind it).
-enum DiffWhitespaceSetting {
-  /// Every whitespace change shows (`jj diff`, the default).
-  showAll,
-
-  /// Changes in the amount of whitespace read as unchanged (`jj diff -b`).
-  ignoreChangesInAmount,
-
-  /// All whitespace is ignored (`jj diff -w`).
-  ignoreAll,
-}
-
-/// How the inspector lists a change's files (Story 10.39; the Changes header and Settings › Diffs bind it).
-enum DiffFileListSetting {
-  /// One row per file in jj's order, the name first (the default).
-  flat,
-
-  /// Folders with their files, sorted by name.
-  tree,
-}
-
 /// Settings › General (Story 11.7 builds the tab). The key `general` is Claude's proposal (Story 11.3).
 @freezed
 abstract class GeneralSettings with _$GeneralSettings {
@@ -84,6 +54,36 @@ abstract class GeneralSettings with _$GeneralSettings {
 
   /// Decodes from JSON; throws [CheckedFromJsonException] on a malformed document.
   factory GeneralSettings.fromJson(Map<String, Object?> json) => _$GeneralSettingsFromJson(json);
+}
+
+/// How the inspector draws a file's diff (Story 10.24; Settings › Diffs binds it, 11.7).
+enum DiffLayoutSetting {
+  /// One column, removed above added (the default).
+  unified,
+
+  /// Two columns, the left side beside the right.
+  sideBySide,
+}
+
+/// How the diff treats whitespace (Story 10.33; the diff options menu and Settings › Diffs bind it).
+enum DiffWhitespaceSetting {
+  /// Every whitespace change shows (`jj diff`, the default).
+  showAll,
+
+  /// Changes in the amount of whitespace read as unchanged (`jj diff -b`).
+  ignoreChangesInAmount,
+
+  /// All whitespace is ignored (`jj diff -w`).
+  ignoreAll,
+}
+
+/// How the inspector lists a change's files (Story 10.39; the Changes header and Settings › Diffs bind it).
+enum DiffFileListSetting {
+  /// One row per file in jj's order, the name first (the default).
+  flat,
+
+  /// Folders with their files, sorted by name.
+  tree,
 }
 
 /// The masks a fresh install starts with: both unticked, so nothing is hidden until a tick.

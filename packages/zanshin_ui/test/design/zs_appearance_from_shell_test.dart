@@ -6,6 +6,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show AccentSource;
 import 'package:zanshin_shell/zanshin_shell.dart' show ScrollerStyle, ShellTheme;
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_root.dart';
+import 'package:zanshin_ui/src/design/zs_shell_scope.dart';
 
 const _shell = ShellTheme(
   brightness: Brightness.dark,

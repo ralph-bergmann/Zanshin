@@ -12,9 +12,9 @@ import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import 'catalogue.dart';
 import 'catalogue_extension.dart';
 import 'folders/windows.dart';
+import 'zanshin_catalogue.dart';
 
 /// The catalogue's window.
 const _windowKey = 'widgetbook';

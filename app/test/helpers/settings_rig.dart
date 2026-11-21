@@ -16,7 +16,7 @@ import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
-import 'package:zanshin/src/features/window/code_font.dart';
+import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 

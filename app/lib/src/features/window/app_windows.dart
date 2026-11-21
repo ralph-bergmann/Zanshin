@@ -50,186 +50,6 @@ const defaultWindowConstraints = BoxConstraints(minWidth: 880, minHeight: 560);
 /// top edge (Story 11.27).
 double projectButtonMidY(double zoom) => ZsMetrics.standard.tlMidY * zoom;
 
-/// How a dialog window is made: a parentless `DialogWindowControllerMacOS` (Story 11.12 item 1).
-///
-/// - [constraints] are required: a dialog window passes its own minimum and never inherits the project window's
-///   (Claude's proposal, 11.4's note).
-/// - [size] null sizes the window to its content; it then needs finite maximum [constraints] (r3out windows.md C3)
-///   and no minimum: the engine reports the window's still empty view first, and metrics below a minimum are refused
-///   (`FlutterEngineSendWindowMetricsEvent`: "Width and height must be within the specified constraints"), so the
-///   window would never get its first frame. Its width comes from the content (a stretched column takes the maximum).
-///   The runner places it once its content size is known.
-/// - [frame] and [level] reach the runner's `restore`; [keepsAppAlive] decides the exit rule (decision 16.42 f):
-///   Projects keeps the app alive, Settings and Configurations do not.
-@immutable
-class DialogWindowSpec {
-  /// A dialog within [constraints]; see the class for the rest.
-  const DialogWindowSpec({
-    required this.constraints,
-    this.size,
-    this.resizable = true,
-    this.frame = WindowFrameMode.full,
-    this.level = WindowLevel.normal,
-    this.keepsAppAlive = false,
-  });
-
-  /// The window's content constraints, its minimum included.
-  final BoxConstraints constraints;
-
-  /// The first-launch content size, or null for a window sized to its content.
-  final Size? size;
-
-  /// Whether the user can resize the window (and zoom it).
-  final bool resizable;
-
-  /// What the runner remembers of the window's frame.
-  final WindowFrameMode frame;
-
-  /// The window's level.
-  final WindowLevel level;
-
-  /// Whether an open window of this kind keeps the process running.
-  final bool keepsAppAlive;
-}
-
-/// The Projects window's title, for the Window menu and Mission Control (Story 11.6), in the platform's strings.
-String get projectsWindowTitle => platformStrings().projectsTitle;
-
-/// The Projects window (Story 11.6 item 1; DS readme.md:191): 900 × 640, resizable down to 680 × 440, the full frame
-/// remembered, the normal level, and it keeps the app alive.
-const projectsWindowSpec = DialogWindowSpec(
-  size: Size(900, 640),
-  constraints: BoxConstraints(minWidth: 680, minHeight: 440),
-  keepsAppAlive: true,
-);
-
-/// The Settings window (Stories 11.7, 11.19; DS readme.md:189, Window.prompt.md): sized to its content at 620 wide
-/// and at most 740 high, resizable (and zoomable), only its position remembered, and it does not keep the app alive.
-/// No minimum at creation: a window sized to its content takes none (see [DialogWindowSpec.size]); the content sets
-/// [settingsWindowMinimum] once its first frame is up and keeps its height following the shown tab until the user
-/// resizes it (`SettingsHeightFollower`).
-const settingsWindowSpec = DialogWindowSpec(
-  constraints: BoxConstraints(maxWidth: 620, maxHeight: 740),
-  frame: WindowFrameMode.position,
-);
-
-/// The Settings window's smallest content size (Story 11.19), set after its first frame.
-const settingsWindowMinimum = Size(620, 420);
-
-/// The jj log Configurations window (Story 10.22; DS RevsetDialog.prompt.md, the story's 820 px minimum): 880 × 580,
-/// resizable down to 820 × 460, the full frame remembered, floating above the project window while Zanshin is active,
-/// and it does not keep the app alive.
-const revsetConfigsWindowSpec = DialogWindowSpec(
-  size: Size(880, 580),
-  constraints: BoxConstraints(minWidth: 820, minHeight: 460),
-  level: WindowLevel.floatingWhileActive,
-);
-
-/// What [AppWindows] asks its [AppWindowFactory] for: the window [key] titled [title], with [dialog]'s spec or, for a
-/// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom].
-@immutable
-class AppWindowRequest {
-  /// The request for the window [key].
-  const AppWindowRequest({
-    required this.key,
-    required this.title,
-    required this.delegate,
-    required this.constraints,
-    this.size,
-    this.dialog,
-    this.zoom = 1,
-  });
-
-  /// The window's key, also its frame key.
-  final String key;
-
-  /// The window's title.
-  final String title;
-
-  /// The window's lifecycle: hand it to the controller as its delegate.
-  final AppWindowLifecycle delegate;
-
-  /// The content constraints: the project window's, or [dialog]'s, × the zoom.
-  final BoxConstraints constraints;
-
-  /// The first-launch content size, at least the zoomed minimum; null only for a dialog sized to its content.
-  final Size? size;
-
-  /// The dialog window's spec, or null for a project window.
-  final DialogWindowSpec? dialog;
-
-  /// The app-wide zoom the window opens at; a project window's traffic lights follow it ([projectButtonMidY]).
-  final double zoom;
-}
-
-/// Creates the native window behind [AppWindows.create]: a `WindowController` for a project window, a
-/// `DialogWindowController` for a dialog window.
-///
-/// The seam exists for tests: the real factory ([createRememberedWindow]) reaches the engine through FFI and a
-/// method channel, neither of which a widget test can serve.
-typedef AppWindowFactory = Future<BaseWindowController> Function(AppWindowRequest request);
-
-/// What the native window for [request] is made of: for a project window a [ProjectWindowPlan] of [request]'s size
-/// ([defaultWindowSize] without one) within its constraints, its traffic lights on [projectButtonMidY] at the
-/// request's zoom; for a dialog window a [DialogWindowPlan] from its [DialogWindowSpec] — size, constraints,
-/// resizable, frame and level.
-///
-/// Pure, so a test pins every request kind's plan; [createRememberedWindow] only carries it out.
-NativeWindowPlan planNativeWindow(AppWindowRequest request) {
-  final DialogWindowSpec? dialog = request.dialog;
-  if (dialog == null) {
-    return ProjectWindowPlan(
-      key: request.key,
-      title: request.title,
-      size: request.size ?? defaultWindowSize,
-      constraints: request.constraints,
-      buttonMidY: projectButtonMidY(request.zoom),
-    );
-  }
-  return DialogWindowPlan(
-    key: request.key,
-    title: request.title,
-    // The request's: the spec's, zoomed (Story 11.20).
-    size: request.size,
-    constraints: request.constraints,
-    resizable: dialog.resizable,
-    frame: dialog.frame,
-    level: dialog.level,
-  );
-}
-
-/// The real [AppWindowFactory]: carries out [planNativeWindow]'s plan — a [RememberedWindowController] for a project
-/// window, a [RememberedDialogWindowController] for a dialog window.
-///
-/// The plan is the tested part; what needs the engine is the controller's constructor call with the plan's values and
-/// the channel call with its runner arguments.
-Future<BaseWindowController> createRememberedWindow(AppWindowRequest request) => switch (planNativeWindow(request)) {
-  final ProjectWindowPlan plan => RememberedWindowController.create(plan, delegate: request.delegate),
-  final DialogWindowPlan plan => RememberedDialogWindowController.create(plan, delegate: request.delegate),
-};
-
-/// Ends the process once no window keeps it alive.
-typedef AppExit = Future<void> Function();
-
-Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
-
-/// Moves the project [window]'s traffic lights to [buttonMidY] native points from its top edge, after a zoom change.
-///
-/// The seam exists for tests: the real placer ([placeRememberedWindowButtons]) needs the runner.
-typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
-
-/// The real [WindowButtonPlacer]: tells the runner through a [RememberedWindowController]; any other controller has
-/// no runner chrome to move.
-Future<void> placeRememberedWindowButtons(WindowController window, double buttonMidY) async {
-  if (window is RememberedWindowController) {
-    await window.placeButtons(buttonMidY);
-  }
-}
-
-/// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
-/// Size and whether it is sized to its content (which scales its own minimum, Story 11.20).
-typedef _OpenWindow = ({WindowEntry entry, bool keepsAppAlive, BoxConstraints constraints, bool contentSized});
-
 /// The app's windows, keyed so the same window never opens twice.
 ///
 /// Every window is created from Dart and lives in the [WindowRegistry] that [WindowManager] owns. A destroyed
@@ -584,6 +404,186 @@ class AppWindows {
     );
   }
 }
+
+/// How a dialog window is made: a parentless `DialogWindowControllerMacOS` (Story 11.12 item 1).
+///
+/// - [constraints] are required: a dialog window passes its own minimum and never inherits the project window's
+///   (Claude's proposal, 11.4's note).
+/// - [size] null sizes the window to its content; it then needs finite maximum [constraints] (r3out windows.md C3)
+///   and no minimum: the engine reports the window's still empty view first, and metrics below a minimum are refused
+///   (`FlutterEngineSendWindowMetricsEvent`: "Width and height must be within the specified constraints"), so the
+///   window would never get its first frame. Its width comes from the content (a stretched column takes the maximum).
+///   The runner places it once its content size is known.
+/// - [frame] and [level] reach the runner's `restore`; [keepsAppAlive] decides the exit rule (decision 16.42 f):
+///   Projects keeps the app alive, Settings and Configurations do not.
+@immutable
+class DialogWindowSpec {
+  /// A dialog within [constraints]; see the class for the rest.
+  const DialogWindowSpec({
+    required this.constraints,
+    this.size,
+    this.resizable = true,
+    this.frame = WindowFrameMode.full,
+    this.level = WindowLevel.normal,
+    this.keepsAppAlive = false,
+  });
+
+  /// The window's content constraints, its minimum included.
+  final BoxConstraints constraints;
+
+  /// The first-launch content size, or null for a window sized to its content.
+  final Size? size;
+
+  /// Whether the user can resize the window (and zoom it).
+  final bool resizable;
+
+  /// What the runner remembers of the window's frame.
+  final WindowFrameMode frame;
+
+  /// The window's level.
+  final WindowLevel level;
+
+  /// Whether an open window of this kind keeps the process running.
+  final bool keepsAppAlive;
+}
+
+/// The Projects window's title, for the Window menu and Mission Control (Story 11.6), in the platform's strings.
+String get projectsWindowTitle => platformStrings().projectsTitle;
+
+/// The Projects window (Story 11.6 item 1; DS readme.md:191): 900 × 640, resizable down to 680 × 440, the full frame
+/// remembered, the normal level, and it keeps the app alive.
+const projectsWindowSpec = DialogWindowSpec(
+  size: Size(900, 640),
+  constraints: BoxConstraints(minWidth: 680, minHeight: 440),
+  keepsAppAlive: true,
+);
+
+/// The Settings window (Stories 11.7, 11.19; DS readme.md:189, Window.prompt.md): sized to its content at 620 wide
+/// and at most 740 high, resizable (and zoomable), only its position remembered, and it does not keep the app alive.
+/// No minimum at creation: a window sized to its content takes none (see [DialogWindowSpec.size]); the content sets
+/// [settingsWindowMinimum] once its first frame is up and keeps its height following the shown tab until the user
+/// resizes it (`SettingsHeightFollower`).
+const settingsWindowSpec = DialogWindowSpec(
+  constraints: BoxConstraints(maxWidth: 620, maxHeight: 740),
+  frame: WindowFrameMode.position,
+);
+
+/// The Settings window's smallest content size (Story 11.19), set after its first frame.
+const settingsWindowMinimum = Size(620, 420);
+
+/// The jj log Configurations window (Story 10.22; DS RevsetDialog.prompt.md, the story's 820 px minimum): 880 × 580,
+/// resizable down to 820 × 460, the full frame remembered, floating above the project window while Zanshin is active,
+/// and it does not keep the app alive.
+const revsetConfigsWindowSpec = DialogWindowSpec(
+  size: Size(880, 580),
+  constraints: BoxConstraints(minWidth: 820, minHeight: 460),
+  level: WindowLevel.floatingWhileActive,
+);
+
+/// What [AppWindows] asks its [AppWindowFactory] for: the window [key] titled [title], with [dialog]'s spec or, for a
+/// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom].
+@immutable
+class AppWindowRequest {
+  /// The request for the window [key].
+  const AppWindowRequest({
+    required this.key,
+    required this.title,
+    required this.delegate,
+    required this.constraints,
+    this.size,
+    this.dialog,
+    this.zoom = 1,
+  });
+
+  /// The window's key, also its frame key.
+  final String key;
+
+  /// The window's title.
+  final String title;
+
+  /// The window's lifecycle: hand it to the controller as its delegate.
+  final AppWindowLifecycle delegate;
+
+  /// The content constraints: the project window's, or [dialog]'s, × the zoom.
+  final BoxConstraints constraints;
+
+  /// The first-launch content size, at least the zoomed minimum; null only for a dialog sized to its content.
+  final Size? size;
+
+  /// The dialog window's spec, or null for a project window.
+  final DialogWindowSpec? dialog;
+
+  /// The app-wide zoom the window opens at; a project window's traffic lights follow it ([projectButtonMidY]).
+  final double zoom;
+}
+
+/// Creates the native window behind [AppWindows.create]: a `WindowController` for a project window, a
+/// `DialogWindowController` for a dialog window.
+///
+/// The seam exists for tests: the real factory ([createRememberedWindow]) reaches the engine through FFI and a
+/// method channel, neither of which a widget test can serve.
+typedef AppWindowFactory = Future<BaseWindowController> Function(AppWindowRequest request);
+
+/// What the native window for [request] is made of: for a project window a [ProjectWindowPlan] of [request]'s size
+/// ([defaultWindowSize] without one) within its constraints, its traffic lights on [projectButtonMidY] at the
+/// request's zoom; for a dialog window a [DialogWindowPlan] from its [DialogWindowSpec] — size, constraints,
+/// resizable, frame and level.
+///
+/// Pure, so a test pins every request kind's plan; [createRememberedWindow] only carries it out.
+NativeWindowPlan planNativeWindow(AppWindowRequest request) {
+  final DialogWindowSpec? dialog = request.dialog;
+  if (dialog == null) {
+    return ProjectWindowPlan(
+      key: request.key,
+      title: request.title,
+      size: request.size ?? defaultWindowSize,
+      constraints: request.constraints,
+      buttonMidY: projectButtonMidY(request.zoom),
+    );
+  }
+  return DialogWindowPlan(
+    key: request.key,
+    title: request.title,
+    // The request's: the spec's, zoomed (Story 11.20).
+    size: request.size,
+    constraints: request.constraints,
+    resizable: dialog.resizable,
+    frame: dialog.frame,
+    level: dialog.level,
+  );
+}
+
+/// The real [AppWindowFactory]: carries out [planNativeWindow]'s plan — a [RememberedWindowController] for a project
+/// window, a [RememberedDialogWindowController] for a dialog window.
+///
+/// The plan is the tested part; what needs the engine is the controller's constructor call with the plan's values and
+/// the channel call with its runner arguments.
+Future<BaseWindowController> createRememberedWindow(AppWindowRequest request) => switch (planNativeWindow(request)) {
+  final ProjectWindowPlan plan => RememberedWindowController.create(plan, delegate: request.delegate),
+  final DialogWindowPlan plan => RememberedDialogWindowController.create(plan, delegate: request.delegate),
+};
+
+/// Ends the process once no window keeps it alive.
+typedef AppExit = Future<void> Function();
+
+Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
+
+/// Moves the project [window]'s traffic lights to [buttonMidY] native points from its top edge, after a zoom change.
+///
+/// The seam exists for tests: the real placer ([placeRememberedWindowButtons]) needs the runner.
+typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
+
+/// The real [WindowButtonPlacer]: tells the runner through a [RememberedWindowController]; any other controller has
+/// no runner chrome to move.
+Future<void> placeRememberedWindowButtons(WindowController window, double buttonMidY) async {
+  if (window is RememberedWindowController) {
+    await window.placeButtons(buttonMidY);
+  }
+}
+
+/// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
+/// Size and whether it is sized to its content (which scales its own minimum, Story 11.20).
+typedef _OpenWindow = ({WindowEntry entry, bool keepsAppAlive, BoxConstraints constraints, bool contentSized});
 
 /// A window's lifecycle for [AppWindows]: a close request goes to the key's close handler (none: the window is
 /// destroyed), and a destroyed window unregisters, once.

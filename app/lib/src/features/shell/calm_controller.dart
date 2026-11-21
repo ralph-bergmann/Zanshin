@@ -5,54 +5,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-/// A calm-scrolling phase as the chrome reads it.
-@immutable
-class CalmPhase {
-  /// A phase; [rest] is none.
-  const CalmPhase({this.calm = false, this.inspectorPinned = false});
-
-  /// No phase: everything at rest.
-  static const rest = CalmPhase();
-
-  /// Whether the chrome steps aside.
-  final bool calm;
-
-  /// Whether the inspector stays for this phase: a text field inside it had focus as the phase started.
-  final bool inspectorPinned;
-
-  @override
-  int get hashCode => Object.hash(calm, inspectorPinned);
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is CalmPhase && other.calm == calm && other.inspectorPinned == inspectorPinned;
-
-  @override
-  String toString() => 'CalmPhase(calm: $calm, inspectorPinned: $inspectorPinned)';
-}
-
-/// A reason calm scrolling must not start, held until [release] (an open preview, flyout, menu, popover or sheet of
-/// this window, an edge or item drag). Releasing twice is harmless.
-class CalmHold {
-  /// A hold whose callback runs once, on the first [release].
-  CalmHold(this._onRelease);
-
-  final VoidCallback _onRelease;
-  var _released = false;
-
-  /// Whether [release] ran.
-  bool get released => _released;
-
-  /// Ends the hold.
-  void release() {
-    if (_released) {
-      return;
-    }
-    _released = true;
-    _onRelease();
-  }
-}
-
 /// Calm scrolling's state machine (decisions 16.4, 16.45; epics.md Story 11.3 item 8; Story 10.5 item 15; DS
 /// tokens/motion.css:63-67): while the user scrolls the graph, the chrome steps aside, and it returns one wait after
 /// the last scroll.
@@ -139,5 +91,53 @@ class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase
   void dispose() {
     _return?.cancel();
     super.dispose();
+  }
+}
+
+/// A calm-scrolling phase as the chrome reads it.
+@immutable
+class CalmPhase {
+  /// A phase; [rest] is none.
+  const CalmPhase({this.calm = false, this.inspectorPinned = false});
+
+  /// No phase: everything at rest.
+  static const rest = CalmPhase();
+
+  /// Whether the chrome steps aside.
+  final bool calm;
+
+  /// Whether the inspector stays for this phase: a text field inside it had focus as the phase started.
+  final bool inspectorPinned;
+
+  @override
+  int get hashCode => Object.hash(calm, inspectorPinned);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is CalmPhase && other.calm == calm && other.inspectorPinned == inspectorPinned;
+
+  @override
+  String toString() => 'CalmPhase(calm: $calm, inspectorPinned: $inspectorPinned)';
+}
+
+/// A reason calm scrolling must not start, held until [release] (an open preview, flyout, menu, popover or sheet of
+/// this window, an edge or item drag). Releasing twice is harmless.
+class CalmHold {
+  /// A hold whose callback runs once, on the first [release].
+  CalmHold(this._onRelease);
+
+  final VoidCallback _onRelease;
+  var _released = false;
+
+  /// Whether [release] ran.
+  bool get released => _released;
+
+  /// Ends the hold.
+  void release() {
+    if (_released) {
+      return;
+    }
+    _released = true;
+    _onRelease();
   }
 }

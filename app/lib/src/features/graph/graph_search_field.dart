@@ -16,11 +16,11 @@ import '../../l10n/strings.dart';
 import '../shell/calm_controller.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
+import 'graph_actions.dart' show GraphAction, GraphNew, jjLogCommand;
 import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
-import 'graph_ports.dart' show GraphAction, GraphNew, jjLogCommand;
 import 'graph_search_controller.dart';
 import 'graph_search_index.dart';
-import 'graph_search_model.dart';
+import 'graph_shown_view.dart';
 import 'graph_view_model.dart';
 import 'revset_configs/revset_config_expression.dart';
 
@@ -319,8 +319,6 @@ class _SearchFieldController extends ChangeNotifier {
     super.dispose();
   }
 
-  // ── State ─────────────────────────────────────────────────────────────────
-
   void _revert() {
     final (GraphSearchScope scope, String value) = _shown;
     _scope = scope;
@@ -568,8 +566,6 @@ class _SearchFieldController extends ChangeNotifier {
     }
     return null;
   }
-
-  // ── Actions ───────────────────────────────────────────────────────────────
 
   void _activate(int index) {
     if (_popup == _Popup.menu) {
@@ -2197,50 +2193,4 @@ class _WellPainter extends CustomPainter {
       old.halo != halo ||
       old.radius != radius ||
       old.haloWidth != haloWidth;
-}
-
-/// `/` outside a text field focuses the graph search with its text selected (Story 10.21 item 2) — not while a modal
-/// route covers [child]. ⌘F is the menu bar's Edit › Find alone (Story 10.12): it focuses the search through
-/// `GraphMenuBinding.focusSearch`. Put it above the project window's content; key events reach it along the focus
-/// chain.
-class GraphSearchShortcuts extends StatelessWidget {
-  /// The shortcuts of [search] over [child].
-  const GraphSearchShortcuts({required this.search, required this.child, super.key});
-
-  /// The search; null (no project open) ignores every key, so the window keeps its tree when one opens.
-  final GraphSearchController? search;
-
-  /// The window's content.
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    canRequestFocus: false,
-    skipTraversal: true,
-    includeSemantics: false,
-    onKeyEvent: (_, event) => _slash(event, search, covered: ModalRoute.of(context)?.isCurrent == false),
-    child: child,
-  );
-}
-
-bool _inTextField() =>
-    FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
-/// The `/` key of a [GraphSearchShortcuts]: `/` outside a text field focuses [search]'s field, unless [covered] says a
-/// modal route covers the shortcuts; a null [search] ignores every key.
-KeyEventResult _slash(KeyEvent event, GraphSearchController? search, {required bool covered}) {
-  if (event is! KeyDownEvent || covered) {
-    return KeyEventResult.ignored;
-  }
-  final HardwareKeyboard keys = HardwareKeyboard.instance;
-  final bool slash =
-      (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
-      !keys.isMetaPressed &&
-      !keys.isControlPressed &&
-      !keys.isAltPressed &&
-      !_inTextField();
-  if (slash && (search?.focusField() ?? false)) {
-    return KeyEventResult.handled;
-  }
-  return KeyEventResult.ignored;
 }

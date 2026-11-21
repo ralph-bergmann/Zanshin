@@ -5,7 +5,8 @@ import 'package:material_ui/material_ui.dart' show Theme, ThemeExtension;
 
 import 'zs_appearance.dart';
 import 'zs_colors.dart';
-import 'zs_values.dart';
+import 'zs_glass_filter.dart';
+import 'zs_shadow.dart';
 
 /// The design system's elevation: every shadow and ring (DS tokens/effects.css:24-34, paper :50-60; the thumb
 /// and tooltip shadows of tokens/states.css:51-52, :63, paper :92-93, :97) and the glass and scrim blurs

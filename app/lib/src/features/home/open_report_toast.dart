@@ -5,9 +5,9 @@ import 'package:zanshin_core/zanshin_core.dart' show ZanshinWarning, ZanshinWarn
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import '../graph/graph_ports.dart' show jjCommand;
+import '../graph/graph_actions.dart' show jjCommand;
 import '../projects/project_session.dart' show ProjectOpenReport;
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 
 /// The project window's "Opened ‹name›" toast for [report] (Story 10.23, I2; Story 11.22): each warning as a warn
 /// clause, every line in the tooltip; with remote bookmarks the conversion left untracked, the CLI's post-`jj git init`

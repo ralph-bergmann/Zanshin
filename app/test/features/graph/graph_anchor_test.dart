@@ -91,7 +91,6 @@ void main() {
       g
         ..layout = chainLayout(200, head: 'new')
         ..reveal = GraphReveal('r50');
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       final Finder r50 = find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == 'r50');
       final Offset centreOnReveal = tester.getCenter(r50);
@@ -99,7 +98,6 @@ void main() {
 
       final Offset revealed = g.screenOf(tester, 'r50');
       g.metrics = GraphMetrics(cardWidth: 300);
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.screenOf(tester, 'r50'), revealed, reason: 'the anchor holds');
       final Offset centreAfterRelayout = tester.getCenter(r50);
@@ -125,12 +123,10 @@ void main() {
       final String centre = nearestCentre(g);
       final String key = onScreen(tester, g).keys.firstWhere((k) => k != centre);
       g.anchorKey = key;
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       final Offset at = g.screenOf(tester, key);
       final int col = g.layout.colOf(g.layout.indexOfKey(centre)!);
       g.layout = chainLayout(200, head: 'new', colOf: <String, int>{centre: col + 2});
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.screenOf(tester, key), at);
     });
@@ -140,13 +136,11 @@ void main() {
     ) async {
       final GraphHarness g = await pumpChain(tester);
       g.anchorKey = 'r10';
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.viewport.overlaps(g.cardRect(g.layout.indexOfKey('r10')!)), isFalse);
       final Map<String, Offset> before = onScreen(tester, g);
       // Were r10 the anchor, its new column would shift every card sideways.
       g.layout = chainLayout(200, head: 'new', colOf: const <String, int>{'r10': 5});
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
         expect(g.screenOf(tester, key), value, reason: key);
@@ -161,7 +155,6 @@ void main() {
       g
         ..insets = const EdgeInsets.only(right: 300)
         ..anchorKey = 'r122';
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       final Rect card = g.cardRect(g.layout.indexOfKey('r122')!).shift(-g.scroll);
       expect(card.left, greaterThanOrEqualTo(500));
@@ -173,7 +166,6 @@ void main() {
       expect(before, isNotEmpty);
       // Were r122 the anchor, its move to column 0 would shift every card sideways.
       g.layout = chainLayout(200, colOf: const <String, int>{'r122': 0});
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
         expect(g.screenOf(tester, key), value, reason: key);
@@ -213,7 +205,6 @@ void main() {
               g.viewport.overlaps(g.cardRect(g.layout.indexOfKey(k)!)),
         );
     g.anchorKey = key;
-    // ignore: prefer-moving-to-variable, builds the harness again after a state change
     await tester.pumpWidget(g.build());
     final Offset at = g.screenOf(tester, key);
     final RenderGraphViewport render = g.render(tester);
@@ -223,7 +214,6 @@ void main() {
       GraphMetrics(cardWidth: 160, detailedCards: false),
     ]) {
       g.metrics = metrics;
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(identical(render.graphLayout, g.layout), isTrue);
       expect(Offset(g.h.position.maxScrollExtent, g.v.position.maxScrollExtent), g.expectedMax);
@@ -241,7 +231,6 @@ void main() {
       final Finder kept = find.byElementPredicate((e) => identical(e, element), skipOffstage: false);
       final Matcher containsKey = contains(key);
       g.pinned = <String>{key};
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(kept, findsOneWidget);
 
@@ -252,14 +241,12 @@ void main() {
 
       final int col = g.layout.colOf(g.layout.indexOfKey(key)!);
       g.layout = chainLayout(200, head: 'new', colOf: <String, int>{key: (col + 1) % 6});
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.mounted(tester), containsKey);
       expect(kept, findsOneWidget);
       expect(g.mounted(tester), g.expectedMounted());
 
       g.pinned = const <String>{};
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(g.mounted(tester), isNot(contains(key)));
     });
@@ -336,7 +323,6 @@ void main() {
     testWidgets('under disableAnimations an animated reveal lands in one frame', (tester) async {
       final GraphHarness g = await pumpChain(tester);
       g.disableAnimations = true;
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       g.controller.reveal('r50', animate: true);
       await tester.pump();
@@ -346,7 +332,6 @@ void main() {
       );
 
       g.reveal = GraphReveal('r152', animate: true);
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       expect(
         tester.getCenter(find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == 'r152')),
@@ -365,7 +350,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 16));
       expect(v.offset, isNot(closeTo(r50CentreY - 300, 1)));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(
         tester.getCenter(find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == 'r50')),
@@ -378,7 +362,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       final double target = g.cardRect(g.layout.indexOfKey('r62')!).center.dy - 300;
       expect(v.offset, isNot(closeTo(target, 1)), reason: 'still gliding');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(
         tester.getCenter(find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == 'r62')),
@@ -454,14 +437,12 @@ void main() {
       final GraphHarness g = await pumpChain(tester);
       Offset centreOf(String key) => tester.getCenter(find.byWidgetPredicate((w) => w is TestCard && w.nodeKey == key));
       g.reveal = GraphReveal('r152');
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       final Offset afterFirstReveal = centreOf('r152');
       expect(afterFirstReveal, const Offset(400, 300));
       g.v.jumpTo(9000);
       await tester.pump();
       g.reveal = GraphReveal('r152');
-      // ignore: prefer-moving-to-variable, builds the harness again after a state change
       await tester.pumpWidget(g.build());
       final Offset afterSecondReveal = centreOf('r152');
       expect(afterSecondReveal, const Offset(400, 300));

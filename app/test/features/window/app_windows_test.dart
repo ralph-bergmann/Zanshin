@@ -395,7 +395,6 @@ void main() {
   ) async {
     final (_, AppWindows windows, _, _) = newWindows();
     final asked = <String>[];
-    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isTrue, reason: 'no guard');
 
     final VoidCallback removeFirst = windows.addCloseGuard(() async {
@@ -412,13 +411,11 @@ void main() {
         return true;
       });
 
-    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isFalse);
     expect(asked, <String>['first', 'second']);
 
     removeFirst();
     asked.clear();
-    // ignore: prefer-moving-to-variable, asks the guards again after a state change
     expect(await windows.mayClose(), isFalse);
     expect(asked, <String>['second']);
   });

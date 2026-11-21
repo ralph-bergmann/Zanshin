@@ -16,13 +16,13 @@ import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_content.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_stack_card.dart';
 import 'package:zanshin/src/features/graph/graph_stack_popover.dart';
-import 'package:zanshin/src/features/graph/graph_stack_store.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
+import 'package:zanshin/src/features/graph/project_stack_store.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
@@ -933,14 +933,12 @@ void main() {
         await tester.pump();
         final String member = model.layout!.keyOf(model.layout!.runMembersOf(0).last);
         model.select(member);
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final TestGesture mouse = await tester.startGesture(
           tester.getCenter(_cardOf(member)),
           kind: PointerDeviceKind.mouse,
         );
         await mouse.up();
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final GraphCardController cards = tester.widget<GraphCanvas>(find.byType(GraphCanvas)).cards;
         expect(cards.focused.value, isNull, reason: 'a press hides the focus card');
@@ -950,7 +948,6 @@ void main() {
         await tester.pump();
         expect(source.requests.length, requests + 1);
         expect(source.requests.last.collapsedKeys, contains(oldest));
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         await finish(tester);
       },
@@ -1083,7 +1080,6 @@ void main() {
       await tester.tapAt(_globalCard(stack, stack.cardRect).center);
       await tester.pump();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphLayout expanded = model.layout!;
       final String anchor = graphStackAnchorKey(expanded, run);
@@ -1137,7 +1133,6 @@ void main() {
       final RenderGraphStackCard back = _stackRender(tester, graphStackKey(oldest))!;
       expect(collapsed.stackNodeOf(run), isNotNull);
       expect(_globalCard(back, back.cardRect), anchorRect);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });
@@ -1175,7 +1170,6 @@ void main() {
       model.expandStack(oldest);
       await tester.pump();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final GraphLayout expanded = model.layout!;
       final members = <String>[for (final int m in expanded.runMembersOf(run)) expanded.keyOf(m)];
@@ -1198,7 +1192,6 @@ void main() {
       final Finder button = find.byKey(ValueKey<String>('graph-stack-collapse-$oldest'));
       expect(button, findsOneWidget);
       expect(tester.getCenter(button).dy, inInclusiveRange(first.top, height));
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });

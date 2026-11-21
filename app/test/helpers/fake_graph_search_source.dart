@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 /// A [GraphSearchSource] a test scripts: counts from [count], finds from [find] (either may throw), and records every

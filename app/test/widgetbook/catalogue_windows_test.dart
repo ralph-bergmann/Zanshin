@@ -6,16 +6,16 @@ import 'dart:ui' show ViewFocusDirection, ViewFocusEvent, ViewFocusState;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
-import 'package:zanshin/src/features/shell/rail.dart';
-import 'package:zanshin/src/features/shell/top_bar.dart';
+import 'package:zanshin/src/features/shell/shell_rail.dart';
+import 'package:zanshin/src/features/shell/shell_top_bar.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import '../../widgetbook/catalogue.dart';
+import '../../widgetbook/catalogue_window_root.dart';
 import '../../widgetbook/folders/shell.dart';
-import '../../widgetbook/folders/windows.dart';
+import '../../widgetbook/zanshin_catalogue.dart';
 import '../helpers/catalogue.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
@@ -117,20 +117,17 @@ void main() {
   testWidgets("full screen reaches the window's shell; leaving it brings the block back", (tester) async {
     shell.chrome = _block;
     await openFloatingShell(tester);
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final int viewId = tester.view.viewId;
     ZsAppearance appearance() => ZsAppearance.of(tester.element(find.byType(FloatingShell)));
 
     shell.chromeChanges.add((viewId: viewId, chrome: const WindowChrome(fullScreen: true)));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZsAppearance inFullScreen = appearance();
     expect(inFullScreen.fullScreen, isTrue);
     expect(shellLayout(tester), (const Offset(12, 12), 68.0));
 
     shell.chromeChanges.add((viewId: viewId, chrome: _block));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final ZsAppearance afterFullScreen = appearance();
     expect(afterFullScreen.fullScreen, isFalse);
@@ -284,7 +281,6 @@ void main() {
         child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620, maxHeight: 740), child: window),
       ),
     );
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Finder root = find.byType(CatalogueWindowRoot);
     final Finder scaffold = find.byType(ZsWindowScaffold);
@@ -296,7 +292,6 @@ void main() {
     expect(rootBefore, scaffoldBefore);
 
     await tester.tap(find.bySemanticsIdentifier('scaffold-more-rows'));
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
 
     final Size rootAfter = tester.getSize(root);

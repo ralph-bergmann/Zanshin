@@ -7,23 +7,24 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
-import 'package:zanshin/src/features/graph/graph_card_render.dart';
-import 'package:zanshin/src/features/graph/graph_edges.dart';
+import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
 import 'package:zanshin/src/features/graph/graph_gap_callout.dart';
 import 'package:zanshin/src/features/graph/graph_gaps.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
-import 'package:zanshin/src/features/graph/graph_search_model.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
+import 'package:zanshin/src/features/graph/render_graph_card.dart';
 import 'package:zanshin/src/features/graph/vertical_layout.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart' show CalmPhase;
 import 'package:zanshin/src/features/shell/graph_insets.dart';
@@ -285,7 +286,6 @@ void main() {
     await tester.pump();
     host.insets = open;
     await tester.pumpWidget(host.build());
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     // A covered card is centred in the rect the open inspector leaves (`GraphRevealAlignment.covered`).
     expect(rectOf(covered).center.dx, moreOrLessEquals(openArea.center.dx, epsilon: 1));
@@ -294,7 +294,6 @@ void main() {
     final Map<String, Offset> before = onScreen(tester);
     host.insets = const GraphInsets(top: 60, left: 76, right: 544, bottom: 12, inspectorWidth: 520, minimapWidth: 0);
     await tester.pumpWidget(host.build());
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final MapEntry<String, Offset>(:key, :value) in before.entries) {
       expect(tester.getTopLeft(cardOf(key)), value, reason: key);
@@ -303,7 +302,6 @@ void main() {
     // Closed again, then opened over an uncovered selection: nothing moves.
     host.insets = closed;
     await tester.pumpWidget(host.build());
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     final Map<String, Offset> rest = onScreen(tester);
     // Uncovered: the card itself (inside its overhang) lies wholly in the open visible rect.
@@ -315,7 +313,6 @@ void main() {
     await tester.pump();
     host.insets = open;
     await tester.pumpWidget(host.build());
-    // ignore: prefer-moving-to-variable, settles again after a state change
     await tester.pumpAndSettle();
     for (final MapEntry<String, Offset>(:key, :value) in rest.entries) {
       expect(tester.getTopLeft(cardOf(key)), value, reason: key);
@@ -626,29 +623,23 @@ void main() {
     testWidgets('Esc closes an open menu, then clears the selection, only while the graph has focus', (tester) async {
       await pump(tester);
       final GraphCardController cards = cardsOf(tester)..select('r104');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       cards.menuOpen.value = 'r104';
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       final String? menuWithoutFocus = cards.menuOpen.value;
       expect(menuWithoutFocus, 'r104', reason: 'the graph has no focus yet');
       graphFocus(tester).requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(cards.menuOpen.value, isNull);
       expect(model.selected, 'r104');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final RenderGraphViewport render = viewportOf(tester);
       final double scrollX = render.horizontalOffset.pixels;
       final double scrollY = render.verticalOffset.pixels;
       final scroll = Offset(scrollX, scrollY);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       expect(model.selected, isNull);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(cards.focused.value, 'r104', reason: 'the focus card stays, it does not fall back to @');
       expect(
@@ -659,7 +650,6 @@ void main() {
 
       // A click still in its double-click window does not select after Esc.
       await tester.tapAt(tester.getCenter(cardOf('r100')));
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump(graphDoubleClickWindow * 2);
       expect(model.selected, isNull);
@@ -710,35 +700,29 @@ void main() {
       final Rect card = tester.getRect(cardOf('r100')).deflate(graphCardOverhang);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final String? menuOnKey = cards.menuOpen.value;
       expect(menuOnKey, 'r100');
       expect(cards.menuAnchor, card);
       expect(find.bySemanticsIdentifier('card-menu'), findsWidgets);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final String? menuAfterEscape = cards.menuOpen.value;
       expect(menuAfterEscape, isNull);
 
       graphFocus(tester).requestFocus();
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await tester.pump();
       final String? menuOnF10 = cards.menuOpen.value;
       expect(menuOnF10, isNull, reason: 'F10 without ⇧');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.f10);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(cards.menuOpen.value, 'r100');
       expect(cards.menuAnchor, card);
       cards.closeMenus();
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       await finish(tester);
     });
@@ -773,7 +757,6 @@ void main() {
       (tester) async {
         await pump(tester);
         model.select('r150');
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         final RenderGraphViewport render = viewportOf(tester);
         final double scrollX = render.horizontalOffset.pixels;
@@ -781,7 +764,6 @@ void main() {
         final scroll = Offset(scrollX, scrollY);
         final TestGesture mouse = await tester.startGesture(const Offset(790, 590), kind: PointerDeviceKind.mouse);
         await mouse.up();
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(graphFocus(tester).hasFocus, isTrue);
         expect(FocusManager.instance.highlightMode, FocusHighlightMode.traditional);
@@ -789,7 +771,6 @@ void main() {
         expect(cardsAfterPress.focused.value, isNull, reason: 'no keyboard ring after a press');
         expect(Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels), scroll);
         await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        // ignore: prefer-moving-to-variable, settles again after a state change
         await tester.pumpAndSettle();
         expect(cardsOf(tester).focused.value, 'r150', reason: 'a key shows the focus card again');
         await finish(tester);
@@ -895,7 +876,6 @@ void main() {
       final scroll = Offset(scrollX, scrollY);
       await tester.tapAt(tester.getCenter(cardOf('r100')));
       await tester.pump(graphDoubleClickWindow);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.selected, 'r100');
       expect(Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels), scroll);
@@ -905,7 +885,6 @@ void main() {
       expect(r99.left < area.left && r99.right > area.left, isTrue, reason: 'r99 sits half under the rail');
       await tester.tapAt(Offset(r99.right - 20, r99.center.dy));
       await tester.pump(graphDoubleClickWindow);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(model.selected, 'r99');
       expect(tester.getCenter(r99Card), area.center);
@@ -1000,17 +979,14 @@ void main() {
       await tester.pump();
       final GraphDirection? afterScroll = model.workingCopyDirection.value;
       expect(afterScroll, GraphDirection.down);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       final Finder pill = find.bySemanticsLabel('Working copy, below');
       expect(pill, findsOneWidget);
       // The open pill follows a new direction, and back.
       vertical.jumpTo(atSelect + 1000);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('Working copy, above'), findsOneWidget);
       vertical.jumpTo(atSelect - 1000);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(pill, findsOneWidget);
       await tester.tap(find.text('Working copy'));
@@ -1022,12 +998,10 @@ void main() {
       expect(onReveal, isNull);
       await tester.pump(const Duration(milliseconds: 16));
       expect(pill, findsOneWidget, reason: 'the leaving pill keeps "below"');
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(tester.getCenter(cardOf('r100')), visible(viewportOf(tester).insets).center);
       expect(model.selected, 'r150');
       expect(model.workingCopyDirection.value, isNull);
-      // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(find.text('Working copy'), findsNothing, reason: 'the pill fades out');
       semantics.dispose();

@@ -2,7 +2,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_search_index.dart';
-import 'package:zanshin/src/features/graph/graph_search_model.dart';
+import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fake_graph_search_source.dart';
@@ -92,9 +92,7 @@ void main() {
         localBookmark('main', 'k1'),
         remoteBookmark('main', 'origin', 'k2'),
         remoteBookmark('main', 'git', 'k1'),
-        // ignore: prefer-moving-to-variable, two equal rows from separate calls that must show once
         remoteBookmark('rel', 'origin', 'k3', tracked: false),
-        // ignore: prefer-moving-to-variable, two equal rows from separate calls that must show once
         remoteBookmark('rel', 'origin', 'k3', tracked: false),
         localBookmark('gone', null),
       ],

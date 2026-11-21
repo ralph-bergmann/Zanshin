@@ -12,20 +12,22 @@ import 'package:flutter/src/widgets/_window.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart' show RefKind;
+import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
 import 'package:zanshin/src/features/graph/active_graph.dart';
-import 'package:zanshin/src/features/graph/graph_controls.dart';
 import 'package:zanshin/src/features/graph/graph_search_field.dart';
+import 'package:zanshin/src/features/graph/graph_search_shortcuts.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
+import 'package:zanshin/src/features/graph/graph_view_controls.dart';
+import 'package:zanshin/src/features/graph/new_change_button.dart';
 import 'package:zanshin/src/features/home/home_page.dart';
 import 'package:zanshin/src/features/home/project_scope.dart' show GraphSourceOf, RefListSourceOf;
 import 'package:zanshin/src/features/projects/project_capsule.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
-import 'package:zanshin/src/features/shell/rail.dart';
-import 'package:zanshin/src/features/shell/top_bar.dart';
-import 'package:zanshin/src/features/undo_timeline/undo_timeline_view.dart';
+import 'package:zanshin/src/features/shell/shell_empty_island.dart';
+import 'package:zanshin/src/features/shell/shell_rail.dart';
+import 'package:zanshin/src/features/undo_timeline/undo_timeline_rail_item.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show Bookmark, RepoDetectResult, RepoKind, ZanshinFfiException, ZanshinWarning, ZanshinWarningCode;

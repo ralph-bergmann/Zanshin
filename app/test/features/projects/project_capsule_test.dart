@@ -460,7 +460,6 @@ void main() {
     final rig = _Rig();
     await tester.pumpWidget(rig.host());
     await _focusCapsule(tester);
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     await tester.pump(_m.durMenu);
@@ -495,7 +494,6 @@ void main() {
     await tester.pump();
     expect(_highlighted(tester, 'web, conflict, $_longBookmark'), isTrue);
 
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump(_m.durBlink * 2);
     await _settleClose(tester);

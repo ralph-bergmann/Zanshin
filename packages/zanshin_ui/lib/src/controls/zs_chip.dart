@@ -19,40 +19,6 @@ import 'zs_control_text.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
-/// A chip's kind (DS components/controls/Chip.d.ts).
-enum ZsChipKind {
-  /// On/off ("Aa", match case): on is `--accent-soft` with `--accent-text`.
-  toggle,
-
-  /// The "~" negation: on is red, because it removes matches.
-  not,
-
-  /// A value with its own ✕.
-  filter,
-
-  /// A dashed "+ …" pill that adds a rule.
-  add,
-}
-
-/// A chip's size (DS components/controls/Chip.d.ts).
-enum ZsChipSize {
-  /// 26 (`--control-sm`), radius `--radius-chip`, padding 0 10.
-  md,
-
-  /// 22 (`--control-xs`), radius `--radius-sm`, padding 0 8, `--fs-id`.
-  sm,
-}
-
-typedef _ChipLook = ({Color fill, Color text, Color edge});
-
-_ChipLook _lerpChip(_ChipLook a, _ChipLook b, double t) => (
-  fill: Color.lerp(a.fill, b.fill, t)!,
-  text: Color.lerp(a.text, b.text, t)!,
-  edge: Color.lerp(a.edge, b.edge, t)!,
-);
-
-const _clear = Color(0x00000000);
-
 /// A small pressable token for rule building and filters (DS components/controls/Chip.{d.ts,jsx,prompt.md};
 /// controls.css:69-89): 26 (sm 22), padding 0 10, gap 5, radius `--radius-chip`, 500 `--fs-md` (mono `--fs-id`) in
 /// `--text-muted`.
@@ -213,6 +179,40 @@ class ZsChip extends StatelessWidget implements ZsControl {
     );
   }
 }
+
+/// A chip's kind (DS components/controls/Chip.d.ts).
+enum ZsChipKind {
+  /// On/off ("Aa", match case): on is `--accent-soft` with `--accent-text`.
+  toggle,
+
+  /// The "~" negation: on is red, because it removes matches.
+  not,
+
+  /// A value with its own ✕.
+  filter,
+
+  /// A dashed "+ …" pill that adds a rule.
+  add,
+}
+
+/// A chip's size (DS components/controls/Chip.d.ts).
+enum ZsChipSize {
+  /// 26 (`--control-sm`), radius `--radius-chip`, padding 0 10.
+  md,
+
+  /// 22 (`--control-xs`), radius `--radius-sm`, padding 0 8, `--fs-id`.
+  sm,
+}
+
+typedef _ChipLook = ({Color fill, Color text, Color edge});
+
+_ChipLook _lerpChip(_ChipLook a, _ChipLook b, double t) => (
+  fill: Color.lerp(a.fill, b.fill, t)!,
+  text: Color.lerp(a.text, b.text, t)!,
+  edge: Color.lerp(a.edge, b.edge, t)!,
+);
+
+const _clear = Color(0x00000000);
 
 _ChipLook _chipLook(
   ZsColors c,

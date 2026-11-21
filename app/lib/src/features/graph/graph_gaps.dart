@@ -7,168 +7,13 @@ import 'package:flutter/painting.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-import 'graph_edges.dart';
+import 'graph_edge_painter.dart';
 import 'graph_layout.dart';
 import 'vertical_layout.dart';
 
 // Hidden history (Story 10.19): the `//` markers on dashed (Indirect) edges, the end stubs of Missing edges, their
 // placement over the router's geometry and their painting in the edge layer. Placement follows the export's scan
 // (design/graph-gaps.jsx:10-75) against whole-layout indexes; it runs once per layout, card size and clearance.
-
-/// What a gap is.
-enum GraphGapKind {
-  /// One Indirect edge: commits hidden between two shown changes.
-  indirect,
-
-  /// A node with one real parent and ≥ 2 Indirect edges: its hidden parent is a merge; one shared marker.
-  hiddenMerge,
-
-  /// A Missing edge: a parent with no shown ancestor; an end stub.
-  missing,
-}
-
-/// Where an end stub's "~ elided" goes.
-enum GraphGapLabel {
-  /// Right of the glyph.
-  right,
-
-  /// Left of the glyph.
-  left,
-}
-
-/// The end stub's label box width: "~ elided" in 11 px JetBrains Mono (8 glyphs at its .6 em advance).
-// shortcut: a fixed width for the English label, measure it once a translation lands.
-const double _labelWidth = 53;
-
-/// The end stub's `//` centre below the card: 12 px of visible lead, then the cut (Claude's proposal, 2026-10-14).
-const double _stubGlyph = 16;
-
-/// The extra plane height below the oldest row when it holds a stubbed node.
-const double graphGapsBottomExtra = 44;
-
-/// One gap, placed (plane coordinates).
-@immutable
-class GraphGap {
-  /// A placed gap.
-  const GraphGap({
-    required this.kind,
-    required this.node,
-    required this.edges,
-    required this.x,
-    required this.y,
-    this.vertical = true,
-    this.fallback = false,
-    this.top = 0,
-    this.label,
-  });
-
-  /// Its kind.
-  final GraphGapKind kind;
-
-  /// The child node: the dashed edges' child, or the stubbed node.
-  final int node;
-
-  /// Its Indirect edges (one, or a hidden merge's group); empty for a stub.
-  final List<int> edges;
-
-  /// The `//`'s centre.
-  final double x;
-
-  /// The `//`'s centre.
-  final double y;
-
-  /// Whether the mark crosses a vertical run (its cuts slant across it).
-  final bool vertical;
-
-  /// A marker placed by the fallback (the middle of the longest free run), not by the clearance scan.
-  final bool fallback;
-
-  /// A stub's lead top: its card's bottom.
-  final double top;
-
-  /// A stub's label side; null when omitted (or a marker).
-  final GraphGapLabel? label;
-
-  /// Whether this is an end stub.
-  bool get isStub => kind == GraphGapKind.missing;
-
-  /// The mark's centre.
-  Offset get point => Offset(x, y);
-
-  /// A stub's label box.
-  Rect? get labelBox => switch (label) {
-    GraphGapLabel.right => Rect.fromLTWH(x + 11, top + _stubGlyph - 6, _labelWidth, 12),
-    GraphGapLabel.left => Rect.fromLTWH(x - 11 - _labelWidth, top + _stubGlyph - 6, _labelWidth, 12),
-    null => null,
-  };
-
-  /// The hover target: a 26×26 box around a marker; a stub's lead, glyph and label.
-  Rect get box {
-    if (!isStub) {
-      return Rect.fromCenter(center: point, width: 26, height: 26);
-    }
-    final glyph = Rect.fromLTRB(x - 7, top, x + 7, top + _stubGlyph + 7);
-    final Rect? label = labelBox;
-    return label == null ? glyph : glyph.expandToInclude(label);
-  }
-}
-
-/// Whether [node]'s Indirect edges form a hidden merge: one real parent and at least two Indirect edges. A node with
-/// several real parents never groups (jj reports no `via`).
-bool graphHiddenMerge(GraphLayout layout, int node) {
-  if (layout.parentCountOf(node) != 1) {
-    return false;
-  }
-  final (:int start, :int end) = layout.parentEdges(node);
-  var indirect = 0;
-  for (var e = start; e < end; e++) {
-    if (layout.kindOf(e) == GraphEdgeKind.indirect) {
-      indirect++;
-    }
-  }
-  return indirect >= 2;
-}
-
-/// The gaps of [layout] by kind, without geometry: `dashed` counts one per Indirect edge (a hidden merge once),
-/// `ends` one per Missing edge of a shown node.
-({int dashed, int ends}) graphGapCounts(GraphLayout layout) {
-  var dashed = 0;
-  var ends = 0;
-  for (var node = 0; node < layout.nodeCount; node++) {
-    if (layout.rowOf(node) < 0) {
-      continue;
-    }
-    ends += layout.missingCountOf(node);
-    if (graphHiddenMerge(layout, node)) {
-      dashed++;
-      continue;
-    }
-    final (:int start, :int end) = layout.parentEdges(node);
-    for (var e = start; e < end; e++) {
-      if (layout.kindOf(e) == GraphEdgeKind.indirect) {
-        dashed++;
-      }
-    }
-  }
-  return (dashed: dashed, ends: ends);
-}
-
-/// The plane's extra height below the oldest card: [graphGapsBottomExtra] when the lowest row holds a stubbed node.
-double graphGapsBottomExtraOf(GraphLayout layout) {
-  int? lowest;
-  for (var node = 0; node < layout.nodeCount; node++) {
-    final int row = layout.rowOf(node);
-    if (row >= 0 && (lowest == null || row < lowest)) {
-      lowest = row;
-    }
-  }
-  for (var node = 0; node < layout.nodeCount; node++) {
-    if (layout.rowOf(node) == lowest && layout.missingCountOf(node) > 0) {
-      return graphGapsBottomExtra;
-    }
-  }
-  return 0;
-}
 
 /// One layout's placed gaps for one geometry and card size (Story 10.19).
 ///
@@ -356,6 +201,161 @@ class GraphGaps {
       graphPaintGapCuts(canvas, Offset(x, y), cut, vertical: gap.vertical);
     }
   }
+}
+
+/// What a gap is.
+enum GraphGapKind {
+  /// One Indirect edge: commits hidden between two shown changes.
+  indirect,
+
+  /// A node with one real parent and ≥ 2 Indirect edges: its hidden parent is a merge; one shared marker.
+  hiddenMerge,
+
+  /// A Missing edge: a parent with no shown ancestor; an end stub.
+  missing,
+}
+
+/// Where an end stub's "~ elided" goes.
+enum GraphGapLabel {
+  /// Right of the glyph.
+  right,
+
+  /// Left of the glyph.
+  left,
+}
+
+/// The end stub's label box width: "~ elided" in 11 px JetBrains Mono (8 glyphs at its .6 em advance).
+// shortcut: a fixed width for the English label, measure it once a translation lands.
+const double _labelWidth = 53;
+
+/// The end stub's `//` centre below the card: 12 px of visible lead, then the cut (Claude's proposal, 2026-10-14).
+const double _stubGlyph = 16;
+
+/// The extra plane height below the oldest row when it holds a stubbed node.
+const double graphGapsBottomExtra = 44;
+
+/// One gap, placed (plane coordinates).
+@immutable
+class GraphGap {
+  /// A placed gap.
+  const GraphGap({
+    required this.kind,
+    required this.node,
+    required this.edges,
+    required this.x,
+    required this.y,
+    this.vertical = true,
+    this.fallback = false,
+    this.top = 0,
+    this.label,
+  });
+
+  /// Its kind.
+  final GraphGapKind kind;
+
+  /// The child node: the dashed edges' child, or the stubbed node.
+  final int node;
+
+  /// Its Indirect edges (one, or a hidden merge's group); empty for a stub.
+  final List<int> edges;
+
+  /// The `//`'s centre.
+  final double x;
+
+  /// The `//`'s centre.
+  final double y;
+
+  /// Whether the mark crosses a vertical run (its cuts slant across it).
+  final bool vertical;
+
+  /// A marker placed by the fallback (the middle of the longest free run), not by the clearance scan.
+  final bool fallback;
+
+  /// A stub's lead top: its card's bottom.
+  final double top;
+
+  /// A stub's label side; null when omitted (or a marker).
+  final GraphGapLabel? label;
+
+  /// Whether this is an end stub.
+  bool get isStub => kind == GraphGapKind.missing;
+
+  /// The mark's centre.
+  Offset get point => Offset(x, y);
+
+  /// A stub's label box.
+  Rect? get labelBox => switch (label) {
+    GraphGapLabel.right => Rect.fromLTWH(x + 11, top + _stubGlyph - 6, _labelWidth, 12),
+    GraphGapLabel.left => Rect.fromLTWH(x - 11 - _labelWidth, top + _stubGlyph - 6, _labelWidth, 12),
+    null => null,
+  };
+
+  /// The hover target: a 26×26 box around a marker; a stub's lead, glyph and label.
+  Rect get box {
+    if (!isStub) {
+      return Rect.fromCenter(center: point, width: 26, height: 26);
+    }
+    final glyph = Rect.fromLTRB(x - 7, top, x + 7, top + _stubGlyph + 7);
+    final Rect? label = labelBox;
+    return label == null ? glyph : glyph.expandToInclude(label);
+  }
+}
+
+/// Whether [node]'s Indirect edges form a hidden merge: one real parent and at least two Indirect edges. A node with
+/// several real parents never groups (jj reports no `via`).
+bool graphHiddenMerge(GraphLayout layout, int node) {
+  if (layout.parentCountOf(node) != 1) {
+    return false;
+  }
+  final (:int start, :int end) = layout.parentEdges(node);
+  var indirect = 0;
+  for (var e = start; e < end; e++) {
+    if (layout.kindOf(e) == GraphEdgeKind.indirect) {
+      indirect++;
+    }
+  }
+  return indirect >= 2;
+}
+
+/// The gaps of [layout] by kind, without geometry: `dashed` counts one per Indirect edge (a hidden merge once),
+/// `ends` one per Missing edge of a shown node.
+({int dashed, int ends}) graphGapCounts(GraphLayout layout) {
+  var dashed = 0;
+  var ends = 0;
+  for (var node = 0; node < layout.nodeCount; node++) {
+    if (layout.rowOf(node) < 0) {
+      continue;
+    }
+    ends += layout.missingCountOf(node);
+    if (graphHiddenMerge(layout, node)) {
+      dashed++;
+      continue;
+    }
+    final (:int start, :int end) = layout.parentEdges(node);
+    for (var e = start; e < end; e++) {
+      if (layout.kindOf(e) == GraphEdgeKind.indirect) {
+        dashed++;
+      }
+    }
+  }
+  return (dashed: dashed, ends: ends);
+}
+
+/// The plane's extra height below the oldest card: [graphGapsBottomExtra] when the lowest row holds a stubbed node.
+double graphGapsBottomExtraOf(GraphLayout layout) {
+  int? lowest;
+  for (var node = 0; node < layout.nodeCount; node++) {
+    final int row = layout.rowOf(node);
+    if (row >= 0 && (lowest == null || row < lowest)) {
+      lowest = row;
+    }
+  }
+  for (var node = 0; node < layout.nodeCount; node++) {
+    if (layout.rowOf(node) == lowest && layout.missingCountOf(node) > 0) {
+      return graphGapsBottomExtra;
+    }
+  }
+  return 0;
 }
 
 /// The `//` (DS components/graph/graph.css:73; design/graph-gaps.jsx:94-96): two slanted 1.5 px cuts with round caps

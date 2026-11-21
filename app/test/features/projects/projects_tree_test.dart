@@ -3,8 +3,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/l10n/app_localizations_en.dart';
-import 'package:zanshin/src/features/projects/projects_tree_model.dart';
-import 'package:zanshin/src/features/projects/tree_drop.dart';
+import 'package:zanshin/src/features/projects/projects_item.dart';
+import 'package:zanshin/src/features/projects/tree_drop_placement.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
 /// Work › (Mobile › myapp, design-kit), api · top: the floating export's shape (design/data.js:305-338), mixed orders.

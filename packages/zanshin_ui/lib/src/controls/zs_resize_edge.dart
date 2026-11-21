@@ -18,18 +18,6 @@ import 'zs_control_core.dart';
 import 'zs_focus_ring.dart';
 import 'zs_lerp_builder.dart';
 
-/// The side of its island a [ZsResizeEdge] sits on.
-enum ZsResizeSide {
-  /// The island's left edge (the inspector): the island lies to the right, dragging left widens it.
-  left,
-
-  /// The island's right edge (a pinned panel): the island lies to the left, dragging right widens it.
-  right;
-
-  /// The pointer direction that widens the island (DS components/surfaces/ResizeEdge.jsx:17).
-  double get _grow => this == left ? -1 : 1;
-}
-
 /// The grab zone on a floating island's edge toward the graph (DS components/surfaces/ResizeEdge.{jsx,prompt.md};
 /// surfaces.css:61-69; decisions 16.22, 16.24, 16.42 (k) (q)): the inspector's left edge (10.8) and a pinned panel's
 /// right edge (11.3).
@@ -132,6 +120,18 @@ class ZsResizeEdge extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsResizeEdge> createState() => _ZsResizeEdgeState();
+}
+
+/// The side of its island a [ZsResizeEdge] sits on.
+enum ZsResizeSide {
+  /// The island's left edge (the inspector): the island lies to the right, dragging left widens it.
+  left,
+
+  /// The island's right edge (a pinned panel): the island lies to the left, dragging right widens it.
+  right;
+
+  /// The pointer direction that widens the island (DS components/surfaces/ResizeEdge.jsx:17).
+  double get _grow => this == left ? -1 : 1;
 }
 
 class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderStateMixin {

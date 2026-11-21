@@ -8,15 +8,6 @@ import '../design/zs_type.dart';
 import 'zs_control.dart';
 import 'zs_control_text.dart';
 
-/// A badge's tone (DS components/controls/Badge.d.ts).
-enum ZsBadgeTone {
-  /// Something to act on (incoming changes): `--accent` with `--accent-ink`.
-  accent,
-
-  /// A plain count: `--fl-on` with `--text-muted`.
-  neutral,
-}
-
 /// A count badge on an icon button or at the end of a navigation row (DS components/controls/Badge.{d.ts,jsx,
 /// prompt.md}; controls.css:9-17): a 15 px pill (`min-width` 15, padding 0 4), `--fs-2xs` 700 mono with tabular
 /// figures. Accent: `--accent` with `--accent-ink`, an inset 1 px `--accent-line` edge that carries the 3:1 where the
@@ -67,6 +58,15 @@ class ZsBadge extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsBadge> createState() => _ZsBadgeState();
+}
+
+/// A badge's tone (DS components/controls/Badge.d.ts).
+enum ZsBadgeTone {
+  /// Something to act on (incoming changes): `--accent` with `--accent-ink`.
+  accent,
+
+  /// A plain count: `--fl-on` with `--text-muted`.
+  neutral,
 }
 
 class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {

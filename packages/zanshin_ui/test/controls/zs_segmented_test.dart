@@ -143,26 +143,19 @@ void main() {
     final before = FocusNode();
     addTearDown(before.dispose);
     Widget build() => _segmented(value, (v) => value = v, before: before);
-    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     before.requestFocus();
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(value, 'compact', reason: 'past the disabled "Soon"');
-    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     expect(value, 'free', reason: 'wrapping');
-    // ignore: prefer-moving-to-variable, each call builds with the current value
     await tester.pumpWidget(build());
     await tester.pump();
-    // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot(startsWith('ZsSegment')), reason: 'one Tab stop');

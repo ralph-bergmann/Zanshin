@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart' show Theme, ThemeExtension;
 
 import 'zs_appearance.dart';
 import 'zs_colors.dart';
-import 'zs_values.dart';
+import 'zs_linear_gradient.dart';
 
 /// The commit graph's colour roles (Epic 10 house rule "Theme"), derived from [ZsColors] so no colour is typed twice.
 ///

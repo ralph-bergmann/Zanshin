@@ -12,23 +12,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show SelectionArea;
-import 'package:zanshin/src/features/graph/file_masks.dart';
+import 'package:zanshin/src/features/graph/diff_word_marks.dart';
+import 'package:zanshin/src/features/graph/file_mask_matcher.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
-import 'package:zanshin/src/features/graph/graph_ports.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
-import 'package:zanshin/src/features/graph/inspector_diff.dart'
-    show DiffWordMarks, InspectorDiffHunk, InspectorDiffView, diffNewLineAt;
+import 'package:zanshin/src/features/graph/inspector_checks_shown.dart';
+import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
+import 'package:zanshin/src/features/graph/inspector_diff_view.dart' show InspectorDiffView, diffNewLineAt;
+import 'package:zanshin/src/features/graph/inspector_file_row.dart';
+import 'package:zanshin/src/features/graph/inspector_folder_row.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart' show DiffContext;
-import 'package:zanshin/src/features/shell/shell_toast.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -823,7 +828,6 @@ void main() {
       await tester.pump();
       expect(copiedTexts, <String>['c$_mutable']);
       expect(announced, <String>['Copied']);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(copiedTexts, <String>['c$_mutable', 'c$_mutable']);
@@ -831,7 +835,6 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
 
       clipboard(tester, (_) => throw PlatformException(code: 'clipboard'));
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.pump();
@@ -2589,12 +2592,10 @@ void main() {
           FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ZsControlCore>()?.identifier;
       await tester.tap(field('inspector-composer-details'));
       await tester.pump();
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       final String? focusedFirst = focusedPart();
       expect(focusedFirst, 'inspector-composer-run');
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       final String? focusedSecond = focusedPart();
@@ -4318,9 +4319,7 @@ void main() {
       await settle(tester);
       await focusList(tester);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowDown);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump(const Duration(milliseconds: 10));
       expect(inspector.focusedPath, 'f1.txt');
@@ -4398,25 +4397,20 @@ void main() {
       await settle(tester);
       expect(inspector.focusedPath, 'src/new.dart');
       expect(inspector.fileState('src/new.dart'), isFalse);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(inspector.fileState('src/new.dart'), isTrue);
       expect(inspector.isViewed('src/new.dart'), isFalse);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.pump();
       expect(inspector.isViewed('src/new.dart'), isTrue);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.pump();
       expect(inspector.isViewed('src/new.dart'), isFalse);
       // A held Space or V flips once, not per repeat.
       for (final key in <LogicalKeyboardKey>[LogicalKeyboardKey.space, LogicalKeyboardKey.keyV]) {
         await tester.sendKeyDownEvent(key);
-        // ignore: prefer-moving-to-variable, presses the key again after a state change
         await tester.sendKeyRepeatEvent(key);
-        // ignore: prefer-moving-to-variable, presses the key again after a state change
         await tester.sendKeyRepeatEvent(key);
         await tester.sendKeyUpEvent(key);
         await tester.pump();
@@ -4432,7 +4426,6 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('l.txt').first);
       await settle(tester);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(inspector.hasPick('l.txt'), isFalse);
@@ -5053,26 +5046,22 @@ void main() {
 
       await tester.tap(_fileRow('src/b.dart'));
       await settle(tester);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await settle(tester);
       final InspectorFolderRow rowCurrent = row();
       expect(rowCurrent.current, isTrue, reason: '← on a file: its folder is current');
       expect(inspector.focusedPath, 'src/b.dart', reason: 'a folder only becomes current');
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       await settle(tester);
       expect(inspector.collapsed, <String>{'src'});
       expect(_fileRow('src/a.dart'), findsNothing);
       final String glyphCollapsed = glyph();
       expect(glyphCollapsed, ZI.folder, reason: 'collapsed: the closed folder');
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await settle(tester);
       expect(inspector.collapsed, isEmpty);
       final String glyphExpanded = glyph();
       expect(glyphExpanded, ZI.folderOpen);
-      // ignore: prefer-moving-to-variable, presses the key again after a state change
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await settle(tester);
       expect(inspector.focusedPath, 'src/a.dart', reason: '→ on an open folder: its first child');

@@ -12,9 +12,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'project_status_style.dart';
-import 'projects_tree_model.dart';
+import 'projects_item.dart';
 import 'relative_time.dart';
-import 'tree_drop.dart';
+import 'tree_drop_placement.dart';
 
 /// The Projects window's tree (epics.md Story 11.6 item 4 and design update item 4, Story 11.15; DS
 /// components/content/ProjectRow.{jsx,prompt.md}; content.css:66-95), over [projects] as [projectsTree] projects it.
@@ -50,8 +50,8 @@ import 'tree_drop.dart';
 /// it (a focused row that moves gets it back itself); while it stays there, it follows the selection (New group's
 /// group, selected once it exists).
 ///
-/// **Drops.** A row dragged onto another row, or a Finder folder dragged over one, lands where `tree_drop.dart` places
-/// it — a group's middle half is inside it; for a dragged row an expanded group with children takes its whole lower
+/// **Drops.** A row dragged onto another row, or a Finder folder dragged over one, lands where
+/// `tree_drop_placement.dart` places it — a group's middle half is inside it; for a dragged row an expanded group with children takes its whole lower
 /// part as inside (item 7) — shown as the `--accent-soft` fill with a 1 px `--accent-live-line` border, or a 2 px
 /// `--accent-live-line` line 2 above or below the row from the insertion depth's indent to 8 from the right (DS
 /// content.css:71-79; the live copies: a Finder drop lands in a window that is not key). Below the last row is the end
@@ -330,8 +330,6 @@ class ProjectsTreeController extends ChangeNotifier {
     }
   }
 
-  // ---- lifecycle ----
-
   /// Takes the tree's first inputs, follows the name field's focus, and opens the field when the tree starts with one.
   void _attach({
     required ProjectsSettings projects,
@@ -504,8 +502,6 @@ class ProjectsTreeController extends ChangeNotifier {
     return null;
   }
 
-  // ---- the name field ----
-
   /// Fills the field for what it now names — a rename's name, selected; a new group's nothing — and focuses it after
   /// the frame that mounts it. The blur rule is off until then: the one field moving from one row to another must not
   /// read as focus leaving it.
@@ -595,8 +591,6 @@ class ProjectsTreeController extends ChangeNotifier {
     _host.cancelRename();
   }
 
-  // ---- pointer ----
-
   void _tapped(ProjectsItem item) {
     if (item is ProjectsGroupItem) {
       _host
@@ -636,8 +630,6 @@ class ProjectsTreeController extends ChangeNotifier {
     _host.select(item.id);
     menu.open(position: details.localPosition);
   }
-
-  // ---- keys ----
 
   /// The row keys; letters typed within [typeahead] extend the name being matched.
   KeyEventResult _keys(FocusNode node, KeyEvent event, {required Duration typeahead}) {
@@ -775,8 +767,6 @@ class ProjectsTreeController extends ChangeNotifier {
     ProjectsNewGroupItem() => ProjectsTree.heightOf(item),
   };
 
-  // ---- drops ----
-
   /// Where a pointer at [dy] over [node] drops; for a dragged [row], an expanded group with children takes everything
   /// below its top quarter as inside (DS ProjectRow.prompt.md:11).
   TreeDropPlacement _placementIn(TreeSliverNode<ProjectsItem> node, double dy, {bool row = false}) {
@@ -903,8 +893,6 @@ class ProjectsTreeController extends ChangeNotifier {
       _host.dropFolders(details.paths, landing.placement);
     }
   }
-
-  // ---- dragging ----
 
   void _dragStarted(ProjectsItem item) {
     _dragCancelled = false;

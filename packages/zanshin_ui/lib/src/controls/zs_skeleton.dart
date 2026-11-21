@@ -9,18 +9,6 @@ import '../design/zs_metrics.dart';
 import '../design/zs_motion.dart';
 import 'zs_control.dart';
 
-/// A skeleton's shape (DS components/controls/Skeleton.d.ts).
-enum ZsSkeletonKind {
-  /// A bar.
-  bar,
-
-  /// A 240 × 62 change card on the real card's material.
-  card,
-
-  /// A 30 px file or project row.
-  row,
-}
-
 /// A pending placeholder whose shape is known while jj answers (DS components/controls/Skeleton.{d.ts,jsx,prompt.md};
 /// controls.css:61-67): `--skeleton` bars with a `--skeleton-hi` sweep every `--dur-shimmer`, linear; the card on
 /// `--card-solid` with a 1 px `--border-strong`, radius `--radius-card`.
@@ -64,6 +52,18 @@ class ZsSkeleton extends StatefulWidget implements ZsControl {
 
   @override
   State<ZsSkeleton> createState() => _ZsSkeletonState();
+}
+
+/// A skeleton's shape (DS components/controls/Skeleton.d.ts).
+enum ZsSkeletonKind {
+  /// A bar.
+  bar,
+
+  /// A 240 × 62 change card on the real card's material.
+  card,
+
+  /// A 30 px file or project row.
+  row,
 }
 
 class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateMixin {

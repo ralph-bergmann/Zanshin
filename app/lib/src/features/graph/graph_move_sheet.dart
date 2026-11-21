@@ -8,11 +8,11 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'graph_actions.dart';
 import 'graph_card_menu.dart';
 import 'graph_content.dart';
 import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
-import 'graph_ports.dart';
 import 'graph_search_field.dart' show graphSearchHighlight;
 
 final _log = Logger('zanshin.graph.move');

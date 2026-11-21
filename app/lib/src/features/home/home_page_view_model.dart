@@ -10,7 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../projects/project_capsule.dart';
 import '../projects/project_repos.dart' show ProjectRepo;
 import '../projects/project_session.dart';
-import '../shell/shell_toast.dart';
+import '../shell/shell_toasts.dart';
 import 'open_report_toast.dart';
 
 /// The project window page's own state: it refreshes [_session] each time the window turns active again, shows the
