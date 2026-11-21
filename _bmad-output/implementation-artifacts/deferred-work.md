@@ -3356,3 +3356,21 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Note: the catalogue check of Projects and Settings was partial.** Low.
   - Looked at in Marionette: Projects window tree, filter, Moving (drag ghost, landing, faded source), clone form; Settings window General and Project tabs, Add remote form, Immutable commits page, Config file page with the Discard question. Not looked at: the capsule's menu, the General tab's lower groups (Editor, Identity) — the second window cannot be scrolled from Marionette, and the catalogue's main window lags while Settings is key. Tests cover both.
   - **Follow-up:** a glance in the next real-app run.
+
+## Surfaced in Story 12.5 (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: three card-menu hosts keep a `State` for state that lives exactly as long as their element.** Low.
+  - `app/lib/src/features/graph/graph_card_menu.dart`: `_MenuHost` (the open card and its anchor box, resolved against the host's own render box; a remount drops them and clears `open`), `_NameSheetHost` (the shown sheet's request; its overlay portal hangs on the element), `_RefMenuHost` (the refs read on each opening). None has a FocusNode, ticker or controller; logic sits in `_MenuHostController`, `_SheetHostController`, `_RefReadController`.
+  - **Follow-up:** accept "state that lasts exactly as long as the element, with no outside owner" as an ignore reason; or keep one `State` per popover (`GraphCardMenuHost` / `_RefMenuHost` own one controller for menu, sheet and read state, `_MenuHost` / `_NameSheetHost` stateless, the render box through a `GlobalKey`) — fewer ignores, more code, a different rebuild scope to check.
+- **Question for Ralph: `GraphMinimap` keeps a `State` without a vsync, FocusNode or own controller.** Low.
+  - `app/lib/src/features/graph/graph_minimap.dart`: the `ScrollController` it watches is handed in; it owns the decoded raster `ui.Image`s, the `TextPainter`s and the hover notifier, which only the State's `dispose` frees when the minimap leaves the tree. Logic in `_MinimapController`.
+  - **Follow-up:** accept the ignore; or move raster and painter state into `GraphMinimapSource` / the view model — the images would then live as long as the view model, not the minimap.
+- **Question for Ralph: `GraphGapCallout` keeps a `State` for its one `jj show` Future.** Low.
+  - `app/lib/src/features/graph/graph_gap_callout.dart`: the Future for a Missing edge's hidden parents is created once in `initState`; no parent owns it (the canvas mounts the callout under `_GapFade(key: ValueKey(open))`).
+  - **Follow-up:** accept the ignore; or let the canvas controller create the Future when a gap opens and pass it in — the callout turns stateless, but its public parameter `show` becomes the Future.
+- **Question for Ralph: the canvas's `_CollapseButton` keeps a `State` for its hover look.** Low.
+  - `app/lib/src/features/graph/graph_canvas.dart`: a `MouseRegion` that leaves the tree reports no exit, and the button leaves while hovered (a click collapses the run, the hot run changes, it scrolls out); a flag held by the canvas controller could show the hover look on a later button with no pointer over it. Logic in `_CollapseHover`, look in `_CollapseFace`.
+  - **Follow-up:** accept the ignore; or hold the flag in the canvas controller and reset it at every place the button can leave the tree.
+- **Note: the catalogue check of the graph was partial.** Low.
+  - Looked at in Marionette: floating shell (select a card, inspector follows; right-click card menu opens), view-model viewport (select, scroll), Long history (minimap with day and year labels and viewport window, @ pill, card skeletons resolving while scrolling). Not reachable from Marionette: zoom (touch pinch is no ⌘-wheel/trackpad zoom), card drag, the gap legend popover (opens on hover or VoiceOver activation, not a pointer tap — same on the baseline). Tests cover them.
+  - **Follow-up:** a glance in the next real-app run.
