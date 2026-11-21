@@ -3438,9 +3438,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **An `inject_lints` rule that reports a `Widget`, `State` or `BuildContext` field in a controller.** Low.
   - It would catch the pattern above in later stories; a class that is neither a widget nor a `State` (a `ChangeNotifier`, a `Listenable`) with a field of one of these types.
   - **Follow-up:** Ralph decided (2026-11-21): build it in Ralph's lints repo together with the two planned `assistedInject` rules, after the Epic 12 loop.
-- **The test "Story 10.41: text_field.dart under -w" fails under a plain `flutter test`.** Low.
+- ~~**The test "Story 10.41: text_field.dart under -w" fails under a plain `flutter test`.**~~ — RESOLVED 2026-11-21 (console session, commit f7fd62c6): the test assumes jj's default 3 context lines and Ralph's jj config sets more (gap 17 instead of 21); it now fails with the neighbours' "run via `cargo make test-app`" message when the environment is not pinned. Low.
   - It passes under `cargo make test-app`; it likely reads the local jj config (seen in the Story 12.8 run).
   - **Follow-up:** pin the test's environment (console session, 2026-11-21).
-- **The catalogue's Floating shell › Controls demo overflows at a window width of 1000.** Low.
+- ~~**The catalogue's Floating shell › Controls demo overflows at a window width of 1000.**~~ — RESOLVED 2026-11-21 (console session, commit f7fd62c6): a real app bug, not the demo's: between the 980 and 1040 window-width steps the VIEW island got less room than the search field's fixed 250 px input (53 px over at 1000); the input's width is now a flex basis as in DS search.css, and a catalogue smoke test covers 1000 px. Real-app glance at that width: in Claude's manual checks after Story 12.9. Low.
   - A RenderFlex overflow error (seen in the Story 12.8 run).
   - **Follow-up:** fix the demo's layout and check it with Marionette (console session, 2026-11-21).
