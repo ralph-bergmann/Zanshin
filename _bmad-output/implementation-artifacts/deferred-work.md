@@ -3340,7 +3340,7 @@ Ralph and Claude went through the inspector point by point; each point was check
   - The graph's factory for `ProjectGraphHost` emitted `Widget Function(BuildContext, ProjectGraphSlots)` unprefixed, which does not compile in `main.inject.dart`. A typedef (`ProjectGraphSlotsBuilder`) works around it. `dart analyze` does not see it because generated files are excluded.
   - **Follow-up:** fix in inject.dart's generator; the typedef can stay. Decided 2026-11-21 (Ralph, console session): a session of its own in the inject.dart repo fixes it (proposed 2026-11-21; it needs the stable Flutter channel, which Ralph switches).
   - **2026-11-21, inject.dart session:** fixed in `inject_generator` (`_buildTypeRef` got a function-type branch; new golden fixture `synthesized_function_type_assisted.dart`), commit `149a3ac` on branch `claude/assisted-fn-type-prefix-0053dc` in the inject.dart repo, unsigned, not pushed or merged; all 841 generator tests pass on the current SDK, no channel switch was needed. Left: Ralph reviews and merges it; inline record types in an `@assisted` parameter have the same bug; Zanshin's typedef can stay.
-- **The native menu bar was not looked at after the refactor.** Low.
+- ~~**The native menu bar was not looked at after the refactor.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): the menu bar is complete (zanshin, File, Edit, View, Change, Go, Window, Help with their items); View › Zoom In, Actual Size and Edit Configurations… and Window › Zoom work. Low.
   - The Marionette check in the catalogue covered the shell's pinned panel, the bookmarks row buttons and delete sheet, the undo timeline (Show changes, Tab to a row's actions), the push sheet (Allow) and the toast replay. `AppMenuBar` only gained `@assistedInject` (`app/lib/src/app/menu/app_menu.dart:738`) and has no catalogue page.
   - **Follow-up:** none; a glance at the menu bar in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
@@ -3359,7 +3359,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Note: the six Settings widgets carry `@assistedInject`, their factories are unused.** Low.
   - `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup`: every parameter `@assisted`, callers keep passing `vm`, as 12.3 did for `AppMenuBar`. Generated: `config_file_page.factory.dart`, `general_tab.factory.dart`, `immutable_page.factory.dart`, `project_tab.factory.dart`, `remotes_group.factory.dart`.
   - **Follow-up:** none.
-- **Note: the catalogue check of Projects and Settings was partial.** Low.
+- ~~**Note: the catalogue check of Projects and Settings was partial.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): the capsule menu opens (Recent, All Projects…, Project Settings…, Settings…) and its items open the Projects window and Project Settings; the General tab's Editor group (detected launcher, Custom command field, reset on a tab switch) and Identity group render. Low.
   - Looked at in Marionette: Projects window tree, filter, Moving (drag ghost, landing, faded source), clone form; Settings window General and Project tabs, Add remote form, Immutable commits page, Config file page with the Discard question. Not looked at: the capsule's menu, the General tab's lower groups (Editor, Identity) — the second window cannot be scrolled from Marionette, and the catalogue's main window lags while Settings is key. Tests cover both.
   - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
@@ -3377,7 +3377,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**Question for Ralph: the canvas's `_CollapseButton` keeps a `State` for its hover look.**~~ — RESOLVED 2026-11-21 (spec-12-9b-states-controllers-app, commit 4f2aa986): stateless on `ZsHoverPressBuilder` inside an outer `MouseRegion` for its `onEnter`. Low.
   - `app/lib/src/features/graph/graph_canvas.dart`: a `MouseRegion` that leaves the tree reports no exit, and the button leaves while hovered (a click collapses the run, the hot run changes, it scrolls out); a flag held by the canvas controller could show the hover look on a later button with no pointer over it. Logic in `_CollapseHover`, look in `_CollapseFace`.
   - **Follow-up:** accept the ignore; or hold the flag in the canvas controller and reset it at every place the button can leave the tree. Decided 2026-11-21 (Ralph, console session): refactor where possible, through Story 12.9a's shared hover/press builder (epics.md decision 12.h). Covered by Story 12.9b.
-- **Note: the catalogue check of the graph was partial.** Low.
+- ~~**Note: the catalogue check of the graph was partial.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): zoom through the View menu scales the window and its top bar folds without an overflow; a card drag shows the ghost, the faded source, the target and the drop menu, and a release on empty canvas writes nothing; the gap legend opens and the End marker's callout reads its hidden parent again on each open. Low.
   - Looked at in Marionette: floating shell (select a card, inspector follows; right-click card menu opens), view-model viewport (select, scroll), Long history (minimap with day and year labels and viewport window, @ pill, card skeletons resolving while scrolling). Not reachable from Marionette: zoom (touch pinch is no ⌘-wheel/trackpad zoom), card drag, the gap legend popover (opens on hover or VoiceOver activation, not a pointer tap — same on the baseline). Tests cover them.
   - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
@@ -3396,7 +3396,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**Question for Ralph: `InspectorCheckReveal` keeps a `State`.**~~ — RESOLVED 2026-11-21 (spec-12-9b-states-controllers-app, commit 4f2aa986): settled under decision 12.h: the `State` stays; its WHY names the behaviour a caller-owned or shared flag would change. Low.
   - `app/lib/src/features/graph/inspector_check_reveal.dart`: its `HardwareKeyboard` handler must be removed and its hover must end when the element goes. Logic in `_RevealController`.
   - **Follow-up:** accept the ignore; or one keyboard-vs-pointer notifier owned by the inspector or shell and handed to every scope — a click in one pane would then reset every pane, a behaviour change. Decided 2026-11-21 (Ralph, console session): refactor where possible, without a behaviour change (epics.md decision 12.h). Covered by Story 12.9b.
-- **Note: the catalogue check of Story 12.6 was partial.** Low.
+- ~~**Note: the catalogue check of Story 12.6 was partial.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): hover and press looks of the search ✕ (no stuck hover after it leaves under the pointer), the Configurations list items (hover, press, selection, focus ring) and the mask rows (fill and × follow the pointer) work; the diff path's Copied mark appears and clears; not driven: the copy-id bubble, which its tests cover. Low.
   - Driven in Marionette: inspector (file pick, arrow keys with the check reveal, diff options menu), graph search (menu, `a:` scope, author suggestions with the ✕), the Configurations window (select, duplicate, Cancel's Discard question), the move sheet (keyboard pick, the backwards warning), the file-masks popover. Not driven: hover looks and the copy-id bubble (no hover in Marionette). Tests cover them.
   - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
@@ -3417,7 +3417,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**The catalogue's split divider demo gets a maximum below its minimum in a narrow window.**~~ — RESOLVED 2026-11-21 (spec-12-8-widget-rules-catalogue-tests, commit 8f8f5032): the fixed 420 px sample gave max 88 < min 220 in any window; the side-by-side sample is now 720 px (max 388), so it drags; a smoke test fails on the old geometry. Low.
   - `app/widgetbook/folders/controls.dart:843`–`:844`: side by side, min 220 and max `room - 320`, so below 540 px of room the divider clamps (22 % in the Story 12.7 check) and does not drag. Pre-existing.
   - **Follow-up:** clamp the demo's maximum to at least its minimum, in Story 12.8 (it touches `app/widgetbook/`).
-- **Note: the catalogue check of Story 12.7 was partial.** Low.
+- ~~**Note: the catalogue check of Story 12.7 was partial.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): the shared hover/press builder's looks work in the real app (delete-sheet radio rows, collapse button with no stuck hover after a collapse, Configurations list items, mask rows, search ✕); selects and menus open and pick (Settings editor and trunk selects, capsule menu, card menu, bookmark popover); checked in the dark theme only. Low.
   - Driven in Marionette (Paper and Night): the button state matrix, select (open, keyboard pick, focus back on the trigger), menu (keyboard to the Copy submenu, Esc), text field (focus, text, error border), scroll area, resize edge (drag), split divider (drag; the demo's maximum is below its minimum, so it clamps to 22 %). Not driven: hover looks (no hover in Marionette). Tests cover them.
   - **Follow-up:** a glance in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
 
@@ -3463,6 +3463,18 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**The catalogue's Floating shell › Controls demo overflows at a window width of 1000.**~~ — RESOLVED 2026-11-21 (console session, commit f7fd62c6): a real app bug, not the demo's: between the 980 and 1040 window-width steps the VIEW island got less room than the search field's fixed 250 px input (53 px over at 1000); the input's width is now a flex basis as in DS search.css, and a catalogue smoke test covers 1000 px. Real-app glance at that width: in Claude's manual checks after Story 12.9. Low.
   - A RenderFlex overflow error (seen in the Story 12.8 run).
   - **Follow-up:** fix the demo's layout and check it with Marionette (console session, 2026-11-21).
+
+## Surfaced in Claude's real-app check after the Epic 12 loop (console session, 2026-11-21)
+
+- **A click on a Projects tree row or a jj log Configurations list item selects it without moving keyboard focus there.** Low.
+  - The next arrow key moves focus elsewhere (to Settings… in the Projects sidebar, to the Configurations toolbar's +). `projects_tree.dart` `_tapped` selects only, and did the same before Story 12.9a (`b5c1f375`); the Configurations list's `FocusableActionDetector` is unchanged as well. Pre-existing, not from the refactor; it is the arrow-key oddity Story 12.9b reported.
+  - **Follow-up:** Ralph decides whether a click gives the list keyboard focus, as Finder does; or "leave it".
+- **A remote added outside the app reaches neither an open Settings window nor the toolbar's Fetch and Push until a Reload.** Low.
+  - After `jj git remote add` in a temp repo, the bookmarks from the same CLI run showed up at once, but Settings › Project kept "No remotes yet" until the window was reopened (`SettingsViewModel` reads the remotes when the window opens and after a config-file save, the same before Story 12.9a), and Change › Push… stayed disabled until Reload.
+  - **Follow-up:** re-read the remotes when the op log moves, as the bookmarks do; or "leave it".
+- **Note: Story 12.9b's two unchecked oddities, checked in the real app.** Low.
+  - The redraw stall after the Settings window opened did not occur: the project window and Settings both repaint while the other is open. The arrow-key focus move is the first item above.
+  - **Follow-up:** none.
 
 ## Surfaced in Story 12.9 (bmad-build-auto, 2026-11-21)
 
