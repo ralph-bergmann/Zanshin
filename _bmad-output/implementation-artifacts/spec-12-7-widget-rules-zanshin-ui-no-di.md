@@ -35,6 +35,8 @@ deferred:
     location: >-
       app/widgetbook/folders/controls.dart:843
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (spec-12-8-widget-rules-catalogue-tests, commit 8f8f5032): the side-by-side sample is now 720 px long (max 388 above min 220), so the divider drags; a smoke test covers it.
 ---
 
 <intent-contract>

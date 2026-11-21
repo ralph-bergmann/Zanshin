@@ -3406,7 +3406,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Question for Ralph: three `zanshin_ui` test probes keep a `State` because the test observes that `State`.** Low.
   - `test/controls/zs_menu_test.dart:886` `_FocusProbe` (focus from `initState`), `test/materials/zs_fade_test.dart:18` and `test/materials/zs_glass_test.dart:114` `_Probe` (count `initState`s, `tester.stateList`); none drives the widget under test through `setState`, the accepted harness reason.
   - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe.
-- **The catalogue's split divider demo gets a maximum below its minimum in a narrow window.** Low.
+- ~~**The catalogue's split divider demo gets a maximum below its minimum in a narrow window.**~~ — RESOLVED 2026-11-21 (spec-12-8-widget-rules-catalogue-tests, commit 8f8f5032): the fixed 420 px sample gave max 88 < min 220 in any window; the side-by-side sample is now 720 px (max 388), so it drags; a smoke test fails on the old geometry. Low.
   - `app/widgetbook/folders/controls.dart:843`–`:844`: side by side, min 220 and max `room - 320`, so below 540 px of room the divider clamps (22 % in the Story 12.7 check) and does not drag. Pre-existing.
   - **Follow-up:** clamp the demo's maximum to at least its minimum, in Story 12.8 (it touches `app/widgetbook/`).
 - **Note: the catalogue check of Story 12.7 was partial.** Low.
