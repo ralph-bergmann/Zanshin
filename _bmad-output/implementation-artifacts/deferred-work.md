@@ -3338,3 +3338,21 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The native menu bar was not looked at after the refactor.** Low.
   - The Marionette check in the catalogue covered the shell's pinned panel, the bookmarks row buttons and delete sheet, the undo timeline (Show changes, Tab to a row's actions), the push sheet (Allow) and the toast replay. `AppMenuBar` only gained `@assistedInject` (`app/lib/src/app/menu/app_menu.dart:738`) and has no catalogue page.
   - **Follow-up:** none; a glance at the menu bar in the next real-app run.
+
+## Surfaced in Story 12.4 (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: `ProjectCapsule` keeps a `State` to release its calm hold.** Low.
+  - `app/lib/src/features/projects/project_capsule.dart`: no FocusNode or controller; `RawMenuAnchor` closes with `inDispose: true` and calls no `onClose` when it leaves the tree with its menu open, so only the capsule's own `dispose` can end the `CalmHold`. The ignore's `// WHY:` says so; the logic sits in `_CapsuleMenu`.
+  - **Follow-up:** accept the ignore; or in `zanshin_ui` make `ZsMenuController` a `Listenable` with `isOpen` and have `ZsMenuAnchor` report `onClose` when disposed while open, then the capsule turns stateless.
+- **Question for Ralph: `_EditorGroup` (General tab) keeps a `State` for its Custom choice and detected launchers.** Low.
+  - `app/lib/src/features/settings/general_tab.dart`: both last as long as the group's element (a tab switch starts them over); `settings_window_test.dart` pumps `SettingsGeneralTab` without the window, and `SettingsViewModel` was read-only in this story. Logic in `_EditorController`.
+  - **Follow-up:** accept the ignore; or move both into `SettingsViewModel` and reset them when the window's page key `(tab, page, root)` changes.
+- **Question for Ralph: `SettingsProjectTab` keeps a `State` for the Custom… trunk flag.** Low.
+  - `app/lib/src/features/settings/project_tab.dart`: the flag (`ValueNotifier<bool>`) shows the custom trunk field from its choice until the tab's element goes; no outside owner lives exactly that long, and the constructor (with its generated factory) stays as it is.
+  - **Follow-up:** accept the ignore; or hold the flag in `SettingsWindowController` (reset on a page-key change), which needs a new constructor parameter or a view-model field.
+- **Note: the six Settings widgets carry `@assistedInject`, their factories are unused.** Low.
+  - `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup`: every parameter `@assisted`, callers keep passing `vm`, as 12.3 did for `AppMenuBar`. Generated: `config_file_page.factory.dart`, `general_tab.factory.dart`, `immutable_page.factory.dart`, `project_tab.factory.dart`, `remotes_group.factory.dart`.
+  - **Follow-up:** none.
+- **Note: the catalogue check of Projects and Settings was partial.** Low.
+  - Looked at in Marionette: Projects window tree, filter, Moving (drag ghost, landing, faded source), clone form; Settings window General and Project tabs, Add remote form, Immutable commits page, Config file page with the Discard question. Not looked at: the capsule's menu, the General tab's lower groups (Editor, Identity) — the second window cannot be scrolled from Marionette, and the catalogue's main window lags while Settings is key. Tests cover both.
+  - **Follow-up:** a glance in the next real-app run.
