@@ -3323,7 +3323,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Question for Ralph: `OverlayPortalController` and `MenuController` as ignore reasons.** Low.
   - `PushSheetHost`, `RefDeleteHost` and `BookmarkListPanel` keep their `State` for an `OverlayPortalController` (with a text controller in the panel), and `_Files` in `app/lib/src/features/undo_timeline/operation_changes.dart` for the masks popover's `MenuController`. The epic names text, scroll and animation controllers; these two were read as the same kind.
   - **Follow-up:** confirm, or move the portal state into `SyncModel` / `RefDeleteFlow` / `ListModel` (larger change).
-- **Handed to Story 12.4: six new `prefer_injected_widget` findings in Settings.** Medium.
+- ~~**Handed to Story 12.4: six new `prefer_injected_widget` findings in Settings.**~~ — RESOLVED 2026-11-21 (spec-12-4-widget-rules-projects-settings, commit f40c9d3c): the six Settings widgets take `@assistedInject` with every parameter `@assisted`; `prefer_injected_widget` is 0 in `app`. Medium.
   - `SettingsViewModel` is an `@inject` class now (the provider in `app_module.dart` is gone), so the plugin counts it as a graph type: `SettingsConfigFilePage`, `SettingsAuthorFact`, `SettingsGeneralTab`, `SettingsImmutablePage`, `SettingsProjectTab`, `SettingsRemotesGroup` take `vm`. Story 12.4 owns these files; 12.3 leaves them untouched.
   - **Follow-up:** Story 12.4 adds `@assistedInject` (with `vm` `@assisted`) there.
 - **Note: the shell controller holds the panels' exit memory.** Low.
