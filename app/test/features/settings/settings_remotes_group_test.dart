@@ -14,8 +14,10 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
+import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/settings_rig.dart';
 
 const _credential = Remote(name: 'mirror', url: 'https://ralph:tok@git.example.com/t.git', pushUrl: null);
@@ -200,6 +202,81 @@ void main() {
     expect(rig.id('settings-remote-fork'), findsOneWidget);
     final bool hasRemoteAfterRun = rig.sync!.hasRemote;
     expect(hasRemoteAfterRun, isTrue, reason: 'the project window sync re-read the remotes');
+  });
+
+  testWidgets('a remote added outside the app shows in the list and the sync once the graph lands at a new operation', (
+    tester,
+  ) async {
+    final sync = FakeRemoteSync()
+      ..fetchRemoteNames = <String>[]
+      ..pushRemoteNames = <String>[]
+      ..names = <String>[];
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(
+      tester,
+      sync: sync,
+      configure: (rig) {
+        rig.model.init(source);
+        rig.reads
+          ..remoteList = <Remote>[]
+          ..fetchDefault = const <String>[];
+      },
+    );
+    try {
+      expect(find.text('No remotes yet. Fetch and push need one.'), findsOneWidget);
+      expect(rig.sync!.hasRemote, isFalse);
+
+      // `jj git remote add` in a terminal: a new operation, which the graph reloads at.
+      rig.reads
+        ..remoteList = <Remote>[const Remote(name: 'origin', url: 'git@github.com:ralph/myapp.git', pushUrl: null)]
+        ..fetchDefault = const <String>['origin'];
+      sync
+        ..fetchRemoteNames = <String>['origin']
+        ..pushRemoteNames = <String>['origin']
+        ..names = <String>['origin'];
+      source
+        ..respond = ((request) => bookmarkLayout(request, op: 'op2'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await rig.settle();
+      expect(rig.id('settings-remote-origin'), findsOneWidget);
+      final bool hasRemoteAfterOperation = rig.sync!.hasRemote;
+      expect(hasRemoteAfterOperation, isTrue);
+      expect(rig.reads.verbs, isEmpty, reason: 'no verb ran');
+
+      // A graph no longer bound is no longer followed.
+      rig.graph.value = null;
+      rig.reads.remoteList = <Remote>[];
+      source
+        ..respond = ((request) => bookmarkLayout(request, op: 'op3'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await rig.settle();
+      expect(rig.id('settings-remote-origin'), findsOneWidget);
+    } finally {
+      // Its minute tick is a timer, which must be gone before the test's end.
+      rig.model.dispose();
+    }
+  });
+
+  testWidgets('a closed Settings window no longer follows the graph', (tester) async {
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    final SettingsRig rig = await _pump(tester, configure: (rig) => rig.model.init(source));
+    try {
+      final int before = rig.reads.remotesReads;
+      source
+        ..respond = ((request) => bookmarkLayout(request, op: 'op2'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await rig.settle();
+      expect(rig.reads.remotesReads, before + 1, reason: 'while open, a new operation re-reads the remotes');
+
+      await tester.pumpWidget(const SizedBox());
+      source
+        ..respond = ((request) => bookmarkLayout(request, op: 'op3'))
+        ..emit(const OpHeadsChangedEvent(0, <String>[]));
+      await rig.settle();
+      expect(rig.reads.remotesReads, before + 1, reason: 'the graph is still bound, the window is gone');
+    } finally {
+      rig.model.dispose();
+    }
   });
 
   testWidgets("a taken name: the form stays, jj's text under the command; the next edit clears it", (tester) async {

@@ -65,12 +65,18 @@ class _FolderDropRegion extends SingleChildRenderObjectWidget {
   final FolderDropTarget target;
 
   @override
-  RenderFolderDropTarget createRenderObject(BuildContext context) =>
-      RenderFolderDropTarget(target, viewId: View.of(context).viewId);
+  RenderFolderDropTarget createRenderObject(BuildContext context) => RenderFolderDropTarget(
+    onDrop: target.onDrop,
+    onDragUpdate: target.onDragUpdate,
+    onDragExit: target.onDragExit,
+    viewId: View.of(context).viewId,
+  );
 
   @override
   void updateRenderObject(BuildContext context, RenderFolderDropTarget renderObject) => renderObject
-    ..widget = target
+    ..onDrop = target.onDrop
+    ..onDragUpdate = target.onDragUpdate
+    ..onDragExit = target.onDragExit
     ..viewId = View.of(context).viewId;
 }
 
@@ -81,14 +87,22 @@ class _FolderDropRegion extends SingleChildRenderObjectWidget {
 /// keeping hit testing from reaching what lies behind it. It keeps its view
 /// registered with the dispatcher from its creation until its disposal.
 class RenderFolderDropTarget extends RenderProxyBoxWithHitTestBehavior {
-  RenderFolderDropTarget(this.widget, {required int viewId})
+  RenderFolderDropTarget({required this.onDrop, required int viewId, this.onDragUpdate, this.onDragExit})
     : _viewId = viewId,
       super(behavior: HitTestBehavior.translucent) {
     FolderDropDispatcher.instance.retain(viewId);
   }
 
-  /// The widget whose callbacks answer for this render object.
-  FolderDropTarget widget;
+  /// Answers a drop on this target; see [FolderDropTarget.onDrop].
+  ValueChanged<FolderDragDetails> onDrop;
+
+  /// Answers whether a drop at the drag position would be accepted; see
+  /// [FolderDropTarget.onDragUpdate]. When null, the target accepts everywhere.
+  bool Function(FolderDragDetails details)? onDragUpdate;
+
+  /// Answers the drag leaving this target without a drop; see
+  /// [FolderDropTarget.onDragExit].
+  VoidCallback? onDragExit;
 
   int _viewId;
 

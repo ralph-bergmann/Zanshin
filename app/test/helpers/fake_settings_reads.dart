@@ -40,8 +40,14 @@ class FakeSettingsReads implements SettingsRepoReads {
   /// What an add warns.
   var addWarnings = const <ZanshinWarning>[];
 
+  /// How many times the remotes were read.
+  var remotesReads = 0;
+
   @override
-  Future<List<Remote>> remotes() async => List<Remote>.of(remoteList);
+  Future<List<Remote>> remotes() async {
+    remotesReads++;
+    return List<Remote>.of(remoteList);
+  }
 
   Future<List<ZanshinWarning>> _verb(String call, void Function() apply, [List<ZanshinWarning>? warnings]) async {
     verbs.add(call);

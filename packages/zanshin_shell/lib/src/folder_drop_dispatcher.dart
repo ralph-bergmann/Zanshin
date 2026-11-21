@@ -143,10 +143,10 @@ class FolderDropDispatcher {
     final RenderFolderDropTarget target = hit.target;
     final details = FolderDragDetails(paths: paths, localPosition: hit.localPosition, globalPosition: position);
     if (!_ask(target, details)) {
-      _call('onDragExit', () => target.widget.onDragExit?.call());
+      _call('onDragExit', () => target.onDragExit?.call());
       return false;
     }
-    return _call('onDrop', () => target.widget.onDrop(details));
+    return _call('onDrop', () => target.onDrop(details));
   }
 
   /// Ends the visit of the session's current target, if there is one.
@@ -154,14 +154,14 @@ class FolderDropDispatcher {
     final RenderFolderDropTarget? target = session.target;
     session.target = null;
     if (target != null) {
-      _call('onDragExit', () => target.widget.onDragExit?.call());
+      _call('onDragExit', () => target.onDragExit?.call());
     }
   }
 
   /// Whether [target] accepts [details]; a throwing callback rejects.
   bool _ask(RenderFolderDropTarget target, FolderDragDetails details) {
     var accepted = false;
-    _call('onDragUpdate', () => accepted = target.widget.onDragUpdate?.call(details) ?? true);
+    _call('onDragUpdate', () => accepted = target.onDragUpdate?.call(details) ?? true);
     return accepted;
   }
 

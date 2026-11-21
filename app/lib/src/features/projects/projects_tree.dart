@@ -591,7 +591,9 @@ class ProjectsTreeController extends ChangeNotifier {
     _host.cancelRename();
   }
 
+  /// A click focuses the row, so the keys continue from it, and selects it.
   void _tapped(ProjectsItem item) {
+    _focusRow(item.id);
     if (item is ProjectsGroupItem) {
       _host
         ..select(item.id)
@@ -616,9 +618,27 @@ class ProjectsTreeController extends ChangeNotifier {
     }
   }
 
+  /// Focuses the row [id]; while it keeps focus, focus follows the selection, as after a hand-back.
+  void _focusRow(String id) {
+    _following = id;
+    _quiet = null;
+    _focusFor(id).requestFocus();
+  }
+
+  /// Moves focus to the row of [item] before its menu opens when another row or its ••• has it: the menu hands focus
+  /// back to the node that had it, and that row would take the selection back.
+  void _focusForMenu(ProjectsItem item) {
+    final String? held = _held;
+    if (held != null && held != item.id) {
+      _focusRow(item.id);
+      FocusManager.instance.applyFocusChangesIfNeeded();
+    }
+  }
+
   /// The row's ••• selects [item] and opens its [menu] at [position], the place below the button (none before
   /// layout).
   void _morePressed(ProjectsItem item, ZsMenuController menu, Offset? position) {
+    _focusForMenu(item);
     _host.select(item.id);
     if (position != null) {
       menu.open(position: position);
@@ -627,6 +647,7 @@ class ProjectsTreeController extends ChangeNotifier {
 
   /// A right-click selects [item] and opens its [menu] at the pointer.
   void _secondaryTap(ProjectsItem item, ZsMenuController menu, TapUpDetails details) {
+    _focusForMenu(item);
     _host.select(item.id);
     menu.open(position: details.localPosition);
   }

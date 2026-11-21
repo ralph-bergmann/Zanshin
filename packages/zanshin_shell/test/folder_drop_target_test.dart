@@ -343,6 +343,23 @@ void main() {
       send(FolderDragUpdated(viewId: viewId, position: const Offset(500, 500)));
       expect(log, ['moved:update Offset(10.0, 10.0)', 'moved:exit']);
     });
+
+    testWidgets('a target rebuilt mid-drag answers with its new callbacks', (tester) async {
+      final int viewId = tester.view.viewId;
+      await tester.pumpWidget(harness(_RecordingTarget(name: 'old', log: log)));
+      send(FolderDragEntered(viewId: viewId, position: const Offset(10, 10), paths: const ['/a']));
+      await tester.pumpWidget(harness(_RecordingTarget(name: 'new', log: log)));
+      expect(send(FolderDragUpdated(viewId: viewId, position: const Offset(20, 20))), isTrue);
+      send(FolderDragExited(viewId: viewId));
+      expect(send(FolderDropped(viewId: viewId, position: const Offset(20, 20), paths: const ['/a'])), isTrue);
+      expect(log, [
+        'old:update Offset(10.0, 10.0)',
+        'new:update Offset(20.0, 20.0)',
+        'new:exit',
+        'new:update Offset(20.0, 20.0)',
+        'new:drop [/a] Offset(20.0, 20.0) Offset(20.0, 20.0)',
+      ]);
+    });
   });
 }
 

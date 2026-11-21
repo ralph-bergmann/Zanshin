@@ -811,7 +811,7 @@ void main() {
     await rig.settle(tester);
   });
 
-  _testWindow('a click on another entry, then ↩: OK shows the clicked entry (the focus stayed where it was)', (
+  _testWindow('a click on another entry focuses and selects it; ↩ then runs OK, which shows the clicked entry', (
     tester,
     rig,
   ) async {
@@ -822,6 +822,25 @@ void main() {
     await rig.settle(tester);
     expect(rig.windows.closed, <String>[revsetConfigsWindowKey]);
     expect(rig.search.view, const GraphConfigView('c2'));
+  });
+
+  _testWindow('a click focuses the entry; ↓ moves the focus on from it, Space selects there', (tester, rig) async {
+    await rig.setUp(tester);
+    Element focused() => FocusManager.instance.primaryFocus!.context! as Element;
+    bool inEntry(String identifier) =>
+        find.bySemanticsIdentifier(identifier).evaluate().any((e) => focused().debugGetDiagnosticChain().contains(e));
+
+    await rig.tap(tester, 'revset-configs-item-c1');
+    expect(inEntry('revset-configs-item-c1'), isTrue);
+    expect(rig.state.draft.selected, 'c1');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(inEntry('revset-configs-item-c2'), isTrue);
+    expect(rig.state.draft.selected, 'c1', reason: 'the arrow keys move the focus, not the selection');
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(rig.state.draft.selected, 'c2');
   });
 
   _testWindow('↩ outside a text field runs OK: one request, the window closes', (tester, rig) async {

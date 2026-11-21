@@ -33,7 +33,8 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
 ///   toast — "Nothing changed." when it changed nothing — and clears the badge; a failure shows jj's text with Retry
 ///   and changes nothing else. A stale working copy's refusal shows no toast (the stale notice is that surface).
 /// - **Enable rules:** Fetch while the default fetch remotes are not empty, Push while the repository has a remote;
-///   both never while the working copy is stale ([GraphViewModel.stale]) or a fetch runs.
+///   both never while the working copy is stale ([GraphViewModel.stale]) or a fetch runs. The remotes are read again
+///   when the graph's layout lands at a new operation, so a remote the CLI adds or removes shows without a reload.
 /// - **Poll** (read-only; 9.24): every [remotePollInterval] of the project's setting, and on [poll] (the app turned
 ///   active), each default fetch remote's `remoteChanges`. The [badge] counts the bookmark changes (tags excluded); a
 ///   failed tick is silent and leaves it; ticks never overlap; nothing polls and no badge shows while the working copy
@@ -53,6 +54,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     this._syncing,
   }) {
     _stale = _graph.stale != null;
+    _op = _graph.layout?.operationId;
     _graph.addListener(_graphChanged);
     _pollChanged?.addListener(_schedule);
     _schedule();
@@ -78,6 +80,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   Timer? _timer;
   Duration? _interval;
   var _stale = false;
+
+  /// The operation the graph's layout was last at; null before its first layout.
+  String? _op;
   PushSheetModel? _push;
   ShellToastEntry? _shown;
   var _disposed = false;
@@ -130,6 +135,15 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _stale = stale;
       _notify();
     }
+    // An operation can add or remove a remote (`jj git remote add`); the first layout follows the constructor's read.
+    final String? op = _graph.layout?.operationId;
+    if (op != null && op != _op) {
+      final String? was = _op;
+      _op = op;
+      if (was != null) {
+        unawaited(_loadRemotes());
+      }
+    }
   }
 
   Future<void> _loadRemotes() async {
@@ -144,7 +158,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _notify();
   }
 
-  /// Reads the remotes again (View › Reload, a Settings remote verb), and so does an open, idle Push sheet.
+  /// Reads the remotes again (View › Reload, a Settings remote verb), and so does an open, idle Push sheet. A new
+  /// operation re-reads only this model's remotes: the sheet's reload resets the remotes chosen in it.
   @override
   Future<void> reloadRemotes() async {
     await _loadRemotes();

@@ -383,6 +383,76 @@ void main() {
       );
     });
 
+    testWidgets('a click focuses its row and the keys continue from there; a group click still toggles', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+
+      await tester.tap(find.text('top'));
+      await tester.pump();
+      expect(rig.focused, 'projects row project:${rig.home}/code/top');
+      await tester.pump(kDoubleTapTimeout);
+      await rig.key(LogicalKeyboardKey.arrowDown);
+      expect(rig.focused, 'projects row project:${rig.home}/code/gone');
+      expect(tester.getSemantics(rig.row('gone')), isSemantics(isSelected: true, isFocused: true));
+
+      await tester.tap(find.text('MOBILE'));
+      await tester.pump();
+      expect(rig.focused, 'projects row group:g2');
+      expect(find.text('MyApp'), findsNothing, reason: 'the click collapsed Mobile');
+    });
+
+    testWidgets("after a click, another row's context menu or ••• leaves focus and selection on that row; a focused "
+        '••• keeps its focus', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final apiServer = 'project:${rig.home}/code/work/api-server';
+      Future<void> closeMenu() async {
+        await tester.pump();
+        await tester.pump(_m.durMenu);
+        await rig.key(LogicalKeyboardKey.escape);
+        await tester.pump(_m.durExit);
+        expect(rig.focused, 'projects row $apiServer');
+        expect(tester.getSemantics(rig.row('api-server')), isSemantics(isSelected: true));
+        expect(tester.getSemantics(rig.row('top')), isSemantics(isSelected: false));
+      }
+
+      await tester.tap(find.text('top'));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.tap(find.text('api-server'), buttons: kSecondaryButton);
+      await closeMenu();
+
+      await tester.tap(find.text('top'));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.tap(rig.id('projects-row-4-more'));
+      await closeMenu();
+
+      await rig.key(LogicalKeyboardKey.tab);
+      expect(rig.focused, 'projects more $apiServer');
+      await rig.key(LogicalKeyboardKey.enter);
+      await tester.pump(_m.durMenu);
+      await rig.key(LogicalKeyboardKey.escape);
+      await tester.pump(_m.durExit);
+      expect(rig.focused, 'projects more $apiServer');
+    });
+
+    testWidgets('a context menu opened while the search has focus hands focus back to it; the row stays selected', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusSearch();
+
+      await tester.tap(find.text('top'), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(_m.durMenu);
+      await rig.key(LogicalKeyboardKey.escape);
+      await tester.pump(_m.durExit);
+      expect(rig.focused, 'projects search');
+      expect(tester.getSemantics(rig.row('top')), isSemantics(isSelected: true));
+    });
+
     testWidgets('← collapses a group or steps to the parent; → expands or steps in; ↩ toggles a group', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();
@@ -1670,6 +1740,28 @@ void main() {
         final ProjectEntry goneEntry = rig.registry.entry(gone)!;
         return goneEntry.group == null && goneEntry.order == 0;
       });
+    });
+
+    testWidgets('after a click, focus follows a selection a drag moves; ↓ continues from there', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      final gone = '${rig.home}/code/gone';
+      final top = '${rig.home}/code/top';
+      await tester.tap(find.text('MyApp'));
+      await tester.pump(kDoubleTapTimeout);
+      expect(rig.focused, 'projects row project:${rig.home}/code/work/mobile/myapp');
+
+      final TestGesture gesture = await grab(tester, tester.getCenter(rig.row('gone')));
+      await hoverAt(tester, gesture, tester.getRect(rig.row('top')).topCenter + const Offset(0, 4));
+      expect(tree(tester).dropHover?.placement, TreeDropPlacement.before);
+      await gesture.up();
+      await rig.settle(() => rig.registry.entry(gone)!.order < rig.registry.entry(top)!.order);
+      await tester.pump();
+      expect(rig.focused, 'projects row project:$gone');
+
+      await rig.key(LogicalKeyboardKey.arrowDown);
+      expect(rig.focused, 'projects row project:$top');
+      expect(tester.getSemantics(rig.row('top')), selected(true));
     });
 
     testWidgets('a row moved into a collapsed group expands it and ends selected', (tester) async {

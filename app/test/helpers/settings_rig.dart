@@ -31,12 +31,22 @@ import 'shell_host.dart';
 /// The project the rig opens.
 const settingsRigProject = '/r/zanshin';
 
-/// A graph view model counting `configChanged`.
+/// A graph view model counting `configChanged`. A test that starts it (`init`, whose minute tick is a timer) disposes
+/// it before the test's end; the rig's own dispose then does nothing.
 class SettingsRigGraph extends GraphViewModel {
   var configChanges = 0;
+  var _disposed = false;
 
   @override
   void configChanged() => configChanges++;
+
+  @override
+  void dispose() {
+    if (!_disposed) {
+      _disposed = true;
+      super.dispose();
+    }
+  }
 }
 
 /// The Settings window over fakes: a jj config ([env]), the repository reads ([reads]), a graph binding with an

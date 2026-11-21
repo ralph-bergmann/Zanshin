@@ -1411,8 +1411,8 @@ class _ListItem extends StatelessWidget {
     this.autofocus = false,
   });
 
-  // Space selects the focused entry; ↩ goes on to the window's OK (a click selects without moving the focus, so a
-  // ↩ here must not re-select the focused entry).
+  // Space selects the focused entry; ↩ goes on to the window's OK, which confirms the selection, not the entry the
+  // arrow keys moved the focus to.
   static const _keys = <ShortcutActivator, Intent>{
     SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
   };
@@ -1440,18 +1440,19 @@ class _ListItem extends StatelessWidget {
         selected: on,
         identifier: identifier,
         onTap: onPressed,
-        child: ZsHoverPressBuilder(
-          onTap: onPressed,
-          builder: (context, {required hovered, required pressed}) => FocusableActionDetector(
-            autofocus: autofocus,
-            shortcuts: _keys,
-            actions: <Type, Action<Intent>>{
-              ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onPressed()),
-            },
-            // The ring the detector would report: focused while the highlight mode is traditional, which on macOS it
-            // always is; the builder rebuilds on focus changes.
-            child: Builder(
-              builder: (context) => ZsFocusRing(
+        child: FocusableActionDetector(
+          autofocus: autofocus,
+          shortcuts: _keys,
+          actions: <Type, Action<Intent>>{
+            ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => onPressed()),
+          },
+          // A context below the detector, so a click can focus the entry.
+          child: Builder(
+            builder: (context) => ZsHoverPressBuilder(
+              onTap: () => _focusAndPress(context, onPressed),
+              // The ring the detector would report: focused while the highlight mode is traditional, which a pointer
+              // press ends (`zsRingFollowsInput`); the builder rebuilds on focus changes.
+              builder: (context, {required hovered, required pressed}) => ZsFocusRing(
                 visible:
                     Focus.of(context).hasFocus && FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
                 radius: metrics.radiusMd,
@@ -1491,4 +1492,11 @@ class _ListItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A click on a list entry focuses it, so the arrow keys continue from it, then presses it. [context] lies below the
+/// entry's own focus node.
+void _focusAndPress(BuildContext context, VoidCallback onPressed) {
+  Focus.of(context, createDependency: false).requestFocus();
+  onPressed();
 }

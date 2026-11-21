@@ -13,6 +13,7 @@ import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuController;
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph/graph_actions.dart' show jjCommand;
 import '../graph/graph_layout.dart' show jjRefSymbol;
+import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
 import '../projects/project_repos.dart';
 import '../projects/project_session.dart';
@@ -27,6 +28,8 @@ final _log = Logger('zanshin.settings');
 ///
 /// - Every jj row reads the effective value (`configList`, the last entry no layer overrides).
 /// - A write of a [SettingsKeys.graphKeys] key re-requests the bound graph's layout once ([graph]).
+/// - The bound graph's layout landing at a new operation re-reads the remotes, so a remote the CLI adds or removes
+///   shows without a reload.
 /// - An identity write keeps `@`'s author fact ([workingCopyAuthor]) when jj reports one.
 /// - Text rows register their pending write ([registerFlush]); the window's close awaits [flushPending].
 class SettingsViewModel extends ChangeNotifier {
@@ -60,7 +63,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// The open project.
   final ProjectSession session;
 
-  /// The project window's graph, which a trunk or immutable write re-requests.
+  /// The project window's graph, which a trunk or immutable write re-requests; its new operations re-read the remotes.
   final ValueListenable<GraphMenuBinding?> graph;
 
   /// The installed fixed-pitch families for the Code font row.
@@ -140,6 +143,12 @@ class SettingsViewModel extends ChangeNotifier {
   /// The current load; a superseded load's results are dropped.
   var _generation = 0;
 
+  /// The bound graph's view model, followed for new operations.
+  GraphViewModel? _model;
+
+  /// The operation the bound graph's layout was last at; null before its first layout.
+  String? _op;
+
   /// The remotes' names.
   List<String> get remotes => <String>[for (final Remote remote in remoteList) remote.name];
 
@@ -164,6 +173,8 @@ class SettingsViewModel extends ChangeNotifier {
     session.addListener(_sessionChanged);
     store.addListener(_notify);
     codeFonts.addListener(_notify);
+    graph.addListener(_bind);
+    _bind();
     unawaited(_load());
     // A font installed while the app runs shows when the Settings window opens.
     unawaited(codeFonts.refresh());
@@ -175,6 +186,8 @@ class SettingsViewModel extends ChangeNotifier {
     session.removeListener(_sessionChanged);
     store.removeListener(_notify);
     codeFonts.removeListener(_notify);
+    graph.removeListener(_bind);
+    _model?.removeListener(_graphChanged);
     immutableAddMenu.dispose();
     super.dispose();
   }
@@ -190,6 +203,33 @@ class SettingsViewModel extends ChangeNotifier {
       unawaited(_load());
     } else {
       _notify();
+    }
+  }
+
+  /// Follows the bound graph's view model; the operation it is at now was read by the load.
+  void _bind() {
+    final GraphViewModel? model = graph.value?.model;
+    if (identical(model, _model)) {
+      return;
+    }
+    _model?.removeListener(_graphChanged);
+    _model = model;
+    _op = model?.layout?.operationId;
+    model?.addListener(_graphChanged);
+  }
+
+  /// An operation can add or remove a remote (`jj git remote add`): the remotes are read again when the graph's layout
+  /// lands at a new one; the first layout after a bind follows the load's read.
+  void _graphChanged() {
+    final String? op = _model?.layout?.operationId;
+    if (op == null || op == _op) {
+      return;
+    }
+    final String? was = _op;
+    _op = op;
+    final SettingsRepoReads? reads = _reads;
+    if (was != null && reads != null) {
+      unawaited(_readRemotes(reads, _generation));
     }
   }
 

@@ -14,6 +14,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/fake_bookmark_list.dart' show bookmarkLayout;
 import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
@@ -364,6 +365,72 @@ void main() {
     });
     final int? badgeAfterReload = rig.model.badge;
     expect(badgeAfterReload, 1);
+  });
+
+  _rigTest('a remote added outside the app enables Fetch and Push once the graph lands at a new operation', (
+    tester,
+  ) async {
+    final rig = _Rig(
+      configure: (sync) => sync
+        ..fetchRemoteNames = <String>[]
+        ..pushRemoteNames = <String>[]
+        ..names = <String>[],
+    );
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    rig.graph.init(source);
+    await tester.pump();
+    await tester.pump();
+    expect(rig.model.hasRemote, isFalse);
+
+    rig.sync
+      ..fetchRemoteNames = <String>['origin']
+      ..pushRemoteNames = <String>['origin']
+      ..names = <String>['origin'];
+    rig.graph.reload();
+    await tester.pump();
+    await tester.pump();
+    expect(rig.model.hasRemote, isFalse, reason: 'a reload at the same operation reads nothing');
+
+    source
+      ..respond = ((request) => bookmarkLayout(request, op: 'op2'))
+      ..emit(const OpHeadsChangedEvent(0, <String>[]));
+    await tester.pump();
+    await tester.pump();
+    expect((rig.model.hasRemote, rig.model.canPush, rig.model.canFetch), (true, true, true));
+  });
+
+  _rigTest("a new operation re-reads the model's remotes and leaves an open Push sheet's choice alone", (tester) async {
+    final rig = _Rig(
+      configure: (sync) => sync
+        ..names = <String>['origin', 'fork']
+        ..pushRemoteNames = <String>['origin', 'fork'],
+    );
+    final source = ScriptedGraphSource(respond: bookmarkLayout);
+    rig.graph.init(source);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    rig.model.openPush();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    final PushSheetModel sheet = rig.model.pushSheet!..toggleRemote('fork');
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(sheet.chosen, <String>['origin']);
+
+    rig.sync
+      ..names = <String>['origin', 'fork', 'mirror']
+      ..pushRemoteNames = <String>['origin', 'fork', 'mirror'];
+    source
+      ..respond = ((request) => bookmarkLayout(request, op: 'op2'))
+      ..emit(const OpHeadsChangedEvent(0, <String>[]));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(rig.model.pushRemotes, <String>['origin', 'fork', 'mirror']);
+    expect(sheet.chosen, <String>['origin'], reason: 'the sheet was not read again');
   });
 
   _rigTest('reloadRemotes re-reads an open, idle Push sheet', (tester) async {
