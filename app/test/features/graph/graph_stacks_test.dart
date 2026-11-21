@@ -1071,6 +1071,19 @@ void main() {
       await mouse.moveTo(buttonOnHover);
       await tester.pump(graphHoverIntent * 2);
       expect(button, findsOneWidget);
+      // The button's own hover look while the pointer is on it, the plain one after it left.
+      final GraphTheme theme = GraphTheme.of(tester.element(button));
+      BoxDecoration face() =>
+          tester.widget<DecoratedBox>(find.descendant(of: button, matching: find.byType(DecoratedBox)).first).decoration
+              as BoxDecoration;
+      final BoxDecoration onButton = face();
+      expect((onButton.color, onButton.border), (theme.cardFillHover, Border.all(color: theme.cardBorderHover)));
+      await mouse.moveTo(anchorRect.center);
+      await tester.pump();
+      final BoxDecoration offButton = face();
+      expect((offButton.color, offButton.border), (theme.cardFill, Border.all(color: theme.cardBorder)));
+      await mouse.moveTo(buttonOnHover);
+      await tester.pump(graphHoverIntent * 2);
 
       final ScrollPosition vertical = verticalOf(tester);
       final double offset = vertical.pixels;

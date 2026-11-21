@@ -44,6 +44,8 @@ import 'stale_notice.dart';
 /// Story 10.15: the card menu and the bookmark popover ([GraphCardMenuHost], [GraphBookmarkMenuHost]) float over the
 /// graph; a scroll over it, a window resize and the window turning inactive close them. Story 10.45 adds the tag
 /// popover ([GraphTagMenuHost]); the context-menu key and ⇧F10 open the focused card's menu.
+// WHY: Flutter needs a State for the graph's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphView extends StatefulWidget {
   /// The graph of [model].
   const GraphView({
@@ -119,8 +121,59 @@ class GraphView extends StatefulWidget {
 }
 
 class _GraphViewState extends State<GraphView> {
-  late final _cards = GraphCardController(now: widget.model.now.value)..onEdit = _edit;
-  final _focus = FocusNode(debugLabel: 'graph');
+  late final _view = _GraphViewController(this);
+
+  @override
+  void initState() {
+    super.initState();
+    _view.attach();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _view.dependenciesChanged();
+  }
+
+  @override
+  void didUpdateWidget(GraphView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _view.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _view,
+    builder: (context, _) => _GraphBody(view: _view),
+  );
+
+  // Debug only (hot reload): a changed layout or router shows without a jj operation.
+  @override
+  void reassemble() {
+    super.reassemble();
+    widget.model.reload();
+  }
+}
+
+/// What the graph view owns beside its model: the cards, the graph's focus, the hover gate, the drag's calm hold and
+/// ghost. It reads the view's widget and context through the [_GraphViewState] it lives and dies with, and notifies
+/// where the view used to rebuild.
+class _GraphViewController extends ChangeNotifier {
+  _GraphViewController(this._state);
+
+  final _GraphViewState _state;
+
+  /// The cards' selection, focus, hover and menus.
+  late final cards = GraphCardController(now: _widget.model.now.value)..onEdit = _edit;
+
+  /// The graph's one Tab stop.
+  final focus = FocusNode(debugLabel: 'graph');
 
   /// The focus came from a press: no focus card (no ring, no reveal) until Enter or Space, or focus leaves.
   var _pointerFocus = false;
@@ -132,42 +185,54 @@ class _GraphViewState extends State<GraphView> {
   CalmHold? _dragHold;
   OverlayEntry? _ghost;
 
-  @override
-  void initState() {
-    super.initState();
-    _attach(widget.model);
-    _cards.selected.addListener(_selectionChanged);
-    _focus.addListener(_focusChanged);
+  // Stands in for the State's `mounted`: a post-frame callback may still run after the view is gone.
+  var _disposed = false;
+
+  GraphView get _widget => _state.widget;
+
+  BuildContext get _context => _state.context;
+
+  /// Whether the visible rect shows a caption: a failed load, or an empty graph without a revset error.
+  bool get showsCaption {
+    final GraphViewModel model = _widget.model;
+    return model.error != null || (model.empty && model.revsetError == null);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final bool inactive = ZsAppearance.of(context).inactive;
+  /// Starts following the model, the selection and the focus.
+  void attach() {
+    _attach(_widget.model);
+    cards.selected.addListener(_selectionChanged);
+    focus.addListener(_focusChanged);
+  }
+
+  /// Follows the window's activity and size and the shell's calm scrolling.
+  void dependenciesChanged() {
+    final bool inactive = ZsAppearance.of(_context).inactive;
     if (_inactive == true && !inactive) {
       // After this build: the new "now" rebuilds the canvas's day axis; the reload's snapshot takes in what other
       // apps changed in the working copy meanwhile.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          widget.model
+        if (!_disposed) {
+          _widget.model
             ..refreshNow()
             ..reload();
         }
       });
     }
-    final Size? size = MediaQuery.maybeSizeOf(context);
+    final Size? size = MediaQuery.maybeSizeOf(_context);
     // A window that turns inactive or changes size closes an open card menu or bookmark popover (Story 10.15); after
     // this build, since the menus close through setState.
     if ((inactive && _inactive == false) || (_windowSize != null && size != _windowSize)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _cards.closeMenus();
+        if (!_disposed) {
+          cards.closeMenus();
         }
       });
     }
     _windowSize = size;
     _inactive = inactive;
-    final ValueListenable<CalmPhase>? calm = ShellScope.maybeOf(context)?.calm;
+    // A registered dependency, so a swapped shell controller runs this again and the calm listener follows it.
+    final ValueListenable<CalmPhase>? calm = _context.dependOnInheritedWidgetOfExactType<ShellScope>()?.controller.calm;
     if (!identical(calm, _calm)) {
       _calm?.removeListener(_hoverGate);
       _calm = calm?..addListener(_hoverGate);
@@ -175,172 +240,47 @@ class _GraphViewState extends State<GraphView> {
     _hoverGate();
   }
 
-  @override
-  void didUpdateWidget(GraphView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.model, widget.model)) {
+  /// Follows the new widget's model when it is another one than [oldWidget]'s.
+  void follow(GraphView oldWidget) {
+    if (!identical(oldWidget.model, _widget.model)) {
       _detach(oldWidget.model);
-      _attach(widget.model);
+      _attach(_widget.model);
     }
   }
 
-  @override
-  void dispose() {
-    _calm?.removeListener(_hoverGate);
-    _detach(widget.model);
-    _focus.dispose();
-    _cards.dispose();
-    super.dispose();
+  /// A press in the graph gives it focus (Esc acts then), without showing the keyboard ring.
+  void pointerDown(PointerDownEvent _) {
+    _pointerFocus = true;
+    focus.hasFocus ? _focusChanged() : focus.requestFocus();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final GraphViewModel model = widget.model;
-    final GraphInsets? shell = context.dependOnInheritedWidgetOfExactType<ShellScope>()?.layout.insets;
-    final EdgeInsets insets = shell == null
-        ? widget.insets
-        : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
-    final GraphLayout? layout = model.layout;
-    final Widget? caption = _caption(context, model);
-    return Focus(
-      focusNode: _focus,
-      onKeyEvent: _onKey,
-      child: Listener(
-        // A press in the graph gives it focus (Esc acts then), without showing the keyboard ring.
-        onPointerDown: (_) {
-          _pointerFocus = true;
-          _focus.hasFocus ? _focusChanged() : _focus.requestFocus();
-        },
-        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15).
-        onPointerSignal: (_) => _cards.closeMenus(),
-        onPointerPanZoomStart: (_) => _cards.closeMenus(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            if (layout != null)
-              GraphCanvas(
-                key: const ValueKey<String>('graph-canvas'),
-                layout: layout,
-                cards: _cards,
-                options: widget.options,
-                insets: insets,
-                reveal: model.reveal,
-                pulse: model.pulse,
-                pendingKeys: model.pendingKeys,
-                anchorHint: model.anchorHint,
-                content: model.content,
-                onUserScroll: _reportUserScroll,
-                onWorkingCopyDirection: model.setWorkingCopyDirection,
-                minimapSource: model.minimapSource,
-                inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
-                entering: model.entering,
-                onExpandStack: model.expandStack,
-                onCollapseStack: model.collapseStack,
-                flash: model.flash,
-                onShowGap: _showGap,
-                showChange: model.showChange,
-                transition: model.transition,
-                drag: model.drag,
-              ),
-            if (layout != null) ...<Widget>[
-              GraphCardMenuHost(cards: _cards, model: model, inspector: widget.inspectorModel),
-              GraphBookmarkMenuHost(
-                cards: _cards,
-                model: model,
-                bookmarks: widget.bookmarks,
-                deleteBookmark: widget.deleteBookmark,
-              ),
-              GraphTagMenuHost(cards: _cards, model: model, tags: widget.tags, deleteTag: widget.deleteTag),
-            ],
-            if (caption != null)
-              Padding(
-                key: const ValueKey<String>('graph-caption'),
-                padding: insets,
-                child: Center(child: caption),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  /// Closes an open card menu or bookmark popover.
+  void closeMenus(PointerEvent _) => cards.closeMenus();
 
-  // Debug only (hot reload): a changed layout or router shows without a jj operation.
-  @override
-  void reassemble() {
-    super.reassemble();
-    widget.model.reload();
-  }
+  /// Opens the gap through the graph search, else through the model alone.
+  void showGap(GraphGapTarget gap) =>
+      unawaited(_widget.search?.showGap(gap) ?? _widget.model.showGap(gap).then((_) {}));
 
-  /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
-  void _hoverGate() =>
-      _cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && widget.model.drag.payload == null;
-
-  void _dragChanged() {
-    final GraphDrag drag = widget.model.drag;
-    if (drag.active && _dragHold == null) {
-      // Drag start: menus and popovers close, a pending click-select is dropped, hover goes off.
-      _cards
-        ..closeMenus()
-        ..cancelClick();
-      _dragHold = ShellScope.maybeOf(context)?.startItemDrag() ?? CalmHold(() {});
-    } else if (drag.payload == null && _dragHold != null) {
-      _dragHold!.release();
-      _dragHold = null;
-    }
-    _hoverGate();
-    if (drag.ghost != null && _ghost == null) {
-      _ghost = OverlayEntry(builder: (context) => _GraphDragGhostLayer(drag: drag));
-      Overlay.of(context, rootOverlay: true).insert(_ghost!);
-    } else if (drag.ghost == null && _ghost != null) {
-      _ghost!.remove();
-      _ghost = null;
-    }
-  }
-
-  void _edit(String key) => unawaited(widget.model.edit(key));
-
-  void _showGap(GraphGapTarget gap) => unawaited(widget.search?.showGap(gap) ?? widget.model.showGap(gap).then((_) {}));
-
-  /// While the graph has focus, the focus card is the selection, else @ (the roving focus rests there, design
-  /// question (c)).
-  void _focusChanged() {
-    if (!_focus.hasFocus) {
-      _pointerFocus = false;
-    }
-    // macOS's highlight mode stays traditional under a mouse, so a press must hide the focus card itself.
-    if (!_focus.hasFocus || _pointerFocus) {
-      _cards.focused.value = null;
-      return;
-    }
-    final GraphLayout? layout = widget.model.layout;
-    final int? at = layout?.workingCopyIndex;
-    final String? current = _cards.focused.value;
-    // A folded focus key moves to its stack card (Story 10.17), which is shown and expands on Enter.
-    final int? place = current == null ? null : layout?.placeOfKey(current);
-    // A cleared selection keeps the focus card where it is, so Esc scrolls nothing.
-    _cards.focused.value =
-        _cards.selected.value ??
-        (place != null ? layout!.keyOf(place) : null) ??
-        (at == null ? null : layout!.keyOf(at));
-  }
+  /// Feeds a user scroll to the shell's calm scrolling.
+  void reportUserScroll(double amount) => ShellScope.maybeOf(_context)?.reportUserScroll(amount);
 
   /// Esc closes an open card menu, then clears the selection (the 2026-10-14 order); Enter or Space selects the focus
   /// card; ← collapses the focused member's expanded run, → expands a focused stack card. Only while the graph has
   /// focus.
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       // A click still in its double-click window must not select after Esc.
-      _cards.cancelClick();
-      if (_cards.menuOpen.value != null) {
-        _cards.menuOpen.value = null;
+      cards.cancelClick();
+      if (cards.menuOpen.value != null) {
+        cards.menuOpen.value = null;
         return KeyEventResult.handled;
       }
-      if (_cards.selected.value != null) {
-        _cards.selected.value = null;
+      if (cards.selected.value != null) {
+        cards.selected.value = null;
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -352,14 +292,14 @@ class _GraphViewState extends State<GraphView> {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = _cards.focused.value;
-      final GraphLayout? layout = widget.model.layout;
+      final String? focused = cards.focused.value;
+      final GraphLayout? layout = _widget.model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
-      final Rect? rect = node == null || layout!.isStackNode(node) ? null : _cards.cardRect?.call(focused!);
+      final Rect? rect = node == null || layout!.isStackNode(node) ? null : cards.cardRect?.call(focused!);
       if (rect == null) {
         return KeyEventResult.ignored;
       }
-      _cards.openMenu(focused!, rect);
+      cards.openMenu(focused!, rect);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
@@ -367,16 +307,16 @@ class _GraphViewState extends State<GraphView> {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = _cards.focused.value;
-      final GraphLayout? layout = widget.model.layout;
+      final String? focused = cards.focused.value;
+      final GraphLayout? layout = _widget.model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       if (node != null && layout!.isStackNode(node)) {
         // A stack card expands; it is never selected (Story 10.17).
-        _cards.onExpandStack?.call(focused!);
+        cards.onExpandStack?.call(focused!);
         return KeyEventResult.handled;
       }
       if (focused != null) {
-        _cards.select(focused);
+        cards.select(focused);
         return KeyEventResult.handled;
       }
     }
@@ -386,8 +326,8 @@ class _GraphViewState extends State<GraphView> {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = _cards.focused.value;
-      final GraphLayout? layout = widget.model.layout;
+      final String? focused = cards.focused.value;
+      final GraphLayout? layout = _widget.model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       final int? run = node == null ? null : layout!.runOf(node);
       if (run == null) {
@@ -395,15 +335,66 @@ class _GraphViewState extends State<GraphView> {
       }
       final collapsed = layout!.stackNodeOf(run) != null;
       if (key == LogicalKeyboardKey.arrowLeft && !collapsed) {
-        _cards.onCollapseStack?.call(focused!);
+        cards.onCollapseStack?.call(focused!);
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.arrowRight && layout.isStackNode(node!)) {
-        _cards.onExpandStack?.call(focused!);
+        cards.onExpandStack?.call(focused!);
         return KeyEventResult.handled;
       }
     }
     return KeyEventResult.ignored;
+  }
+
+  /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
+  void _hoverGate() =>
+      cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _widget.model.drag.payload == null;
+
+  void _dragChanged() {
+    final GraphDrag drag = _widget.model.drag;
+    if (drag.active && _dragHold == null) {
+      // Drag start: menus and popovers close, a pending click-select is dropped, hover goes off.
+      cards
+        ..closeMenus()
+        ..cancelClick();
+      _dragHold = ShellScope.maybeOf(_context)?.startItemDrag() ?? CalmHold(() {});
+    } else if (drag.payload == null && _dragHold != null) {
+      _dragHold!.release();
+      _dragHold = null;
+    }
+    _hoverGate();
+    if (drag.ghost != null && _ghost == null) {
+      _ghost = OverlayEntry(builder: (context) => _GraphDragGhostLayer(drag: drag));
+      Overlay.of(_context, rootOverlay: true).insert(_ghost!);
+    } else if (drag.ghost == null && _ghost != null) {
+      _ghost!.remove();
+      _ghost = null;
+    }
+  }
+
+  void _edit(String key) => unawaited(_widget.model.edit(key));
+
+  /// While the graph has focus, the focus card is the selection, else @ (the roving focus rests there, design
+  /// question (c)).
+  void _focusChanged() {
+    if (!focus.hasFocus) {
+      _pointerFocus = false;
+    }
+    // macOS's highlight mode stays traditional under a mouse, so a press must hide the focus card itself.
+    if (!focus.hasFocus || _pointerFocus) {
+      cards.focused.value = null;
+      return;
+    }
+    final GraphLayout? layout = _widget.model.layout;
+    final int? at = layout?.workingCopyIndex;
+    final String? current = cards.focused.value;
+    // A folded focus key moves to its stack card (Story 10.17), which is shown and expands on Enter.
+    final int? place = current == null ? null : layout?.placeOfKey(current);
+    // A cleared selection keeps the focus card where it is, so Esc scrolls nothing.
+    cards.focused.value =
+        cards.selected.value ??
+        (place != null ? layout!.keyOf(place) : null) ??
+        (at == null ? null : layout!.keyOf(at));
   }
 
   void _attach(GraphViewModel model) {
@@ -411,7 +402,7 @@ class _GraphViewState extends State<GraphView> {
       ..addListener(_modelChanged)
       ..now.addListener(_nowChanged)
       ..drag.addListener(_dragChanged);
-    _cards
+    cards
       ..drag = model.drag
       ..selected.value = model.selected
       ..now.value = model.now.value
@@ -431,23 +422,114 @@ class _GraphViewState extends State<GraphView> {
   }
 
   void _modelChanged() {
-    _cards
-      ..selected.value = widget.model.selected
-      ..actionsEnabled.value = widget.model.actionsEnabled;
+    cards
+      ..selected.value = _widget.model.selected
+      ..actionsEnabled.value = _widget.model.actionsEnabled;
     _focusChanged();
-    setState(() {});
+    notifyListeners();
   }
 
-  void _nowChanged() => _cards.now.value = widget.model.now.value;
+  void _nowChanged() => cards.now.value = _widget.model.now.value;
 
   void _selectionChanged() {
-    widget.model.select(_cards.selected.value);
+    _widget.model.select(cards.selected.value);
     _focusChanged();
   }
 
-  void _reportUserScroll(double amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount);
+  @override
+  void dispose() {
+    _disposed = true;
+    _calm?.removeListener(_hoverGate);
+    _detach(_widget.model);
+    focus.dispose();
+    cards.dispose();
+    super.dispose();
+  }
+}
 
-  Widget? _caption(BuildContext context, GraphViewModel model) {
+/// The graph's focus, pointer handling, canvas, card menus and caption, as the view's state lays them out.
+class _GraphBody extends StatelessWidget {
+  const _GraphBody({required this.view});
+
+  final _GraphViewController view;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphView widget = view._widget;
+    final GraphViewModel model = widget.model;
+    final GraphInsets? shell = context.dependOnInheritedWidgetOfExactType<ShellScope>()?.layout.insets;
+    final EdgeInsets insets = shell == null
+        ? widget.insets
+        : EdgeInsets.fromLTRB(shell.left, shell.top, shell.right, shell.bottom);
+    final GraphLayout? layout = model.layout;
+    final GraphCardController cards = view.cards;
+    return Focus(
+      focusNode: view.focus,
+      onKeyEvent: view.onKey,
+      child: Listener(
+        onPointerDown: view.pointerDown,
+        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15).
+        onPointerSignal: view.closeMenus,
+        onPointerPanZoomStart: view.closeMenus,
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (layout != null)
+              GraphCanvas(
+                key: const ValueKey<String>('graph-canvas'),
+                layout: layout,
+                cards: cards,
+                options: widget.options,
+                insets: insets,
+                reveal: model.reveal,
+                pulse: model.pulse,
+                pendingKeys: model.pendingKeys,
+                anchorHint: model.anchorHint,
+                content: model.content,
+                onUserScroll: view.reportUserScroll,
+                onWorkingCopyDirection: model.setWorkingCopyDirection,
+                minimapSource: model.minimapSource,
+                inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
+                entering: model.entering,
+                onExpandStack: model.expandStack,
+                onCollapseStack: model.collapseStack,
+                flash: model.flash,
+                onShowGap: view.showGap,
+                showChange: model.showChange,
+                transition: model.transition,
+                drag: model.drag,
+              ),
+            if (layout != null) ...<Widget>[
+              GraphCardMenuHost(cards: cards, model: model, inspector: widget.inspectorModel),
+              GraphBookmarkMenuHost(
+                cards: cards,
+                model: model,
+                bookmarks: widget.bookmarks,
+                deleteBookmark: widget.deleteBookmark,
+              ),
+              GraphTagMenuHost(cards: cards, model: model, tags: widget.tags, deleteTag: widget.deleteTag),
+            ],
+            if (view.showsCaption)
+              Padding(
+                key: const ValueKey<String>('graph-caption'),
+                padding: insets,
+                child: Center(child: _GraphCaption(model: model)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The caption centred in the visible rect: a failed load with a quiet Retry, else the empty graph's words.
+class _GraphCaption extends StatelessWidget {
+  const _GraphCaption({required this.model});
+
+  final GraphViewModel model;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     if (model.error case final error?) {
       return ZsGlass(
@@ -466,10 +548,7 @@ class _GraphViewState extends State<GraphView> {
         ),
       );
     }
-    if (model.empty && model.revsetError == null) {
-      return Text(context.l10n.graphEmpty, style: ZsType.control.copyWith(color: colors.textMuted));
-    }
-    return null;
+    return Text(context.l10n.graphEmpty, style: ZsType.control.copyWith(color: colors.textMuted));
   }
 }
 

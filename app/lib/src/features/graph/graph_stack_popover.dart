@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show clampDouble;
+import 'package:flutter/gestures.dart' show PointerExitEvent;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -36,6 +37,8 @@ const double _pad = 5;
 /// Moving card → list → callout keeps the hover ([GraphCardController.holdHover]); leaving them starts the card's
 /// leave. It enters with a fade on `--dur-pop` and leaves ([closing]) with a fade and a 4 px drift back toward the card
 /// × `--motion` on `--dur-exit-lg` / `--ease-exit`. Not announced, as the peek.
+// WHY: Flutter needs a State for the list's AnimationController (vsync) and its ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphStackPopover extends StatefulWidget {
   /// The list of [node] in [layout], at [card] (viewport coordinates) inside [area].
   const GraphStackPopover({
@@ -77,12 +80,9 @@ class GraphStackPopover extends StatefulWidget {
 class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(vsync: this);
   final _scroll = ScrollController();
-  Timer? _rest;
-  int? _callout;
+  late final _rows = _RowRest(closing: widget.closing);
   ZsMotion _tokens = ZsMotion.full;
   var _started = false;
-
-  String get _key => widget.layout.keyOf(widget.node);
 
   @override
   void didChangeDependencies() {
@@ -100,9 +100,10 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
   @override
   void didUpdateWidget(GraphStackPopover oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _rows.closing = widget.closing;
     if (widget.closing != oldWidget.closing) {
       if (widget.closing) {
-        _rest?.cancel();
+        _rows.cancel();
         _motion.reverse();
       } else {
         _motion.forward();
@@ -112,18 +113,81 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
 
   @override
   void dispose() {
-    _rest?.cancel();
+    _rows.dispose();
     _motion.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _rows,
+    builder: (context, _) =>
+        _PopoverBody(popover: widget, rows: _rows, scroll: _scroll, motion: _motion, tokens: _tokens),
+  );
+}
+
+/// The row under the pointer that opens its member's callout once it has rested [graphStackRowRest]; it notifies
+/// when the callout's row changes.
+class _RowRest extends ChangeNotifier {
+  _RowRest({required this.closing});
+
+  /// Whether the list is leaving: no callout opens then.
+  bool closing;
+
+  /// The row whose member's callout shows.
+  int? callout;
+
+  Timer? _timer;
+  var _disposed = false;
+
+  /// The pointer entered [row].
+  void enter(int row) {
+    _timer?.cancel();
+    _timer = Timer(graphStackRowRest, () {
+      if (!_disposed && !closing) {
+        callout = row;
+        notifyListeners();
+      }
+    });
+  }
+
+  /// The pointer left a row.
+  void exit(PointerExitEvent _) => cancel();
+
+  /// Stops a rest still running.
+  void cancel() => _timer?.cancel();
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// The list and its member's callout, laid out by [_PopoverLayout].
+class _PopoverBody extends StatelessWidget {
+  const _PopoverBody({
+    required this.popover,
+    required this.rows,
+    required this.scroll,
+    required this.motion,
+    required this.tokens,
+  });
+
+  final GraphStackPopover popover;
+  final _RowRest rows;
+  final ScrollController scroll;
+  final AnimationController motion;
+  final ZsMotion tokens;
+
+  @override
   Widget build(BuildContext context) {
-    final GraphLayout layout = widget.layout;
-    final List<int> members = layout.runMembersOf(layout.runOf(widget.node)!);
-    final GraphCardController cards = widget.controller;
-    final String key = _key;
+    final GraphLayout layout = popover.layout;
+    final List<int> members = layout.runMembersOf(layout.runOf(popover.node)!);
+    final GraphCardController cards = popover.controller;
+    final String key = layout.keyOf(popover.node);
     int memberAt(int row) => members[members.length - 1 - row];
     // A row at the density (DS components/density.css: a fixed height gains the step).
     final double rowHeight = graphStackRowHeight + ZsMetrics.of(context).rowStep;
@@ -139,16 +203,16 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
             SizedBox(
               height: math.min(members.length, graphStackMaxRows) * rowHeight,
               child: ListView.builder(
-                controller: _scroll,
+                controller: scroll,
                 padding: EdgeInsets.zero,
                 itemExtent: rowHeight,
                 itemCount: members.length,
                 itemBuilder: (context, row) => MouseRegion(
                   key: ValueKey<String>('graph-stack-row-${layout.keyOf(memberAt(row))}'),
-                  onEnter: (_) => _rowEntered(row),
-                  onExit: (_) => _rowExited(),
+                  onEnter: (_) => rows.enter(row),
+                  onExit: rows.exit,
                   child: _StackRow(
-                    data: GraphCardData.of(layout, memberAt(row), content: widget.content),
+                    data: GraphCardData.of(layout, memberAt(row), content: popover.content),
                     nowMs: cards.now.value,
                   ),
                 ),
@@ -159,30 +223,30 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
         ),
       ),
     );
-    final int? callout = _callout;
+    final int? callout = rows.callout;
     final int? calloutMember = callout != null && callout < members.length ? memberAt(callout) : null;
     return ExcludeSemantics(
       child: IgnorePointer(
-        ignoring: widget.closing,
+        ignoring: popover.closing,
         child: CustomMultiChildLayout(
           delegate: _PopoverLayout(
-            card: widget.card,
-            area: widget.area,
+            card: popover.card,
+            area: popover.area,
             row: callout,
             rowHeight: rowHeight,
-            scroll: _scroll,
-            motion: _motion,
-            closing: widget.closing,
-            factor: _tokens.motion,
+            scroll: scroll,
+            motion: motion,
+            closing: popover.closing,
+            factor: tokens.motion,
           ),
           children: <Widget>[
             LayoutId(
               id: _Part.list,
               child: FadeTransition(
                 opacity: CurvedAnimation(
-                  parent: _motion,
-                  curve: _tokens.easeGlide,
-                  reverseCurve: _tokens.easeExit.flipped,
+                  parent: motion,
+                  curve: tokens.easeGlide,
+                  reverseCurve: tokens.easeExit.flipped,
                 ),
                 child: list,
               ),
@@ -191,13 +255,13 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
               LayoutId(
                 id: _Part.callout,
                 child: FadeTransition(
-                  opacity: _motion,
+                  opacity: motion,
                   child: MouseRegion(
                     onEnter: (_) => cards.holdHover(),
                     onExit: (_) => cards.leave(key),
                     child: GraphPeek(
                       key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
-                      data: GraphCardData.of(layout, calloutMember, content: widget.content),
+                      data: GraphCardData.of(layout, calloutMember, content: popover.content),
                       nowMs: cards.now.value,
                       operationId: layout.operationId,
                     ),
@@ -209,17 +273,6 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
       ),
     );
   }
-
-  void _rowEntered(int row) {
-    _rest?.cancel();
-    _rest = Timer(graphStackRowRest, () {
-      if (mounted && !widget.closing) {
-        setState(() => _callout = row);
-      }
-    });
-  }
-
-  void _rowExited() => _rest?.cancel();
 }
 
 enum _Part { list, callout }

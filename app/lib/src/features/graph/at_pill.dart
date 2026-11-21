@@ -43,12 +43,24 @@ class AtPill extends StatelessWidget {
         semantics: SemanticsProperties(button: true, label: strings.atPillSemantics(direction.name)),
         ring: ZsRingPlacement.outside,
         ringRadius: metrics.controlLg / 2,
-        builder: (context, status) => _paint(context, status, metrics, strings),
+        builder: (context, status) =>
+            _AtPillFace(status: status, metrics: metrics, strings: strings, turns: _turns(direction)),
       ),
     );
   }
+}
 
-  Widget _paint(BuildContext context, ZsControlStatus status, ZsMetrics metrics, AppLocalizations strings) {
+/// The pill's look in [status]: the surface, the @ badge, the label and the arrow turned by [turns].
+class _AtPillFace extends StatelessWidget {
+  const _AtPillFace({required this.status, required this.metrics, required this.strings, required this.turns});
+
+  final ZsControlStatus status;
+  final ZsMetrics metrics;
+  final AppLocalizations strings;
+  final double turns;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final ZsElevation elevation = ZsElevation.of(context);
     final ZsMotion motion = ZsMotion.of(context);
@@ -93,7 +105,7 @@ class AtPill extends StatelessWidget {
             ),
             Text(strings.atPillLabel, style: ZsType.control.copyWith(color: colors.text)),
             AnimatedRotation(
-              turns: _turns(direction),
+              turns: turns,
               duration: motion.motion == 0 ? Duration.zero : motion.durToggle,
               curve: motion.easeGlide,
               child: ZanshinIcon(ZI.arrowUp, size: ZsIconSize.md, color: colors.textDim),
@@ -108,7 +120,7 @@ class AtPill extends StatelessWidget {
 /// The shell's `atPill` slot for [model] (`GraphView.atPill`): an [AtPill] while [GraphViewModel.workingCopyDirection]
 /// is set — in with a fade and a 10 px rise (× `--motion`) on `--dur-slide` / glide, out with a fade on `--dur-exit`,
 /// keeping its last direction — that reveals @ and leaves the selection alone. While leaving it is no Tab stop.
-class GraphAtPill extends StatefulWidget {
+class GraphAtPill extends StatelessWidget {
   /// The pill of [model].
   const GraphAtPill({required this.model, super.key});
 
@@ -116,40 +128,29 @@ class GraphAtPill extends StatefulWidget {
   final GraphViewModel model;
 
   @override
-  State<GraphAtPill> createState() => _GraphAtPillState();
-}
-
-class _GraphAtPillState extends State<GraphAtPill> {
-  // The pill keeps its last direction while it fades out.
-  late GraphDirection _last;
-
-  @override
   Widget build(BuildContext context) => ValueListenableBuilder<GraphDirection?>(
-    valueListenable: widget.model.workingCopyDirection,
-    builder: (context, direction, _) {
-      if (direction != null) {
-        _last = direction;
-      }
-      return ZsPresence(
-        open: direction != null,
-        exit: ZsMotion.of(context).durExit,
-        builder: (context, closing) => _PillMotion(
-          closing: closing,
-          child: ExcludeFocus(
-            excluding: closing,
-            child: AtPill(direction: _last, onPressed: widget.model.scrollToWorkingCopy),
-          ),
-        ),
-      );
-    },
+    valueListenable: model.workingCopyDirection,
+    builder: (context, direction, _) => ZsPresence(
+      open: direction != null,
+      exit: ZsMotion.of(context).durExit,
+      builder: (context, closing) =>
+          _PillMotion(closing: closing, direction: direction, onPressed: model.scrollToWorkingCopy),
+    ),
   );
 }
 
+/// The pill's in and out; it is mounted only while the pill is open or leaving, so it keeps the last [direction].
+// WHY: Flutter needs a State for the pill's AnimationController (vsync).
+// ignore: inject_lints/avoid_stateful_widget
 class _PillMotion extends StatefulWidget {
-  const _PillMotion({required this.closing, required this.child});
+  const _PillMotion({required this.closing, required this.direction, required this.onPressed});
 
   final bool closing;
-  final Widget child;
+
+  /// Where @ lies; null while the pill leaves.
+  final GraphDirection? direction;
+
+  final VoidCallback onPressed;
 
   @override
   State<_PillMotion> createState() => _PillMotionState();
@@ -158,6 +159,9 @@ class _PillMotion extends StatefulWidget {
 class _PillMotionState extends State<_PillMotion> with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(vsync: this);
   var _started = false;
+
+  // The pill keeps its last direction while it fades out; it mounts only while @ has a direction.
+  late GraphDirection _last = widget.direction!;
 
   @override
   void didChangeDependencies() {
@@ -175,6 +179,9 @@ class _PillMotionState extends State<_PillMotion> with SingleTickerProviderState
   @override
   void didUpdateWidget(_PillMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.direction case final GraphDirection direction) {
+      _last = direction;
+    }
     if (widget.closing != oldWidget.closing) {
       if (widget.closing) {
         _controller.reverse();
@@ -203,7 +210,10 @@ class _PillMotionState extends State<_PillMotion> with SingleTickerProviderState
           child: ZsFade(opacity: eased.clamp(0, 1), child: child!),
         );
       },
-      child: widget.child,
+      child: ExcludeFocus(
+        excluding: widget.closing,
+        child: AtPill(direction: _last, onPressed: widget.onPressed),
+      ),
     );
   }
 }

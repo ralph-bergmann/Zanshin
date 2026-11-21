@@ -160,6 +160,8 @@ class GraphViewControls extends StatelessWidget {
 }
 
 /// The View options button and its popover (see [GraphViewControls]).
+// WHY: Flutter needs a State for the button's FocusNode and the popover's FocusScopeNode.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphViewOptionsButton extends StatefulWidget {
   /// The button over [preferences].
   const GraphViewOptionsButton({required this.preferences, this.onSettings, super.key});
@@ -181,129 +183,187 @@ class GraphViewOptionsButton extends StatefulWidget {
 }
 
 class _GraphViewOptionsButtonState extends State<GraphViewOptionsButton> {
-  final _menu = MenuController();
-  final _button = FocusNode(debugLabel: 'View options');
-  final _popover = FocusScopeNode(debugLabel: 'View options popover');
-  var _open = false;
-  var _closing = false;
-  var _refocus = false;
-  VoidCallback? _hide;
-  CalmHold? _hold;
+  late final _view = _ViewOptions(widget, context: context);
+
+  @override
+  void didUpdateWidget(GraphViewOptionsButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _view.button = widget;
+  }
 
   @override
   void dispose() {
-    _hold?.release();
-    _button.dispose();
-    _popover.dispose();
+    _view.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RawMenuAnchor(
-    controller: _menu,
-    consumeOutsideTaps: true,
-    onOpenRequested: (position, show) {
-      _hide = null;
-      setState(() {
-        _open = true;
-        _closing = false;
-      });
-      show();
-    },
-    onCloseRequested: (hide) {
-      if (_closing) {
-        return;
-      }
-      _hide = hide;
-      setState(() {
-        _open = false;
-        _closing = true;
-      });
-    },
-    onOpen: _opened,
-    onClose: _closed,
-    overlayBuilder: (context, info) => Positioned.fill(
-      child: CustomSingleChildLayout(
-        delegate: _PopoverLayout(info.anchorRect),
-        child: TapRegion(
-          groupId: info.tapRegionGroupId,
-          onTapOutside: (_) => _close(refocus: false),
-          child: FocusScope(
-            node: _popover,
-            onKeyEvent: _onKey,
-            child: ListenableBuilder(
-              listenable: widget.preferences,
-              builder: (context, _) => _ViewOptionsPopover(
-                preferences: widget.preferences,
-                closing: _closing,
-                onClosed: () {
-                  final VoidCallback? hide = _hide;
-                  _hide = null;
-                  hide?.call();
-                },
-                onSettings: switch (widget.onSettings) {
-                  final VoidCallback onSettings => () {
-                    _close(refocus: false);
-                    onSettings();
-                  },
-                  null => null,
-                },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _view,
+    builder: (context, _) => RawMenuAnchor(
+      controller: _view.menu,
+      consumeOutsideTaps: true,
+      onOpenRequested: _view.openRequested,
+      onCloseRequested: _view.closeRequested,
+      onOpen: _view.opened,
+      onClose: _view.closed,
+      overlayBuilder: (context, info) => Positioned.fill(
+        child: CustomSingleChildLayout(
+          delegate: _PopoverLayout(info.anchorRect),
+          child: TapRegion(
+            groupId: info.tapRegionGroupId,
+            onTapOutside: _view.tapOutside,
+            child: FocusScope(
+              node: _view.popover,
+              onKeyEvent: _view.onKey,
+              child: ListenableBuilder(
+                listenable: widget.preferences,
+                builder: (context, _) => _ViewOptionsPopover(
+                  preferences: widget.preferences,
+                  closing: _view.closing,
+                  onClosed: _view.popoverClosed,
+                  onSettings: widget.onSettings == null ? null : _view.settings,
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-    builder: (context, controller, child) => ZsIconButton(
-      icon: ZI.viewOptions,
-      label: context.l10n.graphViewOptions,
-      active: _open,
-      focusNode: _button,
-      onPressed: _toggle,
-      identifier: 'graph-view-options',
+      builder: (context, controller, child) => ZsIconButton(
+        icon: ZI.viewOptions,
+        label: context.l10n.graphViewOptions,
+        active: _view.open,
+        focusNode: _view.focus,
+        onPressed: _view.toggle,
+        identifier: 'graph-view-options',
+      ),
     ),
   );
+}
 
-  void _toggle() {
-    if (_menu.isOpen) {
+/// What the View options button does beside showing itself: the menu, the button's and the popover's focus, whether
+/// the popover is open or leaving, the calm hold while it shows and the keys. It notifies where the button used to
+/// rebuild.
+class _ViewOptions extends ChangeNotifier {
+  _ViewOptions(this.button, {required this.context});
+
+  /// The button's element; the shell scope is looked up from it.
+  final BuildContext context;
+
+  /// Opens and closes the popover.
+  final menu = MenuController();
+
+  /// The button's focus.
+  final focus = FocusNode(debugLabel: 'View options');
+
+  /// The popover's focus scope.
+  final popover = FocusScopeNode(debugLabel: 'View options popover');
+
+  /// The button; the State swaps it when it gets another one.
+  GraphViewOptionsButton button;
+
+  /// Whether the popover is open (the button shows active).
+  var open = false;
+
+  /// Whether the popover is leaving.
+  var closing = false;
+
+  var _refocus = false;
+  VoidCallback? _hide;
+  CalmHold? _hold;
+
+  // Stands in for the State's `mounted`: the focus request runs after a frame.
+  var _disposed = false;
+
+  /// The menu asks to open: the popover shows at once.
+  void openRequested(Offset? position, VoidCallback show) {
+    _hide = null;
+    open = true;
+    closing = false;
+    notifyListeners();
+    show();
+  }
+
+  /// The menu asks to close: the popover plays its exit first, then [popoverClosed] hides it.
+  void closeRequested(VoidCallback hide) {
+    if (closing) {
+      return;
+    }
+    _hide = hide;
+    open = false;
+    closing = true;
+    notifyListeners();
+  }
+
+  /// The popover's exit completed.
+  void popoverClosed() {
+    final VoidCallback? hide = _hide;
+    _hide = null;
+    hide?.call();
+  }
+
+  /// "Appearance, diffs and more": closes the popover, then runs the button's `onSettings`.
+  void settings() {
+    _close(refocus: false);
+    button.onSettings?.call();
+  }
+
+  /// A press outside the popover closes it, focus staying where the press put it.
+  void tapOutside(PointerDownEvent _) => _close(refocus: false);
+
+  /// The button opens the popover, or closes it and keeps focus on the button.
+  void toggle() {
+    if (menu.isOpen) {
       _close(refocus: true);
     } else {
-      _menu.open();
+      menu.open();
     }
   }
 
-  void _close({required bool refocus}) {
-    if (_menu.isOpen) {
-      _refocus = refocus;
-      _menu.close();
-    }
-  }
-
-  void _opened() {
+  /// The popover opened: it holds the shell's calm scrolling and takes focus after this frame.
+  void opened() {
     _hold?.release();
     _hold = ShellScope.maybeOf(context)?.openSurface();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_closing) {
-        _popover.requestFocus();
+      if (!_disposed && !closing) {
+        popover.requestFocus();
       }
     });
   }
 
-  void _closed() {
+  /// The popover is gone.
+  void closed() {
     _hold?.release();
     _hold = null;
-    if (_refocus && _button.context != null) {
-      _button.requestFocus();
+    if (_refocus && focus.context != null) {
+      focus.requestFocus();
     }
     _refocus = false;
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+  /// Esc closes the popover, focus back on the button; the key never reaches the graph.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
       _close(refocus: true);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  void _close({required bool refocus}) {
+    if (menu.isOpen) {
+      _refocus = refocus;
+      menu.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    _hold?.release();
+    focus.dispose();
+    popover.dispose();
+    _disposed = true;
+    super.dispose();
   }
 }
 

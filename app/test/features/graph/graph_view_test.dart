@@ -943,6 +943,27 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets("a swapped shell controller's calm scrolling clears the hover", (tester) async {
+      final first = ShellController();
+      create(shell: first);
+      await pump(tester);
+      final second = ShellController();
+      host.shell = second;
+      await tester.pumpWidget(host.build());
+      final GraphCardController cards = cardsOf(tester);
+      final TestGesture mouse = await hover(tester, tester.getCenter(cardOf('r100')));
+      final String? hoverOnEnter = cards.hovered.value;
+      expect(hoverOnEnter, 'r100');
+      second.calm.addUserScroll(40);
+      await tester.pump();
+      final String? hoverOnScroll = cards.hovered.value;
+      expect(hoverOnScroll, isNull, reason: 'the view follows the new shell');
+      await tester.pump(const Duration(seconds: 2));
+      await leaveAll(tester, mouse);
+      await finish(tester);
+      first.dispose();
+    });
+
     testWidgets('@ wholly below: direction down, the pill reads "Working copy, below" and its tap reveals @ only', (
       tester,
     ) async {
@@ -969,7 +990,9 @@ void main() {
       expect(find.text('Working copy'), findsNothing);
       model.select('r150');
       final RenderGraphViewport render = viewportOf(tester);
-      render.verticalOffset.jumpTo(render.verticalOffset.pixels - 1000);
+      final ViewportOffset vertical = render.verticalOffset;
+      final double atSelect = vertical.pixels;
+      vertical.jumpTo(atSelect - 1000);
       await tester.pump();
       final GraphDirection? afterScroll = model.workingCopyDirection.value;
       expect(afterScroll, GraphDirection.down);
@@ -977,7 +1000,24 @@ void main() {
       await tester.pumpAndSettle();
       final Finder pill = find.bySemanticsLabel('Working copy, below');
       expect(pill, findsOneWidget);
+      // The open pill follows a new direction, and back.
+      vertical.jumpTo(atSelect + 1000);
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Working copy, above'), findsOneWidget);
+      vertical.jumpTo(atSelect - 1000);
+      // ignore: prefer-moving-to-variable, settles again after a state change
+      await tester.pumpAndSettle();
+      expect(pill, findsOneWidget);
       await tester.tap(find.text('Working copy'));
+      // Until @ shows; then one frame into the fade-out, the leaving pill still reads its last direction.
+      for (var i = 0; i < 200 && model.workingCopyDirection.value != null; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final GraphDirection? onReveal = model.workingCopyDirection.value;
+      expect(onReveal, isNull);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(pill, findsOneWidget, reason: 'the leaving pill keeps "below"');
       // ignore: prefer-moving-to-variable, settles again after a state change
       await tester.pumpAndSettle();
       expect(tester.getCenter(cardOf('r100')), visible(viewportOf(tester).insets).center);

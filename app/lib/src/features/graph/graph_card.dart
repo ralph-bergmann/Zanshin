@@ -604,6 +604,8 @@ typedef GraphCardSkeleton = ({Animation<double> sweep, Color base, Color high});
 /// object through listeners and build nothing; the State owns the affordances' reveal animation and, with a [content]
 /// loader (Story 10.11), the skeleton: a non-root card still without content paints a skeleton bar in its subject slot
 /// once `--delay-skeleton` has passed, swept every `--dur-shimmer`, and rebuilds when its entry arrives.
+// WHY: Flutter needs a State for the card's reveal and skeleton AnimationControllers (vsync).
+// ignore: inject_lints/avoid_stateful_widget
 class GraphCard extends StatefulWidget {
   /// The card of [node] in [layout].
   const GraphCard({required this.layout, required this.node, required this.controller, this.content, super.key});
@@ -625,54 +627,130 @@ class GraphCard extends StatefulWidget {
 }
 
 class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
-  late final _reveal = AnimationController(vsync: this, duration: ZsMotion.full.durHover);
-  late final _sweep = AnimationController(vsync: this, duration: ZsMotion.full.durShimmer);
-  var _inactive = false;
-  Duration _delaySkeleton = ZsMotion.full.delaySkeleton;
-  Timer? _skeletonWait;
-  var _skeletonShown = false;
-  GraphCommitContent? _content;
-
-  String get _key => widget.layout.keyOf(widget.node);
-
-  /// Whether this card waits for its content: a loader exists, it is not the root, and nothing has arrived.
-  bool get _waiting => widget.content != null && widget.node != widget.layout.rootIndex && _contentNow() == null;
-
-  bool get _revealed {
-    final GraphCardController c = widget.controller;
-    final String key = _key;
-    return (!_inactive && c.hovered.value == key) || c.focused.value == key;
-  }
+  late final _motion = _CardMotion(vsync: this, card: widget);
 
   @override
   void initState() {
     super.initState();
-    _listen(widget.controller);
-    widget.content?.addListener(_contentChanged);
+    _motion.attach();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _inactive = ZsAppearance.maybeOf(context)?.inactive ?? false;
-    final ZsMotion motion = ZsMotion.of(context);
-    _reveal.duration = motion.durHover;
-    _sweep.duration = motion.durShimmer;
-    _delaySkeleton = motion.delaySkeleton;
-    _update();
-    _syncSkeleton();
+    _motion.start(inactive: ZsAppearance.maybeOf(context)?.inactive ?? false, motion: ZsMotion.of(context));
   }
 
   @override
   void didUpdateWidget(GraphCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.controller, widget.controller)) {
-      _unlisten(oldWidget.controller);
-      _listen(widget.controller);
+    _motion.follow(widget);
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _motion,
+    builder: (context, _) {
+      final IconRegistry? registry = IconRegistryScope.maybeOf(context);
+      final data = GraphCardData.of(widget.layout, widget.node, content: widget.content);
+      _motion.shownContent = widget.content == null ? null : data.content;
+      final ZsColors colors = ZsColors.of(context);
+      return _GraphCardLeaf(
+        data: data,
+        skeleton: _motion.skeletonShown ? (sweep: _motion.sweep, base: colors.skeleton, high: colors.skeletonHi) : null,
+        theme: GraphTheme.of(context),
+        elevation: ZsElevation.of(context),
+        metrics: ZsMetrics.of(context),
+        motion: ZsMotion.of(context),
+        inactive: _motion.inactive,
+        icons: (
+          bookmark: registry?[ZI.bookmark]?.picture,
+          bookmarkFilled: registry?[ZI.bookmarkFilled]?.picture,
+          tag: registry?[ZI.tag]?.picture,
+          conflict: registry?[ZI.conflict]?.picture,
+          merge: registry?[ZI.merge]?.picture,
+        ),
+        strings: context.l10n,
+        controller: widget.controller,
+        reveal: _motion.reveal,
+      );
+    },
+  );
+}
+
+/// What a card owns beside its facts: the affordances' reveal and the skeleton's delay and sweep. It follows hover and
+/// focus through [GraphCard.controller] and the content cache, and notifies where the card used to rebuild.
+class _CardMotion extends ChangeNotifier {
+  _CardMotion({required TickerProvider vsync, required this.card})
+    : reveal = AnimationController(vsync: vsync, duration: ZsMotion.full.durHover),
+      sweep = AnimationController(vsync: vsync, duration: ZsMotion.full.durShimmer);
+
+  /// The affordances' reveal.
+  final AnimationController reveal;
+
+  /// The skeleton's sweep.
+  final AnimationController sweep;
+
+  /// The card shown; the State swaps it when it gets another one.
+  GraphCard card;
+
+  /// Whether the window is not key.
+  var inactive = false;
+
+  /// Whether the skeleton bar shows.
+  var skeletonShown = false;
+
+  /// The content the card built with last; null without a content cache.
+  GraphCommitContent? shownContent;
+
+  Duration _delaySkeleton = ZsMotion.full.delaySkeleton;
+  Timer? _skeletonWait;
+  var _disposed = false;
+
+  /// Whether this card waits for its content: a loader exists, it is not the root, and nothing has arrived.
+  bool get _waiting => card.content != null && card.node != card.layout.rootIndex && _contentNow == null;
+
+  bool get _revealed {
+    final GraphCardController c = card.controller;
+    final String key = card.layout.keyOf(card.node);
+    return (!inactive && c.hovered.value == key) || c.focused.value == key;
+  }
+
+  GraphCommitContent? get _contentNow => card.content?.of(card.layout, card.node);
+
+  /// Starts following hover, focus and the content cache.
+  void attach() {
+    _listen(card.controller);
+    card.content?.addListener(_contentChanged);
+  }
+
+  /// Takes the window's key state and the durations of [motion].
+  void start({required bool inactive, required ZsMotion motion}) {
+    this.inactive = inactive;
+    reveal.duration = motion.durHover;
+    sweep.duration = motion.durShimmer;
+    _delaySkeleton = motion.delaySkeleton;
+    _update();
+    _syncSkeleton();
+  }
+
+  /// Follows [next] instead, when the State gets another card.
+  void follow(GraphCard next) {
+    final GraphCard old = card;
+    card = next;
+    if (!identical(old.controller, next.controller)) {
+      _unlisten(old.controller);
+      _listen(next.controller);
     }
-    if (!identical(oldWidget.content, widget.content)) {
-      oldWidget.content?.removeListener(_contentChanged);
-      widget.content?.addListener(_contentChanged);
+    if (!identical(old.content, next.content)) {
+      old.content?.removeListener(_contentChanged);
+      next.content?.addListener(_contentChanged);
     }
     _update();
     _syncSkeleton();
@@ -680,68 +758,42 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _unlisten(widget.controller);
-    widget.content?.removeListener(_contentChanged);
+    _disposed = true;
+    _unlisten(card.controller);
+    card.content?.removeListener(_contentChanged);
     _skeletonWait?.cancel();
-    _reveal.dispose();
-    _sweep.dispose();
+    reveal.dispose();
+    sweep.dispose();
     super.dispose();
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final IconRegistry? registry = IconRegistryScope.maybeOf(context);
-    final data = GraphCardData.of(widget.layout, widget.node, content: widget.content);
-    _content = widget.content == null ? null : data.content;
-    final ZsColors colors = ZsColors.of(context);
-    return _GraphCardLeaf(
-      data: data,
-      skeleton: _skeletonShown ? (sweep: _sweep, base: colors.skeleton, high: colors.skeletonHi) : null,
-      theme: GraphTheme.of(context),
-      elevation: ZsElevation.of(context),
-      metrics: ZsMetrics.of(context),
-      motion: ZsMotion.of(context),
-      inactive: _inactive,
-      icons: (
-        bookmark: registry?[ZI.bookmark]?.picture,
-        bookmarkFilled: registry?[ZI.bookmarkFilled]?.picture,
-        tag: registry?[ZI.tag]?.picture,
-        conflict: registry?[ZI.conflict]?.picture,
-        merge: registry?[ZI.merge]?.picture,
-      ),
-      strings: context.l10n,
-      controller: widget.controller,
-      reveal: _reveal,
-    );
-  }
-
-  GraphCommitContent? _contentNow() => widget.content?.of(widget.layout, widget.node);
 
   /// Starts the skeleton delay while the card waits, ends the skeleton once it does not.
   void _syncSkeleton() {
     if (!_waiting) {
       _skeletonWait?.cancel();
       _skeletonWait = null;
-      if (_skeletonShown) {
-        _skeletonShown = false;
-        _sweep.stop();
+      if (skeletonShown) {
+        skeletonShown = false;
+        sweep.stop();
       }
       return;
     }
-    if (!_skeletonShown && _skeletonWait == null) {
+    if (!skeletonShown && _skeletonWait == null) {
       _skeletonWait = Timer(_delaySkeleton, () {
         _skeletonWait = null;
-        if (mounted && _waiting) {
-          setState(() => _skeletonShown = true);
-          _sweep.repeat();
+        if (!_disposed && _waiting) {
+          skeletonShown = true;
+          notifyListeners();
+          sweep.repeat();
         }
       });
     }
   }
 
   void _contentChanged() {
-    if (!identical(_contentNow(), _content)) {
-      setState(_syncSkeleton);
+    if (!identical(_contentNow, shownContent)) {
+      _syncSkeleton();
+      notifyListeners();
     }
   }
 
@@ -757,9 +809,9 @@ class _GraphCardState extends State<GraphCard> with TickerProviderStateMixin {
 
   void _update() {
     if (_revealed) {
-      _reveal.forward();
+      reveal.forward();
     } else {
-      _reveal.reverse();
+      reveal.reverse();
     }
   }
 }

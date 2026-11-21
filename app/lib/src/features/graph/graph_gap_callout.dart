@@ -35,6 +35,8 @@ Offset graphGapCalloutPosition(Offset point, Size size, Rect area) {
 /// characters, its subject, the member count of a stack), the glyph with "Hidden commits" or "Older history not
 /// shown", then the shown ancestors' rows, or for a Missing edge the hidden parents' ids (from one [show] of the
 /// child, a skeleton while it loads) with "parent, not in revset"; the description; "Show in `all()`" with its hint.
+// WHY: the callout keeps its one `jj show` Future while mounted and no parent owns it; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphGapCallout extends StatefulWidget {
   /// The callout of [gap] in [layout].
   const GraphGapCallout({required this.layout, required this.gap, this.content, this.show, this.onShow, super.key});
@@ -122,7 +124,7 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 2,
                   children: <Widget>[
-                    _row(context, gap.node),
+                    _NodeRow(layout: layout, node: gap.node, content: widget.content),
                     Padding(
                       padding: const EdgeInsets.only(left: 10),
                       child: Row(
@@ -141,19 +143,20 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
                         future: _hidden,
                         builder: (context, snapshot) {
                           if (_hidden != null && snapshot.connectionState != ConnectionState.done) {
-                            return _skeletonRow(context);
+                            return const _SkeletonRow(key: ValueKey<String>('gap-callout-skeleton'));
                           }
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
-                              for (final String id in snapshot.data ?? const <String>[]) _hiddenRow(context, id),
+                              for (final String id in snapshot.data ?? const <String>[]) _HiddenRow(id: id),
                             ],
                           );
                         },
                       )
                     else
-                      for (final int edge in gap.edges) _row(context, layout.parentOf(edge)),
+                      for (final int edge in gap.edges)
+                        _NodeRow(layout: layout, node: layout.parentOf(edge), content: widget.content),
                   ],
                 ),
               ),
@@ -187,14 +190,22 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
       ),
     );
   }
+}
 
-  /// A shown node's row: its id, subject and, for a stack, its member count (the newest member's facts).
-  Widget _row(BuildContext context, int node) {
+/// A shown node's row: its id, subject and, for a stack, its member count (the newest member's facts).
+class _NodeRow extends StatelessWidget {
+  const _NodeRow({required this.layout, required this.node, required this.content});
+
+  final GraphLayout layout;
+  final int node;
+  final GraphContent? content;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final GraphLayout layout = widget.layout;
     final int? run = layout.isStackNode(node) ? layout.runOf(node) : null;
     final List<int>? members = run == null ? null : layout.runMembersOf(run);
-    final d = GraphCardData.of(layout, members?.last ?? node, content: widget.content);
+    final d = GraphCardData.of(layout, members?.last ?? node, content: content);
     final int idLength = d.changeId.length;
     final int prefix = d.prefixLength.clamp(0, idLength);
     final int shown = math.max(prefix, 8).clamp(0, idLength);
@@ -237,9 +248,16 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
       ),
     );
   }
+}
 
-  /// A hidden parent's row: its change id, max(8) characters without a bold prefix (its prefix length is unknown).
-  Widget _hiddenRow(BuildContext context, String id) {
+/// A hidden parent's row: its change id, max(8) characters without a bold prefix (its prefix length is unknown).
+class _HiddenRow extends StatelessWidget {
+  const _HiddenRow({required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     return SizedBox(
       height: 22,
@@ -259,9 +277,14 @@ class _GraphGapCalloutState extends State<GraphGapCallout> {
       ),
     );
   }
+}
 
-  Widget _skeletonRow(BuildContext context) => SizedBox(
-    key: const ValueKey<String>('gap-callout-skeleton'),
+/// A hidden parents' row while `jj show` loads.
+class _SkeletonRow extends StatelessWidget {
+  const _SkeletonRow({super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
     height: 22,
     child: Align(
       alignment: AlignmentDirectional.centerStart,

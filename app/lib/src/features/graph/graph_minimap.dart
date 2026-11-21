@@ -591,6 +591,9 @@ class _RasterKey {
 /// painted inside their own `RepaintBoundary`; scrolling, hover and the selection repaint only the overlay. A press or
 /// drag jumps the graph vertically (nothing is selected); the wheel and trackpad over it scroll both axes; all of it
 /// feeds the shell's calm scrolling.
+// WHY: the decoded raster images, the text painters and the hover notifier live exactly as long as the minimap, and
+// only a State's dispose frees them when it leaves the tree; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphMinimap extends StatefulWidget {
   /// The minimap of [model]'s canvas.
   const GraphMinimap({required this.model, this.runRaster = _isolateRaster, super.key});
@@ -608,6 +611,27 @@ class GraphMinimap extends StatefulWidget {
 enum _Text { label, pill, hoverPill, year }
 
 class _GraphMinimapState extends State<GraphMinimap> {
+  late final _view = _MinimapController(this);
+
+  @override
+  void dispose() {
+    _view.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _view,
+    builder: (context, _) => _MinimapCard(view: _view),
+  );
+}
+
+/// What the minimap owns beside its model: the hover, the press a drag moves from, the raster window, the labels, the
+/// raster requests and images, and the text painters. It reads the minimap's widget and context through the
+/// [_GraphMinimapState] it lives and dies with, and notifies where the minimap used to rebuild.
+class _MinimapController extends ChangeNotifier {
+  _MinimapController(this._state);
+
   static Future<ui.Image> _image(Uint8List pixels, int width, int height) {
     final completer = Completer<ui.Image>();
     ui.decodeImageFromPixels(pixels, width, height, ui.PixelFormat.rgba8888, completer.complete);
@@ -622,7 +646,13 @@ class _GraphMinimapState extends State<GraphMinimap> {
     controller.jumpTo((position.pixels + delta).clamp(position.minScrollExtent, position.maxScrollExtent));
   }
 
-  final _hover = ValueNotifier<double?>(null);
+  final _GraphMinimapState _state;
+
+  /// The strip y the pointer hovers, null while it is elsewhere or a button is down.
+  final hover = ValueNotifier<double?>(null);
+
+  /// The height of the strip the last build laid out; the pointer handlers read their events against it.
+  double stripHeight = 0;
 
   // The press a drag moves from: where it was and the minimap's scroll offset then; null while no button is down.
   ({double sy, double ms})? _press;
@@ -651,66 +681,23 @@ class _GraphMinimapState extends State<GraphMinimap> {
   final _texts = <String, TextPainter>{};
   ZsColors? _textColors;
 
-  @override
-  void dispose() {
-    _watched?.removeListener(_scrolled);
-    _hover.dispose();
-    _out?.dispose();
-    _in?.dispose();
-    _clearTexts();
-    super.dispose();
-  }
+  // Stands in for the State's `mounted`: a raster or a decode may still finish after the minimap is gone.
+  var _disposed = false;
 
-  @override
-  Widget build(BuildContext context) {
-    final GraphViewModel model = widget.model;
-    final listenable = Listenable.merge(<Listenable>[model, model.now, model.minimapSource]);
-    return Semantics(
-      container: true,
-      label: context.l10n.graphMinimap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          ZsGlass(
-            fill: ZsGlassFill.strong,
-            blur: ZsGlassBlur.strong,
-            radius: ZsMetrics.of(context).radiusIsland,
-            child: Padding(
-              // The strip's inset counts from the card's outer edge; the glass lays its child out inside its border.
-              padding: minimapStripInset - const EdgeInsets.all(ZsSurface.borderWidth),
-              child: ListenableBuilder(
-                listenable: listenable,
-                builder: (context, _) =>
-                    LayoutBuilder(builder: (context, constraints) => _strip(context, constraints.biggest)),
-              ),
-            ),
-          ),
-          // The day pills above the clipping glass, on the strip's own coordinates.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Padding(
-                padding: minimapStripInset,
-                child: ListenableBuilder(
-                  listenable: listenable,
-                  builder: (context, _) =>
-                      LayoutBuilder(builder: (context, constraints) => _pills(context, constraints.biggest)),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  /// The minimap's widget.
+  GraphMinimap get widget => _state.widget;
 
-  void _clearTexts() {
-    for (final TextPainter painter in _texts.values) {
-      painter.dispose();
-    }
-    _texts.clear();
-  }
+  /// The outer raster layer shown.
+  ui.Image? get outLayer => _out;
 
-  TextPainter _text(String text, _Text kind, ZsColors colors) {
+  /// The inner raster layer shown.
+  ui.Image? get inLayer => _in;
+
+  /// The key of the raster shown.
+  _RasterKey? get shown => _shown;
+
+  /// The text painter for [text] of [kind] in [colors], cached while the colours stay.
+  TextPainter textPainter(String text, _Text kind, ZsColors colors) {
     if (!identical(_textColors, colors)) {
       _clearTexts();
       _textColors = colors;
@@ -734,35 +721,12 @@ class _GraphMinimapState extends State<GraphMinimap> {
     });
   }
 
-  MinimapMapping _mappingOf(GraphMinimapFrame frame, double stripHeight) =>
+  /// The mapping of [frame] onto a strip [stripHeight] tall.
+  MinimapMapping mappingOf(GraphMinimapFrame frame, double stripHeight) =>
       MinimapMapping.of(frame, stripHeight, widget.model.minimapSource.extent);
 
-  /// The content window to raster for [mapping] at scroll offset [ms]: the whole strip while nothing overflows, else
-  /// at most three strip heights around the visible strip; re-centred once the visible strip comes within half a
-  /// strip height of an edge that is not the content's, so a fast scroll finds the next raster ready.
-  (double, double) _windowFor(MinimapMapping mapping, double ms) {
-    final double h = mapping.stripHeight;
-    final double height = mapping.over == 0 ? h : math.min(mapping.contentHeight, 3 * h);
-    if (mapping == _windowMapping && _windowHeight == height && _comfortable(mapping, ms)) {
-      return (_windowTop, _windowHeight);
-    }
-    _windowMapping = mapping;
-    _windowHeight = height;
-    _windowTop = mapping.over == 0 ? 0 : (ms - h).clamp(0, mapping.contentHeight - height);
-    return (_windowTop, _windowHeight);
-  }
-
-  /// Whether the visible strip at [ms] keeps half a strip height from each window edge that is not the content's.
-  bool _comfortable(MinimapMapping mapping, double ms) {
-    final double margin = mapping.stripHeight / 2;
-    final double bottom = _windowTop + _windowHeight;
-    final bool top = _windowTop <= .5 || ms >= _windowTop + margin;
-    final bool end = bottom >= mapping.contentHeight - .5 || ms + mapping.stripHeight <= bottom - margin;
-    return top && end;
-  }
-
   /// Watches [controller] for a scroll that leaves the raster window.
-  void _watch(ScrollController controller) {
+  void watch(ScrollController controller) {
     if (identical(_watched, controller)) {
       return;
     }
@@ -770,18 +734,8 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _watched = controller..addListener(_scrolled);
   }
 
-  void _scrolled() {
-    final MinimapMapping? mapping = _windowMapping;
-    final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
-    if (mapping == null || frame == null || mapping.over == 0) {
-      return;
-    }
-    if (!_comfortable(mapping, _msOf(frame, mapping))) {
-      setState(() {});
-    }
-  }
-
-  MinimapLabels _labelsOf(GraphMinimapFrame frame, AppLocalizations strings) {
+  /// The day labels of [frame] in [strings], recomputed when the rows, "now" or the strings change.
+  MinimapLabels labelsOf(GraphMinimapFrame frame, AppLocalizations strings) {
     final int now = widget.model.now.value;
     if (!identical(_labelRows, frame.rows) || _labelNow != now || !identical(_labelStrings, strings)) {
       _labelRows = frame.rows;
@@ -794,7 +748,8 @@ class _GraphMinimapState extends State<GraphMinimap> {
 
   // ---- raster ----
 
-  void _request(GraphMinimapFrame frame, MinimapMapping mapping, double dpr, ZsColors colors) {
+  /// Asks for the raster of [frame] under [mapping] at [dpr] in [colors], unless it is the one already wanted.
+  void request(GraphMinimapFrame frame, MinimapMapping mapping, double dpr, ZsColors colors) {
     final (double windowTop, double windowHeight) = _windowFor(mapping, _msOf(frame, mapping));
     final int width = (mapping.strip * dpr).round();
     final int height = (windowHeight * dpr).round();
@@ -833,6 +788,93 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _pump();
   }
 
+  // ---- interaction ----
+
+  /// The pointer moved over the strip: the hover follows it while no button is down.
+  void hovered(PointerHoverEvent event) {
+    if (_press == null) {
+      hover.value = event.localPosition.dy;
+    }
+  }
+
+  /// The pointer left the strip.
+  void exited(PointerExitEvent _) => hover.value = null;
+
+  /// A primary press jumps the graph to what it points at.
+  void pointerDown(PointerDownEvent event) {
+    if (event.buttons & kPrimaryButton == 0) {
+      return;
+    }
+    final ({double sy, double ms}) press = _pressAt(event.localPosition.dy, stripHeight);
+    _press = press;
+    hover.value = null;
+    _report(40);
+    _jump(press, 0, stripHeight);
+  }
+
+  /// A drag moves the jump with the pointer.
+  void pointerMove(PointerMoveEvent event) {
+    if (_press case final press?) {
+      _report(40);
+      _jump(press, event.localPosition.dy - press.sy, stripHeight);
+    }
+  }
+
+  /// The press ended or was cancelled.
+  void pointerEnd(PointerEvent _) => _press = null;
+
+  /// The wheel over the strip scrolls both axes of the graph.
+  void pointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent) {
+      GestureBinding.instance.pointerSignalResolver.register(event, _scrollEvent);
+    }
+  }
+
+  /// The trackpad over the strip scrolls both axes of the graph.
+  void panZoomUpdate(PointerPanZoomUpdateEvent event) => _scroll(-event.panDelta);
+
+  void _clearTexts() {
+    for (final TextPainter painter in _texts.values) {
+      painter.dispose();
+    }
+    _texts.clear();
+  }
+
+  /// The content window to raster for [mapping] at scroll offset [ms]: the whole strip while nothing overflows, else
+  /// at most three strip heights around the visible strip; re-centred once the visible strip comes within half a
+  /// strip height of an edge that is not the content's, so a fast scroll finds the next raster ready.
+  (double, double) _windowFor(MinimapMapping mapping, double ms) {
+    final double h = mapping.stripHeight;
+    final double height = mapping.over == 0 ? h : math.min(mapping.contentHeight, 3 * h);
+    if (mapping == _windowMapping && _windowHeight == height && _comfortable(mapping, ms)) {
+      return (_windowTop, _windowHeight);
+    }
+    _windowMapping = mapping;
+    _windowHeight = height;
+    _windowTop = mapping.over == 0 ? 0 : (ms - h).clamp(0, mapping.contentHeight - height);
+    return (_windowTop, _windowHeight);
+  }
+
+  /// Whether the visible strip at [ms] keeps half a strip height from each window edge that is not the content's.
+  bool _comfortable(MinimapMapping mapping, double ms) {
+    final double margin = mapping.stripHeight / 2;
+    final double bottom = _windowTop + _windowHeight;
+    final bool top = _windowTop <= .5 || ms >= _windowTop + margin;
+    final bool end = bottom >= mapping.contentHeight - .5 || ms + mapping.stripHeight <= bottom - margin;
+    return top && end;
+  }
+
+  void _scrolled() {
+    final MinimapMapping? mapping = _windowMapping;
+    final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
+    if (mapping == null || frame == null || mapping.over == 0) {
+      return;
+    }
+    if (!_comfortable(mapping, _msOf(frame, mapping))) {
+      notifyListeners();
+    }
+  }
+
   void _pump() {
     final ({_RasterKey key, MinimapRasterInput Function() input})? wanted = _wanted;
     if (_running || wanted == null || wanted.key == _done) {
@@ -852,7 +894,7 @@ class _GraphMinimapState extends State<GraphMinimap> {
                 FlutterErrorDetails(exception: error, stack: stack, library: 'zanshin minimap'),
               );
               // A newer key requested meanwhile still rasters.
-              if (mounted) {
+              if (!_disposed) {
                 _pump();
               }
             },
@@ -862,7 +904,7 @@ class _GraphMinimapState extends State<GraphMinimap> {
 
   void _rastered(_RasterKey key, Uint8List bytes) {
     _running = false;
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     // A superseded result is dropped; the latest key rasters once now.
@@ -879,7 +921,7 @@ class _GraphMinimapState extends State<GraphMinimap> {
       _image(Uint8List.sublistView(bytes, 0, n), key.width, key.height),
       _image(Uint8List.sublistView(bytes, n, 2 * n), key.width, key.height),
     ]);
-    if (!mounted || key != _done) {
+    if (_disposed || key != _done) {
       for (final image in images) {
         image.dispose();
       }
@@ -887,21 +929,18 @@ class _GraphMinimapState extends State<GraphMinimap> {
     }
     _out?.dispose();
     _in?.dispose();
-    setState(() {
-      _out = images.first;
-      _in = images[1];
-      _shown = key;
-    });
+    _out = images.first;
+    _in = images[1];
+    _shown = key;
+    notifyListeners();
   }
 
-  // ---- interaction ----
-
-  void _report(double amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount);
+  void _report(double amount) => ShellScope.maybeOf(_state.context)?.reportUserScroll(amount);
 
   /// The press at strip y [sy] of a strip [stripHeight] tall, with the minimap's scroll offset at the event.
   ({double sy, double ms}) _pressAt(double sy, double stripHeight) {
     final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
-    return (sy: sy, ms: frame == null ? 0 : _msOf(frame, _mappingOf(frame, stripHeight)));
+    return (sy: sy, ms: frame == null ? 0 : _msOf(frame, mappingOf(frame, stripHeight)));
   }
 
   /// Jumps the graph to what [press] pointed at, dragged [dy] since ([minimapJumpTarget]), on a strip [stripHeight]
@@ -914,7 +953,7 @@ class _GraphMinimapState extends State<GraphMinimap> {
     final ScrollPosition position = frame.vertical.position;
     frame.vertical.jumpTo(
       minimapJumpTarget(
-        _mappingOf(frame, stripHeight),
+        mappingOf(frame, stripHeight),
         press.sy,
         ms: press.ms,
         viewport: position.viewportDimension,
@@ -924,6 +963,8 @@ class _GraphMinimapState extends State<GraphMinimap> {
       ),
     );
   }
+
+  void _scrollEvent(PointerSignalEvent event) => _scroll((event as PointerScrollEvent).scrollDelta);
 
   void _scroll(Offset delta) {
     final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
@@ -935,10 +976,79 @@ class _GraphMinimapState extends State<GraphMinimap> {
     _report(delta.dx.abs() + delta.dy.abs());
   }
 
-  // ---- build helpers ----
+  @override
+  void dispose() {
+    _disposed = true;
+    _watched?.removeListener(_scrolled);
+    hover.dispose();
+    _out?.dispose();
+    _in?.dispose();
+    _clearTexts();
+    super.dispose();
+  }
+}
 
-  Widget _pills(BuildContext context, Size size) {
-    final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
+/// The glass card with the strip and, above the clipping glass, the day pills.
+class _MinimapCard extends StatelessWidget {
+  const _MinimapCard({required this.view});
+
+  final _MinimapController view;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = view.widget.model;
+    final listenable = Listenable.merge(<Listenable>[model, model.now, model.minimapSource]);
+    return Semantics(
+      container: true,
+      label: context.l10n.graphMinimap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          ZsGlass(
+            fill: ZsGlassFill.strong,
+            blur: ZsGlassBlur.strong,
+            radius: ZsMetrics.of(context).radiusIsland,
+            child: Padding(
+              // The strip's inset counts from the card's outer edge; the glass lays its child out inside its border.
+              padding: minimapStripInset - const EdgeInsets.all(ZsSurface.borderWidth),
+              child: ListenableBuilder(
+                listenable: listenable,
+                builder: (context, _) => LayoutBuilder(
+                  builder: (context, constraints) => _MinimapStrip(view: view, size: constraints.biggest),
+                ),
+              ),
+            ),
+          ),
+          // The day pills above the clipping glass, on the strip's own coordinates.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: minimapStripInset,
+                child: ListenableBuilder(
+                  listenable: listenable,
+                  builder: (context, _) => LayoutBuilder(
+                    builder: (context, constraints) => _MinimapPills(view: view, size: constraints.biggest),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The day pills on the strip's coordinates.
+class _MinimapPills extends StatelessWidget {
+  const _MinimapPills({required this.view, required this.size});
+
+  final _MinimapController view;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphMinimapFrame? frame = view.widget.model.minimapSource.frame;
     if (frame == null || size.isEmpty) {
       return const SizedBox.expand();
     }
@@ -947,89 +1057,76 @@ class _GraphMinimapState extends State<GraphMinimap> {
       size: size,
       painter: _OverlayPainter(
         frame: frame,
-        mapping: _mappingOf(frame, size.height),
+        mapping: view.mappingOf(frame, size.height),
         inLayer: null,
         raster: null,
-        labels: _labelsOf(frame, context.l10n),
+        labels: view.labelsOf(frame, context.l10n),
         selected: null,
         workingCopy: null,
-        hover: _hover,
+        hover: view.hover,
         colors: colors,
-        text: (text, kind) => _text(text, kind, colors),
+        text: (text, kind) => view.textPainter(text, kind, colors),
         pills: true,
       ),
     );
   }
+}
 
-  Widget _strip(BuildContext context, Size size) {
-    final GraphMinimapFrame? frame = widget.model.minimapSource.frame;
+/// The strip: the band, the raster, the overlay and the pointer handling.
+class _MinimapStrip extends StatelessWidget {
+  const _MinimapStrip({required this.view, required this.size});
+
+  final _MinimapController view;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = view.widget.model;
+    final GraphMinimapFrame? frame = model.minimapSource.frame;
     if (frame == null || size.isEmpty) {
       return const SizedBox.expand();
     }
     final ZsColors colors = ZsColors.of(context);
-    final MinimapMapping mapping = _mappingOf(frame, size.height);
-    _watch(frame.vertical);
-    _request(frame, mapping, MediaQuery.devicePixelRatioOf(context), colors);
-    final MinimapLabels labels = _labelsOf(frame, context.l10n);
+    final MinimapMapping mapping = view.mappingOf(frame, size.height);
+    view
+      ..stripHeight = size.height
+      ..watch(frame.vertical)
+      ..request(frame, mapping, MediaQuery.devicePixelRatioOf(context), colors);
+    final MinimapLabels labels = view.labelsOf(frame, context.l10n);
     final GraphLayout layout = frame.layout;
-    final String? selected = widget.model.selected;
+    final String? selected = model.selected;
     final int? at = layout.workingCopyIndex;
     return MouseRegion(
       cursor: SystemMouseCursors.basic,
-      onHover: (event) {
-        if (_press == null) {
-          _hover.value = event.localPosition.dy;
-        }
-      },
-      onExit: (_) => _hover.value = null,
+      onHover: view.hovered,
+      onExit: view.exited,
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) {
-          if (event.buttons & kPrimaryButton == 0) {
-            return;
-          }
-          final ({double sy, double ms}) press = _pressAt(event.localPosition.dy, size.height);
-          _press = press;
-          _hover.value = null;
-          _report(40);
-          _jump(press, 0, size.height);
-        },
-        onPointerMove: (event) {
-          if (_press case final press?) {
-            _report(40);
-            _jump(press, event.localPosition.dy - press.sy, size.height);
-          }
-        },
-        onPointerUp: (_) => _press = null,
-        onPointerCancel: (_) => _press = null,
-        onPointerSignal: (event) {
-          if (event is PointerScrollEvent) {
-            GestureBinding.instance.pointerSignalResolver.register(
-              event,
-              (event) => _scroll((event as PointerScrollEvent).scrollDelta),
-            );
-          }
-        },
-        onPointerPanZoomUpdate: (event) => _scroll(-event.panDelta),
+        onPointerDown: view.pointerDown,
+        onPointerMove: view.pointerMove,
+        onPointerUp: view.pointerEnd,
+        onPointerCancel: view.pointerEnd,
+        onPointerSignal: view.pointerSignal,
+        onPointerPanZoomUpdate: view.panZoomUpdate,
         child: CustomPaint(
           size: size,
           painter: _BandPainter(frame: frame, mapping: mapping, color: colors.flHover),
           foregroundPainter: _OverlayPainter(
             frame: frame,
             mapping: mapping,
-            inLayer: _in,
-            raster: _shown,
+            inLayer: view.inLayer,
+            raster: view.shown,
             labels: labels,
             selected: selected == null ? null : layout.placeOfKey(selected),
             workingCopy: at == null ? null : layout.placeOfKey(layout.keyOf(at)),
-            hover: _hover,
+            hover: view.hover,
             colors: colors,
-            text: (text, kind) => _text(text, kind, colors),
+            text: (text, kind) => view.textPainter(text, kind, colors),
           ),
           child: RepaintBoundary(
             child: CustomPaint(
               size: size,
-              painter: _RasterPainter(_out, raster: _shown, frame: frame, mapping: mapping),
+              painter: _RasterPainter(view.outLayer, raster: view.shown, frame: frame, mapping: mapping),
             ),
           ),
         ),

@@ -150,7 +150,7 @@ String graphShortDateRange(AppLocalizations strings, int first, int second, {req
 /// leaf [RenderGraphStackCard] in the box the viewport gives every card. A primary click expands it through
 /// [GraphCardController.onExpandStack]; it has no selection, double-click, bookmark control, ••• or menu, and it is
 /// neither a drag source nor a drop target. It rebuilds when a member's content arrives.
-class GraphStackCard extends StatefulWidget {
+class GraphStackCard extends StatelessWidget {
   /// The card of the stack node [node] in [layout].
   const GraphStackCard({required this.layout, required this.node, required this.controller, this.content, super.key});
 
@@ -167,47 +167,23 @@ class GraphStackCard extends StatefulWidget {
   final GraphContent? content;
 
   @override
-  State<GraphStackCard> createState() => _GraphStackCardState();
-}
-
-class _GraphStackCardState extends State<GraphStackCard> {
-  @override
-  void initState() {
-    super.initState();
-    widget.content?.addListener(_contentChanged);
-  }
-
-  @override
-  void didUpdateWidget(GraphStackCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.content, widget.content)) {
-      oldWidget.content?.removeListener(_contentChanged);
-      widget.content?.addListener(_contentChanged);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.content?.removeListener(_contentChanged);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    return _GraphStackLeaf(
-      data: GraphStackData.of(widget.layout, widget.node, content: widget.content),
-      theme: GraphTheme.of(context),
-      badgeFill: colors.bgCard2,
-      metrics: ZsMetrics.of(context),
-      inactive: ZsAppearance.maybeOf(context)?.inactive ?? false,
-      conflictIcon: IconRegistryScope.maybeOf(context)?[ZI.conflict]?.picture,
-      strings: context.l10n,
-      controller: widget.controller,
-    );
-  }
-
-  void _contentChanged() => setState(() {});
+  Widget build(BuildContext context) => ListenableBuilder(
+    // A stable listenable keeps the builder's listener in place across rebuilds; without a cache nothing notifies.
+    listenable: content ?? kAlwaysCompleteAnimation,
+    builder: (context, _) {
+      final ZsColors colors = ZsColors.of(context);
+      return _GraphStackLeaf(
+        data: GraphStackData.of(layout, node, content: content),
+        theme: GraphTheme.of(context),
+        badgeFill: colors.bgCard2,
+        metrics: ZsMetrics.of(context),
+        inactive: ZsAppearance.maybeOf(context)?.inactive ?? false,
+        conflictIcon: IconRegistryScope.maybeOf(context)?[ZI.conflict]?.picture,
+        strings: context.l10n,
+        controller: controller,
+      );
+    },
+  );
 }
 
 class _GraphStackLeaf extends LeafRenderObjectWidget {

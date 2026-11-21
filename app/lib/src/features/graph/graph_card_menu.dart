@@ -732,6 +732,10 @@ class GraphMenuId extends StatelessWidget {
 /// Shows a [ZsMenuAnchor] at a card's anchor box while [open] names a key: the shared part of the card menu and the
 /// bookmark popover hosts. The box comes from [anchor] (global), a zero-size one opening at the pointer; the menu's own
 /// close (outside press, Esc, a row) clears [open], and [open] turning null closes the menu.
+// WHY: the open card and its box last as long as this host's element (a remount drops them and clears [open]), and the
+// box is resolved against the element's own render box; no owner outside it lives exactly that long;
+// no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _MenuHost extends StatefulWidget {
   const _MenuHost({
     required this.open,
@@ -758,98 +762,152 @@ class _MenuHost extends StatefulWidget {
 }
 
 class _MenuHostState extends State<_MenuHost> {
-  final _menu = ZsMenuController();
-  String? _key;
-  Rect? _box;
-  var _atPointer = false;
+  late final _host = _MenuHostController(widget, context: context);
 
   @override
   void initState() {
     super.initState();
-    widget.open.addListener(_changed);
-    if (widget.open.value != null) {
-      // Remounted (the layout went and came back) while a menu was open: its anchor is gone.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _key == null) {
-          widget.open.value = null;
-        }
-      });
-    }
+    _host.attach();
   }
 
   @override
   void didUpdateWidget(_MenuHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.open, widget.open)) {
-      oldWidget.open.removeListener(_changed);
-      widget.open.addListener(_changed);
-    }
+    _host.follow(widget);
   }
 
   @override
   void dispose() {
-    widget.open.removeListener(_changed);
+    _host.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final String? key = _key;
-    final Rect? box = _box;
-    return Stack(
-      children: <Widget>[
-        if (key != null && box != null)
-          Positioned.fromRect(
-            rect: box,
-            child: ListenableBuilder(
-              listenable: widget.model,
-              builder: (context, _) {
-                final GraphLayout? layout = widget.model.layout;
-                final int? node = layout?.indexOfKey(key);
-                if (node == null) {
-                  // The change left the layout: nothing to act on.
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (widget.open.value == key) {
-                      widget.open.value = null;
-                    }
-                  });
-                }
-                return ListenableBuilder(
-                  listenable: widget.model.content,
-                  builder: (context, _) => ZsMenuAnchor(
-                    controller: _menu,
-                    entries: node == null ? const <ZsMenuEntry>[] : widget.build(context, layout!, node),
-                    subject: node == null ? null : widget.subject?.call(context, layout!, node),
-                    headLeading: node == null
-                        ? null
-                        : GraphMenuId(changeId: layout!.changeIdOf(node), prefix: layout.changeIdPrefixLengthOf(node)),
-                    semanticLabel: widget.semanticLabel,
-                    identifier: widget.identifier,
-                    // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
-                    cmdMaxWidth: _cmdMaxWidth,
-                    maxWidth: _menuMaxWidth,
-                    onClose: _closed,
-                    builder: (context, controller) => const SizedBox.expand(),
-                  ),
-                );
-              },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _host,
+    builder: (context, _) {
+      final String? key = _host.key;
+      final Rect? box = _host.box;
+      return Stack(
+        children: <Widget>[
+          if (key != null && box != null)
+            Positioned.fromRect(
+              rect: box,
+              child: ListenableBuilder(
+                listenable: widget.model,
+                builder: (context, _) {
+                  final GraphLayout? layout = widget.model.layout;
+                  final int? node = layout?.indexOfKey(key);
+                  if (node == null) {
+                    // The change left the layout: nothing to act on.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (widget.open.value == key) {
+                        widget.open.value = null;
+                      }
+                    });
+                  }
+                  return ListenableBuilder(
+                    listenable: widget.model.content,
+                    builder: (context, _) => ZsMenuAnchor(
+                      controller: _host.menu,
+                      entries: node == null ? const <ZsMenuEntry>[] : widget.build(context, layout!, node),
+                      subject: node == null ? null : widget.subject?.call(context, layout!, node),
+                      headLeading: node == null
+                          ? null
+                          : GraphMenuId(
+                              changeId: layout!.changeIdOf(node),
+                              prefix: layout.changeIdPrefixLengthOf(node),
+                            ),
+                      semanticLabel: widget.semanticLabel,
+                      identifier: widget.identifier,
+                      // A long id or bookmark name ends in an ellipsis rather than pushing the label out.
+                      cmdMaxWidth: _cmdMaxWidth,
+                      maxWidth: _menuMaxWidth,
+                      onClose: _host.closed,
+                      builder: (context, controller) => const SizedBox.expand(),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    },
+  );
+}
+
+/// What a [_MenuHost] does beside showing the menu: it follows the host's `open`, resolves the anchor box against the
+/// host's render box, opens the menu after the frame that placed it and clears `open` when the menu closes. It
+/// notifies where the host used to rebuild.
+class _MenuHostController extends ChangeNotifier {
+  _MenuHostController(this.host, {required this.context});
+
+  /// The host's element; its render box places the anchor.
+  final BuildContext context;
+
+  /// Opens and closes the menu.
+  final menu = ZsMenuController();
+
+  /// The host; the State swaps it when it gets another one.
+  _MenuHost host;
+
+  /// The open card's key, while the menu shows.
+  String? key;
+
+  /// The anchor box in the host's coordinates, while the menu shows.
+  Rect? box;
+
+  var _atPointer = false;
+
+  // Stands in for the State's `mounted`: post-frame callbacks and the menu's close may come after the host left.
+  var _disposed = false;
+
+  /// Starts following `open`; a host remounted while a menu was open clears it after this frame.
+  void attach() {
+    host.open.addListener(_changed);
+    if (host.open.value != null) {
+      // Remounted (the layout went and came back) while a menu was open: its anchor is gone.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed && key == null) {
+          host.open.value = null;
+        }
+      });
+    }
+  }
+
+  /// Follows [next]'s `open` instead, when the host gets another one.
+  void follow(_MenuHost next) {
+    final _MenuHost old = host;
+    host = next;
+    if (!identical(old.open, next.open)) {
+      old.open.removeListener(_changed);
+      next.open.addListener(_changed);
+    }
+  }
+
+  /// The menu closed itself (outside press, Esc, a row): `open` clears.
+  void closed() {
+    if (host.open.value == key) {
+      host.open.value = null;
+    }
+    if (!_disposed) {
+      key = null;
+      notifyListeners();
+    }
   }
 
   void _changed() {
-    final String? key = widget.open.value;
+    final String? key = host.open.value;
     if (key == null) {
-      if (_menu.isOpen) {
-        _menu.close();
-      } else if (_key != null) {
-        setState(() => _key = null);
+      if (menu.isOpen) {
+        menu.close();
+      } else if (this.key != null) {
+        this.key = null;
+        notifyListeners();
       }
       return;
     }
-    final Rect? anchor = widget.anchor();
+    final Rect? anchor = host.anchor();
     if (anchor == null) {
       // A key set without `openMenu` / `openBookmarks` (a test, the graph's own Esc state): nothing to show.
       return;
@@ -858,38 +916,35 @@ class _MenuHostState extends State<_MenuHost> {
     if (box == null || !box.hasSize) {
       // Not laid out yet: try once more after this frame, so the controller never thinks a menu shows that does not.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || widget.open.value != key) {
+        if (_disposed || host.open.value != key) {
           return;
         }
         final box = context.findRenderObject() as RenderBox?;
         if (box == null || !box.hasSize) {
-          widget.open.value = null;
+          host.open.value = null;
         } else {
           _changed();
         }
       });
       return;
     }
-    setState(() {
-      _key = key;
-      _box = Rect.fromPoints(box.globalToLocal(anchor.topLeft), box.globalToLocal(anchor.bottomRight));
-      _atPointer = anchor.isEmpty;
-    });
-    widget.onOpened?.call(key);
+    this.key = key;
+    this.box = Rect.fromPoints(box.globalToLocal(anchor.topLeft), box.globalToLocal(anchor.bottomRight));
+    _atPointer = anchor.isEmpty;
+    notifyListeners();
+    host.onOpened?.call(key);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.open.value == key) {
-        _menu.open(position: _atPointer ? Offset.zero : null);
+      if (!_disposed && host.open.value == key) {
+        menu.open(position: _atPointer ? Offset.zero : null);
       }
     });
   }
 
-  void _closed() {
-    if (widget.open.value == _key) {
-      widget.open.value = null;
-    }
-    if (mounted) {
-      setState(() => _key = null);
-    }
+  @override
+  void dispose() {
+    host.open.removeListener(_changed);
+    _disposed = true;
+    super.dispose();
   }
 }
 
@@ -899,6 +954,9 @@ typedef _Ask = void Function(String key, String short, GraphSheetRequest request
 /// The name sheet and the move picker in the root overlay, shared by the card menu and both popovers (Stories 10.15,
 /// 10.45, 10.46): [builder] gets the `ask` that shows one; a confirmed action runs through [model]'s runner. The picker
 /// reads the refs through [read].
+// WHY: the shown sheet's request lasts as long as this host's element (its overlay portal is attached to it), and no
+// owner outside it lives exactly that long; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _NameSheetHost extends StatefulWidget {
   const _NameSheetHost({required this.model, required this.builder, this.read});
 
@@ -911,70 +969,128 @@ class _NameSheetHost extends StatefulWidget {
 }
 
 class _NameSheetHostState extends State<_NameSheetHost> {
-  final _portal = OverlayPortalController();
-
-  /// The sheet's request and the change it acts on, while it shows.
-  ({GraphSheetRequest request, String key, String short})? _ask;
-  var _closing = false;
+  late final _sheet = _SheetHostController(widget);
 
   @override
-  Widget build(BuildContext context) => OverlayPortal(
-    controller: _portal,
-    overlayLocation: OverlayChildLocation.rootOverlay,
-    overlayChildBuilder: (context) {
-      final ({GraphSheetRequest request, String key, String short})? ask = _ask;
-      if (ask == null) {
-        return const SizedBox.shrink();
-      }
-      final GraphViewModel model = widget.model;
-      return Positioned.fill(
-        child: switch (ask.request) {
-          final GraphNameRequest request => GraphNameSheet(
-            request: request,
-            id: ask.short,
-            closing: _closing,
-            onClosed: _closed,
-            onCancel: _close,
-            onConfirm: (text) {
-              unawaited(model.run(request.action(text, ask.key)));
-              _close();
-            },
-          ),
-          GraphMoveRequest(:final bool tag) => GraphMoveSheet(
-            tag: tag,
-            targetKey: ask.key,
-            short: ask.short,
-            layout: model.layout,
-            content: model.layout == null ? null : model.content,
-            drops: model.drag.drops,
-            read: widget.read,
-            closing: _closing,
-            onClosed: _closed,
-            onCancel: _close,
-            onConfirm: (action) {
-              unawaited(model.run(action));
-              _close();
-            },
-          ),
-        },
-      );
-    },
-    child: widget.builder(context, _askFor),
-  );
-
-  void _askFor(String key, String short, GraphSheetRequest request) {
-    setState(() {
-      _ask = (request: request, key: key, short: short);
-      _closing = false;
-    });
-    _portal.show();
+  void didUpdateWidget(_NameSheetHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sheet.host = widget;
   }
 
-  void _close() => setState(() => _closing = true);
+  @override
+  void dispose() {
+    _sheet.dispose();
+    super.dispose();
+  }
 
-  void _closed() {
-    _portal.hide();
-    setState(() => _ask = null);
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _sheet,
+    builder: (context, _) => OverlayPortal(
+      controller: _sheet.portal,
+      overlayLocation: OverlayChildLocation.rootOverlay,
+      overlayChildBuilder: (context) {
+        final _SheetAsk? ask = _sheet.ask;
+        if (ask == null) {
+          return const SizedBox.shrink();
+        }
+        final GraphViewModel model = widget.model;
+        return Positioned.fill(
+          child: switch (ask.request) {
+            final GraphNameRequest request => GraphNameSheet(
+              request: request,
+              id: ask.short,
+              closing: _sheet.closing,
+              onClosed: _sheet.closed,
+              onCancel: _sheet.close,
+              onConfirm: ask.confirmName,
+            ),
+            GraphMoveRequest(:final bool tag) => GraphMoveSheet(
+              tag: tag,
+              targetKey: ask.key,
+              short: ask.short,
+              layout: model.layout,
+              content: model.layout == null ? null : model.content,
+              drops: model.drag.drops,
+              read: widget.read,
+              closing: _sheet.closing,
+              onClosed: _sheet.closed,
+              onCancel: _sheet.close,
+              onConfirm: ask.confirmMove,
+            ),
+          },
+        );
+      },
+      child: widget.builder(context, _sheet.askFor),
+    ),
+  );
+}
+
+/// The name sheet host's state: the sheet's request while it shows and whether it leaves. It notifies where the host
+/// used to rebuild.
+class _SheetHostController extends ChangeNotifier {
+  _SheetHostController(this.host);
+
+  /// The host; the State swaps it when it gets another one. A confirmed action runs through its model.
+  _NameSheetHost host;
+
+  /// Shows and hides the sheet in the root overlay.
+  final portal = OverlayPortalController();
+
+  /// The sheet's request and the change it acts on, while it shows.
+  _SheetAsk? ask;
+
+  /// Whether the sheet leaves.
+  var closing = false;
+
+  /// Shows the sheet for [request] on the change [key] (its [short] id shown).
+  void askFor(String key, String short, GraphSheetRequest request) {
+    ask = _SheetAsk(this, request: request, key: key, short: short);
+    closing = false;
+    notifyListeners();
+    portal.show();
+  }
+
+  /// The sheet starts its exit.
+  void close() {
+    closing = true;
+    notifyListeners();
+  }
+
+  /// The sheet's exit completed.
+  void closed() {
+    portal.hide();
+    ask = null;
+    notifyListeners();
+  }
+}
+
+/// One shown sheet: its request, the change it acts on and its confirm, bound to this request rather than the one
+/// showing when the confirm runs.
+class _SheetAsk {
+  _SheetAsk(this._host, {required this.request, required this.key, required this.short});
+
+  final _SheetHostController _host;
+
+  /// What the sheet asks for.
+  final GraphSheetRequest request;
+
+  /// The change it acts on.
+  final String key;
+
+  /// The change's short id.
+  final String short;
+
+  /// The name sheet confirmed [text]: its action runs, the sheet leaves.
+  void confirmName(String text) {
+    unawaited(_host.host.model.run((request as GraphNameRequest).action(text, key)));
+    _host.close();
+  }
+
+  /// The move picker confirmed [action]: it runs, the sheet leaves.
+  void confirmMove(GraphAction action) {
+    unawaited(_host.host.model.run(action));
+    _host.close();
   }
 }
 
@@ -1006,17 +1122,7 @@ class GraphCardMenuHost extends StatelessWidget {
         model: model,
         identifier: 'card-menu',
         semanticLabel: strings.cardActions,
-        subject: (context, layout, node) {
-          if (node == layout.rootIndex) {
-            return 'root()'; // l10n-ignore: jj's text
-          }
-          final GraphCommitContent? content = model.content.of(layout, node) ?? layout.contentOf(node);
-          return content == null
-              ? null
-              : content.subject.isEmpty
-              ? strings.cardMenuNoDescription
-              : content.subject;
-        },
+        subject: (context, layout, node) => _cardMenuSubject(strings, model, layout, node),
         build: (context, layout, node) => graphCardMenuEntries(
           strings,
           layout,
@@ -1034,6 +1140,20 @@ class GraphCardMenuHost extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The card menu's head for [node]: `root()` for the root, else its subject (or "no description"); null until its
+/// content is read.
+String? _cardMenuSubject(AppLocalizations strings, GraphViewModel model, GraphLayout layout, int node) {
+  if (node == layout.rootIndex) {
+    return 'root()'; // l10n-ignore: jj's text
+  }
+  final GraphCommitContent? content = model.content.of(layout, node) ?? layout.contentOf(node);
+  return content == null
+      ? null
+      : content.subject.isEmpty
+      ? strings.cardMenuNoDescription
+      : content.subject;
 }
 
 /// The thin bookmark popover (Story 10.15): `GraphCardController.bookmarksOpen` as a menu in the same material, with
@@ -1150,6 +1270,9 @@ typedef _RefMenuState = ({
 
 /// A ref popover (bookmarks, tags): [read] on each opening, Delete… through [delete] with the read's rows, the name
 /// sheet for the rows that ask.
+// WHY: the read's rows last as long as this popover's element (each opening reads them again), and no owner outside it
+// lives exactly that long; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _RefMenuHost extends StatefulWidget {
   const _RefMenuHost({
     required this.open,
@@ -1178,77 +1301,124 @@ class _RefMenuHost extends StatefulWidget {
 }
 
 class _RefMenuHostState extends State<_RefMenuHost> {
-  List<Bookmark>? _read;
-  var _readFailed = false;
-  var _serial = 0;
+  late final _refs = _RefReadController(widget);
 
   @override
-  Widget build(BuildContext context) => _NameSheetHost(
-    model: widget.model,
-    read: widget.read,
-    builder: (context, ask) => _MenuHost(
-      open: widget.open,
-      anchor: widget.anchor,
+  void didUpdateWidget(_RefMenuHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _refs.host = widget;
+  }
+
+  @override
+  void dispose() {
+    _refs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _refs,
+    builder: (context, _) => _NameSheetHost(
       model: widget.model,
-      identifier: widget.identifier,
-      semanticLabel: widget.semanticLabel,
-      onOpened: (key) => unawaited(_load(key)),
-      build: (context, layout, node) => widget.entries(layout, node, (
-        rows: _read,
-        readFailed: _readFailed,
-        ask: (request) => ask(layout.keyOf(node), graphShortId(layout, node), request),
-        delete: widget.delete == null ? null : (name) => unawaited(_delete(name)),
-      )),
+      read: widget.read,
+      builder: (context, ask) => _MenuHost(
+        open: widget.open,
+        anchor: widget.anchor,
+        model: widget.model,
+        identifier: widget.identifier,
+        semanticLabel: widget.semanticLabel,
+        onOpened: _refs.opened,
+        build: (context, layout, node) => widget.entries(layout, node, (
+          rows: _refs.rows,
+          readFailed: _refs.readFailed,
+          ask: (request) => ask(layout.keyOf(node), graphShortId(layout, node), request),
+          delete: widget.delete == null ? null : _refs.delete,
+        )),
+      ),
     ),
   );
+}
+
+/// A ref popover's read: the popover's `read` on each opening, its rows and whether it failed, and Delete… with the read's rows. It
+/// notifies where the popover used to rebuild.
+class _RefReadController extends ChangeNotifier {
+  _RefReadController(this.host);
+
+  /// The popover; the State swaps it when it gets another one.
+  _RefMenuHost host;
+
+  /// The read's rows, null until it lands.
+  List<Bookmark>? rows;
+
+  /// Whether the read failed.
+  var readFailed = false;
+
+  var _serial = 0;
+
+  // Stands in for the State's `mounted`: a read may land after the popover left.
+  var _disposed = false;
+
+  /// The popover opened on a card: the refs are read again.
+  void opened(String key) => unawaited(_load(key));
+
+  /// Delete… on [name], with the read's rows (read first when the read has not landed yet).
+  void delete(String name) => unawaited(_delete(name));
 
   Future<void> _load(String _) async {
     final int serial = ++_serial;
-    setState(() {
-      _read = null;
-      _readFailed = false;
-    });
-    final Future<List<Bookmark>> Function()? read = widget.read;
+    rows = null;
+    readFailed = false;
+    notifyListeners();
+    final Future<List<Bookmark>> Function()? read = host.read;
     if (read == null) {
       return;
     }
     try {
       final List<Bookmark> rows = await read();
-      if (mounted && serial == _serial) {
-        setState(() => _read = rows);
+      if (!_disposed && serial == _serial) {
+        this.rows = rows;
+        notifyListeners();
       }
     } on Object catch (error, stack) {
       final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
-      _log.warning('${widget.kind} read failed: $reason', error, stack);
-      if (mounted && serial == _serial) {
-        setState(() => _readFailed = true);
+      _log.warning('${host.kind} read failed: $reason', error, stack);
+      if (!_disposed && serial == _serial) {
+        readFailed = true;
+        notifyListeners();
       }
     }
   }
 
   Future<void> _delete(String name) async {
-    final GraphDeleteBookmark? delete = widget.delete;
+    final GraphDeleteBookmark? delete = host.delete;
     if (delete == null) {
       return;
     }
-    List<Bookmark>? rows = _read;
+    List<Bookmark>? rows = this.rows;
     if (rows == null) {
       try {
-        rows = await widget.read?.call();
+        rows = await host.read?.call();
       } on Object catch (error, stack) {
         final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
-        _log.warning('${widget.kind} read for delete failed: $reason', error, stack);
+        _log.warning('${host.kind} read for delete failed: $reason', error, stack);
         // Delete then shows disabled with the failure instead of doing nothing.
-        if (mounted) {
-          setState(() => _readFailed = true);
+        if (!_disposed) {
+          readFailed = true;
+          notifyListeners();
         }
         return;
       }
-      if (!mounted) {
+      if (_disposed) {
         return;
       }
     }
     delete(name, rows ?? const <Bookmark>[]);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
 
@@ -1256,6 +1426,8 @@ class _RefMenuHostState extends State<_RefMenuHost> {
 /// command on [id] in a mono line, Cancel and the gold confirm (disabled while the field is empty); ↩ confirms, Esc
 /// cancels. A ref name (Story 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name
 /// rule as the field's error, which disables the confirm and ↩.
+// WHY: Flutter needs a State for the field's text controller and FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
   /// The sheet of [request].
   const GraphNameSheet({
@@ -1295,129 +1467,174 @@ class GraphNameSheet extends StatefulWidget {
 }
 
 class _GraphNameSheetState extends State<GraphNameSheet> {
-  late final _text = ZsTextEditingController(
-    text: widget.request.refName ? graphCleanRefName(widget.initialText) : widget.initialText,
-  );
-  final _focus = FocusNode(debugLabel: 'name sheet');
+  late final _sheet = _NameSheetController(widget, context: context);
 
-  /// Whether characters were replaced since the field was last empty (Story 10.46).
-  late var _replaced = _text.text != widget.initialText;
-
-  /// Typing and paste take the same path: every edit is cleaned before it lands.
-  late final _clean = TextInputFormatter.withFunction((oldValue, newValue) {
-    final String cleaned = graphCleanRefName(newValue.text);
-    if (cleaned == newValue.text) {
-      return newValue;
-    }
-    // Through setState: a replacement that leaves the text as it was (a space over a selected `_`) fires no onChanged.
-    if (!_replaced) {
-      setState(() => _replaced = true);
-    }
-    return newValue.copyWith(text: cleaned);
-  });
+  @override
+  void didUpdateWidget(GraphNameSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sheet.sheet = widget;
+  }
 
   @override
   void dispose() {
-    _text.dispose();
-    _focus.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final String text = _text.text.trim();
-    final String? error = _error(strings, text);
-    final String title = widget.request.title;
-    return ZsSheet(
-      semanticLabel: title,
-      onCancel: widget.onCancel,
-      closing: widget.closing,
-      onClosed: widget.onClosed,
-      initialFocus: _focus,
-      width: 420,
-      child: Semantics(
-        identifier: 'name-sheet',
-        child: Padding(
-          // ConfirmDialog's padding and rhythm (DS components/controls/controls.css:127).
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: <Widget>[
-              Text(
-                title,
-                style: ZsType.control.copyWith(
-                  fontSize: ZsType.fsLg,
-                  fontWeight: FontWeight.w600,
-                  fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                  color: colors.text,
-                ),
-              ),
-              ZsTextField(
-                controller: _text,
-                focusNode: _focus,
-                mono: true,
-                label: widget.request.label,
-                identifier: 'name-sheet-field',
-                error: error,
-                inputFormatters: widget.request.refName ? <TextInputFormatter>[_clean] : null,
-                onChanged: (value) => setState(() {
-                  if (value.isEmpty) {
-                    _replaced = false;
-                  }
-                }),
-                onSubmitted: (_) => _confirm(),
-              ),
-              if (_replaced && error == null)
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _sheet,
+    builder: (context, _) {
+      final AppLocalizations strings = context.l10n;
+      final ZsColors colors = ZsColors.of(context);
+      final String text = _sheet.text.text.trim();
+      final String? error = _sheet.error(strings, text);
+      final String title = widget.request.title;
+      return ZsSheet(
+        semanticLabel: title,
+        onCancel: widget.onCancel,
+        closing: widget.closing,
+        onClosed: widget.onClosed,
+        initialFocus: _sheet.focus,
+        width: 420,
+        child: Semantics(
+          identifier: 'name-sheet',
+          child: Padding(
+            // ConfirmDialog's padding and rhythm (DS components/controls/controls.css:127).
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: <Widget>[
                 Text(
-                  strings.nameSheetReplaced,
-                  key: const ValueKey<String>('name-sheet-replaced'),
-                  style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+                  title,
+                  style: ZsType.control.copyWith(
+                    fontSize: ZsType.fsLg,
+                    fontWeight: FontWeight.w600,
+                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                    color: colors.text,
+                  ),
                 ),
-              Text(
-                text.isEmpty ? ' ' : widget.request.action(text, widget.id).command,
-                key: const ValueKey<String>('name-sheet-command'),
-                style: ZsType.id.copyWith(color: colors.textMuted),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  spacing: 8,
-                  children: <Widget>[
-                    ZsButton(
-                      label: strings.nameSheetCancel,
-                      size: ZsButtonSize.md,
-                      identifier: 'name-sheet-cancel',
-                      onPressed: widget.onCancel,
-                    ),
-                    ZsButton(
-                      label: widget.request.confirm,
-                      size: ZsButtonSize.md,
-                      variant: ZsButtonVariant.primary,
-                      identifier: 'name-sheet-confirm',
-                      onPressed: text.isEmpty || error != null ? null : _confirm,
-                    ),
-                  ],
+                ZsTextField(
+                  controller: _sheet.text,
+                  focusNode: _sheet.focus,
+                  mono: true,
+                  label: widget.request.label,
+                  identifier: 'name-sheet-field',
+                  error: error,
+                  inputFormatters: widget.request.refName ? <TextInputFormatter>[_sheet.clean] : null,
+                  onChanged: _sheet.changed,
+                  onSubmitted: _sheet.submitted,
                 ),
-              ),
-            ],
+                if (_sheet.replaced && error == null)
+                  Text(
+                    strings.nameSheetReplaced,
+                    key: const ValueKey<String>('name-sheet-replaced'),
+                    style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+                  ),
+                Text(
+                  text.isEmpty ? ' ' : widget.request.action(text, widget.id).command,
+                  key: const ValueKey<String>('name-sheet-command'),
+                  style: ZsType.id.copyWith(color: colors.textMuted),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    spacing: 8,
+                    children: <Widget>[
+                      ZsButton(
+                        label: strings.nameSheetCancel,
+                        size: ZsButtonSize.md,
+                        identifier: 'name-sheet-cancel',
+                        onPressed: widget.onCancel,
+                      ),
+                      ZsButton(
+                        label: widget.request.confirm,
+                        size: ZsButtonSize.md,
+                        variant: ZsButtonVariant.primary,
+                        identifier: 'name-sheet-confirm',
+                        onPressed: text.isEmpty || error != null ? null : _sheet.confirm,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    },
+  );
+}
+
+/// What the name sheet does beside showing itself: the field's text and focus, the ref-name cleaning, whether
+/// characters were replaced, the error and the confirm. It notifies where the sheet used to rebuild.
+class _NameSheetController extends ChangeNotifier {
+  _NameSheetController(this.sheet, {required this.context})
+    : text = ZsTextEditingController(
+        text: sheet.request.refName ? graphCleanRefName(sheet.initialText) : sheet.initialText,
+      );
+
+  /// The sheet's element; the strings of the confirm's error check are looked up from it.
+  final BuildContext context;
+
+  /// The field's text.
+  final ZsTextEditingController text;
+
+  /// The field's focus.
+  final focus = FocusNode(debugLabel: 'name sheet');
+
+  /// The sheet; the State swaps it when it gets another one.
+  GraphNameSheet sheet;
+
+  /// Whether characters were replaced since the field was last empty (Story 10.46).
+  late var replaced = text.text != sheet.initialText;
+
+  /// Typing and paste take the same path: every edit is cleaned before it lands.
+  late final clean = TextInputFormatter.withFunction(_clean);
+
+  /// The broken whole-name rule of [text], for a ref name.
+  String? error(AppLocalizations strings, String text) =>
+      sheet.request.refName ? graphRefNameError(strings, text) : null;
+
+  /// The field changed to [value]; an empty field forgets the replacement note.
+  void changed(String value) {
+    if (value.isEmpty) {
+      replaced = false;
+    }
+    notifyListeners();
   }
 
-  String? _error(AppLocalizations strings, String text) =>
-      widget.request.refName ? graphRefNameError(strings, text) : null;
+  /// ↩ in the field confirms.
+  void submitted(String _) => confirm();
 
-  void _confirm() {
-    final String text = _text.text.trim();
-    if (text.isNotEmpty && !widget.closing && _error(context.l10n, text) == null) {
-      widget.onConfirm(text);
+  /// Confirms the trimmed text unless it is empty, broken or the sheet leaves.
+  void confirm() {
+    final String text = this.text.text.trim();
+    if (text.isNotEmpty && !sheet.closing && error(context.l10n, text) == null) {
+      sheet.onConfirm(text);
     }
+  }
+
+  TextEditingValue _clean(TextEditingValue oldValue, TextEditingValue newValue) {
+    final String cleaned = graphCleanRefName(newValue.text);
+    if (cleaned == newValue.text) {
+      return newValue;
+    }
+    // Through a notify: a replacement that leaves the text as it was (a space over a selected `_`) fires no onChanged.
+    if (!replaced) {
+      replaced = true;
+      notifyListeners();
+    }
+    return newValue.copyWith(text: cleaned);
+  }
+
+  @override
+  void dispose() {
+    text.dispose();
+    focus.dispose();
+    super.dispose();
   }
 }

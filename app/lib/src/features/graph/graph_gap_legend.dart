@@ -22,6 +22,8 @@ import 'graph_view_model.dart';
 /// after both the chip and the popover are left, fading in on `--dur-pop` and out on `--dur-exit`: the title, the
 /// rows Solid / Dashed (· N×) / End (· M×), the line about stacks, and "Show `all()`" — [GraphSearchController.showAll]
 /// (else the model's revset switch), which re-centres on @.
+// WHY: Flutter needs a State for the popover's fade AnimationController (vsync).
+// ignore: inject_lints/avoid_stateful_widget
 class GraphGapLegend extends StatefulWidget {
   /// The legend of [model]'s layout.
   const GraphGapLegend({required this.model, this.search, super.key});
@@ -43,142 +45,177 @@ const double graphGapLegendWidth = 320;
 final _counts = Expando<({int dashed, int ends})>('gap counts');
 
 class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProviderStateMixin {
-  final _portal = OverlayPortalController();
-  final _link = LayerLink();
-  late final _fade = AnimationController(vsync: this)..addStatusListener(_fadeStatus);
-  Timer? _timer;
-  var _hovered = 0;
-  var _focused = false;
-  var _hover = false;
-
-  bool get _wanted => _hovered > 0 || _focused;
+  late final _legend = _LegendControl(vsync: this, legend: widget);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final ZsMotion motion = ZsMotion.of(context);
-    _fade
-      ..duration = motion.durPop
-      ..reverseDuration = motion.durExit;
+    _legend.start(ZsMotion.of(context));
+  }
+
+  @override
+  void didUpdateWidget(GraphGapLegend oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _legend.legend = widget;
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _fade.dispose();
+    _legend.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.model,
-    builder: (context, _) {
-      final GraphLayout? layout = widget.model.layout;
-      final ({int dashed, int ends}) counts = layout == null
-          ? (dashed: 0, ends: 0)
-          : (_counts[layout] ??= graphGapCounts(layout));
-      final int n = counts.dashed + counts.ends;
-      if (n == 0) {
-        if (_timer != null || _portal.isShowing || _hovered > 0 || _focused) {
-          _reset();
-        }
-        return const SizedBox.shrink();
-      }
-      final ZsColors colors = ZsColors.of(context);
-      final String label = context.l10n.gapCount(n);
-      final Color ink = _hover || _focused ? colors.textMuted : colors.textFaint;
-      return OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (overlay) => Positioned(
-          left: 0,
-          top: 0,
-          child: CompositedTransformFollower(
-            link: _link,
-            targetAnchor: Alignment.bottomLeft,
-            offset: Offset(_shift(overlay), 6),
-            child: MouseRegion(
-              onEnter: (_) => _enter(),
-              onExit: (_) => _leave(),
-              child: FadeTransition(
-                opacity: _fade,
-                child: _LegendPopover(counts: counts, onShowAll: _showAll),
-              ),
-            ),
-          ),
-        ),
-        child: CompositedTransformTarget(
-          link: _link,
-          child: Focus(
-            onKeyEvent: _onKey,
-            onFocusChange: (focused) {
-              setState(() => _focused = focused);
-              _sync();
-            },
-            child: MouseRegion(
-              onEnter: (_) {
-                setState(() => _hover = true);
-                _enter();
-              },
-              onExit: (_) {
-                setState(() => _hover = false);
-                _leave();
-              },
-              child: Semantics(
-                button: true,
-                label: label,
-                identifier: 'graph-gap-legend',
-                onTap: _activate,
-                excludeSemantics: true,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
-                  child: SizedBox(
-                    height: 28,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 6,
-                      children: <Widget>[
-                        CustomPaint(
-                          size: const Size(12, 18),
-                          painter: _LegendGlyph(_LegendKind.dashed, line: colors.edge, cut: ink),
-                        ),
-                        Text(
-                          label,
-                          style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
+    listenable: _legend,
+    builder: (context, _) => ListenableBuilder(
+      listenable: widget.model,
+      builder: (context, _) => _LegendChip(control: _legend, layout: widget.model.layout),
+    ),
   );
+}
+
+/// What the legend owns beside its model: the popover's portal, anchor and fade, its open and close delays, and the
+/// chip's hover and focus. It notifies where the legend used to rebuild.
+class _LegendControl extends ChangeNotifier {
+  _LegendControl({required TickerProvider vsync, required this.legend}) : fade = AnimationController(vsync: vsync) {
+    fade.addStatusListener(_fadeStatus);
+  }
+
+  /// Shows the popover.
+  final portal = OverlayPortalController();
+
+  /// Ties the popover to the chip.
+  final link = LayerLink();
+
+  /// The popover's fade.
+  final AnimationController fade;
+
+  /// The legend shown; the State swaps it when it gets another one.
+  GraphGapLegend legend;
+
+  /// Whether the pointer is over the chip.
+  var hover = false;
+
+  /// Whether focus is on the chip.
+  var focused = false;
+
+  ZsMotion _motion = ZsMotion.full;
+  Timer? _timer;
+  var _hovered = 0;
+  var _disposed = false;
+
+  bool get _wanted => _hovered > 0 || focused;
+
+  /// Takes the durations of [motion].
+  void start(ZsMotion motion) {
+    _motion = motion;
+    fade
+      ..duration = motion.durPop
+      ..reverseDuration = motion.durExit;
+  }
+
+  /// The layout lost its gaps: nothing may open or stay open (the chip and its regions are gone).
+  void gone() {
+    if (_timer != null || portal.isShowing || _hovered > 0 || focused) {
+      _reset();
+    }
+  }
+
+  /// The chip's focus changed.
+  void focusChanged(bool value) {
+    focused = value;
+    notifyListeners();
+    _sync();
+  }
+
+  /// The pointer entered the chip.
+  void chipEntered(PointerEnterEvent _) {
+    hover = true;
+    notifyListeners();
+    _enter();
+  }
+
+  /// The pointer left the chip.
+  void chipExited(PointerExitEvent _) {
+    hover = false;
+    notifyListeners();
+    _leave();
+  }
+
+  /// The pointer entered the popover.
+  void popoverEntered(PointerEnterEvent _) => _enter();
+
+  /// The pointer left the popover.
+  void popoverExited(PointerExitEvent _) => _leave();
+
+  /// The chip's activation (VoiceOver, Enter, Space): opens the popover at once, or closes an open one.
+  void activate() {
+    _timer?.cancel();
+    _timer = null;
+    if (portal.isShowing && fade.status != AnimationStatus.reverse) {
+      fade.reverse();
+    } else {
+      portal.show();
+      fade.forward();
+    }
+  }
+
+  /// Enter, numpad Enter and Space activate the chip.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        (event.logicalKey == LogicalKeyboardKey.enter ||
+            event.logicalKey == LogicalKeyboardKey.numpadEnter ||
+            event.logicalKey == LogicalKeyboardKey.space)) {
+      activate();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// "Show `all()`".
+  void showAll() {
+    _timer?.cancel();
+    // The popover goes at once; the pointer left it with it.
+    _hovered = 0;
+    fade.reverse(from: 0);
+    final GraphSearchController? search = legend.search;
+    if (search != null) {
+      search.showAll();
+    } else {
+      legend.model.setRevset('all()'); // l10n-ignore: jj revset
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    fade.dispose();
+    super.dispose();
+  }
 
   void _fadeStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && _portal.isShowing) {
-      _portal.hide();
+    if (status == AnimationStatus.dismissed && portal.isShowing) {
+      portal.hide();
     }
   }
 
   void _sync() {
     _timer?.cancel();
-    final ZsMotion motion = ZsMotion.of(context);
     if (_wanted) {
-      if (!_portal.isShowing || _fade.status == AnimationStatus.reverse) {
-        _timer = Timer(motion.delayCallout, () {
-          if (mounted && _wanted) {
-            _portal.show();
-            _fade.forward();
+      if (!portal.isShowing || fade.status == AnimationStatus.reverse) {
+        _timer = Timer(_motion.delayCallout, () {
+          if (!_disposed && _wanted) {
+            portal.show();
+            fade.forward();
           }
         });
       }
-    } else if (_portal.isShowing) {
-      _timer = Timer(motion.delayCalloutOut, () {
-        if (mounted && !_wanted) {
-          _fade.reverse();
+    } else if (portal.isShowing) {
+      _timer = Timer(_motion.delayCalloutOut, () {
+        if (!_disposed && !_wanted) {
+          fade.reverse();
         }
       });
     }
@@ -194,69 +231,114 @@ class _GraphGapLegendState extends State<GraphGapLegend> with SingleTickerProvid
     _sync();
   }
 
-  /// The chip's activation (VoiceOver, Enter, Space): opens the popover at once, or closes an open one.
-  void _activate() {
-    _timer?.cancel();
-    _timer = null;
-    if (_portal.isShowing && _fade.status != AnimationStatus.reverse) {
-      _fade.reverse();
-    } else {
-      _portal.show();
-      _fade.forward();
-    }
-  }
-
-  /// The layout lost its gaps: nothing may open or stay open (the chip and its regions are gone).
   void _reset() {
     _timer?.cancel();
     _timer = null;
     _hovered = 0;
-    _hover = false;
+    hover = false;
     // The chip's Focus is unmounted with it and reports no focus loss.
-    _focused = false;
+    focused = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _portal.isShowing) {
-        _fade.value = 0;
-        _portal.hide();
+      if (!_disposed && portal.isShowing) {
+        fade.value = 0;
+        portal.hide();
       }
     });
   }
+}
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.enter ||
-            event.logicalKey == LogicalKeyboardKey.numpadEnter ||
-            event.logicalKey == LogicalKeyboardKey.space)) {
-      _activate();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+/// The chip and its popover for [layout]'s gaps; nothing while it has none.
+class _LegendChip extends StatelessWidget {
+  const _LegendChip({required this.control, required this.layout});
 
-  /// The popover's shift left of the chip's left edge that keeps it 8 inside the window's right edge, like View
-  /// options (the left and bottom edges cannot be reached: the chip is not built at or below 1040 px).
-  double _shift(BuildContext overlay) {
-    final RenderObject? chip = context.findRenderObject();
-    if (chip is! RenderBox || !chip.hasSize) {
-      return 0;
-    }
-    // In the overlay's units, as its width is (a zoomed window scales global positions).
-    final double right = chip.localToGlobal(Offset.zero, ancestor: overlay.findRenderObject()).dx + graphGapLegendWidth;
-    return math.min(0, MediaQuery.sizeOf(overlay).width - 8 - right);
-  }
+  final _LegendControl control;
+  final GraphLayout? layout;
 
-  void _showAll() {
-    _timer?.cancel();
-    // The popover goes at once; the pointer left it with it.
-    _hovered = 0;
-    _fade.reverse(from: 0);
-    final GraphSearchController? search = widget.search;
-    if (search != null) {
-      search.showAll();
-    } else {
-      widget.model.setRevset('all()'); // l10n-ignore: jj revset
+  @override
+  Widget build(BuildContext context) {
+    final GraphLayout? layout = this.layout;
+    final ({int dashed, int ends}) counts = layout == null
+        ? (dashed: 0, ends: 0)
+        : (_counts[layout] ??= graphGapCounts(layout));
+    final int n = counts.dashed + counts.ends;
+    if (n == 0) {
+      control.gone();
+      return const SizedBox.shrink();
     }
+    final ZsColors colors = ZsColors.of(context);
+    final String label = context.l10n.gapCount(n);
+    final Color ink = control.hover || control.focused ? colors.textMuted : colors.textFaint;
+    return OverlayPortal(
+      controller: control.portal,
+      overlayChildBuilder: (overlay) => Positioned(
+        left: 0,
+        top: 0,
+        child: CompositedTransformFollower(
+          link: control.link,
+          targetAnchor: Alignment.bottomLeft,
+          offset: Offset(_shift(context, overlay), 6),
+          child: MouseRegion(
+            onEnter: control.popoverEntered,
+            onExit: control.popoverExited,
+            child: FadeTransition(
+              opacity: control.fade,
+              child: _LegendPopover(counts: counts, onShowAll: control.showAll),
+            ),
+          ),
+        ),
+      ),
+      child: CompositedTransformTarget(
+        link: control.link,
+        child: Focus(
+          onKeyEvent: control.onKey,
+          onFocusChange: control.focusChanged,
+          child: MouseRegion(
+            onEnter: control.chipEntered,
+            onExit: control.chipExited,
+            child: Semantics(
+              button: true,
+              label: label,
+              identifier: 'graph-gap-legend',
+              onTap: control.activate,
+              excludeSemantics: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
+                child: SizedBox(
+                  height: 28,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 6,
+                    children: <Widget>[
+                      CustomPaint(
+                        size: const Size(12, 18),
+                        painter: _LegendGlyph(_LegendKind.dashed, line: colors.edge, cut: ink),
+                      ),
+                      Text(
+                        label,
+                        style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+/// The popover's shift left of the [chip]'s left edge that keeps it 8 inside the window's right edge, like View
+/// options (the left and bottom edges cannot be reached: the chip is not built at or below 1040 px).
+double _shift(BuildContext chip, BuildContext overlay) {
+  final RenderObject? box = chip.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) {
+    return 0;
+  }
+  // In the overlay's units, as its width is (a zoomed window scales global positions).
+  final double right = box.localToGlobal(Offset.zero, ancestor: overlay.findRenderObject()).dx + graphGapLegendWidth;
+  return math.min(0, MediaQuery.sizeOf(overlay).width - 8 - right);
 }
 
 class _LegendPopover extends StatelessWidget {
