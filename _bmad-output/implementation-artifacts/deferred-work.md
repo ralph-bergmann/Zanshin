@@ -3412,3 +3412,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Note: the catalogue check of Story 12.7 was partial.** Low.
   - Driven in Marionette (Paper and Night): the button state matrix, select (open, keyboard pick, focus back on the trigger), menu (keyboard to the Copy submenu, Esc), text field (focus, text, error border), scroll area, resize edge (drag), split divider (drag; the demo's maximum is below its minimum, so it clamps to 22 %). Not driven: hover looks (no hover in Marionette). Tests cover them.
   - **Follow-up:** a glance in the next real-app run.
+
+## Surfaced in Story 12.8 (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: the catalogue builds its `ViewModelBuilder` by hand.** Low.
+  - `app/widgetbook/catalogue_view_model.dart` `catalogueViewModelFactory`: build_runner does not read `app/widgetbook`, so the catalogue has no generated factory; the one hand-built `ViewModelBuilder` carries an `inject_lints/avoid_manual_view_model_builder` ignore.
+  - **Follow-up:** accept "the catalogue's stand-in for a generated factory"; or let build_runner read `app/widgetbook` and give the catalogue a DI component (more setup for a review tool).
+- **Question for Ralph: four graph demos keep a `State` because they follow their knobs in `didUpdateWidget`.** Low.
+  - `app/widgetbook/folders/graph.dart` `_GraphDemo` (`nowMs` into its `GraphCardController`), `_OperationDemo` (the transition from the last shown layout), `_ViewModelDemo` and `_MinimapDemo` (re-apply the knobs to the kept model; kept across knobs by `Expando` keys). Their other methods moved to top-level functions.
+  - **Follow-up:** accept "a demo that follows its knobs"; or give `GraphCanvas` a `nowMs` input and let it work out the transition itself (touches `app/lib`), and give the two view-model demos a model that takes the knob values as setters, with the `Expando` key on its `ViewModelBuilder`.
+- **Question for Ralph: the graph test harness `TestCard` keeps a `State` because the test observes it.** Low.
+  - `app/test/features/graph/graph_harness.dart` `TestCard`: the tests count its `initState`s to check that cards keep their state (same case as 12.7's `zanshin_ui` probes).
+  - **Follow-up:** accept "a probe whose `State` is what the test observes"; or rewrite those tests without a stateful probe.
