@@ -3340,6 +3340,7 @@ Ralph and Claude went through the inspector point by point; each point was check
   - The graph's factory for `ProjectGraphHost` emitted `Widget Function(BuildContext, ProjectGraphSlots)` unprefixed, which does not compile in `main.inject.dart`. A typedef (`ProjectGraphSlotsBuilder`) works around it. `dart analyze` does not see it because generated files are excluded.
   - **Follow-up:** fix in inject.dart's generator; the typedef can stay. Decided 2026-11-21 (Ralph, console session): a session of its own in the inject.dart repo fixes it (proposed 2026-11-21; it needs the stable Flutter channel, which Ralph switches).
   - **2026-11-21, inject.dart session:** fixed in `inject_generator` (`_buildTypeRef` got a function-type branch; new golden fixture `synthesized_function_type_assisted.dart`), commit `149a3ac` on branch `claude/assisted-fn-type-prefix-0053dc` in the inject.dart repo, unsigned, not pushed or merged; all 841 generator tests pass on the current SDK, no channel switch was needed. Left: Ralph reviews and merges it; inline record types in an `@assisted` parameter have the same bug; Zanshin's typedef can stay.
+  - **2026-11-21, Ralph (console session):** the record types are fixed in the same branch first, by the same inject.dart session (handed over the same day); then Ralph reviews and merges the branch.
 - ~~**The native menu bar was not looked at after the refactor.**~~ — RESOLVED 2026-11-21 (console session, Claude's real-app check through computer use): the menu bar is complete (zanshin, File, Edit, View, Change, Go, Window, Help with their items); View › Zoom In, Actual Size and Edit Configurations… and Window › Zoom work. Low.
   - The Marionette check in the catalogue covered the shell's pinned panel, the bookmarks row buttons and delete sheet, the undo timeline (Show changes, Tab to a row's actions), the push sheet (Allow) and the toast replay. `AppMenuBar` only gained `@assistedInject` (`app/lib/src/app/menu/app_menu.dart:738`) and has no catalogue page.
   - **Follow-up:** none; a glance at the menu bar in the next real-app run. Decided 2026-11-21 (Ralph, console session): Claude checks it in the real app through computer use after Story 12.9.
@@ -3437,14 +3438,14 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 - **Question for Ralph: `RenderFolderDropTarget` still holds its `FolderDropTarget` widget.** Low.
   - `packages/zanshin_shell/lib/src/folder_drop_target.dart`: the render object keeps the widget in a public field, and the drop dispatcher reads its callbacks from it when a drop arrives. It is a render object, not a controller, so the controller rule and the witness search do not cover it; the story moved only the view registration into it.
-  - **Follow-up:** leave it; or hand the callbacks to the render object as fields of their own. The barrel exports only `FolderDragDetails` and `FolderDropTarget`, so that change stays inside `zanshin_shell` (the spec's note calls it a public API change; the review found it is not).
+  - **Follow-up:** leave it; or hand the callbacks to the render object as fields of their own. The barrel exports only `FolderDragDetails` and `FolderDropTarget`, so that change stays inside `zanshin_shell` (the spec's note calls it a public API change; the review found it is not). Decided 2026-11-21 (Ralph, console session): the callbacks become fields of their own. Covered by Story 12.10.
 - **Note for Story 12.9b: `ZsHoverPressBuilder`'s builder takes named flags.** Low.
   - `builder(context, hovered: …, pressed: …)` instead of the spec's positional `builder(context, hovered, pressed)`: the lint set enables `avoid_positional_boolean_parameters` and has no ignore for it.
   - **Follow-up:** none now; `_CollapseButton`, `_ClearButton`, `_ListItem` and `_MaskRow` take the named form when Story 12.9b moves them onto the builder.
 
 ## Surfaced in Story 12.9b (bmad-build-auto, 2026-11-21)
 
-- **Question for Ralph: the Project menu's owner is `HomePageViewModel`, not `FloatingShellViewModel`.** Low.
+- ~~**Question for Ralph: the Project menu's owner is `HomePageViewModel`, not `FloatingShellViewModel`.**~~ — DECIDED 2026-11-21 (Ralph, console session): leave it; `HomePageViewModel` keeps the menu, the layer rule stays. Low.
   - The spec names `FloatingShellViewModel` (`shell/`) as the owner of the new `ProjectCapsuleMenu` (`projects/`). `projects/` already imports `shell/`, so the owner there would make the two feature folders import each other, which `app/test/architecture/layers_test.dart` rejects. `HomePageViewModel` (`home/`, which imports both) owns and disposes it instead and hands it to the capsule through `_Place`; both view models live exactly as long as the `HomePage`.
   - **Follow-up:** leave it (proposal); or allow `shell/` → `projects/` in the layer rule and move the menu to `FloatingShellViewModel`.
 
@@ -3468,19 +3469,19 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 - **A click on a Projects tree row or a jj log Configurations list item selects it without moving keyboard focus there.** Low.
   - The next arrow key moves focus elsewhere (to Settings… in the Projects sidebar, to the Configurations toolbar's +). `projects_tree.dart` `_tapped` selects only, and did the same before Story 12.9a (`b5c1f375`); the Configurations list's `FocusableActionDetector` is unchanged as well. Pre-existing, not from the refactor; it is the arrow-key oddity Story 12.9b reported.
-  - **Follow-up:** Ralph decides whether a click gives the list keyboard focus, as Finder does; or "leave it".
+  - **Follow-up:** Ralph decides whether a click gives the list keyboard focus, as Finder does; or "leave it". Decided 2026-11-21 (Ralph, console session): as Finder does. Covered by Story 12.10.
 - **A remote added outside the app reaches neither an open Settings window nor the toolbar's Fetch and Push until a Reload.** Low.
   - After `jj git remote add` in a temp repo, the bookmarks from the same CLI run showed up at once, but Settings › Project kept "No remotes yet" until the window was reopened (`SettingsViewModel` reads the remotes when the window opens and after a config-file save, the same before Story 12.9a), and Change › Push… stayed disabled until Reload.
-  - **Follow-up:** re-read the remotes when the op log moves, as the bookmarks do; or "leave it".
+  - **Follow-up:** re-read the remotes when the op log moves, as the bookmarks do; or "leave it". Decided 2026-11-21 (Ralph, console session): re-read them when the op log moves. Covered by Story 12.10.
 - **Note: Story 12.9b's two unchecked oddities, checked in the real app.** Low.
   - The redraw stall after the Settings window opened did not occur: the project window and Settings both repaint while the other is open. The arrow-key focus move is the first item above.
   - **Follow-up:** none.
 
 ## Surfaced in Story 12.9 (bmad-build-auto, 2026-11-21)
 
-- **Question for Ralph: `prefer-match-file-name` is off in every test folder and in `app/widgetbook/folders/`.** Low.
+- ~~**Question for Ralph: `prefer-match-file-name` is off in every test folder and in `app/widgetbook/folders/`.**~~ — DECIDED 2026-11-21 (Ralph, console session): leave it; the rule stays off in the test folders and in `app/widgetbook/folders/`. Low.
   - A `x_test.dart` file would need a class `XTest`. A catalogue folder file exports a `WidgetbookFolder` variable and only private classes; DCM then checks the first private class with the `_` stripped, so it could match only through a private class named after the folder (`_Glyphs` → `_Icons` in `folders/icons.dart`, `enum _Demo` → `_Bookmarks` in `folders/bookmarks.dart`, and so on for 10 files). DCM 1.40.4's free plan rejects a per-rule `exclude` ("Rule configuration is not available to Free plan users"); a nested `analysis_options.yaml` with `- prefer-match-file-name: false` works and keeps every other rule and the `inject_lints` plugin. The files: `app/test/`, `app/integration_test/`, the `test/` of each of the five packages (these also turn off `prefer-moving-to-variable`, decision 12.j) and `app/widgetbook/folders/`. Side effect: test helpers that could match (`app/test/helpers/*.dart`, `graph_harness.dart`, `css_token_reader.dart`, `zs_host.dart`) are not checked either.
   - **Follow-up:** leave it (proposal); or `// ignore_for_file:` per test file with the helpers renamed, and the 10 catalogue folder files matched through a private class named after the folder.
-- **Question for Ralph: the story loop's gate rule does not name `dcm analyze`, so loop stories never run DCM.** Low.
+- ~~**Question for Ralph: the story loop's gate rule does not name `dcm analyze`, so loop stories never run DCM.**~~ — RESOLVED 2026-11-21 (console session; decided by Ralph): the gate rule in `.claude/skills/story-loop/SKILL.md` now names the gate's DCM step per touched Flutter package (`cargo make --allow-private test-<pkg>-dcm`). Low.
   - `.claude/skills/story-loop/SKILL.md:84` lists `flutter test` / `dart analyze` / `dart format --set-exit-if-changed` as the targeted checks per touched Dart package; the gate now also runs `dcm analyze --fatal-style --fatal-warnings .` per Flutter package (`Makefile.toml` `test-*-dcm`), so a DCM slip in a loop story shows up only at the loop's final gate and costs a fix-up run. The fix edits an agent skill, which build-auto does not change on its own.
   - **Follow-up:** add `dcm analyze --fatal-style --fatal-warnings .` per touched Flutter package to that rule (proposal); or leave it.

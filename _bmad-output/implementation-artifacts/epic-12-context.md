@@ -19,6 +19,7 @@ Two rule sets were added to `linter/flutter.yaml`, which all six Flutter package
 - Story 12.9a: States refactored, controllers decoupled — `zanshin_ui` and `zanshin_shell`
 - Story 12.9b: States refactored, controllers decoupled — `app`, the catalogue and the app's tests
 - Story 12.9: One public widget per file, each file named after its first class; DCM in the gate
+- Story 12.10: Leftovers of the Epic 12 check — drop-target callbacks, click focus in lists, remotes after an outside change
 
 ## Requirements & Constraints
 
@@ -52,7 +53,7 @@ Two rule sets were added to `linter/flutter.yaml`, which all six Flutter package
 
 ## Cross-Story Dependencies
 
-- Order: 12.1 → 12.2 → 12.3–12.7 (any order) → 12.8 → 12.9a → 12.9b → 12.9. 12.1–12.8 are done.
+- Order: 12.1 → 12.2 → 12.3–12.7 (any order) → 12.8 → 12.9a → 12.9b → 12.9 → 12.10. 12.1–12.9 are done.
 - 12.9a depends on 12.7 and 12.8, and precedes 12.9b because 12.9b builds on its `zanshin_ui` changes: `ZsMenuController` as a `ChangeNotifier` that owns the `MenuController`, reports `isOpen` and reports the close when the anchor leaves the tree while open (12.9b's `ProjectCapsule` needs exactly that), and the hover/press builder (12.9b's `_CollapseButton`, `_ClearButton`, `_ListItem`, `_MaskRow`).
 - The `State`s to refactor and the proposed refactor for each are in the deferred-work.md sections "Surfaced in Story 12.3"–"12.8".
 - 12.9 runs last so that files are split and renamed once, after the refactors; it also updates `CLAUDE.md` and `_bmad-output/project-context.md` to name the DCM gate step.

@@ -19,6 +19,8 @@ deferred:
     location: >-
       app/lib/src/features/home/home_page_view_model.dart
     severity: low
+    resolved: >-
+      2026-11-21 — decided (Ralph, console session): leave it; HomePageViewModel keeps the menu and the layer rule stays.
 ---
 
 <intent-contract>

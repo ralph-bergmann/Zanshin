@@ -15820,3 +15820,27 @@ Result: one correction per change and no feedback loop. A sampler after each com
 **Related:** 12.1.
 
 ---
+
+### Story 12.10: Leftovers of the Epic 12 check — drop-target callbacks, click focus in lists, remotes after an outside change [UI]
+*(Added 2026-11-21, Ralph — console session after the 12.9a/12.9b/12.9 loop and Claude's real-app check; deferred-work.md "Surfaced in Story 12.9a" and "Surfaced in Claude's real-app check after the Epic 12 loop".)*
+
+**Motivation.** Three small things the loop and the real-app check left. Ralph decided all three on 2026-11-21.
+
+**Scope.**
+1. `RenderFolderDropTarget` (`packages/zanshin_shell/lib/src/folder_drop_target.dart`) keeps its `FolderDropTarget` widget in a public field, and the drop dispatcher reads the callbacks from it at drop time. The render object gets the callbacks as fields of their own, set in `createRenderObject` / `updateRenderObject`, the way Flutter's render objects take their configuration. The barrel exports only `FolderDragDetails` and `FolderDropTarget`, so the change stays inside `zanshin_shell`.
+2. A click on a row of the Projects tree (`projects_tree.dart` `_tapped`) or on an item of the jj log Configurations list (`revset_configs_window.dart` `_ListItem`) selects it but leaves keyboard focus where it was, so the next arrow key moves focus out of the list (to Settings… in the Projects sidebar, to the Configurations toolbar's +). A click gives the clicked row keyboard focus too, as Finder does, so arrow keys continue in the list. A double click still opens, and a click on a row's own button (••• and the like) keeps its behaviour.
+3. A remote added or removed outside the app (`jj git remote add` in a terminal) reaches the toolbar's Fetch and Push only after Reload, and an open Settings window only after it is reopened, while bookmarks from the same CLI run show up at once. The remotes are read again when the op log moves, by the same trigger that reads the bookmarks again: the sync model (`SyncModel.reloadRemotes`) and an open Settings window's Project tab (`SettingsViewModel` reads the remotes only when the window opens and after a config-file save) follow.
+
+**Non-goals.** Any other change of how the lists select or open rows. Watching `.git/config` itself: the op log is the trigger, as it is for bookmarks.
+
+**Depends on.** 12.9.
+
+**Witnesses.**
+- `RenderFolderDropTarget` has no field of type `Widget`; the folder-drop tests stay green.
+- Widget tests: after a click on a Projects row and on a Configurations item, ↓ moves the selection to the next row.
+- A test in which a remote appears in the op log without the app's own verb: the sync model and an open Settings Project tab list it without a Reload.
+- Real app (computer use or Marionette): click a row, then ↓, in both lists; add a remote in a terminal, then check Fetch/Push and the open Settings window.
+
+**Related:** 12.9a, 12.9b.
+
+---

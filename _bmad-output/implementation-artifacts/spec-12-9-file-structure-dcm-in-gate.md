@@ -18,6 +18,8 @@ deferred:
     location: >-
       app/test/analysis_options.yaml, app/widgetbook/folders/analysis_options.yaml
     severity: low
+    resolved: >-
+      2026-11-21 — decided (Ralph, console session): leave it; the rule stays off in the test folders and in app/widgetbook/folders/.
   - summary: >-
       The story loop's gate rule does not name dcm analyze, so loop stories never run DCM and its findings surface only at the loop's final gate.
     evidence: |-
@@ -25,6 +27,8 @@ deferred:
     location: >-
       .claude/skills/story-loop/SKILL.md:84
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (console session, decided by Ralph): the story-loop gate rule names the gate's DCM step per touched Flutter package.
 ---
 
 <intent-contract>
