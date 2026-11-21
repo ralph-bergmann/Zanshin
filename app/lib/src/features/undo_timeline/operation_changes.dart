@@ -188,6 +188,9 @@ class OperationChangesModel extends ChangeNotifier {
   /// The app settings: the diff layout and the word-mark switch.
   final SettingsStore settings;
 
+  /// The diff's options menu.
+  final diffOptions = ZsMenuController();
+
   DiffLayoutSetting _layout;
   bool _wordMarks;
   DiffWhitespaceSetting _whitespace;
@@ -674,6 +677,7 @@ class OperationChangesModel extends ChangeNotifier {
     _serial++;
     settings.removeListener(_settingsChanged);
     _source.configWrites.removeListener(_configChanged);
+    diffOptions.dispose();
     super.dispose();
   }
 }
@@ -1130,6 +1134,7 @@ class _FilesState extends State<_Files> {
                         ignoring: model.focusedIgnoring,
                         whitespace: model.whitespace,
                         onWhitespaceChanged: model.setWhitespace,
+                        optionsMenu: model.diffOptions,
                         contextLines: model.contextLines,
                         contextFromRepo: model.contextFromRepo,
                         onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),

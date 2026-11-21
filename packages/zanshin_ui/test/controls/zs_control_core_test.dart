@@ -357,7 +357,7 @@ void main() {
                 const SizedBox(width: 160, child: ZsSearchField()),
                 const SizedBox(
                   width: 160,
-                  child: ZsDisclosure(label: 'Conflicts', child: SizedBox(height: 20)),
+                  child: ZsDisclosure(label: 'Conflicts', open: false, child: SizedBox(height: 20)),
                 ),
                 SizedBox(
                   width: 160,

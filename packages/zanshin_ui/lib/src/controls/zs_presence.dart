@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 /// Keeps a layer mounted while its exit plays (DS components/controls/Presence.jsx:5-16): while [open] it builds
@@ -10,10 +8,11 @@ import 'package:flutter/widgets.dart';
 ///
 /// [exit] comes from the motion tokens — `--dur-exit` for menus, popovers, callouts, select lists and tooltips,
 /// `--dur-exit-lg` for sheets and toasts (DS Presence.prompt.md) — never a literal 120.
-// WHY: the exit Timer and whether the layer is mounted live as long as this widget's element, and its parent only
-// hands a bool; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class ZsPresence extends StatefulWidget {
+///
+/// The exit runs on frames: a ticker started in a frame takes that frame's time stamp, so it ends exactly [exit]
+/// after the frame that closed it; each change runs the whole [exit] again from where the last one was. [builder] may
+/// run while the layer is gone; its result is then not mounted.
+class ZsPresence extends StatelessWidget {
   /// Shows [builder] while [open] and for [exit] after it.
   const ZsPresence({required this.open, required this.exit, required this.builder, super.key});
 
@@ -27,77 +26,10 @@ class ZsPresence extends StatefulWidget {
   final Widget Function(BuildContext context, bool closing) builder;
 
   @override
-  State<ZsPresence> createState() => _ZsPresenceState();
-}
-
-class _ZsPresenceState extends State<ZsPresence> {
-  late final _presence = _PresenceTimer(open: widget.open);
-
-  @override
-  void didUpdateWidget(ZsPresence oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _presence.follow(widget, oldWidget);
-  }
-
-  @override
-  void dispose() {
-    _presence.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _presence,
-    builder: (context, _) => _presence.shown ? widget.builder(context, _presence.closing) : const SizedBox.shrink(),
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween<double>(end: open ? 0 : 1),
+    duration: exit,
+    builder: (context, t, child) => open || t < 1 ? child! : const SizedBox.shrink(),
+    child: builder(context, !open),
   );
-}
-
-/// Whether the layer is mounted and leaving, and the timer that ends its exit. It notifies where the presence used
-/// to rebuild: when the exit ends.
-class _PresenceTimer extends ChangeNotifier {
-  _PresenceTimer({required bool open}) : shown = open;
-
-  /// Whether the layer is built.
-  bool shown;
-
-  /// Whether the layer leaves.
-  var closing = false;
-
-  Timer? _timer;
-
-  // Stands in for the State's `mounted`.
-  var _disposed = false;
-
-  /// Opens the layer, or starts its exit, when [widget]'s `open` differs from [oldWidget]'s.
-  void follow(ZsPresence widget, ZsPresence oldWidget) {
-    if (widget.open == oldWidget.open) {
-      return;
-    }
-    _timer?.cancel();
-    _timer = null;
-    if (widget.open) {
-      shown = true;
-      closing = false;
-    } else if (shown) {
-      closing = true;
-      _timer = Timer(widget.exit, _unmount);
-    }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _unmount() {
-    if (_disposed) {
-      return;
-    }
-    shown = false;
-    closing = false;
-    _timer = null;
-    notifyListeners();
-  }
 }

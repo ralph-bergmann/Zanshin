@@ -726,6 +726,24 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('"Copied" starts the tooltips\' warm window when it starts to leave', (tester) async {
+      ZsTooltip.resetWarmWindow();
+      addTearDown(ZsTooltip.resetWarmWindow);
+      clipboard(tester, (_) {});
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey<String>('inspector-commit-id')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(copied, findsOneWidget);
+      expect(ZsTooltip.isWarm, isFalse, reason: '"Copied" still shows');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ZsTooltip.isWarm, isTrue, reason: 'its exit started the warm window');
+      await tester.pump(const Duration(seconds: 2));
+      expect(ZsTooltip.isWarm, isFalse);
+      await unmount(tester);
+    });
+
     testWidgets('a failing write opens a popover with the full id as selectable text until Esc or a tap outside', (
       tester,
     ) async {

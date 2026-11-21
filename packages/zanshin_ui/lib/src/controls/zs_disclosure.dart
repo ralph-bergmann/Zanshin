@@ -26,18 +26,14 @@ import 'zs_text_rung.dart';
 /// opacity fades on `--dur-panel` / `--ease-state`; it is clipped while it moves, and a closed body is hidden from
 /// VoiceOver.
 ///
-/// The ring sits inside the header. Space / ↩ toggle, → opens, ← closes. VoiceOver: a button, expanded or collapsed.
-/// [open] makes it controlled; otherwise it starts at [initiallyOpen].
-// WHY: an uncontrolled disclosure keeps its own open state, which lives exactly as long as its element and no parent
-// hands anything that could hold it; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class ZsDisclosure extends StatefulWidget implements ZsControl {
+/// The ring sits inside the header. Space / ↩ toggle, → opens, ← closes, each through [onToggle]; the disclosure
+/// shows what [open] says. VoiceOver: a button, expanded or collapsed.
+class ZsDisclosure extends StatelessWidget implements ZsControl {
   /// A disclosure labelled [label] over [child].
   const ZsDisclosure({
     required this.label,
     required this.child,
-    this.open,
-    this.initiallyOpen = false,
+    required this.open,
     this.onToggle,
     this.meta,
     this.statesController,
@@ -54,13 +50,10 @@ class ZsDisclosure extends StatefulWidget implements ZsControl {
   /// The section.
   final Widget child;
 
-  /// Whether the section is open; null leaves it to the disclosure.
-  final bool? open;
+  /// Whether the section is open.
+  final bool open;
 
-  /// The first state when [open] is null.
-  final bool initiallyOpen;
-
-  /// Called with the new state.
+  /// Called with the new state; null leaves the disclosure as it is.
   final ValueChanged<bool>? onToggle;
 
   /// A count at the end of the header, mono.
@@ -73,69 +66,23 @@ class ZsDisclosure extends StatefulWidget implements ZsControl {
   final String? identifier;
 
   @override
-  State<ZsDisclosure> createState() => _ZsDisclosureState();
-}
-
-class _ZsDisclosureState extends State<ZsDisclosure> {
-  late final _disclosure = _DisclosureController(this);
-
-  @override
-  void dispose() {
-    _disclosure.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _disclosure,
-    builder: (context, _) => _DisclosureBody(disclosure: _disclosure),
-  );
-}
-
-/// The open state an uncontrolled disclosure keeps. It reads the widget through the [_ZsDisclosureState] it lives and
-/// dies with, and notifies where the disclosure used to rebuild.
-class _DisclosureController extends ChangeNotifier {
-  _DisclosureController(this._state);
-
-  final _ZsDisclosureState _state;
-  late bool _own = _widget.initiallyOpen;
-
-  ZsDisclosure get _widget => _state.widget;
-
-  bool get _open => _widget.open ?? _own;
-
-  void _set(bool open) {
-    if (open == _open) {
-      return;
-    }
-    _own = open;
-    notifyListeners();
-    _widget.onToggle?.call(open);
-  }
-}
-
-/// The disclosure's header and section for the current state of [disclosure].
-class _DisclosureBody extends StatelessWidget {
-  const _DisclosureBody({required this.disclosure});
-
-  final _DisclosureController disclosure;
-
-  @override
   Widget build(BuildContext context) {
-    final ZsDisclosure widget = disclosure._widget;
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final bool open = disclosure._open;
     final Widget header = ZsControlCore(
-      identifier: widget.identifier,
-      statesController: widget.statesController,
-      onActivate: () => disclosure._set(!open),
+      identifier: identifier,
+      statesController: statesController,
+      onActivate: () => onToggle?.call(!open),
       shortcuts: <ShortcutActivator, Intent>{
-        const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(() => disclosure._set(true)),
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(() => disclosure._set(false)),
+        const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(
+          () => open ? null : onToggle?.call(true),
+        ),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(
+          () => open ? onToggle?.call(false) : null,
+        ),
       },
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-      semantics: SemanticsProperties(button: true, expanded: open, label: widget.label, value: widget.meta),
+      semantics: SemanticsProperties(button: true, expanded: open, label: label, value: meta),
       ring: ZsRingPlacement.inside,
       ringRadius: metrics.radiusMd,
       builder: (context, status) {
@@ -143,7 +90,7 @@ class _DisclosureBody extends StatelessWidget {
         final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.pressed);
         final bool lit = status.hovered || status.pressed;
         const clear = Color(0x00000000);
-        final String? meta = widget.meta;
+        final String? meta = this.meta;
         return ZsLerpBuilder<(Color, Color)>(
           value: (
             status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
@@ -171,7 +118,7 @@ class _DisclosureBody extends StatelessWidget {
                     ),
                     Expanded(
                       child: Text(
-                        widget.label,
+                        label,
                         style: zsSans(
                           ZsType.fsMd,
                           weight: FontWeight.w600,
@@ -211,7 +158,7 @@ class _DisclosureBody extends StatelessWidget {
               builder: (context, height, child) => ClipRect(
                 child: Align(alignment: Alignment.topCenter, heightFactor: height, child: child),
               ),
-              child: ExcludeFocus(excluding: !open, child: widget.child),
+              child: ExcludeFocus(excluding: !open, child: child),
             ),
           ),
         ),

@@ -88,12 +88,16 @@ class _RemotesController extends ChangeNotifier {
   String? menuOpen;
 
   final _more = <String, FocusNode>{};
+  final _menus = <String, ZsMenuController>{};
 
   /// Add remote…'s focus.
   final add = FocusNode(debugLabel: 'add remote');
 
   /// The ••• button's focus of the remote [name].
   FocusNode moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
+
+  /// The ••• menu of the remote [name].
+  ZsMenuController menuOf(String name) => _menus.putIfAbsent(name, ZsMenuController.new);
 
   /// Opens the [mode] form, of the remote [of] (none for Add).
   void open(_Mode mode, [String? of]) {
@@ -128,6 +132,9 @@ class _RemotesController extends ChangeNotifier {
   void dispose() {
     for (final FocusNode node in _more.values) {
       node.dispose();
+    }
+    for (final ZsMenuController menu in _menus.values) {
+      menu.dispose();
     }
     add.dispose();
     super.dispose();
@@ -275,6 +282,7 @@ class _RemoteRow extends StatelessWidget {
             Transform.translate(
               offset: const Offset(6, -2),
               child: ZsMenuAnchor(
+                controller: group.menuOf(name),
                 semanticLabel: s.settingsRemoteMore(name),
                 onOpen: () => group.menuOpened(name),
                 onClose: group.menuClosed,

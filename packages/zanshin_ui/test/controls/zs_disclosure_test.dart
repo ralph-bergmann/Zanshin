@@ -13,27 +13,37 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
+/// A disclosure whose open state the host keeps, as a caller does.
 Widget _disclosure({
   FocusNode? inside,
   ValueChanged<bool>? onToggle,
   ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  SizedBox(
-    width: 300,
-    child: ZsDisclosure(
-      label: 'Conflicts',
-      meta: '3',
-      onToggle: onToggle,
-      identifier: 'disclosure',
-      child: Focus(
-        focusNode: inside,
-        child: const SizedBox(height: 120, child: Text('body')),
+}) {
+  var open = false;
+  return zsHost(
+    SizedBox(
+      width: 300,
+      child: StatefulBuilder(
+        builder: (context, setState) => ZsDisclosure(
+          label: 'Conflicts',
+          meta: '3',
+          open: open,
+          onToggle: (next) => setState(() {
+            open = next;
+            onToggle?.call(next);
+          }),
+          identifier: 'disclosure',
+          child: Focus(
+            focusNode: inside,
+            child: const SizedBox(height: 120, child: Text('body')),
+          ),
+        ),
       ),
     ),
-  ),
-  appearance: appearance,
-  icons: true,
-);
+    appearance: appearance,
+    icons: true,
+  );
+}
 
 void main() {
   setUpIconRegistry();
@@ -78,11 +88,57 @@ void main() {
     await tester.pump();
     // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
     // ignore: prefer-moving-to-variable, presses the key again after a state change
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    expect(toggles, <bool>[true, false, true]);
+  });
+
+  testWidgets('it shows what open says and reports → ← and activation through onToggle', (tester) async {
+    final toggles = <bool>[];
+    await tester.pumpWidget(
+      zsHost(
+        SizedBox(
+          width: 300,
+          child: ZsDisclosure(
+            label: 'Conflicts',
+            open: true,
+            onToggle: toggles.add,
+            child: const SizedBox(height: 120, child: Text('body')),
+          ),
+        ),
+        icons: true,
+      ),
+    );
+    final Finder header = find.text('Conflicts');
+    Focus.of(tester.element(header)).requestFocus();
+    await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    expect(toggles, <bool>[true, false, true]);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(toggles, <bool>[false, false, false]);
+    expect(tester.getSize(find.byType(ZsDisclosure)).height, 150);
+  });
+
+  testWidgets('without onToggle activation changes nothing', (tester) async {
+    await tester.pumpWidget(
+      zsHost(
+        const SizedBox(
+          width: 300,
+          child: ZsDisclosure(label: 'Conflicts', open: false, child: SizedBox(height: 120)),
+        ),
+        icons: true,
+      ),
+    );
+    await tester.tap(find.text('Conflicts'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(ZsDisclosure)).height, 30);
   });
 
   testWidgets('under reduce motion the height jumps', (tester) async {

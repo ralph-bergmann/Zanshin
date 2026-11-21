@@ -16,13 +16,19 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-Widget _host({required FocusNode focus, String? disabledReason, VoidCallback? onSquash}) => zsHost(
+Widget _host({
+  required FocusNode focus,
+  required ZsMenuController menu,
+  String? disabledReason,
+  VoidCallback? onSquash,
+}) => zsHost(
   ColoredBox(
     color: const Color(0x00000000),
     child: SizedBox.expand(
       child: Align(
         child: ZsMenuButton(
           label: 'Squash',
+          controller: menu,
           focusNode: focus,
           disabledReason: disabledReason,
           identifier: 'squash-menu',
@@ -45,11 +51,18 @@ void main() {
   useMacFocus();
 
   late FocusNode focus;
-  setUp(() => focus = FocusNode(debugLabel: 'menu button'));
-  tearDown(() => focus.dispose());
+  late ZsMenuController menuController;
+  setUp(() {
+    focus = FocusNode(debugLabel: 'menu button');
+    menuController = ZsMenuController();
+  });
+  tearDown(() {
+    focus.dispose();
+    menuController.dispose();
+  });
 
   testWidgets('the chevron follows the label 5 apart and ends 8 before the edge, at 12', (tester) async {
-    await tester.pumpWidget(_host(focus: focus));
+    await tester.pumpWidget(_host(focus: focus, menu: menuController));
     final Rect button = tester.getRect(find.byType(ZsMenuButton));
     final Rect label = tester.getRect(find.text('Squash'));
     final Rect chevron = tester.getRect(_chevron);
@@ -61,7 +74,7 @@ void main() {
 
   testWidgets('a click opens the menu 4 below the left edge; a row runs and closes it', (tester) async {
     var ran = 0;
-    await tester.pumpWidget(_host(focus: focus, onSquash: () => ran++));
+    await tester.pumpWidget(_host(focus: focus, menu: menuController, onSquash: () => ran++));
     await tester.tap(find.text('Squash'));
     await tester.pump();
     await tester.pump(_m.durMenu);
@@ -82,7 +95,7 @@ void main() {
   });
 
   testWidgets('a click on its open button closes the menu and does not open it again', (tester) async {
-    await tester.pumpWidget(_host(focus: focus));
+    await tester.pumpWidget(_host(focus: focus, menu: menuController));
     final Finder squash = find.text('Squash');
     await tester.tap(squash);
     await tester.pump();
@@ -98,7 +111,7 @@ void main() {
 
   testWidgets('Space and Return open it from the keyboard', (tester) async {
     for (final key in <LogicalKeyboardKey>[LogicalKeyboardKey.space, LogicalKeyboardKey.enter]) {
-      await tester.pumpWidget(_host(focus: focus));
+      await tester.pumpWidget(_host(focus: focus, menu: menuController));
       focus.requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(key);
@@ -117,6 +130,7 @@ void main() {
       Center(
         child: ZsMenuButton(
           label: 'Diff options',
+          controller: menuController,
           icon: ZI.viewOptions,
           iconOnly: true,
           active: active,
@@ -171,7 +185,7 @@ void main() {
   });
 
   testWidgets('a disabled reason disables it and is its tooltip', (tester) async {
-    await tester.pumpWidget(_host(focus: focus, disabledReason: 'Another action runs'));
+    await tester.pumpWidget(_host(focus: focus, menu: menuController, disabledReason: 'Another action runs'));
     expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'Another action runs'), findsOneWidget);
     await tester.tap(find.text('Squash'), warnIfMissed: false);
     await tester.pump();

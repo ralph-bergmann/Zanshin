@@ -702,6 +702,7 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
         return tile;
       }
       return ZsMenuAnchor(
+        controller: _tile.rowMenu,
         entries: _tile.menu(strings),
         semanticLabel: strings.refsActions,
         identifier: '${_tile.kind}-row-menu',
@@ -727,6 +728,9 @@ class _RowTileController extends _HoverFocus {
 
   /// The tile; the State swaps it when it gets another one.
   BookmarkRowTile tile;
+
+  /// The tree row's right-click menu.
+  final rowMenu = ZsMenuController();
 
   /// Whether a pick can go anywhere now.
   bool get pickable => tile.row.pickable && !tile.model.pickBlocked(tile.row);
@@ -803,6 +807,12 @@ class _RowTileController extends _HoverFocus {
       if (actions.isNotEmpty || row.renamable) const ZsMenuSeparator(),
       ZsMenuItem(label: strings.refsCopyName, icon: ZI.copy, identifier: '$kind-menu-copy', onSelected: copyName),
     ];
+  }
+
+  @override
+  void dispose() {
+    rowMenu.dispose();
+    super.dispose();
   }
 }
 

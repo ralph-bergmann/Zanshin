@@ -1091,6 +1091,7 @@ class InspectorDiffView extends StatelessWidget {
     this.onModeToggled,
     this.whitespace = DiffWhitespaceSetting.showAll,
     this.onWhitespaceChanged,
+    this.optionsMenu,
     this.ignoring,
     this.revealAll = false,
     this.contextLines,
@@ -1099,7 +1100,7 @@ class InspectorDiffView extends StatelessWidget {
     this.copyPath,
     this.lineMenu,
     super.key,
-  });
+  }) : assert(onWhitespaceChanged == null || optionsMenu != null, 'The diff options menu needs its controller.');
 
   static Widget _note(BuildContext context, String text) => Padding(
     padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
@@ -1123,6 +1124,9 @@ class InspectorDiffView extends StatelessWidget {
 
   /// Changes the whitespace mode; null: no diff options menu.
   final ValueChanged<DiffWhitespaceSetting>? onWhitespaceChanged;
+
+  /// The diff options menu's controller, which the host creates and disposes; needed with [onWhitespaceChanged].
+  final ZsMenuController? optionsMenu;
 
   /// The file as the read at the whitespace mode lists it ([ignoringOf]); null shows the exact lines.
   final FileDiff? ignoring;
@@ -1335,8 +1339,11 @@ class _DiffViewFrame extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 8),
                     child: _ViewedToggle(viewed: viewed, onChanged: onViewedChanged),
                   ),
-                if (view.onWhitespaceChanged case final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged)
-                  _DiffOptionsMenu(view: view, onWhitespaceChanged: onWhitespaceChanged),
+                if ((view.onWhitespaceChanged, view.optionsMenu) case (
+                  final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged,
+                  final ZsMenuController menu,
+                ))
+                  _DiffOptionsMenu(view: view, menu: menu, onWhitespaceChanged: onWhitespaceChanged),
               ],
             ),
           ),
@@ -1354,9 +1361,10 @@ class _DiffViewFrame extends StatelessWidget {
 
 /// The diff options menu (Story 10.33): the last control, its glyph `--accent` while a value is off its default.
 class _DiffOptionsMenu extends StatelessWidget {
-  const _DiffOptionsMenu({required this.view, required this.onWhitespaceChanged});
+  const _DiffOptionsMenu({required this.view, required this.menu, required this.onWhitespaceChanged});
 
   final InspectorDiffView view;
+  final ZsMenuController menu;
   final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged;
 
   @override
@@ -1367,6 +1375,7 @@ class _DiffOptionsMenu extends StatelessWidget {
     final int? lines = view.contextLines;
     return ZsMenuButton(
       label: lines == null ? strings.inspectorDiffOptionsUnreadable(mode) : strings.inspectorDiffOptions(mode, lines),
+      controller: menu,
       icon: ZI.viewOptions,
       iconOnly: true,
       active: whitespace != DiffWhitespaceSetting.showAll || lines != 3,
@@ -1766,6 +1775,7 @@ class _DiffBodyController extends ChangeNotifier {
     _disposed = true;
     vertical.dispose();
     horizontal.dispose();
+    menu.dispose();
     super.dispose();
   }
 }

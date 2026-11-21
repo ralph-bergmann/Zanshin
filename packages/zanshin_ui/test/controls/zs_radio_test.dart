@@ -76,6 +76,18 @@ void main() {
     expect(find.byType(ZsRadio<String>).at(1), paints..something(circleOf(radius: 3)));
   });
 
+  testWidgets("hovering an option's label lifts its radio's edge to --text-muted", (tester) async {
+    await tester.pumpWidget(_group('new', (_) {}));
+    final Finder radio = find.byType(ZsRadio<String>).at(1);
+    final TestGesture mouse = await hover(tester, find.text('Squash into @'));
+    await tester.pumpAndSettle();
+    expect(radio, paints..something(circleOf(radius: 6.75, color: c.textMuted)));
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    await tester.pump(ZsMotion.full.durHover);
+    expect(radio, paints..something(circleOf(radius: 6.75, color: c.textFaint)));
+  });
+
   testWidgets('a click on the label chooses', (tester) async {
     final chosen = <String>[];
     await tester.pumpWidget(_group('new', chosen.add));

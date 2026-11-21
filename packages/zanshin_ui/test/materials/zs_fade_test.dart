@@ -14,25 +14,9 @@ import 'package:zanshin_ui/src/materials/zs_surface.dart';
 import '../helpers/material_paints.dart';
 import '../helpers/zs_host.dart';
 
-/// A stateful probe that counts its own `initState`s, so a test sees whether the content kept its state.
-// WHY: a test harness whose State is what the test observes: each new State counts one `initState`; no accepted
-// reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _Probe extends StatefulWidget {
+/// The content; a test compares its element to see whether the content kept its state.
+class _Probe extends StatelessWidget {
   const _Probe();
-
-  static var inits = 0;
-
-  @override
-  State<_Probe> createState() => _ProbeState();
-}
-
-class _ProbeState extends State<_Probe> {
-  @override
-  void initState() {
-    super.initState();
-    _Probe.inits++;
-  }
 
   @override
   Widget build(BuildContext context) => const SizedBox(width: 100, height: 40);
@@ -139,8 +123,9 @@ void main() {
   testWidgets('at opacity 0 the subtree holds no BackdropFilter, and the content keeps its state both ways', (
     tester,
   ) async {
-    _Probe.inits = 0;
     await tester.pumpWidget(_faded(1));
+    final Finder probe = find.byType(_Probe);
+    final Element content = tester.element(probe);
     final Finder backdrop = find.byType(BackdropFilter);
     expect(backdrop, findsOneWidget);
     expect(find.byType(Opacity), findsNothing, reason: 'an unfaded surface adds no Opacity');
@@ -149,7 +134,7 @@ void main() {
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 0);
     await tester.pumpWidget(_faded(.5));
     expect(backdrop, findsOneWidget);
-    expect(_Probe.inits, 1);
+    expect(tester.element(probe), same(content));
   });
 
   testWidgets('under reduce transparency the solid box fades by the same Opacity', (tester) async {

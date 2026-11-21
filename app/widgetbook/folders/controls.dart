@@ -91,6 +91,9 @@ abstract interface class MatrixCell {
   /// The controller forced to [state]'s interaction states.
   WidgetStatesController get states;
 
+  /// The menu controller of a control with a menu.
+  ZsMenuController get menu;
+
   /// Keeps [notifier] until the cell goes away.
   T own<T extends ChangeNotifier>(T notifier);
 }
@@ -227,6 +230,9 @@ class _MatrixCellModel extends ChangeNotifier implements MatrixCell {
 
   @override
   late final WidgetStatesController states = own(WidgetStatesController(state.forced));
+
+  @override
+  late final ZsMenuController menu = own(ZsMenuController());
 
   @override
   void dispose() {
@@ -1083,6 +1089,7 @@ class _OpenMenuModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    menu.dispose();
     super.dispose();
   }
 
@@ -1093,15 +1100,41 @@ class _OpenMenuModel extends ChangeNotifier {
   }
 }
 
+/// A live control with a menu: [builder] gets the menu's controller.
+class _WithMenu extends StatelessWidget {
+  const _WithMenu({required this.viewModelFactory, required this.builder});
+
+  final ViewModelFactory<_MenuModel> viewModelFactory;
+  final Widget Function(ZsMenuController menu) builder;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(builder: (context, model, _) => builder(model.menu));
+}
+
+/// The menu controller of a [_WithMenu] control.
+class _MenuModel extends ChangeNotifier {
+  final menu = ZsMenuController();
+
+  @override
+  void dispose() {
+    menu.dispose();
+    super.dispose();
+  }
+}
+
 Widget _menuInteractive(BuildContext context) {
   final bool blink = context.knobs.boolean(label: 'blink', initialValue: true);
   return _live(
-    ZsMenuAnchor(
-      entries: _menuEntries(),
-      subject: 'feat(onboarding): swipe gestures',
-      blink: blink,
-      identifier: 'menu',
-      builder: (context, controller) => ZsButton(label: 'Actions', icon: ZI.more, onPressed: controller.open),
+    _WithMenu(
+      viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
+      builder: (menu) => ZsMenuAnchor(
+        controller: menu,
+        entries: _menuEntries(),
+        subject: 'feat(onboarding): swipe gestures',
+        blink: blink,
+        identifier: 'menu',
+        builder: (context, controller) => ZsButton(label: 'Actions', icon: ZI.more, onPressed: controller.open),
+      ),
     ),
   );
 }
@@ -1130,6 +1163,7 @@ Widget _menuButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       const <MatrixState>[..._interaction, MatrixState.disabled],
       (cell) => ZsMenuButton(
         label: 'Squash',
+        controller: cell.menu,
         variant: variant,
         entries: _squashMenu,
         disabledReason: cell.state == MatrixState.disabled ? 'Another action is running' : null,
@@ -1144,6 +1178,7 @@ Widget _menuButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       const <MatrixState>[..._interaction, MatrixState.disabled],
       (cell) => ZsMenuButton(
         label: 'Diff options — Ignore all whitespace, 3 context lines',
+        controller: cell.menu,
         icon: ZI.viewOptions,
         iconOnly: true,
         active: active,
@@ -1166,15 +1201,19 @@ Widget _menuButtonInteractive(BuildContext context) {
   final bool iconOnly = context.knobs.boolean(label: 'icon only');
   final bool active = context.knobs.boolean(label: 'active (icon only)');
   return _live(
-    ZsMenuButton(
-      label: label,
-      variant: variant,
-      icon: iconOnly ? ZI.viewOptions : null,
-      iconOnly: iconOnly,
-      active: active,
-      entries: _squashMenu,
-      disabledReason: reason,
-      identifier: 'menu-button',
+    _WithMenu(
+      viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
+      builder: (menu) => ZsMenuButton(
+        label: label,
+        controller: menu,
+        variant: variant,
+        icon: iconOnly ? ZI.viewOptions : null,
+        iconOnly: iconOnly,
+        active: active,
+        entries: _squashMenu,
+        disabledReason: reason,
+        identifier: 'menu-button',
+      ),
     ),
   );
 }
@@ -1209,6 +1248,7 @@ Widget _splitButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       const <MatrixState>[..._interaction, MatrixState.disabled],
       (cell) => ZsSplitButton(
         label: label,
+        controller: cell.menu,
         variant: variant,
         entries: entries,
         onPressed: () {},
@@ -1227,6 +1267,7 @@ Widget _splitButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       const <MatrixState>[..._interaction, MatrixState.disabled],
       (cell) => ZsSplitButton(
         label: label,
+        controller: cell.menu,
         variant: variant,
         entries: entries,
         onPressed: () {},
@@ -1240,6 +1281,7 @@ Widget _splitButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     const <MatrixState>[..._interaction, MatrixState.disabled],
     (cell) => ZsSplitButton(
       label: 'Squash',
+      controller: cell.menu,
       size: ZsSplitButtonSize.sm,
       entries: _squashMenu,
       onPressed: () {},
@@ -1256,16 +1298,20 @@ Widget _splitButtonInteractive(BuildContext context) {
   final String? reason = context.knobs.stringOrNull(label: 'label disabled reason');
   final String? menuReason = context.knobs.stringOrNull(label: 'chevron disabled reason');
   return _live(
-    ZsSplitButton(
-      label: label,
-      variant: primary ? ZsButtonVariant.primary : ZsButtonVariant.quiet,
-      size: small ? ZsSplitButtonSize.sm : ZsSplitButtonSize.md,
-      entries: primary ? _composerMenu : _squashMenu,
-      onPressed: () {},
-      disabledReason: reason,
-      menuDisabledReason: menuReason,
-      tooltip: reason ?? 'jj split -r qkynoyuu',
-      identifier: 'split-button',
+    _WithMenu(
+      viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
+      builder: (menu) => ZsSplitButton(
+        label: label,
+        controller: menu,
+        variant: primary ? ZsButtonVariant.primary : ZsButtonVariant.quiet,
+        size: small ? ZsSplitButtonSize.sm : ZsSplitButtonSize.md,
+        entries: primary ? _composerMenu : _squashMenu,
+        onPressed: () {},
+        disabledReason: reason,
+        menuDisabledReason: menuReason,
+        tooltip: reason ?? 'jj split -r qkynoyuu',
+        identifier: 'split-button',
+      ),
     ),
   );
 }
@@ -1832,17 +1878,21 @@ Widget _disclosureMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _disclosureInteractive(BuildContext context) => _live(
   SizedBox(
     width: 280,
-    child: ZsDisclosure(
-      label: 'Changed files',
-      meta: '12',
-      initiallyOpen: true,
-      identifier: 'disclosure',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          for (var i = 0; i < 6; i++)
-            Padding(padding: const EdgeInsets.fromLTRB(28, 4, 8, 4), child: Text('lib/src/file_$i.dart')),
-        ],
+    child: _Stateful<bool>(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(true)),
+      builder: (open, set) => ZsDisclosure(
+        label: 'Changed files',
+        meta: '12',
+        open: open,
+        onToggle: set,
+        identifier: 'disclosure',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (var i = 0; i < 6; i++)
+              Padding(padding: const EdgeInsets.fromLTRB(28, 4, 8, 4), child: Text('lib/src/file_$i.dart')),
+          ],
+        ),
       ),
     ),
   ),

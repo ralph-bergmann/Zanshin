@@ -164,24 +164,36 @@ class ZsControlCore extends StatefulWidget {
 }
 
 class _ZsControlCoreState extends State<ZsControlCore> {
-  late final _core = _CoreController(this);
+  final _core = _CoreController();
 
   @override
   void initState() {
     super.initState();
-    _core.attach();
+    _core.attach(
+      states: widget.statesController,
+      disabled: _disabledOf(widget),
+      selected: widget.selected,
+      error: widget.error,
+      busy: widget.busy,
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _core.followAppearance();
+    _core.followAppearance(inactive: ZsAppearance.of(context).inactive);
   }
 
   @override
   void didUpdateWidget(ZsControlCore oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _core.follow(oldWidget);
+    _core.follow(
+      states: widget.statesController,
+      disabled: _disabledOf(widget),
+      selected: widget.selected,
+      error: widget.error,
+      busy: widget.busy,
+    );
   }
 
   @override
@@ -193,16 +205,16 @@ class _ZsControlCoreState extends State<ZsControlCore> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _core,
-    builder: (context, _) => _CoreBody(core: _core),
+    builder: (context, _) => _CoreBody(core: _core, control: widget),
   );
 }
 
-/// What the core keeps beside its widget: the states controller and focus node it owns when the caller gives none,
-/// the hover, the held key and the inactive window. It reads the widget and context through the
-/// [_ZsControlCoreState] it lives and dies with, and notifies where the core used to rebuild.
-class _CoreController extends ChangeNotifier {
-  _CoreController(this._state);
+bool _disabledOf(ZsControlCore control) => !control.enabled || control.disabledReason != null;
 
+/// What the core keeps beside its widget: the states controller and focus node it owns when the caller gives none,
+/// the hover, the held key, the inactive window and the flags last handed in by [attach] and [follow]. It notifies
+/// where the core used to rebuild.
+class _CoreController extends ChangeNotifier {
   static bool _isActivationKey(LogicalKeyboardKey key) =>
       key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space;
 
@@ -212,69 +224,98 @@ class _CoreController extends ChangeNotifier {
     return keyboard.isMetaPressed || keyboard.isControlPressed || keyboard.isAltPressed;
   }
 
-  final _ZsControlCoreState _state;
   WidgetStatesController? _ownStates;
   FocusNode? _ownFocus;
+
+  /// The states controller the caller gave last, and the one followed (it, or the own one).
+  WidgetStatesController? _given;
+  late WidgetStatesController _states;
+
+  var _disabled = false;
+  var _selected = false;
+  var _error = false;
+  var _busy = false;
 
   var _hovering = false;
   var _keyDown = false;
   var _inactive = false;
 
-  // Stands in for the State's `mounted`: the pointer's hit path outlives a control removed mid-press.
+  // The pointer's hit path outlives a control removed mid-press.
   var _disposed = false;
 
-  ZsControlCore get _widget => _state.widget;
+  bool get _interactive => !_disabled && !_busy;
 
-  WidgetStatesController get _states => _widget.statesController ?? (_ownStates ??= WidgetStatesController());
-
-  FocusNode get _focus => _widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsControlCore'));
-
-  bool get _disabled => !_widget.enabled || _widget.disabledReason != null;
-
-  bool get _interactive => !_disabled && !_widget.busy;
-
-  /// Starts following the states controller and adds the states the widget drives.
-  void attach() {
+  /// Starts following [states] (or an own controller) and adds the states the flags drive.
+  void attach({
+    required WidgetStatesController? states,
+    required bool disabled,
+    required bool selected,
+    required bool error,
+    required bool busy,
+  }) {
+    _disabled = disabled;
+    _selected = selected;
+    _error = error;
+    _busy = busy;
+    _given = states;
+    _states = states ?? (_ownStates ??= WidgetStatesController());
     _states.addListener(_changed);
     _seed();
   }
 
-  /// Takes the window's key state from the appearance.
-  void followAppearance() {
-    final bool inactive = ZsAppearance.of(_state.context).inactive;
+  /// Takes the window's key state.
+  void followAppearance({required bool inactive}) {
     if (inactive != _inactive) {
       _inactive = inactive;
       _syncHover();
     }
   }
 
-  /// Follows the new widget: another states controller, and the flags that changed against [oldWidget].
-  void follow(ZsControlCore oldWidget) {
-    if (oldWidget.statesController != _widget.statesController) {
-      (oldWidget.statesController ?? _ownStates)?.removeListener(_changed);
+  /// Follows another states controller, and the flags that changed against the ones last handed in.
+  void follow({
+    required WidgetStatesController? states,
+    required bool disabled,
+    required bool selected,
+    required bool error,
+    required bool busy,
+  }) {
+    final bool wasDisabled = _disabled;
+    final bool wasSelected = _selected;
+    final bool wasError = _error;
+    final bool wasBusy = _busy;
+    _disabled = disabled;
+    _selected = selected;
+    _error = error;
+    _busy = busy;
+    if (states != _given) {
+      _states.removeListener(_changed);
+      _given = states;
+      _states = states ?? (_ownStates ??= WidgetStatesController());
       _states.addListener(_changed);
       _seed();
     }
-    final bool wasDisabled = !oldWidget.enabled || oldWidget.disabledReason != null;
-    if (wasDisabled != _disabled) {
-      _states.update(WidgetState.disabled, _disabled);
-      if (_disabled) {
+    if (wasDisabled != disabled) {
+      _states.update(WidgetState.disabled, disabled);
+      if (disabled) {
         _keyDown = false;
         _states
           ..update(WidgetState.pressed, false)
           ..update(WidgetState.hovered, false);
       }
     }
-    if (oldWidget.selected != _widget.selected) {
-      _states.update(WidgetState.selected, _widget.selected);
+    if (wasSelected != selected) {
+      _states.update(WidgetState.selected, selected);
     }
-    if (oldWidget.error != _widget.error) {
-      _states.update(WidgetState.error, _widget.error);
+    if (wasError != error) {
+      _states.update(WidgetState.error, error);
     }
-    if (oldWidget.busy != _widget.busy) {
+    if (wasBusy != busy) {
       _syncHover();
     }
   }
+
+  /// The control's focus node: [given], else the one the core owns.
+  FocusNode focusFor(FocusNode? given) => given ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsControlCore'));
 
   @override
   void dispose() {
@@ -285,15 +326,15 @@ class _CoreController extends ChangeNotifier {
     super.dispose();
   }
 
-  /// Adds the states the widget drives to a new controller, keeping whatever it was forced to.
+  /// Adds the states the flags drive to a new controller, keeping whatever it was forced to.
   void _seed() {
     if (_disabled) {
       _states.update(WidgetState.disabled, true);
     }
-    if (_widget.selected) {
+    if (_selected) {
       _states.update(WidgetState.selected, true);
     }
-    if (_widget.error) {
+    if (_error) {
       _states.update(WidgetState.error, true);
     }
   }
@@ -322,9 +363,9 @@ class _CoreController extends ChangeNotifier {
     }
   }
 
-  void _activate() {
+  void _activate(VoidCallback? onActivate) {
     if (_interactive) {
-      _widget.onActivate?.call();
+      onActivate?.call();
     }
   }
 
@@ -341,8 +382,13 @@ class _CoreController extends ChangeNotifier {
     }
   }
 
-  KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
-    if (!_widget.activateOnKeys || !_focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
+  KeyEventResult _handleKey(
+    KeyEvent event, {
+    required FocusNode focus,
+    required bool activateOnKeys,
+    required VoidCallback? onActivate,
+  }) {
+    if (!activateOnKeys || !focus.hasPrimaryFocus || !_isActivationKey(event.logicalKey)) {
       return KeyEventResult.ignored;
     }
     if (event is KeyUpEvent) {
@@ -351,13 +397,13 @@ class _CoreController extends ChangeNotifier {
     if (!_interactive || _modified) {
       return KeyEventResult.ignored;
     }
-    return event is KeyDownEvent ? _press() : KeyEventResult.handled;
+    return event is KeyDownEvent ? _press(onActivate) : KeyEventResult.handled;
   }
 
-  KeyEventResult _press() {
+  KeyEventResult _press(VoidCallback? onActivate) {
     _keyDown = true;
     _states.update(WidgetState.pressed, true);
-    _activate();
+    _activate(onActivate);
     return KeyEventResult.handled;
   }
 
@@ -368,16 +414,20 @@ class _CoreController extends ChangeNotifier {
   }
 }
 
-/// The core's tree for the current states of [core].
+/// The core's tree for [control] in the current states of [core].
 class _CoreBody extends StatelessWidget {
-  const _CoreBody({required this.core});
+  const _CoreBody({required this.core, required this.control});
 
   final _CoreController core;
+  final ZsControlCore control;
 
   @override
   Widget build(BuildContext context) {
-    final ZsControlCore widget = core._widget;
-    final bool disabled = core._disabled;
+    final ZsControlCore widget = this.control;
+    final bool disabled = _disabledOf(widget);
+    final bool interactive = !disabled && !widget.busy;
+    final VoidCallback? onActivate = widget.onActivate;
+    final FocusNode focus = core.focusFor(widget.focusNode);
     final String? reason = widget.disabledReason;
     final SemanticsProperties s = widget.semantics;
     final status = ZsControlStatus(
@@ -406,10 +456,15 @@ class _CoreBody extends StatelessWidget {
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
-      onKeyEvent: core._handleKey,
+      onKeyEvent: (node, event) => core._handleKey(
+        event,
+        focus: focus,
+        activateOnKeys: widget.activateOnKeys,
+        onActivate: onActivate,
+      ),
       child: FocusableActionDetector(
         enabled: !disabled,
-        focusNode: core._focus,
+        focusNode: focus,
         shortcuts: widget.shortcuts,
         actions: widget.actions,
         mouseCursor: widget.busy ? SystemMouseCursors.progress : widget.cursor,
@@ -423,7 +478,7 @@ class _CoreBody extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
-            onTap: widget.onActivate == null || !widget.activateOnTap ? null : core._activate,
+            onTap: onActivate == null || !widget.activateOnTap ? null : () => core._activate(onActivate),
             child: visual,
           ),
         ),
@@ -453,7 +508,7 @@ class _CoreBody extends StatelessWidget {
       decreasedValue: s.decreasedValue,
       onIncrease: disabled ? null : s.onIncrease,
       onDecrease: disabled ? null : s.onDecrease,
-      onTap: core._interactive ? (s.onTap ?? (widget.onActivate == null ? null : core._activate)) : null,
+      onTap: interactive ? (s.onTap ?? (onActivate == null ? null : () => core._activate(onActivate))) : null,
       child: control,
     );
     if (reason != null) {

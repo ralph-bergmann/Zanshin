@@ -254,6 +254,7 @@ class ProjectsTreeController extends ChangeNotifier {
   final _scroll = ScrollController();
   final _rowFocus = <String, FocusNode>{};
   final _moreFocus = <String, FocusNode>{};
+  final _menus = <String, ZsMenuController>{};
   final _name = ZsTextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'projects group name');
   final _ghost = ValueNotifier<_Ghost>((target: null, hidden: false));
@@ -449,17 +450,20 @@ class ProjectsTreeController extends ChangeNotifier {
 
   FocusNode _moreFocusFor(String id) => _moreFocus.putIfAbsent(id, () => FocusNode(debugLabel: 'projects more $id'));
 
-  /// Disposes the focus nodes of rows that left the tree, after the frame that unmounts them.
+  ZsMenuController _menuFor(String id) => _menus.putIfAbsent(id, ZsMenuController.new);
+
+  /// Disposes the focus nodes and menu controllers of rows that left the tree, after the frame that unmounts them.
   void _prune(Set<String> ids) {
     final gone = <String>[
-      for (final String id in <String>{..._rowFocus.keys, ..._moreFocus.keys})
+      for (final String id in <String>{..._rowFocus.keys, ..._moreFocus.keys, ..._menus.keys})
         if (!ids.contains(id)) id,
     ];
     if (gone.isEmpty) {
       return;
     }
-    final nodes = <FocusNode>[
-      for (final String id in gone) ...<FocusNode?>[_rowFocus.remove(id), _moreFocus.remove(id)].nonNulls,
+    final nodes = <ChangeNotifier>[
+      for (final String id in gone)
+        ...<ChangeNotifier?>[_rowFocus.remove(id), _moreFocus.remove(id), _menus.remove(id)].nonNulls,
     ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final node in nodes) {
@@ -1038,7 +1042,7 @@ class ProjectsTreeController extends ChangeNotifier {
     _disposed = true;
     _unhookKeys();
     _scroll.dispose();
-    for (final node in <FocusNode>[..._rowFocus.values, ..._moreFocus.values]) {
+    for (final node in <ChangeNotifier>[..._rowFocus.values, ..._moreFocus.values, ..._menus.values]) {
       node.dispose();
     }
     _nameFocus
@@ -1272,6 +1276,7 @@ class _ItemRow extends StatelessWidget {
     );
 
     Widget row = ZsMenuAnchor(
+      controller: controller._menuFor(item.id),
       entries: controller._menuEntries(item),
       semanticLabel: item.name,
       identifier: 'projects-menu',

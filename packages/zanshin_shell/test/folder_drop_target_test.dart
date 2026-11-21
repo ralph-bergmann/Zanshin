@@ -57,6 +57,40 @@ void main() {
       ]);
     });
 
+    testWidgets('a target moved to another view registers there and lets go of the old one', (tester) async {
+      final int viewId = tester.view.viewId;
+      final other = _OtherView(tester.view);
+      final GlobalKey key = GlobalKey();
+      Widget views({required bool inOther}) {
+        final Widget target = KeyedSubtree(
+          key: key,
+          child: _RecordingTarget(name: 'a', log: log),
+        );
+        return ViewCollection(
+          views: [
+            View(view: tester.view, child: harness(inOther ? const SizedBox.shrink() : target)),
+            View(view: other, child: harness(inOther ? target : const SizedBox.shrink())),
+          ],
+        );
+      }
+
+      await tester.pumpWidget(views(inOther: false), wrapWithView: false);
+      expect(platform.calls, ['setFolderDragHandler:set', 'enableFolderDrops:$viewId']);
+
+      await tester.pumpWidget(views(inOther: true), wrapWithView: false);
+      expect(platform.calls, [
+        'setFolderDragHandler:set',
+        'enableFolderDrops:$viewId',
+        'disableFolderDrops:$viewId',
+        'setFolderDragHandler:null',
+        'setFolderDragHandler:set',
+        'enableFolderDrops:${other.viewId}',
+      ]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(platform.calls.skip(6), ['disableFolderDrops:${other.viewId}', 'setFolderDragHandler:null']);
+    });
+
     testWidgets('a failing enable is reported, not thrown into the tree', (tester) async {
       platform.enableError = PlatformException(code: 'unknown-view');
       await tester.pumpWidget(harness(_RecordingTarget(name: 'a', log: log)));
@@ -328,6 +362,15 @@ class _RecordingTarget extends StatelessWidget {
     onDrop: (details) => log.add('$name:drop ${details.paths} ${details.localPosition} ${details.globalPosition}'),
     child: child ?? const SizedBox.expand(),
   );
+}
+
+/// A second view over the test's own, with an id of its own.
+class _OtherView extends TestFlutterView {
+  _OtherView(TestFlutterView view)
+    : super(view: view, platformDispatcher: view.platformDispatcher, display: view.display);
+
+  @override
+  int get viewId => super.viewId + 1;
 }
 
 /// Logs a [_RecordingTarget]'s updates and answers with whether it accepts.

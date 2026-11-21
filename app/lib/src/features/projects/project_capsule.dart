@@ -114,7 +114,7 @@ class _ProjectCapsuleState extends State<ProjectCapsule> {
       final bool open = _menu.open;
       return ZsMenuAnchor(
         entries: _menu.entries(context.l10n, ZsColors.of(context)),
-        controller: widget.menuController,
+        controller: widget.menuController ?? _menu.ownMenu,
         width: ProjectCapsule.menuWidth,
         cmdMaxWidth: ProjectCapsule.bookmarkMaxWidth,
         // `<Menu aria-label="Project" …>` (DS components/menus/ProjectMenu.jsx:30): a name, no head.
@@ -165,6 +165,9 @@ class _CapsuleMenu extends ChangeNotifier {
 
   /// Whether the menu is open.
   var open = false;
+
+  /// The menu's controller when the capsule is given none.
+  final ownMenu = ZsMenuController();
 
   CalmHold? _hold;
 
@@ -244,6 +247,7 @@ class _CapsuleMenu extends ChangeNotifier {
   void dispose() {
     _hold?.release();
     _disposed = true;
+    ownMenu.dispose();
     super.dispose();
   }
 }

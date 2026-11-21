@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsMenuController;
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph/graph_layout.dart' show jjRefSymbol;
@@ -422,6 +423,9 @@ class SettingsViewModel extends ChangeNotifier {
   /// The last failed write per key.
   final errors = <String, String>{};
 
+  /// The Immutable commits page's "Add bookmark" menu.
+  final immutableAddMenu = ZsMenuController();
+
   final _flushes = <Object, Future<void> Function()>{};
 
   /// The current load; a superseded load's results are dropped.
@@ -462,6 +466,7 @@ class SettingsViewModel extends ChangeNotifier {
     session.removeListener(_sessionChanged);
     store.removeListener(_notify);
     codeFonts.removeListener(_notify);
+    immutableAddMenu.dispose();
     super.dispose();
   }
 

@@ -391,18 +391,18 @@ class ZsTextField extends StatefulWidget implements ZsControl {
 }
 
 class _ZsTextFieldState extends State<ZsTextField> {
-  late final _field = _TextFieldController(this);
+  final _field = _FieldController(focusLabel: 'ZsTextField');
 
   @override
   void initState() {
     super.initState();
-    _field.attach();
+    _field.follow(controller: widget.controller, focus: widget.focusNode, states: widget.statesController);
   }
 
   @override
   void didUpdateWidget(ZsTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _field.follow(oldWidget);
+    _field.follow(controller: widget.controller, focus: widget.focusNode, states: widget.statesController);
   }
 
   @override
@@ -414,67 +414,78 @@ class _ZsTextFieldState extends State<ZsTextField> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _field,
-    builder: (context, _) => _TextFieldBody(field: _field),
+    builder: (context, _) => _TextFieldBody(field: _field, control: widget),
   );
 }
 
-/// What the text field keeps beside its widget: the text controller and focus node it owns when the caller gives
-/// none, the undo history and the hover. It reads the widget through the [_ZsTextFieldState] it lives and dies with,
-/// and notifies where the field used to rebuild.
-class _TextFieldController extends ChangeNotifier {
-  _TextFieldController(this._state);
+/// What a text or search field keeps beside its widget: the text controller and focus node it owns when the caller
+/// gives none, the ones it follows (the caller's or its own), the undo history and the hover. It notifies where the
+/// field used to rebuild.
+class _FieldController extends ChangeNotifier {
+  _FieldController({required this.focusLabel});
 
-  final _ZsTextFieldState _state;
+  /// The debug label of the focus node it owns.
+  final String focusLabel;
+
   ZsTextEditingController? _ownController;
   FocusNode? _ownFocus;
-  final _undo = UndoHistoryController();
+  final undo = UndoHistoryController();
   var _hovered = false;
 
-  // Stands in for the State's `mounted`.
+  /// The text controller, focus node and states controller the caller gave last; null until the first [follow].
+  ZsTextEditingController? _givenController;
+  FocusNode? _givenFocus;
+  WidgetStatesController? _givenStates;
+  var _following = false;
+
+  /// The text controller and focus node it follows: the caller's, else its own.
+  late ZsTextEditingController controller;
+  late FocusNode focus;
+
+  // A focus or text listener may still run while the field goes.
   var _disposed = false;
 
-  ZsTextField get _widget => _state.widget;
-
-  ZsTextEditingController get _controller => _widget.controller ?? (_ownController ??= ZsTextEditingController());
-
-  FocusNode get _focus => _widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsTextField'));
-
-  bool get _disabled => !_widget.enabled || _widget.disabledReason != null;
-
-  Set<WidgetState> get _forced => _widget.statesController?.value ?? const <WidgetState>{};
-
-  /// Starts following the focus, the text and the forced states.
-  void attach() {
-    _focus.addListener(_changed);
-    _controller.addListener(_changed);
-    _widget.statesController?.addListener(_changed);
-  }
-
-  /// Follows the new widget's states controller, focus node and text controller where they differ from [oldWidget]'s.
-  void follow(ZsTextField oldWidget) {
-    if (oldWidget.statesController != _widget.statesController) {
-      oldWidget.statesController?.removeListener(_changed);
-      _widget.statesController?.addListener(_changed);
+  /// Follows the focus, the text and the forced states: on the first call all three, then each that is another one
+  /// than the one given last.
+  void follow({
+    required ZsTextEditingController? controller,
+    required FocusNode? focus,
+    required WidgetStatesController? states,
+  }) {
+    final bool first = !_following;
+    _following = true;
+    if (first || focus != _givenFocus) {
+      if (!first) {
+        this.focus.removeListener(_changed);
+      }
+      _givenFocus = focus;
+      this.focus = focus ?? (_ownFocus ??= FocusNode(debugLabel: focusLabel));
+      this.focus.addListener(_changed);
     }
-    if (oldWidget.focusNode != _widget.focusNode) {
-      (oldWidget.focusNode ?? _ownFocus)?.removeListener(_changed);
-      _focus.addListener(_changed);
+    if (first || controller != _givenController) {
+      if (!first) {
+        this.controller.removeListener(_changed);
+      }
+      _givenController = controller;
+      this.controller = controller ?? (_ownController ??= ZsTextEditingController());
+      this.controller.addListener(_changed);
     }
-    if (oldWidget.controller != _widget.controller) {
-      (oldWidget.controller ?? _ownController)?.removeListener(_changed);
-      _controller.addListener(_changed);
+    if (states != _givenStates) {
+      _givenStates?.removeListener(_changed);
+      _givenStates = states;
+      states?.addListener(_changed);
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _focus.removeListener(_changed);
-    _controller.removeListener(_changed);
-    _widget.statesController?.removeListener(_changed);
+    focus.removeListener(_changed);
+    controller.removeListener(_changed);
+    _givenStates?.removeListener(_changed);
     _ownController?.dispose();
     _ownFocus?.dispose();
-    _undo.dispose();
+    undo.dispose();
     super.dispose();
   }
 
@@ -494,63 +505,90 @@ class _TextFieldController extends ChangeNotifier {
     notifyListeners();
   }
 
-  KeyEventResult _keys(FocusNode node, KeyEvent event) => _fieldKeys(event, _widget.fieldList, _passEscape);
-
-  Widget _contextMenu(BuildContext context, EditableTextState state) => zsTextContextMenu(context, state, _undo);
-
-  _WellLook _look(ZsColors c, {required bool inactive}) {
-    final bool focused = (_focus.hasFocus || _forced.contains(WidgetState.focused)) && !inactive;
-    final bool hovered = _hovered || _forced.contains(WidgetState.hovered);
-    final invalid = _widget.error != null;
-    if (_widget.readOnly) {
-      return (fill: _clear, border: c.flBorder, halo: _clear);
+  /// Clears the query and reports it; [refocus] puts focus back into the field (the ✕).
+  void clearQuery({required ValueChanged<String>? onChanged, required VoidCallback? onClear, required bool refocus}) {
+    controller.clear();
+    onChanged?.call('');
+    onClear?.call();
+    if (refocus) {
+      focus.requestFocus();
     }
-    if (invalid) {
-      return (fill: c.fieldBg, border: c.error, halo: focused ? c.errorRing : _clear);
-    }
-    if (focused) {
-      return (fill: c.fieldBg, border: c.accentLine, halo: c.accentRing);
-    }
-    return (fill: c.fieldBg, border: hovered && !inactive && !_disabled ? c.borderStrong : c.flBorder, halo: _clear);
   }
 
-  TextStyle _style(ZsColors colors) {
-    final Color color = _widget.readOnly ? colors.textMuted : colors.text;
-    if (_widget.mono) {
-      return zsMono(ZsType.fsMd, height: ZsType.lhUi).copyWith(color: color);
+  /// Esc clears a query, else leaves the field.
+  bool escape({required ValueChanged<String>? onChanged, required VoidCallback? onClear}) {
+    if (controller.text.isNotEmpty) {
+      clearQuery(onChanged: onChanged, onClear: onClear, refocus: false);
+    } else {
+      focus.unfocus();
     }
-    if (_widget.multiline) {
-      return zsSans(ZsType.fsBase, height: ZsType.lhUi).copyWith(color: color);
-    }
-    return switch (_widget.size) {
-      ZsTextFieldSize.sm => zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: color),
-      ZsTextFieldSize.md => zsSans(
-        ZsType.fsBase,
-        weight: FontWeight.w600,
-        height: ZsType.lhSnug,
-      ).copyWith(color: color),
-      ZsTextFieldSize.lg => zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(color: color),
-    };
+    return true;
   }
 }
 
-/// The text field's tree for the current state of [field].
-class _TextFieldBody extends StatelessWidget {
-  const _TextFieldBody({required this.field});
+Set<WidgetState> _forcedOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};
 
-  final _TextFieldController field;
+_WellLook _wellLook(
+  ZsColors c,
+  ZsTextField control, {
+  required bool hasFocus,
+  required bool hovering,
+  required bool inactive,
+}) {
+  final Set<WidgetState> forced = _forcedOf(control.statesController);
+  final bool focused = (hasFocus || forced.contains(WidgetState.focused)) && !inactive;
+  final bool hovered = hovering || forced.contains(WidgetState.hovered);
+  final invalid = control.error != null;
+  final bool disabled = !control.enabled || control.disabledReason != null;
+  if (control.readOnly) {
+    return (fill: _clear, border: c.flBorder, halo: _clear);
+  }
+  if (invalid) {
+    return (fill: c.fieldBg, border: c.error, halo: focused ? c.errorRing : _clear);
+  }
+  if (focused) {
+    return (fill: c.fieldBg, border: c.accentLine, halo: c.accentRing);
+  }
+  return (fill: c.fieldBg, border: hovered && !inactive && !disabled ? c.borderStrong : c.flBorder, halo: _clear);
+}
+
+TextStyle _fieldStyle(ZsColors colors, ZsTextField control) {
+  final Color color = control.readOnly ? colors.textMuted : colors.text;
+  if (control.mono) {
+    return zsMono(ZsType.fsMd, height: ZsType.lhUi).copyWith(color: color);
+  }
+  if (control.multiline) {
+    return zsSans(ZsType.fsBase, height: ZsType.lhUi).copyWith(color: color);
+  }
+  return switch (control.size) {
+    ZsTextFieldSize.sm => zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: color),
+    ZsTextFieldSize.md => zsSans(
+      ZsType.fsBase,
+      weight: FontWeight.w600,
+      height: ZsType.lhSnug,
+    ).copyWith(color: color),
+    ZsTextFieldSize.lg => zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(color: color),
+  };
+}
+
+/// The tree of [control] for the current state of [field].
+class _TextFieldBody extends StatelessWidget {
+  const _TextFieldBody({required this.field, required this.control});
+
+  final _FieldController field;
+  final ZsTextField control;
 
   @override
   Widget build(BuildContext context) {
-    final ZsTextField widget = field._widget;
-    final ZsTextEditingController controller = field._controller;
-    final FocusNode focus = field._focus;
-    final bool disabled = field._disabled;
+    final ZsTextField widget = control;
+    final ZsTextEditingController controller = field.controller;
+    final FocusNode focus = field.focus;
+    final bool disabled = !widget.enabled || widget.disabledReason != null;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final bool inactive = ZsAppearance.of(context).inactive;
-    final TextStyle style = field._style(colors);
+    final TextStyle style = _fieldStyle(colors, widget);
     final String? placeholder = widget.placeholder;
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
     controller._errorRange = widget.errorRange;
@@ -566,7 +604,7 @@ class _TextFieldBody extends StatelessWidget {
           child: TextField(
             controller: controller,
             focusNode: focus,
-            undoController: field._undo,
+            undoController: field.undo,
             decoration: null,
             style: style,
             readOnly: widget.readOnly,
@@ -578,14 +616,16 @@ class _TextFieldBody extends StatelessWidget {
             inputFormatters: widget.inputFormatters,
             onChanged: widget.onChanged,
             onSubmitted: widget.onSubmitted,
-            contextMenuBuilder: widget.contextMenu ? field._contextMenu : null,
+            contextMenuBuilder: widget.contextMenu
+                ? (context, state) => zsTextContextMenu(context, state, field.undo)
+                : null,
           ),
         ),
       ],
     );
     final double height = widget.size == ZsTextFieldSize.sm ? metrics.controlMd : metrics.controlLg;
     final Widget well = ZsLerpBuilder<_WellLook>(
-      value: field._look(colors, inactive: inactive),
+      value: _wellLook(colors, widget, hasFocus: focus.hasFocus, hovering: field._hovered, inactive: inactive),
       lerp: _lerpWell,
       duration: motion.durHover,
       curve: motion.easeState,
@@ -615,7 +655,7 @@ class _TextFieldBody extends StatelessWidget {
           canRequestFocus: false,
           skipTraversal: true,
           includeSemantics: false,
-          onKeyEvent: field._keys,
+          onKeyEvent: (node, event) => _fieldKeys(event, widget.fieldList, _passEscape),
           child: well,
         ),
       ),
@@ -748,18 +788,18 @@ class ZsSearchField extends StatefulWidget implements ZsControl {
 }
 
 class _ZsSearchFieldState extends State<ZsSearchField> {
-  late final _field = _SearchFieldController(this);
+  final _field = _FieldController(focusLabel: 'ZsSearchField');
 
   @override
   void initState() {
     super.initState();
-    _field.attach();
+    _field.follow(controller: widget.controller, focus: widget.focusNode, states: widget.statesController);
   }
 
   @override
   void didUpdateWidget(ZsSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _field.follow(oldWidget);
+    _field.follow(controller: widget.controller, focus: widget.focusNode, states: widget.statesController);
   }
 
   @override
@@ -771,125 +811,27 @@ class _ZsSearchFieldState extends State<ZsSearchField> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _field,
-    builder: (context, _) => _SearchFieldBody(field: _field),
+    builder: (context, _) => _SearchFieldBody(field: _field, control: widget),
   );
 }
 
-/// What the search field keeps beside its widget: the text controller and focus node it owns when the caller gives
-/// none, the undo history and the hover. It reads the widget through the [_ZsSearchFieldState] it lives and dies
-/// with, and notifies where the field used to rebuild.
-class _SearchFieldController extends ChangeNotifier {
-  _SearchFieldController(this._state);
-
-  final _ZsSearchFieldState _state;
-  ZsTextEditingController? _ownController;
-  FocusNode? _ownFocus;
-  final _undo = UndoHistoryController();
-  var _hovered = false;
-
-  // Stands in for the State's `mounted`.
-  var _disposed = false;
-
-  ZsSearchField get _widget => _state.widget;
-
-  ZsTextEditingController get _controller => _widget.controller ?? (_ownController ??= ZsTextEditingController());
-
-  FocusNode get _focus => _widget.focusNode ?? (_ownFocus ??= FocusNode(debugLabel: 'ZsSearchField'));
-
-  Set<WidgetState> get _forced => _widget.statesController?.value ?? const <WidgetState>{};
-
-  /// Starts following the focus, the query and the forced states.
-  void attach() {
-    _focus.addListener(_changed);
-    _controller.addListener(_changed);
-    _widget.statesController?.addListener(_changed);
-  }
-
-  /// Follows the new widget's states controller, focus node and text controller where they differ from [oldWidget]'s.
-  void follow(ZsSearchField oldWidget) {
-    if (oldWidget.statesController != _widget.statesController) {
-      oldWidget.statesController?.removeListener(_changed);
-      _widget.statesController?.addListener(_changed);
-    }
-    if (oldWidget.focusNode != _widget.focusNode) {
-      (oldWidget.focusNode ?? _ownFocus)?.removeListener(_changed);
-      _focus.addListener(_changed);
-    }
-    if (oldWidget.controller != _widget.controller) {
-      (oldWidget.controller ?? _ownController)?.removeListener(_changed);
-      _controller.addListener(_changed);
-    }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _focus.removeListener(_changed);
-    _controller.removeListener(_changed);
-    _widget.statesController?.removeListener(_changed);
-    _ownController?.dispose();
-    _ownFocus?.dispose();
-    _undo.dispose();
-    super.dispose();
-  }
-
-  void _changed() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
-  void _enter(PointerEnterEvent event) {
-    _hovered = true;
-    notifyListeners();
-  }
-
-  void _exit(PointerExitEvent event) {
-    _hovered = false;
-    notifyListeners();
-  }
-
-  KeyEventResult _keys(FocusNode node, KeyEvent event) => _fieldKeys(event, _widget.fieldList, _escape);
-
-  Widget _contextMenu(BuildContext context, EditableTextState state) => zsTextContextMenu(context, state, _undo);
-
-  void _clearTapped() => _clearQuery(refocus: true);
-
-  void _clearQuery({required bool refocus}) {
-    _controller.clear();
-    _widget.onChanged?.call('');
-    _widget.onClear?.call();
-    if (refocus) {
-      _focus.requestFocus();
-    }
-  }
-
-  bool _escape() {
-    if (_controller.text.isNotEmpty) {
-      _clearQuery(refocus: false);
-    } else {
-      _focus.unfocus();
-    }
-    return true;
-  }
-}
-
-/// The search field's tree for the current state of [field].
+/// The tree of [control] for the current state of [field].
 class _SearchFieldBody extends StatelessWidget {
-  const _SearchFieldBody({required this.field});
+  const _SearchFieldBody({required this.field, required this.control});
 
-  final _SearchFieldController field;
+  final _FieldController field;
+  final ZsSearchField control;
 
   @override
   Widget build(BuildContext context) {
-    final ZsSearchField widget = field._widget;
-    final Set<WidgetState> forced = field._forced;
+    final ZsSearchField widget = control;
+    final Set<WidgetState> forced = _forcedOf(widget.statesController);
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final appearance = ZsAppearance.of(context);
     final bool inactive = appearance.inactive;
-    final bool hasFocus = field._focus.hasFocus || forced.contains(WidgetState.focused);
+    final bool hasFocus = field.focus.hasFocus || forced.contains(WidgetState.focused);
     final bool focused = hasFocus && !inactive;
     final bool hover = (field._hovered || forced.contains(WidgetState.hovered)) && !inactive;
     final _SearchLook look = (
@@ -898,7 +840,7 @@ class _SearchFieldBody extends StatelessWidget {
       halo: focused ? colors.accentRing : _clear,
       placeholder: ZsTextRung.of(colors, hovered: hover).faint,
     );
-    final bool query = field._controller.text.isNotEmpty;
+    final bool query = field.controller.text.isNotEmpty;
     final String? shortcut = widget.shortcutLabel;
     final TextStyle style = zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: colors.text);
     final String placeholder = widget.placeholder ?? zsStrings(context).searchPlaceholder;
@@ -911,12 +853,16 @@ class _SearchFieldBody extends StatelessWidget {
         onExit: field._exit,
         child: GestureDetector(
           excludeFromSemantics: true,
-          onTap: field._focus.requestFocus,
+          onTap: field.focus.requestFocus,
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
             includeSemantics: false,
-            onKeyEvent: field._keys,
+            onKeyEvent: (node, event) => _fieldKeys(
+              event,
+              widget.fieldList,
+              () => field.escape(onChanged: widget.onChanged, onClear: widget.onClear),
+            ),
             child: ZsLerpBuilder<_SearchLook>(
               value: look,
               lerp: _lerpSearch,
@@ -955,21 +901,24 @@ class _SearchFieldBody extends StatelessWidget {
                               Material(
                                 type: MaterialType.transparency,
                                 child: TextField(
-                                  controller: field._controller,
-                                  focusNode: field._focus,
-                                  undoController: field._undo,
+                                  controller: field.controller,
+                                  focusNode: field.focus,
+                                  undoController: field.undo,
                                   decoration: null,
                                   style: style,
                                   cursorColor: inactive ? _clear : colors.accentLine,
                                   onChanged: widget.onChanged,
-                                  contextMenuBuilder: field._contextMenu,
+                                  contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, field.undo),
                                 ),
                               ),
                             ],
                           ),
                         ),
                         if (query)
-                          _ClearButton(onPressed: field._clearTapped)
+                          _ClearButton(
+                            onPressed: () =>
+                                field.clearQuery(onChanged: widget.onChanged, onClear: widget.onClear, refocus: true),
+                          )
                         else if (shortcut != null && !hasFocus)
                           Padding(padding: const EdgeInsets.only(right: 3), child: ZsKbd(shortcut)),
                       ],

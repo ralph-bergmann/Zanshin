@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_field_list.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
+import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 
 import '../helpers/controls.dart';
@@ -119,6 +120,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ZsFieldListRow), paints..something(rrectOf(color: c.flHover)));
       expect(tester.widget<ZanshinIcon>(find.byType(ZanshinIcon)).color, c.textDim);
+    });
+
+    testWidgets('pressed with the mouse is --fl-on; released, --fl-hover again', (tester) async {
+      await tester.pumpWidget(_row());
+      final Finder row = find.byType(ZsFieldListRow);
+      final TestGesture mouse = await hover(tester, row);
+      await mouse.down(tester.getCenter(row));
+      await tester.pumpAndSettle();
+      expect(row, paints..something(rrectOf(color: c.flOn)));
+      await mouse.up();
+      await tester.pump();
+      await tester.pump(ZsMotion.full.durHover);
+      expect(row, paints..something(rrectOf(color: c.flHover)));
     });
 
     testWidgets('what the list shows carries a check, never a fill', (tester) async {

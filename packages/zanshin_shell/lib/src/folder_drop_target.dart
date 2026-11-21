@@ -34,10 +34,7 @@ class FolderDragDetails {
 /// Every visit of a target — from its first [onDragUpdate] until the drag
 /// leaves it — ends with exactly one [onDragExit] or [onDrop]. Keep hover
 /// styling in these callbacks rather than in a `MouseRegion`.
-// WHY: the target keeps its view registered with the drop dispatcher from its first dependency change until it
-// leaves the tree, and only a State sees both ends; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class FolderDropTarget extends StatefulWidget {
+class FolderDropTarget extends StatelessWidget {
   const FolderDropTarget({required this.onDrop, required this.child, this.onDragUpdate, this.onDragExit, super.key});
 
   /// Called on enter and on every update while the drag is over this target.
@@ -59,37 +56,7 @@ class FolderDropTarget extends StatefulWidget {
   final Widget child;
 
   @override
-  State<FolderDropTarget> createState() => _FolderDropTargetState();
-}
-
-class _FolderDropTargetState extends State<FolderDropTarget> {
-  /// The view this target is registered in.
-  int? _viewId;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final int viewId = View.of(context).viewId;
-    if (viewId == _viewId) {
-      return;
-    }
-    if (_viewId case final int previous) {
-      FolderDropDispatcher.instance.release(previous);
-    }
-    FolderDropDispatcher.instance.retain(viewId);
-    _viewId = viewId;
-  }
-
-  @override
-  void dispose() {
-    if (_viewId case final int viewId) {
-      FolderDropDispatcher.instance.release(viewId);
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => _FolderDropRegion(target: widget, child: widget.child);
+  Widget build(BuildContext context) => _FolderDropRegion(target: this, child: child);
 }
 
 class _FolderDropRegion extends SingleChildRenderObjectWidget {
@@ -98,26 +65,50 @@ class _FolderDropRegion extends SingleChildRenderObjectWidget {
   final FolderDropTarget target;
 
   @override
-  RenderFolderDropTarget createRenderObject(BuildContext context) => RenderFolderDropTarget(target);
+  RenderFolderDropTarget createRenderObject(BuildContext context) =>
+      RenderFolderDropTarget(target, viewId: View.of(context).viewId);
 
   @override
-  void updateRenderObject(BuildContext context, RenderFolderDropTarget renderObject) => renderObject.widget = target;
+  void updateRenderObject(BuildContext context, RenderFolderDropTarget renderObject) => renderObject
+    ..widget = target
+    ..viewId = View.of(context).viewId;
 }
 
 /// The render object of a [FolderDropTarget]; the dispatcher looks for it in
 /// the hit test path.
 ///
 /// Hit-tests translucently: it is in the path wherever its box is, without
-/// keeping hit testing from reaching what lies behind it.
+/// keeping hit testing from reaching what lies behind it. It keeps its view
+/// registered with the dispatcher from its creation until its disposal.
 class RenderFolderDropTarget extends RenderProxyBoxWithHitTestBehavior {
-  RenderFolderDropTarget(this.widget) : super(behavior: HitTestBehavior.translucent);
+  RenderFolderDropTarget(this.widget, {required int viewId})
+    : _viewId = viewId,
+      super(behavior: HitTestBehavior.translucent) {
+    FolderDropDispatcher.instance.retain(viewId);
+  }
 
   /// The widget whose callbacks answer for this render object.
   FolderDropTarget widget;
 
+  int _viewId;
+
+  /// The view this target is registered in.
+  int get viewId => _viewId;
+  set viewId(int value) {
+    if (value == _viewId) {
+      return;
+    }
+    FolderDropDispatcher.instance
+      ..release(_viewId)
+      ..retain(value);
+    _viewId = value;
+  }
+
   @override
   void dispose() {
-    FolderDropDispatcher.instance.forget(this);
+    FolderDropDispatcher.instance
+      ..forget(this)
+      ..release(_viewId);
     super.dispose();
   }
 }

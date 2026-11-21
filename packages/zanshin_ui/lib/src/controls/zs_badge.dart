@@ -75,13 +75,13 @@ class _ZsBadgeState extends State<ZsBadge> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _badge.start(widget, context);
+    _badge.start(widget.count, ZsMotion.of(context));
   }
 
   @override
   void didUpdateWidget(ZsBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _badge.follow(widget, ZsMotion.of(context));
+    _badge.follow(count: widget.count, max: widget.max, motion: ZsMotion.of(context));
   }
 
   @override
@@ -135,34 +135,34 @@ class _BadgeMotion extends ChangeNotifier {
 
   var _started = false;
 
-  // Stands in for the State's `mounted`: a leave that ends with the dispose still calls back.
+  // A leave that ends with the dispose still calls back.
   var _disposed = false;
 
   /// The enter or the leave, whichever plays.
   Animation<double> get presence => leaving ? _out : _in;
 
-  /// Shows [widget]'s count the first time the badge sees its dependencies.
-  void start(ZsBadge widget, BuildContext context) {
+  /// Shows [count] the first time the badge sees its dependencies.
+  void start(Object? count, ZsMotion motion) {
     if (!_started) {
       _started = true;
-      if (_visible(widget.count)) {
-        shown = widget.count;
-        _enter(ZsMotion.of(context).durPop);
+      if (_visible(count)) {
+        shown = count;
+        _enter(motion.durPop);
       }
     }
   }
 
-  /// Rolls in a changed number, enters a badge that was gone, or leaves when [widget]'s count hides it.
-  void follow(ZsBadge widget, ZsMotion motion) {
-    final bool show = _visible(widget.count);
+  /// Rolls in a changed number, enters a badge that was gone, or leaves when [count] hides it.
+  void follow({required Object? count, required int max, required ZsMotion motion}) {
+    final bool show = _visible(count);
     if (show) {
       final bool wasGone = shown == null || leaving;
-      if (!wasGone && _badgeText(widget.count, widget.max) != _badgeText(shown, widget.max)) {
+      if (!wasGone && _badgeText(count, max) != _badgeText(shown, max)) {
         _roll
           ..duration = motion.durPop
           ..forward(from: 0);
       }
-      shown = widget.count;
+      shown = count;
       if (wasGone) {
         _enter(motion.durPop);
       }

@@ -123,19 +123,21 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _sheet.attach();
+    _sheet
+      ..addListener(() => widget.onClosed?.call())
+      ..attach(closing: widget.closing, initialFocus: widget.initialFocus);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _sheet.start();
+    _sheet.start(View.of(context).viewId, ZsMotion.of(context));
   }
 
   @override
   void didUpdateWidget(ZsSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _sheet.follow(oldWidget);
+    _sheet.follow(ZsMotion.of(context), closing: widget.closing, initialFocus: widget.initialFocus);
   }
 
   @override
@@ -169,7 +171,7 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
               child: SizedBox(
                 width: widget.width,
                 height: widget.height,
-                child: _SheetPanel(sheet: _sheet, colors: colors, elevation: elevation, closing: closing),
+                child: _SheetPanel(sheet: widget, controller: _sheet, colors: colors, elevation: elevation),
               ),
             ),
           ),
@@ -203,71 +205,74 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
   }
 }
 
-/// What the sheet owns beside its look: the fade, the focus scope, the Esc action, the opener focus returns to and
-/// the count in [ZsSheet.openViews]. It is built with the [_ZsSheetState] it lives and dies with as its vsync, and
-/// reads the widget and context through it.
-class _SheetController {
-  _SheetController(this._state);
+/// What the sheet owns beside its look: the fade, the focus scope, the opener focus returns to and the count in
+/// [ZsSheet.openViews]. It is built with the sheet's vsync, keeps the `closing` and `initialFocus` it was last handed
+/// for its post-frame focus moves, and notifies its listeners once each time the exit completes.
+class _SheetController extends ChangeNotifier {
+  _SheetController(TickerProvider vsync) : _fade = AnimationController(vsync: vsync) {
+    _fade.addListener(_onTick);
+  }
 
   static const _keys = <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.escape): DismissIntent()};
 
-  final _ZsSheetState _state;
-
-  late final _fade = AnimationController(vsync: _state)..addListener(_onTick);
+  final AnimationController _fade;
   late final CurvedAnimation _fadeIn;
 
   /// Runs the controller back from 1 on the exit curve, flipped so the value is the remaining opacity.
   late final CurvedAnimation _fadeOut;
-
-  late final _actions = <Type, Action<Intent>>{
-    DismissIntent: CallbackAction<DismissIntent>(onInvoke: _cancel),
-  };
 
   final _scope = FocusScopeNode(debugLabel: 'ZsSheet');
 
   FocusNode? _opener;
   var _focusReturned = false;
 
-  /// Whether the running exit has reported [ZsSheet.onClosed].
+  /// Whether the sheet leaves, and the node to focus first, as last handed in.
+  var _closing = false;
+  FocusNode? _initialFocus;
+
+  /// Whether the running exit has reported its end.
   var _reported = false;
   var _started = false;
 
   /// The view this sheet counts in [ZsSheet.openViews].
   int? _viewId;
 
-  // Stands in for the State's `mounted`: the first frame's focus move may run after the sheet is gone.
+  // The first frame's focus move may run after the sheet is gone.
   var _disposed = false;
 
-  ZsSheet get _widget => _state.widget;
-
   /// Remembers the node focus returns to and moves focus into the sheet after the first frame.
-  void attach() {
+  void attach({required bool closing, required FocusNode? initialFocus}) {
+    _closing = closing;
+    _initialFocus = initialFocus;
     _opener = FocusManager.instance.primaryFocus;
     WidgetsBinding.instance.addPostFrameCallback(_focusInitial);
   }
 
-  /// Counts the sheet in its view and plays the entrance, once, when the view and the motion tokens are readable.
-  void start() {
+  /// Counts the sheet in the view [viewId] and plays the entrance, once, when the view and the motion tokens are
+  /// readable.
+  void start(int viewId, ZsMotion motion) {
     if (!_started) {
       _started = true;
-      _viewId = View.of(_state.context).viewId;
-      ZsSheet._opened(_viewId!);
-      final ZsMotion motion = ZsMotion.of(_state.context);
+      _viewId = viewId;
+      ZsSheet._opened(viewId);
       _fadeIn = CurvedAnimation(parent: _fade, curve: motion.easeState);
       _fadeOut = CurvedAnimation(parent: _fade, curve: motion.easeExit.flipped);
-      _run();
+      _run(motion);
     }
   }
 
-  /// Plays the exit or the entrance again when [ZsSheet.closing] turns.
-  void follow(ZsSheet oldWidget) {
-    if (_widget.closing != oldWidget.closing) {
-      _run();
+  /// Plays the exit or the entrance again when [closing] turns.
+  void follow(ZsMotion motion, {required bool closing, required FocusNode? initialFocus}) {
+    _initialFocus = initialFocus;
+    if (closing != _closing) {
+      _closing = closing;
+      _run(motion);
       // After this frame, so the focus this frame's ExcludeFocus gives up does not override the return.
-      WidgetsBinding.instance.addPostFrameCallback(_widget.closing ? (_) => _returnFocus() : _focusInitial);
+      WidgetsBinding.instance.addPostFrameCallback(closing ? (_) => _returnFocus() : _focusInitial);
     }
   }
 
+  @override
   void dispose() {
     _disposed = true;
     if (_viewId case final int viewId) {
@@ -278,11 +283,11 @@ class _SheetController {
     _fadeOut.dispose();
     _fade.dispose();
     _scope.dispose();
+    super.dispose();
   }
 
-  void _run() {
-    final ZsMotion motion = ZsMotion.of(_state.context);
-    if (_widget.closing) {
+  void _run(ZsMotion motion) {
+    if (_closing) {
       _reported = false;
       _fade
         ..reverseDuration = motion.durExitLg
@@ -295,26 +300,27 @@ class _SheetController {
     }
   }
 
-  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
-  void _onTick() {
-    if (_widget.closing && !_reported && _fade.value == 0) {
-      _reported = true;
-      _widget.onClosed?.call();
-    }
-  }
-
-  Object? _cancel(DismissIntent intent) {
-    if (!_widget.busy && !_widget.closing) {
-      _widget.onCancel();
+  /// Esc: runs [onCancel] unless the sheet is [busy] or [closing].
+  Object? cancel({required bool busy, required bool closing, required VoidCallback onCancel}) {
+    if (!busy && !closing) {
+      onCancel();
     }
     return null;
   }
 
+  // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.
+  void _onTick() {
+    if (_closing && !_reported && _fade.value == 0) {
+      _reported = true;
+      notifyListeners();
+    }
+  }
+
   void _focusInitial([Duration? _]) {
-    if (_disposed || _widget.closing) {
+    if (_disposed || _closing) {
       return;
     }
-    final FocusNode? initial = _widget.initialFocus;
+    final FocusNode? initial = _initialFocus;
     if (initial != null && initial.context != null && initial.canRequestFocus) {
       initial.requestFocus();
       return;
@@ -337,46 +343,53 @@ class _SheetController {
 }
 
 /// The sheet itself: the dialog route VoiceOver reads, entering and leaving on its surface, with the content in the
-/// sheet's focus scope under its Esc shortcut.
+/// sheet's focus scope under its Esc shortcut, which runs [ZsSheet.onCancel] unless the sheet is busy or closing.
 class _SheetPanel extends StatelessWidget {
-  const _SheetPanel({required this.sheet, required this.colors, required this.elevation, required this.closing});
+  const _SheetPanel({required this.sheet, required this.controller, required this.colors, required this.elevation});
 
-  final _SheetController sheet;
+  final ZsSheet sheet;
+  final _SheetController controller;
   final ZsColors colors;
   final ZsElevation elevation;
-  final bool closing;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
-    excluding: closing,
-    child: Semantics(
-      container: true,
-      scopesRoute: true,
-      namesRoute: true,
-      explicitChildNodes: true,
-      label: sheet._widget.semanticLabel,
-      child: ZsSurfaceTransition(
-        motion: ZsSurfaceMotion.sheet,
-        closing: closing,
-        child: ZsSurface(
-          fill: colors.flBgSolid,
-          sheen: colors.flSheen,
-          border: colors.flBorder,
-          shadow: elevation.shadowDialog,
-          radius: ZsMetrics.of(context).radiusDialog,
-          clip: true,
-          child: ExcludeFocus(
-            excluding: closing,
-            child: Shortcuts(
-              shortcuts: _SheetController._keys,
-              child: Actions(
-                actions: sheet._actions,
-                child: FocusScope(node: sheet._scope, child: sheet._widget.child),
+  Widget build(BuildContext context) {
+    final bool closing = sheet.closing;
+    return ExcludeSemantics(
+      excluding: closing,
+      child: Semantics(
+        container: true,
+        scopesRoute: true,
+        namesRoute: true,
+        explicitChildNodes: true,
+        label: sheet.semanticLabel,
+        child: ZsSurfaceTransition(
+          motion: ZsSurfaceMotion.sheet,
+          closing: closing,
+          child: ZsSurface(
+            fill: colors.flBgSolid,
+            sheen: colors.flSheen,
+            border: colors.flBorder,
+            shadow: elevation.shadowDialog,
+            radius: ZsMetrics.of(context).radiusDialog,
+            clip: true,
+            child: ExcludeFocus(
+              excluding: closing,
+              child: Shortcuts(
+                shortcuts: _SheetController._keys,
+                child: Actions(
+                  actions: <Type, Action<Intent>>{
+                    DismissIntent: CallbackAction<DismissIntent>(
+                      onInvoke: (_) => controller.cancel(busy: sheet.busy, closing: closing, onCancel: sheet.onCancel),
+                    ),
+                  },
+                  child: FocusScope(node: controller._scope, child: sheet.child),
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

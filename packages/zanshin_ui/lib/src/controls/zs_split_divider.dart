@@ -38,8 +38,9 @@ import 'zs_tooltip.dart';
 ///
 /// **VoiceOver** (Claude's proposal, mirroring `ZsResizeEdge`): an adjustable `slider` named [label], its value the
 /// leading pane's share of [total] in percent; increase = 10 more for the leading pane.
-// WHY: the cursor's OverlayPortalController, the drag and the value last reported must live and end with this
-// widget's element, and its parent hands nothing that could hold them; no accepted reason, for Ralph.
+// WHY: the divider forgets the value it last reported whenever the parent passes a new widget, which only
+// didUpdateWidget sees (a controller the caller owned would keep a value the parent ignored), and a drag cut short by
+// the divider's removal must hide the window-wide cursor portal together with the element.
 // ignore: inject_lints/avoid_stateful_widget
 class ZsSplitDivider extends StatefulWidget implements ZsControl {
   /// A divider for a split along [axis] whose leading pane is [value] long.
@@ -107,12 +108,18 @@ class ZsSplitDivider extends StatefulWidget implements ZsControl {
 }
 
 class _ZsSplitDividerState extends State<ZsSplitDivider> {
-  late final _drag = _SplitDrag(this);
+  final _drag = _SplitDrag();
+
+  @override
+  void initState() {
+    super.initState();
+    _drag.attach(value: widget.value, min: widget.min, max: widget.max);
+  }
 
   @override
   void didUpdateWidget(ZsSplitDivider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _drag.follow();
+    _drag.follow(value: widget.value, min: widget.min, max: widget.max);
   }
 
   @override
@@ -128,14 +135,14 @@ class _ZsSplitDividerState extends State<ZsSplitDivider> {
   );
 }
 
+/// [value] as VoiceOver reads it: the leading pane's share of [total].
+String _share(ZsLocalizations strings, double value, double total) =>
+    strings.splitShare(total > 0 ? (value / total).clamp(0, 1) : 0);
+
 /// What the divider owns beside its widget: the window-wide cursor's portal, the drag and the value it last reported.
-/// It reads the divider's widget and context through the [_ZsSplitDividerState] it lives and dies with, and notifies
-/// where the divider used to rebuild: when a drag starts and ends.
+/// It keeps the value and limits it was last handed, takes the divider's callbacks with each call, and notifies where
+/// the divider used to rebuild: when a drag starts and ends.
 class _SplitDrag extends ChangeNotifier {
-  _SplitDrag(this._state);
-
-  final _ZsSplitDividerState _state;
-
   /// Holds the cursor for the whole window while dragging.
   final portal = OverlayPortalController(debugLabel: 'ZsSplitDivider');
 
@@ -149,19 +156,29 @@ class _SplitDrag extends ChangeNotifier {
   /// ends with it.
   var _moved = false;
 
+  /// The leading pane's length and its limits as last handed in.
+  var _value = 0.0;
+  var _min = 0.0;
+  var _max = 0.0;
+
   /// The last value this divider reported, which the parent may not have passed back yet.
   double? _reported;
 
-  ZsSplitDivider get _widget => _state.widget;
-
   /// The leading pane's length as last reported, else as the widget has it.
-  double get value => _reported ?? _widget.value;
+  double get value => _reported ?? _value;
 
-  /// Whether the panes lie side by side.
-  bool get sideBySide => _widget.axis == Axis.horizontal;
+  /// Takes the widget's first [value] and its limits.
+  void attach({required double value, required double min, required double max}) {
+    _value = value;
+    _min = min;
+    _max = max;
+  }
 
-  /// Forgets the reported value once the parent passes a new widget.
-  void follow() => _reported = null;
+  /// Takes the new widget's [value] and limits and forgets the reported value.
+  void follow({required double value, required double min, required double max}) {
+    attach(value: value, min: min, max: max);
+    _reported = null;
+  }
 
   @override
   void dispose() {
@@ -171,43 +188,47 @@ class _SplitDrag extends ChangeNotifier {
     super.dispose();
   }
 
-  // The minimum loses when both cannot hold: the host passes the other pane's minimum through [max].
-  double clamp(double value) => math.max(0, math.min(_widget.max, math.max(_widget.min, value)));
-
-  /// [value] as VoiceOver reads it: the leading pane's share of the total.
-  String share(ZsLocalizations strings, double value) =>
-      strings.splitShare(_widget.total > 0 ? (value / _widget.total).clamp(0, 1) : 0);
+  // The minimum loses when both cannot hold: the host passes the other pane's minimum through the maximum.
+  double clamp(double value) => math.max(0, math.min(_max, math.max(_min, value)));
 
   /// Moves the divider by [delta] and ends the change there.
-  void by(double delta) => _settle(value + delta);
+  void by(double delta, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) =>
+      _settle(value + delta, onChanged, onChangeEnd);
 
   // A reset to where it already is reports nothing, so the host writes nothing.
-  void reset() => _settle(_widget.defaultValue);
+  void reset(double defaultValue, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) =>
+      _settle(defaultValue, onChanged, onChangeEnd);
 
-  void start(DragStartDetails details) {
+  /// A drag starts; the cursor holds for the whole window when there is an overlay ([hasOverlay]).
+  void start(DragStartDetails details, {required bool hasOverlay}) {
     _dragStart = details.globalPosition;
     _dragValue = value;
     _moved = false;
-    if (Overlay.maybeOf(_state.context) != null) {
+    if (hasOverlay) {
       portal.show();
     }
     dragging = true;
     notifyListeners();
   }
 
-  void update(DragUpdateDetails details) {
+  /// The pointer moved over the divider's [box].
+  void update(
+    DragUpdateDetails details, {
+    required RenderBox box,
+    required bool sideBySide,
+    required ValueChanged<double> onChanged,
+  }) {
     if (!dragging) {
       return;
     }
     // Both points through the current transform, so the divider's own movement cancels out.
-    final box = _state.context.findRenderObject()! as RenderBox;
     final Offset travel = box.globalToLocal(details.globalPosition) - box.globalToLocal(_dragStart);
     final double next = clamp((_dragValue + (sideBySide ? travel.dx : travel.dy)).roundToDouble());
     _moved = _moved || next != value;
-    _report(next);
+    _report(next, onChanged);
   }
 
-  void end([Object? _]) {
+  void end(ValueChanged<double>? onChangeEnd) {
     if (!dragging) {
       return;
     }
@@ -217,24 +238,24 @@ class _SplitDrag extends ChangeNotifier {
     dragging = false;
     notifyListeners();
     if (_moved) {
-      _widget.onChangeEnd?.call(value);
+      onChangeEnd?.call(value);
     }
   }
 
-  void _report(double value) {
+  void _report(double value, ValueChanged<double> onChanged) {
     if (value != this.value) {
       _reported = value;
-      _widget.onChanged(value);
+      onChanged(value);
     }
   }
 
-  void _settle(double value) {
+  void _settle(double value, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) {
     final double next = clamp(value);
     if (next == this.value) {
       return;
     }
-    _report(next);
-    _widget.onChangeEnd?.call(next);
+    _report(next, onChanged);
+    onChangeEnd?.call(next);
   }
 }
 
@@ -249,16 +270,33 @@ class _SplitBand extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsLocalizations strings = zsStrings(context);
     final double value = drag.value;
-    final bool sideBySide = drag.sideBySide;
+    final double total = divider.total;
+    final sideBySide = divider.axis == Axis.horizontal;
+    final ValueChanged<double> onChanged = divider.onChanged;
+    final ValueChanged<double>? onChangeEnd = divider.onChangeEnd;
+    final hasOverlay = Overlay.maybeOf(context) != null;
+    void reset() => drag.reset(divider.defaultValue, onChanged, onChangeEnd);
+    void start(DragStartDetails details) => drag.start(details, hasOverlay: hasOverlay);
+    void update(DragUpdateDetails details) => drag.update(
+      details,
+      box: context.findRenderObject()! as RenderBox,
+      sideBySide: sideBySide,
+      onChanged: onChanged,
+    );
+    void end([Object? _]) => drag.end(onChangeEnd);
     final LogicalKeyboardKey less = sideBySide ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowUp;
     final LogicalKeyboardKey more = sideBySide ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown;
     final shortcuts = <ShortcutActivator, Intent>{
-      SingleActivator(less): VoidCallbackIntent(() => drag.by(-ZsSplitDivider._step)),
-      SingleActivator(more): VoidCallbackIntent(() => drag.by(ZsSplitDivider._step)),
-      SingleActivator(less, shift: true): VoidCallbackIntent(() => drag.by(-ZsSplitDivider._bigStep)),
-      SingleActivator(more, shift: true): VoidCallbackIntent(() => drag.by(ZsSplitDivider._bigStep)),
-      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(drag.reset),
-      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(drag.reset),
+      SingleActivator(less): VoidCallbackIntent(() => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd)),
+      SingleActivator(more): VoidCallbackIntent(() => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd)),
+      SingleActivator(less, shift: true): VoidCallbackIntent(
+        () => drag.by(-ZsSplitDivider._bigStep, onChanged, onChangeEnd),
+      ),
+      SingleActivator(more, shift: true): VoidCallbackIntent(
+        () => drag.by(ZsSplitDivider._bigStep, onChanged, onChangeEnd),
+      ),
+      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(reset),
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(reset),
     };
     final MouseCursor cursor = sideBySide ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow;
     Widget band = ZsControlCore(
@@ -274,28 +312,28 @@ class _SplitBand extends StatelessWidget {
       semantics: SemanticsProperties(
         slider: true,
         label: divider.label,
-        value: drag.share(strings, value),
-        increasedValue: drag.share(strings, drag.clamp(value + ZsSplitDivider._step)),
-        decreasedValue: drag.share(strings, drag.clamp(value - ZsSplitDivider._step)),
-        onIncrease: () => drag.by(ZsSplitDivider._step),
-        onDecrease: () => drag.by(-ZsSplitDivider._step),
+        value: _share(strings, value, total),
+        increasedValue: _share(strings, drag.clamp(value + ZsSplitDivider._step), total),
+        decreasedValue: _share(strings, drag.clamp(value - ZsSplitDivider._step), total),
+        onIncrease: () => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd),
+        onDecrease: () => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd),
       ),
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
+      builder: (inner, status) {
+        final ZsColors colors = ZsColors.of(inner);
         final bool active = drag.dragging || status.hovered || status.pressed;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: sideBySide ? drag.start : null,
-          onHorizontalDragUpdate: sideBySide ? drag.update : null,
-          onHorizontalDragEnd: sideBySide ? drag.end : null,
-          onHorizontalDragCancel: sideBySide ? drag.end : null,
-          onVerticalDragStart: sideBySide ? null : drag.start,
-          onVerticalDragUpdate: sideBySide ? null : drag.update,
-          onVerticalDragEnd: sideBySide ? null : drag.end,
-          onVerticalDragCancel: sideBySide ? null : drag.end,
-          onDoubleTap: drag.reset,
+          onHorizontalDragStart: sideBySide ? start : null,
+          onHorizontalDragUpdate: sideBySide ? update : null,
+          onHorizontalDragEnd: sideBySide ? end : null,
+          onHorizontalDragCancel: sideBySide ? end : null,
+          onVerticalDragStart: sideBySide ? null : start,
+          onVerticalDragUpdate: sideBySide ? null : update,
+          onVerticalDragEnd: sideBySide ? null : end,
+          onVerticalDragCancel: sideBySide ? null : end,
+          onDoubleTap: reset,
           child: CustomPaint(
             size: sideBySide ? const Size.fromWidth(ZsSplitDivider.band) : const Size.fromHeight(ZsSplitDivider.band),
             painter: _DividerPainter(
@@ -312,7 +350,7 @@ class _SplitBand extends StatelessWidget {
     if (tooltip != null) {
       band = ZsTooltip(message: tooltip, child: band);
     }
-    if (Overlay.maybeOf(context) != null) {
+    if (hasOverlay) {
       band = OverlayPortal(
         controller: drag.portal,
         overlayChildBuilder: (context) => Positioned.fill(child: MouseRegion(cursor: cursor)),

@@ -151,6 +151,7 @@ class SettingsImmutablePage extends StatelessWidget {
                           write(heads.copyWith(bookmarks: <String>[...heads.bookmarks.where((b) => b != name)])),
                     ),
                   ZsMenuAnchor(
+                    controller: vm.immutableAddMenu,
                     identifier: 'settings-immutable-add-menu',
                     semanticLabel: s.settingsImmutableAddBookmark,
                     entries: <ZsMenuEntry>[

@@ -17,6 +17,7 @@ class ZsMenuButton extends StatelessWidget implements ZsControl {
   const ZsMenuButton({
     required this.label,
     required this.entries,
+    required this.controller,
     this.variant = ZsButtonVariant.quiet,
     this.size = ZsButtonSize.sm,
     this.icon,
@@ -41,6 +42,9 @@ class ZsMenuButton extends StatelessWidget implements ZsControl {
 
   /// The menu's rows.
   final List<ZsMenuEntry> entries;
+
+  /// The menu's controller, which the caller creates and disposes.
+  final ZsMenuController controller;
 
   /// The look.
   final ZsButtonVariant variant;
@@ -70,6 +74,7 @@ class ZsMenuButton extends StatelessWidget implements ZsControl {
   @override
   Widget build(BuildContext context) => ZsMenuAnchor(
     entries: entries,
+    controller: controller,
     maxWidth: maxWidth,
     builder: (context, controller) => ZsButton._withChevron(
       label: label,

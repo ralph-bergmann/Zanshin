@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 
 import '../design/zs_appearance.dart';
@@ -11,6 +10,7 @@ import '../design/zs_type.dart';
 import '../icons/zanshin_icon.dart';
 import 'zs_control.dart';
 import 'zs_control_text.dart';
+import 'zs_hover_press_builder.dart';
 import 'zs_lerp_builder.dart';
 
 /// The keyboard row of a field-attached list (DS readme.md:137-138; rule 4): focus stays in the field, ↑ ↓ move
@@ -127,10 +127,7 @@ _RowLook _lerpRow(_RowLook a, _RowLook b, double t) => (
 /// under increased contrast (DS tokens/contrast.css:26); hover is `--fl-hover` and never moves the keyboard row;
 /// pressed `--fl-on`. What the list [shown] is carries a check in `--accent-text`, never a fill. A [danger] row's
 /// text and icon are `--rem`. It takes no focus — focus stays in the field.
-// WHY: the hover and press looks must end with the row's element (a MouseRegion that leaves the tree reports no exit),
-// the list hands nothing that could hold them per row, and only a State sees that; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class ZsFieldListRow extends StatefulWidget implements ZsControl {
+class ZsFieldListRow extends StatelessWidget implements ZsControl {
   /// A row showing [child].
   const ZsFieldListRow({
     required this.child,
@@ -177,12 +174,28 @@ class ZsFieldListRow extends StatefulWidget implements ZsControl {
   final String? identifier;
 
   @override
-  State<ZsFieldListRow> createState() => _ZsFieldListRowState();
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    identifier: identifier,
+    button: true,
+    selected: active,
+    checked: shown ? true : null,
+    label: semanticLabel,
+    onTap: onPressed,
+    child: ZsHoverPressBuilder(
+      builder: (context, {required hovered, required pressed}) =>
+          _FieldListRowBody(row: this, hovered: hovered, pressed: pressed),
+    ),
+  );
 }
 
-class _ZsFieldListRowState extends State<ZsFieldListRow> {
-  var _hovered = false;
-  var _pressed = false;
+/// [row]'s tap target and painted row for its hover and press.
+class _FieldListRowBody extends StatelessWidget {
+  const _FieldListRowBody({required this.row, required this.hovered, required this.pressed});
+
+  final ZsFieldListRow row;
+  final bool hovered;
+  final bool pressed;
 
   @override
   Widget build(BuildContext context) {
@@ -190,70 +203,52 @@ class _ZsFieldListRowState extends State<ZsFieldListRow> {
     final ZsMotion motion = ZsMotion.of(context);
     final appearance = ZsAppearance.of(context);
     const clear = Color(0x00000000);
-    final bool hover = _hovered && !appearance.inactive;
-    final Color fill = widget.active ? colors.accentSoft : (_pressed ? colors.flOn : (hover ? colors.flHover : clear));
-    final Color rest = widget.danger ? colors.rem : colors.textDim;
+    final bool hover = hovered && !appearance.inactive;
+    final Color fill = row.active ? colors.accentSoft : (pressed ? colors.flOn : (hover ? colors.flHover : clear));
+    final Color rest = row.danger ? colors.rem : colors.textDim;
     final _RowLook target = (
       fill: fill,
-      icon: widget.active && !widget.danger ? colors.accentText : rest,
-      edge: widget.active && appearance.increasedContrast ? colors.accentLine : clear,
+      icon: row.active && !row.danger ? colors.accentText : rest,
+      edge: row.active && appearance.increasedContrast ? colors.accentLine : clear,
     );
-    final String? glyph = widget.icon;
-    final Color text = widget.danger ? colors.rem : colors.textMuted;
-    return Semantics(
-      container: true,
-      identifier: widget.identifier,
-      button: true,
-      selected: widget.active,
-      checked: widget.shown ? true : null,
-      label: widget.semanticLabel,
-      onTap: widget.onPressed,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Listener(
-          onPointerDown: (event) => event.buttons & kPrimaryButton != 0 ? setState(() => _pressed = true) : null,
-          onPointerUp: (_) => setState(() => _pressed = false),
-          onPointerCancel: (_) => setState(() => _pressed = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: widget.onPressed,
-            child: ZsLerpBuilder<_RowLook>(
-              value: target,
-              lerp: _lerpRow,
-              duration: _pressed ? motion.durInstant : motion.durHover,
-              curve: motion.easeState,
-              builder: (context, look, _) => CustomPaint(
-                painter: _RowPainter(look: look, radius: ZsMetrics.of(context).radiusMd),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: ZsFieldListRow._minHeight + ZsMetrics.of(context).rowStep),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      spacing: 10,
-                      children: <Widget>[
-                        SizedBox(
-                          width: ZsFieldListRow._iconColumn,
-                          child: widget.leading != null
-                              ? Center(child: widget.leading)
-                              : glyph == null
-                              ? null
-                              : Center(
-                                  child: ZanshinIcon(glyph, size: ZsIconSize.md, color: look.icon),
-                                ),
-                        ),
-                        Expanded(
-                          child: DefaultTextStyle.merge(
-                            style: zsSans(ZsType.fsBase, height: ZsType.lhSnug).copyWith(color: text),
-                            child: widget.child,
+    final String? glyph = row.icon;
+    final Color text = row.danger ? colors.rem : colors.textMuted;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: row.onPressed,
+      child: ZsLerpBuilder<_RowLook>(
+        value: target,
+        lerp: _lerpRow,
+        duration: pressed ? motion.durInstant : motion.durHover,
+        curve: motion.easeState,
+        builder: (context, look, _) => CustomPaint(
+          painter: _RowPainter(look: look, radius: ZsMetrics.of(context).radiusMd),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: ZsFieldListRow._minHeight + ZsMetrics.of(context).rowStep),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                spacing: 10,
+                children: <Widget>[
+                  SizedBox(
+                    width: ZsFieldListRow._iconColumn,
+                    child: row.leading != null
+                        ? Center(child: row.leading)
+                        : glyph == null
+                        ? null
+                        : Center(
+                            child: ZanshinIcon(glyph, size: ZsIconSize.md, color: look.icon),
                           ),
-                        ),
-                        if (widget.shown) ZanshinIcon(ZI.check, size: ZsIconSize.md, color: colors.accentText),
-                      ],
+                  ),
+                  Expanded(
+                    child: DefaultTextStyle.merge(
+                      style: zsSans(ZsType.fsBase, height: ZsType.lhSnug).copyWith(color: text),
+                      child: row.child,
                     ),
                   ),
-                ),
+                  if (row.shown) ZanshinIcon(ZI.check, size: ZsIconSize.md, color: colors.accentText),
+                ],
               ),
             ),
           ),

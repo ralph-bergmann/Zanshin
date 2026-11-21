@@ -944,6 +944,7 @@ class _MenuHostController extends ChangeNotifier {
   void dispose() {
     host.open.removeListener(_changed);
     _disposed = true;
+    menu.dispose();
     super.dispose();
   }
 }

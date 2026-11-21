@@ -138,14 +138,29 @@ class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderSt
   late final _edge = _EdgeDrag(this);
 
   @override
+  void initState() {
+    super.initState();
+    _edge
+      ..attach(value: widget.value, min: widget.min, max: widget.max)
+      ..reset.addListener(() => _edge.resetTick(widget.onChanged))
+      ..reset.addStatusListener((status) => _edge.resetStatus(status, widget.onChanged, widget.onChangeEnd));
+  }
+
+  @override
   void didUpdateWidget(ZsResizeEdge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _edge.follow(oldWidget);
+    _edge.follow(
+      value: widget.value,
+      min: widget.min,
+      max: widget.max,
+      inert: widget.inert,
+      wasInert: oldWidget.inert,
+    );
   }
 
   @override
   void dispose() {
-    _edge.dispose();
+    _edge.dispose(onDragEnd: widget.onDragEnd, onChangeEnd: widget.onChangeEnd);
     super.dispose();
   }
 
@@ -160,28 +175,29 @@ class _ZsResizeEdgeState extends State<ZsResizeEdge> with SingleTickerProviderSt
 String _points(ZsLocalizations strings, double value) => strings.resizePoints((value * 10).round() / 10);
 
 /// What the edge owns beside its widget: the window-wide cursor's portal, the animated reset, the drag, the value it
-/// last reported and how long the pointer has rested on it. It reads the edge's widget and context through the
-/// [_ZsResizeEdgeState] it lives and dies with, which is also the reset's vsync, and notifies where the edge used to
-/// rebuild: when a drag starts and ends and when the hover ages or ends.
+/// last reported and how long the pointer has rested on it. It is built with the edge's vsync, keeps the width and
+/// limits it was last handed for the reset's ticks, and notifies where the edge used to rebuild: when a drag starts
+/// and ends and when the hover ages or ends. The edge's callbacks come in with each call; the reset's ticks reach them
+/// through the listeners the edge adds to [reset].
 class _EdgeDrag extends ChangeNotifier {
-  _EdgeDrag(this._state) : _reset = AnimationController(vsync: _state) {
-    _reset
-      ..addListener(_resetTick)
-      ..addStatusListener(_resetStatus);
-  }
-
-  final _ZsResizeEdgeState _state;
+  _EdgeDrag(TickerProvider vsync) : reset = AnimationController(vsync: vsync);
 
   /// Holds the cursor for the whole window while dragging.
   final portal = OverlayPortalController(debugLabel: 'ZsResizeEdge');
 
-  final AnimationController _reset;
+  /// The animated reset.
+  final AnimationController reset;
 
   /// Whether a drag runs.
   var dragging = false;
 
   var _dragX = 0.0;
   var _dragValue = 0.0;
+
+  /// The width and its limits as last handed in.
+  var _value = 0.0;
+  var _min = 0.0;
+  var _max = 0.0;
 
   /// The last width this edge reported, which the parent may not have passed back yet.
   double? _reported;
@@ -194,20 +210,64 @@ class _EdgeDrag extends ChangeNotifier {
   var aged = false;
   Timer? _ageing;
 
-  // Stands in for the State's `mounted`.
+  // The ageing timer may still run after the edge is gone.
   var _disposed = false;
 
-  ZsResizeEdge get _widget => _state.widget;
-
   /// The width as last reported, else as the widget has it.
-  double get value => _reported ?? _widget.value;
+  double get value => _reported ?? _value;
 
-  /// `resizeColumn`, or the one direction left at a limit.
-  MouseCursor get cursor {
+  /// Takes the widget's first [value] and its limits.
+  void attach({required double value, required double min, required double max}) {
+    _value = value;
+    _min = min;
+    _max = max;
+  }
+
+  /// Takes the new widget's [value] and limits and forgets the reported width, and drops the aged hover once the edge
+  /// turns [inert] ([wasInert] is the old widget's).
+  void follow({
+    required double value,
+    required double min,
+    required double max,
+    required bool inert,
+    required bool wasInert,
+  }) {
+    attach(value: value, min: min, max: max);
+    _reported = null;
+    if (inert && !wasInert) {
+      _ageing?.cancel();
+      aged = false;
+    }
+  }
+
+  /// Ends the edge; a drag that runs reports its end to [onDragEnd] and [onChangeEnd].
+  @override
+  void dispose({VoidCallback? onDragEnd, ValueChanged<double>? onChangeEnd}) {
+    _disposed = true;
+    _ageing?.cancel();
+    reset.dispose();
+    if (portal.isShowing) {
+      portal.hide();
+    }
+    // A host that removes the edge mid-drag (the inspector closing) still gets the drag's end; deferred, because the
+    // host's callbacks may set state, which the tree being torn down forbids.
+    if (dragging) {
+      final double value = this.value;
+      final ValueChanged<double>? changeEnd = value != _dragValue ? onChangeEnd : null;
+      scheduleMicrotask(() {
+        onDragEnd?.call();
+        changeEnd?.call(value);
+      });
+    }
+    super.dispose();
+  }
+
+  /// `resizeColumn`, or the one direction left at a limit, for an edge on [side].
+  MouseCursor cursor(ZsResizeSide side) {
     final double value = this.value;
-    final bool atMin = value <= _widget.min;
-    final bool atMax = value >= _widget.max;
-    final right = _widget.side == ZsResizeSide.right;
+    final bool atMin = value <= _min;
+    final bool atMax = value >= _max;
+    final right = side == ZsResizeSide.right;
     if (atMin && atMax) {
       return SystemMouseCursors.basic;
     }
@@ -220,101 +280,82 @@ class _EdgeDrag extends ChangeNotifier {
     return SystemMouseCursors.resizeColumn;
   }
 
-  /// Forgets the reported width once the parent passes a new widget, and the aged hover once it turns inert.
-  void follow(ZsResizeEdge oldWidget) {
-    _reported = null;
-    if (_widget.inert && !oldWidget.inert) {
-      _ageing?.cancel();
-      aged = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _ageing?.cancel();
-    _reset.dispose();
-    if (portal.isShowing) {
-      portal.hide();
-    }
-    // A host that removes the edge mid-drag (the inspector closing) still gets the drag's end; deferred, because the
-    // host's callbacks may set state, which the tree being torn down forbids.
-    if (dragging) {
-      final VoidCallback? onDragEnd = _widget.onDragEnd;
-      final double value = this.value;
-      final ValueChanged<double>? onChangeEnd = value != _dragValue ? _widget.onChangeEnd : null;
-      scheduleMicrotask(() {
-        onDragEnd?.call();
-        onChangeEnd?.call(value);
-      });
-    }
-    super.dispose();
-  }
-
-  double clamp(double value) => math.max(_widget.min, math.min(_widget.max, value));
+  double clamp(double value) => math.max(_min, math.min(_max, value));
 
   // The value at the moment of the key, which a step earlier in the same frame may already have moved.
-  void by(double delta) => settle(value + delta);
+  void by(double delta, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) =>
+      settle(value + delta, onChanged, onChangeEnd);
 
   /// Jumps to the minimum.
-  void toMin() => settle(_widget.min);
+  void toMin(ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) => settle(_min, onChanged, onChangeEnd);
 
   /// Jumps to the maximum.
-  void toMax() => settle(_widget.max);
+  void toMax(ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) => settle(_max, onChanged, onChangeEnd);
 
   /// A key step or a jump: changes the width at once and ends the change — only when it changed, so a step against a
-  /// limit never reports the clamped width as the user's (Story 11.3 review).
-  void settle(double value) {
-    _reset.stop();
+  /// limit never reports the clamped width as the user's.
+  void settle(double value, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) {
+    reset.stop();
     final double next = clamp(value);
     if (next == this.value) {
       return;
     }
-    _report(next);
-    _widget.onChangeEnd?.call(next);
+    _report(next, onChanged);
+    onChangeEnd?.call(next);
   }
 
-  /// The reset goes to [ZsResizeEdge.defaultValue] itself, not clamped to [ZsResizeEdge.max]: a narrow window's limit
-  /// is the host's to apply to what shows, and the default is what the user asked to be remembered.
-  void startReset() {
-    _reset.stop();
-    final double target = math.max(_widget.min, _widget.defaultValue);
-    final Duration duration = ZsMotion.of(_state.context).durExpand;
+  /// The reset goes to [defaultValue] itself, not clamped to the maximum: a narrow window's limit is the host's to
+  /// apply to what shows, and the default is what the user asked to be remembered. It plays over [duration]; its
+  /// ticks report through the listeners on [reset].
+  void startReset(
+    double defaultValue,
+    Duration duration,
+    ValueChanged<double> onChanged,
+    ValueChanged<double>? onChangeEnd,
+  ) {
+    reset.stop();
+    final double target = math.max(_min, defaultValue);
     if (duration == Duration.zero || target == value) {
-      _report(target);
-      _widget.onChangeEnd?.call(target);
+      _report(target, onChanged);
+      onChangeEnd?.call(target);
       return;
     }
     _resetFrom = value;
     _resetTo = target;
-    _reset
+    reset
       ..duration = duration
       ..forward(from: 0);
   }
 
-  void dragStart(DragStartDetails details) {
-    _reset.stop();
+  /// A drag starts; the cursor holds for the whole window when there is an overlay ([hasOverlay]).
+  void dragStart(DragStartDetails details, {required bool hasOverlay, required VoidCallback? onDragStart}) {
+    reset.stop();
     _dragX = details.globalPosition.dx;
     _dragValue = value;
-    if (Overlay.maybeOf(_state.context) != null) {
+    if (hasOverlay) {
       portal.show();
     }
     dragging = true;
     notifyListeners();
-    _widget.onDragStart?.call();
+    onDragStart?.call();
   }
 
-  void dragUpdate(DragUpdateDetails details) {
+  /// The pointer moved over the edge's [box]; [grow] is the direction that widens the island.
+  void dragUpdate(
+    DragUpdateDetails details, {
+    required RenderBox box,
+    required double grow,
+    required ValueChanged<double> onChanged,
+  }) {
     if (dragging) {
       // The travel in the edge's own units (a zoomed window scales them); both points through the current transform,
       // so the edge's own movement cancels out.
-      final box = _state.context.findRenderObject()! as RenderBox;
       final double travel = box.globalToLocal(details.globalPosition).dx - box.globalToLocal(Offset(_dragX, 0)).dx;
-      _report(clamp((_dragValue + travel * _widget.side._grow).roundToDouble()));
+      _report(clamp((_dragValue + travel * grow).roundToDouble()), onChanged);
     }
   }
 
-  void dragEnd([DragEndDetails? _]) {
+  void dragEnd({required VoidCallback? onDragEnd, required ValueChanged<double>? onChangeEnd}) {
     if (!dragging) {
       return;
     }
@@ -323,24 +364,25 @@ class _EdgeDrag extends ChangeNotifier {
     }
     dragging = false;
     notifyListeners();
-    _widget.onDragEnd?.call();
+    onDragEnd?.call();
     // A drag that ends where it started (or stayed clamped at a limit) changed nothing the user set.
     if (value != _dragValue) {
-      _widget.onChangeEnd?.call(value);
+      onChangeEnd?.call(value);
     }
   }
 
-  void hover(bool inside) {
+  /// The pointer entered or left the strip; a hover ages after [delay] unless the edge is [inert].
+  void hover(bool inside, {required bool inert, required Duration delay}) {
     _ageing?.cancel();
     this.inside = inside;
-    if (!inside || _widget.inert) {
+    if (!inside || inert) {
       if (aged) {
         aged = false;
         notifyListeners();
       }
       return;
     }
-    _ageing = Timer(ZsMotion.of(_state.context).delayResize, () {
+    _ageing = Timer(delay, () {
       if (!_disposed) {
         aged = true;
         notifyListeners();
@@ -348,22 +390,24 @@ class _EdgeDrag extends ChangeNotifier {
     });
   }
 
-  void _report(double value) {
-    if (value != this.value) {
-      _reported = value;
-      _widget.onChanged(value);
+  /// A tick of the reset.
+  void resetTick(ValueChanged<double> onChanged) {
+    final double t = ZsMotion.full.easeGlide.transform(reset.value);
+    _report(_resetFrom + (_resetTo - _resetFrom) * t, onChanged);
+  }
+
+  /// The reset's status: its end is the change's end.
+  void resetStatus(AnimationStatus status, ValueChanged<double> onChanged, ValueChanged<double>? onChangeEnd) {
+    if (status == AnimationStatus.completed) {
+      _report(_resetTo, onChanged);
+      onChangeEnd?.call(_resetTo);
     }
   }
 
-  void _resetTick() {
-    final double t = ZsMotion.full.easeGlide.transform(_reset.value);
-    _report(_resetFrom + (_resetTo - _resetFrom) * t);
-  }
-
-  void _resetStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      _report(_resetTo);
-      _widget.onChangeEnd?.call(_resetTo);
+  void _report(double value, ValueChanged<double> onChanged) {
+    if (value != this.value) {
+      _reported = value;
+      onChanged(value);
     }
   }
 }
@@ -380,25 +424,29 @@ class _EdgeStrip extends StatelessWidget {
     final ZsLocalizations strings = zsStrings(context);
     final double value = edge.value;
     final double grow = resize.side._grow;
+    final ValueChanged<double> onChanged = resize.onChanged;
+    final ValueChanged<double>? onChangeEnd = resize.onChangeEnd;
+    final hasOverlay = Overlay.maybeOf(context) != null;
+    void startReset() => edge.startReset(resize.defaultValue, ZsMotion.of(context).durExpand, onChanged, onChangeEnd);
     final shortcuts = <ShortcutActivator, Intent>{
       const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(
-        () => edge.by(-grow * ZsResizeEdge._step),
+        () => edge.by(-grow * ZsResizeEdge._step, onChanged, onChangeEnd),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(
-        () => edge.by(grow * ZsResizeEdge._step),
+        () => edge.by(grow * ZsResizeEdge._step, onChanged, onChangeEnd),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): VoidCallbackIntent(
-        () => edge.by(-grow * ZsResizeEdge._bigStep),
+        () => edge.by(-grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
       ),
       const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): VoidCallbackIntent(
-        () => edge.by(grow * ZsResizeEdge._bigStep),
+        () => edge.by(grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
       ),
-      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(edge.toMin),
-      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(edge.toMax),
-      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(edge.startReset),
-      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(edge.startReset),
+      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => edge.toMin(onChanged, onChangeEnd)),
+      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => edge.toMax(onChanged, onChangeEnd)),
+      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(startReset),
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(startReset),
     };
-    final MouseCursor cursor = edge.cursor;
+    final MouseCursor cursor = edge.cursor(resize.side);
     Widget strip = ZsControlCore(
       identifier: resize.identifier,
       statesController: resize.statesController,
@@ -414,26 +462,32 @@ class _EdgeStrip extends StatelessWidget {
         value: _points(strings, value),
         increasedValue: _points(strings, edge.clamp(value + ZsResizeEdge._step)),
         decreasedValue: _points(strings, edge.clamp(value - ZsResizeEdge._step)),
-        onIncrease: () => edge.by(ZsResizeEdge._step),
-        onDecrease: () => edge.by(-ZsResizeEdge._step),
+        onIncrease: () => edge.by(ZsResizeEdge._step, onChanged, onChangeEnd),
+        onDecrease: () => edge.by(-ZsResizeEdge._step, onChanged, onChangeEnd),
       ),
-      builder: (context, status) {
-        final ZsMotion motion = ZsMotion.of(context);
+      builder: (inner, status) {
+        final ZsMotion motion = ZsMotion.of(inner);
         // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
         final bool shown =
             !resize.inert && (edge.dragging || status.pressed || (status.hovered && (edge.aged || !edge.inside)));
         return MouseRegion(
-          onEnter: (_) => edge.hover(true),
-          onExit: (_) => edge.hover(false),
+          onEnter: (_) => edge.hover(true, inert: resize.inert, delay: ZsMotion.of(context).delayResize),
+          onExit: (_) => edge.hover(false, inert: resize.inert, delay: ZsMotion.of(context).delayResize),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,
             dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: edge.dragStart,
-            onHorizontalDragUpdate: edge.dragUpdate,
-            onHorizontalDragEnd: edge.dragEnd,
-            onHorizontalDragCancel: edge.dragEnd,
-            onDoubleTap: edge.startReset,
+            onHorizontalDragStart: (details) =>
+                edge.dragStart(details, hasOverlay: hasOverlay, onDragStart: resize.onDragStart),
+            onHorizontalDragUpdate: (details) => edge.dragUpdate(
+              details,
+              box: context.findRenderObject()! as RenderBox,
+              grow: grow,
+              onChanged: onChanged,
+            ),
+            onHorizontalDragEnd: (_) => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
+            onHorizontalDragCancel: () => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
+            onDoubleTap: startReset,
             child: ZsLerpBuilder<double>(
               value: shown ? 1 : 0,
               lerp: (a, b, t) => a + (b - a) * t,
@@ -450,7 +504,7 @@ class _EdgeStrip extends StatelessWidget {
         );
       },
     );
-    if (Overlay.maybeOf(context) != null) {
+    if (hasOverlay) {
       strip = OverlayPortal(
         controller: edge.portal,
         overlayChildBuilder: (context) => Positioned.fill(child: MouseRegion(cursor: cursor)),

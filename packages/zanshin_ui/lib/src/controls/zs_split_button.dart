@@ -29,6 +29,7 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
   const ZsSplitButton({
     required this.label,
     required this.entries,
+    required this.controller,
     this.onPressed,
     this.variant = ZsButtonVariant.quiet,
     this.size = ZsSplitButtonSize.md,
@@ -51,6 +52,9 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
 
   /// The alternatives the chevron opens.
   final List<ZsMenuEntry> entries;
+
+  /// The menu's controller, which the caller creates and disposes.
+  final ZsMenuController controller;
 
   /// Runs on the label's activation; null disables the label.
   final VoidCallback? onPressed;
@@ -88,6 +92,7 @@ class ZsSplitButton extends StatelessWidget implements ZsControl {
   @override
   Widget build(BuildContext context) => ZsMenuAnchor(
     entries: entries,
+    controller: controller,
     maxWidth: maxWidth,
     builder: (context, controller) => _SplitShape(button: this, controller: controller),
   );

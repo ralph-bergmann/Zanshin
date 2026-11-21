@@ -193,6 +193,12 @@ class InspectorViewModel extends ChangeNotifier {
   // Each draft with its base: the description shown when it was first kept.
   final _drafts = <String, ({InspectorDraft draft, String base})>{};
   final _open = <String>{};
+
+  /// The action row's Squash menu.
+  final squashMenu = ZsMenuController();
+
+  /// The ref chips' menus, by chip ([chipMenu]).
+  final _chipMenus = <String, ZsMenuController>{};
   var _disposed = false;
 
   // The composer (Story 10.25): the checked paths of [_key] (set up once per key by the first read), the drafts per key.
@@ -1345,12 +1351,19 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
+  /// The menu of the ref chip [key] (its kind and name).
+  ZsMenuController chipMenu(String key) => _chipMenus.putIfAbsent(key, ZsMenuController.new);
+
   @override
   void dispose() {
     _disposed = true;
     graph.removeListener(_graphChanged);
     settings.removeListener(_settingsChanged);
     _viewedStore.removeListener(_viewedChanged);
+    squashMenu.dispose();
+    for (final ZsMenuController menu in _chipMenus.values) {
+      menu.dispose();
+    }
     super.dispose();
   }
 }
@@ -1604,6 +1617,7 @@ class _Panel extends StatelessWidget {
                                     ),
                                     if (data.refs.isNotEmpty || data.tags.isNotEmpty)
                                       _Chips(
+                                        model: model,
                                         refs: data.refs,
                                         tags: data.tags,
                                         drag: graph.actionsEnabled ? graph.drag : null,
@@ -1830,7 +1844,7 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
             child: ZsControlCore(
               identifier: widget.identifier,
               focusNode: _id.idFocus,
-              onActivate: _id.copy,
+              onActivate: () => _id.copy(ZsMotion.of(context).durTooltipWarm),
               cursor: SystemMouseCursors.click,
               ring: ZsRingPlacement.outside,
               ringRadius: 3,
@@ -1862,7 +1876,8 @@ class _CopyIdController {
   /// The id as the State has it now.
   _CopyId get id => _state.widget;
 
-  Future<void> copy() async {
+  /// Copies the id; "Copied" starts the tooltips' warm window of [warmFor] as it leaves.
+  Future<void> copy(Duration warmFor) async {
     try {
       await Clipboard.setData(ClipboardData(text: id.full));
     } on Exception {
@@ -1888,6 +1903,7 @@ class _CopyIdController {
     _announce(_state.context.l10n.inspectorIdCopied);
     fade.forward(from: 0);
     _timer = Timer(_CopyId._copiedFor, () async {
+      ZsTooltip.markClosed(warmFor);
       await fade.reverse();
       if (!_disposed) {
         copied.hide();
@@ -2688,7 +2704,10 @@ class _ParentJump extends StatelessWidget {
 /// 4 9, `--radius-chip`, `--fl-hover`, the filled bookmark, the name mono `--fs-id` and the state ✓ / local / remote
 /// mono `--fs-xs`. The tag chips follow (Story 10.45): the same chip with the tag glyph, no state word, not draggable.
 class _Chips extends StatelessWidget {
-  const _Chips({required this.refs, this.tags = const <GraphRef>[], this.drag});
+  const _Chips({required this.model, required this.refs, this.tags = const <GraphRef>[], this.drag});
+
+  /// The inspector's view model, which keeps each chip's menu.
+  final InspectorViewModel model;
 
   final List<GraphRef> refs;
 
@@ -2703,7 +2722,8 @@ class _Chips extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
 
-    Widget chip(GraphRef ref, Widget child) => ZsMenuAnchor(
+    Widget chip(String kind, GraphRef ref, Widget child) => ZsMenuAnchor(
+      controller: model.chipMenu('$kind:${ref.name}@${ref.remote}'),
       // Story 10.39: a right-click copies the name as the chip shows it.
       entries: <ZsMenuEntry>[
         ZsMenuItem(
@@ -2758,6 +2778,7 @@ class _Chips extends StatelessWidget {
         children: <Widget>[
           for (final GraphRef ref in refs)
             chip(
+              'bookmark',
               ref,
               GraphDragSource(
                 drag: drag,
@@ -2786,7 +2807,7 @@ class _Chips extends StatelessWidget {
                 ),
               ),
             ),
-          for (final GraphRef tag in tags) chip(tag, body(ZI.tag, tag)),
+          for (final GraphRef tag in tags) chip('tag', tag, body(ZI.tag, tag)),
         ],
       ),
     );
@@ -2894,6 +2915,7 @@ class _Actions extends StatelessWidget {
             // description); the chevron offers both verbs.
             ZsSplitButton(
               label: strings.inspectorSquashMenu,
+              controller: model.squashMenu,
               onPressed: can && squashDisabled == null ? () => unawaited(model.squash(key)) : null,
               disabledReason: blocked ?? squashDisabled,
               tooltip: blocked ?? squashDisabled ?? squashCommand,
@@ -3064,6 +3086,9 @@ class _ChangesController extends ChangeNotifier {
 
   /// The list's context menu: the row it was opened on, and whether its path was on disk then.
   final menu = ZsMenuController();
+
+  /// The diff's options menu.
+  final diffOptions = ZsMenuController();
   final GlobalKey list = GlobalKey(debugLabel: 'inspector files list');
   InspectorListRow? menuRow;
   var _menuOnDisk = true;
@@ -3329,6 +3354,8 @@ class _ChangesController extends ChangeNotifier {
     _repeat?.cancel();
     focus.dispose();
     files.dispose();
+    menu.dispose();
+    diffOptions.dispose();
     super.dispose();
   }
 }
@@ -3577,6 +3604,7 @@ class _ChangesBody extends StatelessWidget {
                   revealAll: model.isPicked(focused),
                   whitespace: model.whitespace,
                   onWhitespaceChanged: model.setWhitespace,
+                  optionsMenu: changes.diffOptions,
                   contextLines: model.contextLines,
                   contextFromRepo: model.contextFromRepo,
                   onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),
@@ -4266,6 +4294,9 @@ class _ComposerController extends ChangeNotifier {
   /// The verb of the split button's highlighted menu row, which the preview follows meanwhile.
   ComposerVerb? highlighted;
 
+  /// The split button's menu.
+  final menu = ZsMenuController();
+
   var _disposed = false;
 
   /// The verb the preview shows: the highlighted row's while it is one of the composer's verbs, else the button's.
@@ -4356,6 +4387,7 @@ class _ComposerController extends ChangeNotifier {
     _disposed = true;
     summary.dispose();
     details.dispose();
+    menu.dispose();
     super.dispose();
   }
 }
@@ -4592,6 +4624,7 @@ class _ComposerBody extends StatelessWidget {
     final Widget runButton = alternative != null && verb != null
         ? ZsSplitButton(
             label: run,
+            controller: composer.menu,
             variant: ZsButtonVariant.primary,
             onPressed: ready ? composer.run : null,
             disabledReason: blocked,

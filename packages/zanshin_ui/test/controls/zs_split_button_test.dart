@@ -14,6 +14,7 @@ import '../helpers/zs_host.dart';
 const ZsMotion _m = ZsMotion.full;
 
 Widget _host({
+  required ZsMenuController menu,
   VoidCallback? onSplit,
   VoidCallback? onCommit,
   String? disabledReason,
@@ -30,6 +31,7 @@ Widget _host({
             Focus(focusNode: before, child: const SizedBox.square(dimension: 4)),
             ZsSplitButton(
               label: 'Split',
+              controller: menu,
               variant: ZsButtonVariant.primary,
               size: size ?? ZsSplitButtonSize.md,
               onPressed: onSplit ?? () {},
@@ -60,10 +62,14 @@ void main() {
   setUpIconRegistry();
   useMacFocus();
 
+  late ZsMenuController menuController;
+  setUp(() => menuController = ZsMenuController());
+  tearDown(() => menuController.dispose());
+
   testWidgets('a click on the label runs it; the chevron opens the menu below the button', (tester) async {
     var split = 0;
     var commit = 0;
-    await tester.pumpWidget(_host(onSplit: () => split++, onCommit: () => commit++));
+    await tester.pumpWidget(_host(menu: menuController, onSplit: () => split++, onCommit: () => commit++));
     await tester.tap(find.text('Split'));
     await tester.pump();
     expect(split, 1);
@@ -84,11 +90,11 @@ void main() {
   });
 
   testWidgets('30 high at md, 26 at sm', (tester) async {
-    await tester.pumpWidget(_host());
+    await tester.pumpWidget(_host(menu: menuController));
     final Finder button = find.byType(ZsSplitButton);
     final Size md = tester.getSize(button);
     expect(md.height, 30);
-    await tester.pumpWidget(_host(size: ZsSplitButtonSize.sm));
+    await tester.pumpWidget(_host(menu: menuController, size: ZsSplitButtonSize.sm));
     final Size sm = tester.getSize(button);
     expect(sm.height, 26);
   });
@@ -98,7 +104,7 @@ void main() {
       var split = 0;
       final before = FocusNode();
       addTearDown(before.dispose);
-      await tester.pumpWidget(_host(onSplit: () => split++, before: before));
+      await tester.pumpWidget(_host(menu: menuController, onSplit: () => split++, before: before));
       before.requestFocus();
       await tester.pump();
       // ignore: prefer-moving-to-variable, presses the key again after a state change
@@ -128,7 +134,7 @@ void main() {
 
   testWidgets('a disabled label keeps the chevron working', (tester) async {
     var split = 0;
-    await tester.pumpWidget(_host(onSplit: () => split++, disabledReason: 'Another action runs'));
+    await tester.pumpWidget(_host(menu: menuController, onSplit: () => split++, disabledReason: 'Another action runs'));
     await tester.tap(find.text('Split'), warnIfMissed: false);
     await tester.pump();
     expect(split, 0);
@@ -139,7 +145,7 @@ void main() {
 
   testWidgets('VoiceOver: the label is a button named by it, the chevron "More Split actions"', (tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
-    await tester.pumpWidget(_host());
+    await tester.pumpWidget(_host(menu: menuController));
     expect(
       tester.getSemantics(_part('composer-run')),
       matchesSemantics(

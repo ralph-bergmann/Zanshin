@@ -2395,6 +2395,7 @@ class _WhitespaceIgnored extends StatelessWidget {
                   onPartToggled: model.togglePart,
                   whitespace: model.whitespace,
                   onWhitespaceChanged: model.setWhitespace,
+                  optionsMenu: model.diffOptions,
                   ignoring: model.whitespace == DiffWhitespaceSetting.showAll ? null : _ignoring,
                   contextLines: model.contextLines,
                   onContextLinesChanged: model.setContextLines,
@@ -2423,8 +2424,15 @@ String _movedField(String kind, int i) {
 /// [_WhitespaceIgnored]'s picked parts, whitespace mode and context lines.
 class _WhitespaceIgnoredModel extends ChangeNotifier {
   final picked = <HunkKey>{};
+  final diffOptions = ZsMenuController();
   DiffWhitespaceSetting whitespace = DiffWhitespaceSetting.ignoreAll;
   int? contextLines = 3;
+
+  @override
+  void dispose() {
+    diffOptions.dispose();
+    super.dispose();
+  }
 
   void togglePart(HunkKey part) {
     if (!picked.remove(part)) {
@@ -2736,6 +2744,12 @@ class _CardMenuOpen extends StatelessWidget {
 class _CardMenuOpenModel extends ChangeNotifier {
   final menu = ZsMenuController();
 
+  @override
+  void dispose() {
+    menu.dispose();
+    super.dispose();
+  }
+
   void start() => WidgetsBinding.instance.addPostFrameCallback((_) => menu.open(position: const Offset(24, 24)));
 }
 
@@ -2789,6 +2803,7 @@ class _FileMenuModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _toasts.dispose();
+    menu.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();
   }

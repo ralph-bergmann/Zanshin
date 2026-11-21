@@ -20,6 +20,7 @@ import 'package:zanshin_ui/zanshin_ui.dart'
         ZsCheckbox,
         ZsColors,
         ZsMenuButton,
+        ZsMenuController,
         ZsMenuEntry,
         ZsMenuHeader,
         ZsMenuItem,
@@ -1827,6 +1828,10 @@ void main() {
   });
 
   group('Story 10.33 / 10.41: whitespace ignored', () {
+    late ZsMenuController optionsMenu;
+    setUp(() => optionsMenu = ZsMenuController());
+    tearDown(() => optionsMenu.dispose());
+
     // The file as the ignoring read lists it: [specs]' lines in one hunk, and the whitespace-only lines.
     FileDiff ignoring(List<String> specs, {List<String> spaces = const <String>[]}) => FileDiff(
       path: 'src/main.rs',
@@ -2230,6 +2235,7 @@ void main() {
           onPartToggled: onPart ?? (_) {},
           whitespace: whitespace,
           onWhitespaceChanged: onWhitespace ?? (_) {},
+          optionsMenu: optionsMenu,
           ignoring: whitespace == DiffWhitespaceSetting.showAll ? null : ignoring,
           contextLines: context,
           onContextLinesChanged: onContext ?? (_) {},

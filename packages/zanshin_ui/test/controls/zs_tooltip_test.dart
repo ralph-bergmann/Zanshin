@@ -127,54 +127,29 @@ void main() {
     await tester.pump(_m.durTooltipWarm);
   });
 
-  testWidgets('a bubble follows a swapped animation: only the new one warms the next tooltip', (tester) async {
+  testWidgets("a bubble host's markClosed warms the next tooltip for the warm window it names", (tester) async {
     ZsTooltip.resetWarmWindow();
     addTearDown(ZsTooltip.resetWarmWindow);
-    final first = AnimationController(vsync: const TestVSync(), value: 1, duration: _m.durExit);
-    final second = AnimationController(vsync: const TestVSync(), value: 1, duration: _m.durExit);
-    addTearDown(first.dispose);
-    addTearDown(second.dispose);
-    Widget tree(Animation<double> animation) => zsHost(
-      SizedBox.expand(
-        child: Stack(
-          children: <Widget>[
-            ZsTooltipBubble(animation: animation, message: 'Bubble'),
-            Positioned(
-              left: 300,
-              top: 200,
-              child: ZsTooltip(
-                message: 'New change',
-                child: ZsControlCore(
-                  onActivate: () {},
-                  semantics: const SemanticsProperties(button: true, label: 'New'),
-                  builder: (context, status) => const SizedBox(width: 60, height: 30),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-      overlay: true,
-    );
-    await tester.pumpWidget(tree(first));
-    await tester.pumpWidget(tree(second));
+    await tester.pumpWidget(_window(at: const Offset(300, 200)));
     final Finder label = find.text('New change');
-    first.reverse();
+    ZsTooltip.markClosed(_m.durTooltipWarm);
     await tester.pump();
     final TestGesture mouse = await hover(tester, find.byType(ZsControlCore));
-    await tester.pump(_m.durHover);
-    expect(label, findsNothing, reason: 'cold: the old animation no longer reports');
-    await mouse.moveTo(Offset.zero);
-    await tester.pump(_m.delayTooltip);
-    second.reverse();
     await tester.pump();
+    await tester.pump(_m.durHover);
+    expect(label, findsOneWidget, reason: 'warm: no --delay-tooltip');
+    await mouse.moveTo(Offset.zero);
+    await _fade(tester, _m.durExit);
+    await tester.pump(_m.durTooltipWarm);
+
+    ZsTooltip.markClosed(_m.durTooltipWarm);
+    await tester.pump(_m.durTooltipWarm);
     await mouse.moveTo(tester.getCenter(find.byType(ZsControlCore)));
     await tester.pump();
     await tester.pump(_m.durHover);
-    expect(label, findsOneWidget, reason: 'warm: the new animation reported its closing');
+    expect(label, findsNothing, reason: 'cold: the warm window is over');
     await mouse.moveTo(Offset.zero);
-    await tester.pump(_m.durExit);
-    await tester.pump(_m.durTooltipWarm);
+    await tester.pump(_m.delayTooltip);
   });
 
   testWidgets('Esc hides it; pressing the control hides it', (tester) async {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,8 +46,8 @@ const _subject = 'feat(onboarding): swipe gestures';
 /// A button that opens the menu, with a focusable neighbour before it.
 Widget _host({
   required FocusNode button,
+  required ZsMenuController controller,
   List<ZsMenuEntry>? entries,
-  ZsMenuController? controller,
   Alignment alignment = Alignment.center,
   Widget? extra,
   String? semanticLabel,
@@ -125,12 +126,13 @@ Offset _inTriangle(WidgetTester tester, Offset last, double a, double b, double 
 const _dirty = Color(0xFFFACC15);
 const _longBookmark = 'feature/a-bookmark-name-long-enough-to-pass-the-limit';
 
-Widget _projectHost({required FocusNode button, String? semanticLabel}) => zsHost(
+Widget _projectHost({required FocusNode button, required ZsMenuController controller, String? semanticLabel}) => zsHost(
   ColoredBox(
     color: const Color(0x00000000),
     child: SizedBox.expand(
       child: Align(
         child: ZsMenuAnchor(
+          controller: controller,
           width: 300,
           cmdMaxWidth: 130,
           semanticLabel: semanticLabel,
@@ -161,15 +163,23 @@ void main() {
   useMacFocus();
 
   late FocusNode button;
+  late ZsMenuController menu;
   late SemanticsHandle handle;
-  setUp(() => button = FocusNode(debugLabel: 'opener'));
-  tearDown(() => button.dispose());
+  setUp(() {
+    button = FocusNode(debugLabel: 'opener');
+    menu = ZsMenuController();
+  });
+  tearDown(() {
+    button.dispose();
+    menu.dispose();
+  });
 
   testWidgets('wrap wraps the built row (Story 10.10); the row still activates', (tester) async {
     var ran = 0;
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: <ZsMenuEntry>[
           ZsMenuItem(
             label: 'main',
@@ -199,6 +209,7 @@ void main() {
       await tester.pumpWidget(
         _host(
           button: button,
+          controller: menu,
           appearance: ZsAppearance(density: density),
         ),
       );
@@ -217,7 +228,7 @@ void main() {
       Transform.scale(
         scale: 1.25,
         alignment: Alignment.topLeft,
-        child: _host(button: button, alignment: Alignment.topLeft),
+        child: _host(button: button, controller: menu, alignment: Alignment.topLeft),
       ),
     );
     final TestGesture mouse = await _openSubmenuByPointer(tester);
@@ -234,7 +245,7 @@ void main() {
 
   testWidgets('↑ ↓ move and wrap, skipping disabled rows; Home End', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     expect(find.text('New change'), findsOneWidget);
     // ignore: prefer-moving-to-variable, presses the key again after a state change
@@ -265,7 +276,7 @@ void main() {
 
   testWidgets('typeahead: "co" within --dur-typeahead; a late "c" searches on from the next row', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
@@ -283,7 +294,7 @@ void main() {
 
   testWidgets('→ opens a submenu with its first row highlighted; ← and Esc close only the submenu', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
@@ -314,7 +325,7 @@ void main() {
   });
 
   testWidgets('← on the top level does nothing; Esc closes it and focus returns to the opener', (tester) async {
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     expect(button.hasPrimaryFocus, isFalse, reason: 'focus moved into the menu');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
@@ -330,7 +341,7 @@ void main() {
   });
 
   testWidgets('a click outside closes it', (tester) async {
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     await tester.tapAt(const Offset(10, 10));
     await tester.pump();
@@ -341,6 +352,7 @@ void main() {
 
   testWidgets("a click inside the anchor's own area closes the menu and is consumed", (tester) async {
     final controller = ZsMenuController();
+    addTearDown(controller.dispose);
     var taps = 0;
     await tester.pumpWidget(
       zsHost(
@@ -393,6 +405,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: _entries(
           submenu: const <ZsMenuEntry>[
             ZsMenuNote('A note'),
@@ -425,13 +438,14 @@ void main() {
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: _entries(onCommit: () => showDialog.value = true),
         extra: ValueListenableBuilder<bool>(
           valueListenable: showDialog,
           builder: (context, open, _) => open
               ? Positioned.fill(
                   child: _FocusProbe(
-                    onInit: () => focusAtDialog = FocusManager.instance.primaryFocus,
+                    onBuild: () => focusAtDialog ??= FocusManager.instance.primaryFocus,
                     child: ZsConfirmDialog(
                       title: 'Commit?',
                       confirmLabel: 'Commit',
@@ -471,6 +485,7 @@ void main() {
 
   testWidgets('opened again while it is open, the menu keeps its opener', (tester) async {
     final controller = ZsMenuController();
+    addTearDown(controller.dispose);
     await tester.pumpWidget(_host(button: button, controller: controller));
     await _openByKey(tester, button);
     controller.open();
@@ -487,6 +502,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: const <ZsMenuEntry>[ZsMenuItem(label: 'Undo', enabled: false)],
       ),
     );
@@ -499,6 +515,7 @@ void main() {
 
   testWidgets('an opener that is gone gets no focus request and nothing throws', (tester) async {
     final controller = ZsMenuController();
+    addTearDown(controller.dispose);
     final other = FocusNode();
     addTearDown(other.dispose);
     await tester.pumpWidget(_host(button: button, controller: controller));
@@ -525,7 +542,7 @@ void main() {
   });
 
   testWidgets('a submenu opens after --delay-submenu on hover', (tester) async {
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await tester.tap(find.text('Actions'));
     await tester.pump();
     await tester.pump(_m.durMenu);
@@ -542,7 +559,7 @@ void main() {
     tester,
   ) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button, alignment: Alignment.topLeft));
+    await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
     final TestGesture mouse = await _openSubmenuByPointer(tester);
     final Offset last = tester.getCenter(find.text('More'));
     final Rect commit = tester.getRect(find.bySemanticsLabel('Commit'));
@@ -563,7 +580,7 @@ void main() {
 
   testWidgets('reaching the submenu cancels the pending switch to the row crossed on the way', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button, alignment: Alignment.topLeft));
+    await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
     final TestGesture mouse = await _openSubmenuByPointer(tester);
     final Offset point = _inTriangle(tester, tester.getCenter(find.text('More')), .3, .1, .6);
     expect(tester.getRect(find.bySemanticsLabel('Commit')).contains(point), isTrue);
@@ -581,7 +598,7 @@ void main() {
 
   testWidgets('leaving row and triangle for another row closes the submenu after --delay-submenu-out', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button, alignment: Alignment.topLeft));
+    await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topLeft));
     final TestGesture mouse = await _openSubmenuByPointer(tester);
     // Left of the pointer's last spot: outside the triangle, which opens toward the submenu on the right.
     final Rect compare = tester.getRect(find.bySemanticsLabel('Compare'));
@@ -598,7 +615,7 @@ void main() {
   });
 
   testWidgets('without room on the right the submenu opens to the left, 8 px inside the window', (tester) async {
-    await tester.pumpWidget(_host(button: button, alignment: Alignment.topRight));
+    await tester.pumpWidget(_host(button: button, controller: menu, alignment: Alignment.topRight));
     await tester.tap(find.text('Actions'));
     await tester.pump();
     await tester.pump(_m.durMenu);
@@ -613,7 +630,7 @@ void main() {
   });
 
   testWidgets('the highlight is solid --accent with --accent-ink; a danger row tints --danger-hover', (tester) async {
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
@@ -628,7 +645,7 @@ void main() {
 
   testWidgets('VoiceOver: the menu is named by its subject; a check row is checked', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     expect(find.bySemanticsLabel(_subject), findsWidgets);
     expect(find.bySemanticsLabel('New change, jj new'), findsOneWidget, reason: 'a row with a command reads it last');
@@ -641,7 +658,7 @@ void main() {
 
   testWidgets('VoiceOver: semanticLabel names a menu without a subject, which shows no head', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_projectHost(button: button, semanticLabel: 'Project'));
+    await tester.pumpWidget(_projectHost(button: button, controller: menu, semanticLabel: 'Project'));
     await _openByKey(tester, button);
     final Finder panel = find.byType(ZsMenuPanel);
     expect(tester.getSemantics(panel), isSemantics(label: 'Project'));
@@ -653,7 +670,7 @@ void main() {
     tester,
   ) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button, semanticLabel: 'Change menu'));
+    await tester.pumpWidget(_host(button: button, controller: menu, semanticLabel: 'Change menu'));
     await _openByKey(tester, button);
     final Finder panel = find.byType(ZsMenuPanel);
     expect(tester.getSemantics(panel), isSemantics(label: 'Change menu'));
@@ -663,7 +680,7 @@ void main() {
 
   testWidgets('VoiceOver: without semanticLabel the subject names the menu and fills its head', (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     final Finder panel = find.byType(ZsMenuPanel);
     expect(tester.getSemantics(panel), isSemantics(label: _subject));
@@ -673,7 +690,7 @@ void main() {
 
   testWidgets("VoiceOver: a submenu does not take its menu's semanticLabel", (tester) async {
     handle = tester.ensureSemantics();
-    await tester.pumpWidget(_host(button: button, semanticLabel: 'Change menu'));
+    await tester.pumpWidget(_host(button: button, controller: menu, semanticLabel: 'Change menu'));
     await _openSubmenuByPointer(tester);
     final Finder submenu = find.ancestor(of: find.text('Change id'), matching: find.byType(ZsMenuPanel)).first;
     expect(tester.getSemantics(submenu).label, isEmpty);
@@ -682,7 +699,7 @@ void main() {
   });
 
   testWidgets('without a width the menu is 250–320 wide; with one it is exactly that wide', (tester) async {
-    await tester.pumpWidget(_host(button: button));
+    await tester.pumpWidget(_host(button: button, controller: menu));
     await _openByKey(tester, button);
     final Finder material = find.byType(ZsMenuMaterial);
     final Size free = tester.getSize(material);
@@ -691,7 +708,7 @@ void main() {
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
 
-    await tester.pumpWidget(_projectHost(button: button));
+    await tester.pumpWidget(_projectHost(button: button, controller: menu));
     await _openByKey(tester, button);
     final Size fixed = tester.getSize(material);
     expect(fixed.width, 300);
@@ -701,7 +718,7 @@ void main() {
     const wide = <ZsMenuEntry>[
       ZsMenuItem(label: 'Revert', cmd: 'jj revert -r kxwsnptm -B @ --and-a-long-tail-of-flags'),
     ];
-    await tester.pumpWidget(_host(button: button, entries: wide, cmdMaxWidth: 250));
+    await tester.pumpWidget(_host(button: button, controller: menu, entries: wide, cmdMaxWidth: 250));
     await _openByKey(tester, button);
     final Finder material = find.byType(ZsMenuMaterial);
     final Size byDefault = tester.getSize(material);
@@ -710,14 +727,14 @@ void main() {
     await tester.pump(_m.durExit + const Duration(milliseconds: 1));
     await tester.pump();
 
-    await tester.pumpWidget(_host(button: button, entries: wide, cmdMaxWidth: 250, maxWidth: 360));
+    await tester.pumpWidget(_host(button: button, controller: menu, entries: wide, cmdMaxWidth: 250, maxWidth: 360));
     await _openByKey(tester, button);
     final Size withMaxWidth = tester.getSize(material);
     expect(withMaxWidth.width, 360);
   });
 
   testWidgets('a command longer than cmdMaxWidth ends in an ellipsis at 130; a short one is whole', (tester) async {
-    await tester.pumpWidget(_projectHost(button: button));
+    await tester.pumpWidget(_projectHost(button: button, controller: menu));
     await _openByKey(tester, button);
     final Finder bookmark = find.text(_longBookmark);
     expect(tester.getSize(bookmark).width, lessThanOrEqualTo(130));
@@ -726,7 +743,7 @@ void main() {
   });
 
   testWidgets('a strong row is semibold, the others regular', (tester) async {
-    await tester.pumpWidget(_projectHost(button: button));
+    await tester.pumpWidget(_projectHost(button: button, controller: menu));
     await _openByKey(tester, button);
     expect(tester.widget<Text>(find.text('MyApp')).style?.fontWeight, ZsType.fwSemibold);
     expect(tester.widget<Text>(find.text('api-server')).style?.fontWeight, FontWeight.w400);
@@ -735,7 +752,7 @@ void main() {
   testWidgets('the dot paints 6 px 8 after the label; its --accent-ink ring shows only while the row is highlighted', (
     tester,
   ) async {
-    await tester.pumpWidget(_projectHost(button: button));
+    await tester.pumpWidget(_projectHost(button: button, controller: menu));
     await _openByKey(tester, button);
     final Finder panel = find.byType(ZsMenuPanel);
     final PaintPattern ringed = paints..something(circleOf(radius: 3.5, color: ZsColors.night.accentInk));
@@ -764,7 +781,7 @@ void main() {
     "VoiceOver reads the label, the dot's meaning and the command; the rows are radio items, the open one checked",
     (tester) async {
       handle = tester.ensureSemantics();
-      await tester.pumpWidget(_projectHost(button: button));
+      await tester.pumpWidget(_projectHost(button: button, controller: menu));
       await _openByKey(tester, button);
       expect(
         tester.getSemantics(find.bySemanticsLabel('MyApp, uncommitted changes, $_longBookmark')),
@@ -786,6 +803,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: const <ZsMenuEntry>[
           ZsMenuItem(label: 'New change'),
           ZsMenuNote('Immutable'),
@@ -821,6 +839,7 @@ void main() {
     await tester.pumpWidget(
       _host(
         button: button,
+        controller: menu,
         entries: const <ZsMenuEntry>[
           ZsMenuItem(label: 'Split', cmd: 'jj split -r abc', note: note, noteIcon: ZI.bookmark),
           ZsMenuItem(label: 'Commit', cmd: 'jj commit'),
@@ -850,7 +869,9 @@ void main() {
     final heard = <String>[];
     ZsMenuItem row(String label) =>
         ZsMenuItem(label: label, onHighlight: (on) => heard.add('$label ${on ? 'on' : 'off'}'));
-    await tester.pumpWidget(_host(button: button, entries: <ZsMenuEntry>[row('Split'), row('Commit')]));
+    await tester.pumpWidget(
+      _host(button: button, controller: menu, entries: <ZsMenuEntry>[row('Split'), row('Commit')]),
+    );
     await _openByKey(tester, button);
     // ignore: prefer-moving-to-variable, presses the key again after a state change
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
@@ -881,29 +902,109 @@ void main() {
     expect(heard, <String>['Commit on', 'Commit off']);
     await mouse.removePointer();
   });
+
+  group('a session that its anchor leaving ends', () {
+    Widget anchor(ZsMenuController controller, {VoidCallback? onClose}) => zsHost(
+      Align(
+        child: ZsMenuAnchor(
+          controller: controller,
+          entries: _entries(),
+          onClose: onClose,
+          builder: (context, controller) => ZsButton(label: 'Actions', focusNode: button, onPressed: controller.open),
+        ),
+      ),
+      overlay: true,
+      icons: true,
+    );
+
+    testWidgets('a listener hears the menu open with isOpen already true', (tester) async {
+      final heard = <bool>[];
+      menu.addListener(() => heard.add(menu.isOpen));
+      await tester.pumpWidget(anchor(menu));
+      await _openByKey(tester, button);
+      expect(heard, contains(true));
+      expect(heard.first, isTrue);
+    });
+
+    testWidgets('reports onClose once and the close to listeners, after the frame', (tester) async {
+      final phases = <SchedulerPhase>[];
+      var heard = 0;
+      menu
+        ..addListener(() => heard++)
+        ..open();
+      expect(menu.isOpen, isFalse, reason: 'without an anchor open does nothing');
+      await tester.pumpWidget(anchor(menu, onClose: () => phases.add(tester.binding.schedulerPhase)));
+      await _openByKey(tester, button);
+      expect(menu.isOpen, isTrue);
+      heard = 0;
+      await tester.pumpWidget(zsHost(const SizedBox.shrink(), overlay: true, icons: true));
+      expect(phases, <SchedulerPhase>[SchedulerPhase.idle]);
+      expect(heard, 1);
+      expect(menu.isOpen, isFalse);
+      expect(find.text('New change'), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      expect(phases, hasLength(1));
+      menu.open();
+      expect(menu.isOpen, isFalse, reason: 'the anchor is gone');
+    });
+
+    testWidgets('a controller handed to a new anchor ends the old session; the new one drives the menu', (
+      tester,
+    ) async {
+      final other = ZsMenuController();
+      addTearDown(other.dispose);
+      var closes = 0;
+      await tester.pumpWidget(anchor(menu, onClose: () => closes++));
+      await _openByKey(tester, button);
+      await tester.pumpWidget(anchor(other, onClose: () => closes++));
+      expect(closes, 1);
+      expect(menu.isOpen, isFalse);
+      expect(other.isOpen, isFalse);
+      menu.open();
+      other.open();
+      await tester.pump();
+      await tester.pump(_m.durMenu);
+      expect(menu.isOpen, isFalse);
+      expect(other.isOpen, isTrue);
+      expect(find.text('New change'), findsOneWidget);
+    });
+
+    testWidgets('a controller its owner disposed by then hears nothing and nothing throws', (tester) async {
+      final owned = ZsMenuController();
+      final shown = ValueNotifier<bool>(true);
+      addTearDown(shown.dispose);
+      var closes = 0;
+      await tester.pumpWidget(
+        ValueListenableBuilder<bool>(
+          valueListenable: shown,
+          builder: (context, show, _) =>
+              show ? anchor(owned, onClose: () => closes++) : zsHost(const SizedBox.shrink(), overlay: true),
+        ),
+      );
+      await _openByKey(tester, button);
+      shown.value = false;
+      // One frame without flushing microtasks: the anchor goes, then its owner disposes the controller.
+      tester.binding
+        ..handleBeginFrame(null)
+        ..handleDrawFrame();
+      owned.dispose();
+      await tester.pump();
+      expect(closes, 0);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
-/// Records the focus at the moment it is first built.
-// WHY: a test harness that reports the focus from its State's `initState`, the moment the widget under test mounts it;
-// no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget
-class _FocusProbe extends StatefulWidget {
-  const _FocusProbe({required this.onInit, required this.child});
+/// Calls [onBuild] whenever it builds, before [child] mounts; the test records the focus of its first build.
+class _FocusProbe extends StatelessWidget {
+  const _FocusProbe({required this.onBuild, required this.child});
 
-  final VoidCallback onInit;
+  final VoidCallback onBuild;
   final Widget child;
 
   @override
-  State<_FocusProbe> createState() => _FocusProbeState();
-}
-
-class _FocusProbeState extends State<_FocusProbe> {
-  @override
-  void initState() {
-    super.initState();
-    widget.onInit();
+  Widget build(BuildContext context) {
+    onBuild();
+    return child;
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

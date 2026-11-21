@@ -110,19 +110,10 @@ Widget _everything(ZsAppearance appearance) => zsHost(
   appearance: appearance,
 );
 
-/// A stateful leaf, to prove that content keeps its state when the glass turns solid and back.
-// WHY: the test "… paints every glass solid, and switching it at runtime swaps both ways" reads this widget's State
-// objects with `tester.stateList` and checks that the same ones survive the switch; a test harness whose State is
-// what the test observes; no accepted reason, for Ralph.
-// ignore: inject_lints/avoid_stateful_widget, avoid-unnecessary-stateful-widgets
-class _Probe extends StatefulWidget {
+/// A leaf whose elements the test compares, to prove that content keeps its state when the glass turns solid and back.
+class _Probe extends StatelessWidget {
   const _Probe();
 
-  @override
-  State<_Probe> createState() => _ProbeState();
-}
-
-class _ProbeState extends State<_Probe> {
   @override
   Widget build(BuildContext context) => const SizedBox(width: 100, height: 20);
 }
@@ -304,16 +295,16 @@ void main() {
         await tester.pumpWidget(solidApp);
         await expectSolid(solidNow: true);
         final Finder probe = find.byType(_Probe);
-        final Iterable<State> statesBefore = tester.stateList(probe);
-        final List<State> probes = statesBefore.toList();
+        final Iterable<Element> elementsBefore = tester.elementList(probe);
+        final List<Element> probes = elementsBefore.toList();
         expect(probes, hasLength(2));
 
         await tester.pumpWidget(_everything(translucent));
         await expectSolid(solidNow: false);
         await tester.pumpWidget(solidApp);
         await expectSolid(solidNow: true);
-        final Iterable<State> statesAfter = tester.stateList(probe);
-        expect(statesAfter.toList(), probes, reason: 'the content kept its state');
+        final Iterable<Element> elementsAfter = tester.elementList(probe);
+        expect(elementsAfter.toList(), probes, reason: 'the content kept its state');
       });
     }
   }

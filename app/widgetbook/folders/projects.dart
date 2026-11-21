@@ -309,6 +309,7 @@ class _CapsuleMenuOpenModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    menu.dispose();
     super.dispose();
   }
 
