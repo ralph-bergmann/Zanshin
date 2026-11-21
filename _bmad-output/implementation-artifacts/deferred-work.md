@@ -3437,7 +3437,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 12.9a (bmad-build-auto, 2026-11-21)
 
-- **Question for Ralph: `RenderFolderDropTarget` still holds its `FolderDropTarget` widget.** Low.
+- ~~**Question for Ralph: `RenderFolderDropTarget` still holds its `FolderDropTarget` widget.**~~ — RESOLVED 2026-11-21 (spec-12-10-epic-12-check-leftovers, commit 6943b173): the render object keeps `onDrop`, `onDragUpdate` and `onDragExit` as fields of its own, set in `createRenderObject` / `updateRenderObject`; it has no `Widget` field any more, and the barrel is unchanged. Low.
   - `packages/zanshin_shell/lib/src/folder_drop_target.dart`: the render object keeps the widget in a public field, and the drop dispatcher reads its callbacks from it when a drop arrives. It is a render object, not a controller, so the controller rule and the witness search do not cover it; the story moved only the view registration into it.
   - **Follow-up:** leave it; or hand the callbacks to the render object as fields of their own. The barrel exports only `FolderDragDetails` and `FolderDropTarget`, so that change stays inside `zanshin_shell` (the spec's note calls it a public API change; the review found it is not). Decided 2026-11-21 (Ralph, console session): the callbacks become fields of their own. Covered by Story 12.10.
 - **Note for Story 12.9b: `ZsHoverPressBuilder`'s builder takes named flags.** Low.
@@ -3468,10 +3468,10 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Claude's real-app check after the Epic 12 loop (console session, 2026-11-21)
 
-- **A click on a Projects tree row or a jj log Configurations list item selects it without moving keyboard focus there.** Low.
+- ~~**A click on a Projects tree row or a jj log Configurations list item selects it without moving keyboard focus there.**~~ — RESOLVED 2026-11-21 (spec-12-10-epic-12-check-leftovers, commit 6943b173): a click also gives the row keyboard focus, so ↑/↓ continue in the list; in the tree focus then follows a selection a drag or an add changes, and a context menu or ••• moves focus to its row only when another row holds it. Low.
   - The next arrow key moves focus elsewhere (to Settings… in the Projects sidebar, to the Configurations toolbar's +). `projects_tree.dart` `_tapped` selects only, and did the same before Story 12.9a (`b5c1f375`); the Configurations list's `FocusableActionDetector` is unchanged as well. Pre-existing, not from the refactor; it is the arrow-key oddity Story 12.9b reported.
   - **Follow-up:** Ralph decides whether a click gives the list keyboard focus, as Finder does; or "leave it". Decided 2026-11-21 (Ralph, console session): as Finder does. Covered by Story 12.10.
-- **A remote added outside the app reaches neither an open Settings window nor the toolbar's Fetch and Push until a Reload.** Low.
+- ~~**A remote added outside the app reaches neither an open Settings window nor the toolbar's Fetch and Push until a Reload.**~~ — RESOLVED 2026-11-21 (spec-12-10-epic-12-check-leftovers, commit 6943b173): `SyncModel` and an open Settings window read the remotes again when the graph lands at a new operation (`jj git remote add` / `remove` write one); an open Push sheet is left alone, since a reload would reset its chosen remotes; `jj git remote set-url` writes no operation and still needs a Reload. Low.
   - After `jj git remote add` in a temp repo, the bookmarks from the same CLI run showed up at once, but Settings › Project kept "No remotes yet" until the window was reopened (`SettingsViewModel` reads the remotes when the window opens and after a config-file save, the same before Story 12.9a), and Change › Push… stayed disabled until Reload.
   - **Follow-up:** re-read the remotes when the op log moves, as the bookmarks do; or "leave it". Decided 2026-11-21 (Ralph, console session): re-read them when the op log moves. Covered by Story 12.10.
 - **Note: Story 12.9b's two unchecked oddities, checked in the real app.** Low.

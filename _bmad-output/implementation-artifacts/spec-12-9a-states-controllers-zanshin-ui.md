@@ -19,6 +19,8 @@ deferred:
     location: >-
       packages/zanshin_shell/lib/src/folder_drop_target.dart
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (spec-12-10-epic-12-check-leftovers, commit 6943b173): the render object keeps the drop callbacks as fields of its own and no Widget field.
   - summary: >-
       ZsHoverPressBuilder's builder takes named flags (builder(context, hovered:, pressed:)), not the spec's positional ones.
     evidence: |-
