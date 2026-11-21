@@ -3374,3 +3374,21 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Note: the catalogue check of the graph was partial.** Low.
   - Looked at in Marionette: floating shell (select a card, inspector follows; right-click card menu opens), view-model viewport (select, scroll), Long history (minimap with day and year labels and viewport window, @ pill, card skeletons resolving while scrolling). Not reachable from Marionette: zoom (touch pinch is no ⌘-wheel/trackpad zoom), card drag, the gap legend popover (opens on hover or VoiceOver activation, not a pointer tap — same on the baseline). Tests cover them.
   - **Follow-up:** a glance in the next real-app run.
+
+## Surfaced in Story 12.6 (bmad-build-auto, 2026-11-21)
+
+- **Question for Ralph: the inspector's `_Description` keeps a `State` for its "Show more" flag.** Low.
+  - `app/lib/src/features/graph/graph_inspector.dart`: the flag must start closed whenever the element is replaced (it is keyed by change, and the describe form unmounts it). No listenable a parent owns has that lifetime; `InspectorViewModel` is off limits for UI state.
+  - **Follow-up:** accept the ignore; or a `ValueNotifier<bool>` in `_InspectorController`, reset by hand on each selection change and each form open/close.
+- **Question for Ralph: three widgets keep a `State` so their hover or press look ends with their element.** Low.
+  - `graph_search_field.dart` `_ClearButton` (the ✕ leaves when the field clears, usually under a still pointer), `revset_configs/revset_configs_window.dart` `_ListItem` (hover, press, focus ring; the list's children have no keys, so a state map keyed by entry would follow the id, not the pointer), `file_masks.dart` `_MaskRow`. Same case as Story 12.5's `_CollapseButton`: a `MouseRegion` that leaves the tree reports no exit.
+  - **Follow-up:** accept "interaction looks that end with the element" as an ignore reason; or a shared hover/press builder in `zanshin_ui` that hands `hovered`/`pressed` to a builder, used by these rows and buttons.
+- **Question for Ralph: `InspectorDiffView`'s `_DiffPath` keeps a `State` for its "Copied" mark and timer.** Low.
+  - `app/lib/src/features/graph/inspector_diff.dart`: the mark and its timer live exactly as long as the path's element; `InspectorDiffView` is public and stateless, and none of its callers (inspector, operation view, catalogue) owns a listenable. Logic in `_PathCopyController`.
+  - **Follow-up:** accept the ignore; or an optional `ValueListenable` parameter on `InspectorDiffView` that its callers own (public API change).
+- **Question for Ralph: `InspectorCheckReveal` keeps a `State`.** Low.
+  - `app/lib/src/features/graph/inspector_check_reveal.dart`: its `HardwareKeyboard` handler must be removed and its hover must end when the element goes. Logic in `_RevealController`.
+  - **Follow-up:** accept the ignore; or one keyboard-vs-pointer notifier owned by the inspector or shell and handed to every scope — a click in one pane would then reset every pane, a behaviour change.
+- **Note: the catalogue check of Story 12.6 was partial.** Low.
+  - Driven in Marionette: inspector (file pick, arrow keys with the check reveal, diff options menu), graph search (menu, `a:` scope, author suggestions with the ✕), the Configurations window (select, duplicate, Cancel's Discard question), the move sheet (keyboard pick, the backwards warning), the file-masks popover. Not driven: hover looks and the copy-id bubble (no hover in Marionette). Tests cover them.
+  - **Follow-up:** a glance in the next real-app run.
