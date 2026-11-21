@@ -13,7 +13,9 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport_render.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/stale_notice.dart';
+import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
+import 'package:zanshin/src/features/shell/pinned_panel.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -156,6 +158,21 @@ void main() {
     }
   });
 
+  testWidgets('controls/split-divider/interactive drags side by side, its maximum above its minimum', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=controls/split-divider/interactive'));
+    await tester.pump();
+    final Finder divider = find.byType(ZsSplitDivider);
+    final ZsSplitDivider before = tester.widget(divider);
+    expect(before.axis, Axis.horizontal);
+    expect(before.max, greaterThan(before.min));
+    await tester.drag(divider, const Offset(60, 0));
+    await tester.pump();
+    expect(tester.widget<ZsSplitDivider>(divider).value, greaterThan(before.value));
+    // Past the double-click window the divider's reset listens for.
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('graph/viewport/recording paints edges (Story 10.4)', (tester) async {
     useCatalogueWindow(tester);
     await tester.pumpWidget(catalogueAt('/?path=graph/viewport/recording&appearance={theme:night}'));
@@ -221,7 +238,7 @@ void main() {
       final GraphView viewAfterKnob = tester.widget<GraphView>(graphView);
       expect(viewAfterKnob.model, same(model), reason: 'the knob kept the model');
 
-      tester.state<ZanshinCatalogueState>(find.byType(ZanshinCatalogue)).open(route);
+      tester.widget<ZanshinCatalogue>(find.byType(ZanshinCatalogue)).model.open(route);
       await tester.pump();
       await tester.pump();
       final GraphView viewAfterReopen = tester.widget<GraphView>(graphView);
@@ -289,4 +306,44 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('graph/floating-shell/controls keeps its model across a window width change', (tester) async {
+    useCatalogueWindow(tester);
+    await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&appearance={theme:night}'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final Finder graphView = find.byType(GraphView);
+    final GraphViewModel model = tester.widget<GraphView>(graphView).model;
+
+    WidgetbookState.of(tester.element(graphView))
+        .updateQueryField(group: 'knobs', field: 'window width', value: '1400');
+    await tester.pump();
+    await tester.pump();
+    final GraphView viewAfterKnob = tester.widget<GraphView>(graphView);
+    expect(viewAfterKnob.model, same(model), reason: 'the knob kept the model');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (String path, Type loaded) in <(String, Type)>[
+    ('graph/inspector/narrow', GraphInspector),
+    ('undo-timeline/undo-timeline/panel', PinnedPanel),
+    ('projects/projects-window/tree', ProjectsWindow),
+  ]) {
+    testWidgets('$path leaves its placeholder once its model has loaded', (tester) async {
+      useCatalogueWindow(tester);
+      await tester.pumpWidget(catalogueAt('/?path=$path'));
+      final Finder content = find.byType(loaded);
+      // Real time for the file reads of the load, then pumps to show their result.
+      for (var i = 0; i < 100 && content.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      expect(content, findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

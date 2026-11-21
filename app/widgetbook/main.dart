@@ -28,12 +28,16 @@ const _windowSize = Size(1440, 900);
 /// use cases open take their inactive look from the catalogue's own [ActiveWindowTracker]. In debug builds Marionette
 /// drives it with the app's configuration and the `zanshinCatalogue.open` extension.
 Future<void> main() async {
-  final catalogue = GlobalKey<ZanshinCatalogueState>();
   if (kDebugMode) {
     MarionetteBinding.ensureInitialized(zanshinMarionetteConfiguration);
-    registerCatalogueExtension(() => catalogue.currentState!);
   } else {
     WidgetsFlutterBinding.ensureInitialized();
+  }
+  // Created once the binding exists: it listens to the shell theme through a platform channel. It lives as long as
+  // the process.
+  final catalogue = ZanshinCatalogueModel();
+  if (kDebugMode) {
+    registerCatalogueExtension(catalogue);
   }
   SemanticsBinding.instance.ensureSemantics();
   zsRingFollowsInput();
@@ -49,7 +53,7 @@ Future<void> main() async {
     builder: (context) => CatalogueWindows(
       windows: windows,
       tracker: tracker,
-      child: ZanshinCatalogue(key: catalogue),
+      child: ZanshinCatalogue(model: catalogue),
     ),
   );
   runWidget(

@@ -56,12 +56,7 @@ class _Rig {
 
   Widget host({ProjectEntry? project, List<ProjectEntry>? recent, bool actions = false}) => shellHost(
     Focus(
-      onKeyEvent: (node, event) {
-        if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-          escapes++;
-        }
-        return KeyEventResult.ignored;
-      },
+      onKeyEvent: _countEscape,
       child: ColoredBox(
         color: const Color(0x00000000),
         child: Stack(
@@ -83,6 +78,13 @@ class _Rig {
       ),
     ),
   );
+
+  KeyEventResult _countEscape(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      escapes++;
+    }
+    return KeyEventResult.ignored;
+  }
 }
 
 Finder _menu() => find.byType(ZsMenuMaterial);

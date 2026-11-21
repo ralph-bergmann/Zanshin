@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 // WHY: the windowing API is experimental and `@internal` (flutter#30701); the app's mains use it the same way.
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:zanshin/src/features/graph/graph_controls.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
@@ -41,6 +42,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../widgetbook/catalogue.dart' show catalogueAppBuilder;
+import '../widgetbook/catalogue_view_model.dart';
 import '../widgetbook/folders/projects.dart' show demoCapsule;
 import '../widgetbook/graph/fake_graph_source.dart';
 import '../widgetbook/graph/synthetic_layout.dart';
@@ -75,7 +77,10 @@ Future<void> main() async {
     builder: (context) => ZsAppearanceOverride(
       theme: ZsTheme.night,
       reduceTransparency: !_glass,
-      child: Builder(builder: (context) => catalogueAppBuilder(context, const _Scene())),
+      child: Builder(
+        builder: (context) =>
+            catalogueAppBuilder(context, _Scene(viewModelFactory: catalogueViewModelFactory(_SceneModel.new))),
+      ),
     ),
   );
   runWidget(
@@ -88,89 +93,88 @@ Future<void> main() async {
   );
 }
 
-class _Scene extends StatefulWidget {
-  const _Scene();
+class _Scene extends StatelessWidget {
+  const _Scene({required this.viewModelFactory});
 
-  @override
-  State<_Scene> createState() => _SceneState();
-}
-
-class _SceneState extends State<_Scene> {
   static const _rail = <ShellRailItem>[
     ShellRailItem(id: 'bookmarks', label: 'Bookmarks', icon: ZI.branch, preview: Text('main'), panel: Text('main')),
     ShellRailItem(id: 'undo', label: 'Undo Timeline', icon: ZI.undo, preview: Text('jj new'), panel: Text('jj new')),
   ];
 
+  final ViewModelFactory<_SceneModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (scene) => scene.start(),
+    builder: (context, scene, _) {
+      final GraphViewModel model = scene.model;
+      final GraphPreferences? preferences = scene.preferences;
+      final InspectorViewModel? inspector = scene.inspector;
+      if (preferences == null || inspector == null) {
+        return const ZsCanvas();
+      }
+      return ListenableBuilder(
+        listenable: model,
+        builder: (context, _) => FloatingShell(
+          controller: scene.shell,
+          railItems: _rail,
+          canvas: const ZsCanvas(),
+          graph: KeyedSubtree(
+            key: scene.graph,
+            child: ListenableBuilder(
+              listenable: preferences,
+              builder: (context, _) => GraphView(model: model, options: preferences.options),
+            ),
+          ),
+          projectCapsule: demoCapsule(),
+          view: GraphViewControls(model: model, preferences: preferences),
+          syncGroup: SyncIsland(onReload: model.reload),
+          newChange: NewChangeButton(model: model),
+          inspector: GraphView.inspector(inspector),
+          atPill: GraphView.atPill(model),
+        ),
+      );
+    },
+  );
+}
+
+/// The scene's graph over the synthetic layout, its settings in a temp folder, and the scripted measurement.
+class _SceneModel extends ChangeNotifier {
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_glass_profile');
   final RecordedGraphLayout _layout = syntheticLayout(10000);
   late final _source = FakeGraphSource((_) => _layout);
-  final _model = GraphViewModel();
-  final _shell = ShellController();
-  final GlobalKey _graph = GlobalKey();
-  GraphPreferences? _preferences;
-  InspectorViewModel? _inspector;
+  final model = GraphViewModel();
+  final shell = ShellController();
+  final GlobalKey graph = GlobalKey();
+  GraphPreferences? preferences;
+  InspectorViewModel? inspector;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final GraphPreferences? preferences = _preferences;
-    final InspectorViewModel? inspector = _inspector;
-    if (preferences == null || inspector == null) {
-      return const ZsCanvas();
-    }
-    return ListenableBuilder(
-      listenable: _model,
-      builder: (context, _) => FloatingShell(
-        controller: _shell,
-        railItems: _rail,
-        canvas: const ZsCanvas(),
-        graph: KeyedSubtree(
-          key: _graph,
-          child: ListenableBuilder(
-            listenable: preferences,
-            builder: (context, _) => GraphView(model: _model, options: preferences.options),
-          ),
-        ),
-        projectCapsule: demoCapsule(),
-        view: GraphViewControls(model: _model, preferences: preferences),
-        syncGroup: SyncIsland(onReload: _model.reload),
-        newChange: NewChangeButton(model: _model),
-        inspector: GraphView.inspector(inspector),
-        atPill: GraphView.atPill(_model),
-      ),
-    );
-  }
+  void start() => unawaited(_load());
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    _model.addListener(_selectFirst);
-    setState(() {
-      _preferences = GraphPreferences(store)..init(_model, _source);
-      _inspector = InspectorViewModel(
-        graph: _model,
-        details: _Details(_model),
-        // A path outside the registry: the marks live in the temp settings file.
-        viewed: ProjectViewedStore(store, '/glass-profile'),
-        settings: store,
-      );
-    });
+    model.addListener(_selectFirst);
+    preferences = GraphPreferences(store)..init(model, _source);
+    inspector = InspectorViewModel(
+      graph: model,
+      details: _Details(model),
+      // A path outside the registry: the marks live in the temp settings file.
+      viewed: ProjectViewedStore(store, '/glass-profile'),
+      settings: store,
+    );
+    notifyListeners();
   }
 
   /// Once the layout landed, selects its first mutable change other than @ (the inspector opens), then measures.
   void _selectFirst() {
-    final GraphLayout? layout = _model.layout;
+    final GraphLayout? layout = model.layout;
     if (layout == null) {
       return;
     }
-    _model.removeListener(_selectFirst);
+    model.removeListener(_selectFirst);
     for (var node = 0; node < layout.nodeCount; node++) {
       if (node != layout.workingCopyIndex && node != layout.rootIndex && !layout.isImmutable(node)) {
-        _model.select(layout.keyOf(node));
+        model.select(layout.keyOf(node));
         break;
       }
     }
@@ -222,7 +226,7 @@ class _SceneState extends State<_Scene> {
       element.visitChildren(visit);
     }
 
-    (_graph.currentContext! as Element).visitChildren(visit);
+    (graph.currentContext! as Element).visitChildren(visit);
     return found!;
   }
 }

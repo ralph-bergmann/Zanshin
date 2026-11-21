@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
+
+import '../catalogue_view_model.dart';
 
 /// The "Controls" folder: per control family a "State matrix" (rows the variants, columns the states its `.d.ts`
 /// lists, interaction states forced through a `WidgetStatesController`; DS components/controls/state-matrix.card.html)
@@ -184,7 +187,10 @@ class StateMatrix extends StatelessWidget {
                                   // A control wider than its column (a long label, a large text scale) shrinks to fit.
                                   child: FittedBox(
                                     fit: BoxFit.scaleDown,
-                                    child: _MatrixCell(state: state, build: row.build),
+                                    child: _MatrixCell(
+                                      viewModelFactory: catalogueViewModelFactory(() => _MatrixCellModel(state)),
+                                      builder: row.build,
+                                    ),
                                   ),
                                 )
                               : Text('—', style: faint),
@@ -200,24 +206,27 @@ class StateMatrix extends StatelessWidget {
   }
 }
 
-class _MatrixCell extends StatefulWidget {
-  const _MatrixCell({required this.state, required this.build});
+class _MatrixCell extends StatelessWidget {
+  const _MatrixCell({required this.viewModelFactory, required this.builder});
 
-  final MatrixState state;
-  final Widget Function(MatrixCell cell) build;
+  final ViewModelFactory<_MatrixCellModel> viewModelFactory;
+  final Widget Function(MatrixCell cell) builder;
 
   @override
-  State<_MatrixCell> createState() => _MatrixCellState();
+  Widget build(BuildContext context) => viewModelFactory(builder: (context, cell, _) => builder(cell));
 }
 
-class _MatrixCellState extends State<_MatrixCell> implements MatrixCell {
+/// A cell's [state] and the notifiers it owns; the cell's view model, so they go when the cell goes.
+class _MatrixCellModel extends ChangeNotifier implements MatrixCell {
+  _MatrixCellModel(this.state);
+
   final _owned = <ChangeNotifier>[];
 
   @override
-  late final WidgetStatesController states = own(WidgetStatesController(widget.state.forced));
+  final MatrixState state;
 
   @override
-  MatrixState get state => widget.state;
+  late final WidgetStatesController states = own(WidgetStatesController(state.forced));
 
   @override
   void dispose() {
@@ -226,9 +235,6 @@ class _MatrixCellState extends State<_MatrixCell> implements MatrixCell {
     }
     super.dispose();
   }
-
-  @override
-  Widget build(BuildContext context) => widget.build(this);
 
   @override
   T own<T extends ChangeNotifier>(T notifier) {
@@ -242,22 +248,28 @@ Widget _live(Widget child) => Center(
   child: Padding(padding: const EdgeInsets.all(24), child: child),
 );
 
-/// A control with state of its own: [build] gets the value and a setter.
-class _Stateful<T> extends StatefulWidget {
-  const _Stateful({required this.initial, required this.build, super.key});
+/// A control with state of its own: [builder] gets the value and a setter.
+class _Stateful<T> extends StatelessWidget {
+  const _Stateful({required this.viewModelFactory, required this.builder, super.key});
 
-  final T initial;
-  final Widget Function(T value, ValueChanged<T> set) build;
+  final ViewModelFactory<_Value<T>> viewModelFactory;
+  final Widget Function(T value, ValueChanged<T> set) builder;
 
   @override
-  State<_Stateful<T>> createState() => _StatefulState<T>();
+  Widget build(BuildContext context) =>
+      viewModelFactory(builder: (context, model, _) => builder(model.value, model.set));
 }
 
-class _StatefulState<T> extends State<_Stateful<T>> {
-  late T _value = widget.initial;
+/// The value of a [_Stateful] control.
+class _Value<T> extends ChangeNotifier {
+  _Value(this.value);
 
-  @override
-  Widget build(BuildContext context) => widget.build(_value, (value) => setState(() => _value = value));
+  T value;
+
+  void set(T next) {
+    value = next;
+    notifyListeners();
+  }
 }
 
 const _interaction = <MatrixState>[MatrixState.rest, MatrixState.hover, MatrixState.press, MatrixState.focus];
@@ -370,8 +382,8 @@ Widget _iconButtonInteractive(BuildContext context) {
   final int badge = context.knobs.int.slider(label: 'badge', max: 120);
   return _live(
     _Stateful<bool>(
-      initial: false,
-      build: (active, set) => ZsIconButton(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(false)),
+      builder: (active, set) => ZsIconButton(
         icon: ZI.bookmark,
         label: 'Bookmarks',
         size: size,
@@ -428,8 +440,8 @@ Widget _switchMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 
 Widget _switchInteractive(BuildContext context) => _live(
   _Stateful<bool>(
-    initial: true,
-    build: (value, set) => ZsSwitch(value: value, onChanged: set, label: 'Show elided', identifier: 'switch'),
+    viewModelFactory: catalogueViewModelFactory(() => _Value(true)),
+    builder: (value, set) => ZsSwitch(value: value, onChanged: set, label: 'Show elided', identifier: 'switch'),
   ),
 );
 
@@ -474,8 +486,8 @@ Widget _checkboxInteractive(BuildContext context) {
   final bool tristate = context.knobs.boolean(label: 'tristate');
   return _live(
     _Stateful<bool?>(
-      initial: false,
-      build: (value, set) => ZsCheckbox(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(false)),
+      builder: (value, set) => ZsCheckbox(
         value: value,
         tristate: tristate,
         onChanged: (next) => set(tristate && value == true ? null : next),
@@ -508,8 +520,8 @@ Widget _radioMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _radioInteractive(BuildContext context) => _live(
   // The options of DS components/controls/controls.card.html ("Radio group").
   _Stateful<String>(
-    initial: 'new',
-    build: (value, set) => ZsRadioGroup<String>(
+    viewModelFactory: catalogueViewModelFactory(() => _Value('new')),
+    builder: (value, set) => ZsRadioGroup<String>(
       label: 'When @ has changes',
       value: value,
       onChanged: set,
@@ -576,8 +588,8 @@ Widget _segmentedInteractive(BuildContext context) {
   );
   return _live(
     _Stateful<String>(
-      initial: 'graph',
-      build: (value, set) => ZsSegmented<String>(
+      viewModelFactory: catalogueViewModelFactory(() => _Value('graph')),
+      builder: (value, set) => ZsSegmented<String>(
         label: 'View',
         variant: variant,
         value: value,
@@ -621,8 +633,8 @@ Widget _sliderInteractive(BuildContext context) {
   final bool ticks = context.knobs.boolean(label: 'ticks');
   return _live(
     _Stateful<double>(
-      initial: 240,
-      build: (value, set) => ZsSlider(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(240)),
+      builder: (value, set) => ZsSlider(
         value: value,
         onChanged: set,
         min: 180,
@@ -730,8 +742,8 @@ Widget _resizeEdgeInteractive(BuildContext context) {
   return _live(
     _Stateful<double>(
       key: ValueKey<ZsResizeSide>(side),
-      initial: left ? 460 : 300,
-      build: (value, set) => Column(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(left ? 460 : 300)),
+      builder: (value, set) => Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 12,
         children: <Widget>[
@@ -823,13 +835,14 @@ Widget _splitDividerMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _splitDividerInteractive(BuildContext context) {
   final bool stacked = context.knobs.boolean(label: 'stacked (files above the diff)');
   final Axis axis = stacked ? Axis.vertical : Axis.horizontal;
-  const length = 420.0;
-  const double room = length - ZsSplitDivider.band;
+  // Side by side the files keep 220 and the diff 320; 720 leaves the divider room to move between them.
+  final double length = stacked ? 420 : 720;
+  final double room = length - ZsSplitDivider.band;
   return _live(
     _Stateful<double>(
       key: ValueKey<Axis>(axis),
-      initial: room * (stacked ? .38 : .34),
-      build: (value, set) => Column(
+      viewModelFactory: catalogueViewModelFactory(() => _Value(room * (stacked ? .38 : .34))),
+      builder: (value, set) => Column(
         mainAxisSize: MainAxisSize.min,
         spacing: 12,
         children: <Widget>[
@@ -988,8 +1001,8 @@ Widget _selectInteractive(BuildContext context) {
   );
   return _live(
     _Stateful<String>(
-      initial: 'origin',
-      build: (value, set) => ZsSelect<String>(
+      viewModelFactory: catalogueViewModelFactory(() => _Value('origin')),
+      builder: (value, set) => ZsSelect<String>(
         options: _remotes,
         value: value,
         onChanged: set,
@@ -1026,7 +1039,8 @@ List<ZsMenuEntry> _menuEntries() => const <ZsMenuEntry>[
 ];
 
 /// Every kind of row in one menu, opened when the use case shows.
-Widget _menuMatrix(BuildContext context) => const _MenuStage(child: _OpenMenu());
+Widget _menuMatrix(BuildContext context) =>
+    _MenuStage(child: _OpenMenu(viewModelFactory: catalogueViewModelFactory(_OpenMenuModel.new)));
 
 /// The open menu's anchor, up and left so the panel and its submenu fit.
 class _MenuStage extends StatelessWidget {
@@ -1041,34 +1055,42 @@ class _MenuStage extends StatelessWidget {
   );
 }
 
-class _OpenMenu extends StatefulWidget {
-  const _OpenMenu();
+class _OpenMenu extends StatelessWidget {
+  const _OpenMenu({required this.viewModelFactory});
+
+  final ViewModelFactory<_OpenMenuModel> viewModelFactory;
 
   @override
-  State<_OpenMenu> createState() => _OpenMenuState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => ZsMenuAnchor(
+      controller: model.menu,
+      entries: _menuEntries(),
+      subject: 'feat(onboarding): swipe gestures',
+      identifier: 'menu',
+      builder: (context, controller) => ZsButton(label: 'Actions', onPressed: controller.open),
+    ),
+  );
 }
 
-class _OpenMenuState extends State<_OpenMenu> {
-  final _menu = ZsMenuController();
+/// Opens the menu after the first frame, when its anchor is laid out.
+class _OpenMenuModel extends ChangeNotifier {
+  final menu = ZsMenuController();
+  var _disposed = false;
+
+  void start() => WidgetsBinding.instance.addPostFrameCallback(_open);
 
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _menu.open();
-      }
-    });
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => ZsMenuAnchor(
-    controller: _menu,
-    entries: _menuEntries(),
-    subject: 'feat(onboarding): swipe gestures',
-    identifier: 'menu',
-    builder: (context, controller) => ZsButton(label: 'Actions', onPressed: controller.open),
-  );
+  void _open(Duration _) {
+    if (!_disposed) {
+      menu.open();
+    }
+  }
 }
 
 Widget _menuInteractive(BuildContext context) {
@@ -1270,60 +1292,67 @@ Widget _fieldListMatrix(BuildContext context) {
   return StateMatrix(<MatrixRow>[row('plain'), row('shown · check', shown: true), row('danger', danger: true)]);
 }
 
-Widget _fieldListInteractive(BuildContext context) => _live(const SizedBox(width: 280, child: _FieldListDemo()));
+Widget _fieldListInteractive(BuildContext context) => _live(
+  SizedBox(
+    width: 280,
+    child: _FieldListDemo(viewModelFactory: catalogueViewModelFactory(_FieldListDemoModel.new)),
+  ),
+);
 
-class _FieldListDemo extends StatefulWidget {
-  const _FieldListDemo();
+class _FieldListDemo extends StatelessWidget {
+  const _FieldListDemo({required this.viewModelFactory});
+
+  final ViewModelFactory<_FieldListDemoModel> viewModelFactory;
 
   @override
-  State<_FieldListDemo> createState() => _FieldListDemoState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: <Widget>[
+        ZsSearchField(placeholder: 'Move to bookmark', fieldList: model.list, identifier: 'field-list-search'),
+        ListenableBuilder(
+          listenable: model.list,
+          builder: (context, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              for (var i = 0; i < _FieldListDemoModel.bookmarks.length; i++)
+                ZsFieldListRow(
+                  active: model.list.active == i,
+                  shown: _FieldListDemoModel.bookmarks[i] == model.picked,
+                  icon: ZI.bookmark,
+                  onPressed: () => model.pick(i),
+                  semanticLabel: _FieldListDemoModel.bookmarks[i],
+                  child: Text(_FieldListDemoModel.bookmarks[i]),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
-class _FieldListDemoState extends State<_FieldListDemo> {
-  static const _bookmarks = <String>['main', 'feat/onboarding', 'fix/crash', 'release/2.4'];
-  final _list = ZsFieldListController();
-  var _picked = 'main';
+/// The field list's bookmarks, its keyboard controller and the bookmark picked last.
+class _FieldListDemoModel extends ChangeNotifier {
+  static const bookmarks = <String>['main', 'feat/onboarding', 'fix/crash', 'release/2.4'];
+  final list = ZsFieldListController();
+  var picked = 'main';
 
-  @override
-  void initState() {
-    super.initState();
-    _list.attach(count: _bookmarks.length, enabled: (_) => true, onActivate: _pick);
-  }
+  void start() => list.attach(count: bookmarks.length, enabled: (_) => true, onActivate: pick);
 
   @override
   void dispose() {
-    _list.dispose();
+    list.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 4,
-    children: <Widget>[
-      ZsSearchField(placeholder: 'Move to bookmark', fieldList: _list, identifier: 'field-list-search'),
-      ListenableBuilder(
-        listenable: _list,
-        builder: (context, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            for (var i = 0; i < _bookmarks.length; i++)
-              ZsFieldListRow(
-                active: _list.active == i,
-                shown: _bookmarks[i] == _picked,
-                icon: ZI.bookmark,
-                onPressed: () => _pick(i),
-                semanticLabel: _bookmarks[i],
-                child: Text(_bookmarks[i]),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-
-  void _pick(int index) => setState(() => _picked = _bookmarks[index]);
+  void pick(int index) {
+    picked = bookmarks[index];
+    notifyListeners();
+  }
 }
 
 // ---- Tooltip ----
@@ -1351,6 +1380,7 @@ Widget _tooltipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     'open · below',
     const <MatrixState>[MatrixState.rest],
     (cell) => _OpenTooltip(
+      viewModelFactory: catalogueViewModelFactory(_OpenTooltipModel.new),
       child: ZsTooltip(
         message: 'Fetch',
         cmd: 'jj git fetch',
@@ -1363,37 +1393,46 @@ Widget _tooltipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 
 /// Opens the tooltip below it once laid out: Marionette and screenshots cannot hover, so the matrix shows one bubble
 /// without a pointer (Ralph, 2026-10-18). A click anywhere closes it, as it closes any tooltip.
-class _OpenTooltip extends StatefulWidget {
-  const _OpenTooltip({required this.child});
+class _OpenTooltip extends StatelessWidget {
+  const _OpenTooltip({required this.viewModelFactory, required this.child});
 
+  final ViewModelFactory<_OpenTooltipModel> viewModelFactory;
   final Widget child;
 
   @override
-  State<_OpenTooltip> createState() => _OpenTooltipState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => KeyedSubtree(key: model.key, child: child),
+  );
 }
 
-class _OpenTooltipState extends State<_OpenTooltip> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-      void open(Element element) {
-        if (element is StatefulElement && element.state is RawTooltipState) {
-          (element.state as RawTooltipState).ensureTooltipVisible();
-          return;
-        }
-        element.visitChildElements(open);
-      }
+/// Shows the tooltip under [key] after the first frame; the key gives it the subtree to search.
+class _OpenTooltipModel extends ChangeNotifier {
+  final GlobalKey key = GlobalKey();
+  var _disposed = false;
 
-      context.visitChildElements(open);
-    });
+  void start() => WidgetsBinding.instance.addPostFrameCallback(_open);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => widget.child;
+  void _open(Duration _) {
+    if (!_disposed) {
+      key.currentContext?.visitChildElements(_showTooltip);
+    }
+  }
+}
+
+/// Shows the outermost tooltips at or under [element].
+void _showTooltip(Element element) {
+  if (element is StatefulElement && element.state is RawTooltipState) {
+    (element.state as RawTooltipState).ensureTooltipVisible();
+    return;
+  }
+  element.visitChildElements(_showTooltip);
 }
 
 Widget _tooltipInteractive(BuildContext context) {
@@ -1446,8 +1485,8 @@ Widget _popoverInteractive(BuildContext context) => _live(
         ZsOptionRow(
           label: 'Layout',
           child: _Stateful<String>(
-            initial: 'free',
-            build: (value, set) => ZsSegmented<String>(
+            viewModelFactory: catalogueViewModelFactory(() => _Value('free')),
+            builder: (value, set) => ZsSegmented<String>(
               segments: const <ZsSegment<String>>[
                 ZsSegment<String>(value: 'free', label: 'Free', tooltip: 'Rows follow commit time'),
                 ZsSegment<String>(value: 'compact', label: 'Compact', tooltip: 'Rows = dependency depth'),
@@ -1462,15 +1501,15 @@ Widget _popoverInteractive(BuildContext context) => _live(
           ZsOptionRow(
             label: option,
             child: _Stateful<bool>(
-              initial: true,
-              build: (value, set) => ZsSwitch(value: value, onChanged: set, label: option),
+              viewModelFactory: catalogueViewModelFactory(() => _Value(true)),
+              builder: (value, set) => ZsSwitch(value: value, onChanged: set, label: option),
             ),
           ),
         ZsOptionRow(
           label: 'Card width',
           child: _Stateful<double>(
-            initial: 240,
-            build: (value, set) =>
+            viewModelFactory: catalogueViewModelFactory(() => _Value(240)),
+            builder: (value, set) =>
                 ZsSlider(value: value, onChanged: set, min: 160, max: 400, step: 10, unit: 'px', label: 'Card width'),
           ),
         ),
@@ -1580,14 +1619,7 @@ Widget _scrollAreaMatrix(BuildContext context) {
     'ScrollArea',
     spec,
     const <MatrixState>[MatrixState.rest],
-    (cell) {
-      final ScrollController controller = cell.own(ScrollController());
-      return SizedBox(
-        width: 170,
-        height: 140,
-        child: ZsScrollArea(controller: controller, alwaysShowScrollBars: always, child: _scrollList(controller)),
-      );
-    },
+    (cell) => _ScrollSample(controller: cell.own(ScrollController()), always: always),
   );
   return StateMatrix(<MatrixRow>[row('overlay · hidden at rest'), row('always shown', always: true)]);
 }
@@ -1598,6 +1630,23 @@ Widget _scrollAreaInteractive(BuildContext context) {
   return _live(SizedBox(width: 380, height: 170, child: _ScrollDemo(jumpToClickedSpot: jump)));
 }
 
+/// A matrix cell's scroll area over [controller], its scroll bars shown as [always] asks.
+class _ScrollSample extends StatelessWidget {
+  const _ScrollSample({required this.controller, required this.always});
+
+  final ScrollController controller;
+  final bool? always;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 170,
+    height: 140,
+    child: ZsScrollArea(controller: controller, alwaysShowScrollBars: always, child: _scrollList(controller)),
+  );
+}
+
+// WHY: owns the ScrollController of its scroll area.
+// ignore: inject_lints/avoid_stateful_widget
 class _ScrollDemo extends StatefulWidget {
   const _ScrollDemo({required this.jumpToClickedSpot});
 
@@ -1677,30 +1726,56 @@ Widget _chipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _chipInteractive(BuildContext context) => _live(
-  _Stateful<(bool, bool, bool)>(
-    initial: (false, false, true),
-    build: (value, set) {
-      final (bool matchCase, bool not, bool filter) = value;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: <Widget>[
-          ZsChip(label: 'Aa', on: matchCase, onChanged: (on) => set((on, not, filter)), identifier: 'chip-case'),
-          ZsChip(label: '~', kind: ZsChipKind.not, on: not, onChanged: (on) => set((matchCase, on, filter))),
-          if (filter)
-            ZsChip(
-              label: 'author: ralph',
-              kind: ZsChipKind.filter,
-              mono: true,
-              onRemove: () => set((matchCase, not, false)),
-            ),
-          ZsChip(label: 'Add rule', kind: ZsChipKind.add, onPressed: () => set((matchCase, not, true))),
-        ],
-      );
-    },
-  ),
-);
+Widget _chipInteractive(BuildContext context) =>
+    _live(_ChipDemo(viewModelFactory: catalogueViewModelFactory(_ChipDemoModel.new)));
+
+class _ChipDemo extends StatelessWidget {
+  const _ChipDemo({required this.viewModelFactory});
+
+  final ViewModelFactory<_ChipDemoModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: <Widget>[
+        ZsChip(label: 'Aa', on: model.matchCase, onChanged: model.setMatchCase, identifier: 'chip-case'),
+        ZsChip(label: '~', kind: ZsChipKind.not, on: model.not, onChanged: model.setNot),
+        if (model.filter)
+          ZsChip(label: 'author: ralph', kind: ZsChipKind.filter, mono: true, onRemove: model.removeFilter),
+        ZsChip(label: 'Add rule', kind: ZsChipKind.add, onPressed: model.addFilter),
+      ],
+    ),
+  );
+}
+
+/// The chip demo's toggles and its one filter.
+class _ChipDemoModel extends ChangeNotifier {
+  var matchCase = false;
+  var not = false;
+  var filter = true;
+
+  void setMatchCase(bool on) {
+    matchCase = on;
+    notifyListeners();
+  }
+
+  void setNot(bool on) {
+    not = on;
+    notifyListeners();
+  }
+
+  void removeFilter() {
+    filter = false;
+    notifyListeners();
+  }
+
+  void addFilter() {
+    filter = true;
+    notifyListeners();
+  }
+}
 
 // ---- Link ----
 

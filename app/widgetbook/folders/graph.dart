@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:material_ui/material_ui.dart' show Theme, ThemeData;
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/at_pill.dart';
@@ -83,6 +84,7 @@ import 'package:zanshin_settings/zanshin_settings.dart'
     show DiffFileListSetting, DiffLayoutSetting, DiffWhitespaceSetting, FileMask, SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../catalogue_view_model.dart';
 import '../graph/fake_content.dart';
 import '../graph/fake_graph_search_source.dart';
 import '../graph/fake_graph_source.dart';
@@ -269,7 +271,8 @@ final graphFolder = WidgetbookFolder(
                 child: MediaQuery(
                   data: MediaQuery.of(context).copyWith(size: Size(width, size.height)),
                   child: _ShellControlsDemo(
-                    key: _shellControlsDemoKeys[WidgetbookState.of(context)] ??= GlobalKey<_ShellControlsDemoState>(),
+                    key: _shellControlsDemoKeys[WidgetbookState.of(context)] ??= GlobalKey(),
+                    viewModelFactory: catalogueViewModelFactory(_ShellControlsDemoModel.new),
                   ),
                 ),
               ),
@@ -324,6 +327,7 @@ final graphFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Whitespace ignored',
           builder: (context) => _WhitespaceIgnored(
+            viewModelFactory: catalogueViewModelFactory(_WhitespaceIgnoredModel.new),
             layout: context.knobs.object.dropdown(
               label: 'layout',
               options: DiffLayoutSetting.values,
@@ -332,7 +336,10 @@ final graphFolder = WidgetbookFolder(
             ),
           ),
         ),
-        WidgetbookUseCase(name: 'Pinned numbers scrolled right', builder: (context) => const _PinnedNumbers()),
+        WidgetbookUseCase(
+          name: 'Pinned numbers scrolled right',
+          builder: (context) => _PinnedNumbers(viewModelFactory: catalogueViewModelFactory(_PinnedNumbersModel.new)),
+        ),
         WidgetbookUseCase(
           name: 'Word marks',
           builder: (context) => _WordMarks(
@@ -355,26 +362,48 @@ final graphFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Wide',
           builder: (context) => _InspectorAt(
+            viewModelFactory: catalogueViewModelFactory(_InspectorAtModel.new),
             width: 900,
             checksShown: context.knobs.boolean(label: 'checkboxes shown'),
           ),
         ),
-        WidgetbookUseCase(name: 'Narrow', builder: (context) => const _InspectorAt(width: 460)),
+        WidgetbookUseCase(
+          name: 'Narrow',
+          builder: (context) =>
+              _InspectorAt(viewModelFactory: catalogueViewModelFactory(_InspectorAtModel.new), width: 460),
+        ),
         WidgetbookUseCase(
           name: 'Tree',
           builder: (context) => _InspectorAt(
+            viewModelFactory: catalogueViewModelFactory(() => _InspectorAtModel(tree: true, longPaths: true)),
             width: 460,
-            tree: true,
-            longPaths: true,
             checksShown: context.knobs.boolean(label: 'checkboxes shown'),
           ),
         ),
-        WidgetbookUseCase(name: 'Long path', builder: (context) => const _InspectorAt(width: 460, longPaths: true)),
+        WidgetbookUseCase(
+          name: 'Long path',
+          builder: (context) => _InspectorAt(
+            viewModelFactory: catalogueViewModelFactory(() => _InspectorAtModel(longPaths: true)),
+            width: 460,
+          ),
+        ),
         // Story 10.49: the study's 24 files with the generated ones hidden; the hint row's Show and the funnel's
         // popover are a click away.
-        WidgetbookUseCase(name: 'File masks', builder: (context) => const _InspectorAt(width: 460, masks: true)),
-        WidgetbookUseCase(name: 'File menu', builder: (context) => const _FileMenu()),
-        WidgetbookUseCase(name: 'Line menu', builder: (context) => const _FileMenu(line: 12)),
+        WidgetbookUseCase(
+          name: 'File masks',
+          builder: (context) => _InspectorAt(
+            viewModelFactory: catalogueViewModelFactory(() => _InspectorAtModel(masks: true)),
+            width: 460,
+          ),
+        ),
+        WidgetbookUseCase(
+          name: 'File menu',
+          builder: (context) => _FileMenu(viewModelFactory: catalogueViewModelFactory(_FileMenuModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Line menu',
+          builder: (context) => _FileMenu(viewModelFactory: catalogueViewModelFactory(_FileMenuModel.new), line: 12),
+        ),
       ],
     ),
     WidgetbookComponent(
@@ -383,7 +412,12 @@ final graphFolder = WidgetbookFolder(
     ),
     WidgetbookComponent(
       name: 'Toast',
-      useCases: <WidgetbookUseCase>[WidgetbookUseCase(name: 'Tones', builder: (context) => const _Toasts())],
+      useCases: <WidgetbookUseCase>[
+        WidgetbookUseCase(
+          name: 'Tones',
+          builder: (context) => _Toasts(viewModelFactory: catalogueViewModelFactory(_ToastsModel.new)),
+        ),
+      ],
     ),
     WidgetbookComponent(
       name: 'Card',
@@ -391,6 +425,7 @@ final graphFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'States',
           builder: (context) => _CardStates(
+            viewModelFactory: catalogueViewModelFactory(_CardStatesModel.new),
             width: context.knobs.double.slider(
               label: 'card width',
               initialValue: 240,
@@ -402,8 +437,15 @@ final graphFolder = WidgetbookFolder(
           ),
         ),
         // Story 10.45: the menus shown open (Marionette cannot right-click or hover).
-        WidgetbookUseCase(name: 'Card menu', builder: (context) => const _CardMenuOpen()),
-        WidgetbookUseCase(name: 'Tag popover', builder: (context) => const _CardMenuOpen(tags: true)),
+        WidgetbookUseCase(
+          name: 'Card menu',
+          builder: (context) => _CardMenuOpen(viewModelFactory: catalogueViewModelFactory(_CardMenuOpenModel.new)),
+        ),
+        WidgetbookUseCase(
+          name: 'Tag popover',
+          builder: (context) =>
+              _CardMenuOpen(viewModelFactory: catalogueViewModelFactory(_CardMenuOpenModel.new), tags: true),
+        ),
       ],
     ),
   ],
@@ -513,6 +555,8 @@ int _syntheticNowMs(GraphLayout layout) =>
 
 /// A [GraphCanvas] over [layout] on the window canvas, with a card controller whose "now" is [nowMs] (the app's view
 /// model owns "now"; the samples keep theirs).
+// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _GraphDemo extends StatefulWidget {
   const _GraphDemo({
     required this.layout,
@@ -582,6 +626,8 @@ final _operationDemoKeys = Expando<GlobalKey<_OperationDemoState>>('operation de
 /// "Viewport / Operation" (Story 10.20): [ran] shows [to], else [from]; each toggle lands the other layout with a
 /// [GraphTransition] from the shown one — with [born], the first key new in the target whose parent was shown grows
 /// out of that parent; with [flash], the first key both show flashes. Slow it down with the TimeDilation addon.
+// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _OperationDemo extends StatefulWidget {
   const _OperationDemo({
     required this.from,
@@ -604,71 +650,76 @@ class _OperationDemo extends StatefulWidget {
   final EdgeInsets insets;
   final int nowMs;
 
+  /// The layout shown: [to] once [ran], else [from].
+  GraphLayout get _shown => ran ? to : from;
+
   @override
   State<_OperationDemo> createState() => _OperationDemoState();
 }
 
 class _OperationDemoState extends State<_OperationDemo> {
-  /// The first shown key of [to] that [from] shows too.
-  static String? _kept(GraphLayout from, GraphLayout to) {
-    for (var node = 0; node < to.nodeCount; node++) {
-      if (!to.isFolded(node) && from.placeOfKey(to.keyOf(node)) != null) {
-        return to.keyOf(node);
-      }
-    }
-    return null;
-  }
-
-  /// The first key of [to] that [from] lacks with a parent [from] shows, and that parent.
-  static ({String born, String anchor})? _birth(GraphLayout from, GraphLayout to) {
-    for (var node = 0; node < to.nodeCount; node++) {
-      if (to.isFolded(node) || from.indexOfKey(to.keyOf(node)) != null) {
-        continue;
-      }
-      final ({int start, int end}) parents = to.parentEdges(node);
-      for (int e = parents.start; e < parents.end; e++) {
-        final String parent = to.keyOf(to.parentOf(e));
-        if (from.placeOfKey(parent) != null) {
-          return (born: to.keyOf(node), anchor: parent);
-        }
-      }
-    }
-    return null;
-  }
-
   GraphTransition? _transition;
 
   @override
   void didUpdateWidget(_OperationDemo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final GraphLayout before = _shownBy(oldWidget);
-    final GraphLayout after = _shownBy(widget);
-    if (oldWidget.ran == widget.ran || identical(before, after)) {
-      // Another pair or option: no operation.
-      _transition = null;
-      return;
-    }
-    final ({String born, String anchor})? birth = widget.born ? _birth(before, after) : null;
-    final String? kept = widget.flash ? _kept(before, after) : null;
-    _transition = GraphTransition(
-      from: before,
-      to: after,
-      anchor: birth?.anchor,
-      born: birth?.born,
-      flash: <String>{?kept},
-    );
+    _transition = _operationTransition(oldWidget, widget);
   }
 
   @override
   Widget build(BuildContext context) => _GraphDemo(
-    layout: _shownBy(widget),
+    layout: widget._shown,
     options: widget.options,
     insets: widget.insets,
     nowMs: widget.nowMs,
     transition: _transition,
   );
+}
 
-  GraphLayout _shownBy(_OperationDemo demo) => demo.ran ? demo.to : demo.from;
+/// The transition from [old]'s shown layout to [demo]'s, or null when the toggle stayed.
+GraphTransition? _operationTransition(_OperationDemo old, _OperationDemo demo) {
+  final GraphLayout before = old._shown;
+  final GraphLayout after = demo._shown;
+  if (old.ran == demo.ran || identical(before, after)) {
+    // Another pair or option: no operation.
+    return null;
+  }
+  final ({String born, String anchor})? birth = demo.born ? _birth(before, after) : null;
+  final String? kept = demo.flash ? _kept(before, after) : null;
+  return GraphTransition(
+    from: before,
+    to: after,
+    anchor: birth?.anchor,
+    born: birth?.born,
+    flash: <String>{?kept},
+  );
+}
+
+/// The first shown key of [to] that [from] shows too.
+String? _kept(GraphLayout from, GraphLayout to) {
+  for (var node = 0; node < to.nodeCount; node++) {
+    if (!to.isFolded(node) && from.placeOfKey(to.keyOf(node)) != null) {
+      return to.keyOf(node);
+    }
+  }
+  return null;
+}
+
+/// The first key of [to] that [from] lacks with a parent [from] shows, and that parent.
+({String born, String anchor})? _birth(GraphLayout from, GraphLayout to) {
+  for (var node = 0; node < to.nodeCount; node++) {
+    if (to.isFolded(node) || from.indexOfKey(to.keyOf(node)) != null) {
+      continue;
+    }
+    final ({int start, int end}) parents = to.parentEdges(node);
+    for (int e = parents.start; e < parents.end; e++) {
+      final String parent = to.keyOf(to.parentOf(e));
+      if (from.placeOfKey(parent) != null) {
+        return (born: to.keyOf(node), anchor: parent);
+      }
+    }
+  }
+  return null;
 }
 
 /// "Viewport / View model" (Story 10.5): a [GraphViewModel] on a [FakeGraphSource] over the recordings (`jj log` →
@@ -679,6 +730,8 @@ class _OperationDemoState extends State<_OperationDemo> {
 ///
 /// Widgetbook 3.25 keys a use case on its route, knobs included (`workbench.dart:82`), so a knob change would build a
 /// fresh state with a fresh model; [_viewModelDemoKeys] moves the one state, source and model into the new subtree.
+// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _ViewModelDemo extends StatefulWidget {
   const _ViewModelDemo({
     required this.revset,
@@ -697,12 +750,14 @@ class _ViewModelDemo extends StatefulWidget {
   final EdgeInsets insets;
   final String? staleCause;
 
+  String get _logRevset => revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log;
+
   @override
   State<_ViewModelDemo> createState() => _ViewModelDemoState();
 }
 
 /// One key per Widgetbook instance: its [WidgetbookState] lives as long as the instance, across knob changes, while a
-/// re-open (`ZanshinCatalogueState.open`, a fresh Widgetbook) starts afresh with a new state and model.
+/// re-open (`ZanshinCatalogueModel.open`, a fresh Widgetbook) starts afresh with a new state and model.
 final _viewModelDemoKeys = Expando<GlobalKey<_ViewModelDemoState>>('view model demo key');
 
 class _ViewModelDemoState extends State<_ViewModelDemo> {
@@ -712,20 +767,18 @@ class _ViewModelDemoState extends State<_ViewModelDemo> {
   )..parentsLayout = _allParents;
   late final _model = GraphViewModel();
 
-  String get _revset => widget.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log;
-
   @override
   void initState() {
     super.initState();
     final int now = recordedNowMs('design-default');
     _model.init(_source, clock: () => DateTime.fromMillisecondsSinceEpoch(now), stacks: widget.stacks);
-    _apply(null);
+    _applyViewModelKnobs(widget, null, _model, _source);
   }
 
   @override
   void didUpdateWidget(_ViewModelDemo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _apply(oldWidget);
+    _applyViewModelKnobs(widget, oldWidget, _model, _source);
   }
 
   @override
@@ -761,18 +814,19 @@ class _ViewModelDemoState extends State<_ViewModelDemo> {
       ),
     ],
   );
+}
 
-  void _apply(_ViewModelDemo? old) {
-    _model
-      ..setMode(widget.options.layout)
-      ..setStacks(widget.stacks);
-    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
-      _model.setRevset(_revset);
-    }
-    if (old != null && old.staleCause != widget.staleCause) {
-      _source.staleCause = widget.staleCause;
-      _model.reload();
-    }
+/// Applies [demo]'s knobs to [model] and [source]; [old] is null on the first call.
+void _applyViewModelKnobs(_ViewModelDemo demo, _ViewModelDemo? old, GraphViewModel model, FakeGraphSource source) {
+  model
+    ..setMode(demo.options.layout)
+    ..setStacks(demo.stacks);
+  if (old == null ? demo.revset == 'all()' : old.revset != demo.revset) {
+    model.setRevset(demo._logRevset);
+  }
+  if (old != null && old.staleCause != demo.staleCause) {
+    source.staleCause = demo.staleCause;
+    model.reload();
   }
 }
 
@@ -781,6 +835,8 @@ final _minimapDemoKeys = Expando<GlobalKey<_MinimapDemoState>>('minimap demo key
 
 /// "Minimap / Recording" (Story 10.16): the floating shell over a [GraphView] on the view-model demo's fake source,
 /// with the minimap in its slot (no inspector, so it shows) and the @ pill.
+// WHY: follows its knobs in didUpdateWidget; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _MinimapDemo extends StatefulWidget {
   const _MinimapDemo({required this.revset, required this.options, this.layoutOf, super.key});
 
@@ -795,13 +851,10 @@ class _MinimapDemo extends StatefulWidget {
 }
 
 class _MinimapDemoState extends State<_MinimapDemo> {
-  static GraphLayout _recording(GraphRequest request) =>
-      requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
-
   // The last layout answered: a given [_MinimapDemo.layoutOf]'s "now" is half a day after its newest day.
   GraphLayout? _last;
   late final _source = FakeGraphSource(
-    (request) => _last = (widget.layoutOf ?? _recording)(request),
+    (request) => _last = (widget.layoutOf ?? _designRecording)(request),
   )..parentsLayout = widget.layoutOf == null ? _allParents : null;
   final _model = GraphViewModel();
   final _shell = ShellController();
@@ -819,13 +872,13 @@ class _MinimapDemoState extends State<_MinimapDemo> {
           : DateTime.fromMillisecondsSinceEpoch(_syntheticNowMs(_last!)),
       mode: widget.options.layout,
     );
-    _apply(null);
+    _applyMinimapKnobs(widget, null, _model);
   }
 
   @override
   void didUpdateWidget(_MinimapDemo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _apply(oldWidget);
+    _applyMinimapKnobs(widget, oldWidget, _model);
   }
 
   @override
@@ -843,39 +896,79 @@ class _MinimapDemoState extends State<_MinimapDemo> {
     minimap: GraphView.minimap(_model),
     atPill: GraphView.atPill(_model),
   );
+}
 
-  void _apply(_MinimapDemo? old) {
-    _model.setMode(widget.options.layout);
-    if (old == null ? widget.revset == 'all()' : old.revset != widget.revset) {
-      _model.setRevset(widget.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
-    }
+/// The design recordings: `all()` → design-all, anything else → design-default.
+GraphLayout _designRecording(GraphRequest request) =>
+    requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
+
+/// Applies [demo]'s knobs to [model]; [old] is null on the first call.
+void _applyMinimapKnobs(_MinimapDemo demo, _MinimapDemo? old, GraphViewModel model) {
+  model.setMode(demo.options.layout);
+  if (old == null ? demo.revset == 'all()' : old.revset != demo.revset) {
+    model.setRevset(demo.revset == 'all()' ? 'all()' : FakeGraphSource.defaults.log);
   }
 }
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys]: the width knob keeps the store, model and shell.
-final _shellControlsDemoKeys = Expando<GlobalKey<_ShellControlsDemoState>>('shell controls demo key');
+final _shellControlsDemoKeys = Expando<GlobalKey>('shell controls demo key');
 
 /// "Floating shell / Controls" (Story 10.7): the floating shell over a [GraphView] on the view-model demo's fake
 /// source, the graph's controls in VIEW and ACTION and the @ pill; the View options are [GraphPreferences] on a
 /// settings file in a temp folder, and New change runs on [_DemoActions]. The width knob sizes the window (its
 /// `MediaQuery` too, so the 1040 / 920 rules show).
-class _ShellControlsDemo extends StatefulWidget {
-  const _ShellControlsDemo({super.key});
+class _ShellControlsDemo extends StatelessWidget {
+  const _ShellControlsDemo({required this.viewModelFactory, super.key});
+
+  final ViewModelFactory<_ShellControlsDemoModel> viewModelFactory;
 
   @override
-  State<_ShellControlsDemo> createState() => _ShellControlsDemoState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final GraphPreferences? preferences = model.preferences;
+      final InspectorViewModel? inspector = model.inspector;
+      if (preferences == null || inspector == null) {
+        return const ZsCanvas();
+      }
+      final GraphViewModel graph = model.graph;
+      return ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[graph, model.toasts]),
+        builder: (context, _) => GraphSearchShortcuts(
+          search: model.search,
+          child: FloatingShell(
+            controller: model.shell,
+            canvas: const ZsCanvas(),
+            graph: ListenableBuilder(
+              listenable: preferences,
+              builder: (context, _) => GraphView(model: graph, options: preferences.options, search: model.search),
+            ),
+            projectCapsule: demoCapsule(),
+            view: GraphViewControls(model: graph, preferences: preferences, search: model.search),
+            syncGroup: SyncIsland(onReload: graph.reload),
+            newChange: NewChangeButton(model: graph),
+            inspector: GraphView.inspector(inspector),
+            atPill: GraphView.atPill(graph),
+            toast: model.toasts.occupied ? ShellToastView(toasts: model.toasts) : null,
+          ),
+        ),
+      );
+    },
+  );
 }
 
-class _ShellControlsDemoState extends State<_ShellControlsDemo> {
+/// [_ShellControlsDemo]'s graph, search, shell and toasts, and the View options and inspector once the settings file
+/// in its temp folder loads.
+class _ShellControlsDemoModel extends ChangeNotifier {
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_graph');
   // Anything but the default search shows the `all()` recording (Story 10.21's fake ports).
   final _source = FakeGraphSource(
     (request) =>
         requestedLayout(request.revset == FakeGraphSource.defaults.log ? 'design-default' : 'design-all', request),
   )..parentsLayout = _allParents;
-  final _model = GraphViewModel();
-  late final _search = GraphSearchController(
-    model: _model,
+  final graph = GraphViewModel();
+  late final search = GraphSearchController(
+    model: graph,
     source: FakeGraphSearchSource(
       () => requestedLayout(
         'design-all',
@@ -890,107 +983,76 @@ class _ShellControlsDemoState extends State<_ShellControlsDemo> {
     ),
     store: MemoryGraphSearchStore(),
   );
-  final _shell = ShellController();
+  final shell = ShellController();
   // Story 10.23: the graph's toasts, as the project window wires them.
-  final _toasts = ShellToasts();
-  late final _graphToasts = GraphToasts(_model, _toasts);
+  final toasts = ShellToasts();
+  late final _graphToasts = GraphToasts(graph, toasts);
   final _descriptions = <String, String>{};
-  GraphPreferences? _preferences;
-  InspectorViewModel? _inspector;
-
-  @override
-  void initState() {
-    super.initState();
-    _graphToasts; // Listening from the start.
-    unawaited(_load());
-  }
+  GraphPreferences? preferences;
+  InspectorViewModel? inspector;
+  var _disposed = false;
 
   @override
   void dispose() {
-    _model.removeListener(_selectFirst);
-    _inspector?.dispose();
-    _preferences?.dispose();
-    _search.dispose();
+    _disposed = true;
+    graph.removeListener(_selectFirst);
+    inspector?.dispose();
+    preferences?.dispose();
+    search.dispose();
     _graphToasts.dispose();
-    _model.dispose();
-    _toasts.dispose();
-    _shell.dispose();
+    graph.dispose();
+    toasts.dispose();
+    shell.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final GraphPreferences? preferences = _preferences;
-    final InspectorViewModel? inspector = _inspector;
-    if (preferences == null || inspector == null) {
-      return const ZsCanvas();
-    }
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_model, _toasts]),
-      builder: (context, _) => GraphSearchShortcuts(
-        search: _search,
-        child: FloatingShell(
-          controller: _shell,
-          canvas: const ZsCanvas(),
-          graph: ListenableBuilder(
-            listenable: preferences,
-            builder: (context, _) => GraphView(model: _model, options: preferences.options, search: _search),
-          ),
-          projectCapsule: demoCapsule(),
-          view: GraphViewControls(model: _model, preferences: preferences, search: _search),
-          syncGroup: SyncIsland(onReload: _model.reload),
-          newChange: NewChangeButton(model: _model),
-          inspector: GraphView.inspector(inspector),
-          atPill: GraphView.atPill(_model),
-          toast: _toasts.occupied ? ShellToastView(toasts: _toasts) : null,
-        ),
-      ),
-    );
+  void start() {
+    _graphToasts; // Listening from the start.
+    unawaited(_load());
   }
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     final int now = recordedNowMs('design-default');
     final preferences = GraphPreferences(store)
       ..init(
-        _model,
+        graph,
         _source,
         actions: _DemoActions(_descriptions),
         clock: () => DateTime.fromMillisecondsSinceEpoch(now),
         // A path outside the registry: the stack toggles live in memory for the demo (Story 10.17).
         stackStore: ProjectStackStore(store, '/demo'),
-        revset: _search.revset,
+        revset: search.revset,
       );
-    _model.addListener(_selectFirst);
-    final details = _DemoDetails(_model, _descriptions);
+    graph.addListener(_selectFirst);
+    final details = _DemoDetails(graph, _descriptions);
     final inspector = InspectorViewModel(
-      graph: _model,
+      graph: graph,
       details: details,
       // A path outside the registry: the Viewed marks live in memory for the demo (Story 10.24).
       viewed: ProjectViewedStore(store, '/demo'),
       settings: store,
     );
     details.afterWrite = inspector.configChanged;
-    setState(() {
-      _preferences = preferences;
-      _inspector = inspector;
-    });
+    this.preferences = preferences;
+    this.inspector = inspector;
+    notifyListeners();
   }
 
   /// Once the first layout landed, selects its first mutable change other than @, so the inspector shows.
   void _selectFirst() {
-    final GraphLayout? layout = _model.layout;
+    final GraphLayout? layout = graph.layout;
     if (layout == null) {
       return;
     }
-    _model.removeListener(_selectFirst);
+    graph.removeListener(_selectFirst);
     for (var node = 0; node < layout.nodeCount; node++) {
       if (node != layout.workingCopyIndex && node != layout.rootIndex && !layout.isImmutable(node)) {
-        _model.select(layout.keyOf(node));
+        graph.select(layout.keyOf(node));
         return;
       }
     }
@@ -1680,27 +1742,90 @@ List<_CardCase> _cases(String ours) {
 /// controller (hover, selection, menu and focus forced), and the hatch swatch.
 // shortcut: the forced hover clears when the pointer leaves the card, and the focus ring shows only under
 // traditional (keyboard) highlighting; reopen the use case to see them again.
-class _CardStates extends StatefulWidget {
-  const _CardStates({required this.width, required this.detailed, required this.workspaceName});
+class _CardStates extends StatelessWidget {
+  const _CardStates({
+    required this.viewModelFactory,
+    required this.width,
+    required this.detailed,
+    required this.workspaceName,
+  });
 
+  final ViewModelFactory<_CardStatesModel> viewModelFactory;
   final double width;
   final bool detailed;
   final String workspaceName;
 
   @override
-  State<_CardStates> createState() => _CardStatesState();
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) {
+      final List<_CardCase> matrix = model.matrixFor(workspaceName);
+      final ZsColors colors = ZsColors.of(context);
+      final TextStyle label = ZsType.meta.copyWith(color: colors.textMuted);
+      final double height = detailed ? ZsMetrics.standard.cardHDetailed : ZsMetrics.standard.cardHCompact;
+      final double width = this.width.clamp(GraphMetrics.minCardWidth, GraphMetrics.maxCardWidth);
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(32),
+            child: Wrap(
+              spacing: 24,
+              runSpacing: 16,
+              children: <Widget>[
+                for (var i = 0; i < matrix.length; i++)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Padding(
+                        padding: const EdgeInsets.only(left: graphCardOverhang),
+                        child: Text(matrix[i].label, style: label),
+                      ),
+                      SizedBox(
+                        width: width + 2 * graphCardOverhang,
+                        height: height + 2 * graphCardOverhang,
+                        child: GraphCard(layout: matrix[i].layout, node: 0, controller: model.controllers[i]),
+                      ),
+                    ],
+                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const HatchSwatch(),
+                    const SizedBox(width: 6),
+                    Text('Immutable', style: label),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
 }
 
-class _CardStatesState extends State<_CardStates> {
-  final _controllers = <GraphCardController>[];
+/// [_CardStates]' matrix of cases and one forced card controller per case, rebuilt when "our workspace" changes.
+class _CardStatesModel extends ChangeNotifier {
+  final controllers = <GraphCardController>[];
   late List<_CardCase> _all;
   String? _ours;
 
-  List<_CardCase> get _matrix {
-    if (_ours != widget.workspaceName) {
-      _ours = widget.workspaceName;
-      _all = _cases(widget.workspaceName.isEmpty ? 'default' : widget.workspaceName);
-      for (final GraphCardController controller in _controllers) {
+  @override
+  void dispose() {
+    for (final GraphCardController controller in controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  /// The cases with [workspaceName] as our workspace; [controllers] follow them.
+  List<_CardCase> matrixFor(String workspaceName) {
+    if (_ours != workspaceName) {
+      _ours = workspaceName;
+      _all = _cases(workspaceName.isEmpty ? 'default' : workspaceName);
+      for (final GraphCardController controller in controllers) {
         controller.dispose();
       }
       GraphCardController controllerFor(_CardCase each) {
@@ -1713,185 +1838,133 @@ class _CardStatesState extends State<_CardStates> {
           ..actionsEnabled.value = !each.disabled;
       }
 
-      _controllers
+      controllers
         ..clear()
         ..addAll(<GraphCardController>[for (final _CardCase each in _all) controllerFor(each)]);
     }
     return _all;
   }
+}
+
+/// "Toast / Tones" (Story 10.23): a success with Undo, one with a warning clause, a refusal (warn) and a failure with
+/// Retry, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold.
+class _Toasts extends StatelessWidget {
+  const _Toasts({required this.viewModelFactory});
+
+  final ViewModelFactory<_ToastsModel> viewModelFactory;
 
   @override
-  void dispose() {
-    for (final GraphCardController controller in _controllers) {
-      controller.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final List<_CardCase> matrix = _matrix;
-    final ZsColors colors = ZsColors.of(context);
-    final TextStyle label = ZsType.meta.copyWith(color: colors.textMuted);
-    final double height = widget.detailed ? ZsMetrics.standard.cardHDetailed : ZsMetrics.standard.cardHCompact;
-    final double width = widget.width.clamp(GraphMetrics.minCardWidth, GraphMetrics.maxCardWidth);
-    return Stack(
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) => Stack(
       fit: StackFit.expand,
       children: <Widget>[
         const ZsCanvas(),
         SingleChildScrollView(
           padding: const EdgeInsets.all(32),
-          child: Wrap(
-            spacing: 24,
-            runSpacing: 16,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
             children: <Widget>[
-              for (var i = 0; i < matrix.length; i++)
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Padding(
-                      padding: const EdgeInsets.only(left: graphCardOverhang),
-                      child: Text(matrix[i].label, style: label),
-                    ),
-                    SizedBox(
-                      width: width + 2 * graphCardOverhang,
-                      height: height + 2 * graphCardOverhang,
-                      child: GraphCard(layout: matrix[i].layout, node: 0, controller: _controllers[i]),
-                    ),
-                  ],
+              for (var i = 0; i < 4; i++) Builder(builder: (context) => _toastSample(context, i, () {})),
+              ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: model.replay),
+              SizedBox(
+                height: 80,
+                child: ListenableBuilder(
+                  listenable: model.toasts,
+                  builder: (context, _) => model.toasts.occupied
+                      ? Center(child: ShellToastView(toasts: model.toasts))
+                      : const SizedBox.shrink(),
                 ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  const HatchSwatch(),
-                  const SizedBox(width: 6),
-                  Text('Immutable', style: label),
-                ],
               ),
             ],
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
-/// "Toast / Tones" (Story 10.23): a success with Undo, one with a warning clause, a refusal (warn) and a failure with
-/// Retry, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold.
-class _Toasts extends StatefulWidget {
-  const _Toasts();
-
-  @override
-  State<_Toasts> createState() => _ToastsState();
-}
-
-class _ToastsState extends State<_Toasts> {
-  static ZsToast _sample(BuildContext context, int i, VoidCallback dismiss) {
-    final ZsColors colors = ZsColors.of(context);
-    InlineSpan id(String bold, String rest) => TextSpan(
-      children: <TextSpan>[
-        TextSpan(
-          text: bold,
-          style: ZsType.id.copyWith(fontSize: ZsType.fsMd, fontWeight: FontWeight.w600, color: colors.text),
-        ),
-        TextSpan(
-          text: rest,
-          style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
-        ),
-      ],
-    );
-    final undo = ZsToastAction(label: 'Undo', tooltip: 'jj undo', onPressed: dismiss);
-    return switch (i % 4) {
-      0 => ZsToast(
-        message: TextSpan(
-          children: <InlineSpan>[
-            const TextSpan(text: 'Squashed '),
-            id('ov', 'knlmro'),
-            const TextSpan(text: ' into '),
-            id('vr', 'uxwmqv'),
-          ],
-        ),
-        actions: <ZsToastAction>[undo],
-        onDismiss: dismiss,
-      ),
-      1 => ZsToast(
-        message: toastWithWarnings(
-          colors,
-          TextSpan(
-            children: <InlineSpan>[
-              const TextSpan(text: 'Abandoned '),
-              id('ov', 'knlmro'),
-            ],
-          ),
-          const <ZanshinWarning>[
-            ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
-          ],
-        ),
-        actions: <ZsToastAction>[undo],
-        onDismiss: dismiss,
-      ),
-      2 => ZsToast(
-        tone: ZsToastTone.warn,
-        message: const TextSpan(text: 'Commit 1234abcd is immutable'),
-        onDismiss: dismiss,
-      ),
-      _ => ZsToast(
-        tone: ZsToastTone.error,
-        message: const TextSpan(text: 'Updating the working copy failed — jj.io_error'),
-        actions: <ZsToastAction>[
-          ZsToastAction(label: 'Retry', tooltip: 'jj workspace update-stale', onPressed: dismiss),
-        ],
-        onDismiss: dismiss,
-      ),
-    };
-  }
-
-  final _toasts = ShellToasts();
+/// [_Toasts]' live host and the sample Replay shows next.
+class _ToastsModel extends ChangeNotifier {
+  final toasts = ShellToasts();
   var _next = 0;
 
   @override
   void dispose() {
-    _toasts.dispose();
+    toasts.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: <Widget>[
-      const ZsCanvas(),
-      SingleChildScrollView(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 16,
-          children: <Widget>[
-            for (var i = 0; i < 4; i++) Builder(builder: (context) => _sample(context, i, () {})),
-            ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: _replay),
-            SizedBox(
-              height: 80,
-              child: ListenableBuilder(
-                listenable: _toasts,
-                builder: (context, _) =>
-                    _toasts.occupied ? Center(child: ShellToastView(toasts: _toasts)) : const SizedBox.shrink(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-
-  void _replay() {
+  void replay() {
     final int i = _next++;
-    _toasts.show(
+    toasts.show(
       ShellToastEntry(
         tone: const <ZsToastTone>[ZsToastTone.success, ZsToastTone.success, ZsToastTone.warn, ZsToastTone.error][i % 4],
-        build: (context, dismiss) => _sample(context, i, dismiss),
+        build: (context, dismiss) => _toastSample(context, i, dismiss),
       ),
     );
   }
+}
+
+/// [_Toasts]' sample [i]; its actions and close call [dismiss].
+ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
+  final ZsColors colors = ZsColors.of(context);
+  InlineSpan id(String bold, String rest) => TextSpan(
+    children: <TextSpan>[
+      TextSpan(
+        text: bold,
+        style: ZsType.id.copyWith(fontSize: ZsType.fsMd, fontWeight: FontWeight.w600, color: colors.text),
+      ),
+      TextSpan(
+        text: rest,
+        style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
+      ),
+    ],
+  );
+  final undo = ZsToastAction(label: 'Undo', tooltip: 'jj undo', onPressed: dismiss);
+  return switch (i % 4) {
+    0 => ZsToast(
+      message: TextSpan(
+        children: <InlineSpan>[
+          const TextSpan(text: 'Squashed '),
+          id('ov', 'knlmro'),
+          const TextSpan(text: ' into '),
+          id('vr', 'uxwmqv'),
+        ],
+      ),
+      actions: <ZsToastAction>[undo],
+      onDismiss: dismiss,
+    ),
+    1 => ZsToast(
+      message: toastWithWarnings(
+        colors,
+        TextSpan(
+          children: <InlineSpan>[
+            const TextSpan(text: 'Abandoned '),
+            id('ov', 'knlmro'),
+          ],
+        ),
+        const <ZanshinWarning>[
+          ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
+        ],
+      ),
+      actions: <ZsToastAction>[undo],
+      onDismiss: dismiss,
+    ),
+    2 => ZsToast(
+      tone: ZsToastTone.warn,
+      message: const TextSpan(text: 'Commit 1234abcd is immutable'),
+      onDismiss: dismiss,
+    ),
+    _ => ZsToast(
+      tone: ZsToastTone.error,
+      message: const TextSpan(text: 'Updating the working copy failed — jj.io_error'),
+      actions: <ZsToastAction>[
+        ZsToastAction(label: 'Retry', tooltip: 'jj workspace update-stale', onPressed: dismiss),
+      ],
+      onDismiss: dismiss,
+    ),
+  };
 }
 
 /// "Stale notice / Variants" (Story 10.5): the notice for each cause with "Update working copy", one busy, and the
@@ -2171,16 +2244,9 @@ class _ThreeParts extends StatelessWidget {
 /// The hunk keeps the exact range and shows the ignoring read's lines: the real changes, the re-indented context lines
 /// with jj's marks, and one gap row for the 21 re-indented lines `jj diff -w` skips (Show / Hide); one checkbox, whose
 /// pick opens the gap. The menu, the checkbox and Show work on the use case's own state.
-class _WhitespaceIgnored extends StatefulWidget {
-  const _WhitespaceIgnored({required this.layout});
+class _WhitespaceIgnored extends StatelessWidget {
+  const _WhitespaceIgnored({required this.viewModelFactory, required this.layout});
 
-  final DiffLayoutSetting layout;
-
-  @override
-  State<_WhitespaceIgnored> createState() => _WhitespaceIgnoredState();
-}
-
-class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
   // `text_field.dart`'s old lines 6-32, without their six spaces of indentation.
   static const _fields = <String>[
     'controller: controller,',
@@ -2211,16 +2277,6 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
     'maxLines: maxLines,',
     'buildCounter: buildCounter,',
   ];
-
-  static String _n(int? number) => '${number ?? ''}'.padLeft(4);
-
-  /// Field [i] moved right by two spaces: old 6 + [i] against new 8 + [i], the added spaces marked as jj marks them.
-  static String _moved(String kind, int i) {
-    final String field = _fields[i];
-    final String rest = field.trimLeft();
-    final String lead = ' ' * (6 + field.length - rest.length);
-    return '$kind${_n(6 + i)} ${_n(8 + i)}|$lead{+  +}$rest';
-  }
 
   static const _sections = <HunkKey>[
     HunkKey(oldStart: 4, oldCount: 20, newStart: 4, newCount: 30),
@@ -2253,10 +2309,10 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
     added: 30,
     lines: <HunkLine>[
       ..._head,
-      for (var i = 0; i < 19; i++) _colorWords(_moved('~', i)),
-      for (var i = 19; i < 27; i++) _colorWords('+     ${_n(8 + i)}|{+        ${_fields[i]}+}'),
+      for (var i = 0; i < 19; i++) _colorWords(_movedField('~', i)),
+      for (var i = 19; i < 27; i++) _colorWords('+     ${_lineNumber(8 + i)}|{+        ${_fields[i]}+}'),
       _colorWords('   25   35|      ),'),
-      for (var i = 20; i < 27; i++) _colorWords('-${_n(6 + i)}     |[-      ${_fields[i]}-]'),
+      for (var i = 20; i < 27; i++) _colorWords('-${_lineNumber(6 + i)}     |[-      ${_fields[i]}-]'),
       ..._tail,
     ],
   );
@@ -2277,7 +2333,7 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
         sections: const <HunkKey>[HunkKey(oldStart: 4, oldCount: 20, newStart: 4, newCount: 30)],
         removed: 1,
         added: 3,
-        lines: <HunkLine>[..._head, for (var i = 0; i < 3; i++) _colorWords(_moved(' ', i))],
+        lines: <HunkLine>[..._head, for (var i = 0; i < 3; i++) _colorWords(_movedField(' ', i))],
       ),
       Hunk(
         before: (start: 29, end: 35),
@@ -2287,7 +2343,7 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
         removed: 0,
         added: 1,
         lines: <HunkLine>[
-          for (var i = 24; i < 27; i++) _colorWords(_moved(' ', i)),
+          for (var i = 24; i < 27; i++) _colorWords(_movedField(' ', i)),
           _colorWords('+       35|{+      ),+}'),
           ..._tail,
         ],
@@ -2296,12 +2352,11 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
     removed: 1,
     added: 4,
     fingerprint: 'w',
-    whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _colorWords(_moved(' ', i))],
+    whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _colorWords(_movedField(' ', i))],
   );
 
-  final _picked = <HunkKey>{};
-  DiffWhitespaceSetting _whitespace = DiffWhitespaceSetting.ignoreAll;
-  int? _context = 3;
+  final ViewModelFactory<_WhitespaceIgnoredModel> viewModelFactory;
+  final DiffLayoutSetting layout;
 
   @override
   Widget build(BuildContext context) {
@@ -2319,71 +2374,87 @@ class _WhitespaceIgnoredState extends State<_WhitespaceIgnored> {
       // Story 10.43: the file goes on below the hunk.
       leftLineCount: 64,
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: SizedBox(
-            width: 560,
-            child: SingleChildScrollView(
-              child: InspectorDiffView(
-                path: diff.path,
-                diff: diff,
-                error: null,
-                layout: widget.layout,
-                onLayoutChanged: (_) {},
-                readLines: (start, end) async => demoUnchangedLines(<Hunk>[_hunk], start, end),
-                partPicked: _picked.contains,
-                onPartToggled: (part) => setState(() => _picked.remove(part) || _picked.add(part)),
-                whitespace: _whitespace,
-                onWhitespaceChanged: (whitespace) => setState(() => _whitespace = whitespace),
-                ignoring: _whitespace == DiffWhitespaceSetting.showAll ? null : _ignoring,
-                contextLines: _context,
-                onContextLinesChanged: (lines) => setState(() => _context = lines),
+    return viewModelFactory(
+      builder: (context, model, _) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          Padding(
+            padding: const EdgeInsets.all(32),
+            child: SizedBox(
+              width: 560,
+              child: SingleChildScrollView(
+                child: InspectorDiffView(
+                  path: diff.path,
+                  diff: diff,
+                  error: null,
+                  layout: layout,
+                  onLayoutChanged: (_) {},
+                  readLines: (start, end) async => demoUnchangedLines(<Hunk>[_hunk], start, end),
+                  partPicked: model.picked.contains,
+                  onPartToggled: model.togglePart,
+                  whitespace: model.whitespace,
+                  onWhitespaceChanged: model.setWhitespace,
+                  ignoring: model.whitespace == DiffWhitespaceSetting.showAll ? null : _ignoring,
+                  contextLines: model.contextLines,
+                  onContextLinesChanged: model.setContextLines,
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
+  }
+}
+
+/// `text_field.dart`'s line [number] as `jj diff` prints it: four places, blank when absent.
+String _lineNumber(int? number) => '${number ?? ''}'.padLeft(4);
+
+/// [_WhitespaceIgnored]'s field [i] moved right by two spaces: old 6 + [i] against new 8 + [i], the added spaces
+/// marked as jj marks them.
+String _movedField(String kind, int i) {
+  final String field = _WhitespaceIgnored._fields[i];
+  final String rest = field.trimLeft();
+  final String lead = ' ' * (6 + field.length - rest.length);
+  return '$kind${_lineNumber(6 + i)} ${_lineNumber(8 + i)}|$lead{+  +}$rest';
+}
+
+/// [_WhitespaceIgnored]'s picked parts, whitespace mode and context lines.
+class _WhitespaceIgnoredModel extends ChangeNotifier {
+  final picked = <HunkKey>{};
+  DiffWhitespaceSetting whitespace = DiffWhitespaceSetting.ignoreAll;
+  int? contextLines = 3;
+
+  void togglePart(HunkKey part) {
+    if (!picked.remove(part)) {
+      picked.add(part);
+    }
+    notifyListeners();
+  }
+
+  void setWhitespace(DiffWhitespaceSetting value) {
+    whitespace = value;
+    notifyListeners();
+  }
+
+  void setContextLines(int? lines) {
+    contextLines = lines;
+    notifyListeners();
   }
 }
 
 /// Story 10.38 (deferred-work I1): a unified diff with a short line under a long one, in a bounded well scrolled fully
 /// right — the numbers and the part checkboxes stay at the left edge.
-class _PinnedNumbers extends StatefulWidget {
-  const _PinnedNumbers();
-
-  @override
-  State<_PinnedNumbers> createState() => _PinnedNumbersState();
-}
-
-class _PinnedNumbersState extends State<_PinnedNumbers> {
-  /// Scrolls every horizontal scrollable below [element] to its end.
-  static void _scrollRight(Element element) {
-    if (element is StatefulElement && element.state is ScrollableState) {
-      final state = element.state as ScrollableState;
-      if (state.axisDirection == AxisDirection.right) {
-        state.position.jumpTo(state.position.maxScrollExtent);
-      }
-    }
-    element.visitChildElements(_scrollRight);
-  }
+class _PinnedNumbers extends StatelessWidget {
+  const _PinnedNumbers({required this.viewModelFactory});
 
   static const _sections = <HunkKey>[
     HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1),
     HunkKey(oldStart: 3, oldCount: 1, newStart: 3, newCount: 1),
   ];
 
-  final GlobalKey _view = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _view.currentContext?.visitChildElements(_scrollRight));
-  }
+  final ViewModelFactory<_PinnedNumbersModel> viewModelFactory;
 
   @override
   Widget build(BuildContext context) {
@@ -2417,110 +2488,129 @@ class _PinnedNumbersState extends State<_PinnedNumbers> {
       added: 2,
       fingerprint: 'f',
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        Align(
-          alignment: Alignment.topLeft,
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: SizedBox(
-              width: 420,
-              height: 260,
-              child: InspectorDiffView(
-                key: _view,
-                path: diff.path,
-                diff: diff,
-                error: null,
-                layout: DiffLayoutSetting.unified,
-                onLayoutChanged: (_) {},
-                partPicked: (part) => part == _sections[1],
-                onPartToggled: (_) {},
+    return viewModelFactory(
+      init: (model) => model.start(),
+      builder: (context, model, _) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: SizedBox(
+                width: 420,
+                height: 260,
+                child: InspectorDiffView(
+                  key: model.view,
+                  path: diff.path,
+                  diff: diff,
+                  error: null,
+                  layout: DiffLayoutSetting.unified,
+                  onLayoutChanged: (_) {},
+                  partPicked: (part) => part == _sections[1],
+                  onPartToggled: (_) {},
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Story 10.38: the inspector at a fixed [width] on the demo's first mutable change — 900 puts the files beside the
-/// diff, 460 above it. Story 10.39: [tree] lists the files as a tree, [longPaths] gives them deep paths. Story 10.49:
-/// [masks] lists the file masks study's 24 files with `*.g.dart, *.freezed.dart` ticked.
-class _InspectorAt extends StatefulWidget {
-  const _InspectorAt({
-    required this.width,
-    this.tree = false,
-    this.longPaths = false,
-    this.checksShown = false,
-    this.masks = false,
-  });
+/// [_PinnedNumbers]' key on its diff view, scrolled fully right after the first frame.
+class _PinnedNumbersModel extends ChangeNotifier {
+  final GlobalKey view = GlobalKey();
 
-  final double width;
-  final bool tree;
-  final bool longPaths;
-  final bool checksShown;
-  final bool masks;
-
-  @override
-  State<_InspectorAt> createState() => _InspectorAtState();
+  void start() =>
+      WidgetsBinding.instance.addPostFrameCallback((_) => view.currentContext?.visitChildElements(_scrollRight));
 }
 
-class _InspectorAtState extends State<_InspectorAt> {
+/// Scrolls every horizontal scrollable below [element] to its end.
+void _scrollRight(Element element) {
+  if (element is StatefulElement && element.state is ScrollableState) {
+    final state = element.state as ScrollableState;
+    if (state.axisDirection == AxisDirection.right) {
+      state.position.jumpTo(state.position.maxScrollExtent);
+    }
+  }
+  element.visitChildElements(_scrollRight);
+}
+
+/// Story 10.38: the inspector at a fixed [width] on the demo's first mutable change — 900 puts the files beside the
+/// diff, 460 above it. Story 10.39: [_InspectorAtModel.tree] lists the files as a tree, [_InspectorAtModel.longPaths]
+/// gives them deep paths. Story 10.49: [_InspectorAtModel.masks] lists the file masks study's 24 files with
+/// `*.g.dart, *.freezed.dart` ticked.
+class _InspectorAt extends StatelessWidget {
+  const _InspectorAt({required this.viewModelFactory, required this.width, this.checksShown = false});
+
+  final ViewModelFactory<_InspectorAtModel> viewModelFactory;
+  final double width;
+  final bool checksShown;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final InspectorViewModel? inspector = model.inspector;
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          if (inspector != null)
+            Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(
+                  width: width,
+                  height: 760,
+                  child: checksShown
+                      ? InspectorChecksShown(child: GraphInspector(model: inspector))
+                      : GraphInspector(model: inspector),
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// [_InspectorAt]'s inspector over the demo's graph, on settings in a temp folder.
+class _InspectorAtModel extends ChangeNotifier {
+  _InspectorAtModel({this.tree = false, this.longPaths = false, this.masks = false});
+
+  final bool tree;
+  final bool longPaths;
+  final bool masks;
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_inspector');
   final _source = FakeGraphSource((request) => requestedLayout('design-default', request))..parentsLayout = _allParents;
   final _model = GraphViewModel();
   final _descriptions = <String, String>{};
-  InspectorViewModel? _inspector;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  InspectorViewModel? inspector;
+  var _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     _model.removeListener(_selectFirst);
-    _inspector?.dispose();
+    inspector?.dispose();
     _model.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final InspectorViewModel? inspector = _inspector;
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        if (inspector != null)
-          Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: widget.width,
-                height: 760,
-                child: widget.checksShown
-                    ? InspectorChecksShown(child: GraphInspector(model: inspector))
-                    : GraphInspector(model: inspector),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  void start() => unawaited(_load());
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (widget.tree) {
+    if (tree) {
       await store.update((s) => s.copyWith.general(diffFileList: DiffFileListSetting.tree));
     }
-    if (widget.masks) {
+    if (masks) {
       await store.update(
         (s) => s.copyWith.general(
           fileMasks: const <FileMask>[
@@ -2532,14 +2622,14 @@ class _InspectorAtState extends State<_InspectorAt> {
         ),
       );
     }
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     final int now = recordedNowMs('design-default');
     _model
       ..addListener(_selectFirst)
       ..init(_source, actions: _DemoActions(_descriptions), clock: () => DateTime.fromMillisecondsSinceEpoch(now));
-    final details = _DemoDetails(_model, _descriptions, longPaths: widget.longPaths, maskStudy: widget.masks);
+    final details = _DemoDetails(_model, _descriptions, longPaths: longPaths, maskStudy: masks);
     final inspector = InspectorViewModel(
       graph: _model,
       details: details,
@@ -2547,7 +2637,8 @@ class _InspectorAtState extends State<_InspectorAt> {
       settings: store,
     );
     details.afterWrite = inspector.configChanged;
-    setState(() => _inspector = inspector);
+    this.inspector = inspector;
+    notifyListeners();
   }
 
   /// Selects the first mutable change other than @ that has files.
@@ -2569,160 +2660,159 @@ class _InspectorAtState extends State<_InspectorAt> {
 
 /// Story 10.45: the card menu of a change without refs, its last group Create bookmark here… / Create tag here…; or,
 /// with [tags], the tag popover of a change with a tag on origin and a local one (Refs Study section 1). Nothing runs.
-class _CardMenuOpen extends StatefulWidget {
-  const _CardMenuOpen({this.tags = false});
+class _CardMenuOpen extends StatelessWidget {
+  const _CardMenuOpen({required this.viewModelFactory, this.tags = false});
 
+  final ViewModelFactory<_CardMenuOpenModel> viewModelFactory;
   final bool tags;
-
-  @override
-  State<_CardMenuOpen> createState() => _CardMenuOpenState();
-}
-
-class _CardMenuOpenState extends State<_CardMenuOpen> {
-  final _menu = ZsMenuController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _menu.open(position: const Offset(24, 24)));
-  }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final RecordedGraphLayout layout = widget.tags
+    final RecordedGraphLayout layout = tags
         ? _single(
             'tnoyqlsvkmrw',
             refs: const <GraphRef>[GraphRef('release/1.5.x')],
             tags: const <GraphRef>[GraphRef('v1.5.0-rc1'), GraphRef('release/2026-11')],
           )
         : _single('srkvzmopqtnl');
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        ZsMenuAnchor(
-          controller: _menu,
-          maxWidth: 360,
-          cmdMaxWidth: 200,
-          headLeading: GraphMenuId(changeId: layout.changeIdOf(0), prefix: layout.changeIdPrefixLengthOf(0)),
-          subject: widget.tags ? null : _subject.subject,
-          entries: widget.tags
-              ? graphTagMenuEntries(
-                  strings,
-                  layout,
-                  0,
-                  blocked: null,
-                  run: (_) {},
-                  tags: const <Bookmark>[
-                    Bookmark(name: 'v1.5.0-rc1', target: 'c', kind: LocalBookmark(), conflicted: false, synced: true),
-                    Bookmark(
-                      name: 'v1.5.0-rc1',
-                      target: 'c',
-                      kind: RemoteBookmark('origin', tracked: true),
-                      conflicted: false,
-                      synced: true,
-                    ),
-                    Bookmark(
-                      name: 'release/2026-11',
-                      target: 'c',
-                      kind: LocalBookmark(),
-                      conflicted: false,
-                      synced: true,
-                    ),
-                  ],
-                  ask: (_) {},
-                  delete: (_) {},
-                )
-              : graphCardMenuEntries(
-                  strings,
-                  layout,
-                  0,
-                  blocked: null,
-                  run: (_) {},
-                  onDescribe: (_) {},
-                  ask: (_) {},
-                ),
-          builder: (context, _) => const SizedBox.expand(),
-        ),
-      ],
+    return viewModelFactory(
+      init: (model) => model.start(),
+      builder: (context, model, _) => Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          ZsMenuAnchor(
+            controller: model.menu,
+            maxWidth: 360,
+            cmdMaxWidth: 200,
+            headLeading: GraphMenuId(changeId: layout.changeIdOf(0), prefix: layout.changeIdPrefixLengthOf(0)),
+            subject: tags ? null : _subject.subject,
+            entries: tags
+                ? graphTagMenuEntries(
+                    strings,
+                    layout,
+                    0,
+                    blocked: null,
+                    run: (_) {},
+                    tags: const <Bookmark>[
+                      Bookmark(name: 'v1.5.0-rc1', target: 'c', kind: LocalBookmark(), conflicted: false, synced: true),
+                      Bookmark(
+                        name: 'v1.5.0-rc1',
+                        target: 'c',
+                        kind: RemoteBookmark('origin', tracked: true),
+                        conflicted: false,
+                        synced: true,
+                      ),
+                      Bookmark(
+                        name: 'release/2026-11',
+                        target: 'c',
+                        kind: LocalBookmark(),
+                        conflicted: false,
+                        synced: true,
+                      ),
+                    ],
+                    ask: (_) {},
+                    delete: (_) {},
+                  )
+                : graphCardMenuEntries(
+                    strings,
+                    layout,
+                    0,
+                    blocked: null,
+                    run: (_) {},
+                    onDescribe: (_) {},
+                    ask: (_) {},
+                  ),
+            builder: (context, _) => const SizedBox.expand(),
+          ),
+        ],
+      ),
     );
   }
 }
 
+/// [_CardMenuOpen]'s menu controller, opened after the first frame.
+class _CardMenuOpenModel extends ChangeNotifier {
+  final menu = ZsMenuController();
+
+  void start() => WidgetsBinding.instance.addPostFrameCallback((_) => menu.open(position: const Offset(24, 24)));
+}
+
 /// Story 10.39: an inspector context menu shown open (Marionette cannot right-click), on a change other than @ with
 /// IntelliJ chosen: a file row's, or a diff line's at [line]. The path is in a temp folder; nothing starts.
-class _FileMenu extends StatefulWidget {
-  const _FileMenu({this.line});
+class _FileMenu extends StatelessWidget {
+  const _FileMenu({required this.viewModelFactory, this.line});
 
+  final ViewModelFactory<_FileMenuModel> viewModelFactory;
   final int? line;
 
   @override
-  State<_FileMenu> createState() => _FileMenuState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final ProjectFiles? files = model.files;
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const ZsCanvas(),
+          if (files != null)
+            ZsMenuAnchor(
+              controller: model.menu,
+              maxWidth: inspectorMenuMaxWidth,
+              cmdMaxWidth: inspectorMenuHintMaxWidth,
+              entries: inspectorPathMenu(
+                context,
+                files,
+                path: 'src/automation_overview_page.dart',
+                onDisk: true,
+                workingCopy: false,
+                line: line,
+              ),
+              builder: (context, _) => const SizedBox.expand(),
+            ),
+        ],
+      );
+    },
+  );
 }
 
-class _FileMenuState extends State<_FileMenu> {
+/// [_FileMenu]'s state: the repo in a temp folder, its settings and the menu, opened once the files load.
+class _FileMenuModel extends ChangeNotifier {
   final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_files');
   final _toasts = ShellToasts();
-  final _menu = ZsMenuController();
-  ProjectFiles? _files;
-
-  @override
-  void initState() {
-    super.initState();
-    Directory('${_dir.path}/repo/src').createSync(recursive: true);
-    File('${_dir.path}/repo/src/automation_overview_page.dart').writeAsStringSync('');
-    unawaited(_load());
-  }
+  final menu = ZsMenuController();
+  ProjectFiles? files;
+  var _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     _toasts.dispose();
     _dir.deleteSync(recursive: true);
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ProjectFiles? files = _files;
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        const ZsCanvas(),
-        if (files != null)
-          ZsMenuAnchor(
-            controller: _menu,
-            maxWidth: inspectorMenuMaxWidth,
-            cmdMaxWidth: inspectorMenuHintMaxWidth,
-            entries: inspectorPathMenu(
-              context,
-              files,
-              path: 'src/automation_overview_page.dart',
-              onDisk: true,
-              workingCopy: false,
-              line: widget.line,
-            ),
-            builder: (context, _) => const SizedBox.expand(),
-          ),
-      ],
-    );
+  void start() {
+    Directory('${_dir.path}/repo/src').createSync(recursive: true);
+    File('${_dir.path}/repo/src/automation_overview_page.dart').writeAsStringSync('');
+    unawaited(_load());
   }
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
     await store.update((s) => s.copyWith.general(editor: 'idea'));
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
-    setState(
-      () => _files = ProjectFiles(
-        root: '${_dir.path}/repo',
-        settings: store,
-        toasts: _toasts,
-        start: (_, _, _) async {},
-      ),
+    files = ProjectFiles(
+      root: '${_dir.path}/repo',
+      settings: store,
+      toasts: _toasts,
+      start: (_, _, _) async {},
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => _menu.open(position: const Offset(24, 24)));
+    notifyListeners();
+    WidgetsBinding.instance.addPostFrameCallback((_) => menu.open(position: const Offset(24, 24)));
   }
 }
 
@@ -2794,8 +2884,20 @@ class _WordMarks extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: <Widget>[
-                _view('lib/src/git.rs', _jjExample, 'fn write_locked_index('),
-                _view('test/function_wizard_test.dart', _jjWidget, 'void main() {'),
+                _WordMarksView(
+                  path: 'lib/src/git.rs',
+                  specs: _jjExample,
+                  symbol: 'fn write_locked_index(',
+                  wordMarks: wordMarks,
+                  layout: layout,
+                ),
+                _WordMarksView(
+                  path: 'test/function_wizard_test.dart',
+                  specs: _jjWidget,
+                  symbol: 'void main() {',
+                  wordMarks: wordMarks,
+                  layout: layout,
+                ),
               ],
             ),
           ),
@@ -2803,8 +2905,26 @@ class _WordMarks extends StatelessWidget {
       ),
     ],
   );
+}
 
-  Widget _view(String path, List<String> specs, String? symbol) {
+/// One block of [_WordMarks]: the hunk [specs] print, at [path] under [symbol].
+class _WordMarksView extends StatelessWidget {
+  const _WordMarksView({
+    required this.path,
+    required this.specs,
+    required this.symbol,
+    required this.wordMarks,
+    required this.layout,
+  });
+
+  final String path;
+  final List<String> specs;
+  final String? symbol;
+  final bool wordMarks;
+  final DiffLayoutSetting layout;
+
+  @override
+  Widget build(BuildContext context) {
     final Hunk hunk = _DemoDetails._hunk(specs, symbol: symbol);
     return InspectorDiffView(
       path: path,

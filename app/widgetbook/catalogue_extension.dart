@@ -16,8 +16,8 @@ const _appearanceParams = <String>['theme', 'accent', 'contrast', 'reduceMotion'
 const _flags = <String>{'contrast', 'reduceMotion', 'reduceTransparency', 'inactive'};
 
 /// Registers `zanshinCatalogue.open` (debug builds only): an agent opens a use case by its path in a given
-/// appearance, `path=controls/switch/state-matrix&theme=paper`, and the catalogue at [state] shows it.
-void registerCatalogueExtension(ZanshinCatalogueState Function() state) => registerMarionetteExtension(
+/// appearance, `path=controls/switch/state-matrix&theme=paper`, and [catalogue] shows it.
+void registerCatalogueExtension(ZanshinCatalogueModel catalogue) => registerMarionetteExtension(
   name: catalogueExtensionName,
   description:
       'Opens a catalogue use case by its Widgetbook path (names joined by "/", spaces as "-", lower case) '
@@ -37,12 +37,12 @@ void registerCatalogueExtension(ZanshinCatalogueState Function() state) => regis
     },
     required: const <String>['path'],
   ),
-  callback: (params) async => openInCatalogue(params, state()),
+  callback: (params) async => openInCatalogue(params, catalogue),
 );
 
 /// What `zanshinCatalogue.open` does: shows the route for [params] in [catalogue], or answers with invalid params
 /// naming what is wrong.
-MarionetteExtensionResult openInCatalogue(Map<String, String> params, ZanshinCatalogueState catalogue) {
+MarionetteExtensionResult openInCatalogue(Map<String, String> params, ZanshinCatalogueModel catalogue) {
   final String route;
   try {
     route = catalogueRoute(params, paths: catalogueUseCasePaths);

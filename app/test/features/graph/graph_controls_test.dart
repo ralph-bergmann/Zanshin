@@ -103,14 +103,16 @@ class _Rig {
   );
 
   Widget _focus(bool onSettings) => Focus(
-    onKeyEvent: (node, event) {
-      if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-        escapes++;
-      }
-      return KeyEventResult.ignored;
-    },
+    onKeyEvent: _countEscape,
     child: _shell(onSettings: onSettings),
   );
+
+  KeyEventResult _countEscape(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      escapes++;
+    }
+    return KeyEventResult.ignored;
+  }
 
   Widget _shell({required bool onSettings}) => FloatingShell(
     controller: shell,

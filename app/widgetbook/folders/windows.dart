@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import 'package:zanshin/src/features/graph/graph_layout.dart';
@@ -41,6 +42,7 @@ import 'package:zanshin_shell/zanshin_shell.dart' show ShellTheme;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../catalogue.dart' show catalogueAppBuilder;
+import '../catalogue_view_model.dart';
 import '../demo_projects_fakes.dart';
 import '../graph/fake_graph_search_source.dart';
 import '../graph/fake_graph_source.dart';
@@ -358,6 +360,8 @@ class _ScaffoldUseCase extends StatelessWidget {
 }
 
 /// The window content of a Window scaffold use case.
+// WHY: owns the text controllers of its search field and text field.
+// ignore: inject_lints/avoid_stateful_widget
 class _ScaffoldDemo extends StatefulWidget {
   const _ScaffoldDemo({required this.kind});
 
@@ -529,16 +533,17 @@ class _OpenSettingsWindow extends StatelessWidget {
     label: 'Open the Settings window',
     variant: ZsButtonVariant.primary,
     identifier: 'open-settings-window',
-    onPressed: () {
-      final AppWindows windows = CatalogueWindows.of(context);
-      _open(
-        context,
-        key: _key,
-        title: platformStrings().settingsTabGeneral,
-        dialog: settingsWindowSpec,
-        content: _DemoSettingsWindow(windows: windows, windowKey: _key),
-      );
-    },
+    onPressed: () => _open(
+      context,
+      key: _key,
+      title: platformStrings().settingsTabGeneral,
+      dialog: settingsWindowSpec,
+      content: _DemoSettingsWindow(
+        windows: CatalogueWindows.of(context),
+        windowKey: _key,
+        viewModelFactory: catalogueViewModelFactory(_DemoSettingsModel.new),
+      ),
+    ),
   );
 }
 
@@ -701,35 +706,42 @@ class _DemoSettingsReads implements SettingsRepoReads {
 }
 
 /// The Settings window over the demo project.
-class _DemoSettingsWindow extends StatefulWidget {
-  const _DemoSettingsWindow({required this.windows, required this.windowKey});
+class _DemoSettingsWindow extends StatelessWidget {
+  const _DemoSettingsWindow({required this.windows, required this.windowKey, required this.viewModelFactory});
 
   final AppWindows windows;
   final String windowKey;
+  final ViewModelFactory<_DemoSettingsModel> viewModelFactory;
 
   @override
-  State<_DemoSettingsWindow> createState() => _DemoSettingsWindowState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final SettingsViewModel? viewModel = model.viewModel;
+      if (viewModel == null) {
+        return const SizedBox(width: 620, height: 120);
+      }
+      return SettingsWindow(state: model.state, windows: windows, windowKey: windowKey, viewModel: viewModel);
+    },
+  );
 }
 
-class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
+/// The Settings demo's temp folder, window state, graph, session and view model.
+class _DemoSettingsModel extends ChangeNotifier {
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_settings');
   late final String _home = _dir.resolveSymbolicLinksSync();
-  final _state = SettingsWindowState();
+  final state = SettingsWindowState();
   final _graph = ActiveGraph();
   ProjectSession? _session;
-  SettingsViewModel? _viewModel;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  SettingsViewModel? viewModel;
+  var _disposed = false;
 
   @override
   void dispose() {
+    _disposed = true;
     _session?.dispose();
     _graph.dispose();
-    _state.dispose();
+    state.dispose();
     try {
       _dir.deleteSync(recursive: true);
     } on FileSystemException {
@@ -738,14 +750,7 @@ class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final SettingsViewModel? viewModel = _viewModel;
-    if (viewModel == null) {
-      return const SizedBox(width: 620, height: 120);
-    }
-    return SettingsWindow(state: _state, windows: widget.windows, windowKey: widget.windowKey, viewModel: viewModel);
-  }
+  void start() => unawaited(_load());
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
@@ -754,21 +759,20 @@ class _DemoSettingsWindowState extends State<_DemoSettingsWindow> {
           .update((settings) => settings.copyWith(projects: demoProjectsSettings(_home)))
           .onError<FileSystemException>((_, _) {}),
     );
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     final session = ProjectSession(registry: ProjectRegistry(store), repos: DemoProjectRepos(_home));
-    setState(() {
-      _session = session;
-      _viewModel = SettingsViewModel.withReads(
-        store: store,
-        environment: DemoProjectsEnvironment(_home),
-        session: session,
-        graph: _graph,
-        codeFonts: InstalledCodeFonts(),
-        readsOf: (_) => _DemoSettingsReads(),
-      );
-    });
+    _session = session;
+    viewModel = SettingsViewModel.withReads(
+      store: store,
+      environment: DemoProjectsEnvironment(_home),
+      session: session,
+      graph: _graph,
+      codeFonts: InstalledCodeFonts(),
+      readsOf: (_) => _DemoSettingsReads(),
+    );
+    notifyListeners();
     await session.open(demoOpenProject(_home));
   }
 }
@@ -786,32 +790,49 @@ class _OpenRevsetConfigsWindow extends StatelessWidget {
     label: 'Open the Configurations window',
     variant: ZsButtonVariant.primary,
     identifier: 'open-revset-configs-window',
-    onPressed: () {
-      final AppWindows windows = CatalogueWindows.of(context);
-      _open(
-        context,
-        key: _key,
-        title: platformStrings().revsetConfigsTitle,
-        dialog: revsetConfigsWindowSpec,
-        content: _DemoRevsetConfigsWindow(windows: windows, windowKey: _key),
-      );
-    },
+    onPressed: () => _open(
+      context,
+      key: _key,
+      title: platformStrings().revsetConfigsTitle,
+      dialog: revsetConfigsWindowSpec,
+      content: _DemoRevsetConfigsWindow(
+        windows: CatalogueWindows.of(context),
+        windowKey: _key,
+        viewModelFactory: catalogueViewModelFactory(_DemoRevsetConfigsModel.new),
+      ),
+    ),
   );
 }
 
 /// The Configurations window over a temp-folder settings store holding two demo configurations, bound to a graph on
 /// the catalogue's fake sources so its preview counts ("N of M changes match").
-class _DemoRevsetConfigsWindow extends StatefulWidget {
-  const _DemoRevsetConfigsWindow({required this.windows, required this.windowKey});
+class _DemoRevsetConfigsWindow extends StatelessWidget {
+  const _DemoRevsetConfigsWindow({required this.windows, required this.windowKey, required this.viewModelFactory});
 
   final AppWindows windows;
   final String windowKey;
+  final ViewModelFactory<_DemoRevsetConfigsModel> viewModelFactory;
 
   @override
-  State<_DemoRevsetConfigsWindow> createState() => _DemoRevsetConfigsWindowState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final SettingsStore? store = model.store;
+      return store == null
+          ? const SizedBox.expand()
+          : RevsetConfigsWindow(
+              settings: store,
+              graph: model.graph,
+              windows: windows,
+              windowKey: windowKey,
+              openUrl: (_) async {},
+            );
+    },
+  );
 }
 
-class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
+/// The Configurations demo's temp folder, settings store and graph wiring.
+class _DemoRevsetConfigsModel extends ChangeNotifier {
   static const _settings = GraphSettings(
     revsetConfigs: <RevsetConfiguration>[
       RevsetConfiguration(
@@ -844,25 +865,21 @@ class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
   );
 
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_configurations');
-  final _graph = ActiveGraph();
-  SettingsStore? _store;
+  final graph = ActiveGraph();
+  SettingsStore? store;
   GraphViewModel? _model;
   GraphSearchController? _search;
   GraphPreferences? _preferences;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  var _disposed = false;
 
   @override
   void dispose() {
-    _graph.value = null;
+    _disposed = true;
+    graph.value = null;
     _preferences?.dispose();
     _search?.dispose();
     _model?.dispose();
-    _graph.dispose();
+    graph.dispose();
     try {
       _dir.deleteSync(recursive: true);
     } on FileSystemException {
@@ -871,25 +888,13 @@ class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final SettingsStore? store = _store;
-    return store == null
-        ? const SizedBox.expand()
-        : RevsetConfigsWindow(
-            settings: store,
-            graph: _graph,
-            windows: widget.windows,
-            windowKey: widget.windowKey,
-            openUrl: (_) async {},
-          );
-  }
+  void start() => unawaited(_load());
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
     // The demo's writes go to the temp folder; a failed one changes nothing the demo shows.
     unawaited(store.update((s) => s.copyWith(graph: _settings)).onError<FileSystemException>((_, _) {}));
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     // The graph demo's wiring (graph.dart, "Floating shell / Controls"), without its verbs and inspector.
@@ -920,12 +925,11 @@ class _DemoRevsetConfigsWindowState extends State<_DemoRevsetConfigsWindow> {
       totalCount: recordedLayout('design-all', options, inlineContent: false).nodeCount,
     );
     final preferences = GraphPreferences(store)..init(model, FakeGraphSource((_) => layout), revset: search.revset);
-    setState(() {
-      _store = store;
-      _model = model;
-      _search = search;
-      _preferences = preferences;
-      _graph.value = GraphMenuBinding(model: model, preferences: preferences, search: search);
-    });
+    this.store = store;
+    _model = model;
+    _search = search;
+    _preferences = preferences;
+    graph.value = GraphMenuBinding(model: model, preferences: preferences, search: search);
+    notifyListeners();
   }
 }

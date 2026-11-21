@@ -72,28 +72,28 @@ void main() {
 
     testWidgets('path=controls/switch/state-matrix&theme=paper shows the switch matrix in paper', (tester) async {
       useCatalogueWindow(tester);
-      final catalogue = GlobalKey<ZanshinCatalogueState>();
-      await tester.pumpWidget(catalogueAt('/', key: catalogue));
+      final ZanshinCatalogueModel catalogue = catalogueModel('/');
+      await tester.pumpWidget(catalogueAt('/', model: catalogue));
       final MarionetteExtensionResult result = openInCatalogue(const <String, String>{
         'path': _switch,
         'theme': 'paper',
-      }, catalogue.currentState!);
+      }, catalogue);
       expect(result, isA<MarionetteExtensionSuccess>());
       await tester.pump();
       await tester.pump();
       expect(find.byType(ZsSwitch), findsWidgets);
       expect(canvasOf(ZsTheme.paper), findsWidgets);
-      expect(catalogue.currentState!.route, (result as MarionetteExtensionSuccess).data['route']);
+      expect(catalogue.route, (result as MarionetteExtensionSuccess).data['route']);
     });
 
     for (final path in <String>['graph/viewport/recording', 'graph/viewport/scale']) {
       testWidgets('path=$path opens the Graph viewport with commit cards', (tester) async {
         useCatalogueWindow(tester);
-        final catalogue = GlobalKey<ZanshinCatalogueState>();
-        await tester.pumpWidget(catalogueAt('/', key: catalogue));
+        final ZanshinCatalogueModel catalogue = catalogueModel('/');
+        await tester.pumpWidget(catalogueAt('/', model: catalogue));
         final MarionetteExtensionResult result = openInCatalogue(<String, String>{
           'path': path,
-        }, catalogue.currentState!);
+        }, catalogue);
         expect(result, isA<MarionetteExtensionSuccess>());
         await tester.pump();
         await tester.pump();
@@ -104,8 +104,8 @@ void main() {
 
     testWidgets('every appearance value reaches the use case', (tester) async {
       useCatalogueWindow(tester);
-      final catalogue = GlobalKey<ZanshinCatalogueState>();
-      await tester.pumpWidget(catalogueAt('/', key: catalogue));
+      final ZanshinCatalogueModel catalogue = catalogueModel('/');
+      await tester.pumpWidget(catalogueAt('/', model: catalogue));
       final MarionetteExtensionResult result = openInCatalogue(const <String, String>{
         'path': _switch,
         'theme': 'paper',
@@ -114,7 +114,7 @@ void main() {
         'reduceMotion': 'true',
         'reduceTransparency': 'true',
         'inactive': 'true',
-      }, catalogue.currentState!);
+      }, catalogue);
       expect(result, isA<MarionetteExtensionSuccess>());
       await tester.pump();
       await tester.pump();
@@ -133,15 +133,15 @@ void main() {
 
     testWidgets('opening the route already shown starts it afresh', (tester) async {
       useCatalogueWindow(tester);
-      final catalogue = GlobalKey<ZanshinCatalogueState>();
-      await tester.pumpWidget(catalogueAt('/', key: catalogue));
+      final ZanshinCatalogueModel catalogue = catalogueModel('/');
+      await tester.pumpWidget(catalogueAt('/', model: catalogue));
       const params = <String, String>{'path': _switch};
-      openInCatalogue(params, catalogue.currentState!);
+      openInCatalogue(params, catalogue);
       await tester.pump();
       await tester.pump();
       final Finder widgetbook = find.byType(Widgetbook);
       final State<StatefulWidget> first = tester.state(widgetbook);
-      openInCatalogue(params, catalogue.currentState!);
+      openInCatalogue(params, catalogue);
       await tester.pump();
       await tester.pump();
       expect(tester.state(widgetbook), isNot(same(first)));
@@ -149,15 +149,15 @@ void main() {
 
     testWidgets('an invalid value answers invalid params and changes nothing', (tester) async {
       useCatalogueWindow(tester);
-      final catalogue = GlobalKey<ZanshinCatalogueState>();
-      await tester.pumpWidget(catalogueAt('/', key: catalogue));
+      final ZanshinCatalogueModel catalogue = catalogueModel('/');
+      await tester.pumpWidget(catalogueAt('/', model: catalogue));
       final MarionetteExtensionResult result = openInCatalogue(const <String, String>{
         'path': _switch,
         'theme': 'sepia',
-      }, catalogue.currentState!);
+      }, catalogue);
       expect(result, isA<MarionetteExtensionInvalidParams>());
       expect((result as MarionetteExtensionInvalidParams).detail, contains('theme'));
-      expect(catalogue.currentState!.route, '/');
+      expect(catalogue.route, '/');
     });
   });
 }

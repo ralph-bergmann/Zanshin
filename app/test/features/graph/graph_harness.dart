@@ -183,6 +183,9 @@ class CardLog {
 
 /// A card that logs its builds and inits, paints a rect in the colour `0xFF000000 + node` and the key as text, inside
 /// the overhang the viewport lays every card child out with (so its rect is the card rect).
+// WHY: a test harness whose State is what the test observes: each new State counts one `initState`; no accepted
+// reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class TestCard extends StatefulWidget {
   const TestCard({required this.nodeKey, required this.node, required this.log, super.key});
 

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -19,6 +20,7 @@ import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 
+import '../catalogue_view_model.dart';
 import '../graph/fake_graph_source.dart';
 
 /// The "Sync" folder (Story 11.8): the top bar's sync island in its states, and the Push sheet (DS
@@ -30,7 +32,10 @@ final syncFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Sync island',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'States', builder: (context) => const _IslandStates()),
+        WidgetbookUseCase(
+          name: 'States',
+          builder: (context) => _IslandStates(viewModelFactory: catalogueViewModelFactory(_IslandStatesModel.new)),
+        ),
       ],
     ),
     WidgetbookComponent(
@@ -45,7 +50,10 @@ final syncFolder = WidgetbookFolder(
         for (final _Sheet sheet in _Sheet.values)
           WidgetbookUseCase(
             name: sheet.label,
-            builder: (context) => _SheetHost(key: ValueKey<_Sheet>(sheet), sheet: sheet),
+            builder: (context) => _SheetHost(
+              key: ValueKey<_Sheet>(sheet),
+              viewModelFactory: catalogueViewModelFactory(() => _SheetModel(sheet)),
+            ),
           ),
       ],
     ),
@@ -390,30 +398,42 @@ class _OpenedToasts extends StatelessWidget {
 }
 
 /// The island in its states: idle, with the poll's badge, fetching, without a remote, stale.
-class _IslandStates extends StatefulWidget {
-  const _IslandStates();
+class _IslandStates extends StatelessWidget {
+  const _IslandStates({required this.viewModelFactory});
+
+  final ViewModelFactory<_IslandStatesModel> viewModelFactory;
 
   @override
-  State<_IslandStates> createState() => _IslandStatesState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: <Widget>[
+          for (final SyncModel sync in <SyncModel>[model.idle, model.badge, model.fetching, model.none, model.stale])
+            SyncIsland(onReload: () {}, sync: sync),
+          const SyncIsland(onReload: null),
+        ],
+      ),
+    ),
+  );
 }
 
-class _IslandStatesState extends State<_IslandStates> {
+/// The island demo's sync models, each over its own graph, sharing one toast stack.
+class _IslandStatesModel extends ChangeNotifier {
   final _toasts = ShellToasts();
   final _graphs = <GraphViewModel>[];
   final _models = <SyncModel>[];
 
-  late final SyncModel _idle = _model();
-  late final SyncModel _badge = _model()..poll();
-  late final SyncModel _fetching = _model();
-  late final SyncModel _none = _model(names: const <String>[]);
-  late final SyncModel _stale = _model(stale: true);
+  late final SyncModel idle = _model();
+  late final SyncModel badge = _model()..poll();
+  late final SyncModel fetching = _model();
+  late final SyncModel none = _model(names: const <String>[]);
+  late final SyncModel stale = _model(stale: true);
 
-  @override
-  void initState() {
-    super.initState();
-    // After the remotes are read.
-    unawaited(_fetching.reloadRemotes().then((_) => _fetching.fetch()));
-  }
+  // After the remotes are read.
+  void start() => unawaited(fetching.reloadRemotes().then((_) => fetching.fetch()));
 
   @override
   void dispose() {
@@ -426,19 +446,6 @@ class _IslandStatesState extends State<_IslandStates> {
     _toasts.dispose();
     super.dispose();
   }
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 16,
-      children: <Widget>[
-        for (final SyncModel model in <SyncModel>[_idle, _badge, _fetching, _none, _stale])
-          SyncIsland(onReload: () {}, sync: model),
-        const SyncIsland(onReload: null),
-      ],
-    ),
-  );
 
   SyncModel _model({bool stale = false, List<String> names = const <String>['origin']}) {
     final graph = GraphViewModel();
@@ -477,69 +484,68 @@ GraphLayout _emptyLayout() => RecordedGraphLayout(
 );
 
 /// One Push sheet state over [_DemoSync].
-class _SheetHost extends StatefulWidget {
-  const _SheetHost({required this.sheet, super.key});
+class _SheetHost extends StatelessWidget {
+  const _SheetHost({required this.viewModelFactory, super.key});
 
-  final _Sheet sheet;
+  final ViewModelFactory<_SheetModel> viewModelFactory;
 
   @override
-  State<_SheetHost> createState() => _SheetHostState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => PushSheet(model: model.pushSheet),
+  );
 }
 
-class _SheetHostState extends State<_SheetHost> {
-  late final PushSheetModel _model;
+/// The sheet's model for one [_Sheet] state, played to that state once it loaded.
+class _SheetModel extends ChangeNotifier {
+  _SheetModel(this.sheet)
+    : pushSheet = PushSheetModel(
+        sync: _DemoSync(
+          names: sheet == _Sheet.remotes ? const <String>['origin', 'upstream'] : const <String>['origin'],
+          done: sheet == _Sheet.done,
+          gitSwitcher: sheet == _Sheet.gitSwitcher,
+          refused: sheet == _Sheet.refused,
+        ),
+        change: (id: 'ovknlmro', rev: '@'),
+        onPushed: (_) {},
+      );
 
-  @override
-  void initState() {
-    super.initState();
-    final _Sheet sheet = widget.sheet;
-    _model = PushSheetModel(
-      sync: _DemoSync(
-        names: sheet == _Sheet.remotes ? const <String>['origin', 'upstream'] : const <String>['origin'],
-        done: sheet == _Sheet.done,
-        gitSwitcher: sheet == _Sheet.gitSwitcher,
-        refused: sheet == _Sheet.refused,
-      ),
-      change: (id: 'ovknlmro', rev: '@'),
-      onPushed: (_) {},
-    );
-    unawaited(_play());
-  }
+  final _Sheet sheet;
+  final PushSheetModel pushSheet;
+
+  void start() => unawaited(_play());
 
   @override
   void dispose() {
-    _model.dispose();
+    pushSheet.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => PushSheet(model: _model);
-
   Future<void> _play() async {
-    await _model.load();
-    switch (widget.sheet) {
+    await pushSheet.load();
+    switch (sheet) {
       case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused:
         break;
       case _Sheet.remotes:
-        _model.toggleRemote('upstream');
+        pushSheet.toggleRemote('upstream');
       case _Sheet.change:
-        _model
+        pushSheet
           ..setAllow(PushAllow.emptyDescription, true)
           ..setChange(true);
       case _Sheet.done:
         // Once the command's dry run passed.
         final ready = Completer<void>();
         void check() {
-          if (_model.canPush && !ready.isCompleted) {
+          if (pushSheet.canPush && !ready.isCompleted) {
             ready.complete();
           }
         }
 
-        _model.addListener(check);
+        pushSheet.addListener(check);
         check();
         await ready.future;
-        _model.removeListener(check);
-        await _model.push();
+        pushSheet.removeListener(check);
+        await pushSheet.push();
     }
   }
 }

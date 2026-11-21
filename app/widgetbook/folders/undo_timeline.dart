@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/graph_ports.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart' show UndoTimelineActions;
@@ -18,6 +19,8 @@ import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 
+import '../catalogue_view_model.dart';
+
 /// The "Undo Timeline" folder (Story 11.9): the rail item's hover preview and pinned panel over a fake op log and a
 /// fake runner — the preview as the rail's callout (290 wide), the panel at the default 300. "Show changes" (Story
 /// 10.29) shows the panel with an operation's view open, wider (420) for its diff.
@@ -30,7 +33,11 @@ final undoTimelineFolder = WidgetbookFolder(
         for (final _Demo demo in _Demo.values)
           WidgetbookUseCase(
             name: demo.label,
-            builder: (context) => _DemoHost(key: ValueKey<_Demo>(demo), demo: demo),
+            builder: (context) => _DemoHost(
+              key: ValueKey<_Demo>(demo),
+              demo: demo,
+              viewModelFactory: catalogueViewModelFactory(() => _DemoModel(demo)),
+            ),
           ),
       ],
     ),
@@ -51,43 +58,82 @@ enum _Demo {
   final String label;
 }
 
-class _DemoHost extends StatefulWidget {
-  const _DemoHost({required this.demo, super.key});
+class _DemoHost extends StatelessWidget {
+  const _DemoHost({required this.demo, required this.viewModelFactory, super.key});
 
   final _Demo demo;
+  final ViewModelFactory<_DemoModel> viewModelFactory;
 
   @override
-  State<_DemoHost> createState() => _DemoHostState();
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final SettingsStore? settings = model.settings;
+      if (settings == null) {
+        return const SizedBox.shrink();
+      }
+      final ShellRailItem timeline = UndoTimelineRailItem(
+        context.l10n,
+        model.timeline,
+        changes: ({required operation}) =>
+            OperationChangesModel(model.changes, operation: operation, settings: settings),
+        actions: model.actions,
+      );
+      final OperationChangesModel? open = model.open;
+      final item = open == null
+          ? timeline
+          : ShellRailItem(
+              id: timeline.id,
+              label: timeline.label,
+              icon: timeline.icon,
+              scrolls: true,
+              preview: timeline.preview,
+              panel: OperationChangesView(model: open, operation: model.operations[1], onBack: () {}),
+            );
+      return Center(
+        child: demo == _Demo.preview
+            ? SizedBox(width: 290, child: RailPreview(item: item, closing: false))
+            : SizedBox(
+                width: open == null ? 300 : 420,
+                height: 640,
+                child: PinnedPanel(item: item, onClose: () {}),
+              ),
+      );
+    },
+  );
 }
 
-class _DemoHostState extends State<_DemoHost> {
-  late final UndoTimelineModel _model;
-  late final _DemoActions? _actions;
-  late final List<Operation> _operations;
-  final _changes = _DemoChanges();
-  final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_undo_timeline');
-  SettingsStore? _settings;
-  OperationChangesModel? _open;
-
-  @override
-  void initState() {
-    super.initState();
+/// One demo's op log, runner and settings store; the store loads from a temp folder after the demo is built.
+class _DemoModel extends ChangeNotifier {
+  _DemoModel(this._demo) {
     final now = DateTime.now();
-    _operations = switch (widget.demo) {
+    operations = switch (_demo) {
       _Demo.panelMany => demoOperations(now, 1000),
       _Demo.rootParent => <Operation>[demoOperation(now, 0, parent: _rootId), demoRoot(now)],
       _ => demoOperations(now, 12),
     };
-    _model = UndoTimelineModel(_DemoSource(_operations, stale: widget.demo == _Demo.stale), clock: () => now);
-    _actions = widget.demo == _Demo.noRunner ? null : _DemoActions(redo: widget.demo == _Demo.panel);
-    unawaited(_load());
+    timeline = UndoTimelineModel(_DemoSource(operations, stale: _demo == _Demo.stale), clock: () => now);
+    actions = _demo == _Demo.noRunner ? null : _DemoActions(redo: _demo == _Demo.panel);
   }
+
+  final _Demo _demo;
+  late final UndoTimelineModel timeline;
+  late final _DemoActions? actions;
+  late final List<Operation> operations;
+  final changes = _DemoChanges();
+  final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_undo_timeline');
+  SettingsStore? settings;
+  OperationChangesModel? open;
+  var _disposed = false;
+
+  void start() => unawaited(_load());
 
   @override
   void dispose() {
-    _open?.dispose();
-    _model.dispose();
-    _actions?.dispose();
+    _disposed = true;
+    open?.dispose();
+    timeline.dispose();
+    actions?.dispose();
     try {
       _dir.deleteSync(recursive: true);
     } on FileSystemException {
@@ -96,51 +142,16 @@ class _DemoHostState extends State<_DemoHost> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final SettingsStore? settings = _settings;
-    if (settings == null) {
-      return const SizedBox.shrink();
-    }
-    final ShellRailItem timeline = UndoTimelineRailItem(
-      context.l10n,
-      _model,
-      changes: ({required operation}) => OperationChangesModel(_changes, operation: operation, settings: settings),
-      actions: _actions,
-    );
-    final OperationChangesModel? open = _open;
-    final item = open == null
-        ? timeline
-        : ShellRailItem(
-            id: timeline.id,
-            label: timeline.label,
-            icon: timeline.icon,
-            scrolls: true,
-            preview: timeline.preview,
-            panel: OperationChangesView(model: open, operation: _operations[1], onBack: () {}),
-          );
-    return Center(
-      child: widget.demo == _Demo.preview
-          ? SizedBox(width: 290, child: RailPreview(item: item, closing: false))
-          : SizedBox(
-              width: open == null ? 300 : 420,
-              height: 640,
-              child: PinnedPanel(item: item, onClose: () {}),
-            ),
-    );
-  }
-
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
-    setState(() {
-      _settings = store;
-      if (widget.demo == _Demo.changes) {
-        _open = OperationChangesModel(_changes, operation: _operations[1].id, settings: store);
-      }
-    });
+    settings = store;
+    if (_demo == _Demo.changes) {
+      open = OperationChangesModel(changes, operation: operations[1].id, settings: store);
+    }
+    notifyListeners();
   }
 }
 

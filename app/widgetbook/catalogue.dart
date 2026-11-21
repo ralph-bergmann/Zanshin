@@ -45,37 +45,60 @@ Set<String> get catalogueUseCasePaths => WidgetbookRoot(
 ).leaves.whereType<WidgetbookUseCase>().map((useCase) => useCase.path).toSet();
 
 /// The review catalogue's window content (decision 16.29): a strip of `--window-hd-h` the window is dragged by (the
-/// traffic lights sit there) over Widgetbook 3.25.0, which shows the use cases at [initialRoute], and after each
-/// [ZanshinCatalogueState.open] at the route given.
+/// traffic lights sit there) over Widgetbook 3.25.0, which shows the use cases at the [model]'s route, and after each
+/// [ZanshinCatalogueModel.open] at the route given.
 ///
 /// The live shell theme (`ZanshinShell.getTheme` / `onThemeChanged`) reaches every use case through [ZsShellScope]
 /// and [catalogueAppBuilder].
-class ZanshinCatalogue extends StatefulWidget {
-  /// The catalogue, first at [initialRoute].
-  const ZanshinCatalogue({this.initialRoute = '/', super.key});
+class ZanshinCatalogue extends StatelessWidget {
+  /// The catalogue over [model], which its caller creates and disposes.
+  const ZanshinCatalogue({required this.model, super.key});
 
-  /// The route Widgetbook starts at (`/?path=controls/switch/state-matrix&appearance={theme:paper}`).
-  final String initialRoute;
+  /// The route shown, the open count and the shell theme.
+  final ZanshinCatalogueModel model;
 
   @override
-  State<ZanshinCatalogue> createState() => ZanshinCatalogueState();
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final ShellTheme? shell = model.shell;
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: ZsShellScope(
+          shellTheme: shell,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              ZsRoot(
+                appearance: _appearance(shell),
+                child: Builder(
+                  builder: (context) => ZsWindowFill(
+                    child: WindowDragArea(child: SizedBox(height: ZsMetrics.of(context).windowHdH)),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Widgetbook(
+                  key: ValueKey<(int, String)>((model.opened, model.route)),
+                  initialRoute: model.route,
+                  directories: catalogueDirectories,
+                  addons: catalogueAddons(),
+                  appBuilder: catalogueAppBuilder,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
-/// The catalogue's state; [open] is what the Marionette extension `zanshinCatalogue.open` calls.
-class ZanshinCatalogueState extends State<ZanshinCatalogue> {
-  late String _route = widget.initialRoute;
-
-  /// Counts the opens, so opening the route already shown starts afresh too (after a reviewer moved on in it).
-  var _opened = 0;
-  ShellTheme? _shell;
-  StreamSubscription<ShellTheme>? _changes;
-
-  /// The route Widgetbook was last opened at.
-  String get route => _route;
-
-  @override
-  void initState() {
-    super.initState();
+/// The catalogue's state: the route, the open count and the shell theme, which it follows from its creation to
+/// [dispose]; [open] is what the Marionette extension `zanshinCatalogue.open` calls.
+class ZanshinCatalogueModel extends ChangeNotifier {
+  /// The catalogue's state, first at [initialRoute] (`/?path=controls/switch/state-matrix&appearance={theme:paper}`).
+  ZanshinCatalogueModel({String initialRoute = '/'}) : _route = initialRoute {
     _changes = ZanshinShell.onThemeChanged.listen(_apply);
     unawaited(
       ZanshinShell.getTheme().then(_apply).catchError((Object error, StackTrace stackTrace) {
@@ -84,55 +107,42 @@ class ZanshinCatalogueState extends State<ZanshinCatalogue> {
     );
   }
 
+  String _route;
+
+  /// Counts the opens, so opening the route already shown starts afresh too (after a reviewer moved on in it).
+  var _opened = 0;
+  ShellTheme? _shell;
+  StreamSubscription<ShellTheme>? _changes;
+  var _disposed = false;
+
+  /// The route Widgetbook was last opened at.
+  String get route => _route;
+
+  /// How often [open] ran.
+  int get opened => _opened;
+
+  /// The shell theme, once read.
+  ShellTheme? get shell => _shell;
+
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_changes?.cancel());
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ShellTheme? shell = _shell;
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: ZsShellScope(
-        shellTheme: shell,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            ZsRoot(
-              appearance: _appearance(shell),
-              child: Builder(
-                builder: (context) => ZsWindowFill(
-                  child: WindowDragArea(child: SizedBox(height: ZsMetrics.of(context).windowHdH)),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Widgetbook(
-                key: ValueKey<(int, String)>((_opened, _route)),
-                initialRoute: _route,
-                directories: catalogueDirectories,
-                addons: catalogueAddons(),
-                appBuilder: catalogueAppBuilder,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Shows [route] — a fresh Widgetbook, so its path and query groups are read again (Widgetbook 3 changes routes
   /// only through internal API).
-  void open(String route) => setState(() {
+  void open(String route) {
     _route = route;
     _opened++;
-  });
+    notifyListeners();
+  }
 
   void _apply(ShellTheme theme) {
-    if (mounted && theme != _shell) {
-      setState(() => _shell = theme);
+    if (!_disposed && theme != _shell) {
+      _shell = theme;
+      notifyListeners();
     }
   }
 }

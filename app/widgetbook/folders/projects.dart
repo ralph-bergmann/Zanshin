@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/projects/project_capsule.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
@@ -11,6 +12,7 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../catalogue_view_model.dart';
 import '../demo_projects_fakes.dart';
 
 /// The "Projects" folder (Story 11.5): the project capsule in its states, and with the Project menu open — the menu
@@ -25,7 +27,11 @@ final projectsFolder = WidgetbookFolder(
       name: 'Project capsule',
       useCases: <WidgetbookUseCase>[
         WidgetbookUseCase(name: 'States', builder: (context) => const _CapsuleStates()),
-        WidgetbookUseCase(name: 'Menu open', builder: (context) => const _CapsuleMenuOpen()),
+        WidgetbookUseCase(
+          name: 'Menu open',
+          builder: (context) =>
+              _CapsuleMenuOpen(viewModelFactory: catalogueViewModelFactory(_CapsuleMenuOpenModel.new)),
+        ),
       ],
     ),
     WidgetbookComponent(
@@ -272,32 +278,44 @@ class _CapsuleStates extends StatelessWidget {
 }
 
 /// The capsule at the bar's PLACE position with the Project menu open.
-class _CapsuleMenuOpen extends StatefulWidget {
-  const _CapsuleMenuOpen();
+class _CapsuleMenuOpen extends StatelessWidget {
+  const _CapsuleMenuOpen({required this.viewModelFactory});
+
+  final ViewModelFactory<_CapsuleMenuOpenModel> viewModelFactory;
 
   @override
-  State<_CapsuleMenuOpen> createState() => _CapsuleMenuOpenState();
-}
-
-class _CapsuleMenuOpenState extends State<_CapsuleMenuOpen> {
-  final _menu = ZsMenuController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _menu.open(position: ProjectCapsule.menuPositionOf(context));
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topLeft,
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(ZsMetrics.of(context).chromeFirstX, ZsMetrics.of(context).chromeBarY, 0, 0),
-      child: demoCapsule(menuController: _menu),
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) => Align(
+      key: model.key,
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(ZsMetrics.of(context).chromeFirstX, ZsMetrics.of(context).chromeBarY, 0, 0),
+        child: demoCapsule(menuController: model.menu),
+      ),
     ),
   );
+}
+
+/// Opens the Project menu after the first frame; [key] gives it the context the menu's position reads its metrics
+/// from.
+class _CapsuleMenuOpenModel extends ChangeNotifier {
+  final GlobalKey key = GlobalKey();
+  final menu = ZsMenuController();
+  var _disposed = false;
+
+  void start() => WidgetsBinding.instance.addPostFrameCallback(_open);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _open(Duration _) {
+    final BuildContext? context = key.currentContext;
+    if (!_disposed && context != null) {
+      menu.open(position: ProjectCapsule.menuPositionOf(context));
+    }
+  }
 }

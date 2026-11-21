@@ -16,6 +16,8 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell/zanshin_shell.dart';
 
+import 'catalogue_view_model.dart';
+
 /// The Projects window demo's registry under [home] (Claude's proposal; names from the floating export's
 /// design/data.js:305-338): nested groups, every status, a missing project, long names and a project without a
 /// bookmark.
@@ -283,7 +285,7 @@ class DemoProjectsEnvironment implements ProjectsEnvironment {
 /// The Projects window's content over the demo: a temp-folder settings store holding [demoProjectsSettings] (or none
 /// when [empty]), [DemoProjectRepos] and [DemoProjectsEnvironment] with [identity]; it opens [demoOpenProject] and
 /// then runs [setup] on the content's state (the catalogue's states). [busyClone] holds every clone.
-class DemoProjectsWindow extends StatefulWidget {
+class DemoProjectsWindow extends StatelessWidget {
   /// The demo content.
   const DemoProjectsWindow({this.empty = false, this.identity, this.setup, this.busyClone = false, super.key});
 
@@ -300,27 +302,51 @@ class DemoProjectsWindow extends StatefulWidget {
   final bool busyClone;
 
   @override
-  State<DemoProjectsWindow> createState() => _DemoProjectsWindowState();
+  Widget build(BuildContext context) =>
+      catalogueViewModelFactory(() => _DemoProjectsModel(empty: empty, busyClone: busyClone, setup: setup))(
+        init: (model) => model.start(),
+        builder: (context, model, _) {
+          final ProjectSession? session = model.session;
+          final ProjectRegistry? registry = model.registry;
+          if (session == null || registry == null) {
+            return const SizedBox.expand();
+          }
+          // Settings… and Set identity… show enabled and open nothing: the catalogue has no Settings window behind
+          // them.
+          return AppWindowActionsScope(
+            actions: const _NoWindowActions(),
+            child: ProjectsWindow(
+              key: model.content,
+              session: session,
+              registry: registry,
+              environment: DemoProjectsEnvironment(model.home, identity: identity),
+              searchFocus: model.searchFocus,
+            ),
+          );
+        },
+      );
 }
 
-class _DemoProjectsWindowState extends State<DemoProjectsWindow> {
-  final _content = GlobalKey<ProjectsWindowState>();
-  final _searchFocus = ProjectsSearchFocus();
-  late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');
-  late final String _home = _dir.resolveSymbolicLinksSync();
-  late final _repos = DemoProjectRepos(_home)..cloneGate = widget.busyClone ? Completer<void>() : null;
-  ProjectSession? _session;
-  ProjectRegistry? _registry;
+/// The Projects demo's temp folder, store, registry and session.
+class _DemoProjectsModel extends ChangeNotifier {
+  _DemoProjectsModel({required this.empty, required this.busyClone, required this.setup});
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
+  final bool empty;
+  final bool busyClone;
+  final void Function(ProjectsWindowState state, String home)? setup;
+  final content = GlobalKey<ProjectsWindowState>();
+  final searchFocus = ProjectsSearchFocus();
+  late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');
+  late final String home = _dir.resolveSymbolicLinksSync();
+  late final _repos = DemoProjectRepos(home)..cloneGate = busyClone ? Completer<void>() : null;
+  ProjectSession? session;
+  ProjectRegistry? registry;
+  var _disposed = false;
 
   @override
   void dispose() {
-    _session?.dispose();
+    _disposed = true;
+    session?.dispose();
     try {
       _dir.deleteSync(recursive: true);
     } on FileSystemException {
@@ -329,52 +355,33 @@ class _DemoProjectsWindowState extends State<DemoProjectsWindow> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final ProjectSession? session = _session;
-    final ProjectRegistry? registry = _registry;
-    if (session == null || registry == null) {
-      return const SizedBox.expand();
-    }
-    // Settings… and Set identity… show enabled and open nothing: the catalogue has no Settings window behind them.
-    return AppWindowActionsScope(
-      actions: const _NoWindowActions(),
-      child: ProjectsWindow(
-        key: _content,
-        session: session,
-        registry: registry,
-        environment: DemoProjectsEnvironment(_home, identity: widget.identity),
-        searchFocus: _searchFocus,
-      ),
-    );
-  }
+  void start() => unawaited(_load());
 
   Future<void> _load() async {
     final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
-    if (!widget.empty) {
+    if (!empty) {
       // The demo's writes go to the temp folder; a failed one changes nothing the demo shows.
       unawaited(
         store
-            .update((settings) => settings.copyWith(projects: demoProjectsSettings(_home)))
+            .update((settings) => settings.copyWith(projects: demoProjectsSettings(home)))
             .onError<FileSystemException>((_, _) {}),
       );
     }
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     final registry = ProjectRegistry(store);
     final session = ProjectSession(registry: registry, repos: _repos);
-    setState(() {
-      _registry = registry;
-      _session = session;
-    });
-    if (!widget.empty) {
-      await session.open(demoOpenProject(_home));
+    this.registry = registry;
+    this.session = session;
+    notifyListeners();
+    if (!empty) {
+      await session.open(demoOpenProject(home));
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ProjectsWindowState? state = _content.currentState;
-      if (mounted && state != null) {
-        widget.setup?.call(state, _home);
+      final ProjectsWindowState? state = content.currentState;
+      if (!_disposed && state != null) {
+        setup?.call(state, home);
       }
     });
   }

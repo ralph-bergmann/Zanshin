@@ -11,21 +11,24 @@ import '../../widgetbook/folders/windows.dart';
 import 'icon_registry.dart';
 
 /// The catalogue window's content at [route], as `widgetbook/main.dart` builds it (no window is opened), over
-/// [windows] (by default ones that never exit the process) and [tracker] (by default a fresh one, disposed with the
-/// test).
-Widget catalogueAt(
-  String route, {
-  GlobalKey<ZanshinCatalogueState>? key,
-  AppWindows? windows,
-  ActiveWindowTracker? tracker,
-}) => IconRegistryScope(
-  registry: testIconRegistry,
-  child: CatalogueWindows(
-    windows: windows ?? AppWindows(exitProcess: () async {}),
-    tracker: tracker ?? _tracker(),
-    child: ZanshinCatalogue(key: key, initialRoute: route),
-  ),
-);
+/// [model] (by default a fresh one at [route], disposed with the test), [windows] (by default ones that never exit the
+/// process) and [tracker] (by default a fresh one, disposed with the test).
+Widget catalogueAt(String route, {ZanshinCatalogueModel? model, AppWindows? windows, ActiveWindowTracker? tracker}) =>
+    IconRegistryScope(
+      registry: testIconRegistry,
+      child: CatalogueWindows(
+        windows: windows ?? AppWindows(exitProcess: () async {}),
+        tracker: tracker ?? _tracker(),
+        child: ZanshinCatalogue(model: model ?? catalogueModel(route)),
+      ),
+    );
+
+/// A catalogue model at [route], disposed with the test.
+ZanshinCatalogueModel catalogueModel(String route) {
+  final model = ZanshinCatalogueModel(initialRoute: route);
+  addTearDown(model.dispose);
+  return model;
+}
 
 ActiveWindowTracker _tracker() {
   final tracker = ActiveWindowTracker();

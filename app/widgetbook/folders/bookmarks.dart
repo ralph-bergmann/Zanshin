@@ -3,6 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_flutter/inject_flutter.dart';
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/bookmarks/bookmark_list_model.dart';
 import 'package:zanshin/src/features/bookmarks/bookmark_list_view.dart';
@@ -20,6 +21,7 @@ import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../catalogue_view_model.dart';
 import '../graph/fake_graph_search_source.dart';
 import '../graph/fake_graph_source.dart';
 
@@ -36,7 +38,11 @@ final bookmarksFolder = WidgetbookFolder(
         for (final _Demo demo in _Demo.values)
           WidgetbookUseCase(
             name: demo.label,
-            builder: (context) => _DemoHost(key: ValueKey<_Demo>(demo), demo: demo),
+            builder: (context) => _DemoHost(
+              key: ValueKey<_Demo>(demo),
+              demo: demo,
+              viewModelFactory: catalogueViewModelFactory(() => _DemoModel(demo)),
+            ),
           ),
       ],
     ),
@@ -144,114 +150,121 @@ List<Bookmark> _tags() {
   ];
 }
 
-class _DemoHost extends StatefulWidget {
-  const _DemoHost({required this.demo, super.key});
+class _DemoHost extends StatelessWidget {
+  const _DemoHost({required this.demo, required this.viewModelFactory, super.key});
 
   final _Demo demo;
+  final ViewModelFactory<_DemoModel> viewModelFactory;
 
   @override
-  State<_DemoHost> createState() => _DemoHostState();
+  Widget build(BuildContext context) => viewModelFactory(
+    builder: (context, model, _) {
+      if (demo == _Demo.deleteBookmark) {
+        return const _DeleteSheet(
+          request: RefDeleteRequest(kind: RefKind.bookmark, name: 'feature/auth-flow', remotes: <String>['origin']),
+        );
+      }
+      if (demo == _Demo.deleteTag) {
+        return const _DeleteSheet(
+          request: RefDeleteRequest(kind: RefKind.tag, name: 'v1.5.0-rc1', remotes: <String>['origin', 'upstream']),
+        );
+      }
+      return ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[model.list, model.graph]),
+        builder: (context, _) {
+          final ShellRailItem item = ListRailItem(context.l10n, model.list);
+          return Center(
+            child: switch (demo) {
+              _Demo.preview ||
+              _Demo.tagsPreview => SizedBox(width: 290, child: RailPreview(item: item, closing: false)),
+              _Demo.rowButtons => SizedBox(width: 300, child: _RowButtons(model: model.list)),
+              _ => SizedBox(
+                width: 300,
+                height: 640,
+                child: RefDeleteHost(
+                  flow: model.deletes,
+                  child: PinnedPanel(item: item, onClose: () {}),
+                ),
+              ),
+            },
+          );
+        },
+      );
+    },
+  );
 }
 
-class _DemoHostState extends State<_DemoHost> {
-  final _graph = GraphViewModel();
-  late final FakeGraphSource _source;
-  late final GraphSearchController _search;
-  late final ListModel _model;
-  var _op = 'op1';
-
-  late final RefDeleteFlow _deletes;
-
-  @override
-  void initState() {
-    super.initState();
+/// One demo's graph, search, delete flow and list, wired the way the app wires them.
+class _DemoModel extends ChangeNotifier {
+  _DemoModel(_Demo demo) {
     _source = FakeGraphSource((request) => _layout(all: request.revset == 'all()', op: _op));
     _search = GraphSearchController(
-      model: _graph,
+      model: graph,
       source: FakeGraphSearchSource(() => _layout(all: true)),
       store: MemoryGraphSearchStore(),
     );
-    _graph.init(_source, actions: _DemoActions(), revset: _search.revset);
-    _deletes = RefDeleteFlow(graph: _graph);
+    graph.init(_source, actions: _DemoActions(), revset: _search.revset);
+    deletes = RefDeleteFlow(graph: graph);
     final source = _DemoSource(
-      switch (widget.demo) {
+      switch (demo) {
         _Demo.empty => const <Bookmark>[],
-        _ when widget.demo.tags => _tags(),
+        _ when demo.tags => _tags(),
         _ => _bookmarks(),
       },
-      stale: widget.demo == _Demo.stale,
+      stale: demo == _Demo.stale,
     );
-    _model = widget.demo.tags
-        ? ListModel.tag(source, search: _search, deletes: _deletes)
-        : ListModel.bookmark(source, search: _search, deletes: _deletes);
-    if (widget.demo == _Demo.filtered) {
-      _model.filter = 'fe';
+    list = demo.tags
+        ? ListModel.tag(source, search: _search, deletes: deletes)
+        : ListModel.bookmark(source, search: _search, deletes: deletes);
+    if (demo == _Demo.filtered) {
+      list.filter = 'fe';
     }
-    if (widget.demo == _Demo.stale) {
-      _model.addListener(_goStale);
+    if (demo == _Demo.stale) {
+      list.addListener(_goStale);
     }
   }
+
+  final graph = GraphViewModel();
+  late final FakeGraphSource _source;
+  late final GraphSearchController _search;
+  late final ListModel list;
+  var _op = 'op1';
+
+  late final RefDeleteFlow deletes;
 
   @override
   void dispose() {
-    _model
+    list
       ..removeListener(_goStale)
       ..dispose();
-    _deletes.dispose();
+    deletes.dispose();
     _search.dispose();
-    _graph.dispose();
+    graph.dispose();
     super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.demo == _Demo.deleteBookmark) {
-      return _sheet(
-        const RefDeleteRequest(kind: RefKind.bookmark, name: 'feature/auth-flow', remotes: <String>['origin']),
-      );
-    }
-    if (widget.demo == _Demo.deleteTag) {
-      return _sheet(
-        const RefDeleteRequest(kind: RefKind.tag, name: 'v1.5.0-rc1', remotes: <String>['origin', 'upstream']),
-      );
-    }
-    return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[_model, _graph]),
-      builder: (context, _) {
-        final ShellRailItem item = ListRailItem(context.l10n, _model);
-        return Center(
-          child: switch (widget.demo) {
-            _Demo.preview || _Demo.tagsPreview => SizedBox(width: 290, child: RailPreview(item: item, closing: false)),
-            _Demo.rowButtons => SizedBox(width: 300, child: _rowButtons()),
-            _ => SizedBox(
-              width: 300,
-              height: 640,
-              child: RefDeleteHost(
-                flow: _deletes,
-                child: PinnedPanel(item: item, onClose: () {}),
-              ),
-            ),
-          },
-        );
-      },
-    );
   }
 
   /// The stale demo: after the first read, an operation the list's read is refused at, then the graph's refusal too.
   void _goStale() {
-    if (_model.loaded && _op == 'op1') {
+    if (list.loaded && _op == 'op1') {
       _op = 'op2';
-      _graph.reload();
-    } else if (_model.stale && _source.staleCause == null) {
-      _model.removeListener(_goStale);
+      graph.reload();
+    } else if (list.stale && _source.staleCause == null) {
+      list.removeListener(_goStale);
       _source.staleCause = 'stale';
-      _graph.reload();
+      graph.reload();
     }
   }
+}
 
-  /// A local, a tracked and an untracked remote row with their hover-only buttons shown.
-  Widget _rowButtons() {
-    final List<BookmarkRow> rows = _model.rows;
+/// A local, a tracked and an untracked remote row with their hover-only buttons shown.
+class _RowButtons extends StatelessWidget {
+  const _RowButtons({required this.model});
+
+  final ListModel model;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<BookmarkRow> rows = model.rows;
     return ZsIsland(
       shape: ZsIslandShape.panel,
       child: Padding(
@@ -261,14 +274,21 @@ class _DemoHostState extends State<_DemoHost> {
           children: <Widget>[
             for (final String display in <String>['main', 'main@origin', 'release/1.5.x@origin'])
               if (rows.indexWhere((r) => r.display == display) case final int i when i >= 0)
-                BookmarkRowTile(row: rows[i], index: i, model: _model, label: rows[i].bookmark.name, showActions: true),
+                BookmarkRowTile(row: rows[i], index: i, model: model, label: rows[i].bookmark.name, showActions: true),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _sheet(RefDeleteRequest request) => RefDeleteSheet(request: request, onConfirm: (_) {}, onCancel: () {});
+class _DeleteSheet extends StatelessWidget {
+  const _DeleteSheet({required this.request});
+
+  final RefDeleteRequest request;
+
+  @override
+  Widget build(BuildContext context) => RefDeleteSheet(request: request, onConfirm: (_) {}, onCancel: () {});
 }
 
 /// The demo list: [list], or jj's stale refusal after one good read.

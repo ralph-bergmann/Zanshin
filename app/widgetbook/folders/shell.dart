@@ -8,6 +8,7 @@ import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../catalogue_view_model.dart';
 import 'projects.dart';
 
 /// The "Shell" folder: Story 11.3's floating overlay host, the shell scaled into the use case with a width knob
@@ -73,22 +74,10 @@ enum ShellDemoState {
 }
 
 /// The floating shell in [state] over demo slots, for the Shell folder and the Windows folder's real window.
-class FloatingShellDemo extends StatefulWidget {
+class FloatingShellDemo extends StatelessWidget {
   /// A demo in [state].
   const FloatingShellDemo({required this.state, this.fullScreen, super.key});
 
-  /// What the demo shows.
-  final ShellDemoState state;
-
-  /// Whether the shell lays out as in full screen: the Shell folder's knob sets it; null keeps what the window root
-  /// resolved — the Windows folder's real window, whose root follows the window's chrome report.
-  final bool? fullScreen;
-
-  @override
-  State<FloatingShellDemo> createState() => _FloatingShellDemoState();
-}
-
-class _FloatingShellDemoState extends State<FloatingShellDemo> {
   /// The demo's rail items, with the kit's glyphs (DS ui_kits/desktop/chrome.jsx:7-12).
   static const _items = <ShellRailItem>[
     ShellRailItem(
@@ -117,68 +106,83 @@ class _FloatingShellDemoState extends State<FloatingShellDemo> {
     ),
   ];
 
-  final _controller = ShellController();
-  Timer? _scrolling;
+  /// What the demo shows.
+  final ShellDemoState state;
 
-  @override
-  void initState() {
-    super.initState();
-    switch (widget.state) {
-      case ShellDemoState.preview:
-        _controller.railEnter('bookmarks');
-      case ShellDemoState.pinned:
-        _controller.activate('bookmarks');
-      case ShellDemoState.flyout:
-        // After the first layout, so the controller knows there is no room for the panel.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _controller.activate('undo');
-          }
-        });
-      case ShellDemoState.calm:
-        // Claude's proposal: a steady trickle of reported scrolling keeps the phase on while the use case shows.
-        _scrolling = Timer.periodic(const Duration(milliseconds: 300), (_) => _controller.reportUserScroll(40));
-      case ShellDemoState.layout || ShellDemoState.slots:
-        break;
-    }
-  }
-
-  @override
-  void dispose() {
-    _scrolling?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
+  /// Whether the shell lays out as in full screen: the Shell folder's knob sets it; null keeps what the window root
+  /// resolved — the Windows folder's real window, whose root follows the window's chrome report.
+  final bool? fullScreen;
 
   @override
   Widget build(BuildContext context) {
-    final ShellDemoState state = widget.state;
     final bool everything = state == ShellDemoState.slots || state == ShellDemoState.calm;
     final bool inspector = everything || state == ShellDemoState.flyout;
-    return ZsAppearanceOverride(
-      fullScreen: widget.fullScreen,
-      child: Builder(
-        builder: (context) => ZsRoot(
-          appearance: ZsAppearance.of(context),
-          child: FloatingShell(
-            controller: _controller,
-            railItems: _items,
-            canvas: const ZsCanvas(),
-            graph: const _StandInGraph(),
-            projectCapsule: demoCapsule(),
-            view: const _DemoText('View · search and view controls (10.21, 10.7)'),
-            syncGroup: const _DemoIsland(icon: ZI.fetch, text: 'Sync', width: 120),
-            newChange: const _DemoIsland(icon: ZI.plus, text: 'New change', width: 118),
-            inspector: inspector ? const _DemoPanel('Inspector (10.8)') : null,
-            minimap: everything ? const _DemoMinimap() : null,
-            atPill: everything ? const _DemoPill('@ kmnvxoqp') : null,
-            staleNotice: state == ShellDemoState.slots
-                ? const _DemoPill('Working copy is stale · jj workspace update-stale')
-                : null,
+    return catalogueViewModelFactory(() => _ShellDemoModel(state))(
+      init: (model) => model.start(),
+      builder: (context, model, _) => ZsAppearanceOverride(
+        fullScreen: fullScreen,
+        child: Builder(
+          builder: (context) => ZsRoot(
+            appearance: ZsAppearance.of(context),
+            child: FloatingShell(
+              controller: model.controller,
+              railItems: _items,
+              canvas: const ZsCanvas(),
+              graph: const _StandInGraph(),
+              projectCapsule: demoCapsule(),
+              view: const _DemoText('View · search and view controls (10.21, 10.7)'),
+              syncGroup: const _DemoIsland(icon: ZI.fetch, text: 'Sync', width: 120),
+              newChange: const _DemoIsland(icon: ZI.plus, text: 'New change', width: 118),
+              inspector: inspector ? const _DemoPanel('Inspector (10.8)') : null,
+              minimap: everything ? const _DemoMinimap() : null,
+              atPill: everything ? const _DemoPill('@ kmnvxoqp') : null,
+              staleNotice: state == ShellDemoState.slots
+                  ? const _DemoPill('Working copy is stale · jj workspace update-stale')
+                  : null,
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// The demo's shell controller, opened in its state, and the timer that keeps the calm phase on.
+class _ShellDemoModel extends ChangeNotifier {
+  _ShellDemoModel(this.state);
+
+  final ShellDemoState state;
+  final controller = ShellController();
+  Timer? _scrolling;
+  var _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _scrolling?.cancel();
+    controller.dispose();
+    super.dispose();
+  }
+
+  void start() {
+    switch (state) {
+      case ShellDemoState.preview:
+        controller.railEnter('bookmarks');
+      case ShellDemoState.pinned:
+        controller.activate('bookmarks');
+      case ShellDemoState.flyout:
+        // After the first layout, so the controller knows there is no room for the panel.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_disposed) {
+            controller.activate('undo');
+          }
+        });
+      case ShellDemoState.calm:
+        // Claude's proposal: a steady trickle of reported scrolling keeps the phase on while the use case shows.
+        _scrolling = Timer.periodic(const Duration(milliseconds: 300), (_) => controller.reportUserScroll(40));
+      case ShellDemoState.layout || ShellDemoState.slots:
+        break;
+    }
   }
 }
 
