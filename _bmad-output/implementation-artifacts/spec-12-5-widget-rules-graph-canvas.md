@@ -5,7 +5,7 @@ created: '2026-11-21'
 status: 'done'
 baseline_revision: '3a69aa1544cb5be4998963c5bb706b5bcbb9b367'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/implementation-artifacts/epic-12-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/spec-12-4-widget-rules-projects-settings.md'
@@ -116,6 +116,39 @@ Findings on `3a69aa15` (`dart analyze` in `app` alone: 398 issues; DCM over the 
   - `[low]` `[patch]` (edge) the ShellScope dependency moved off the State — same root cause as the blind row.
   - `[false]` `[reject]` (edge) `_PillMotion`'s `widget.direction!` throws if it mounts closed — `ZsPresence` builds its child only while mounted, and it mounts only when `open` (= direction non-null) turns true (`zs_presence.dart:31`, `:59`).
 
+### 2026-11-21 — Review pass
+- verdicts: 29 findings — high 0, medium 0, low 15, false 14, maybe-false 0
+- findings:
+  - `[low]` `[patch]` (verification-gap) no widget test mounts a stack card whose member content lands after the first build, so `GraphStackCard`'s `ListenableBuilder(content ?? …)` could stop following the cache unnoticed — test added in `graph_stacks_test.dart` ("a member content page that lands after the first build reaches the stack card"); it fails with the listenable fixed to `kAlwaysCompleteAnimation`.
+  - `[false]` `[reject]` (intent) the diff shows no analyzer or DCM output — the counts were measured and are recorded under Auto Run Result; re-measured this pass (252 issues, DCM clean).
+  - `[false]` `[reject]` (intent) remaining inline closures (`onEnter: (_) => rows.enter(row)`, `ask: …`) may still trip `prefer-extracting-callbacks` — DCM reports none over the twelve files.
+  - `[low]` `[reject]` (intent) six ignores without an accepted reason — carried: the epic asks for a question with a proposal; each is in `deferred:` and deferred-work.md.
+  - `[low]` `[reject]` (intent) extra element layers (`_CanvasCard`, the stack card's `ListenableBuilder`, `_Canvas`, `_GraphBody`) and no rebuild-count test — carried: one cheap element per mounted card, no per-frame rebuild added.
+  - `[false]` `[reject]` (intent) values read at a later moment (`host.model` at confirm, cached `ZsMotion` in `_LegendControl`, `stripHeight`, `_LegendChip`'s context for `_shift`) — carried for the confirm and `stripHeight` rows; the cached `ZsMotion` is refreshed in every `didChangeDependencies`, the only moment it can change, and `_LegendChip`'s render object is the chip the old code found through the State's context.
+  - `[low]` `[patch]` (intent) the `ShellScope` dependency moved — carried (patched last pass).
+  - `[false]` `[reject]` (intent) `GraphStackCard` and `GraphAtPill` changed supertype — the matrix asks exactly for that ("`StatelessWidget` when its state can live in a listenable …"); every constructor is unchanged and nothing outside references their `State`.
+  - `[low]` `[patch]` (intent) tests were edited beyond renames — carried: additions only, pinning moved behaviour.
+  - `[false]` `[reject]` (intent) new private widgets could add `prefer_single_widget_per_file` findings — re-measured: still 8 in the twelve files; the rule counts public widgets only.
+  - `[false]` `[reject]` (blind) controllers keep a back-reference to their State — carried.
+  - `[low]` `[reject]` (blind) the canvas widgets reach about 30 private members of `_CanvasController`; `shownPeekKey` alone is public — library privacy is Dart's unit and every reader is in the same file; `shownPeekKey` is public for the reason the last pass recorded (`use_late_for_private_fields_and_variables`); no caller can diverge.
+  - `[false]` `[reject]` (blind) builds write to another object (`_menuRect`, `stripHeight`, `gone()`, `shownContent`) — carried.
+  - `[false]` `[reject]` (blind) `_SheetAsk.confirmName` casts the request — carried.
+  - `[low]` `[reject]` (blind) the caption condition is split between `showsCaption` and `_GraphCaption` — carried.
+  - `[false]` `[reject]` (blind) `dependenciesChanged` now runs on every shell layout change — the old `build` called `context.dependOnInheritedWidgetOfExactType<ShellScope>()` on the State's own context (baseline `graph_view.dart:199`), so `didChangeDependencies` already ran on every layout change.
+  - `[low]` `[patch]` (blind) the shell-swap test never proves the old calm listener was removed — the test now scrolls the old shell's calm after the swap and expects the hover to stay.
+  - `[low]` `[reject]` (blind) no targeted tests for `_RefReadController`, `_MenuHostController`, `_NameSheetController`, `_CardMotion`, `_LegendControl` — straight moves of the old code under the host behaviours the existing suite drives; recorded as residual risk last pass; nothing in everyday use reaches a different path.
+  - `[low]` `[reject]` (blind) the pill test polls up to 200 frames for the reveal — bounded, and the expect after it fails loudly; the reveal duration is internal to the canvas, so a fixed pump would couple the test to it.
+  - `[false]` `[reject]` (blind) `late GraphDirection _last = widget.direction!` hides an invariant — carried.
+  - `[low]` `[reject]` (blind) six WHY comments end with "no accepted reason, for Ralph" — the epic's ignore form requires a `// WHY:` line; the phrase marks the reason as unaccepted until Ralph decides, and each is listed in `deferred:`.
+  - `[low]` `[patch]` (blind) a new section comment carries a story id (`// ---- content (Story 10.11) ----`, absent at the baseline) — now `// ---- content ----`.
+  - `[false]` `[reject]` (blind) `_SheetHostController` and `_CollapseHover` lack a disposed guard — every caller is an event from a mounted descendant (the sheet's own exit, a `MouseRegion` of the button), as with the old `setState` calls, which had no `mounted` guard either.
+  - `[low]` `[reject]` (blind) `_NameSheetController` stores a `BuildContext` for strings — it lives exactly as long as its State and reads the State's context; no caller sees a stale context.
+  - `[false]` `[reject]` (blind) `_CardMotion.start` and `_LegendControl.start` are misnamed — each doc comment says what it takes ("Takes the durations of [motion]"); no named harm.
+  - `[low]` `[reject]` (blind) `kAlwaysCompleteAnimation` as a never-notifying listenable — carried: the last pass patched to exactly this to keep the builder's listener stable.
+  - `[low]` `[patch]` (blind) the `_RefReadController` doc line runs to 139 columns — rewrapped at 120.
+  - `[false]` `[reject]` (edge) the edge-case layer reported no findings — nothing to verify; counted for completeness.
+  - `[false]` `[reject]` (intent) the never-list surface — no 12.6 file, `linter/*.yaml` or render object touched; descriptive, no defect.
+
 ## Design Notes
 
 Same shape as 12.3/12.4: a `State` Flutter needs keeps `initState` / `didChangeDependencies` / `didUpdateWidget` / `dispose` / `build`; the controller it creates holds everything else, gets the `State` as `vsync` and `BuildContext` access only through calls from the `State`, and notifies where the `State` called `setState`. For `GraphCanvas`, `setState` probably rebuilt the whole canvas; keep exactly that scope (one `ListenableBuilder` at the same place), never narrower or wider, so frame cost stays the same.
@@ -154,5 +187,14 @@ Status: done. Blocking condition: none.
 - `cargo make test-app`: 2,682 passed before the review patches (baseline 2,682), 2,683 after (one new test). The swap test fails with `ShellScope.maybeOf` back; the pill test fails with `_last = direction` removed.
 - A plain `flutter test` (MCP `run_tests`) of `test/features/graph` fails one test, "Story 10.41: text_field.dart under -w…" in `graph_ports_test.dart` ((17, 17, 11, 13) instead of (21, 21, 9, 11)), also when run alone; it passes in both `cargo make test-app` runs, which pin `JJ_CONFIG=""` and the jj identity (`Makefile.toml` `test-app` env), so it reads the developer's jj config outside the pinned environment. It imports none of the changed files.
 - Marionette in the running catalogue (implementation run): floating shell (select a card, the inspector follows; right-click card menu), view-model viewport (select, scroll), Long history (minimap labels and viewport window, @ pill, card skeletons resolving); card menu and gap legend compared against the baseline code. Not reachable from Marionette: zoom, card drag, the gap legend popover (deferred).
+
+**Follow-up review pass (2026-11-21).** Four layers over the diff since `3a69aa15` (app only): 29 findings, high 0, medium 0, low 15, false 14. Five patched (all low): a widget test for a stack card whose members' content lands after the first build (`graph_stacks_test.dart`; fails with the card's listenable fixed to `kAlwaysCompleteAnimation`); the shell-swap test now also proves the old shell's calm is no longer followed (`graph_view_test.dart`); the new section comment `// ---- content (Story 10.11) ----` lost its story id (`graph_canvas.dart`); the `_RefReadController` doc line rewrapped at 120 columns (`graph_card_menu.dart`); the carried `ShellScope` and test-addition rows count as patched last pass. Nothing newly deferred, so nothing added to deferred-work.md. 24 rejected, each with its reason in the Review Triage Log (carried rows keep last pass's verdicts). Follow-up review recommended: false — a follow-up pass that patched no high has converged. Patched counts by verdict: high 0, medium 0, low 5 entries.
+
+Verification of the follow-up pass (targeted; full gate not run per the loop's gate rule):
+- `flutter test` (MCP `run_tests`) of the two changed tests: pass; the stack-card test fails with the listenable mutated, then passes after the revert.
+- `cargo make test-app`: green, 2,684 tests (2,683 + 1 new).
+- `dart analyze` in `app` alone: 252 issues, unchanged; `prefer_single_widget_per_file` still 8 in the twelve files.
+- `dcm analyze -c` over `graph_canvas.dart`, `graph_card_menu.dart` and the two tests: only the pre-existing `prefer-match-file-name` findings (`graph_card_menu.dart:43`, `graph_view_test.dart:66`).
+- `dart format --output=none --set-exit-if-changed` on `app/lib/src/features/graph` and `app/test/features/graph`: exit 0.
 
 **Residual risks.** Each canvas card and stack card has one more element; `GraphCard`'s animation controllers are created at `initState` instead of the first `didChangeDependencies`; `GraphViewOptionsButton`'s Settings row and the name sheet's confirm read the current widget and model instead of the ones captured at the last build; `_closeGap` can notify from inside `didUpdateWidget` (a descendant rebuild, allowed); six ignore reasons wait on Ralph.

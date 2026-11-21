@@ -279,6 +279,36 @@ void main() {
       expect(slots.map((s) => s.kind), isNot(contains(GraphStackSlot.authors)));
     });
 
+    testWidgets('a member content page that lands after the first build reaches the stack card', (tester) async {
+      useShellWindow(tester, _window);
+      final RecordedGraphLayout layout = stackRecording('design-default free default', inlineContent: false);
+      final cards = GraphCardController(now: _now);
+      addTearDown(cards.dispose);
+      final page = Completer<Map<String, GraphCommitContent>>();
+      final asked = <String>[];
+      final content = GraphContent((_, ids) {
+        asked.addAll(ids);
+        return page.future;
+      });
+      addTearDown(content.dispose);
+      await tester.pumpWidget(shellHost(GraphCanvas(layout: layout, cards: cards, content: content)));
+      await tester.pump(graphContentSettle * 2);
+      final int stack = layout.stackNodeOf(0)!;
+      final String newest = layout.commitIdOf(layout.runMembersOf(0).last);
+      expect(asked, contains(newest));
+      String? subjectOf(RenderGraphStackCard render) => <GraphStackSlot, String?>{
+        for (final slot in render.debugSlots) slot.kind: slot.text,
+      }[GraphStackSlot.subject];
+      final RenderGraphStackCard render = _stackRender(tester, layout.keyOf(stack))!;
+      final String? before = subjectOf(render);
+      expect(before, isNot('about $newest'));
+      page.complete(<String, GraphCommitContent>{for (final id in asked) id: GraphCommitContent(subject: 'about $id')});
+      await tester.pump();
+      await tester.pump();
+      final String? after = subjectOf(render);
+      expect(after, 'about $newest', reason: 'the card follows its content cache');
+    });
+
     testWidgets('a pending folded member dims its stack card to disabledOpacity; other cards stay at 1', (
       tester,
     ) async {

@@ -534,7 +534,7 @@ class _CanvasController extends ChangeNotifier {
     super.dispose();
   }
 
-  // ---- content (Story 10.11) ----
+  // ---- content ----
 
   void _scheduleContent() {
     _settle?.cancel();

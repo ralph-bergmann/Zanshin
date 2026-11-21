@@ -954,6 +954,10 @@ void main() {
       final TestGesture mouse = await hover(tester, tester.getCenter(cardOf('r100')));
       final String? hoverOnEnter = cards.hovered.value;
       expect(hoverOnEnter, 'r100');
+      first.calm.addUserScroll(40);
+      await tester.pump();
+      final String? hoverOnOldScroll = cards.hovered.value;
+      expect(hoverOnOldScroll, 'r100', reason: 'the view no longer follows the old shell');
       second.calm.addUserScroll(40);
       await tester.pump();
       final String? hoverOnScroll = cards.hovered.value;

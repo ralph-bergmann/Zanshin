@@ -1339,8 +1339,8 @@ class _RefMenuHostState extends State<_RefMenuHost> {
   );
 }
 
-/// A ref popover's read: the popover's `read` on each opening, its rows and whether it failed, and Delete… with the read's rows. It
-/// notifies where the popover used to rebuild.
+/// A ref popover's read: the popover's `read` on each opening, its rows and whether it failed, and Delete… with the
+/// read's rows. It notifies where the popover used to rebuild.
 class _RefReadController extends ChangeNotifier {
   _RefReadController(this.host);
 
