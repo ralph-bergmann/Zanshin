@@ -585,7 +585,7 @@ void main() {
       final rig = _Rig(tester);
       await rig.pump();
       final ProjectsSearchFocus searchFocus = rig.searchFocus;
-      expect(searchFocus.focus, tester.state<ProjectsWindowState>(find.byType(ProjectsWindow)).focusSearch);
+      expect(searchFocus.focus, tester.state<ProjectsWindowState>(find.byType(ProjectsWindow)).controller.focusSearch);
       await tester.pumpWidget(const SizedBox.shrink());
       expect(searchFocus.focus, isNull, reason: 'the content went');
 
@@ -621,7 +621,7 @@ void main() {
       );
       expect(tester.state<ProjectsWindowState>(window), same(state), reason: 'the same content');
       expect(rig.searchFocus.focus, isNull);
-      expect(moved.focus, state.focusSearch);
+      expect(moved.focus, state.controller.focusSearch);
     });
 
     testWidgets('a group toggled during a search keeps its state for when the search is cleared', (tester) async {
@@ -1260,7 +1260,8 @@ void main() {
 
     Matcher selected(bool value) => isSemantics(isSelected: value);
 
-    ProjectsTreeState tree(WidgetTester tester) => tester.state<ProjectsTreeState>(find.byType(ProjectsTree));
+    ProjectsTreeController tree(WidgetTester tester) =>
+        tester.state<ProjectsTreeState>(find.byType(ProjectsTree)).controller;
 
     /// Presses a mouse on [from] and moves it a little, so the row's drag starts.
     Future<TestGesture> grab(WidgetTester tester, Offset from) async {
@@ -1577,14 +1578,14 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
       expect(find.byType(ZsDragGhost), findsNothing);
-      final ProjectsTreeState treeAfterEsc = tree(tester);
+      final ProjectsTreeController treeAfterEsc = tree(tester);
       expect(treeAfterEsc.dropHover, isNull);
       expect(rig.focused, focusedBefore);
       final double goneAfterEsc = goneOpacity();
       expect(goneAfterEsc, 1, reason: 'the row in hand is back once Esc cancelled the drag');
       final Rect topAfterEsc = tester.getRect(topRow);
       await hoverAt(tester, gesture, topAfterEsc.topCenter + const Offset(0, 8));
-      final ProjectsTreeState treeAfterHover = tree(tester);
+      final ProjectsTreeController treeAfterHover = tree(tester);
       expect(treeAfterHover.dropHover, isNull);
       await gesture.up();
       await tester.pump();

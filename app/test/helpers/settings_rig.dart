@@ -68,7 +68,8 @@ class SettingsRig {
   late SettingsStore store;
   late ProjectSession session;
 
-  SettingsWindowContentState get content => tester.state<SettingsWindowContentState>(find.byType(SettingsWindow));
+  SettingsWindowController get content =>
+      tester.state<SettingsWindowContentState>(find.byType(SettingsWindow)).controller;
 
   List<String> get calls => env.configCalls;
 

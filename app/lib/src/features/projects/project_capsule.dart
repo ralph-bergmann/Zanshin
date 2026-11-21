@@ -30,6 +30,9 @@ import 'project_status_style.dart';
 ///
 /// Identifiers: `project-capsule`, `project-menu`, `project-menu-recent-<i>`, `project-menu-all`,
 /// `project-menu-project-settings`, `project-menu-settings`.
+// WHY: the menu's calm hold must end when the capsule leaves the tree with its menu open, and only a State sees that
+// (the menu reports no close then).
+// ignore: inject_lints/avoid_stateful_widget
 class ProjectCapsule extends StatefulWidget {
   /// The capsule of the open [project].
   const ProjectCapsule({
@@ -88,76 +91,106 @@ class ProjectCapsule extends StatefulWidget {
 }
 
 class _ProjectCapsuleState extends State<ProjectCapsule> {
-  var _open = false;
-  CalmHold? _hold;
+  late final _menu = _CapsuleMenu(widget, context: context);
+
+  @override
+  void didUpdateWidget(ProjectCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _menu.capsule = widget;
+  }
 
   @override
   void dispose() {
-    _hold?.release();
+    _menu.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final ProjectEntry project = widget.project;
-    final ProjectStatus? status = project.status;
-    return ZsMenuAnchor(
-      entries: _entries(colors),
-      controller: widget.menuController,
-      width: ProjectCapsule.menuWidth,
-      cmdMaxWidth: ProjectCapsule.bookmarkMaxWidth,
-      // `<Menu aria-label="Project" …>` (DS components/menus/ProjectMenu.jsx:30): a name, no head.
-      semanticLabel: context.l10n.capsuleMenuLabel,
-      onOpen: _opened,
-      onClose: _closed,
-      identifier: 'project-menu',
-      // The path tooltip sits inside the anchor, so the open menu — an element child of the anchor, focused while
-      // open — is not inside it: focus within the menu never shows the path over the menu's Recent header.
-      builder: (context, menu) => ZsTooltip(
-        message: project.path,
-        child: ZsControlCore(
-          identifier: 'project-capsule',
-          onActivate: () => _toggle(menu),
-          selected: _open,
-          shortcuts: const <ShortcutActivator, Intent>{SingleActivator(LogicalKeyboardKey.arrowDown): ActivateIntent()},
-          actions: <Type, Action<Intent>>{
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                _toggle(menu);
-                return null;
-              },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _menu,
+    builder: (context, _) {
+      final ProjectEntry project = widget.project;
+      final ProjectStatus? status = project.status;
+      final bool open = _menu.open;
+      return ZsMenuAnchor(
+        entries: _menu.entries(context.l10n, ZsColors.of(context)),
+        controller: widget.menuController,
+        width: ProjectCapsule.menuWidth,
+        cmdMaxWidth: ProjectCapsule.bookmarkMaxWidth,
+        // `<Menu aria-label="Project" …>` (DS components/menus/ProjectMenu.jsx:30): a name, no head.
+        semanticLabel: context.l10n.capsuleMenuLabel,
+        onOpen: _menu.opened,
+        onClose: _menu.closed,
+        identifier: 'project-menu',
+        // The path tooltip sits inside the anchor, so the open menu — an element child of the anchor, focused while
+        // open — is not inside it: focus within the menu never shows the path over the menu's Recent header.
+        builder: (context, menu) => ZsTooltip(
+          message: project.path,
+          child: ZsControlCore(
+            identifier: 'project-capsule',
+            onActivate: () => _menu.toggle(menu),
+            selected: open,
+            shortcuts: const <ShortcutActivator, Intent>{
+              SingleActivator(LogicalKeyboardKey.arrowDown): ActivateIntent(),
+            },
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => _menu.toggle(menu)),
+            },
+            semantics: SemanticsProperties(
+              button: true,
+              label: project.name,
+              value: status?.labelIn(context.l10n),
+              expanded: open,
             ),
-          },
-          semantics: SemanticsProperties(
-            button: true,
-            label: project.name,
-            value: status?.labelIn(context.l10n),
-            expanded: _open,
+            ring: ZsRingPlacement.outside,
+            ringRadius: ZsMetrics.of(context).radiusIsland,
+            builder: (context, state) => _CapsuleFace(project: project, state: state),
           ),
-          ring: ZsRingPlacement.outside,
-          ringRadius: ZsMetrics.of(context).radiusIsland,
-          builder: (context, state) => _CapsuleFace(project: project, state: state),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
+}
 
-  void _opened() {
+/// What a [ProjectCapsule] does beside showing itself: whether its menu is open, the calm hold while it is, the
+/// toggle and the menu's rows. It notifies where the capsule used to rebuild.
+class _CapsuleMenu extends ChangeNotifier {
+  _CapsuleMenu(this.capsule, {required this.context});
+
+  /// The capsule's element; the shell scope and the menu's position are looked up from it.
+  final BuildContext context;
+
+  /// The capsule; the State swaps it when it gets another one.
+  ProjectCapsule capsule;
+
+  /// Whether the menu is open.
+  var open = false;
+
+  CalmHold? _hold;
+
+  // Stands in for the State's `mounted`: the menu may report its close after the capsule left the tree.
+  var _disposed = false;
+
+  /// The menu opened: it holds the shell's calm scrolling.
+  void opened() {
     _hold?.release();
     _hold = ShellScope.maybeOf(context)?.openSurface();
-    setState(() => _open = true);
+    open = true;
+    notifyListeners();
   }
 
-  void _closed() {
+  /// The menu is gone.
+  void closed() {
     _hold?.release();
     _hold = null;
-    if (mounted) {
-      setState(() => _open = false);
+    if (!_disposed) {
+      open = false;
+      notifyListeners();
     }
   }
 
-  void _toggle(ZsMenuController menu) {
+  /// Opens [menu] below the capsule, or closes it when open.
+  void toggle(ZsMenuController menu) {
     if (menu.isOpen) {
       menu.close();
     } else {
@@ -165,12 +198,12 @@ class _ProjectCapsuleState extends State<ProjectCapsule> {
     }
   }
 
-  List<ZsMenuEntry> _entries(ZsColors colors) {
-    final String open = widget.project.path;
-    final AppLocalizations strings = context.l10n;
+  /// The menu's rows: RECENT with the recent projects, then All Projects…, Project Settings… and Settings….
+  List<ZsMenuEntry> entries(AppLocalizations strings, ZsColors colors) {
+    final String open = capsule.project.path;
     return <ZsMenuEntry>[
       ZsMenuHeader(strings.capsuleRecent),
-      for (final (int i, ProjectEntry project) in widget.recent.indexed)
+      for (final (int i, ProjectEntry project) in capsule.recent.indexed)
         ZsMenuItem(
           label: project.name,
           checked: project.path == open,
@@ -179,32 +212,39 @@ class _ProjectCapsuleState extends State<ProjectCapsule> {
           dot: project.status?.colorIn(colors),
           dotLabel: project.status?.labelIn(strings),
           cmd: project.bookmark ?? ProjectCapsule.noBookmark,
-          onSelected: () => widget.onOpen(project.path),
+          onSelected: () => capsule.onOpen(project.path),
           identifier: 'project-menu-recent-$i',
         ),
       const ZsMenuSeparator(),
       ZsMenuItem(
         label: strings.capsuleAllProjects,
         shortcut: '⇧⌘O',
-        enabled: widget.onAllProjects != null,
-        onSelected: widget.onAllProjects,
+        enabled: capsule.onAllProjects != null,
+        onSelected: capsule.onAllProjects,
         identifier: 'project-menu-all',
       ),
       const ZsMenuSeparator(),
       ZsMenuItem(
         label: strings.capsuleProjectSettings,
-        enabled: widget.onProjectSettings != null,
-        onSelected: widget.onProjectSettings,
+        enabled: capsule.onProjectSettings != null,
+        onSelected: capsule.onProjectSettings,
         identifier: 'project-menu-project-settings',
       ),
       ZsMenuItem(
         label: strings.settingsEllipsis,
         shortcut: '⌘,',
-        enabled: widget.onSettings != null,
-        onSelected: widget.onSettings,
+        enabled: capsule.onSettings != null,
+        onSelected: capsule.onSettings,
         identifier: 'project-menu-settings',
       ),
     ];
+  }
+
+  @override
+  void dispose() {
+    _hold?.release();
+    _disposed = true;
+    super.dispose();
   }
 }
 

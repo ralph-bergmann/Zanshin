@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RevsetCount;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -14,12 +15,20 @@ import 'project_tab.dart' show immutableCountText;
 import 'settings_view_model.dart';
 import 'settings_widgets.dart';
 
+part 'immutable_page.factory.dart';
+
 /// Settings › Project › Immutable commits (Story 11.7; DS components/settings/ImmutablePage.*): the effective
 /// `revset-aliases."immutable_heads()"` as switches, bookmark chips and a custom revset, the TOML as written, the
 /// immutable count, and Reset to jj's default. Every change writes at repo scope at once.
 class SettingsImmutablePage extends StatelessWidget {
   /// The page over [vm], back to [project] through [onBack].
-  const SettingsImmutablePage({required this.vm, required this.project, required this.onBack, super.key});
+  @assistedInject
+  const SettingsImmutablePage({
+    @assisted required this.vm,
+    @assisted required this.project,
+    @assisted required this.onBack,
+    @assisted super.key,
+  });
 
   /// The view model.
   final SettingsViewModel vm;

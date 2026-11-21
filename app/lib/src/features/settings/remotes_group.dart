@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Remote;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -14,6 +15,8 @@ import '../graph/graph_ports.dart' show shellQuote;
 import '../shell/shell_toast.dart' show toastSlot, toastSpan;
 import 'settings_view_model.dart';
 import 'settings_widgets.dart';
+
+part 'remotes_group.factory.dart';
 
 /// Which form a row is.
 enum _Mode { add, rename, url }
@@ -31,9 +34,12 @@ enum _Mode { add, rename, url }
 ///
 /// Identifiers: `settings-remote-<name>`, `settings-remote-more-<name>`, `settings-remote-add`, `settings-remote-form`,
 /// `settings-remote-run`, `settings-remote-cancel`, `settings-remote-command`.
+// WHY: Flutter needs a State for the rows' and Add remote…'s FocusNodes.
+// ignore: inject_lints/avoid_stateful_widget
 class SettingsRemotesGroup extends StatefulWidget {
   /// The remotes of [vm] above [children].
-  const SettingsRemotesGroup({required this.vm, required this.children, super.key});
+  @assistedInject
+  const SettingsRemotesGroup({@assisted required this.vm, @assisted required this.children, @assisted super.key});
 
   /// The view model.
   final SettingsViewModel vm;
@@ -46,29 +52,102 @@ class SettingsRemotesGroup extends StatefulWidget {
 }
 
 class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
-  /// The open form and the remote it edits (null for Add).
-  ({_Mode mode, String? of})? _form;
-  String? _menuOpen;
-  final _more = <String, FocusNode>{};
-  final _add = FocusNode(debugLabel: 'add remote');
+  late final _group = _RemotesController(widget.vm);
 
-  SettingsViewModel get vm => widget.vm;
+  @override
+  void didUpdateWidget(SettingsRemotesGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _group.vm = widget.vm;
+  }
+
+  @override
+  void dispose() {
+    _group.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _group,
+    builder: (context, _) => _Rows(group: _group, children: widget.children),
+  );
+}
+
+/// What the Remotes group does beside showing it: the open form, the open ••• menu, the rows' and Add remote…'s focus.
+/// Notifies when a form or a menu opens or closes.
+class _RemotesController extends ChangeNotifier {
+  _RemotesController(this.vm);
+
+  /// The view model; the group's State swaps it when it gets another one.
+  SettingsViewModel vm;
+
+  /// The open form and the remote it edits (null for Add).
+  ({_Mode mode, String? of})? form;
+
+  /// The remote whose ••• menu is open.
+  String? menuOpen;
+
+  final _more = <String, FocusNode>{};
+
+  /// Add remote…'s focus.
+  final add = FocusNode(debugLabel: 'add remote');
+
+  /// The ••• button's focus of the remote [name].
+  FocusNode moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
+
+  /// Opens the [mode] form, of the remote [of] (none for Add).
+  void open(_Mode mode, [String? of]) {
+    vm.clearRemoteNotes();
+    form = (mode: mode, of: of);
+    notifyListeners();
+  }
+
+  /// Closes the form; with [refocus] the focus returns to the row's ••• or to Add remote… after the frame.
+  void close({bool refocus = false}) {
+    final String? of = form?.of;
+    form = null;
+    notifyListeners();
+    if (refocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => (of == null ? add : moreOf(of)).requestFocus());
+    }
+  }
+
+  /// The ••• menu of the remote [name] opened.
+  void menuOpened(String name) {
+    menuOpen = name;
+    notifyListeners();
+  }
+
+  /// The ••• menu closed.
+  void menuClosed() {
+    menuOpen = null;
+    notifyListeners();
+  }
 
   @override
   void dispose() {
     for (final FocusNode node in _more.values) {
       node.dispose();
     }
-    _add.dispose();
+    add.dispose();
     super.dispose();
   }
+}
+
+/// The group's rows: a row or form per remote, Add remote… or its form, then [children].
+class _Rows extends StatelessWidget {
+  const _Rows({required this.group, required this.children});
+
+  final _RemotesController group;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
+    final SettingsViewModel vm = group.vm;
     final List<Remote> remotes = vm.remoteList;
-    final ({_Mode mode, String? of})? form = _form;
+    final ({_Mode mode, String? of})? form = group.form;
     return SettingsGroup(
       title: s.settingsRemotes,
       children: <Widget>[
@@ -90,42 +169,39 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
               vm: vm,
               mode: form.mode,
               remote: remote,
-              onDone: _close,
-              onCancel: () => _close(refocus: true),
+              onDone: group.close,
+              onCancel: () => group.close(refocus: true),
             )
           else
-            _row(context, s, colors, remote),
+            _RemoteRow(group: group, remote: remote),
         if (form != null && form.mode == _Mode.add)
           _FormRow(
             key: const ValueKey<String>('add'),
             vm: vm,
             mode: _Mode.add,
-            onDone: _close,
-            onCancel: () => _close(refocus: true),
+            onDone: group.close,
+            onCancel: () => group.close(refocus: true),
           )
         else
-          _addRow(s, colors),
-        ...widget.children,
+          _AddRow(group: group),
+        ...children,
       ],
     );
   }
+}
 
-  FocusNode _moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));
+/// A remote's row: the name, the fetch URL, the push URL when it differs, jj's note, and the ••• menu.
+class _RemoteRow extends StatelessWidget {
+  const _RemoteRow({required this.group, required this.remote});
 
-  void _open(_Mode mode, [String? of]) {
-    vm.clearRemoteNotes();
-    setState(() => _form = (mode: mode, of: of));
-  }
+  final _RemotesController group;
+  final Remote remote;
 
-  void _close({bool refocus = false}) {
-    final String? of = _form?.of;
-    setState(() => _form = null);
-    if (refocus) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => (of == null ? _add : _moreOf(of)).requestFocus());
-    }
-  }
-
-  Widget _row(BuildContext context, AppLocalizations s, ZsColors colors, Remote remote) {
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final SettingsViewModel vm = group.vm;
     final String name = remote.name;
     final String? url = remote.url == null ? null : scrubRemoteUrl(remote.url!);
     final String? push = remote.pushUrl == null ? null : scrubRemoteUrl(remote.pushUrl!);
@@ -200,20 +276,20 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
               offset: const Offset(6, -2),
               child: ZsMenuAnchor(
                 semanticLabel: s.settingsRemoteMore(name),
-                onOpen: () => setState(() => _menuOpen = name),
-                onClose: () => setState(() => _menuOpen = null),
+                onOpen: () => group.menuOpened(name),
+                onClose: group.menuClosed,
                 entries: <ZsMenuEntry>[
                   item(
                     s.settingsRemoteRenameItem,
                     'jj git remote rename', // l10n-ignore: jj command
                     'settings-remote-rename-$name',
-                    () => _open(_Mode.rename, name),
+                    () => group.open(_Mode.rename, name),
                   ),
                   item(
                     s.settingsRemoteSetUrlItem,
                     'jj git remote set-url', // l10n-ignore: jj command
                     'settings-remote-set-url-$name',
-                    () => _open(_Mode.url, name),
+                    () => group.open(_Mode.url, name),
                   ),
                   const ZsMenuSeparator(),
                   item(
@@ -227,8 +303,8 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
                   icon: ZI.more,
                   label: s.settingsRemoteMore(name),
                   size: ZsIconButtonSize.sm,
-                  active: _menuOpen == name,
-                  focusNode: _moreOf(name),
+                  active: group.menuOpen == name,
+                  focusNode: group.moreOf(name),
                   identifier: 'settings-remote-more-$name',
                   onPressed: controller.open,
                 ),
@@ -239,50 +315,64 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
       ),
     );
   }
+}
 
-  Widget _addRow(AppLocalizations s, ZsColors colors) => ZsTooltip(
-    message: 'jj git remote add', // l10n-ignore: jj command
-    child: ZsControlCore(
-      identifier: 'settings-remote-add',
-      focusNode: _add,
-      onActivate: () => _open(_Mode.add),
-      ring: ZsRingPlacement.inside,
-      semantics: SemanticsProperties(button: true, label: s.settingsRemoteAdd),
-      builder: (context, status) {
-        final Color ink = status.hovered || status.pressed ? colors.text : colors.textMuted;
-        return ColoredBox(
-          color: status.pressed
-              ? colors.flPress
-              : status.hovered
-              ? colors.flOn
-              : const Color(0x00000000),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                spacing: 7,
-                children: <Widget>[
-                  ZanshinIcon(ZI.plus, size: ZsIconSize.sm, color: ink),
-                  Text(
-                    s.settingsRemoteAdd,
-                    style: ZsType.control.copyWith(
-                      fontWeight: FontWeight.w400,
-                      fontVariations: const <FontVariation>[FontVariation.weight(400)],
-                      color: ink,
+/// Add remote…: a full-width row opening the Add form.
+class _AddRow extends StatelessWidget {
+  const _AddRow({required this.group});
+
+  final _RemotesController group;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return ZsTooltip(
+      message: 'jj git remote add', // l10n-ignore: jj command
+      child: ZsControlCore(
+        identifier: 'settings-remote-add',
+        focusNode: group.add,
+        onActivate: () => group.open(_Mode.add),
+        ring: ZsRingPlacement.inside,
+        semantics: SemanticsProperties(button: true, label: s.settingsRemoteAdd),
+        builder: (context, status) {
+          final Color ink = status.hovered || status.pressed ? colors.text : colors.textMuted;
+          return ColoredBox(
+            color: status.pressed
+                ? colors.flPress
+                : status.hovered
+                ? colors.flOn
+                : const Color(0x00000000),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                child: Row(
+                  spacing: 7,
+                  children: <Widget>[
+                    ZanshinIcon(ZI.plus, size: ZsIconSize.sm, color: ink),
+                    Text(
+                      s.settingsRemoteAdd,
+                      style: ZsType.control.copyWith(
+                        fontWeight: FontWeight.w400,
+                        fontVariations: const <FontVariation>[FontVariation.weight(400)],
+                        color: ink,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        );
-      },
-    ),
-  );
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// A row as a form (`--fl-on`): the head, the fields, the command well, jj's refusal, Cancel and the verb.
+// WHY: Flutter needs a State for the form's text controllers and its first field's FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class _FormRow extends StatefulWidget {
   const _FormRow({
     required this.vm,
@@ -304,138 +394,235 @@ class _FormRow extends StatefulWidget {
 }
 
 class _FormRowState extends State<_FormRow> {
+  late final _FormController _form;
+
+  @override
+  void initState() {
+    super.initState();
+    _form = _FormController(widget);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _form.first.requestFocus();
+      if (widget.mode == _Mode.rename) {
+        _form.name.selection = TextSelection(baseOffset: 0, extentOffset: _form.name.text.length);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(_FormRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _form.row = widget;
+  }
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _form,
+    builder: (context, _) => _FormView(form: _form),
+  );
+}
+
+/// What a form row does beside showing it: its fields, the command they make, the run and jj's refusal. Notifies when
+/// a field changes, the run starts or ends, or jj refuses.
+class _FormController extends ChangeNotifier {
+  _FormController(this.row) {
+    final Remote? remote = row.remote;
+    // A URL holding a credential starts empty: its scrubbed form is the placeholder.
+    String keep(String? url) => row.mode == _Mode.url && url != null && !remoteUrlHasCredential(url) ? url : '';
+    name = ZsTextEditingController(text: row.mode == _Mode.rename ? remote?.name ?? '' : '');
+    url = ZsTextEditingController(text: keep(remote?.url));
+    push = ZsTextEditingController(text: keep(remote?.pushUrl));
+  }
+
   /// A Set URL side: the trimmed text when it is non-empty and differs from [was], else null (it stays).
   static String? _side(String text, String? was) {
     final String t = text.trim();
     return t.isNotEmpty && t != was ? t : null;
   }
 
-  late final ZsTextEditingController _name;
-  late final ZsTextEditingController _url;
-  late final ZsTextEditingController _push;
-  final _first = FocusNode(debugLabel: 'remote form');
-  RemoteRefusal? _refusal;
-  var _running = false;
+  /// The row; its State swaps it when it gets another one.
+  _FormRow row;
 
-  Remote? get _remote => widget.remote;
+  late final ZsTextEditingController name;
+  late final ZsTextEditingController url;
+  late final ZsTextEditingController push;
 
-  RemoteOp get _op {
-    final Remote? remote = _remote;
-    return switch (widget.mode) {
+  /// The first field's focus.
+  final first = FocusNode(debugLabel: 'remote form');
+
+  /// jj's refusal of the last run, until a field changes.
+  RemoteRefusal? refusal;
+
+  /// Whether jj runs the form's command.
+  var running = false;
+
+  var _disposed = false;
+
+  /// The command the fields make.
+  RemoteOp get op {
+    final Remote? remote = row.remote;
+    return switch (row.mode) {
       _Mode.add => RemoteAdd(
-        _name.text.trim(),
-        url: _url.text.trim(),
-        pushUrl: _push.text.trim().isEmpty ? null : _push.text.trim(),
+        name.text.trim(),
+        url: url.text.trim(),
+        pushUrl: push.text.trim().isEmpty ? null : push.text.trim(),
       ),
-      _Mode.rename => RemoteRename(remote!.name, _name.text.trim()),
+      _Mode.rename => RemoteRename(remote!.name, name.text.trim()),
       _Mode.url => RemoteSetUrl(
         remote!.name,
-        url: _side(_url.text, remote.url),
-        pushUrl: _side(_push.text, remote.pushUrl ?? remote.url),
+        url: _side(url.text, remote.url),
+        pushUrl: _side(push.text, remote.pushUrl ?? remote.url),
       ),
     };
   }
 
-  bool get _ready => switch (_op) {
+  /// Whether the command would change something.
+  bool get ready => switch (op) {
     RemoteAdd(:final String name, :final String url) => name.isNotEmpty && url.isNotEmpty,
     RemoteRename(:final String name, :final String newName) => newName.isNotEmpty && newName != name,
     RemoteSetUrl(:final String? url, :final String? pushUrl) => url != null || pushUrl != null,
     RemoteRemove() => true,
   };
 
-  @override
-  void initState() {
-    super.initState();
-    final Remote? remote = _remote;
-    // A URL holding a credential starts empty: its scrubbed form is the placeholder.
-    String keep(String? url) => widget.mode == _Mode.url && url != null && !remoteUrlHasCredential(url) ? url : '';
-    _name = ZsTextEditingController(text: widget.mode == _Mode.rename ? remote?.name ?? '' : '');
-    _url = ZsTextEditingController(text: keep(remote?.url));
-    _push = ZsTextEditingController(text: keep(remote?.pushUrl));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
+  /// Runs the command; a refusal shows under the fields, anything else closes the form.
+  Future<void> run() async {
+    if (!ready || running) {
+      return;
+    }
+    running = true;
+    notifyListeners();
+    RemoteOutcome? outcome;
+    try {
+      outcome = await row.vm.runRemote(op);
+    } finally {
+      if (!_disposed) {
+        running = false;
+        notifyListeners();
       }
-      _first.requestFocus();
-      if (widget.mode == _Mode.rename) {
-        _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
-      }
-    });
+    }
+    if (_disposed) {
+      return;
+    }
+    if (outcome case final RemoteRefusal refused) {
+      refusal = refused;
+      notifyListeners();
+    } else {
+      row.onDone();
+    }
+  }
+
+  /// A field changed: the refusal goes.
+  void edited(String _) {
+    refusal = null;
+    notifyListeners();
+  }
+
+  /// Esc cancels the form.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      row.onCancel();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   void dispose() {
-    _name.dispose();
-    _url.dispose();
-    _push.dispose();
-    _first.dispose();
+    name.dispose();
+    url.dispose();
+    push.dispose();
+    first.dispose();
+    _disposed = true;
     super.dispose();
   }
+}
+
+/// A form row's content.
+class _FormView extends StatelessWidget {
+  const _FormView({required this.form});
+
+  final _FormController form;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final Remote? remote = _remote;
+    final _FormRow row = form.row;
+    final Remote? remote = row.remote;
     String? scrubbed(String? url) => remoteUrlHasCredential(url) ? scrubRemoteUrl(url!) : null;
-    final String head = switch (widget.mode) {
+    final String head = switch (row.mode) {
       _Mode.add => s.settingsRemoteAddTitle,
       _ => remote!.name,
     };
-    final String? what = switch (widget.mode) {
+    final String? what = switch (row.mode) {
       _Mode.add => null,
       _Mode.rename => s.settingsRemoteRenameTitle,
       _Mode.url => s.settingsRemoteSetUrlTitle,
     };
-    final marks = _refusal != null;
+    final RemoteRefusal? refusal = form.refusal;
+    final marks = refusal != null;
     final fields = <Widget>[
-      ...switch (widget.mode) {
+      ...switch (row.mode) {
         _Mode.add => <Widget>[
-          _field(
-            s.settingsRemoteName,
-            _name,
+          _Field(
+            form: form,
+            label: s.settingsRemoteName,
+            controller: form.name,
             first: true,
             placeholder: 'upstream', // l10n-ignore: example remote name
             error: marks,
           ),
-          _field(
-            s.settingsRemoteUrl,
-            _url,
+          _Field(
+            form: form,
+            label: s.settingsRemoteUrl,
+            controller: form.url,
             mono: true,
             placeholder: 'https://github.com/owner/repo.git', // l10n-ignore: example URL
           ),
-          _field(
-            s.settingsRemotePushUrl,
-            _push,
+          _Field(
+            form: form,
+            label: s.settingsRemotePushUrl,
+            controller: form.push,
             mono: true,
             placeholder: s.settingsRemoteSameAsUrl,
             hint: s.settingsRemoteAddPushHint,
           ),
         ],
         _Mode.rename => <Widget>[
-          _field(
-            s.settingsRemoteNewName,
-            _name,
+          _Field(
+            form: form,
+            label: s.settingsRemoteNewName,
+            controller: form.name,
             first: true,
             error: marks,
             hint: s.settingsRemoteRenameHint(
               'main@${jjRefSymbol(remote!.name)}', // l10n-ignore: example bookmark
-              'main@${_name.text.trim().isEmpty ? '…' : jjRefSymbol(_name.text.trim())}', // l10n-ignore: example bookmark
+              'main@${form.name.text.trim().isEmpty ? '…' : jjRefSymbol(form.name.text.trim())}', // l10n-ignore: example bookmark
             ),
           ),
         ],
         _Mode.url => <Widget>[
-          _field(
-            s.settingsRemoteUrl,
-            _url,
+          _Field(
+            form: form,
+            label: s.settingsRemoteUrl,
+            controller: form.url,
             first: true,
             mono: true,
             placeholder: scrubbed(remote!.url),
             hint: remoteUrlHasCredential(remote.url) ? s.settingsRemoteCredentialHint : null,
           ),
-          _field(
-            s.settingsRemotePushUrl,
-            _push,
+          _Field(
+            form: form,
+            label: s.settingsRemotePushUrl,
+            controller: form.push,
             mono: true,
             placeholder: remote.pushUrl == null ? s.settingsRemoteSameAsUrl : scrubbed(remote.pushUrl),
             hint: remote.pushUrl == null ? null : s.settingsRemotePushKeepHint,
@@ -443,7 +630,6 @@ class _FormRowState extends State<_FormRow> {
         ],
       },
     ];
-    final RemoteRefusal? refusal = _refusal;
     return Semantics(
       identifier: 'settings-remote-form',
       container: true,
@@ -451,7 +637,7 @@ class _FormRowState extends State<_FormRow> {
       child: Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onKeyEvent: _onKey,
+        onKeyEvent: form.onKey,
         child: ColoredBox(
           color: colors.flOn,
           child: Padding(
@@ -491,7 +677,10 @@ class _FormRowState extends State<_FormRow> {
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                            child: Text(_op.command, style: ZsType.id.copyWith(height: 1.55, color: colors.textMuted)),
+                            child: Text(
+                              form.op.command,
+                              style: ZsType.id.copyWith(height: 1.55, color: colors.textMuted),
+                            ),
                           ),
                         ),
                       ),
@@ -511,19 +700,19 @@ class _FormRowState extends State<_FormRow> {
                             label: s.settingsRemoteCancel,
                             size: ZsButtonSize.md,
                             identifier: 'settings-remote-cancel',
-                            onPressed: widget.onCancel,
+                            onPressed: row.onCancel,
                           ),
                           ZsButton(
-                            label: switch (widget.mode) {
+                            label: switch (row.mode) {
                               _Mode.add => s.settingsRemoteAddVerb,
                               _Mode.rename => s.settingsRemoteRenameVerb,
                               _Mode.url => s.settingsRemoteSetUrlVerb,
                             },
                             variant: ZsButtonVariant.primary,
                             size: ZsButtonSize.md,
-                            busy: _running,
+                            busy: form.running,
                             identifier: 'settings-remote-run',
-                            onPressed: _ready ? () => unawaited(_run()) : null,
+                            onPressed: form.ready ? () => unawaited(form.run()) : null,
                           ),
                         ],
                       ),
@@ -537,50 +726,38 @@ class _FormRowState extends State<_FormRow> {
       ),
     );
   }
+}
 
-  Future<void> _run() async {
-    if (!_ready || _running) {
-      return;
-    }
-    setState(() => _running = true);
-    RemoteOutcome? outcome;
-    try {
-      outcome = await widget.vm.runRemote(_op);
-    } finally {
-      if (mounted) {
-        setState(() => _running = false);
-      }
-    }
-    if (!mounted) {
-      return;
-    }
-    if (outcome case final RemoteRefusal refusal) {
-      setState(() => _refusal = refusal);
-    } else {
-      widget.onDone();
-    }
-  }
+/// A form field on the 72 px label column, its [hint] under it.
+class _Field extends StatelessWidget {
+  const _Field({
+    required this.form,
+    required this.label,
+    required this.controller,
+    this.first = false,
+    this.mono = false,
+    this.error = false,
+    this.placeholder,
+    this.hint,
+  });
 
-  void _edited(String _) => setState(() => _refusal = null);
+  final _FormController form;
+  final String label;
+  final ZsTextEditingController controller;
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      widget.onCancel();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
+  /// Whether it takes the form's first focus.
+  final bool first;
+  final bool mono;
 
-  Widget _field(
-    String label,
-    ZsTextEditingController controller, {
-    bool first = false,
-    bool mono = false,
-    bool error = false,
-    String? placeholder,
-    String? hint,
-  }) {
+  /// Whether jj's refusal marks it.
+  final bool error;
+  final String? placeholder;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
+    final String? hint = this.hint;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 10,
@@ -604,13 +781,13 @@ class _FormRowState extends State<_FormRow> {
             children: <Widget>[
               ZsTextField(
                 controller: controller,
-                focusNode: first ? _first : null,
+                focusNode: first ? form.first : null,
                 mono: mono,
                 label: label,
                 placeholder: placeholder,
                 error: error ? '' : null,
-                onChanged: _edited,
-                onSubmitted: (_) => unawaited(_run()),
+                onChanged: form.edited,
+                onSubmitted: (_) => unawaited(form.run()),
               ),
               if (hint != null) Text(hint, style: ZsType.meta.copyWith(height: 1.4, color: colors.textDim)),
             ],

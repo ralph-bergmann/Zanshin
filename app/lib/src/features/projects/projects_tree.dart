@@ -62,6 +62,8 @@ import 'tree_drop.dart';
 /// VoiceOver: a region "Projects"; each row a node named by its name, its value the dot's label (and "open"), with its
 /// selected and expanded state. Identifiers: `projects-tree`, `projects-row-<i>`, `projects-row-<i>-more` in visible
 /// order, `projects-menu` (entries `projects-menu-*`), `projects-new-group-name`, `projects-rename-group-name`.
+// WHY: Flutter needs a State for the rows' FocusNodes, the name field's text controller and the scroll controller.
+// ignore: inject_lints/avoid_stateful_widget
 class ProjectsTree extends StatefulWidget {
   /// The tree of [projects].
   const ProjectsTree({
@@ -210,10 +212,44 @@ typedef _Landing = ({_Hover hover, ProjectsPlacement placement});
 /// What the ghost shows: the drop's words (null: the hint), or nothing once Esc cancelled the drag.
 typedef _Ghost = ({String? target, bool hidden});
 
-/// The tree's state; [focusTabStop] moves the keyboard into the tree (↓ from the search).
+/// The tree's state; its [controller]'s [ProjectsTreeController.focusTabStop] moves the keyboard into the tree (↓ from
+/// the search).
 class ProjectsTreeState extends State<ProjectsTree> {
-  /// What the name field names: a rename (`rename:<id>`), a new group, or nothing.
-  static Object? _fieldOf(ProjectsTree tree) => tree.renaming != null ? 'rename:${tree.renaming}' : tree.newGroup;
+  /// The tree's logic, focus and drag state, which lives and dies with this state.
+  late final controller = ProjectsTreeController._(this);
+
+  @override
+  void initState() {
+    super.initState();
+    controller._attach();
+  }
+
+  @override
+  void didUpdateWidget(ProjectsTree oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    controller._follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _Tree(controller: controller),
+  );
+}
+
+/// The tree's rows as the last build laid them out, their focus nodes and Tab stop, the name field, the keys and the
+/// drags. It reads its tree's widget and context through the [ProjectsTreeState] it lives and dies with, and notifies
+/// where the tree used to rebuild. [focusTabStop] moves the keyboard into the tree (↓ from the search).
+class ProjectsTreeController extends ChangeNotifier {
+  ProjectsTreeController._(this._state);
+
+  final ProjectsTreeState _state;
 
   final _scroll = ScrollController();
   final _rowFocus = <String, FocusNode>{};
@@ -249,9 +285,16 @@ class ProjectsTreeState extends State<ProjectsTree> {
   /// The row a hand-back focuses without selecting it, until it arrives.
   String? _quiet;
 
+  // Stands in for the State's `mounted`: a post-frame callback or a drag's end may still run after the tree is gone.
+  var _disposed = false;
+
   /// Where a row drag would land now, as the drop look shows it.
   @visibleForTesting
   ({String id, TreeDropPlacement placement, int depth})? get dropHover => _hover;
+
+  ProjectsTree get _widget => _state.widget;
+
+  BuildContext get _context => _state.context;
 
   int? get _focusedRow {
     for (final (int i, ProjectsRow row) in _rows.indexed) {
@@ -272,18 +315,27 @@ class ProjectsTreeState extends State<ProjectsTree> {
     return null;
   }
 
-  @override
-  void initState() {
-    super.initState();
+  /// Focuses the Tab stop — the selected row, else the first — which selects it.
+  void focusTabStop() {
+    final String? stop = _tabStop;
+    if (stop != null) {
+      _go(_indexOf[stop]!);
+    }
+  }
+
+  // ---- lifecycle ----
+
+  /// Follows the name field's focus, and opens the field when the tree starts with one.
+  void _attach() {
     _nameFocus.addListener(_nameFocusChanged);
-    if (_fieldOf(widget) != null) {
+    if (_fieldOf(_widget) != null) {
       _startField();
     }
   }
 
-  @override
-  void didUpdateWidget(ProjectsTree oldWidget) {
-    super.didUpdateWidget(oldWidget);
+  /// The tree got a new widget: the name field opens, moves or closes, and focus follows the selection.
+  void _follow(ProjectsTree oldWidget) {
+    final ProjectsTree widget = _widget;
     final Object? field = _fieldOf(widget);
     // New group taking the field from a rename keeps what was typed, as a click elsewhere does.
     final String? renamed = oldWidget.renaming;
@@ -291,8 +343,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
       final String typed = _name.text.trim();
       if (typed.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            widget.onRenameCommit(renamed, typed);
+          if (!_disposed) {
+            _widget.onRenameCommit(renamed, typed);
           }
         });
       }
@@ -310,7 +362,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
     if (following != null && selected != null && selected != oldWidget.selected && selected != following) {
       if (_rowFocus[following]?.hasPrimaryFocus ?? false) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _following == following && _indexOf.containsKey(selected)) {
+          if (!_disposed && _following == following && _indexOf.containsKey(selected)) {
             _following = selected;
             _reveal(_indexOf[selected]!);
             _focusFor(selected).requestFocus();
@@ -322,27 +374,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
   }
 
-  @override
-  void dispose() {
-    _unhookKeys();
-    _scroll.dispose();
-    for (final node in <FocusNode>[..._rowFocus.values, ..._moreFocus.values]) {
-      node.dispose();
-    }
-    _nameFocus
-      ..removeListener(_nameFocusChanged)
-      ..dispose();
-    _name.dispose();
-    _ghost.dispose();
-    _tapTimer?.cancel();
-    _typeTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  /// Lays out the rows for a build: the visible rows, their slots and the Tab stop. A focused row that leaves, or moves
+  /// to another slot (whose element then builds another row), loses its focus: it goes back to the Tab stop, or to the
+  /// row where it is now — unless a name field opening takes it.
+  void _layout() {
     final String? held = _held;
     final int heldSlot = held == null ? -1 : _slots.indexOf(held);
+    final ProjectsTree widget = _widget;
     _roots = projectsTree(
       widget.projects,
       collapsed: widget.collapsed,
@@ -360,52 +398,10 @@ class ProjectsTreeState extends State<ProjectsTree> {
       ..addAll(<String, int>{for (final (int i, ProjectsRow row) in _rows.indexed) row.node.content.id: i});
     final String? selected = widget.selected;
     _tabStop = selected != null && _indexOf.containsKey(selected) ? selected : _rows.firstOrNull?.node.content.id;
-    // A focused row that leaves, or moves to another slot (whose element then builds another row), loses its focus:
-    // it goes back to the Tab stop, or to the row where it is now — unless a name field opening takes it.
     if (held != null && _fieldOf(widget) == null && _slots.indexOf(held) != heldSlot) {
       _handBack(_indexOf.containsKey(held) ? held : null);
     }
     _prune(_indexOf.keys.toSet());
-    final ZsColors colors = ZsColors.of(context);
-    final Widget body = _roots.isEmpty
-        ? SliverToBoxAdapter(
-            child: Padding(
-              // `.zk-empty{padding:30px 16px}` (DS ui_kits/desktop/kit.css:201).
-              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 16),
-              child: Text(
-                // The empty registry's sentence (Claude's proposal); the search's empty result (DS
-                // ui_kits/desktop/dialogs.jsx:51).
-                widget.query.trim().isEmpty ? context.l10n.treeEmpty : context.l10n.treeNoResults(widget.query),
-                textAlign: TextAlign.center,
-                style: ZsType.secondary.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
-              ),
-            ),
-          )
-        : TreeSliver<ProjectsItem>(
-            tree: _roots,
-            indentation: TreeSliverIndentationType.none,
-            toggleAnimationStyle: AnimationStyle.noAnimation,
-            treeRowExtentBuilder: (node, _) => _heightOf(node.content! as ProjectsItem) + ProjectsTree.gap,
-            treeNodeBuilder: (context, node, _) => _row(node as TreeSliverNode<ProjectsItem>),
-          );
-    final String treeLabel = context.l10n.treeLabel;
-    return Semantics(
-      identifier: 'projects-tree',
-      container: true,
-      explicitChildNodes: true,
-      label: treeLabel,
-      child: ZsScrollArea(
-        controller: _scroll,
-        label: treeLabel,
-        child: CustomScrollView(
-          controller: _scroll,
-          slivers: <Widget>[
-            SliverPadding(padding: ProjectsTree.padding, sliver: body),
-            SliverFillRemaining(hasScrollBody: false, child: _endTarget()),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Gives focus to the row [id] (else the Tab stop) after this frame, without selecting it, and follows the selection
@@ -414,7 +410,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
   void _handBack([String? id]) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final String? stop = id ?? _tabStop;
-      if (!mounted || stop == null || !_indexOf.containsKey(stop)) {
+      if (_disposed || stop == null || !_indexOf.containsKey(stop)) {
         return;
       }
       _reveal(_indexOf[stop]!);
@@ -422,14 +418,6 @@ class ProjectsTreeState extends State<ProjectsTree> {
       _following = stop;
       _focusFor(stop).requestFocus();
     });
-  }
-
-  /// Focuses the Tab stop — the selected row, else the first — which selects it.
-  void focusTabStop() {
-    final String? stop = _tabStop;
-    if (stop != null) {
-      _go(_indexOf[stop]!);
-    }
   }
 
   /// The row's focus node; focus arriving selects the row. Only arriving: a node also notifies when its traversal
@@ -449,8 +437,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
           _quiet = null;
         } else if (!waiting) {
           _quiet = null;
-          if (widget.selected != id) {
-            widget.onSelect(id);
+          if (_widget.selected != id) {
+            _widget.onSelect(id);
           }
         }
       }
@@ -481,7 +469,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
   }
 
   String? _groupName(String id) {
-    for (final ProjectGroup group in widget.projects.groups) {
+    for (final ProjectGroup group in _widget.projects.groups) {
       if (group.id == id) {
         return group.name;
       }
@@ -496,7 +484,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
   /// read as focus leaving it.
   void _startField() {
     _following = null;
-    final String? renaming = widget.renaming;
+    final String? renaming = _widget.renaming;
     final String name = renaming == null ? '' : _groupName(renaming) ?? '';
     _name.value = TextEditingValue(
       text: name,
@@ -504,13 +492,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
     );
     _nameFocus.removeListener(_nameFocusChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
+      if (_disposed) {
         return;
       }
       _nameFocus
         ..removeListener(_nameFocusChanged)
         ..addListener(_nameFocusChanged);
-      if (_fieldOf(widget) != null) {
+      if (_fieldOf(_widget) != null) {
         _nameFocus.requestFocus();
       }
     });
@@ -524,13 +512,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
       return;
     }
-    if (_nameFocus.hasFocus || !mounted) {
+    if (_nameFocus.hasFocus || _disposed) {
       return;
     }
-    if (widget.renaming case final String id) {
+    if (_widget.renaming case final String id) {
       _commitRename(id, _name.text);
-    } else if (widget.newGroup != null) {
-      widget.onNewGroupCancel();
+    } else if (_widget.newGroup != null) {
+      _widget.onNewGroupCancel();
     }
   }
 
@@ -538,9 +526,9 @@ class ProjectsTreeState extends State<ProjectsTree> {
     final String trimmed = name.trim();
     _nameFocus.removeListener(_nameFocusChanged);
     if (trimmed.isEmpty) {
-      widget.onNewGroupCancel();
+      _widget.onNewGroupCancel();
     } else {
-      widget.onNewGroupCommit(trimmed);
+      _widget.onNewGroupCommit(trimmed);
     }
     _nameFocus.addListener(_nameFocusChanged);
   }
@@ -549,18 +537,42 @@ class ProjectsTreeState extends State<ProjectsTree> {
     final String trimmed = name.trim();
     _nameFocus.removeListener(_nameFocusChanged);
     if (trimmed.isEmpty) {
-      widget.onRenameCancel();
+      _widget.onRenameCancel();
     } else {
-      widget.onRenameCommit(id, trimmed);
+      _widget.onRenameCommit(id, trimmed);
     }
     _nameFocus.addListener(_nameFocusChanged);
+  }
+
+  /// ↩ in New group's field.
+  void _submitNewGroup(String name) {
+    _fieldKeyed = true;
+    _commitNewGroup(name);
+  }
+
+  /// Esc in New group's field.
+  void _cancelNewGroup() {
+    _fieldKeyed = true;
+    _widget.onNewGroupCancel();
+  }
+
+  /// ↩ in Rename…'s field of the group [id].
+  void _submitRename(String id, String name) {
+    _fieldKeyed = true;
+    _commitRename(id, name);
+  }
+
+  /// Esc in Rename…'s field.
+  void _cancelRename() {
+    _fieldKeyed = true;
+    _widget.onRenameCancel();
   }
 
   // ---- pointer ----
 
   void _tapped(ProjectsItem item) {
     if (item is ProjectsGroupItem) {
-      widget
+      _widget
         ..onSelect(item.id)
         ..onToggle(item.group.id);
       return;
@@ -574,13 +586,35 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
     _lastTap = item.id;
     _tapTimer = Timer(kDoubleTapTimeout, () => _lastTap = null);
-    widget.onSelect(item.id);
+    _widget.onSelect(item.id);
   }
 
   void _open(ProjectsItem item) {
     if (item is ProjectsProjectItem && !item.missing) {
-      widget.onOpen(item.entry);
+      _widget.onOpen(item.entry);
     }
+  }
+
+  /// The row's ••• [button] selects [item] and opens its [menu].
+  void _morePressed(ProjectsItem item, BuildContext button, BuildContext anchor, ZsMenuController menu) {
+    _widget.onSelect(item.id);
+    _openMenu(button, anchor, menu);
+  }
+
+  /// A right-click selects [item] and opens its [menu] at the pointer.
+  void _secondaryTap(ProjectsItem item, ZsMenuController menu, TapUpDetails details) {
+    _widget.onSelect(item.id);
+    menu.open(position: details.localPosition);
+  }
+
+  /// Opens [menu] 4 below the ••• at [button], from its left edge (Claude's proposal), in [anchor]'s coordinates.
+  void _openMenu(BuildContext button, BuildContext anchor, ZsMenuController menu) {
+    final RenderObject? box = button.findRenderObject();
+    final RenderObject? row = anchor.findRenderObject();
+    if (box is! RenderBox || row is! RenderBox) {
+      return;
+    }
+    menu.open(position: box.localToGlobal(Offset(0, box.size.height + 4), ancestor: row));
   }
 
   // ---- keys ----
@@ -609,13 +643,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
         return KeyEventResult.ignored;
       }
       if (!item.expanded) {
-        widget.onToggle(item.group.id);
+        _widget.onToggle(item.group.id);
       } else if (row.node.children.isNotEmpty) {
         _go(current + 1);
       }
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       if (item is ProjectsGroupItem && item.expanded) {
-        widget.onToggle(item.group.id);
+        _widget.onToggle(item.group.id);
       } else {
         final TreeSliverNode<ProjectsItem>? parent = row.parent;
         if (parent != null) {
@@ -627,7 +661,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
         return KeyEventResult.handled;
       }
       if (item is ProjectsGroupItem) {
-        widget.onToggle(item.group.id);
+        _widget.onToggle(item.group.id);
       } else {
         _open(item);
       }
@@ -652,7 +686,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
     _typed += character.toLowerCase();
     _typeTimer?.cancel();
-    _typeTimer = Timer(ZsMotion.of(context).durTypeahead, () => _typed = '');
+    _typeTimer = Timer(ZsMotion.of(_context).durTypeahead, () => _typed = '');
     // A first letter looks past the current row; more letters extend the match, which may still be the current row.
     final int start = _typed.length == 1 ? current + 1 : current;
     for (var step = 0; step < _rows.length; step++) {
@@ -674,14 +708,14 @@ class ProjectsTreeState extends State<ProjectsTree> {
     final String id = _rows[i].node.content.id;
     _following = null;
     _quiet = null;
-    widget.onSelect(id);
+    _widget.onSelect(id);
     _reveal(i);
     final FocusNode focus = _focusFor(id);
     if (focus.context != null) {
       focus.requestFocus();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (!_disposed) {
           focus.requestFocus();
         }
       });
@@ -715,15 +749,15 @@ class ProjectsTreeState extends State<ProjectsTree> {
   /// [item]'s row height: a group being renamed is its name field's row; group and project rows gain the density's
   /// step (DS density.css .zs-menu-item, .zs-proj).
   double _heightOf(ProjectsItem item) => switch (item) {
-    ProjectsGroupItem(:final ProjectGroup group) when group.id == widget.renaming => ProjectsTree.newGroupHeight,
-    ProjectsGroupItem() || ProjectsProjectItem() => ProjectsTree.heightOf(item) + ZsMetrics.of(context).rowStep,
+    ProjectsGroupItem(:final ProjectGroup group) when group.id == _widget.renaming => ProjectsTree.newGroupHeight,
+    ProjectsGroupItem() || ProjectsProjectItem() => ProjectsTree.heightOf(item) + ZsMetrics.of(_context).rowStep,
     ProjectsNewGroupItem() => ProjectsTree.heightOf(item),
   };
 
   // ---- drops ----
 
   bool _isWithin(String? group, String ancestor) {
-    final parents = <String, String?>{for (final ProjectGroup g in widget.projects.groups) g.id: g.parent};
+    final parents = <String, String?>{for (final ProjectGroup g in _widget.projects.groups) g.id: g.parent};
     final visited = <String>{};
     for (var current = group; current != null && visited.add(current); current = parents[current]) {
       if (current == ancestor) {
@@ -751,7 +785,7 @@ class ProjectsTreeState extends State<ProjectsTree> {
       return null;
     }
     final TreeInsertionPoint<ProjectsItem> point = treeInsertionPoint(_roots, node, placement);
-    final ProjectsPlacement target = registryPlacement(point, _roots, widget.projects, moving: moving);
+    final ProjectsPlacement target = registryPlacement(point, _roots, _widget.projects, moving: moving);
     if (moving is ProjectsGroupItem && (target.group == moving.group.id || _isWithin(target.group, moving.group.id))) {
       return null;
     }
@@ -765,13 +799,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
       placement: TreeDropPlacement.after,
       depth: 0,
     ),
-    placement: (group: null, index: (registryMembers(widget.projects, null)..remove(moving.id)).length),
+    placement: (group: null, index: (registryMembers(_widget.projects, null)..remove(moving.id)).length),
   );
 
   /// The ghost's words for a drop into [group] (the top level when null): its stored name (Design note "Ghost words";
   /// DragGhost.prompt.md:12).
   String _wordsFor(String? group) =>
-      group == null ? context.l10n.treeTopLevel : context.l10n.treeInto(_groupName(group) ?? group);
+      group == null ? _context.l10n.treeTopLevel : _context.l10n.treeInto(_groupName(group) ?? group);
 
   void _showLanding(_Landing? landing, {bool finder = false}) {
     final _Hover? hover = landing?.hover;
@@ -779,12 +813,13 @@ class ProjectsTreeState extends State<ProjectsTree> {
       _ghost.value = (target: landing == null ? null : _wordsFor(landing.placement.group), hidden: _dragCancelled);
     }
     if (hover != _hover) {
-      setState(() => _hover = hover);
+      _hover = hover;
+      notifyListeners();
     }
     final bool finderHover = hover != null && finder;
     if (finderHover != _finderHover) {
       _finderHover = finderHover;
-      widget.onDropHover(finderHover);
+      _widget.onDropHover(finderHover);
     }
   }
 
@@ -794,8 +829,63 @@ class ProjectsTreeState extends State<ProjectsTree> {
     }
   }
 
-  double _localDy(BuildContext context, Offset global) =>
-      (context.findRenderObject()! as RenderBox).globalToLocal(global).dy;
+  /// A row dragged over the empty space below the rows lands at the end of the top level.
+  void _endMove(DragTargetDetails<ProjectsItem> details) {
+    if (!_dragCancelled) {
+      _showLanding(_endLanding(details.data));
+    }
+  }
+
+  void _endLeave(ProjectsItem? data) {
+    if (data != null) {
+      _leave(_endLanding(data).hover.id);
+    }
+  }
+
+  void _endAccept(DragTargetDetails<ProjectsItem> details) {
+    _showLanding(null);
+    if (!_dragCancelled) {
+      _widget.onMoveItem(details.data, _endLanding(details.data).placement);
+    }
+  }
+
+  /// A row dragged over [node], whose row is at [rowContext], shows where it would land.
+  void _rowMove(TreeSliverNode<ProjectsItem> node, BuildContext rowContext, DragTargetDetails<ProjectsItem> details) {
+    if (!_dragCancelled) {
+      _showLanding(_landing(node, _placementIn(node, _localDy(rowContext, details.offset), row: true), details.data));
+    }
+  }
+
+  /// A row dropped on [node], whose row is at [rowContext], moves there.
+  void _rowAccept(TreeSliverNode<ProjectsItem> node, BuildContext rowContext, DragTargetDetails<ProjectsItem> details) {
+    _showLanding(null);
+    if (_dragCancelled) {
+      return;
+    }
+    final _Landing? landing = _landing(
+      node,
+      _placementIn(node, _localDy(rowContext, details.offset), row: true),
+      details.data,
+    );
+    if (landing != null) {
+      _widget.onMoveItem(details.data, landing.placement);
+    }
+  }
+
+  /// A Finder drag over [node] shows where its folders would land.
+  bool _finderOver(TreeSliverNode<ProjectsItem> node, FolderDragDetails details) {
+    _showLanding(_landing(node, _placementIn(node, details.localPosition.dy), null), finder: true);
+    return true;
+  }
+
+  /// Folders dropped from Finder on [node] are added there.
+  void _finderDrop(TreeSliverNode<ProjectsItem> node, FolderDragDetails details) {
+    _showLanding(null);
+    final _Landing? landing = _landing(node, _placementIn(node, details.localPosition.dy), null);
+    if (landing != null) {
+      _widget.onDropFolders(details.paths, landing.placement);
+    }
+  }
 
   // ---- dragging ----
 
@@ -807,18 +897,20 @@ class ProjectsTreeState extends State<ProjectsTree> {
       FocusManager.instance.addEarlyKeyEventHandler(_earlyKey);
       HardwareKeyboard.instance.addHandler(_hardwareKey);
     }
-    setState(() => _dragging = item.id);
+    _dragging = item.id;
+    notifyListeners();
   }
 
   /// Runs from `onDragCompleted` / `onDraggableCanceled`, which fire even when the row unmounted mid-drag (unlike
   /// `onDragEnd`), so the key handlers never stay hooked.
   void _dragEnded() {
     _unhookKeys();
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     _showLanding(null);
-    setState(() => _dragging = null);
+    _dragging = null;
+    notifyListeners();
   }
 
   void _unhookKeys() {
@@ -836,7 +928,8 @@ class ProjectsTreeState extends State<ProjectsTree> {
     if (_dragging == null || event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
       return false;
     }
-    setState(() => _dragCancelled = true);
+    _dragCancelled = true;
+    notifyListeners();
     _showLanding(null);
     _ghost.value = (target: null, hidden: true);
     return true;
@@ -848,31 +941,204 @@ class ProjectsTreeState extends State<ProjectsTree> {
   /// Without a primary focus the focus manager hears no key; the keyboard's own handlers still do.
   bool _hardwareKey(KeyEvent event) => FocusManager.instance.primaryFocus == null && _cancelDragOn(event);
 
-  // ---- build helpers ----
+  // ---- the row menu ----
 
-  /// The empty space below the rows: a click clears the selection (Finder); a row dropped there goes last at the top
-  /// level.
-  Widget _endTarget() => GestureDetector(
+  List<ZsMenuEntry> _menuEntries(ProjectsItem item) => switch (item) {
+    ProjectsProjectItem(:final ProjectEntry entry) => <ZsMenuEntry>[
+      ZsMenuItem(
+        label: _context.l10n.menuOpen,
+        enabled: !item.missing,
+        onSelected: () => _widget.onOpen(entry),
+        identifier: 'projects-menu-open',
+      ),
+      ZsMenuItem(
+        label: _context.l10n.menuRevealInFinder,
+        enabled: !item.missing,
+        onSelected: () => _widget.onReveal(entry),
+        identifier: 'projects-menu-reveal',
+      ),
+      _moveTo(item, entry.group),
+      const ZsMenuSeparator(),
+      ZsMenuItem(
+        label: _context.l10n.menuRemoveFromList,
+        enabled: entry.path != _widget.openPath,
+        onSelected: () => _widget.onRemove(entry),
+        identifier: 'projects-menu-remove',
+      ),
+    ],
+    ProjectsGroupItem(:final ProjectGroup group) => <ZsMenuEntry>[
+      ZsMenuItem(
+        label: _context.l10n.menuRename,
+        onSelected: () => _widget.onRename(group.id),
+        identifier: 'projects-menu-rename',
+      ),
+      _moveTo(item, group.parent),
+      const ZsMenuSeparator(),
+      ZsMenuItem(
+        label: _context.l10n.deleteGroup,
+        onSelected: () => _widget.onDeleteGroup(group.id),
+        identifier: 'projects-menu-delete',
+      ),
+    ],
+    ProjectsNewGroupItem() => const <ZsMenuEntry>[],
+  };
+
+  /// Move to group › for [item], now in [current] (the top level when null): Top level, then every group by its path,
+  /// sorted, the current place checked — a group's never itself or a group inside it — then — · New group… (DS
+  /// ProjectRow.prompt.md:21).
+  ZsMenuItem _moveTo(ProjectsItem item, String? current) {
+    final ProjectsSettings projects = _widget.projects;
+    final names = <String, String>{for (final ProjectGroup g in projects.groups) g.id: g.name};
+    final parents = <String, String?>{for (final ProjectGroup g in projects.groups) g.id: g.parent};
+    String pathOf(String id) {
+      final segments = <String>[];
+      final visited = <String>{};
+      for (String? at = id; at != null && visited.add(at); at = parents[at]) {
+        segments.insert(0, names[at] ?? at);
+      }
+      return segments.join(' / ');
+    }
+
+    final String? self = item is ProjectsGroupItem ? item.group.id : null;
+    final groups = <(String, String)>[
+      for (final ProjectGroup g in projects.groups)
+        if (self == null || !_isWithin(g.id, self)) (g.id, pathOf(g.id)),
+    ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
+    return ZsMenuItem(
+      label: _context.l10n.menuMoveToGroup,
+      identifier: 'projects-menu-move',
+      submenu: <ZsMenuEntry>[
+        ZsMenuItem(
+          label: _context.l10n.menuTopLevel,
+          checked: current == null,
+          radio: true,
+          onSelected: () => _widget.onMoveToGroup(item, null),
+          identifier: 'projects-menu-move-top',
+        ),
+        for (final (String id, String label) in groups)
+          ZsMenuItem(
+            label: label,
+            checked: current == id,
+            radio: true,
+            onSelected: () => _widget.onMoveToGroup(item, id),
+            identifier: 'projects-menu-move-$id',
+          ),
+        const ZsMenuSeparator(),
+        ZsMenuItem(
+          label: _context.l10n.menuNewGroup,
+          onSelected: () => _widget.onNewGroupFor(item),
+          identifier: 'projects-menu-move-new',
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _unhookKeys();
+    _scroll.dispose();
+    for (final node in <FocusNode>[..._rowFocus.values, ..._moreFocus.values]) {
+      node.dispose();
+    }
+    _nameFocus
+      ..removeListener(_nameFocusChanged)
+      ..dispose();
+    _name.dispose();
+    _ghost.dispose();
+    _tapTimer?.cancel();
+    _typeTimer?.cancel();
+    super.dispose();
+  }
+}
+
+/// What the name field names: a rename (`rename:<id>`), a new group, or nothing.
+Object? _fieldOf(ProjectsTree tree) => tree.renaming != null ? 'rename:${tree.renaming}' : tree.newGroup;
+
+double _localDy(BuildContext context, Offset global) =>
+    (context.findRenderObject()! as RenderBox).globalToLocal(global).dy;
+
+/// Esc in the name field runs [onCancel].
+KeyEventResult _escapeCancels(KeyEvent event, VoidCallback onCancel) {
+  if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+    onCancel();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
+/// The tree's region: the rows (or the empty sentence) and the empty space below them, in one scroll area.
+class _Tree extends StatelessWidget {
+  const _Tree({required this.controller});
+
+  final ProjectsTreeController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    controller._layout();
+    final ProjectsTree widget = controller._widget;
+    final List<TreeSliverNode<ProjectsItem>> roots = controller._roots;
+    final ZsColors colors = ZsColors.of(context);
+    final Widget body = roots.isEmpty
+        ? SliverToBoxAdapter(
+            child: Padding(
+              // `.zk-empty{padding:30px 16px}` (DS ui_kits/desktop/kit.css:201).
+              padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 16),
+              child: Text(
+                // The empty registry's sentence (Claude's proposal); the search's empty result (DS
+                // ui_kits/desktop/dialogs.jsx:51).
+                widget.query.trim().isEmpty ? context.l10n.treeEmpty : context.l10n.treeNoResults(widget.query),
+                textAlign: TextAlign.center,
+                style: ZsType.secondary.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
+              ),
+            ),
+          )
+        : TreeSliver<ProjectsItem>(
+            tree: roots,
+            indentation: TreeSliverIndentationType.none,
+            toggleAnimationStyle: AnimationStyle.noAnimation,
+            treeRowExtentBuilder: (node, _) => controller._heightOf(node.content! as ProjectsItem) + ProjectsTree.gap,
+            treeNodeBuilder: (context, node, _) =>
+                _TreeRow(controller: controller, node: node as TreeSliverNode<ProjectsItem>),
+          );
+    final String treeLabel = context.l10n.treeLabel;
+    final ScrollController scroll = controller._scroll;
+    return Semantics(
+      identifier: 'projects-tree',
+      container: true,
+      explicitChildNodes: true,
+      label: treeLabel,
+      child: ZsScrollArea(
+        controller: scroll,
+        label: treeLabel,
+        child: CustomScrollView(
+          controller: scroll,
+          slivers: <Widget>[
+            SliverPadding(padding: ProjectsTree.padding, sliver: body),
+            SliverFillRemaining(hasScrollBody: false, child: _EndTarget(controller: controller)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The empty space below the rows: a click clears the selection (Finder); a row dropped there goes last at the top
+/// level.
+class _EndTarget extends StatelessWidget {
+  const _EndTarget({required this.controller});
+
+  final ProjectsTreeController controller;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
     behavior: HitTestBehavior.opaque,
-    onTap: widget.onDeselect,
+    onTap: controller._widget.onDeselect,
     child: DragTarget<ProjectsItem>(
-      onWillAcceptWithDetails: (_) => !_dragCancelled,
-      onMove: (details) {
-        if (!_dragCancelled) {
-          _showLanding(_endLanding(details.data));
-        }
-      },
-      onLeave: (data) {
-        if (data != null) {
-          _leave(_endLanding(data).hover.id);
-        }
-      },
-      onAcceptWithDetails: (details) {
-        _showLanding(null);
-        if (!_dragCancelled) {
-          widget.onMoveItem(details.data, _endLanding(details.data).placement);
-        }
-      },
+      onWillAcceptWithDetails: (_) => !controller._dragCancelled,
+      onMove: controller._endMove,
+      onLeave: controller._endLeave,
+      onAcceptWithDetails: controller._endAccept,
       // At least 24 high (Claude's proposal), so a list taller than the window keeps a place to drop at its end.
       builder: (context, _, _) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 24),
@@ -880,54 +1146,63 @@ class ProjectsTreeState extends State<ProjectsTree> {
       ),
     ),
   );
+}
 
-  Widget _row(TreeSliverNode<ProjectsItem> node) {
+/// [node]'s slot: its row, or the name field in its place, with the gap below.
+class _TreeRow extends StatelessWidget {
+  const _TreeRow({required this.controller, required this.node});
+
+  final ProjectsTreeController controller;
+  final TreeSliverNode<ProjectsItem> node;
+
+  @override
+  Widget build(BuildContext context) {
     final ProjectsItem item = node.content;
     final Widget content = switch (item) {
       ProjectsNewGroupItem() => _NameField(
         depth: node.depth ?? 0,
-        controller: _name,
-        focusNode: _nameFocus,
+        controller: controller._name,
+        focusNode: controller._nameFocus,
         label: context.l10n.projectsNewGroup,
         identifier: 'projects-new-group-name',
-        onSubmitted: (name) {
-          _fieldKeyed = true;
-          _commitNewGroup(name);
-        },
-        onCancel: () {
-          _fieldKeyed = true;
-          widget.onNewGroupCancel();
-        },
+        onSubmitted: controller._submitNewGroup,
+        onCancel: controller._cancelNewGroup,
       ),
-      ProjectsGroupItem(:final ProjectGroup group) when group.id == widget.renaming => _NameField(
+      ProjectsGroupItem(:final ProjectGroup group) when group.id == controller._widget.renaming => _NameField(
         depth: node.depth ?? 0,
-        controller: _name,
-        focusNode: _nameFocus,
+        controller: controller._name,
+        focusNode: controller._nameFocus,
         label: context.l10n.renameGroup,
         identifier: 'projects-rename-group-name',
-        onSubmitted: (name) {
-          _fieldKeyed = true;
-          _commitRename(group.id, name);
-        },
-        onCancel: () {
-          _fieldKeyed = true;
-          widget.onRenameCancel();
-        },
+        onSubmitted: (name) => controller._submitRename(group.id, name),
+        onCancel: controller._cancelRename,
       ),
-      _ => _itemRow(node, item),
+      _ => _ItemRow(controller: controller, node: node),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: ProjectsTree.gap),
-      child: SizedBox(height: _heightOf(item), child: content),
+      child: SizedBox(height: controller._heightOf(item), child: content),
     );
   }
+}
 
-  Widget _itemRow(TreeSliverNode<ProjectsItem> node, ProjectsItem item) {
-    final int index = _indexOf[item.id] ?? 0;
+/// A group's or project's row: its face with the •••, its menu, the drag it starts, and the row and Finder drops over
+/// it.
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({required this.controller, required this.node});
+
+  final ProjectsTreeController controller;
+  final TreeSliverNode<ProjectsItem> node;
+
+  @override
+  Widget build(BuildContext context) {
+    final ProjectsItem item = node.content;
+    final ProjectsTree widget = controller._widget;
+    final int index = controller._indexOf[item.id] ?? 0;
     final int depth = node.depth ?? 0;
     final selected = widget.selected == item.id;
-    final FocusNode focus = _focusFor(item.id)..skipTraversal = item.id != _tabStop;
-    final _Hover? hover = _hover?.id == item.id ? _hover : null;
+    final FocusNode focus = controller._focusFor(item.id)..skipTraversal = item.id != controller._tabStop;
+    final _Hover? hover = controller._hover?.id == item.id ? controller._hover : null;
     final metrics = ZsMetrics.of(context);
     final String? value = switch (item) {
       ProjectsProjectItem(:final ProjectEntry entry) => <String>[
@@ -942,11 +1217,11 @@ class ProjectsTreeState extends State<ProjectsTree> {
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
-      onKeyEvent: _keys,
+      onKeyEvent: controller._keys,
       child: ZsControlCore(
         focusNode: focus,
         identifier: 'projects-row-$index',
-        onActivate: () => _tapped(item),
+        onActivate: () => controller._tapped(item),
         activateOnKeys: false,
         selected: selected,
         excludeChildSemantics: false,
@@ -962,14 +1237,11 @@ class ProjectsTreeState extends State<ProjectsTree> {
           listenable: focus,
           builder: (context, _) {
             final Widget more = _MoreButton(
-              focusNode: _moreFocusFor(item.id)..skipTraversal = !selected,
+              focusNode: controller._moreFocusFor(item.id)..skipTraversal = !selected,
               identifier: 'projects-row-$index-more',
               // Keyboard focus (the ring's rule), not focus a click left behind (Ralph, 2026-10-29).
               visible: status.hovered || status.focusVisible,
-              onPressed: (button) {
-                widget.onSelect(item.id);
-                _openMenu(button, anchor, menu);
-              },
+              onPressed: (button) => controller._morePressed(item, button, anchor, menu),
             );
             return CustomPaint(
               foregroundPainter: hover == null ? null : _DropPainter(hover, ZsColors.of(context)),
@@ -1000,15 +1272,12 @@ class ProjectsTreeState extends State<ProjectsTree> {
     );
 
     Widget row = ZsMenuAnchor(
-      entries: _menuEntries(item),
+      entries: controller._menuEntries(item),
       semanticLabel: item.name,
       identifier: 'projects-menu',
       builder: (anchor, menu) => GestureDetector(
-        onSecondaryTapUp: (details) {
-          widget.onSelect(item.id);
-          menu.open(position: details.localPosition);
-        },
-        child: _draggable(item, core(menu, anchor)),
+        onSecondaryTapUp: (details) => controller._secondaryTap(item, menu, details),
+        child: _DraggableRow(controller: controller, item: item, child: core(menu, anchor)),
       ),
     );
     final dragged = row;
@@ -1016,64 +1285,45 @@ class ProjectsTreeState extends State<ProjectsTree> {
     row = Builder(
       builder: (rowContext) => DragTarget<ProjectsItem>(
         onWillAcceptWithDetails: (details) =>
-            !_dragCancelled &&
+            !controller._dragCancelled &&
             details.data.id != item.id &&
             !(details.data is ProjectsGroupItem &&
                 item is ProjectsGroupItem &&
-                _isWithin(item.group.id, (details.data as ProjectsGroupItem).group.id)),
-        onMove: (details) {
-          if (!_dragCancelled) {
-            _showLanding(
-              _landing(node, _placementIn(node, _localDy(rowContext, details.offset), row: true), details.data),
-            );
-          }
-        },
-        onLeave: (_) => _leave(item.id),
-        onAcceptWithDetails: (details) {
-          _showLanding(null);
-          if (_dragCancelled) {
-            return;
-          }
-          final _Landing? landing = _landing(
-            node,
-            _placementIn(node, _localDy(rowContext, details.offset), row: true),
-            details.data,
-          );
-          if (landing != null) {
-            widget.onMoveItem(details.data, landing.placement);
-          }
-        },
+                controller._isWithin(item.group.id, (details.data as ProjectsGroupItem).group.id)),
+        onMove: (details) => controller._rowMove(node, rowContext, details),
+        onLeave: (_) => controller._leave(item.id),
+        onAcceptWithDetails: (details) => controller._rowAccept(node, rowContext, details),
         builder: (context, _, _) => dragged,
       ),
     );
     return FolderDropTarget(
-      onDragUpdate: (details) {
-        _showLanding(_landing(node, _placementIn(node, details.localPosition.dy), null), finder: true);
-        return true;
-      },
-      onDragExit: () => _leave(item.id),
-      onDrop: (details) {
-        _showLanding(null);
-        final _Landing? landing = _landing(node, _placementIn(node, details.localPosition.dy), null);
-        if (landing != null) {
-          widget.onDropFolders(details.paths, landing.placement);
-        }
-      },
+      onDragUpdate: (details) => controller._finderOver(node, details),
+      onDragExit: () => controller._leave(item.id),
+      onDrop: (details) => controller._finderDrop(node, details),
       child: row,
     );
   }
+}
 
-  /// [child] as a drag source — none while searching (the results are flat) — carrying the [ZsDragGhost] 14 / 12 from
-  /// the pointer (DS DragGhost.prompt.md:10). While it is dragged it shows at 40 % (DS content.css:73) — through an
-  /// [Opacity] that is always there, so the row under the pointer is never rebuilt into another element mid-drag.
-  Widget _draggable(ProjectsItem item, Widget child) => Draggable<ProjectsItem>(
+/// [child] as a drag source — none while searching (the results are flat) — carrying the [ZsDragGhost] 14 / 12 from
+/// the pointer (DS DragGhost.prompt.md:10). While it is dragged it shows at 40 % (DS content.css:73) — through an
+/// [Opacity] that is always there, so the row under the pointer is never rebuilt into another element mid-drag.
+class _DraggableRow extends StatelessWidget {
+  const _DraggableRow({required this.controller, required this.item, required this.child});
+
+  final ProjectsTreeController controller;
+  final ProjectsItem item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Draggable<ProjectsItem>(
     data: item,
-    maxSimultaneousDrags: widget.query.trim().isEmpty ? null : 0,
+    maxSimultaneousDrags: controller._widget.query.trim().isEmpty ? null : 0,
     dragAnchorStrategy: pointerDragAnchorStrategy,
     feedback: Padding(
       padding: const EdgeInsets.only(left: 14, top: 12),
       child: ValueListenableBuilder<_Ghost>(
-        valueListenable: _ghost,
+        valueListenable: controller._ghost,
         builder: (context, ghost, _) {
           if (ghost.hidden) {
             return const SizedBox.shrink();
@@ -1082,7 +1332,10 @@ class ProjectsTreeState extends State<ProjectsTree> {
           return ZsDragGhost(
             kind: item is ProjectsGroupItem ? ZsDragGhostKind.group : ZsDragGhostKind.project,
             label: item.name,
-            dot: item is ProjectsProjectItem ? item.entry.status?.colorIn(ZsColors.of(context)) : null,
+            dot: switch (item) {
+              final ProjectsProjectItem project => project.entry.status?.colorIn(ZsColors.of(context)),
+              _ => null,
+            },
             target: target,
             // The ghost's hint while nothing valid is under the pointer (DS components/overlays/DragGhost.prompt.md:12).
             hint: target == null ? context.l10n.treeDropHint : null,
@@ -1090,111 +1343,11 @@ class ProjectsTreeState extends State<ProjectsTree> {
         },
       ),
     ),
-    onDragStarted: () => _dragStarted(item),
-    onDragCompleted: _dragEnded,
-    onDraggableCanceled: (_, _) => _dragEnded(),
-    child: Opacity(opacity: _dragging == item.id && !_dragCancelled ? .4 : 1, child: child),
+    onDragStarted: () => controller._dragStarted(item),
+    onDragCompleted: controller._dragEnded,
+    onDraggableCanceled: (_, _) => controller._dragEnded(),
+    child: Opacity(opacity: controller._dragging == item.id && !controller._dragCancelled ? .4 : 1, child: child),
   );
-
-  /// Opens [menu] 4 below the ••• at [button], from its left edge (Claude's proposal), in [anchor]'s coordinates.
-  void _openMenu(BuildContext button, BuildContext anchor, ZsMenuController menu) {
-    final RenderObject? box = button.findRenderObject();
-    final RenderObject? row = anchor.findRenderObject();
-    if (box is! RenderBox || row is! RenderBox) {
-      return;
-    }
-    menu.open(position: box.localToGlobal(Offset(0, box.size.height + 4), ancestor: row));
-  }
-
-  List<ZsMenuEntry> _menuEntries(ProjectsItem item) => switch (item) {
-    ProjectsProjectItem(:final ProjectEntry entry) => <ZsMenuEntry>[
-      ZsMenuItem(
-        label: context.l10n.menuOpen,
-        enabled: !item.missing,
-        onSelected: () => widget.onOpen(entry),
-        identifier: 'projects-menu-open',
-      ),
-      ZsMenuItem(
-        label: context.l10n.menuRevealInFinder,
-        enabled: !item.missing,
-        onSelected: () => widget.onReveal(entry),
-        identifier: 'projects-menu-reveal',
-      ),
-      _moveTo(item, entry.group),
-      const ZsMenuSeparator(),
-      ZsMenuItem(
-        label: context.l10n.menuRemoveFromList,
-        enabled: entry.path != widget.openPath,
-        onSelected: () => widget.onRemove(entry),
-        identifier: 'projects-menu-remove',
-      ),
-    ],
-    ProjectsGroupItem(:final ProjectGroup group) => <ZsMenuEntry>[
-      ZsMenuItem(
-        label: context.l10n.menuRename,
-        onSelected: () => widget.onRename(group.id),
-        identifier: 'projects-menu-rename',
-      ),
-      _moveTo(item, group.parent),
-      const ZsMenuSeparator(),
-      ZsMenuItem(
-        label: context.l10n.deleteGroup,
-        onSelected: () => widget.onDeleteGroup(group.id),
-        identifier: 'projects-menu-delete',
-      ),
-    ],
-    ProjectsNewGroupItem() => const <ZsMenuEntry>[],
-  };
-
-  /// Move to group › for [item], now in [current] (the top level when null): Top level, then every group by its path,
-  /// sorted, the current place checked — a group's never itself or a group inside it — then — · New group… (DS
-  /// ProjectRow.prompt.md:21).
-  ZsMenuItem _moveTo(ProjectsItem item, String? current) {
-    final ProjectsSettings projects = widget.projects;
-    final names = <String, String>{for (final ProjectGroup g in projects.groups) g.id: g.name};
-    final parents = <String, String?>{for (final ProjectGroup g in projects.groups) g.id: g.parent};
-    String pathOf(String id) {
-      final segments = <String>[];
-      final visited = <String>{};
-      for (String? at = id; at != null && visited.add(at); at = parents[at]) {
-        segments.insert(0, names[at] ?? at);
-      }
-      return segments.join(' / ');
-    }
-
-    final String? self = item is ProjectsGroupItem ? item.group.id : null;
-    final groups = <(String, String)>[
-      for (final ProjectGroup g in projects.groups)
-        if (self == null || !_isWithin(g.id, self)) (g.id, pathOf(g.id)),
-    ]..sort((a, b) => a.$2.toLowerCase().compareTo(b.$2.toLowerCase()));
-    return ZsMenuItem(
-      label: context.l10n.menuMoveToGroup,
-      identifier: 'projects-menu-move',
-      submenu: <ZsMenuEntry>[
-        ZsMenuItem(
-          label: context.l10n.menuTopLevel,
-          checked: current == null,
-          radio: true,
-          onSelected: () => widget.onMoveToGroup(item, null),
-          identifier: 'projects-menu-move-top',
-        ),
-        for (final (String id, String label) in groups)
-          ZsMenuItem(
-            label: label,
-            checked: current == id,
-            radio: true,
-            onSelected: () => widget.onMoveToGroup(item, id),
-            identifier: 'projects-menu-move-$id',
-          ),
-        const ZsMenuSeparator(),
-        ZsMenuItem(
-          label: context.l10n.menuNewGroup,
-          onSelected: () => widget.onNewGroupFor(item),
-          identifier: 'projects-menu-move-new',
-        ),
-      ],
-    );
-  }
 }
 
 /// A row's fill in [status]: selected `--accent-soft` (pressed `--accent-soft-hi`), else hover `--fl-hover`, pressed
@@ -1555,13 +1708,7 @@ class _NameField extends StatelessWidget {
               canRequestFocus: false,
               skipTraversal: true,
               includeSemantics: false,
-              onKeyEvent: (node, event) {
-                if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-                  onCancel();
-                  return KeyEventResult.handled;
-                }
-                return KeyEventResult.ignored;
-              },
+              onKeyEvent: (node, event) => _escapeCancels(event, onCancel),
               child: ZsTextField(
                 controller: controller,
                 focusNode: focusNode,

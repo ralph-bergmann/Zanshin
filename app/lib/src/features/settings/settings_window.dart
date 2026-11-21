@@ -47,6 +47,8 @@ part 'settings_window.factory.dart';
 ///   valid text field; Esc does nothing (changes apply at once).
 ///
 /// Identifiers: `settings-window` (also the content's key), `settings-tabs`, and the rows' `settings-*`.
+// WHY: Flutter needs a State for the body's ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class SettingsWindow extends StatefulWidget {
   /// The content showing [state] through [viewModel], which it disposes; [windowKey] defaults to [settingsWindowKey].
   @assistedInject
@@ -74,61 +76,39 @@ class SettingsWindow extends StatefulWidget {
   State<SettingsWindow> createState() => SettingsWindowContentState();
 }
 
-/// The content's state; [viewModel] for tests.
-class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindingObserver {
+/// The content's state; [controller] for tests.
+class SettingsWindowContentState extends State<SettingsWindow> {
   final _scroll = ScrollController();
-  VoidCallback? _removeGuard;
 
-  /// The Discard sheet's question while it shows.
-  _Discard? _asking;
-
-  /// The window (null without one, as in tests) and its height follower, bound after the first frame.
-  DialogWindowController? _window;
-  SettingsHeightFollower? _follower;
-
-  /// The window calls waiting for a frame to end, in order.
-  final _waiting = <VoidCallback>[];
-
-  SettingsViewModel get viewModel => widget.viewModel;
-
-  double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
+  /// What the content does beside showing it; created in [initState], disposed in [dispose].
+  late final SettingsWindowController controller;
 
   @override
   void initState() {
     super.initState();
-    viewModel.init();
-    viewModel.session.addListener(_sessionChanged);
-    _sessionChanged();
-    widget.windows.setCloseHandler(widget.windowKey, close);
-    widget.state.confirmDiscard = _confirmDiscard;
-    _removeGuard = widget.windows.addCloseGuard(_guard);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _bindWindow());
+    controller = SettingsWindowController._(widget);
+  }
+
+  @override
+  void didUpdateWidget(SettingsWindow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    controller.widget = widget;
   }
 
   @override
   void dispose() {
-    viewModel.session.removeListener(_sessionChanged);
-    widget.windows.setCloseHandler(widget.windowKey, null);
-    if (widget.state.confirmDiscard == _confirmDiscard) {
-      widget.state.confirmDiscard = null;
-    }
-    _removeGuard?.call();
-    if (_asking case final _Discard asking when !asking.result.isCompleted) {
-      asking.result.complete(true);
-    }
-    _unbindWindow();
-    viewModel.dispose();
+    controller.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(<Listenable>[widget.state, viewModel]),
+    listenable: Listenable.merge(<Listenable>[widget.state, widget.viewModel, controller]),
     builder: (context, _) {
       final AppLocalizations s = context.l10n;
       final SettingsWindowState state = widget.state;
-      final SettingsViewModel vm = viewModel;
+      final SettingsViewModel vm = widget.viewModel;
       final String? project = vm.projectName;
       final bool onProject = state.tab == SettingsTab.project && project != null;
       final onConfig = state.page == SettingsPage.configFile;
@@ -154,10 +134,11 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
           ? SettingsImmutablePage(vm: vm, project: project, onBack: state.closePage)
           : SettingsProjectTab(vm: vm, onImmutableCommits: () => state.openPage(SettingsPage.immutableCommits));
       final String? removing = vm.removing;
-      final _Discard? asking = _asking;
+      final _Discard? asking = controller._asking;
       final String? filePath = onProject ? vm.repoPath : vm.userPath;
+      final SettingsHeightFollower? follower = controller._follower;
       // Until the user resizes the window its height follows the tab; afterwards the body fills it.
-      final bool following = _follower?.following ?? true;
+      final bool following = follower?.following ?? true;
       // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
       // writes into the new project's config.
       final Widget page = KeyedSubtree(key: ValueKey<Object>((state.tab, state.page, vm.root)), child: content);
@@ -169,8 +150,8 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
           child: KeyedSubtree(
             key: const ValueKey<String>('settings-window'),
             child: NaturalHeight(
-              measuring: _follower != null && following,
-              onHeight: (height) => _follower?.contentHeight(height),
+              measuring: follower != null && following,
+              onHeight: (height) => controller._follower?.contentHeight(height),
               child: Stack(
                 children: <Widget>[
                   ZsWindowScaffold(
@@ -229,8 +210,14 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
                       ],
                     ),
                   ),
-                  if (removing != null) Positioned.fill(child: _removeSheet(context, s, vm, removing)),
-                  if (asking != null) Positioned.fill(child: _discardSheet(s, asking, filePath)),
+                  if (removing != null)
+                    Positioned.fill(
+                      child: _RemoveSheet(vm: vm, name: removing),
+                    ),
+                  if (asking != null)
+                    Positioned.fill(
+                      child: _DiscardSheet(controller: controller, asking: asking, path: filePath),
+                    ),
                 ],
               ),
             ),
@@ -239,6 +226,46 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
       );
     },
   );
+}
+
+/// What the Settings window's content does beside showing it: the close handler and close guard, the Discard sheet's
+/// question and the window's height follower. Notifies when the sheet or the follower changes, so the content
+/// rebuilds; lives and dies with the content's [State].
+class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserver {
+  /// Starts [widget]'s view model, follows its session, registers the close handler and the close guard, and binds the
+  /// window after the first frame.
+  SettingsWindowController._(this.widget) {
+    viewModel.init();
+    viewModel.session.addListener(_sessionChanged);
+    _sessionChanged();
+    widget.windows.setCloseHandler(widget.windowKey, close);
+    widget.state.confirmDiscard = _confirmDiscard;
+    _removeGuard = widget.windows.addCloseGuard(_guard);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _bindWindow());
+  }
+
+  /// The content; its State swaps it when it gets another one.
+  SettingsWindow widget;
+
+  VoidCallback? _removeGuard;
+
+  /// The Discard sheet's question while it shows.
+  _Discard? _asking;
+
+  /// The window (null without one, as in tests) and its height follower, bound after the first frame.
+  DialogWindowController? _window;
+  SettingsHeightFollower? _follower;
+
+  /// The window calls waiting for a frame to end, in order.
+  final _waiting = <VoidCallback>[];
+
+  /// Whether the content is gone.
+  var _disposed = false;
+
+  /// The window's data and writes.
+  SettingsViewModel get viewModel => widget.viewModel;
+
+  double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
 
   void _sessionChanged() => widget.state.projectOpen = viewModel.session.repo != null;
 
@@ -266,21 +293,23 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
   /// Shows "Discard your edits to …?" (or joins the one showing); true once Discard let the edits go.
   Future<bool> _confirmDiscard() {
     final _Discard asking = _asking ??= _Discard();
-    if (mounted) {
-      setState(() {});
+    if (!_disposed) {
+      notifyListeners();
     }
     return asking.result.future;
   }
 
-  void _answered(_Discard asking, {required bool discard}) => setState(() {
+  void _answered(_Discard asking, {required bool discard}) {
     asking
       ..confirmed = discard
       ..closing = true;
-  });
+    notifyListeners();
+  }
 
   void _askClosed(_Discard asking) {
     if (identical(_asking, asking)) {
-      setState(() => _asking = null);
+      _asking = null;
+      notifyListeners();
     }
     if (!asking.result.isCompleted) {
       asking.result.complete(asking.confirmed);
@@ -290,7 +319,7 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
   // ---- the window's height (Story 11.19) ----
 
   void _bindWindow() {
-    if (!mounted || _window != null) {
+    if (_disposed || _window != null) {
       return;
     }
     if (widget.windows.controllerOf(widget.windowKey) case final DialogWindowController window) {
@@ -362,22 +391,61 @@ class SettingsWindowContentState extends State<SettingsWindow> with WidgetsBindi
     }
   }
 
-  void _followingChanged() => setState(() {});
+  void _followingChanged() => notifyListeners();
 
-  /// Leaving the config page with edits (DS ConfigFilePage.prompt.md): a destructive sheet over the window.
-  Widget _discardSheet(AppLocalizations s, _Discard asking, String? path) => ZsConfirmDialog(
-    title: s.settingsConfigDiscardTitle(path == null ? s.settingsConfigTitle : path.split('/').last),
-    body: Text(s.settingsConfigDiscardBody),
-    confirmLabel: s.settingsConfigDiscardConfirm,
-    closing: asking.closing,
-    onConfirm: () => _answered(asking, discard: true),
-    onCancel: () => _answered(asking, discard: false),
-    onClosed: () => _askClosed(asking),
-    identifier: 'settings-config-discard',
-  );
+  @override
+  void dispose() {
+    viewModel.session.removeListener(_sessionChanged);
+    widget.windows.setCloseHandler(widget.windowKey, null);
+    if (widget.state.confirmDiscard == _confirmDiscard) {
+      widget.state.confirmDiscard = null;
+    }
+    _removeGuard?.call();
+    if (_asking case final _Discard asking when !asking.result.isCompleted) {
+      asking.result.complete(true);
+    }
+    _unbindWindow();
+    viewModel.dispose();
+    _disposed = true;
+    super.dispose();
+  }
+}
 
-  /// Remove…'s question (DS RemotesGroup.jsx:149-153): a destructive sheet over the window.
-  Widget _removeSheet(BuildContext context, AppLocalizations s, SettingsViewModel vm, String name) {
+/// Leaving the config page with edits (DS ConfigFilePage.prompt.md): a destructive sheet over the window.
+class _DiscardSheet extends StatelessWidget {
+  const _DiscardSheet({required this.controller, required this.asking, required this.path});
+
+  final SettingsWindowController controller;
+  final _Discard asking;
+  final String? path;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String? path = this.path;
+    return ZsConfirmDialog(
+      title: s.settingsConfigDiscardTitle(path == null ? s.settingsConfigTitle : path.split('/').last),
+      body: Text(s.settingsConfigDiscardBody),
+      confirmLabel: s.settingsConfigDiscardConfirm,
+      closing: asking.closing,
+      onConfirm: () => controller._answered(asking, discard: true),
+      onCancel: () => controller._answered(asking, discard: false),
+      onClosed: () => controller._askClosed(asking),
+      identifier: 'settings-config-discard',
+    );
+  }
+}
+
+/// Remove…'s question (DS RemotesGroup.jsx:149-153): a destructive sheet over the window.
+class _RemoveSheet extends StatelessWidget {
+  const _RemoveSheet({required this.vm, required this.name});
+
+  final SettingsViewModel vm;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final TextStyle mono = ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.text);
     return ZsConfirmDialog(

@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:zanshin_core/zanshin_core.dart' show ConfigEntry, ConfigScope, ConfigValueSource, WorkingCopyAuthor;
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -15,6 +16,8 @@ import '../window/code_font.dart' show codeFontMissing, codeSizeChoices, codeSiz
 import '../window/window_zoom.dart';
 import 'settings_view_model.dart';
 import 'settings_widgets.dart';
+
+part 'general_tab.factory.dart';
 
 /// "From ‹scope› config" when [entry] comes from another layer than [own], else null (Story 11.7).
 String? settingsSourceHint(AppLocalizations s, ConfigEntry? entry, ConfigValueSource own) {
@@ -34,7 +37,8 @@ String? settingsSourceHint(AppLocalizations s, ConfigEntry? entry, ConfigValueSo
 /// The working-copy-author fact after an identity write (9.28), the command verbatim.
 class SettingsAuthorFact extends StatelessWidget {
   /// The fact of [vm]'s last identity write, or nothing.
-  const SettingsAuthorFact({required this.vm, super.key});
+  @assistedInject
+  const SettingsAuthorFact({@assisted required this.vm, @assisted super.key});
 
   /// The view model.
   final SettingsViewModel vm;
@@ -67,7 +71,12 @@ class SettingsAuthorFact extends StatelessWidget {
 /// user scope).
 class SettingsGeneralTab extends StatelessWidget {
   /// The tab over [vm]; [editors] answers the launchers on the login shell's `PATH`.
-  const SettingsGeneralTab({required this.vm, this.editors = detectedEditors, super.key});
+  @assistedInject
+  const SettingsGeneralTab({
+    @assisted required this.vm,
+    @assisted this.editors = detectedEditors,
+    @assisted super.key,
+  });
 
   /// The view model.
   final SettingsViewModel vm;
@@ -187,8 +196,8 @@ class SettingsGeneralTab extends StatelessWidget {
                     vm.updatePreferences((settings) => settings.copyWith.general(diffLayout: layout)),
               ),
             ),
-            _codeFontRow(s, prefs.general.codeFont),
-            _codeSizeRow(s, prefs.general.codeSize),
+            _CodeFontRow(vm: vm, saved: prefs.general.codeFont),
+            _CodeSizeRow(vm: vm, saved: prefs.general.codeSize),
             SettingsRow(
               label: s.settingsDiffWhitespace,
               child: ZsSelect<DiffWhitespaceSetting>(
@@ -213,31 +222,25 @@ class SettingsGeneralTab extends StatelessWidget {
                 onChanged: (on) => vm.updatePreferences((settings) => settings.copyWith.general(diffWordMarks: on)),
               ),
             ),
-            _diffNumberRow(
-              s,
-              key: SettingsKeys.diffInline,
+            _DiffNumberRow(
+              vm: vm,
+              configKey: SettingsKeys.diffInline,
               label: s.settingsDiffInline,
               hint: s.settingsDiffInlineHint,
               identifier: 'settings-diff-inline',
               fallback: 3,
               min: -1,
               fixed: const <int>[0, 1, 2, 3, 5],
-              optionLabel: (n) => switch (n) {
-                0 => s.settingsDiffInlineNever,
-                -1 => s.settingsDiffInlineAlways,
-                _ => s.settingsDiffInlineUpTo(n),
-              },
             ),
-            _diffNumberRow(
-              s,
-              key: SettingsKeys.diffContext,
+            _DiffNumberRow(
+              vm: vm,
+              configKey: SettingsKeys.diffContext,
               label: s.settingsDiffContext,
               hint: s.settingsDiffContextHint,
               identifier: 'settings-diff-context',
               fallback: 3,
               min: 0,
               fixed: diffContextChoices,
-              optionLabel: (n) => '$n',
             ),
             SettingsRow(
               label: s.settingsDiffFileList,
@@ -286,10 +289,20 @@ class SettingsGeneralTab extends StatelessWidget {
       ],
     );
   }
+}
 
-  /// The built-in font first, then the installed fixed-pitch families with the [saved] one added in order
-  /// when it is not among them (marked missing once the list is known; nothing is written).
-  Widget _codeFontRow(AppLocalizations s, String? saved) {
+/// The Code font row: the built-in font first, then the installed fixed-pitch families with the [saved] one added in
+/// order when it is not among them (marked missing once the list is known; nothing is written).
+class _CodeFontRow extends StatelessWidget {
+  const _CodeFontRow({required this.vm, required this.saved});
+
+  final SettingsViewModel vm;
+  final String? saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String? saved = this.saved;
     const builtIn = 'JetBrains Mono'; // l10n-ignore: the built-in font's name
     final List<String>? installed = vm.codeFonts.families;
     final bool missing = codeFontMissing(saved, installed);
@@ -323,9 +336,18 @@ class SettingsGeneralTab extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The design's sizes in points, a hand-edited [saved] size added in order as it draws (clamped).
-  Widget _codeSizeRow(AppLocalizations s, int saved) {
+/// The Code size row: the design's sizes in points, a hand-edited [saved] size added in order as it draws (clamped).
+class _CodeSizeRow extends StatelessWidget {
+  const _CodeSizeRow({required this.vm, required this.saved});
+
+  final SettingsViewModel vm;
+  final int saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final int size = saved.clamp(codeSizeMin, codeSizeMax);
     final List<int> sizes = <int>{...codeSizeChoices, size}.toList()..sort();
     return SettingsRow(
@@ -346,35 +368,60 @@ class SettingsGeneralTab extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// [base] plus the source note (none for jj's defaults or the user config) and the open project's override note.
-  String? _diffHint(AppLocalizations s, String key, String? base) {
-    final ConfigEntry? entry = vm.effective(key, project: false);
-    final String? source = entry?.source == ConfigValueSource.defaults
-        ? null
-        : settingsSourceHint(s, entry, ConfigValueSource.user);
-    final String? project = vm.projectSetsOwn(key) ? s.settingsProjectSetsOwn : null;
-    final String hint = <String?>[base, source, project].nonNulls.join(' ');
-    return hint.isEmpty ? null : hint;
-  }
+/// [base] plus the source note (none for jj's defaults or the user config) and the open project's override note.
+String? _diffHint(AppLocalizations s, SettingsViewModel vm, String key, String? base) {
+  final ConfigEntry? entry = vm.effective(key, project: false);
+  final String? source = entry?.source == ConfigValueSource.defaults
+      ? null
+      : settingsSourceHint(s, entry, ConfigValueSource.user);
+  final String? project = vm.projectSetsOwn(key) ? s.settingsProjectSetsOwn : null;
+  final String hint = <String?>[base, source, project].nonNulls.join(' ');
+  return hint.isEmpty ? null : hint;
+}
 
-  /// A write error, else "jj can't read …" while the raw value is unreadable.
-  String? _diffError(AppLocalizations s, String key, {required bool unreadable}) =>
-      vm.errors[key] ?? (unreadable ? s.settingsJjCantRead(vm.effective(key, project: false)?.value ?? '') : null);
+/// A write error, else "jj can't read …" while the raw value is unreadable.
+String? _diffError(AppLocalizations s, SettingsViewModel vm, String key, {required bool unreadable}) =>
+    vm.errors[key] ?? (unreadable ? s.settingsJjCantRead(vm.effective(key, project: false)?.value ?? '') : null);
 
-  /// A `diff.color-words.*` integer row: [fixed] choices (with −1 last when [min] is −1), the effective value added in
-  /// order when off the list; no entry is jj's [fallback], a value jj can't read chooses nothing.
-  Widget _diffNumberRow(
-    AppLocalizations s, {
-    required String key,
-    required String label,
-    required String hint,
-    required String identifier,
-    required int fallback,
-    required int min,
-    required List<int> fixed,
-    required String Function(int n) optionLabel,
-  }) {
+/// The label of choice [n] in the row of [key]: Never, Always and "Up to n" for Inline changes, the number for
+/// Context lines.
+String _diffOptionLabel(AppLocalizations s, String key, int n) => key == SettingsKeys.diffInline
+    ? switch (n) {
+        0 => s.settingsDiffInlineNever,
+        -1 => s.settingsDiffInlineAlways,
+        _ => s.settingsDiffInlineUpTo(n),
+      }
+    : '$n';
+
+/// A `diff.color-words.*` integer row: [fixed] choices (with −1 last when [min] is −1), the effective value added in
+/// order when off the list; no entry is jj's [fallback], a value jj can't read chooses nothing.
+class _DiffNumberRow extends StatelessWidget {
+  const _DiffNumberRow({
+    required this.vm,
+    required this.configKey,
+    required this.label,
+    required this.hint,
+    required this.identifier,
+    required this.fallback,
+    required this.min,
+    required this.fixed,
+  });
+
+  final SettingsViewModel vm;
+  final String configKey;
+  final String label;
+  final String hint;
+  final String identifier;
+  final int fallback;
+  final int min;
+  final List<int> fixed;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String key = configKey;
     final String? raw = vm.effective(key, project: false)?.value;
     // [fallback] mirrors jj-cli's built-in default at v0.47.0 and applies only when no layer lists the key.
     final int? parsed = raw == null ? fallback : int.tryParse(raw.trim());
@@ -383,14 +430,14 @@ class SettingsGeneralTab extends StatelessWidget {
     final choices = <int>[...finite, if (min < 0) -1];
     return SettingsRow(
       label: label,
-      hint: _diffHint(s, key, hint),
-      error: _diffError(s, key, unreadable: value == null),
+      hint: _diffHint(s, vm, key, hint),
+      error: _diffError(s, vm, key, unreadable: value == null),
       configKey: key,
       child: ZsSelect<int?>(
         label: label,
         identifier: identifier,
         options: <ZsSelectEntry<int?>>[
-          for (final int n in choices) ZsSelectOption<int?>(value: n, label: optionLabel(n)),
+          for (final int n in choices) ZsSelectOption<int?>(value: n, label: _diffOptionLabel(s, key, n)),
         ],
         value: value,
         onChanged: (n) => unawaited(vm.setConfig(ConfigScope.user, key, '$n')),
@@ -403,6 +450,9 @@ class SettingsGeneralTab extends StatelessWidget {
 /// None, a launcher found on the login shell's `PATH` (the stored one even when not found) or "Custom command"; with
 /// Custom a "Command" row takes the command line, refused without `{file}`. Choosing Custom writes nothing until a
 /// command is committed.
+// WHY: the Custom choice and the detected launchers last as long as this group's element (a tab switch starts them
+// over), and no owner outside it lives exactly that long; the tab is also built on its own in tests.
+// ignore: inject_lints/avoid_stateful_widget
 class _EditorGroup extends StatefulWidget {
   const _EditorGroup({required this.vm, required this.editor, required this.detect});
 
@@ -414,81 +464,115 @@ class _EditorGroup extends StatefulWidget {
   State<_EditorGroup> createState() => _EditorGroupState();
 }
 
+const _none = 'none';
+const _customChoice = 'custom';
+const _file = '{file}'; // l10n-ignore: the marker a command holds
+const _line = '{line}'; // l10n-ignore: the marker a command holds
+
+String _appOf(String launcher) => switch (launcher) {
+  'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
+  'code' => 'VS Code', // l10n-ignore: a product name
+  _ => 'Zed', // l10n-ignore: a product name
+};
+
 class _EditorGroupState extends State<_EditorGroup> {
-  static const _none = 'none';
-  static const _customChoice = 'custom';
-  static const _file = '{file}'; // l10n-ignore: the marker a command holds
-  static const _line = '{line}'; // l10n-ignore: the marker a command holds
-
-  static String _appOf(String launcher) => switch (launcher) {
-    'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
-    'code' => 'VS Code', // l10n-ignore: a product name
-    _ => 'Zed', // l10n-ignore: a product name
-  };
-
-  late final List<String> _found = widget.detect();
-
-  /// Custom was chosen and no command is stored yet.
-  var _custom = false;
+  late final _editor = _EditorController(widget);
 
   @override
-  Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final String? editor = widget.editor;
-    final bool launcher = editorLaunchers.contains(editor);
-    final bool custom = _custom || (editor != null && !launcher);
-    final launchers = <String>[
-      for (final String each in editorLaunchers)
-        if (_found.contains(each) || each == editor) each,
-    ];
-    return SettingsGroup(
-      title: s.settingsEditor,
-      children: <Widget>[
-        SettingsRow(
-          label: s.settingsEditorOpenIn,
-          child: ZsSelect<String>(
-            label: s.settingsEditorOpenIn,
-            identifier: 'settings-editor',
-            options: <ZsSelectEntry<String>>[
-              ZsSelectOption<String>(value: _none, label: s.settingsEditorNone),
-              for (final String each in launchers)
-                ZsSelectOption<String>(value: each, label: s.settingsEditorLauncher(_appOf(each), each)),
-              ZsSelectOption<String>(value: _customChoice, label: s.settingsEditorCustom),
-            ],
-            value: custom ? _customChoice : (editor ?? _none),
-            onChanged: (choice) {
-              setState(() => _custom = choice == _customChoice);
-              // Custom writes once its command is committed; until then the stored editor stays.
-              if (choice != _customChoice) {
-                _write(choice == _none ? null : choice);
-              }
-            },
-          ),
-        ),
-        if (custom)
-          SettingsRow(
-            label: s.settingsEditorCommand,
-            hint: s.settingsEditorCommandHint(_file, _line),
-            child: SizedBox(
-              width: 240,
-              child: SettingsTextField(
-                value: launcher ? '' : editor,
-                label: s.settingsEditorCommand,
-                identifier: 'settings-editor-command',
-                mono: true,
-                register: widget.vm.registerFlush,
-                unregister: widget.vm.unregisterFlush,
-                validate: (text) async => text.contains(_file) ? null : s.settingsEditorCommandNoFile(_file),
-                onCommit: (text) async {
-                  _write(text);
-                  return true;
-                },
-              ),
-            ),
-          ),
-      ],
-    );
+  void didUpdateWidget(_EditorGroup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _editor.group = widget;
   }
 
-  void _write(String? editor) => widget.vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));
+  @override
+  void dispose() {
+    _editor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _editor,
+    builder: (context, _) {
+      final AppLocalizations s = context.l10n;
+      final String? editor = widget.editor;
+      final bool launcher = editorLaunchers.contains(editor);
+      final bool custom = _editor.custom || (editor != null && !launcher);
+      final launchers = <String>[
+        for (final String each in editorLaunchers)
+          if (_editor.found.contains(each) || each == editor) each,
+      ];
+      return SettingsGroup(
+        title: s.settingsEditor,
+        children: <Widget>[
+          SettingsRow(
+            label: s.settingsEditorOpenIn,
+            child: ZsSelect<String>(
+              label: s.settingsEditorOpenIn,
+              identifier: 'settings-editor',
+              options: <ZsSelectEntry<String>>[
+                ZsSelectOption<String>(value: _none, label: s.settingsEditorNone),
+                for (final String each in launchers)
+                  ZsSelectOption<String>(value: each, label: s.settingsEditorLauncher(_appOf(each), each)),
+                ZsSelectOption<String>(value: _customChoice, label: s.settingsEditorCustom),
+              ],
+              value: custom ? _customChoice : (editor ?? _none),
+              onChanged: _editor.choose,
+            ),
+          ),
+          if (custom)
+            SettingsRow(
+              label: s.settingsEditorCommand,
+              hint: s.settingsEditorCommandHint(_file, _line),
+              child: SizedBox(
+                width: 240,
+                child: SettingsTextField(
+                  value: launcher ? '' : editor,
+                  label: s.settingsEditorCommand,
+                  identifier: 'settings-editor-command',
+                  mono: true,
+                  register: widget.vm.registerFlush,
+                  unregister: widget.vm.unregisterFlush,
+                  validate: (text) async => text.contains(_file) ? null : s.settingsEditorCommandNoFile(_file),
+                  onCommit: _editor.commit,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// The Editor group's choice: the launchers detected once, and whether Custom is chosen while no command is stored.
+/// Notifies when Custom is chosen or left.
+class _EditorController extends ChangeNotifier {
+  _EditorController(this.group) : found = group.detect();
+
+  /// The group; its State swaps it when it gets another one.
+  _EditorGroup group;
+
+  /// The launchers found on the login shell's `PATH`.
+  final List<String> found;
+
+  /// Custom was chosen and no command is stored yet.
+  var custom = false;
+
+  /// "Open files in" chose [choice].
+  void choose(String choice) {
+    custom = choice == _customChoice;
+    notifyListeners();
+    // Custom writes once its command is committed; until then the stored editor stays.
+    if (choice != _customChoice) {
+      _write(choice == _none ? null : choice);
+    }
+  }
+
+  /// The Command field committed [text].
+  Future<bool> commit(String text) async {
+    _write(text);
+    return true;
+  }
+
+  void _write(String? editor) => group.vm.updatePreferences((settings) => settings.copyWith.general(editor: editor));
 }

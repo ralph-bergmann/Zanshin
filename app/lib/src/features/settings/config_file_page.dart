@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:material_ui/material_ui.dart' show Material, MaterialType, TextField;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -13,6 +14,8 @@ import '../../l10n/strings.dart';
 import '../window/code_font.dart' show CodeStyleScope;
 import 'settings_view_model.dart';
 import 'settings_widgets.dart' show SettingsPage;
+
+part 'config_file_page.factory.dart';
 
 /// jj's refusal of a config file's text (`jj.config_parse_error`, Story 11.19): its [message] verbatim and, when jj
 /// knows the spot, the draft's UTF-16 [range] with its 1-based [line] and [column] (characters before it on its line
@@ -130,15 +133,18 @@ class _ConfigEditingController extends ZsTextEditingController {
 /// - [onEditing] reports whether the draft differs from the saved text, so the window asks before it is left.
 ///
 /// Identifiers: `settings-config-editor`, `-error`, `-stale`, `-save`, `-revert`, `-reload`, `-show`.
+// WHY: Flutter needs a State for the editor's text, undo and scroll controllers and its FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class SettingsConfigFilePage extends StatefulWidget {
   /// The page editing [scope]'s file through [vm]'s environment.
+  @assistedInject
   const SettingsConfigFilePage({
-    required this.vm,
-    required this.scope,
-    required this.back,
-    required this.onBack,
-    required this.onEditing,
-    super.key,
+    @assisted required this.vm,
+    @assisted required this.scope,
+    @assisted required this.back,
+    @assisted required this.onBack,
+    @assisted required this.onEditing,
+    @assisted super.key,
   });
 
   /// The Settings view model: the environment, the project, the re-read after a save.
@@ -161,126 +167,242 @@ class SettingsConfigFilePage extends StatefulWidget {
 }
 
 class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
-  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
-  static const double _minGutter = 44;
-
-  final _text = _ConfigEditingController();
-  final _focus = FocusNode(debugLabel: 'config file editor');
-  final _undo = UndoHistoryController();
-  final _vertical = ScrollController();
-  final _horizontal = ScrollController();
-
-  var _loading = true;
-  String? _loadError;
-  String? _path;
-  var _saved = '';
-  var _editing = false;
-  var _saving = false;
-
-  /// jj's parse refusal of the last Save, or null.
-  ConfigParseFailure? _parse;
-
-  /// Another failure of the last Save, or null.
-  String? _failure;
-
-  /// The draft the last refused Save sent; the spot is marked only while the text still is that draft.
-  String? _errorDraft;
-
-  var _justSaved = false;
-  Timer? _justSavedTimer;
-
-  /// The file's text on disk while it differs from the saved text under edits (the notice shows), else null.
-  String? _disk;
-  StreamSubscription<void>? _watch;
-
-  /// jj's spot in the text, while the text is still the refused draft, else null.
-  TextRange? get _markedRange => _text.text == _errorDraft ? _parse?.range : null;
-
-  bool get _dirty => !_loading && _loadError == null && _text.text != _saved;
+  late final _page = _ConfigFilePageController(this);
 
   @override
   void initState() {
     super.initState();
-    _text.addListener(_changed);
-    _focus.addListener(_refocused);
+    _page.attach();
+  }
+
+  @override
+  void dispose() {
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _page,
+    builder: (context, _) {
+      final AppLocalizations s = context.l10n;
+      final String? project = widget.vm.projectName;
+      return CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_page.save()),
+        },
+        child: SettingsPage(
+          back: widget.back,
+          onBack: widget.onBack,
+          title: s.settingsConfigTitle,
+          intro: widget.scope == ConfigScope.user
+              ? s.settingsConfigIntroUser
+              : s.settingsConfigIntroProject(project ?? widget.back),
+          spacing: 14,
+          children: <Widget>[
+            Expanded(child: _Well(page: _page)),
+            if (_page.parse != null || _page.failure != null) _SaveError(page: _page),
+            _Footer(page: _page),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// What the page owns beside its widget: the editor's text, focus, undo history and scroll positions, the saved text,
+/// the last Save's refusal, the *✓ Saved* mark and the watch on the file. It notifies where the page used to rebuild.
+class _ConfigFilePageController extends ChangeNotifier {
+  _ConfigFilePageController(this._state);
+
+  /// The editor's text.
+  final text = _ConfigEditingController();
+
+  /// The editor's focus.
+  final focus = FocusNode(debugLabel: 'config file editor');
+
+  /// The editor's undo history.
+  final undo = UndoHistoryController();
+
+  /// The editor's vertical scroll position.
+  final vertical = ScrollController();
+
+  /// The editor's horizontal scroll position.
+  final horizontal = ScrollController();
+
+  /// Whether the file is still being read.
+  var loading = true;
+
+  /// Why the file could not be read, or null.
+  String? loadError;
+
+  /// The file's path, once read.
+  String? path;
+
+  /// jj's parse refusal of the last Save, or null.
+  ConfigParseFailure? parse;
+
+  /// Another failure of the last Save, or null.
+  String? failure;
+
+  /// Whether *✓ Saved* shows.
+  var justSaved = false;
+
+  /// The file's text on disk while it differs from the saved text under edits (the notice shows), else null.
+  String? disk;
+
+  /// The State this controller lives and dies with; its widget carries the view model, the scope and the callbacks.
+  final State<SettingsConfigFilePage> _state;
+
+  var _saved = '';
+  var _editing = false;
+  var _saving = false;
+
+  /// The draft the last refused Save sent; the spot is marked only while the text still is that draft.
+  String? _errorDraft;
+
+  Timer? _justSavedTimer;
+  StreamSubscription<void>? _watch;
+
+  // Stands in for the State's `mounted`: a read, a save or the timer may still finish after the page is gone.
+  var _disposed = false;
+
+  /// jj's spot in the text, while the text is still the refused draft, else null.
+  TextRange? get markedRange => text.text == _errorDraft ? parse?.range : null;
+
+  /// Whether the draft differs from the saved text.
+  bool get dirty => !loading && loadError == null && text.text != _saved;
+
+  /// Starts following the text and the focus, and reads the file.
+  void attach() {
+    text.addListener(_changed);
+    focus.addListener(_refocused);
     unawaited(_load());
+  }
+
+  /// Reload: the file on disk replaces the draft.
+  void reload() {
+    _saved = disk ?? _saved;
+    disk = null;
+    _clearError();
+    text.text = _saved;
+    _changed();
+  }
+
+  /// Revert: back to the saved text.
+  void revert() {
+    _clearError();
+    text.text = _saved;
+    _changed();
+  }
+
+  /// Save: writes the draft through jj, or shows its refusal.
+  Future<void> save() async {
+    final String? path = this.path;
+    if (!dirty || _saving || path == null) {
+      return;
+    }
+    final String draft = text.text;
+    final SettingsViewModel vm = _state.widget.vm;
+    _saving = true;
+    try {
+      await vm.environment.configFileWrite(path, draft, workspaceRoot: vm.root);
+    } on ZanshinFfiException catch (error) {
+      if (_disposed) {
+        return;
+      }
+      final ConfigParseFailure? refusal = ConfigParseFailure.of(error, draft);
+      parse = refusal;
+      _errorDraft = draft;
+      failure = refusal == null ? settingsErrorText(error) : null;
+      justSaved = false;
+      notifyListeners();
+      show();
+      return;
+    } finally {
+      _saving = false;
+    }
+    if (_disposed) {
+      return;
+    }
+    _saved = draft;
+    disk = null;
+    _clearError();
+    justSaved = true;
+    _justSavedTimer?.cancel();
+    _justSavedTimer = Timer(const Duration(milliseconds: 1600), _savedShown);
+    _changed();
+    await _state.widget.vm.configFileSaved();
+  }
+
+  /// Show: the caret goes to the marked spot.
+  void show() {
+    final TextRange? range = markedRange;
+    if (range == null) {
+      return;
+    }
+    focus.requestFocus();
+    text.selection = TextSelection.collapsed(offset: math.min(range.start, text.text.length));
   }
 
   @override
   void dispose() {
     // A page dropped with edits (a project switch re-keys it) leaves no edits behind.
     if (_editing) {
-      widget.onEditing(false);
+      _state.widget.onEditing(false);
     }
     unawaited(_watch?.cancel());
     _justSavedTimer?.cancel();
-    _text.dispose();
-    _focus.dispose();
-    _undo.dispose();
-    _vertical.dispose();
-    _horizontal.dispose();
+    text.dispose();
+    focus.dispose();
+    undo.dispose();
+    vertical.dispose();
+    horizontal.dispose();
+    _disposed = true;
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final String? project = widget.vm.projectName;
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.keyS, meta: true): () => unawaited(_save()),
-      },
-      child: SettingsPage(
-        back: widget.back,
-        onBack: widget.onBack,
-        title: s.settingsConfigTitle,
-        intro: widget.scope == ConfigScope.user
-            ? s.settingsConfigIntroUser
-            : s.settingsConfigIntroProject(project ?? widget.back),
-        spacing: 14,
-        children: <Widget>[
-          Expanded(child: _well(context, s)),
-          if (_parse != null || _failure != null) _error(context, s),
-          _footer(context, s),
-        ],
-      ),
-    );
-  }
-
-  void _refocused() => setState(() {});
+  void _refocused() => notifyListeners();
 
   void _changed() {
-    final bool dirty = _dirty;
+    final bool dirty = this.dirty;
     if (dirty != _editing) {
       _editing = dirty;
-      widget.onEditing(dirty);
+      _state.widget.onEditing(dirty);
     }
-    setState(() {});
+    notifyListeners();
   }
 
-  Future<ConfigFileText> _read() => widget.vm.environment.configFileRead(widget.scope, workspaceRoot: widget.vm.root);
+  void _savedShown() {
+    if (!_disposed) {
+      justSaved = false;
+      notifyListeners();
+    }
+  }
+
+  Future<ConfigFileText> _read() =>
+      _state.widget.vm.environment.configFileRead(_state.widget.scope, workspaceRoot: _state.widget.vm.root);
 
   Future<void> _load() async {
     try {
       final ConfigFileText file = await _read();
-      if (!mounted) {
+      if (_disposed) {
         return;
       }
-      _path = file.path;
+      path = file.path;
       _saved = file.text;
-      _loading = false;
-      _text.text = file.text;
+      loading = false;
+      text.text = file.text;
       // An empty file leaves the text as it was: no notification rebuilds the page.
       _changed();
-      _watch = widget.vm.environment
+      _watch = _state.widget.vm.environment
           .fileChanges(file.path)
           .listen((_) => unawaited(_diskChanged()), onError: (Object _) {});
     } on ZanshinFfiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _loadError = settingsErrorText(error);
-        });
+      if (!_disposed) {
+        loading = false;
+        loadError = settingsErrorText(error);
+        notifyListeners();
       }
     }
   }
@@ -297,100 +419,41 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
     } on ZanshinFfiException {
       return;
     }
-    if (!mounted || file.text == _saved) {
+    if (_disposed || file.text == _saved) {
       return;
     }
-    if (_dirty && file.text != _text.text) {
-      setState(() => _disk = file.text);
+    if (dirty && file.text != text.text) {
+      disk = file.text;
+      notifyListeners();
       return;
     }
     _saved = file.text;
-    _disk = null;
-    if (_text.text == file.text) {
+    disk = null;
+    if (text.text == file.text) {
       _changed();
     } else {
-      _text.text = file.text;
+      text.text = file.text;
     }
   }
 
   void _clearError() {
-    _parse = null;
-    _failure = null;
+    parse = null;
+    failure = null;
     _errorDraft = null;
   }
+}
 
-  /// Reload: the file on disk replaces the draft.
-  void _reload() {
-    _saved = _disk ?? _saved;
-    _disk = null;
-    _clearError();
-    _text.text = _saved;
-    _changed();
-  }
+/// The well: the bar, the changed-on-disk notice and the editor, or the read's error.
+class _Well extends StatelessWidget {
+  const _Well({required this.page});
 
-  /// Revert: back to the saved text.
-  void _revert() {
-    _clearError();
-    _text.text = _saved;
-    _changed();
-  }
+  final _ConfigFilePageController page;
 
-  Future<void> _save() async {
-    final String? path = _path;
-    if (!_dirty || _saving || path == null) {
-      return;
-    }
-    final String draft = _text.text;
-    _saving = true;
-    try {
-      await widget.vm.environment.configFileWrite(path, draft, workspaceRoot: widget.vm.root);
-    } on ZanshinFfiException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      final ConfigParseFailure? parse = ConfigParseFailure.of(error, draft);
-      setState(() {
-        _parse = parse;
-        _errorDraft = draft;
-        _failure = parse == null ? settingsErrorText(error) : null;
-        _justSaved = false;
-      });
-      _show();
-      return;
-    } finally {
-      _saving = false;
-    }
-    if (!mounted) {
-      return;
-    }
-    _saved = draft;
-    _disk = null;
-    _clearError();
-    _justSaved = true;
-    _justSavedTimer?.cancel();
-    _justSavedTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) {
-        setState(() => _justSaved = false);
-      }
-    });
-    _changed();
-    await widget.vm.configFileSaved();
-  }
-
-  /// Show: the caret goes to the marked spot.
-  void _show() {
-    final TextRange? range = _markedRange;
-    if (range == null) {
-      return;
-    }
-    _focus.requestFocus();
-    _text.selection = TextSelection.collapsed(offset: math.min(range.start, _text.text.length));
-  }
-
-  Widget _well(BuildContext context, AppLocalizations s) {
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final String? loadError = _loadError;
+    final String? loadError = page.loadError;
     if (loadError != null) {
       return Align(
         alignment: AlignmentDirectional.topStart,
@@ -400,7 +463,7 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         ),
       );
     }
-    final bool error = _parse != null || _failure != null;
+    final bool error = page.parse != null || page.failure != null;
     final radius = BorderRadius.circular(metrics.radiusWell);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -409,7 +472,7 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         border: Border.all(
           color: error
               ? colors.rem
-              : _focus.hasFocus
+              : page.focus.hasFocus
               ? colors.accentRing
               : colors.flBorder,
         ),
@@ -419,16 +482,26 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            _bar(colors, s),
-            if (_disk != null) _notice(colors, s),
-            if (!_loading) Expanded(child: _editor(colors, s)),
+            _Bar(page: page),
+            if (page.disk != null) _Notice(page: page),
+            if (!page.loading) Expanded(child: _Editor(page: page)),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _bar(ZsColors colors, AppLocalizations s) {
+/// The well's bar: the file's path and its state (*Edited* · *✓ Saved*).
+class _Bar extends StatelessWidget {
+  const _Bar({required this.page});
+
+  final _ConfigFilePageController page;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
     final TextStyle state = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -443,14 +516,14 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  _path ?? '',
+                  page.path ?? '',
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
                 ),
               ),
-              if (_dirty)
+              if (page.dirty)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 4,
@@ -462,7 +535,7 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
                     Text(s.settingsConfigEdited, style: state),
                   ],
                 )
-              else if (_justSaved)
+              else if (page.justSaved)
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   spacing: 4,
@@ -477,42 +550,67 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
       ),
     );
   }
+}
 
-  Widget _notice(ZsColors colors, AppLocalizations s) => Semantics(
-    identifier: 'settings-config-stale',
-    container: true,
-    liveRegion: true,
-    child: ColoredBox(
-      color: colors.warnBg,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-        child: Row(
-          spacing: 8,
-          children: <Widget>[
-            ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
-            Expanded(
-              child: Text(
-                s.settingsConfigStale,
-                style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.text),
+/// The changed-on-disk notice with Reload.
+class _Notice extends StatelessWidget {
+  const _Notice({required this.page});
+
+  final _ConfigFilePageController page;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return Semantics(
+      identifier: 'settings-config-stale',
+      container: true,
+      liveRegion: true,
+      child: ColoredBox(
+        color: colors.warnBg,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+          child: Row(
+            spacing: 8,
+            children: <Widget>[
+              ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.warn),
+              Expanded(
+                child: Text(
+                  s.settingsConfigStale,
+                  style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.text),
+                ),
               ),
-            ),
-            ZsButton(label: s.settingsConfigReload, onPressed: _reload, identifier: 'settings-config-reload'),
-          ],
+              ZsButton(label: s.settingsConfigReload, onPressed: page.reload, identifier: 'settings-config-reload'),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
+}
 
-  Widget _editor(ZsColors colors, AppLocalizations s) {
+/// The editor with its gutter of line numbers, both scrolling.
+class _Editor extends StatelessWidget {
+  const _Editor({required this.page});
+
+  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
+  static const double _minGutter = 44;
+
+  final _ConfigFilePageController page;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
     final TextStyle code = CodeStyleScope.of(context);
     final TextStyle style = code.copyWith(color: colors.text);
     final strut = StrutStyle.fromTextStyle(code, forceStrutHeight: true);
-    final String text = _text.text;
+    final String text = page.text.text;
     final int lines = '\n'.allMatches(text).length + 1;
-    final TextRange? marked = _markedRange;
-    final int? errorLine = marked == null ? null : _parse?.line;
+    final TextRange? marked = page.markedRange;
+    final int? errorLine = marked == null ? null : page.parse?.line;
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
-    _text.mark = marked;
+    page.text.mark = marked;
     final TextStyle gutter = style.copyWith(color: colors.textFaint);
     return LayoutBuilder(
       builder: (context, box) {
@@ -537,10 +635,10 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         return Stack(
           children: <Widget>[
             ZsScrollArea(
-              controller: _vertical,
-              horizontalController: _horizontal,
+              controller: page.vertical,
+              horizontalController: page.horizontal,
               child: SingleChildScrollView(
-                controller: _vertical,
+                controller: page.vertical,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
@@ -574,7 +672,7 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
                     ),
                     Expanded(
                       child: SingleChildScrollView(
-                        controller: _horizontal,
+                        controller: page.horizontal,
                         scrollDirection: Axis.horizontal,
                         child: SizedBox(
                           width: width,
@@ -584,12 +682,12 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                               child: Semantics(
                                 identifier: 'settings-config-editor',
-                                label: s.settingsConfigEditorLabel(_path ?? ''),
+                                label: s.settingsConfigEditorLabel(page.path ?? ''),
                                 child: Material(
                                   type: MaterialType.transparency,
                                   child: TextField(
-                                    controller: _text,
-                                    focusNode: _focus,
+                                    controller: page.text,
+                                    focusNode: page.focus,
                                     decoration: null,
                                     style: style,
                                     strutStyle: strut,
@@ -601,9 +699,10 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
                                     smartDashesType: SmartDashesType.disabled,
                                     smartQuotesType: SmartQuotesType.disabled,
                                     cursorColor: colors.text,
-                                    undoController: _undo,
+                                    undoController: page.undo,
                                     // The DS text menu (TextField.prompt.md:11) at the pointer.
-                                    contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, _undo),
+                                    contextMenuBuilder: (context, state) =>
+                                        zsTextContextMenu(context, state, page.undo),
                                   ),
                                 ),
                               ),
@@ -628,10 +727,19 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
       },
     );
   }
+}
 
-  Widget _error(BuildContext context, AppLocalizations s) {
+/// The last Save's refusal under the well: jj's message, and its spot with Show when jj names one.
+class _SaveError extends StatelessWidget {
+  const _SaveError({required this.page});
+
+  final _ConfigFilePageController page;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final ConfigParseFailure? parse = _parse;
+    final ConfigParseFailure? parse = page.parse;
     final int? line = parse?.line;
     final int? column = parse?.column;
     final bool spot = parse?.range != null && line != null && column != null;
@@ -668,25 +776,34 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
                       ),
                     ),
                     Text(
-                      parse?.message ?? _failure ?? '', // l10n-ignore: jj's text
+                      parse?.message ?? page.failure ?? '', // l10n-ignore: jj's text
                       style: ZsType.id.copyWith(height: 1.55, color: colors.text),
                     ),
                     if (spot) Text(s.settingsConfigHelp, style: body.copyWith(color: colors.textMuted)),
                   ],
                 ),
               ),
-              if (spot && _markedRange != null)
-                ZsButton(label: s.settingsConfigShow, onPressed: _show, identifier: 'settings-config-show'),
+              if (spot && page.markedRange != null)
+                ZsButton(label: s.settingsConfigShow, onPressed: page.show, identifier: 'settings-config-show'),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _footer(BuildContext context, AppLocalizations s) {
+/// The footer: the config keys' note, Revert and Save.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.page});
+
+  final _ConfigFilePageController page;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final bool dirty = _dirty;
+    final bool dirty = page.dirty;
     return Row(
       spacing: 8,
       children: <Widget>[
@@ -699,14 +816,14 @@ class _SettingsConfigFilePageState extends State<SettingsConfigFilePage> {
         ZsButton(
           label: s.settingsConfigRevert,
           size: ZsButtonSize.md,
-          onPressed: dirty ? _revert : null,
+          onPressed: dirty ? page.revert : null,
           identifier: 'settings-config-revert',
         ),
         ZsButton(
           label: s.settingsConfigSave,
           size: ZsButtonSize.md,
           variant: ZsButtonVariant.primary,
-          onPressed: dirty ? () => unawaited(_save()) : null,
+          onPressed: dirty ? () => unawaited(page.save()) : null,
           identifier: 'settings-config-save',
         ),
       ],

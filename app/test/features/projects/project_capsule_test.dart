@@ -54,7 +54,7 @@ class _Rig {
   var projectSettings = 0;
   var settings = 0;
 
-  Widget host({ProjectEntry? project, bool actions = false}) => shellHost(
+  Widget host({ProjectEntry? project, List<ProjectEntry>? recent, bool actions = false}) => shellHost(
     Focus(
       onKeyEvent: (node, event) {
         if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
@@ -71,7 +71,7 @@ class _Rig {
               top: 4,
               child: ProjectCapsule(
                 project: project ?? _open,
-                recent: _recent,
+                recent: recent ?? _recent,
                 onOpen: opened.add,
                 onAllProjects: actions ? () => allProjects++ : null,
                 onProjectSettings: actions ? () => projectSettings++ : null,
@@ -526,5 +526,57 @@ void main() {
     final bool calmAfterClose = calm.value.calm;
     expect(calmAfterClose, isTrue);
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('a capsule that leaves the tree with its menu open releases its calm hold', (tester) async {
+    useShellWindow(tester);
+    final controller = ShellController();
+    addTearDown(controller.dispose);
+    final Widget graph = ListView.builder(itemCount: 200, itemExtent: 40, itemBuilder: (context, i) => Text('row $i'));
+    await tester.pumpWidget(
+      shellHost(
+        FloatingShell(
+          controller: controller,
+          graph: graph,
+          projectCapsule: ProjectCapsule(project: _open, recent: _recent, onOpen: (_) {}),
+        ),
+      ),
+    );
+    await _openByClick(tester);
+    final CalmController calm = controller.calm;
+    expect(calm.held, isTrue);
+
+    await tester.pumpWidget(shellHost(FloatingShell(controller: controller, graph: graph)));
+    await _settleClose(tester);
+    expect(calm.held, isFalse, reason: 'the menu reports no close; the capsule releases the hold itself');
+  });
+
+  testWidgets('after the capsule gets another project and Recent order, its menu shows them', (tester) async {
+    useShellWindow(tester);
+    final SemanticsHandle handle = tester.ensureSemantics();
+    final rig = _Rig();
+    await tester.pumpWidget(rig.host());
+    final ProjectEntry api = _recent[1];
+    await tester.pumpWidget(
+      rig.host(project: api, recent: <ProjectEntry>[api, ..._recent.where((entry) => entry != api)]),
+    );
+    await tester.tap(find.text('api-server'));
+    await tester.pump();
+    await tester.pump(_m.durMenu);
+
+    expect(
+      tester.getSemantics(find.bySemanticsIdentifier('project-menu-recent-0')),
+      isSemantics(label: 'api-server, clean, develop', isChecked: true, hasCheckedState: true),
+      reason: 'the new open project heads Recent and is checked',
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsIdentifier('project-menu-recent-1')),
+      isSemantics(label: 'zanshin, uncommitted changes, main', isChecked: false, hasCheckedState: true),
+    );
+    await tester.tap(find.descendant(of: _menu(), matching: find.text('web')));
+    await tester.pump(_m.durBlink * 2);
+    await _settleClose(tester);
+    expect(rig.opened, <String>['/r/web']);
+    handle.dispose();
   });
 }

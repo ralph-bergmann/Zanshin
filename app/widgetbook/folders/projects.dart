@@ -34,11 +34,11 @@ final projectsFolder = WidgetbookFolder(
         WidgetbookUseCase(name: 'Tree', builder: (context) => const _Sized(DemoProjectsWindow())),
         WidgetbookUseCase(
           name: 'Search',
-          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.search('backend'))),
+          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.search('backend'))),
         ),
         WidgetbookUseCase(
           name: 'No results',
-          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.search('zzz'))),
+          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.search('zzz'))),
         ),
         WidgetbookUseCase(name: 'Empty', builder: (context) => const _Sized(DemoProjectsWindow(empty: true))),
         WidgetbookUseCase(
@@ -47,8 +47,9 @@ final projectsFolder = WidgetbookFolder(
         ),
         WidgetbookUseCase(
           name: 'Convert offer',
-          builder: (context) =>
-              _Sized(DemoProjectsWindow(setup: (state, home) => state.addDirectory(demoGitRepository(home)))),
+          builder: (context) => _Sized(
+            DemoProjectsWindow(setup: (state, home) => state.controller.addDirectory(demoGitRepository(home))),
+          ),
         ),
         WidgetbookUseCase(
           name: 'Clone form',
@@ -59,9 +60,9 @@ final projectsFolder = WidgetbookFolder(
                 key: ValueKey<bool>(busy),
                 busyClone: busy,
                 setup: (state, _) {
-                  state.openCloneForm(url: 'https://github.com/jj-vcs/jj.git');
+                  state.controller.openCloneForm(url: 'https://github.com/jj-vcs/jj.git');
                   if (busy) {
-                    unawaited(state.submitClone());
+                    unawaited(state.controller.submitClone());
                   }
                 },
               ),
@@ -70,7 +71,7 @@ final projectsFolder = WidgetbookFolder(
         ),
         WidgetbookUseCase(
           name: 'Drop hint',
-          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.previewDrop())),
+          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.previewDrop())),
         ),
         WidgetbookUseCase(
           name: 'No identity',
@@ -83,7 +84,7 @@ final projectsFolder = WidgetbookFolder(
         // Story 11.15: Work's row as its name field, and a row in hand over a group.
         WidgetbookUseCase(
           name: 'Rename group',
-          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.renameGroup('g1'))),
+          builder: (context) => _Sized(DemoProjectsWindow(setup: (state, _) => state.controller.renameGroup('g1'))),
         ),
         WidgetbookUseCase(
           name: 'Moving',

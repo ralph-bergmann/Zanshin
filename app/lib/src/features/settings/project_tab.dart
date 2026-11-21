@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:inject_annotation/inject_annotation.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:zanshin_core/zanshin_core.dart' show ConfigEntry, ConfigScope, ConfigValueSource, RevsetCount;
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
@@ -16,6 +17,8 @@ import 'immutable_heads.dart';
 import 'remotes_group.dart';
 import 'settings_view_model.dart';
 import 'settings_widgets.dart';
+
+part 'project_tab.factory.dart';
 
 /// [count] as the Immutable commits rows show it: "10,000+" when capped.
 String immutableCountText(AppLocalizations s, RevsetCount count) {
@@ -79,9 +82,17 @@ class ImmutableCount extends StatelessWidget {
 /// to `git.push`, Check for remote changes),
 /// History (Trunk `revset-aliases."trunk()"`, Immutable commits ›), Identity (a repo-scope `user.email`) and View state
 /// (Reset view state, Story 10.37).
+// WHY: the Custom… trunk field shows from its choice until this tab's element goes (a tab switch hides it again), and
+// no owner outside it lives exactly that long.
+// ignore: inject_lints/avoid_stateful_widget
 class SettingsProjectTab extends StatefulWidget {
   /// The tab over [vm]; [onImmutableCommits] opens the page.
-  const SettingsProjectTab({required this.vm, required this.onImmutableCommits, super.key});
+  @assistedInject
+  const SettingsProjectTab({
+    @assisted required this.vm,
+    @assisted required this.onImmutableCommits,
+    @assisted super.key,
+  });
 
   /// The view model.
   final SettingsViewModel vm;
@@ -94,9 +105,35 @@ class SettingsProjectTab extends StatefulWidget {
 }
 
 class _SettingsProjectTabState extends State<SettingsProjectTab> {
-  var _customTrunk = false;
+  /// Whether Custom… was chosen for Trunk.
+  final _customTrunk = ValueNotifier<bool>(false);
 
   SettingsViewModel get vm => widget.vm;
+
+  @override
+  void dispose() {
+    _customTrunk.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: _customTrunk,
+    builder: (context, _, _) => _ProjectRows(
+      vm: vm,
+      customTrunk: _customTrunk,
+      onImmutableCommits: widget.onImmutableCommits,
+    ),
+  );
+}
+
+/// The Project tab's groups; the Custom… trunk field while [customTrunk] holds true.
+class _ProjectRows extends StatelessWidget {
+  const _ProjectRows({required this.vm, required this.customTrunk, required this.onImmutableCommits});
+
+  final SettingsViewModel vm;
+  final ValueNotifier<bool> customTrunk;
+  final VoidCallback onImmutableCommits;
 
   @override
   Widget build(BuildContext context) {
@@ -110,8 +147,20 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
         SettingsRemotesGroup(
           vm: vm,
           children: <Widget>[
-            _remoteRow(s, s.settingsFetchFrom, SettingsKeys.gitFetch, vm.fetchDefault, 'settings-git-fetch'),
-            _remoteRow(s, s.settingsPushTo, SettingsKeys.gitPush, vm.pushDefault, 'settings-git-push'),
+            _RemoteDefaultRow(
+              vm: vm,
+              label: s.settingsFetchFrom,
+              configKey: SettingsKeys.gitFetch,
+              resolved: vm.fetchDefault,
+              identifier: 'settings-git-fetch',
+            ),
+            _RemoteDefaultRow(
+              vm: vm,
+              label: s.settingsPushTo,
+              configKey: SettingsKeys.gitPush,
+              resolved: vm.pushDefault,
+              identifier: 'settings-git-push',
+            ),
             SettingsRow(
               label: s.settingsRemotePoll,
               child: ZsSegmented<RemotePollSetting>(
@@ -132,8 +181,8 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
         SettingsGroup(
           title: s.settingsHistory,
           children: <Widget>[
-            _trunkRow(s, entry(trunkKey)),
-            if (_customTrunk)
+            _TrunkRow(vm: vm, value: entry(trunkKey), customTrunk: customTrunk),
+            if (customTrunk.value)
               SettingsRow(
                 label: s.settingsTrunkCustom,
                 stack: true,
@@ -155,7 +204,7 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
               hint: immutableSummary(s, vm.immutableHeads),
               configKey: immutableHeadsKey,
               identifier: 'settings-immutable-commits',
-              onOpen: widget.onImmutableCommits,
+              onOpen: onImmutableCommits,
               child: ImmutableCount(count: vm.immutableCount),
             ),
           ],
@@ -218,11 +267,30 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
       ],
     );
   }
+}
 
-  /// Fetch from / Push to: a select of the remotes while the value is one remote name or unset (unset shows the
-  /// CLI's resolved default), else the value read-only as its TOML text.
-  Widget _remoteRow(AppLocalizations s, String label, String key, List<String> resolved, String identifier) {
-    final ConfigEntry? value = entry(key);
+/// Fetch from / Push to: a select of the remotes while the value is one remote name or unset (unset shows the CLI's
+/// [resolved] default), else the value read-only as its TOML text.
+class _RemoteDefaultRow extends StatelessWidget {
+  const _RemoteDefaultRow({
+    required this.vm,
+    required this.label,
+    required this.configKey,
+    required this.resolved,
+    required this.identifier,
+  });
+
+  final SettingsViewModel vm;
+  final String label;
+  final String configKey;
+  final List<String> resolved;
+  final String identifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String key = configKey;
+    final ConfigEntry? value = vm.effective(key, project: true);
     final String? name = tomlStringValue(value?.value);
     final bool single = value == null || (name != null && !name.contains(':') && !name.contains('*'));
     final String? shown = value == null ? resolved.firstOrNull : name;
@@ -255,20 +323,32 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
                   ),
               ],
               value: shown,
-              onChanged: (remote) {
-                if (remote != shown) {
-                  unawaited(vm.setConfig(ConfigScope.repo, key, remote));
-                }
-              },
+              onChanged: (remote) => _setRemote(vm, key, shown, remote),
             ),
     );
   }
+}
 
-  ConfigEntry? entry(String key) => vm.effective(key, project: true);
+/// Writes [remote] to [key] unless the row shows it already.
+void _setRemote(SettingsViewModel vm, String key, String shown, String remote) {
+  if (remote != shown) {
+    unawaited(vm.setConfig(ConfigScope.repo, key, remote));
+  }
+}
 
-  /// Trunk: a select of the default fetch remote's bookmarks as `<name>@<remote>`, jj's default while unset, and
-  /// Custom… for a mono field.
-  Widget _trunkRow(AppLocalizations s, ConfigEntry? value) {
+/// Trunk: a select of the default fetch remote's bookmarks as `<name>@<remote>`, jj's default while unset, and
+/// Custom… for a mono field ([customTrunk]).
+class _TrunkRow extends StatelessWidget {
+  const _TrunkRow({required this.vm, required this.value, required this.customTrunk});
+
+  final SettingsViewModel vm;
+  final ConfigEntry? value;
+  final ValueNotifier<bool> customTrunk;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ConfigEntry? value = this.value;
     final String? trunk = tomlStringValue(value?.value);
     final String shown = trunk ?? '';
     final choices = <String>[...vm.trunkChoices, if (trunk != null && !vm.trunkChoices.contains(trunk)) trunk];
@@ -288,13 +368,16 @@ class _SettingsProjectTabState extends State<SettingsProjectTab> {
           ZsSelectCustom<String>(label: s.settingsTrunkCustomEllipsis),
         ],
         value: shown,
-        onCustom: () => setState(() => _customTrunk = true),
-        onChanged: (choice) {
-          if (choice != shown && choice.isNotEmpty) {
-            unawaited(vm.setConfig(ConfigScope.repo, trunkKey, choice));
-          }
-        },
+        onCustom: () => customTrunk.value = true,
+        onChanged: (choice) => _setTrunk(vm, shown, choice),
       ),
     );
+  }
+}
+
+/// Writes a picked [choice] to `trunk()` unless the row shows it already.
+void _setTrunk(SettingsViewModel vm, String shown, String choice) {
+  if (choice != shown && choice.isNotEmpty) {
+    unawaited(vm.setConfig(ConfigScope.repo, trunkKey, choice));
   }
 }
