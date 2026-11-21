@@ -708,6 +708,11 @@ void main() {
 
     test('Story 10.41: text_field.dart under -w shows exactly the ignoring read: one block, one gap of 21, +4 −1, one '
         'part tying both exact sections; committing that part commits the new file whole', () async {
+      // The gap of 21 assumes jj's default 3 context lines; a developer's own jj config may set more.
+      final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
+      if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
+        fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
+      }
       final (ProjectRepo repo, GraphViewModel model, String at, ShowEntry entry) = await rewriteRepo(
         'text-field',
         _textFieldOld,

@@ -900,7 +900,17 @@ class _SearchWell extends StatelessWidget {
         height: metrics.controlLg,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: <Widget>[pill, input, end]),
+          // The input's width is a flex basis, as in `.zs-gs-in` (DS search.css:29-30): it shrinks when the VIEW island
+          // gets less room, between the 980 and 1040 window-width steps.
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 2,
+            children: <Widget>[
+              pill,
+              Flexible(child: input),
+              end,
+            ],
+          ),
         ),
       ),
     );

@@ -136,9 +136,11 @@ class GraphViewControls extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (search case final GraphSearchController search) ...<Widget>[
-          GraphSearchField(
-            search: search,
-            onEditConfigurations: windows == null ? null : () => unawaited(windows.openRevsetConfigs()),
+          Flexible(
+            child: GraphSearchField(
+              search: search,
+              onEditConfigurations: windows == null ? null : () => unawaited(windows.openRevsetConfigs()),
+            ),
           ),
           const ZsIslandSeparator(),
         ],

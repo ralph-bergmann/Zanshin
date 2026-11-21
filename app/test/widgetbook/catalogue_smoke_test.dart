@@ -326,6 +326,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('graph/floating-shell/controls lays out without an overflow at a window width of 1000', (tester) async {
+    useCatalogueWindow(tester);
+    // Between the 980 and 1040 window-width steps the VIEW island gets less room than the search field's 250 px input.
+    await tester.pumpWidget(catalogueAt('/?path=graph/floating-shell/controls&knobs={window width:1000}'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (String path, Type loaded) in <(String, Type)>[
     ('graph/inspector/narrow', GraphInspector),
     ('undo-timeline/undo-timeline/panel', PinnedPanel),
