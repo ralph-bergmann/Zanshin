@@ -52,6 +52,9 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 /// - **Leaving:** Esc, ⌘W and the red button ([AppWindows.setCloseHandler]) cancel, asking "Discard changes?" first
 ///   while the draft is dirty; while dirty the window also guards closing the project, switching it and quitting
 ///   ([AppWindows.addCloseGuard]). ↩ outside a text field = OK.
+// WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
+// FocusNodes and the editor's ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class RevsetConfigsWindow extends StatefulWidget {
   /// The window [windowKey] (default [revsetConfigsWindowKey]) of [windows] over [settings] and the project window's
   /// [graph].
@@ -94,20 +97,46 @@ class _Discard {
   var confirmed = false;
 }
 
-/// The window's state; [draft] is open for the catalogue and tests.
+/// The window's state; [draft] is open for the catalogue and tests, and its [controller] holds Apply, OK and Cancel.
 class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
+  /// The window's logic and the objects its fields need, which live and die with this state.
+  late final controller = RevsetConfigsWindowController._(this);
+
+  /// The configurations being edited.
+  RevsetConfigsDraft get draft => controller.draft;
+
+  @override
+  void initState() {
+    super.initState();
+    controller._attach();
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => _Window(controller: controller),
+  );
+}
+
+/// The jj log Configurations window's logic: the draft, the fields that follow it, the project window's graph it
+/// counts at, the close guard, the "Discard changes?" question and the copied note. It reads its window's widget and
+/// context through the [RevsetConfigsWindowState] it lives and dies with, and notifies where the window used to
+/// rebuild. [apply], [ok] and [cancel] are the footer's Apply, OK and Cancel.
+class RevsetConfigsWindowController extends ChangeNotifier {
+  RevsetConfigsWindowController._(this._state);
+
   static bool get _inTextField =>
       FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
 
-  static const _textModes = <RevsetRuleMode>[
-    RevsetRuleMode.substring,
-    RevsetRuleMode.exact,
-    RevsetRuleMode.glob,
-    RevsetRuleMode.regex,
-  ];
+  final RevsetConfigsWindowState _state;
 
-  static const _pathModes = <RevsetRuleMode>[RevsetRuleMode.prefix, RevsetRuleMode.file, RevsetRuleMode.glob];
-
+  /// The configurations being edited.
   late final RevsetConfigsDraft draft;
   final _name = ZsTextEditingController();
   final _nameFocus = FocusNode(debugLabel: 'configuration name');
@@ -124,26 +153,33 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   /// The entry that takes the window's first focus (the selection it opened with; DS: focus starts there).
   String? _initialFocus;
 
+  // Stands in for the State's `mounted`: a listener, a post-frame callback or the copied timer may still run after the
+  // window is gone.
+  var _disposed = false;
+
+  RevsetConfigsWindow get _widget => _state.widget;
+
+  BuildContext get _context => _state.context;
+
   GraphSearchController? get _search => _bound?.search;
 
   GraphViewModel? get _model => _bound?.model;
 
-  @override
-  void initState() {
-    super.initState();
+  void _attach() {
     _bind();
-    draft = RevsetConfigsDraft(widget.settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
+    draft = RevsetConfigsDraft(_widget.settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
     _initialFocus = draft.selected;
     _syncFields();
-    widget.graph.addListener(_graphChanged);
-    widget.windows.setCloseHandler(widget.windowKey, () async => cancel());
+    _widget.graph.addListener(_graphChanged);
+    _widget.windows.setCloseHandler(_widget.windowKey, () async => cancel());
   }
 
   @override
   void dispose() {
-    widget.graph.removeListener(_graphChanged);
+    _disposed = true;
+    _widget.graph.removeListener(_graphChanged);
     _unbind();
-    widget.windows.setCloseHandler(widget.windowKey, null);
+    _widget.windows.setCloseHandler(_widget.windowKey, null);
     _removeGuard?.call();
     if (_asking case final _Discard asking when !asking.result.isCompleted) {
       asking.result.complete(true);
@@ -160,16 +196,255 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
     super.dispose();
   }
 
-  // ── Build ─────────────────────────────────────────────────────────────────
+  // ── The project's graph ───────────────────────────────────────────────────
+
+  void _bind() {
+    _bound = _widget.graph.value;
+    _bound?.search?.addListener(_rebuild);
+    _bound?.model.addListener(_modelChanged);
+    _modelChanged();
+  }
+
+  void _unbind() {
+    _bound?.search?.removeListener(_rebuild);
+    _bound?.model.removeListener(_modelChanged);
+    _bound = null;
+  }
+
+  /// A layout landed: `user.email` is read once per operation (the search guards it), and the preview counts at it.
+  void _modelChanged() {
+    if (_bound?.search case final GraphSearchController search) {
+      unawaited(search.prepare());
+    }
+    _rebuild();
+  }
+
+  void _graphChanged() {
+    _unbind();
+    _bind();
+    _rebuild();
+  }
+
+  void _rebuild() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  /// The entry the graph shows, for the first selection; null for a filter (the default is selected then).
+  String? _shownEntry() {
+    final GraphSearchController? search = _search;
+    return switch (search?.view) {
+      GraphDefaultSearch() => search!.defaultSearch,
+      GraphLogView() => revsetDefaultLog,
+      GraphAllView() => revsetDefaultAll,
+      GraphConfigView(:final String id) => id,
+      _ => null,
+    };
+  }
+
+  // ── The draft ─────────────────────────────────────────────────────────────
+
+  void _draftChanged() {
+    final bool dirty = draft.dirty;
+    if (dirty && _removeGuard == null) {
+      _removeGuard = _widget.windows.addCloseGuard(_guard);
+    } else if (!dirty) {
+      _removeGuard?.call();
+      _removeGuard = null;
+    }
+    _syncFields();
+    _rebuild();
+  }
+
+  /// The name field and the value fields follow the selection; an edit in them is the draft's already.
+  void _syncFields() {
+    final RevsetConfiguration? current = draft.current;
+    if (current != null && _name.text != current.name) {
+      _name.text = current.name;
+    }
+    final ({String? id, int rules}) of = (id: current?.id, rules: current?.rules.length ?? -1);
+    if (of != _valuesOf) {
+      for (final ZsTextEditingController c in _values) {
+        c.dispose();
+      }
+      _values = <ZsTextEditingController>[
+        for (final RevsetRule r in current?.rules ?? const <RevsetRule>[]) ZsTextEditingController(text: r.value),
+      ];
+      _valuesOf = of;
+    }
+    // A function round trip or a reset changes a value without the field typing it.
+    final List<RevsetRule> rules = current?.rules ?? const <RevsetRule>[];
+    for (var i = 0; i < _values.length && i < rules.length; i++) {
+      if (_values[i].text != rules[i].value) {
+        _values[i].text = rules[i].value;
+      }
+    }
+  }
+
+  void _add() {
+    draft.add(_context.l10n.revsetConfigsNewName);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_disposed) {
+        _nameFocus.requestFocus();
+        _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
+      }
+    });
+  }
+
+  /// Duplicates the selected configuration, named after [name].
+  void _duplicate(String name) {
+    final AppLocalizations s = _context.l10n;
+    draft.duplicate(s.revsetConfigsCopyName(name.isEmpty ? s.revsetConfigsUnnamed : name));
+  }
+
+  // ── Saving and leaving ────────────────────────────────────────────────────
+
+  void _save() {
+    final GraphSettings saved = draft.applyTo(_widget.settings.value.graph);
+    unawaited(
+      _widget.settings
+          .update((s) => s.copyWith(graph: draft.applyTo(s.graph)))
+          .catchError(
+            (Object error, StackTrace stack) => _log.warning('saving the configurations failed', error, stack),
+          ),
+    );
+    draft.saved(saved);
+  }
+
+  /// Apply: saves; the search redraws what it shows when its expression changed.
+  void apply() {
+    if (draft.dirty) {
+      _save();
+    }
+  }
+
+  /// OK: saves, shows the selected entry (the default as the default search) and closes.
+  void ok() {
+    final String? selected = draft.selected;
+    final GraphShownView view = selected == null || selected == draft.home
+        ? GraphShownView.defaultSearch
+        : switch (selected) {
+            revsetDefaultLog => const GraphLogView(),
+            revsetDefaultAll => const GraphAllView(),
+            _ => GraphConfigView(selected),
+          };
+    if (_search case final GraphSearchController search) {
+      search.showSaving(view, _save);
+    } else {
+      _save();
+    }
+    _widget.windows.close(_widget.windowKey);
+  }
+
+  /// Cancel (Esc, ⌘W, the red button): closes, asking first while the draft is dirty.
+  Future<void> cancel() async {
+    if (draft.dirty && !await _ask()) {
+      return;
+    }
+    _widget.windows.close(_widget.windowKey);
+  }
+
+  /// The close guard while dirty: the window comes forward and asks; Discard drops the edits and lets the close on.
+  Future<bool> _guard() async {
+    _widget.windows.activate(_widget.windowKey);
+    return _ask();
+  }
+
+  /// Shows "Discard changes?" (or joins the one showing); true once Discard dropped the edits.
+  Future<bool> _ask() {
+    final _Discard asking = _asking ??= _Discard();
+    _rebuild();
+    return asking.result.future;
+  }
+
+  void _answered(_Discard asking, {required bool discard}) {
+    asking
+      ..confirmed = discard
+      ..closing = true;
+    notifyListeners();
+  }
+
+  void _askClosed(_Discard asking) {
+    if (identical(_asking, asking)) {
+      _asking = null;
+      notifyListeners();
+    }
+    if (asking.confirmed) {
+      draft.reset(_widget.settings.value.graph);
+    }
+    if (!asking.result.isCompleted) {
+      asking.result.complete(asking.confirmed);
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_asking != null || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      unawaited(cancel());
+      return KeyEventResult.handled;
+    }
+    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && !_inTextField) {
+      ok();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  // ── The preview ───────────────────────────────────────────────────────────
+
+  /// The selected entry's command and the expression its count asks for (null: none to count).
+  ({String command, String? expression, ({String text, List<({int start, int end})?> ranges})? built}) _preview() {
+    final String? selected = draft.selected;
+    if (draft.current case final RevsetConfiguration c) {
+      final ({List<({int end, int start})?> ranges, String text}) built = revsetConfigExpression(c);
+      return (command: jjLogCommand(built.text), expression: built.text, built: built);
+    }
+    return switch (selected) {
+      revsetDefaultLog => (command: 'jj log', expression: _model?.logDefaults?.log, built: null), // l10n-ignore: jj
+      revsetDefaultAll => (
+        command: jjLogCommand(GraphAllView.expression),
+        expression: GraphAllView.expression,
+        built: null,
+      ),
+      _ => (command: '', expression: null, built: null),
+    };
+  }
+
+  void _copy(String command) {
+    unawaited(Clipboard.setData(ClipboardData(text: command)));
+    _copiedTimer?.cancel();
+    _copied = true;
+    notifyListeners();
+    _copiedTimer = Timer(ZsMotion.of(_context).durCopied, () {
+      if (!_disposed) {
+        _copied = false;
+        notifyListeners();
+      }
+    });
+  }
+}
+
+/// The window's content: the list beside the editor over the footer, and the "Discard changes?" sheet while it asks.
+/// It asks the search for the preview's count and marks the rule (and the span in a raw rule's field) the count's
+/// error points at.
+class _Window extends StatelessWidget {
+  const _Window({required this.controller});
+
+  final RevsetConfigsWindowController controller;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
+    final RevsetConfigsDraft draft = controller.draft;
     final ({({List<({int end, int start})?> ranges, String text})? built, String command, String? expression}) preview =
-        _preview();
+        controller._preview();
     final String? expression = preview.expression;
-    final GraphSearchController? search = _search;
+    final GraphSearchController? search = controller._search;
     RevsetCount? count;
     if (search != null && expression != null) {
       search.wantCounts(<String>[expression]);
@@ -227,7 +502,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
         fieldSpan = TextRange(start: from, end: to);
       }
     }
-    final _Discard? asking = _asking;
+    final _Discard? asking = controller._asking;
     return Semantics(
       identifier: 'revset-configs-window',
       container: true,
@@ -236,8 +511,8 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
         children: <Widget>[
           Positioned.fill(
             child: Focus(
-              focusNode: _root,
-              onKeyEvent: _onKey,
+              focusNode: controller._root,
+              onKeyEvent: controller._onKey,
               child: ZsWindowScaffold(
                 title: s.revsetConfigsTitle,
                 body: Column(
@@ -251,13 +526,24 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                             decoration: BoxDecoration(
                               border: Border(right: BorderSide(color: colors.flBorder)),
                             ),
-                            child: SizedBox(width: RevsetConfigsWindow.listWidth, child: _list(context, s, colors)),
+                            child: SizedBox(
+                              width: RevsetConfigsWindow.listWidth,
+                              child: _List(controller: controller),
+                            ),
                           ),
-                          Expanded(child: _editor(context, s, colors, preview, count, marked, fieldSpan)),
+                          Expanded(
+                            child: _Editor(
+                              controller: controller,
+                              command: preview.command,
+                              count: count,
+                              marked: marked,
+                              fieldSpan: fieldSpan,
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    _footer(s, colors),
+                    _Footer(controller: controller),
                   ],
                 ),
               ),
@@ -270,9 +556,9 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                 confirmLabel: s.revsetConfigsDiscard,
                 body: Text(s.revsetConfigsDiscardBody),
                 closing: asking.closing,
-                onConfirm: () => _answered(asking, discard: true),
-                onCancel: () => _answered(asking, discard: false),
-                onClosed: () => _askClosed(asking),
+                onConfirm: () => controller._answered(asking, discard: true),
+                onCancel: () => controller._answered(asking, discard: false),
+                onClosed: () => controller._askClosed(asking),
                 identifier: 'revset-configs-discard',
               ),
             ),
@@ -280,231 +566,20 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ),
     );
   }
+}
 
-  // ── The project's graph ───────────────────────────────────────────────────
+/// The list: its toolbar (Add, Remove, Duplicate, Move up, Move down) over the built-in and the custom entries.
+class _List extends StatelessWidget {
+  const _List({required this.controller});
 
-  void _bind() {
-    _bound = widget.graph.value;
-    _bound?.search?.addListener(_rebuild);
-    _bound?.model.addListener(_modelChanged);
-    _modelChanged();
-  }
+  final RevsetConfigsWindowController controller;
 
-  void _unbind() {
-    _bound?.search?.removeListener(_rebuild);
-    _bound?.model.removeListener(_modelChanged);
-    _bound = null;
-  }
-
-  /// A layout landed: `user.email` is read once per operation (the search guards it), and the preview counts at it.
-  void _modelChanged() {
-    if (_bound?.search case final GraphSearchController search) {
-      unawaited(search.prepare());
-    }
-    _rebuild();
-  }
-
-  void _graphChanged() {
-    _unbind();
-    _bind();
-    _rebuild();
-  }
-
-  void _rebuild() {
-    if (mounted) {
-      setState(() {});
-    }
-  }
-
-  /// The entry the graph shows, for the first selection; null for a filter (the default is selected then).
-  String? _shownEntry() {
-    final GraphSearchController? search = _search;
-    return switch (search?.view) {
-      GraphDefaultSearch() => search!.defaultSearch,
-      GraphLogView() => revsetDefaultLog,
-      GraphAllView() => revsetDefaultAll,
-      GraphConfigView(:final String id) => id,
-      _ => null,
-    };
-  }
-
-  // ── The draft ─────────────────────────────────────────────────────────────
-
-  void _draftChanged() {
-    final bool dirty = draft.dirty;
-    if (dirty && _removeGuard == null) {
-      _removeGuard = widget.windows.addCloseGuard(_guard);
-    } else if (!dirty) {
-      _removeGuard?.call();
-      _removeGuard = null;
-    }
-    _syncFields();
-    _rebuild();
-  }
-
-  /// The name field and the value fields follow the selection; an edit in them is the draft's already.
-  void _syncFields() {
-    final RevsetConfiguration? current = draft.current;
-    if (current != null && _name.text != current.name) {
-      _name.text = current.name;
-    }
-    final ({String? id, int rules}) of = (id: current?.id, rules: current?.rules.length ?? -1);
-    if (of != _valuesOf) {
-      for (final ZsTextEditingController c in _values) {
-        c.dispose();
-      }
-      _values = <ZsTextEditingController>[
-        for (final RevsetRule r in current?.rules ?? const <RevsetRule>[]) ZsTextEditingController(text: r.value),
-      ];
-      _valuesOf = of;
-    }
-    // A function round trip or a reset changes a value without the field typing it.
-    final List<RevsetRule> rules = current?.rules ?? const <RevsetRule>[];
-    for (var i = 0; i < _values.length && i < rules.length; i++) {
-      if (_values[i].text != rules[i].value) {
-        _values[i].text = rules[i].value;
-      }
-    }
-  }
-
-  void _add() {
-    draft.add(context.l10n.revsetConfigsNewName);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _nameFocus.requestFocus();
-        _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
-      }
-    });
-  }
-
-  // ── Saving and leaving ────────────────────────────────────────────────────
-
-  void _save() {
-    final GraphSettings saved = draft.applyTo(widget.settings.value.graph);
-    unawaited(
-      widget.settings
-          .update((s) => s.copyWith(graph: draft.applyTo(s.graph)))
-          .catchError(
-            (Object error, StackTrace stack) => _log.warning('saving the configurations failed', error, stack),
-          ),
-    );
-    draft.saved(saved);
-  }
-
-  /// Apply: saves; the search redraws what it shows when its expression changed.
-  void apply() {
-    if (draft.dirty) {
-      _save();
-    }
-  }
-
-  /// OK: saves, shows the selected entry (the default as the default search) and closes.
-  void ok() {
-    final String? selected = draft.selected;
-    final GraphShownView view = selected == null || selected == draft.home
-        ? GraphShownView.defaultSearch
-        : switch (selected) {
-            revsetDefaultLog => const GraphLogView(),
-            revsetDefaultAll => const GraphAllView(),
-            _ => GraphConfigView(selected),
-          };
-    if (_search case final GraphSearchController search) {
-      search.showSaving(view, _save);
-    } else {
-      _save();
-    }
-    widget.windows.close(widget.windowKey);
-  }
-
-  /// Cancel (Esc, ⌘W, the red button): closes, asking first while the draft is dirty.
-  Future<void> cancel() async {
-    if (draft.dirty && !await _ask()) {
-      return;
-    }
-    widget.windows.close(widget.windowKey);
-  }
-
-  /// The close guard while dirty: the window comes forward and asks; Discard drops the edits and lets the close on.
-  Future<bool> _guard() async {
-    widget.windows.activate(widget.windowKey);
-    return _ask();
-  }
-
-  /// Shows "Discard changes?" (or joins the one showing); true once Discard dropped the edits.
-  Future<bool> _ask() {
-    final _Discard asking = _asking ??= _Discard();
-    _rebuild();
-    return asking.result.future;
-  }
-
-  void _answered(_Discard asking, {required bool discard}) => setState(() {
-    asking
-      ..confirmed = discard
-      ..closing = true;
-  });
-
-  void _askClosed(_Discard asking) {
-    if (identical(_asking, asking)) {
-      setState(() => _asking = null);
-    }
-    if (asking.confirmed) {
-      draft.reset(widget.settings.value.graph);
-    }
-    if (!asking.result.isCompleted) {
-      asking.result.complete(asking.confirmed);
-    }
-  }
-
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (_asking != null || event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
-      unawaited(cancel());
-      return KeyEventResult.handled;
-    }
-    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && !_inTextField) {
-      ok();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  // ── The preview ───────────────────────────────────────────────────────────
-
-  /// The selected entry's command and the expression its count asks for (null: none to count).
-  ({String command, String? expression, ({String text, List<({int start, int end})?> ranges})? built}) _preview() {
-    final String? selected = draft.selected;
-    if (draft.current case final RevsetConfiguration c) {
-      final ({List<({int end, int start})?> ranges, String text}) built = revsetConfigExpression(c);
-      return (command: jjLogCommand(built.text), expression: built.text, built: built);
-    }
-    return switch (selected) {
-      revsetDefaultLog => (command: 'jj log', expression: _model?.logDefaults?.log, built: null), // l10n-ignore: jj
-      revsetDefaultAll => (
-        command: jjLogCommand(GraphAllView.expression),
-        expression: GraphAllView.expression,
-        built: null,
-      ),
-      _ => (command: '', expression: null, built: null),
-    };
-  }
-
-  void _copy(String command) {
-    unawaited(Clipboard.setData(ClipboardData(text: command)));
-    _copiedTimer?.cancel();
-    setState(() => _copied = true);
-    _copiedTimer = Timer(ZsMotion.of(context).durCopied, () {
-      if (mounted) {
-        setState(() => _copied = false);
-      }
-    });
-  }
-
-  // ── The list ──────────────────────────────────────────────────────────────
-
-  Widget _list(BuildContext context, AppLocalizations s, ZsColors colors) {
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final RevsetConfigsDraft draft = controller.draft;
+    final String? initialFocus = controller._initialFocus;
     final int index = draft.currentIndex;
     final List<RevsetConfiguration> configs = draft.configs;
     Widget tag(String id) => id == draft.home ? _Tag(s.graphSearchDefaultTag) : const SizedBox.shrink();
@@ -524,7 +599,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                   icon: ZI.plus,
                   label: s.revsetConfigsAdd,
                   size: ZsIconButtonSize.sm,
-                  onPressed: _add,
+                  onPressed: controller._add,
                   identifier: 'revset-configs-add',
                 ),
                 ZsIconButton(
@@ -538,12 +613,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                   icon: ZI.copy,
                   label: s.revsetConfigsDuplicate,
                   size: ZsIconButtonSize.sm,
-                  onPressed: index < 0
-                      ? null
-                      : () {
-                          final String name = configs[index].name;
-                          draft.duplicate(s.revsetConfigsCopyName(name.isEmpty ? s.revsetConfigsUnnamed : name));
-                        },
+                  onPressed: index < 0 ? null : () => controller._duplicate(configs[index].name),
                   identifier: 'revset-configs-duplicate',
                 ),
                 Padding(
@@ -577,16 +647,16 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                 on: draft.selected == revsetDefaultLog,
                 onPressed: () => draft.select(revsetDefaultLog),
                 identifier: 'revset-configs-item-log',
-                autofocus: _initialFocus == revsetDefaultLog,
-                name: _code('jj log', colors, builtIn: true), // l10n-ignore: jj command
+                autofocus: initialFocus == revsetDefaultLog,
+                name: const _Code('jj log', builtIn: true), // l10n-ignore: jj command
                 tag: tag(revsetDefaultLog),
               ),
               _ListItem(
                 on: draft.selected == revsetDefaultAll,
                 onPressed: () => draft.select(revsetDefaultAll),
                 identifier: 'revset-configs-item-all',
-                autofocus: _initialFocus == revsetDefaultAll,
-                name: _code(jjLogCommand(GraphAllView.expression), colors, builtIn: true),
+                autofocus: initialFocus == revsetDefaultAll,
+                name: _Code(jjLogCommand(GraphAllView.expression), builtIn: true),
                 tag: tag(revsetDefaultAll),
               ),
               _Section(s.revsetConfigsCustom),
@@ -595,7 +665,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                   on: draft.selected == c.id,
                   onPressed: () => draft.select(c.id),
                   identifier: 'revset-configs-item-${c.id}',
-                  autofocus: _initialFocus == c.id,
+                  autofocus: initialFocus == c.id,
                   name: Text(
                     c.name.isEmpty ? s.revsetConfigsUnnamed : c.name,
                     maxLines: 1,
@@ -621,7 +691,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                       label: s.revsetConfigsAdd,
                       icon: ZI.plus,
                       variant: ZsButtonVariant.ghost,
-                      onPressed: _add,
+                      onPressed: controller._add,
                       identifier: 'revset-configs-list-add',
                     ),
                   ),
@@ -632,26 +702,50 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ],
     );
   }
+}
 
-  Widget _code(String text, ZsColors colors, {bool builtIn = false}) => Text(
-    text,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: _mono(builtIn ? ZsType.fsMd : ZsType.fsSm).copyWith(color: colors.textMuted),
-  );
+/// A built-in entry's command in the list, in mono; [builtIn] draws it a step larger.
+class _Code extends StatelessWidget {
+  const _Code(this.text, {this.builtIn = false});
 
-  // ── The editor ────────────────────────────────────────────────────────────
+  final String text;
+  final bool builtIn;
 
-  Widget _editor(
-    BuildContext context,
-    AppLocalizations s,
-    ZsColors colors,
-    ({String command, String? expression, ({String text, List<({int start, int end})?> ranges})? built}) preview,
-    RevsetCount? count,
-    int? marked,
-    TextRange? fieldSpan,
-  ) {
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: _mono(builtIn ? ZsType.fsMd : ZsType.fsSm).copyWith(color: colors.textMuted),
+    );
+  }
+}
+
+/// The editor of the selected entry: its name, the Default search switch, the rules of a custom one and the command
+/// preview with [count]; [marked] is the rule the count's error points at and [fieldSpan] the span in its field.
+class _Editor extends StatelessWidget {
+  const _Editor({
+    required this.controller,
+    required this.command,
+    required this.count,
+    required this.marked,
+    required this.fieldSpan,
+  });
+
+  final RevsetConfigsWindowController controller;
+  final String command;
+  final RevsetCount? count;
+  final int? marked;
+  final TextRange? fieldSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final RevsetConfigsDraft draft = controller.draft;
     final String? selected = draft.selected;
     final RevsetConfiguration? current = draft.current;
     if (selected == null) {
@@ -665,7 +759,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
               label: s.revsetConfigsAdd,
               icon: ZI.plus,
               size: ZsButtonSize.md,
-              onPressed: _add,
+              onPressed: controller._add,
               identifier: 'revset-configs-empty-add',
             ),
           ],
@@ -674,9 +768,9 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
     }
     final TextStyle label = _sans(ZsType.fsMd).copyWith(color: colors.textMuted);
     return ZsScrollArea(
-      controller: _editorScroll,
+      controller: controller._editorScroll,
       child: SingleChildScrollView(
-        controller: _editorScroll,
+        controller: controller._editorScroll,
         padding: const EdgeInsets.fromLTRB(22, 20, 22, 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -689,27 +783,44 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                 Expanded(
                   child: current != null
                       ? ZsTextField(
-                          controller: _name,
-                          focusNode: _nameFocus,
+                          controller: controller._name,
+                          focusNode: controller._nameFocus,
                           size: ZsTextFieldSize.md,
                           label: s.revsetConfigsName,
                           onChanged: (name) => draft.edit((c) => c.copyWith(name: name)),
                           identifier: 'revset-configs-name',
                         )
-                      : _builtInName(s, colors, selected),
+                      : _BuiltInName(selected),
                 ),
               ],
             ),
-            _homeRow(s, colors),
-            if (current != null) _filters(s, colors, current, marked, fieldSpan, count?.error),
-            _previewBlock(s, colors, preview.command, count, label),
+            _HomeRow(draft: draft),
+            if (current != null)
+              _Filters(
+                controller: controller,
+                current: current,
+                marked: marked,
+                fieldSpan: fieldSpan,
+                error: count?.error,
+              ),
+            _PreviewBlock(controller: controller, command: command, count: count, label: label),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _builtInName(AppLocalizations s, ZsColors colors, String selected) {
+/// A built-in entry's name in the editor: its command beside what it shows.
+class _BuiltInName extends StatelessWidget {
+  const _BuiltInName(this.selected);
+
+  final String selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
     final log = selected == revsetDefaultLog;
     return Row(
       spacing: 10,
@@ -732,8 +843,18 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ],
     );
   }
+}
 
-  Widget _homeRow(AppLocalizations s, ZsColors colors) {
+/// The Default search row: its hint and the switch that makes the selected entry the default.
+class _HomeRow extends StatelessWidget {
+  const _HomeRow({required this.draft});
+
+  final RevsetConfigsDraft draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final bool locked = draft.homeLocked;
     final isHome = draft.selected == draft.home;
@@ -775,15 +896,30 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ),
     );
   }
+}
 
-  Widget _filters(
-    AppLocalizations s,
-    ZsColors colors,
-    RevsetConfiguration current,
-    int? marked,
-    TextRange? fieldSpan,
-    ZanshinFfiException? error,
-  ) {
+/// The rules of the custom configuration [current]: Match all / any, the rules (rule [marked] with the count's
+/// [error] and the [fieldSpan] in its field), and a chip per function that adds a rule.
+class _Filters extends StatelessWidget {
+  const _Filters({
+    required this.controller,
+    required this.current,
+    required this.marked,
+    required this.fieldSpan,
+    required this.error,
+  });
+
+  final RevsetConfigsWindowController controller;
+  final RevsetConfiguration current;
+  final int? marked;
+  final TextRange? fieldSpan;
+  final ZanshinFfiException? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final RevsetConfigsDraft draft = controller.draft;
     final List<RevsetRule> rules = current.rules;
     final TextStyle sansMd = _sans(ZsType.fsMd);
     return Column(
@@ -830,11 +966,10 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
             spacing: 6,
             children: <Widget>[
               for (var i = 0; i < rules.length; i++)
-                _rule(
-                  s,
-                  colors,
-                  i,
-                  rules[i],
+                _Rule(
+                  controller: controller,
+                  index: i,
+                  rule: rules[i],
                   marked: marked == i,
                   error: marked == i ? error : null,
                   errorSpan: marked == i ? fieldSpan : null,
@@ -861,19 +996,46 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ],
     );
   }
+}
 
-  Widget _rule(
-    AppLocalizations s,
-    ZsColors colors,
-    int i,
-    RevsetRule rule, {
-    required bool marked,
-    ZanshinFfiException? error,
-    TextRange? errorSpan,
-  }) {
+/// Rule [index] of the selected configuration: not, function, the match mode and value (or `mine()`'s email), case,
+/// remove. A [marked] raw rule shows the count's [error] in its field, with [errorSpan] marked.
+class _Rule extends StatelessWidget {
+  const _Rule({
+    required this.controller,
+    required this.index,
+    required this.rule,
+    required this.marked,
+    this.error,
+    this.errorSpan,
+  });
+
+  static const _textModes = <RevsetRuleMode>[
+    RevsetRuleMode.substring,
+    RevsetRuleMode.exact,
+    RevsetRuleMode.glob,
+    RevsetRuleMode.regex,
+  ];
+
+  static const _pathModes = <RevsetRuleMode>[RevsetRuleMode.prefix, RevsetRuleMode.file, RevsetRuleMode.glob];
+
+  final RevsetConfigsWindowController controller;
+  final int index;
+  final RevsetRule rule;
+  final bool marked;
+  final ZanshinFfiException? error;
+  final TextRange? errorSpan;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final RevsetConfigsDraft draft = controller.draft;
+    final int i = index;
+    final ZanshinFfiException? error = this.error;
     final files = rule.fn == RevsetRuleFunction.files;
     final raw = rule.fn == RevsetRuleFunction.revset;
-    final ZsTextEditingController? value = i < _values.length ? _values[i] : null;
+    final ZsTextEditingController? value = i < controller._values.length ? controller._values[i] : null;
     final String hint = s.revsetConfigsHint(rule.fn.name);
     final placeholder = raw
         ? 'trunk()..@' // l10n-ignore: an example revset
@@ -891,7 +1053,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
             if (candidates.isNotEmpty)
               s.revsetConfigsDidYouMean(candidates.map((c) => '`$c`').join(', ')), // l10n-ignore: jj's quoting
           ].join('\n');
-    final String? email = _search?.userEmail;
+    final String? email = controller._search?.userEmail;
     final Widget body;
     if (rule.fn == RevsetRuleFunction.mine) {
       body = Expanded(
@@ -1024,11 +1186,25 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ),
     );
   }
+}
 
-  Widget _previewBlock(AppLocalizations s, ZsColors colors, String command, RevsetCount? count, TextStyle label) {
+/// The command preview: [command] with Copy, over [count] of the project's commits (or the count's error); [label]
+/// is the editor's label style.
+class _PreviewBlock extends StatelessWidget {
+  const _PreviewBlock({required this.controller, required this.command, required this.count, required this.label});
+
+  final RevsetConfigsWindowController controller;
+  final String command;
+  final RevsetCount? count;
+  final TextStyle label;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZanshinFfiException? error = count?.error;
-    final int? total = _model?.total;
+    final int? total = controller._model?.total;
     final Widget status = switch (count) {
       _ when error != null => Text(
         error.revsetError?.message ?? error.context ?? error.code,
@@ -1100,9 +1276,9 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
                         ),
                       ),
                       ZsLink(
-                        label: _copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
+                        label: controller._copied ? s.revsetConfigsCopied : s.revsetConfigsCopy,
                         quiet: true,
-                        onPressed: command.isEmpty ? null : () => _copy(command),
+                        onPressed: command.isEmpty ? null : () => controller._copy(command),
                         identifier: 'revset-configs-copy',
                       ),
                     ],
@@ -1115,11 +1291,19 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
       ],
     );
   }
+}
 
-  // ── The footer ────────────────────────────────────────────────────────────
+/// The footer: Revset reference, Cancel, Apply (while there is something to save) and OK.
+class _Footer extends StatelessWidget {
+  const _Footer({required this.controller});
 
-  Widget _footer(AppLocalizations s, ZsColors colors) {
-    final OpenUrl openUrl = widget.openUrl;
+  final RevsetConfigsWindowController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final OpenUrl openUrl = controller._widget.openUrl;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: colors.flBorder)),
@@ -1139,20 +1323,20 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
             ZsButton(
               label: s.revsetConfigsCancel,
               size: ZsButtonSize.md,
-              onPressed: () => unawaited(cancel()),
+              onPressed: () => unawaited(controller.cancel()),
               identifier: 'revset-configs-cancel',
             ),
             ZsButton(
               label: s.revsetConfigsApply,
               size: ZsButtonSize.md,
-              onPressed: draft.dirty ? apply : null,
+              onPressed: controller.draft.dirty ? controller.apply : null,
               identifier: 'revset-configs-apply',
             ),
             ZsButton(
               label: s.revsetConfigsOk,
               size: ZsButtonSize.md,
               variant: ZsButtonVariant.primary,
-              onPressed: ok,
+              onPressed: controller.ok,
               identifier: 'revset-configs-ok',
             ),
           ],
@@ -1212,6 +1396,9 @@ class _Tag extends StatelessWidget {
 
 /// A list entry (`.zs-rsd-item`, DS search.css:126-135): [name] (and [tag]) over an optional [detail]; hover
 /// `--fl-hover`, pressed `--fl-on`, selected `--accent-soft`.
+// WHY: the hover, pressed and focus-ring looks must end with the entry's element (a MouseRegion that leaves the tree
+// reports no exit), and only a State sees that; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _ListItem extends StatefulWidget {
   const _ListItem({
     required this.on,

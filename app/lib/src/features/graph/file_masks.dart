@@ -311,6 +311,8 @@ class FileMasksHint extends StatelessWidget {
 /// a [RawMenuAnchor] on [controller] — anyone holding it opens the popover here — 6 below the anchor, left edges
 /// aligned, kept 8 inside the window. Esc and a click outside close it; Esc gives the focus back to what had it when
 /// it opened. The popover counts each entry's matches among [paths] (the shown change's files).
+// WHY: Flutter needs a State for the popover's FocusScopeNode.
+// ignore: inject_lints/avoid_stateful_widget
 class FileMasksAnchor extends StatefulWidget {
   /// The host of the popover on [settings]' masks.
   const FileMasksAnchor({
@@ -338,88 +340,126 @@ class FileMasksAnchor extends StatefulWidget {
 }
 
 class _FileMasksAnchorState extends State<FileMasksAnchor> {
-  final _popover = FocusScopeNode(debugLabel: 'File masks popover');
-  var _open = false;
-  var _closing = false;
-  var _refocus = false;
-  FocusNode? _opener;
-  VoidCallback? _hide;
-  CalmHold? _hold;
+  late final _masks = _MasksAnchorController(widget, context: context);
+
+  @override
+  void didUpdateWidget(FileMasksAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _masks.anchor = widget;
+  }
 
   @override
   void dispose() {
-    _hold?.release();
-    _popover.dispose();
+    _masks.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => RawMenuAnchor(
-    controller: widget.controller,
-    consumeOutsideTaps: true,
-    onOpenRequested: (position, show) {
-      _hide = null;
-      _opener = FocusManager.instance.primaryFocus;
-      setState(() {
-        _open = true;
-        _closing = false;
-      });
-      show();
-    },
-    onCloseRequested: (hide) {
-      if (_closing) {
-        return;
-      }
-      _hide = hide;
-      setState(() {
-        _open = false;
-        _closing = true;
-      });
-    },
-    onOpen: _opened,
-    onClose: _closed,
-    overlayBuilder: (context, info) => Positioned.fill(
-      child: CustomSingleChildLayout(
-        delegate: _MasksLayout(info.anchorRect),
-        child: TapRegion(
-          groupId: info.tapRegionGroupId,
-          onTapOutside: (_) => _close(refocus: false),
-          child: FocusScope(
-            node: _popover,
-            onKeyEvent: _onKey,
-            child: ListenableBuilder(
-              listenable: widget.settings,
-              builder: (context, _) => FileMasksPopover(
-                settings: widget.settings,
-                paths: widget.paths,
-                closing: _closing,
-                onClosed: () {
-                  final VoidCallback? hide = _hide;
-                  _hide = null;
-                  hide?.call();
-                },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _masks,
+    builder: (context, _) => RawMenuAnchor(
+      controller: widget.controller,
+      consumeOutsideTaps: true,
+      onOpenRequested: _masks.openRequested,
+      onCloseRequested: _masks.closeRequested,
+      onOpen: _masks.opened,
+      onClose: _masks.closed,
+      overlayBuilder: (context, info) => Positioned.fill(
+        child: CustomSingleChildLayout(
+          delegate: _MasksLayout(info.anchorRect),
+          child: TapRegion(
+            groupId: info.tapRegionGroupId,
+            onTapOutside: (_) => _masks.close(refocus: false),
+            child: FocusScope(
+              node: _masks.popover,
+              onKeyEvent: _masks.onKey,
+              child: ListenableBuilder(
+                listenable: widget.settings,
+                builder: (context, _) => FileMasksPopover(
+                  settings: widget.settings,
+                  paths: widget.paths,
+                  closing: _masks.closing,
+                  onClosed: _masks.popoverClosed,
+                ),
               ),
             ),
           ),
         ),
       ),
+      builder: (context, controller, child) => widget.builder(context, _masks.open),
     ),
-    builder: (context, controller, child) => widget.builder(context, _open),
   );
+}
 
-  void _close({required bool refocus}) {
-    if (widget.controller.isOpen) {
+/// What a [FileMasksAnchor] does beside showing the popover: whether it shows or leaves, the focus to give back on
+/// Esc, and the shell's calm hold while it is open. It notifies where the anchor used to rebuild.
+class _MasksAnchorController extends ChangeNotifier {
+  _MasksAnchorController(this.anchor, {required this.context});
+
+  /// The anchor's element; the shell's calm hold is taken from it.
+  final BuildContext context;
+
+  /// The popover's focus scope.
+  final popover = FocusScopeNode(debugLabel: 'File masks popover');
+
+  /// The anchor; the State swaps it when it gets another one.
+  FileMasksAnchor anchor;
+
+  /// Whether the popover shows.
+  var open = false;
+
+  /// Whether the popover leaves.
+  var closing = false;
+
+  var _refocus = false;
+  FocusNode? _opener;
+  VoidCallback? _hide;
+  CalmHold? _hold;
+
+  /// The menu asks to open: remember what has the focus, then show the popover.
+  void openRequested(Offset? position, VoidCallback show) {
+    _hide = null;
+    _opener = FocusManager.instance.primaryFocus;
+    open = true;
+    closing = false;
+    notifyListeners();
+    show();
+  }
+
+  /// The menu asks to close: the popover plays its exit, and [popoverClosed] hides the overlay after it.
+  void closeRequested(VoidCallback hide) {
+    if (closing) {
+      return;
+    }
+    _hide = hide;
+    open = false;
+    closing = true;
+    notifyListeners();
+  }
+
+  /// The popover's exit completed: the overlay hides.
+  void popoverClosed() {
+    final VoidCallback? hide = _hide;
+    _hide = null;
+    hide?.call();
+  }
+
+  /// Closes the popover; with [refocus] the focus goes back to what had it when it opened.
+  void close({required bool refocus}) {
+    if (anchor.controller.isOpen) {
       _refocus = refocus;
-      widget.controller.close();
+      anchor.controller.close();
     }
   }
 
-  void _opened() {
+  /// The popover opened: the shell stays calm while it shows.
+  void opened() {
     _hold?.release();
     _hold = ShellScope.maybeOf(context)?.openSurface();
   }
 
-  void _closed() {
+  /// The popover closed: the calm hold ends and, after Esc, the focus goes back.
+  void closed() {
     _hold?.release();
     _hold = null;
     final FocusNode? opener = _opener;
@@ -430,12 +470,20 @@ class _FileMasksAnchorState extends State<FileMasksAnchor> {
     _opener = null;
   }
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+  /// Esc in the popover closes it and gives the focus back.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      _close(refocus: true);
+      close(refocus: true);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  @override
+  void dispose() {
+    _hold?.release();
+    popover.dispose();
+    super.dispose();
   }
 }
 
@@ -467,6 +515,8 @@ class _MasksLayout extends SingleChildLayoutDelegate {
 /// files matching", a mono field (focused on open; ↩ adds its text and clears it), one 28-high row per entry (its
 /// checkbox, the entry in mono, how many of [paths] it matches, a × on hover or keyboard focus; a click on the row
 /// toggles it) and the syntax footer.
+// WHY: Flutter needs a State for the field's text controller and FocusNode.
+// ignore: inject_lints/avoid_stateful_widget
 class FileMasksPopover extends StatefulWidget {
   /// The popover editing [settings]' masks.
   const FileMasksPopover({
@@ -494,22 +544,26 @@ class FileMasksPopover extends StatefulWidget {
 }
 
 class _FileMasksPopoverState extends State<FileMasksPopover> {
-  final _text = ZsTextEditingController();
-  final _field = FocusNode(debugLabel: 'New file mask');
+  late final _field = _MaskField(widget);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !widget.closing) {
-        _field.requestFocus();
+        _field.focus.requestFocus();
       }
     });
   }
 
   @override
+  void didUpdateWidget(FileMasksPopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _field.popover = widget;
+  }
+
+  @override
   void dispose() {
-    _text.dispose();
     _field.dispose();
     super.dispose();
   }
@@ -548,12 +602,12 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
               ),
             ),
             ZsTextField(
-              controller: _text,
-              focusNode: _field,
+              controller: _field.text,
+              focusNode: _field.focus,
               mono: true,
               placeholder: strings.fileMasksPlaceholder,
               label: strings.fileMasksFieldLabel,
-              onSubmitted: _add,
+              onSubmitted: _field.add,
               identifier: 'file-masks-field',
             ),
             // Only the entries scroll: the title, the field and the footer stay put in a short window.
@@ -597,15 +651,39 @@ class _FileMasksPopoverState extends State<FileMasksPopover> {
       ),
     );
   }
+}
 
-  void _add(String text) {
-    widget.settings.addFileMask(text);
-    _text.clear();
-    _field.requestFocus();
+/// The popover's new-mask field: its text and focus, and ↩ that adds the text as a mask.
+class _MaskField {
+  _MaskField(this.popover);
+
+  /// The field's text.
+  final text = ZsTextEditingController();
+
+  /// The field's focus.
+  final focus = FocusNode(debugLabel: 'New file mask');
+
+  /// The popover; the State swaps it when it gets another one.
+  FileMasksPopover popover;
+
+  /// Adds [text] as a mask, clears the field and keeps the focus in it.
+  void add(String text) {
+    popover.settings.addFileMask(text);
+    this.text.clear();
+    focus.requestFocus();
+  }
+
+  /// Frees the text controller and the focus node.
+  void dispose() {
+    text.dispose();
+    focus.dispose();
   }
 }
 
 /// One entry of the popover: radius 6, hover `--fl-hover`; the × shows on hover or keyboard focus in the row.
+// WHY: the hover must end with the row's element (a MouseRegion that leaves the tree reports no exit), and only a
+// State sees that; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _MaskRow extends StatefulWidget {
   const _MaskRow({
     required this.index,

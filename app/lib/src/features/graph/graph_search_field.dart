@@ -98,6 +98,8 @@ class _MenuRow {
 /// The menu lists the default search first, tagged Default, then the other variants — `jj log`, `all()` and the jj log
 /// configurations in order (Story 10.22). [onEditConfigurations] opens the configurations window; null disables the
 /// row.
+// WHY: Flutter needs a State for the field's text controller, FocusNode and ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphSearchField extends StatefulWidget {
   /// The field of [search].
   const GraphSearchField({required this.search, this.onEditConfigurations, super.key});
@@ -122,54 +124,40 @@ class GraphSearchField extends StatefulWidget {
 }
 
 class _GraphSearchFieldState extends State<GraphSearchField> {
-  /// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
-  /// recorded on.
-  static GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
-    GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
-      final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
-      final String key = ref?.key ?? changeId;
-      return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
-    }(),
-    GraphRecentGoTo(:final String changeId) => GraphChangeRow(
-      index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
-      GraphChangeMatch.recent,
-      score: 0,
-    ),
-    GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
-      filter,
-      GraphFilterRowKind.recent,
-      filter.value,
-      score: 0,
-    ),
-  };
+  late final _field = _SearchFieldController(this);
 
-  static Widget _plain(String text, TextStyle style) =>
-      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: style);
-
-  /// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
-  static Widget _changeId(ZsColors colors, String id, int prefix, {bool small = false}) {
-    final int shown = math.min(id.length, math.max(prefix, 8));
-    final int bold = math.min(prefix, shown);
-    final TextStyle style = (small ? ZsType.id : ZsType.id.copyWith(fontSize: ZsType.fsMd)).copyWith(
-      color: colors.textMuted,
-    );
-    return Text.rich(
-      TextSpan(
-        children: <TextSpan>[
-          TextSpan(
-            text: id.substring(0, bold),
-            style: _weight(style, 600).copyWith(color: colors.text),
-          ),
-          TextSpan(text: id.substring(bold, shown), style: style),
-        ],
-      ),
-      maxLines: 1,
-      softWrap: false,
-    );
+  @override
+  void initState() {
+    super.initState();
+    _field.attach();
   }
 
-  static String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
+  @override
+  void didUpdateWidget(GraphSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _field.follow(oldWidget);
+  }
 
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _field,
+    builder: (context, _) => _SearchWell(field: _field),
+  );
+}
+
+/// What the search field owns beside its search: the text, focus, list and scroll controllers, the open list and its
+/// rows, the hover and press looks. It reads the field's widget and context through the [_GraphSearchFieldState] it
+/// lives and dies with, and notifies where the field used to rebuild.
+class _SearchFieldController extends ChangeNotifier {
+  _SearchFieldController(this._state);
+
+  final _GraphSearchFieldState _state;
   final _text = ZsTextEditingController();
   final _focus = FocusNode(debugLabel: 'Graph search');
   final _list = ZsFieldListController();
@@ -196,9 +184,18 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   // What the open list shows: menu rows, or suggestion rows (with the Recent entries they stand for).
   var _menu = const <_MenuRow>[];
   var _rows = const <GraphSearchRow>[];
-  GraphSuggestions? _suggestions;
 
-  GraphSearchController get _search => widget.search;
+  /// The suggestions the open list shows; null for Recent or no list.
+  GraphSuggestions? suggestions;
+
+  // Stands in for the State's `mounted`: a listener or the shortcut may still call after the field is gone.
+  var _disposed = false;
+
+  GraphSearchField get _widget => _state.widget;
+
+  BuildContext get _context => _state.context;
+
+  GraphSearchController get _search => _widget.search;
 
   GraphViewModel get _model => _search.model;
 
@@ -263,9 +260,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   /// The row showing a ref row's buttons: the hovered one, else the keyboard row.
   int get _buttonRow => _hoverRow >= 0 ? _hoverRow : _list.active;
 
-  @override
-  void initState() {
-    super.initState();
+  /// Shows the shown view and starts following the focus, the search, its model and the keyboard row.
+  void attach() {
     _revert();
     _focus.addListener(_focusChanged);
     _search.addListener(_changed);
@@ -274,10 +270,9 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     _search.fieldFocus = _focusFromShortcut;
   }
 
-  @override
-  void didUpdateWidget(GraphSearchField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.search != widget.search) {
+  /// Follows the new widget's search when it is another one than [oldWidget]'s.
+  void follow(GraphSearchField oldWidget) {
+    if (oldWidget.search != _widget.search) {
       oldWidget.search
         ..removeListener(_changed)
         ..fieldFocus = null;
@@ -291,6 +286,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
 
   @override
   void dispose() {
+    _disposed = true;
     _search.removeListener(_changed);
     if (_search.fieldFocus == _focusFromShortcut) {
       _search.fieldFocus = null;
@@ -302,168 +298,6 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     _list.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-    final appearance = ZsAppearance.of(context);
-    final double window = MediaQuery.sizeOf(context).width;
-    final bool compact = window <= graphSearchCompactWidth;
-    final bool narrow = window <= graphSearchNarrowWidth;
-    final bool inactive = appearance.inactive;
-    final bool focused = _focus.hasFocus && !inactive;
-    final bool atDefault = _atDefault;
-    final String? variant = _currentVariant;
-    final bool showView = !_focus.hasFocus && variant != null && !atDefault;
-    final GraphStale? stale = _model.stale;
-    final bool builtIn = variant == revsetDefaultLog || variant == revsetDefaultAll;
-    final bool mono = (showView && builtIn) || _scope == GraphSearchScope.change || _scope == GraphSearchScope.file;
-    final String placeholder = showView
-        ? _variantName(s, variant)
-        : narrow
-        ? s.graphSearchScopePlaceholderShort(_scope.name)
-        : s.graphSearchScopePlaceholder(_scope.name);
-    final TextStyle inputStyle =
-        (mono ? ZsType.id.copyWith(fontSize: ZsType.fsControl) : ZsType.body.copyWith(fontSize: ZsType.fsBase))
-            .copyWith(height: ZsType.lhSnug, color: colors.text);
-    final TextStyle inputMedium = _weight(inputStyle, 500);
-    final valueStyle = !atDefault && !_focus.hasFocus ? inputMedium : inputStyle;
-    final bool query = _text.text.isNotEmpty;
-
-    final Widget pill = _pill(
-      context,
-      s,
-      colors,
-      metrics,
-      showView: showView,
-      compact: compact,
-    );
-    final Widget input = SizedBox(
-      width: graphSearchInputWidth(window),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(7, 0, 6, 0),
-        child: Stack(
-          alignment: AlignmentDirectional.centerStart,
-          children: <Widget>[
-            if (!query)
-              ExcludeSemantics(
-                child: Text(
-                  placeholder,
-                  style: showView
-                      ? inputMedium
-                      : inputStyle.copyWith(color: ZsTextRung.of(colors, hovered: _hovered && !inactive).dim),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            Material(
-              type: MaterialType.transparency,
-              child: TextField(
-                controller: _text,
-                focusNode: _focus,
-                groupId: _tapGroup,
-                decoration: null,
-                style: valueStyle,
-                cursorColor: inactive ? const Color(0x00000000) : colors.accentLine,
-                onChanged: _onChanged,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    final Widget end = query || !atDefault
-        ? _ClearButton(
-            tooltip: atDefault
-                ? s.graphSearchClear
-                : s.graphSearchBackToDefault(_variantName(s, _search.defaultSearch)),
-            onPressed: _clear,
-          )
-        : (!_focus.hasFocus && !narrow
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(2, 0, 6, 0),
-                  child: ExcludeSemantics(
-                    child: Text(
-                      '⌘F', // l10n-ignore: a key shortcut
-                      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1, color: colors.textFaint),
-                    ),
-                  ),
-                )
-              : const SizedBox(width: 22));
-
-    Widget well = CustomPaint(
-      key: _fieldKey,
-      painter: _WellPainter(
-        fill: colors.flHover,
-        border: focused ? colors.accentLine : const Color(0x00000000),
-        halo: focused ? colors.accentRing : const Color(0x00000000),
-        radius: metrics.radiusCard,
-        haloWidth: metrics.fieldHalo,
-      ),
-      child: SizedBox(
-        height: metrics.controlLg,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: <Widget>[pill, input, end]),
-        ),
-      ),
-    );
-    well = MouseRegion(
-      cursor: SystemMouseCursors.text,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        includeSemantics: false,
-        onKeyEvent: _onKey,
-        child: Semantics(
-          container: true,
-          identifier: 'graph-search',
-          textField: true,
-          label: s.graphSearchLabel,
-          expanded: _popup != _Popup.none,
-          // The keyboard row, read as the field's hint: SemanticsRole.comboBox has no active descendant here.
-          hint: _activeLabel(s),
-          child: well,
-        ),
-      ),
-    );
-    well = TapRegion(
-      groupId: _tapGroup,
-      onTapOutside: (_) {
-        if (_popup != _Popup.none) {
-          _close();
-          if (!_focus.hasFocus) {
-            _revert();
-          }
-        }
-      },
-      child: CompositedTransformTarget(link: _link, child: well),
-    );
-    if (stale != null) {
-      final String reason = stale.message ?? stale.command;
-      well = ZsTooltip(
-        message: reason,
-        child: Semantics(
-          hint: reason,
-          child: IgnorePointer(
-            child: ExcludeFocus(
-              child: Opacity(opacity: metrics.disabledOpacity, child: well),
-            ),
-          ),
-        ),
-      );
-    }
-    return OverlayPortal(
-      controller: _portal,
-      overlayChildBuilder: _overlay,
-      child: well,
-    );
   }
 
   // ── State ─────────────────────────────────────────────────────────────────
@@ -480,7 +314,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   );
 
   void _changed() {
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     if (!_focus.hasFocus && _popup == _Popup.none) {
@@ -501,13 +335,13 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         _open(_Popup.suggestions);
       }
       _quiet = false;
-      setState(() {});
+      notifyListeners();
       return;
     }
     _quiet = false;
     _close();
     _revert();
-    setState(() {});
+    notifyListeners();
   }
 
   /// Focuses the field without selecting its text or opening the suggestions; the focus change arrives later, so
@@ -520,7 +354,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   }
 
   bool _focusFromShortcut() {
-    if (_model.stale != null || !mounted) {
+    if (_model.stale != null || _disposed) {
       return false;
     }
     // Already focused, the focus listener does not fire: open the suggestions here.
@@ -552,8 +386,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     _hold = null;
     _list.detach();
     _portal.hide();
-    if (mounted) {
-      setState(() {});
+    if (!_disposed) {
+      notifyListeners();
     }
   }
 
@@ -565,7 +399,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
   /// Recomputes the open list; [reset] puts the keyboard row on its start (the menu's current row, the first
   /// suggestion).
   void _refresh({bool reset = false}) {
-    if (!mounted) {
+    if (_disposed) {
       return;
     }
     final int keep = _list.active;
@@ -576,23 +410,23 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       case _Popup.none:
         _menu = const <_MenuRow>[];
         _rows = const <GraphSearchRow>[];
-        _suggestions = null;
+        suggestions = null;
       case _Popup.menu:
         _menu = <_MenuRow>[for (final String v in _variants) _MenuRow.variant(v), ..._MenuRow.scopes, _MenuRow.edit];
         count = _menu.length;
         start = _menu.indexOf(_currentMenuRow);
-        enabled = (i) => _menu[i] != _MenuRow.edit || widget.onEditConfigurations != null;
+        enabled = (i) => _menu[i] != _MenuRow.edit || _widget.onEditConfigurations != null;
       case _Popup.suggestions:
         final String q = _text.text.trim();
         if (q.isEmpty) {
-          _suggestions = null;
+          suggestions = null;
           final GraphSearchIndex index = _search.index(_scope, '');
           _rows = <GraphSearchRow>[for (final GraphRecent r in _search.recentFor(_scope)) _recentRow(index, r)];
         } else {
           _search.lookup(_scope, q);
           final GraphSearchFinds? finds = _search.finds(_scope, q);
-          _suggestions = suggestGraphSearch(_search.index(_scope, q), _scope, q, refusal: finds?.refusal);
-          _rows = _suggestions!.rows;
+          suggestions = suggestGraphSearch(_search.index(_scope, q), _scope, q, refusal: finds?.refusal);
+          _rows = suggestions!.rows;
         }
         count = _rows.length;
         enabled = (i) => _rows[i] is! GraphRefusalRow;
@@ -617,14 +451,14 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     // The calm is held while a list shows (I3) — an empty Recent shows none.
     final bool visible =
         _popup == _Popup.menu ||
-        (_popup == _Popup.suggestions && (_suggestions != null || _rows.isNotEmpty || _model.revsetError != null));
+        (_popup == _Popup.suggestions && (suggestions != null || _rows.isNotEmpty || _model.revsetError != null));
     if (visible && _hold == null) {
-      _hold = ShellScope.maybeOf(context)?.openSurface();
+      _hold = ShellScope.maybeOf(_context)?.openSurface();
     } else if (!visible) {
       _hold?.release();
       _hold = null;
     }
-    setState(() {});
+    notifyListeners();
   }
 
   /// Counts the filter rows: author and description rows always, a File row only as the keyboard row (I2: one
@@ -655,8 +489,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
       }
     }
-    if (mounted) {
-      setState(() {});
+    if (!_disposed) {
+      notifyListeners();
     }
   }
 
@@ -684,6 +518,37 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     revsetDefaultAll => GraphAllView.expression,
     _ => _configText(v),
   };
+
+  /// What VoiceOver reads for the keyboard row; null without one.
+  String? _activeLabel(AppLocalizations s) {
+    final int active = _list.active;
+    if (_popup == _Popup.menu && active >= 0 && active < _menu.length) {
+      final _MenuRow row = _menu[active];
+      return switch (row.kind) {
+        _MenuKind.variant => _variantName(s, row.variant!),
+        _MenuKind.change => s.graphSearchScope(GraphSearchScope.change.name),
+        _MenuKind.bookmark => s.graphSearchScope(GraphSearchScope.bookmark.name),
+        _MenuKind.tag => s.graphSearchScope(GraphSearchScope.tag.name),
+        _MenuKind.author => s.graphSearchScope(GraphSearchScope.author.name),
+        _MenuKind.file => s.graphSearchScope(GraphSearchScope.file.name),
+        _MenuKind.description => s.graphSearchScope(GraphSearchScope.description.name),
+        _MenuKind.edit => s.graphSearchEditConfigurations,
+      };
+    }
+    if (_popup == _Popup.suggestions && active >= 0 && active < _rows.length) {
+      return switch (_rows[active]) {
+        GraphChangeRow(:final GraphSearchChange change) => '${change.key} ${change.subject ?? ''}'.trim(),
+        GraphBookmarkRow(:final String name) => name,
+        GraphFilterRow(:final GraphFilter filter) => filter.command,
+        GraphMoreRow(:final GraphSearchScope scope, :final int count) => s.graphSearchMore(
+          count,
+          s.graphSearchScope(scope.name),
+        ),
+        GraphRefusalRow(:final String message) => message,
+      };
+    }
+    return null;
+  }
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
@@ -725,7 +590,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         _pickScope(GraphSearchScope.description);
       case _MenuKind.edit:
         _leave();
-        widget.onEditConfigurations?.call();
+        _widget.onEditConfigurations?.call();
     }
   }
 
@@ -777,7 +642,16 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
 
   void _hoverAt(int i) {
     if (_hoverRow != i) {
-      setState(() => _hoverRow = i);
+      _hoverRow = i;
+      notifyListeners();
+    }
+  }
+
+  /// The pointer left the suggestion row [i]; it drops the hover claim only if the row still holds it.
+  void _unhoverAt(int i) {
+    if (_hoverRow == i) {
+      _hoverRow = -1;
+      notifyListeners();
     }
   }
 
@@ -810,6 +684,51 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       _setText(rest);
     }
     _open(_Popup.suggestions);
+  }
+
+  /// A press outside the field and its list closes an open list; without focus the field shows the shown view again.
+  void _tapOutside(PointerDownEvent _) {
+    if (_popup != _Popup.none) {
+      _close();
+      if (!_focus.hasFocus) {
+        _revert();
+      }
+    }
+  }
+
+  void _wellEntered(PointerEnterEvent _) {
+    _hovered = true;
+    notifyListeners();
+  }
+
+  void _wellExited(PointerExitEvent _) {
+    _hovered = false;
+    notifyListeners();
+  }
+
+  void _pillEntered(PointerEnterEvent _) {
+    _pillHovered = true;
+    notifyListeners();
+  }
+
+  void _pillExited(PointerExitEvent _) {
+    _pillHovered = false;
+    notifyListeners();
+  }
+
+  void _pillDown(TapDownDetails _) {
+    _pillPressed = true;
+    notifyListeners();
+  }
+
+  void _pillUp(TapUpDetails _) {
+    _pillPressed = false;
+    notifyListeners();
+  }
+
+  void _pillCancelled() {
+    _pillPressed = false;
+    notifyListeners();
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -858,7 +777,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       if (_popup == _Popup.menu) {
         _close();
         _revert();
-        setState(() {});
+        notifyListeners();
       } else if (_popup != _Popup.none) {
         _close();
       } else {
@@ -874,31 +793,193 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     }
     return KeyEventResult.ignored;
   }
+}
 
-  // ── Build helpers ─────────────────────────────────────────────────────────
+/// The field's well — pill, input and ✕ or `⌘F` — and the portal of its list, as [field] says.
+class _SearchWell extends StatelessWidget {
+  const _SearchWell({required this.field});
 
-  Widget _pill(
-    BuildContext context,
-    AppLocalizations s,
-    ZsColors colors,
-    ZsMetrics metrics, {
-    required bool showView,
-    required bool compact,
-  }) {
-    final open = _popup == _Popup.menu;
-    final bool any = showView || _scope == GraphSearchScope.any;
+  final _SearchFieldController field;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final appearance = ZsAppearance.of(context);
+    final double window = MediaQuery.sizeOf(context).width;
+    final bool compact = window <= graphSearchCompactWidth;
+    final bool narrow = window <= graphSearchNarrowWidth;
+    final bool inactive = appearance.inactive;
+    final bool hasFocus = field._focus.hasFocus;
+    final GraphSearchScope scope = field._scope;
+    final bool focused = hasFocus && !inactive;
+    final bool atDefault = field._atDefault;
+    final String? variant = field._currentVariant;
+    final bool showView = !hasFocus && variant != null && !atDefault;
+    final GraphStale? stale = field._model.stale;
+    final bool builtIn = variant == revsetDefaultLog || variant == revsetDefaultAll;
+    final bool mono = (showView && builtIn) || scope == GraphSearchScope.change || scope == GraphSearchScope.file;
+    final String placeholder = showView
+        ? field._variantName(s, variant)
+        : narrow
+        ? s.graphSearchScopePlaceholderShort(scope.name)
+        : s.graphSearchScopePlaceholder(scope.name);
+    final TextStyle inputStyle =
+        (mono ? ZsType.id.copyWith(fontSize: ZsType.fsControl) : ZsType.body.copyWith(fontSize: ZsType.fsBase))
+            .copyWith(height: ZsType.lhSnug, color: colors.text);
+    final TextStyle inputMedium = _weight(inputStyle, 500);
+    final valueStyle = !atDefault && !hasFocus ? inputMedium : inputStyle;
+    final bool query = field._text.text.isNotEmpty;
+
+    final Widget pill = _Pill(field: field, showView: showView, compact: compact);
+    final Widget input = SizedBox(
+      width: graphSearchInputWidth(window),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(7, 0, 6, 0),
+        child: Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: <Widget>[
+            if (!query)
+              ExcludeSemantics(
+                child: Text(
+                  placeholder,
+                  style: showView
+                      ? inputMedium
+                      : inputStyle.copyWith(color: ZsTextRung.of(colors, hovered: field._hovered && !inactive).dim),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            Material(
+              type: MaterialType.transparency,
+              child: TextField(
+                controller: field._text,
+                focusNode: field._focus,
+                groupId: field._tapGroup,
+                decoration: null,
+                style: valueStyle,
+                cursorColor: inactive ? const Color(0x00000000) : colors.accentLine,
+                onChanged: field._onChanged,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final Widget end = query || !atDefault
+        ? _ClearButton(
+            tooltip: atDefault
+                ? s.graphSearchClear
+                : s.graphSearchBackToDefault(field._variantName(s, field._search.defaultSearch)),
+            onPressed: field._clear,
+          )
+        : (!hasFocus && !narrow
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 0, 6, 0),
+                  child: ExcludeSemantics(
+                    child: Text(
+                      '⌘F', // l10n-ignore: a key shortcut
+                      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1, color: colors.textFaint),
+                    ),
+                  ),
+                )
+              : const SizedBox(width: 22));
+
+    Widget well = CustomPaint(
+      key: field._fieldKey,
+      painter: _WellPainter(
+        fill: colors.flHover,
+        border: focused ? colors.accentLine : const Color(0x00000000),
+        halo: focused ? colors.accentRing : const Color(0x00000000),
+        radius: metrics.radiusCard,
+        haloWidth: metrics.fieldHalo,
+      ),
+      child: SizedBox(
+        height: metrics.controlLg,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 2, children: <Widget>[pill, input, end]),
+        ),
+      ),
+    );
+    well = MouseRegion(
+      cursor: SystemMouseCursors.text,
+      onEnter: field._wellEntered,
+      onExit: field._wellExited,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        includeSemantics: false,
+        onKeyEvent: field._onKey,
+        child: Semantics(
+          container: true,
+          identifier: 'graph-search',
+          textField: true,
+          label: s.graphSearchLabel,
+          expanded: field._popup != _Popup.none,
+          // The keyboard row, read as the field's hint: SemanticsRole.comboBox has no active descendant here.
+          hint: field._activeLabel(s),
+          child: well,
+        ),
+      ),
+    );
+    well = TapRegion(
+      groupId: field._tapGroup,
+      onTapOutside: field._tapOutside,
+      child: CompositedTransformTarget(link: field._link, child: well),
+    );
+    if (stale != null) {
+      final String reason = stale.message ?? stale.command;
+      well = ZsTooltip(
+        message: reason,
+        child: Semantics(
+          hint: reason,
+          child: IgnorePointer(
+            child: ExcludeFocus(
+              child: Opacity(opacity: metrics.disabledOpacity, child: well),
+            ),
+          ),
+        ),
+      );
+    }
+    return OverlayPortal(
+      controller: field._portal,
+      overlayChildBuilder: (context) => _SearchOverlay(field: field),
+      child: well,
+    );
+  }
+}
+
+/// The well's pill: the scope's icon or `$`, the scope's label at a scope, and ▾; it opens the menu.
+class _Pill extends StatelessWidget {
+  const _Pill({required this.field, required this.showView, required this.compact});
+
+  final _SearchFieldController field;
+  final bool showView;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final open = field._popup == _Popup.menu;
+    final bool any = showView || field._scope == GraphSearchScope.any;
     // An inactive window paints no hover (decision 16.42 (i)). No tint at any view (Story 10.30).
-    final bool lit = (_pillHovered && !ZsAppearance.of(context).inactive) || open;
-    final Color fill = _pillPressed ? colors.flPress : (lit ? colors.flOn : const Color(0x00000000));
-    final Color text = lit || _pillPressed ? colors.text : (any ? colors.textDim : colors.textMuted);
+    final bool lit = (field._pillHovered && !ZsAppearance.of(context).inactive) || open;
+    final Color fill = field._pillPressed ? colors.flPress : (lit ? colors.flOn : const Color(0x00000000));
+    final Color text = lit || field._pillPressed ? colors.text : (any ? colors.textDim : colors.textMuted);
     final Color chevron = colors.textFaint;
-    final String? variant = _currentVariant;
-    final String scopeName = s.graphSearchScope(_scope.name);
-    final String tooltip = _focus.hasFocus || variant == null
+    final String? variant = field._currentVariant;
+    final String scopeName = s.graphSearchScope(field._scope.name);
+    final String? variantName = variant == null ? null : field._variantName(s, variant);
+    final String tooltip = field._focus.hasFocus || variantName == null
         ? s.graphSearchSearchIn(scopeName)
-        : _atDefault
-        ? s.graphSearchDefault(_variantName(s, variant))
-        : s.graphSearchShowing(_variantName(s, variant));
+        : field._atDefault
+        ? s.graphSearchDefault(variantName)
+        : s.graphSearchShowing(variantName);
     final TextStyle label = _weight(ZsType.control, 500).copyWith(color: text, height: 1);
     return ZsTooltip(
       message: tooltip,
@@ -907,17 +988,17 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         identifier: 'graph-search-pill',
         label: s.graphSearchMenu,
         expanded: open,
-        onTap: _togglePill,
+        onTap: field._togglePill,
         child: MouseRegion(
           cursor: SystemMouseCursors.basic,
-          onEnter: (_) => setState(() => _pillHovered = true),
-          onExit: (_) => setState(() => _pillHovered = false),
+          onEnter: field._pillEntered,
+          onExit: field._pillExited,
           child: GestureDetector(
             excludeFromSemantics: true,
-            onTapDown: (_) => setState(() => _pillPressed = true),
-            onTapUp: (_) => setState(() => _pillPressed = false),
-            onTapCancel: () => setState(() => _pillPressed = false),
-            onTap: _togglePill,
+            onTapDown: field._pillDown,
+            onTapUp: field._pillUp,
+            onTapCancel: field._pillCancelled,
+            onTap: field._togglePill,
             child: DecoratedBox(
               decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(metrics.radiusChip)),
               child: SizedBox(
@@ -933,7 +1014,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
                       if (showView)
                         _Dollar(color: text)
                       else
-                        ZanshinIcon(_scopeIcon(_scope), size: ZsIconSize.md, color: text),
+                        ZanshinIcon(_scopeIcon(field._scope), size: ZsIconSize.md, color: text),
                       if (!showView && !any && !compact) Text(scopeName, style: label),
                       ZanshinIcon(ZI.chevronDown, size: ZsIconSize.sm, color: chevron),
                     ],
@@ -946,34 +1027,43 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ),
     );
   }
+}
 
-  Widget _overlay(BuildContext context) {
-    if (_popup == _Popup.none) {
+/// The open list under the field — the menu or the suggestions — or nothing when the list shows nothing.
+class _SearchOverlay extends StatelessWidget {
+  const _SearchOverlay({required this.field});
+
+  final _SearchFieldController field;
+
+  @override
+  Widget build(BuildContext context) {
+    if (field._popup == _Popup.none) {
       return const SizedBox.shrink();
     }
     final Size window = MediaQuery.sizeOf(context);
-    final double field = (_fieldKey.currentContext?.findRenderObject() as RenderBox?)?.size.width ?? 0;
-    final menu = _popup == _Popup.menu;
+    final double fieldWidth = (field._fieldKey.currentContext?.findRenderObject() as RenderBox?)?.size.width ?? 0;
+    final menu = field._popup == _Popup.menu;
     final double width = math.min(
-      menu ? GraphSearchField.menuWidth : math.max(field + 10, GraphSearchField.suggestionsWidth),
+      menu ? GraphSearchField.menuWidth : math.max(fieldWidth + 10, GraphSearchField.suggestionsWidth),
       window.width - 24,
     );
     final double maxHeight = menu ? math.min(window.height * .72, 640) : math.min(window.height * .66, 560);
-    final Widget? body = menu ? _menuList(context) : _suggestionList(context);
-    if (body == null) {
+    // The suggestions without a suggestion, a Recent row or a revset error show no list.
+    if (!menu && field.suggestions == null && field._rows.isEmpty && field._model.revsetError == null) {
       return const SizedBox.shrink();
     }
+    final Widget body = menu ? _MenuList(field: field) : _SuggestionList(field: field);
     return Positioned(
       left: 0,
       top: 0,
       width: width,
       child: CompositedTransformFollower(
-        link: _link,
+        link: field._link,
         showWhenUnlinked: false,
         targetAnchor: Alignment.bottomLeft,
         offset: const Offset(-5, GraphSearchField.popoverGap),
         child: TapRegion(
-          groupId: _tapGroup,
+          groupId: field._tapGroup,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: ZsMenuMaterial(child: body),
@@ -982,60 +1072,77 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ),
     );
   }
+}
 
-  Widget _scrolling(Widget list, {required String label, required String identifier}) => Flexible(
+/// A list's scrolling part, named [label] and [identifier] for VoiceOver.
+class _ScrollingList extends StatelessWidget {
+  const _ScrollingList({required this.controller, required this.label, required this.identifier, required this.child});
+
+  final ScrollController controller;
+  final String label;
+  final String identifier;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
     child: Semantics(
       container: true,
       identifier: identifier,
       label: label,
       child: ZsScrollArea(
-        controller: _scroll,
+        controller: controller,
         child: SingleChildScrollView(
-          controller: _scroll,
+          controller: controller,
           padding: const EdgeInsets.all(6),
-          child: list,
+          child: child,
         ),
       ),
     ),
   );
+}
 
-  Widget? _menuList(BuildContext context) {
+/// The menu: the jj log variants, the scopes and Edit Configurations…, and the revset error under them.
+class _MenuList extends StatelessWidget {
+  const _MenuList({required this.field});
+
+  final _SearchFieldController field;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final _MenuRow current = _currentMenuRow;
-    final LogDefaults? defaults = _model.logDefaults;
+    final _MenuRow current = field._currentMenuRow;
+    final LogDefaults? defaults = field._model.logDefaults;
+    final ZanshinFfiException? revsetError = field._model.revsetError;
     // The shown variant's request failed: its row says why.
-    final ZanshinFfiException? broken = current.kind == _MenuKind.variant ? _model.revsetError : null;
-    final String home = _search.defaultSearch;
+    final ZanshinFfiException? broken = current.kind == _MenuKind.variant ? revsetError : null;
+    final String home = field._search.defaultSearch;
     Widget variantRow(String v, {required bool shown}) {
       final ZanshinFfiException? error = shown ? broken : null;
       final String? tag = v == home ? s.graphSearchDefaultTag : null;
       return switch (v) {
-        revsetDefaultLog => _variantRow(
-          colors,
-          _jjLog,
-          error != null
+        revsetDefaultLog => _VariantRow(
+          name: _jjLog,
+          detail: error != null
               ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
               : (defaults == null || defaults.log == _builtinLog ? s.graphSearchLogDetail : defaults.log),
           mono: !(defaults == null || defaults.log == _builtinLog) && error == null,
           tag: tag,
           danger: error != null,
         ),
-        revsetDefaultAll => _variantRow(
-          colors,
-          GraphAllView.expression,
-          error != null
+        revsetDefaultAll => _VariantRow(
+          name: GraphAllView.expression,
+          detail: error != null
               ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
               : s.graphSearchAllDetail,
           tag: tag,
           danger: error != null,
         ),
-        _ => _variantRow(
-          colors,
-          _variantName(s, v),
-          error != null
+        _ => _VariantRow(
+          name: field._variantName(s, v),
+          detail: error != null
               ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
-              : _configText(v),
+              : field._configText(v),
           nameMono: false,
           mono: error == null,
           tag: tag,
@@ -1045,7 +1152,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
     }
 
     Widget row(int i) {
-      final _MenuRow r = _menu[i];
+      final _MenuRow r = field._menu[i];
       final shown = r == current;
       final String? icon = switch (r.kind) {
         _MenuKind.variant => null,
@@ -1059,51 +1166,66 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       };
       final Widget child = switch (r.kind) {
         _MenuKind.variant => variantRow(r.variant!, shown: shown),
-        _MenuKind.change => _scopeRow(colors, s, GraphSearchScope.change, s.graphSearchChangeDetail),
-        _MenuKind.bookmark => _scopeRow(colors, s, GraphSearchScope.bookmark, s.graphSearchBookmarkDetail),
-        _MenuKind.tag => _scopeRow(colors, s, GraphSearchScope.tag, s.graphSearchTagDetail),
-        _MenuKind.author => _scopeRow(colors, s, GraphSearchScope.author, 'author()'), // l10n-ignore: jj revset
-        _MenuKind.file => _scopeRow(colors, s, GraphSearchScope.file, 'files()'), // l10n-ignore: jj revset
-        _MenuKind.description => _scopeRow(
-          colors,
-          s,
-          GraphSearchScope.description,
-          'description()',
-        ), // l10n-ignore: jj revset
+        _MenuKind.change => _ScopeRow(field: field, scope: GraphSearchScope.change, detail: s.graphSearchChangeDetail),
+        _MenuKind.bookmark => _ScopeRow(
+          field: field,
+          scope: GraphSearchScope.bookmark,
+          detail: s.graphSearchBookmarkDetail,
+        ),
+        _MenuKind.tag => _ScopeRow(field: field, scope: GraphSearchScope.tag, detail: s.graphSearchTagDetail),
+        _MenuKind.author => _ScopeRow(
+          field: field,
+          scope: GraphSearchScope.author,
+          detail: 'author()', // l10n-ignore: jj revset
+        ),
+        _MenuKind.file => _ScopeRow(
+          field: field,
+          scope: GraphSearchScope.file,
+          detail: 'files()', // l10n-ignore: jj revset
+        ),
+        _MenuKind.description => _ScopeRow(
+          field: field,
+          scope: GraphSearchScope.description,
+          detail: 'description()', // l10n-ignore: jj revset
+        ),
         _MenuKind.edit => Text(s.graphSearchEditConfigurations, style: TextStyle(color: colors.textMuted)),
       };
-      final bool disabled = r == _MenuRow.edit && widget.onEditConfigurations == null;
+      final bool disabled = r == _MenuRow.edit && field._widget.onEditConfigurations == null;
       final Widget built = ZsFieldListRow(
-        key: _rowKeys.length > i ? _rowKeys[i] : null,
-        active: _list.active == i,
+        key: field._rowKeys.length > i ? field._rowKeys[i] : null,
+        active: field._list.active == i,
         shown: shown,
         icon: icon,
-        onPressed: disabled ? null : () => _pickMenu(r),
+        onPressed: disabled ? null : () => field._pickMenu(r),
         identifier: 'graph-search-menu-${r.name}',
         child: child,
       );
       return switch (r.variant) {
         revsetDefaultLog => ZsTooltip(message: _jjLog, child: built),
-        final String v => ZsTooltip(message: jjLogCommand(_variantRevset(v)), child: built),
+        final String v => ZsTooltip(message: jjLogCommand(field._variantRevset(v)), child: built),
         null when disabled => Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: built),
         null => built,
       };
     }
 
-    final int scopes = _menu.indexOf(_MenuRow.scopes.first);
-    final int filters = _menu.indexOf(const _MenuRow(_MenuKind.author));
-    final int edit = _menu.indexOf(_MenuRow.edit);
+    final List<_MenuRow> menu = field._menu;
+    final int scopes = menu.indexOf(_MenuRow.scopes.first);
+    final int filters = menu.indexOf(const _MenuRow(_MenuKind.author));
+    final int edit = menu.indexOf(_MenuRow.edit);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        _scrolling(
-          Column(
+        _ScrollingList(
+          controller: field._scroll,
+          label: s.graphSearchMenu,
+          identifier: 'graph-search-menu',
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 1,
             children: <Widget>[
-              for (var i = 0; i < _menu.length; i++) ...<Widget>[
+              for (var i = 0; i < menu.length; i++) ...<Widget>[
                 if (i == scopes) ...<Widget>[
                   const _Separator(),
                   _Header(s.graphSearchGoTo, note: s.graphSearchGoToHint),
@@ -1114,49 +1236,75 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
               ],
             ],
           ),
-          label: s.graphSearchMenu,
-          identifier: 'graph-search-menu',
         ),
-        if (_errorFooter(context) case final Widget error) error,
+        if (revsetError != null) _ErrorFooter(error: revsetError, expression: field._model.request?.revset ?? ''),
       ],
     );
   }
+}
 
-  Widget _variantRow(
-    ZsColors colors,
-    String name,
-    String detail, {
-    bool mono = false,
-    bool nameMono = true,
-    String? tag,
-    bool danger = false,
-  }) => Row(
-    spacing: 10,
-    children: <Widget>[
-      _Dollar(color: colors.textDim),
-      Text(
-        name,
-        style: nameMono
-            ? ZsType.id.copyWith(fontSize: ZsType.fsControl, color: colors.text)
-            : _weight(ZsType.body, 500).copyWith(height: 1.2, color: colors.text),
-      ),
-      Expanded(
-        child: Text(
-          detail,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: (mono ? ZsType.id : ZsType.body.copyWith(fontSize: ZsType.fsMd)).copyWith(
-            height: 1.2,
-            color: danger ? colors.rem : colors.textDim,
+/// A jj log variant's menu row: `$`, [name], [detail] and an optional [tag].
+class _VariantRow extends StatelessWidget {
+  const _VariantRow({
+    required this.name,
+    required this.detail,
+    this.mono = false,
+    this.nameMono = true,
+    this.tag,
+    this.danger = false,
+  });
+
+  final String name;
+  final String detail;
+  final bool mono;
+  final bool nameMono;
+  final String? tag;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? tag = this.tag;
+    return Row(
+      spacing: 10,
+      children: <Widget>[
+        _Dollar(color: colors.textDim),
+        Text(
+          name,
+          style: nameMono
+              ? ZsType.id.copyWith(fontSize: ZsType.fsControl, color: colors.text)
+              : _weight(ZsType.body, 500).copyWith(height: 1.2, color: colors.text),
+        ),
+        Expanded(
+          child: Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: (mono ? ZsType.id : ZsType.body.copyWith(fontSize: ZsType.fsMd)).copyWith(
+              height: 1.2,
+              color: danger ? colors.rem : colors.textDim,
+            ),
           ),
         ),
-      ),
-      if (tag != null) _Tag(tag),
-    ],
-  );
+        if (tag != null) _Tag(tag),
+      ],
+    );
+  }
+}
 
-  Widget _scopeRow(ZsColors colors, AppLocalizations s, GraphSearchScope scope, String detail) {
-    final GraphShownView view = _view;
+/// A scope's menu row: its name, the shown filter's value or [detail], and its prefix key.
+class _ScopeRow extends StatelessWidget {
+  const _ScopeRow({required this.field, required this.scope, required this.detail});
+
+  final _SearchFieldController field;
+  final GraphSearchScope scope;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final GraphShownView view = field._view;
     final bool on = view is GraphFilterView && view.filter.scope == scope;
     final String? prefix = scope.prefix;
     return Row(
@@ -1168,7 +1316,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         ),
         Expanded(
           child: Text(
-            on ? _shown.$2 : detail,
+            on ? field._shown.$2 : detail,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: (scope.isFilter && !on ? ZsType.id : ZsType.body.copyWith(fontSize: ZsType.fsMd)).copyWith(
@@ -1181,30 +1329,37 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ],
     );
   }
+}
 
-  Widget? _suggestionList(BuildContext context) {
+/// The suggestions: Recent or the grouped suggestion rows, the keyboard row's footer and the revset error.
+class _SuggestionList extends StatelessWidget {
+  const _SuggestionList({required this.field});
+
+  final _SearchFieldController field;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final GraphSuggestions? suggestions = _suggestions;
-    final String q = _text.text.trim();
-    final Widget? error = _errorFooter(context);
-    if (suggestions == null && _rows.isEmpty && error == null) {
-      return null;
-    }
+    final GraphSuggestions? suggestions = field.suggestions;
+    final List<GraphSearchRow> rows = field._rows;
+    final GraphSearchScope scope = field._scope;
+    final String q = field._text.text.trim();
+    final ZanshinFfiException? error = field._model.revsetError;
     final children = <Widget>[];
     if (suggestions == null) {
-      if (_rows.isNotEmpty) {
+      if (rows.isNotEmpty) {
         children.add(
           _Header(
-            _scope == GraphSearchScope.any
+            scope == GraphSearchScope.any
                 ? s.graphSearchRecent
-                : s.graphSearchRecentIn(s.graphSearchScopePlural(_scope.name)),
+                : s.graphSearchRecentIn(s.graphSearchScopePlural(scope.name)),
             action: s.graphSearchClear,
-            onAction: _search.clearRecent,
+            onAction: field._search.clearRecent,
           ),
         );
-        for (var i = 0; i < _rows.length; i++) {
-          children.add(_suggestionRow(context, i));
+        for (var i = 0; i < rows.length; i++) {
+          children.add(_SuggestionRow(field: field, index: i));
         }
       }
     } else {
@@ -1213,7 +1368,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
             child: Text(
-              s.graphSearchFallback(s.graphSearchScope(_scope.name).toLowerCase(), q),
+              s.graphSearchFallback(s.graphSearchScope(scope.name).toLowerCase(), q),
               style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.3, color: colors.textDim),
             ),
           ),
@@ -1222,11 +1377,11 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       var i = 0;
       for (final GraphSearchGroup g in suggestions.groups) {
         if (g.labelled &&
-            (_scope == GraphSearchScope.any || suggestions.fallback || _scope == GraphSearchScope.description)) {
+            (scope == GraphSearchScope.any || suggestions.fallback || scope == GraphSearchScope.description)) {
           children.add(_Header(s.graphSearchScopeGroup(g.scope.name)));
         }
         for (final GraphSearchRow _ in g.rows) {
-          children.add(_suggestionRow(context, i++));
+          children.add(_SuggestionRow(field: field, index: i++));
         }
       }
       if (suggestions.groups.isEmpty) {
@@ -1234,40 +1389,51 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
             child: Text(
-              _scope == GraphSearchScope.any ? s.graphSearchNothing(q) : s.graphSearchNothingAnywhere(q),
+              scope == GraphSearchScope.any ? s.graphSearchNothing(q) : s.graphSearchNothingAnywhere(q),
               style: ZsType.body.copyWith(fontSize: ZsType.fsControl, height: 1.3, color: colors.textDim),
             ),
           ),
         );
       }
     }
-    final int active = _list.active;
+    final int active = field._list.active;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         if (children.isNotEmpty)
-          _scrolling(
-            Column(
+          _ScrollingList(
+            controller: field._scroll,
+            label: s.graphSearchSuggestions,
+            identifier: 'graph-search-suggestions',
+            child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 1,
               children: children,
             ),
-            label: s.graphSearchSuggestions,
-            identifier: 'graph-search-suggestions',
           ),
-        if (active >= 0 && active < _rows.length) _footer(context, _rows[active]),
-        ?error,
+        if (active >= 0 && active < rows.length) _SuggestionFooter(field: field, row: rows[active]),
+        if (error != null) _ErrorFooter(error: error, expression: field._model.request?.revset ?? ''),
       ],
     );
   }
+}
 
-  Widget _suggestionRow(BuildContext context, int i) {
+/// The suggestion row [index]: its icon, text and meta; the field tracks its hover.
+class _SuggestionRow extends StatelessWidget {
+  const _SuggestionRow({required this.field, required this.index});
+
+  final _SearchFieldController field;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final GraphSearchRow row = _rows[i];
-    final active = _list.active == i;
+    final int i = index;
+    final GraphSearchRow row = field._rows[i];
+    final active = field._list.active == i;
     final TextStyle base = ZsType.body.copyWith(fontSize: ZsType.fsBase, height: 1.2, color: colors.textMuted);
     final TextStyle meta = ZsType.body.copyWith(
       fontSize: ZsType.fsMd,
@@ -1289,7 +1455,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
           children: <Widget>[
             if (change.workingCopy)
               Text('@', style: _weight(ZsType.id, 600).copyWith(color: colors.text)), // l10n-ignore: jj symbol
-            if (change.key.isNotEmpty) _changeId(colors, change.key, change.prefixLength),
+            if (change.key.isNotEmpty) _ChangeId(change.key, change.prefixLength),
             if (how == GraphChangeMatch.hash)
               Text(
                 change.commitId.substring(0, math.min(8, change.commitId.length)),
@@ -1323,8 +1489,8 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
             graphRelativeDate(
               s,
               ts,
-              nowMs: _model.now.value,
-              utcOffsetMinutes: _model.layout?.utcOffsetMinutes ?? 0,
+              nowMs: field._model.now.value,
+              utcOffsetMinutes: field._model.layout?.utcOffsetMinutes ?? 0,
             ),
         ].join(' · ');
         if (byline.isNotEmpty) {
@@ -1352,12 +1518,10 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         if (change == null || !change.inView) {
           metaParts.add(_Tag(s.graphSearchNotInView));
         }
-        if (i == _buttonRow) {
-          if (_refButtons(s, row, i) case final Widget buttons) {
-            metaParts.add(buttons);
-          }
+        if (i == field._buttonRow && (row.trackAction != null || row.newAction != null)) {
+          metaParts.add(_RefButtons(field: field, row: row, index: i));
         }
-        metaParts.add(_changeId(colors, key, change?.prefixLength ?? 2, small: true));
+        metaParts.add(_ChangeId(key, change?.prefixLength ?? 2, small: true));
       case GraphFilterRow(
         :final GraphFilter filter,
         :final GraphFilterRowKind kind,
@@ -1378,7 +1542,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
             );
           case GraphFilterRowKind.contains:
             icon = ZI.user;
-            main = _plain(s.graphSearchAuthorsContaining(s.graphSearchQuoted(text)), base);
+            main = _PlainText(s.graphSearchAuthorsContaining(s.graphSearchQuoted(text)), base);
           case GraphFilterRowKind.dir:
           case GraphFilterRowKind.path:
             icon = kind == GraphFilterRowKind.dir ? ZI.folder : ZI.file;
@@ -1388,13 +1552,13 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
             main = Row(
               spacing: 9,
               children: <Widget>[
-                Flexible(child: _plain(text, path)),
+                Flexible(child: _PlainText(text, path)),
                 const _Tag('glob'), // l10n-ignore: jj's pattern kind
               ],
             );
           case GraphFilterRowKind.description:
             icon = ZI.description;
-            main = _plain(s.graphSearchDescriptionsContaining(s.graphSearchQuoted(text)), base);
+            main = _PlainText(s.graphSearchDescriptionsContaining(s.graphSearchQuoted(text)), base);
           case GraphFilterRowKind.recent:
             icon = _scopeIcon(filter.scope);
             main = Row(
@@ -1417,7 +1581,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
               ],
             );
         }
-        final RevsetCount? count = _search.countOf(filter.revset);
+        final RevsetCount? count = field._search.countOf(filter.revset);
         if (count != null && count.error == null) {
           dim = count.n == 0;
           final String number = _number(s, count.capped ? graphSearchCountCap : count.n);
@@ -1437,7 +1601,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
         metaParts.add(ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: colors.textDim));
       case GraphRefusalRow(:final String message):
         icon = ZI.alert;
-        main = _plain(message, base.copyWith(color: colors.textDim));
+        main = _PlainText(message, base.copyWith(color: colors.textDim));
     }
     final Widget content = Row(
       spacing: 10,
@@ -1447,36 +1611,40 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ],
     );
     final Widget built = ZsFieldListRow(
-      key: _rowKeys.length > i ? _rowKeys[i] : null,
+      key: field._rowKeys.length > i ? field._rowKeys[i] : null,
       active: active,
       icon: icon,
       leading: leading,
-      onPressed: row is GraphRefusalRow ? null : () => _pick(row),
+      onPressed: row is GraphRefusalRow ? null : () => field._pick(row),
       identifier: 'graph-search-row-$i',
       child: content,
     );
     // The field tracks the hovered row itself: the row's hover never moves the keyboard row. Only pointer motion
     // claims it (onHover), not onEnter, which also fires when a keyboard move scrolls a row under a still pointer.
     return MouseRegion(
-      onHover: (_) => _hoverAt(i),
-      onExit: (_) {
-        if (_hoverRow == i) {
-          setState(() => _hoverRow = -1);
-        }
-      },
+      onHover: (_) => field._hoverAt(i),
+      onExit: (_) => field._unhoverAt(i),
       child: dim ? Opacity(opacity: .5, child: built) : built,
     );
   }
+}
 
-  /// A ref row's buttons (Story 10.47): Track on an untracked remote ref, then New change here; each tooltip carries
-  /// its command, and while an action runs both are disabled with the reason. Null without either.
-  Widget? _refButtons(AppLocalizations s, GraphBookmarkRow row, int i) {
+/// A ref row's buttons: Track on an untracked remote ref, then New change here; each tooltip carries its command, and
+/// while an action runs both are disabled with the reason. The row shows them only with either action.
+class _RefButtons extends StatelessWidget {
+  const _RefButtons({required this.field, required this.row, required this.index});
+
+  final _SearchFieldController field;
+  final GraphBookmarkRow row;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
     final GraphAction? track = row.trackAction;
     final GraphNew? add = row.newAction;
-    if (track == null && add == null) {
-      return null;
-    }
-    final String? reason = _model.actionsEnabled ? null : s.bookmarksBusy;
+    final int i = index;
+    final String? reason = field._model.actionsEnabled ? null : s.bookmarksBusy;
     // A click on a disabled button must not reach the row's pick.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -1492,7 +1660,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
               cmd: track.command,
               child: ZsButton(
                 label: s.bookmarksTrack,
-                onPressed: reason == null ? () => _run(track) : null,
+                onPressed: reason == null ? () => field._run(track) : null,
                 disabledReason: reason,
                 identifier: 'graph-search-track-$i',
               ),
@@ -1506,7 +1674,7 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
                 label: s.refsNewHere,
                 size: ZsIconButtonSize.sm,
                 tooltip: false,
-                onPressed: reason == null ? () => _run(add) : null,
+                onPressed: reason == null ? () => field._run(add) : null,
                 disabledReason: reason,
                 identifier: 'graph-search-new-$i',
               ),
@@ -1515,34 +1683,44 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ),
     );
   }
+}
 
-  Widget _footer(BuildContext context, GraphSearchRow row) {
+/// The keyboard row's footer: what ↩ does on [row], and ⌘↩ on a ref row that can take a new change.
+class _SuggestionFooter extends StatelessWidget {
+  const _SuggestionFooter({required this.field, required this.row});
+
+  final _SearchFieldController field;
+  final GraphSearchRow row;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
+    final GraphSearchRow row = this.row;
     final TextStyle text = ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.2, color: colors.textDim);
     final TextStyle code = ZsType.id.copyWith(color: colors.textMuted);
     final Widget lead;
     String? key;
     switch (row) {
       case GraphMoreRow(:final GraphSearchScope scope):
-        lead = _plain(s.graphSearchNarrows(s.graphSearchScopePlural(scope.name)), text);
+        lead = _PlainText(s.graphSearchNarrows(s.graphSearchScopePlural(scope.name)), text);
         key = s.graphSearchKeyShow;
       case GraphChangeRow(change: GraphSearchChange(:final bool inView)) ||
           GraphBookmarkRow(change: GraphSearchChange(:final bool inView)):
-        lead = _plain(inView ? s.graphSearchSelects : s.graphSearchSwitches(GraphAllView.expression), text);
+        lead = _PlainText(inView ? s.graphSearchSelects : s.graphSearchSwitches(GraphAllView.expression), text);
         key = inView ? s.graphSearchKeySelect : s.graphSearchKeyShow;
       case GraphBookmarkRow():
-        lead = _plain(s.graphSearchSwitches(GraphAllView.expression), text);
+        lead = _PlainText(s.graphSearchSwitches(GraphAllView.expression), text);
         key = s.graphSearchKeyShow;
       case GraphFilterRow(:final GraphFilter filter):
-        lead = ZsTooltip(message: filter.command, child: _plain(filter.command, code));
+        lead = ZsTooltip(message: filter.command, child: _PlainText(filter.command, code));
         key = s.graphSearchKeyFilter;
       case GraphRefusalRow(:final String message):
-        lead = _plain(message, text);
+        lead = _PlainText(message, text);
     }
     final TextStyle keyStyle = _weight(text, 500).copyWith(color: colors.textMuted);
     // A ref row's second key: ⌘↩ runs New change here (Story 10.47).
-    final bool alt = row is GraphBookmarkRow && row.newAction != null && _model.actionsEnabled;
+    final bool alt = row is GraphBookmarkRow && row.newAction != null && field._model.actionsEnabled;
     return _FooterBox(
       child: Row(
         spacing: 16,
@@ -1570,15 +1748,18 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ),
     );
   }
+}
 
-  /// A revset error of the last request (item 8): jj's message, and the expression with its span underlined.
-  Widget? _errorFooter(BuildContext context) {
-    final ZanshinFfiException? error = _model.revsetError;
-    if (error == null) {
-      return null;
-    }
+/// A revset error of the last request (item 8): jj's message, and the expression with its span underlined.
+class _ErrorFooter extends StatelessWidget {
+  const _ErrorFooter({required this.error, required this.expression});
+
+  final ZanshinFfiException error;
+  final String expression;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final String expression = _model.request?.revset ?? '';
     final RevsetSpan? span = error.revsetError?.span;
     final TextStyle code = ZsType.id.copyWith(color: colors.textMuted);
     final List<InlineSpan> parts;
@@ -1620,38 +1801,30 @@ class _GraphSearchFieldState extends State<GraphSearchField> {
       ),
     );
   }
-
-  /// What VoiceOver reads for the keyboard row; null without one.
-  String? _activeLabel(AppLocalizations s) {
-    final int active = _list.active;
-    if (_popup == _Popup.menu && active >= 0 && active < _menu.length) {
-      final _MenuRow row = _menu[active];
-      return switch (row.kind) {
-        _MenuKind.variant => _variantName(s, row.variant!),
-        _MenuKind.change => s.graphSearchScope(GraphSearchScope.change.name),
-        _MenuKind.bookmark => s.graphSearchScope(GraphSearchScope.bookmark.name),
-        _MenuKind.tag => s.graphSearchScope(GraphSearchScope.tag.name),
-        _MenuKind.author => s.graphSearchScope(GraphSearchScope.author.name),
-        _MenuKind.file => s.graphSearchScope(GraphSearchScope.file.name),
-        _MenuKind.description => s.graphSearchScope(GraphSearchScope.description.name),
-        _MenuKind.edit => s.graphSearchEditConfigurations,
-      };
-    }
-    if (_popup == _Popup.suggestions && active >= 0 && active < _rows.length) {
-      return switch (_rows[active]) {
-        GraphChangeRow(:final GraphSearchChange change) => '${change.key} ${change.subject ?? ''}'.trim(),
-        GraphBookmarkRow(:final String name) => name,
-        GraphFilterRow(:final GraphFilter filter) => filter.command,
-        GraphMoreRow(:final GraphSearchScope scope, :final int count) => s.graphSearchMore(
-          count,
-          s.graphSearchScope(scope.name),
-        ),
-        GraphRefusalRow(:final String message) => message,
-      };
-    }
-    return null;
-  }
 }
+
+/// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
+/// recorded on.
+GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
+  GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
+    final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
+    final String key = ref?.key ?? changeId;
+    return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
+  }(),
+  GraphRecentGoTo(:final String changeId) => GraphChangeRow(
+    index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
+    GraphChangeMatch.recent,
+    score: 0,
+  ),
+  GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
+    filter,
+    GraphFilterRowKind.recent,
+    filter.value,
+    score: 0,
+  ),
+};
+
+String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
 
 String _scopeIcon(GraphSearchScope scope) => switch (scope) {
   GraphSearchScope.any => ZI.search,
@@ -1706,6 +1879,50 @@ Widget graphSearchHighlight(
     spans.add(TextSpan(text: text.substring(a, b), style: part));
   }
   return Text.rich(TextSpan(children: spans), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false);
+}
+
+/// One line of [text] in [style], cut with an ellipsis.
+class _PlainText extends StatelessWidget {
+  const _PlainText(this.text, this.style);
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: style);
+}
+
+/// A change id with jj's shortest unique prefix bold, max(prefix, 8) characters, one text (decision 16.35).
+class _ChangeId extends StatelessWidget {
+  const _ChangeId(this.id, this.prefix, {this.small = false});
+
+  final String id;
+  final int prefix;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final int shown = math.min(id.length, math.max(prefix, 8));
+    final int bold = math.min(prefix, shown);
+    final TextStyle style = (small ? ZsType.id : ZsType.id.copyWith(fontSize: ZsType.fsMd)).copyWith(
+      color: colors.textMuted,
+    );
+    return Text.rich(
+      TextSpan(
+        children: <TextSpan>[
+          TextSpan(
+            text: id.substring(0, bold),
+            style: _weight(style, 600).copyWith(color: colors.text),
+          ),
+          TextSpan(text: id.substring(bold, shown), style: style),
+        ],
+      ),
+      maxLines: 1,
+      softWrap: false,
+    );
+  }
 }
 
 /// `$`: a variant that draws the graph (DS search.css:22).
@@ -1875,6 +2092,9 @@ class _FooterBox extends StatelessWidget {
 }
 
 /// The field's ✕ (DS search.css:30-32): 22 px, radius `--radius-sm`. It takes no focus, so a click keeps the field's.
+// WHY: the hover and press looks must end with the button's element (a MouseRegion that leaves the tree reports no
+// exit, and the ✕ leaves it when the field clears), and only a State sees that; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _ClearButton extends StatefulWidget {
   const _ClearButton({required this.tooltip, required this.onPressed});
 
@@ -1973,9 +2193,6 @@ class GraphSearchShortcuts extends StatelessWidget {
   /// The shortcuts of [search] over [child].
   const GraphSearchShortcuts({required this.search, required this.child, super.key});
 
-  static bool _inTextField() =>
-      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-
   /// The search; null (no project open) ignores every key, so the window keeps its tree when one opens.
   final GraphSearchController? search;
 
@@ -1987,22 +2204,39 @@ class GraphSearchShortcuts extends StatelessWidget {
     canRequestFocus: false,
     skipTraversal: true,
     includeSemantics: false,
-    onKeyEvent: (node, event) {
-      if (event is! KeyDownEvent || ModalRoute.of(context)?.isCurrent == false) {
-        return KeyEventResult.ignored;
-      }
-      final HardwareKeyboard keys = HardwareKeyboard.instance;
-      final bool slash =
-          (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
-          !keys.isMetaPressed &&
-          !keys.isControlPressed &&
-          !keys.isAltPressed &&
-          !_inTextField();
-      if (slash && (search?.focusField() ?? false)) {
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    },
+    onKeyEvent: _SlashKey(context, search).onKey,
     child: child,
   );
+}
+
+/// The `/` key of a [GraphSearchShortcuts] built in [context].
+class _SlashKey {
+  const _SlashKey(this.context, this.search);
+
+  static bool _inTextField() =>
+      FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+
+  /// The shortcuts' element; it tells whether a modal route covers them.
+  final BuildContext context;
+
+  /// The search the key focuses; null ignores every key.
+  final GraphSearchController? search;
+
+  /// `/` outside a text field and below no modal route focuses [search]'s field.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
+    final HardwareKeyboard keys = HardwareKeyboard.instance;
+    final bool slash =
+        (event.character == '/' || event.logicalKey == LogicalKeyboardKey.slash) &&
+        !keys.isMetaPressed &&
+        !keys.isControlPressed &&
+        !keys.isAltPressed &&
+        !_inTextField();
+    if (slash && (search?.focusField() ?? false)) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 }

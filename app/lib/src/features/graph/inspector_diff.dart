@@ -58,6 +58,9 @@ int diffNewLineOf(Hunk hunk, HunkLine line) {
 /// The diff header's path (Story 10.39; design inspector-study.css:190-194): the name (500) then the folder dimmed,
 /// cut as a file row's. With [copyPath] a flat button — "Click to copy …" its tooltip — that copies it and shows
 /// "Copied" in `--add` for 1.3 s; without, plain text.
+// WHY: the "Copied" mark and its timer last as long as this path's element (another path clears them), and no owner
+// outside it lives exactly that long; no accepted reason, for Ralph.
+// ignore: inject_lints/avoid_stateful_widget
 class _DiffPath extends StatefulWidget {
   const _DiffPath({required this.path, required this.copyPath});
 
@@ -69,28 +72,94 @@ class _DiffPath extends StatefulWidget {
 }
 
 class _DiffPathState extends State<_DiffPath> {
-  Timer? _timer;
-  var _copied = false;
+  late final _copy = _PathCopyController(context);
 
   @override
   void didUpdateWidget(_DiffPath oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.path != widget.path) {
-      _timer?.cancel();
-      _copied = false;
+      _copy.reset();
     }
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _copy.dispose();
     super.dispose();
   }
 
   @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _copy,
+    builder: (context, _) => _DiffPathLabel(path: widget.path, copyPath: widget.copyPath, controller: _copy),
+  );
+}
+
+/// The diff header path's copy: it copies the path, announces it and shows "Copied" for 1.3 s. It notifies where the
+/// path used to rebuild.
+class _PathCopyController extends ChangeNotifier {
+  _PathCopyController(this.context);
+
+  /// The path's element; the announcement goes out from it.
+  final BuildContext context;
+
+  /// Whether "Copied" shows.
+  var copied = false;
+
+  Timer? _timer;
+
+  // Stands in for the State's `mounted`: the clipboard write and the timer may finish after the path is gone.
+  var _disposed = false;
+
+  /// Hides "Copied" without a rebuild: the path is about to show another file.
+  void reset() {
+    _timer?.cancel();
+    copied = false;
+  }
+
+  /// Copies [text], announces it and shows "Copied" for 1.3 s; a refused write does nothing.
+  Future<void> copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on PlatformException {
+      return;
+    }
+    // The element is unmounted exactly when the controller is disposed; the lint knows only `context.mounted`.
+    if (_disposed || !context.mounted) {
+      return;
+    }
+    announceCopied(context);
+    _timer?.cancel();
+    copied = true;
+    notifyListeners();
+    _timer = Timer(const Duration(milliseconds: 1300), () {
+      if (!_disposed) {
+        copied = false;
+        notifyListeners();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// [_DiffPath]'s content: the label, as a copy button with its "Copied" mark when there is a [copyPath].
+class _DiffPathLabel extends StatelessWidget {
+  const _DiffPathLabel({required this.path, required this.copyPath, required this.controller});
+
+  final String path;
+  final String? copyPath;
+  final _PathCopyController controller;
+
+  @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final ({String name, String head, String tail}) parts = inspectorPathParts(widget.path);
+    final ({String name, String head, String tail}) parts = inspectorPathParts(path);
     final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsXs);
     final Widget label = InspectorPathLabel(
       name: parts.name,
@@ -103,7 +172,7 @@ class _DiffPathState extends State<_DiffPath> {
       ),
       folderStyle: style.copyWith(color: colors.textFaint),
     );
-    final String? copyPath = widget.copyPath;
+    final String? copyPath = this.copyPath;
     if (copyPath == null) {
       return label;
     }
@@ -112,11 +181,11 @@ class _DiffPathState extends State<_DiffPath> {
       message: strings.inspectorCopyPath(copyPath),
       child: ZsControlCore(
         identifier: 'inspector-diff-path',
-        onActivate: () => unawaited(_copy(copyPath)),
+        onActivate: () => unawaited(controller.copy(copyPath)),
         cursor: SystemMouseCursors.click,
         ring: ZsRingPlacement.inside,
         ringRadius: 6,
-        semantics: SemanticsProperties(button: true, label: widget.path, hint: strings.inspectorCopyPathHint),
+        semantics: SemanticsProperties(button: true, label: path, hint: strings.inspectorCopyPathHint),
         builder: (context, status) => Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
           decoration: BoxDecoration(
@@ -128,7 +197,7 @@ class _DiffPathState extends State<_DiffPath> {
             spacing: 8,
             children: <Widget>[
               Flexible(child: label),
-              if (_copied)
+              if (controller.copied)
                 Text(
                   strings.inspectorIdCopied,
                   key: const ValueKey<String>('inspector-diff-path-copied'),
@@ -139,25 +208,6 @@ class _DiffPathState extends State<_DiffPath> {
         ),
       ),
     );
-  }
-
-  Future<void> _copy(String text) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-    } on PlatformException {
-      return;
-    }
-    if (!mounted) {
-      return;
-    }
-    announceCopied(context);
-    _timer?.cancel();
-    setState(() => _copied = true);
-    _timer = Timer(const Duration(milliseconds: 1300), () {
-      if (mounted) {
-        setState(() => _copied = false);
-      }
-    });
   }
 }
 
@@ -1136,15 +1186,27 @@ class InspectorDiffView extends StatelessWidget {
   final ValueChanged<DiffLayoutSetting> onLayoutChanged;
 
   @override
-  Widget build(BuildContext context) =>
-      LayoutBuilder(builder: (context, constraints) => _build(context, bounded: constraints.hasBoundedHeight));
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _DiffViewFrame(view: this, bounded: constraints.hasBoundedHeight),
+  );
+}
 
-  Widget _build(BuildContext context, {required bool bounded}) {
+/// [InspectorDiffView]'s well: the bar over the body, filling a [bounded] height or keeping its content's.
+class _DiffViewFrame extends StatelessWidget {
+  const _DiffViewFrame({required this.view, required this.bounded});
+
+  final InspectorDiffView view;
+  final bool bounded;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final ValueChanged<bool>? onViewedChanged = this.onViewedChanged;
-    final bool viewed = this.viewed && onViewedChanged != null;
+    final ValueChanged<bool>? onViewedChanged = view.onViewedChanged;
+    final bool viewed = view.viewed && onViewedChanged != null;
+    final bool? modePicked = view.modePicked;
+    final DiffLayoutSetting layout = view.layout;
     final Widget body;
     if (onViewedChanged != null && viewed) {
       body = _FlatButton(
@@ -1169,11 +1231,11 @@ class InspectorDiffView extends StatelessWidget {
           ),
         ),
       );
-    } else if (error case final ZanshinFfiException error?) {
-      body = _note(context, error.context ?? error.code);
-    } else if (diff case final FileDiff diff?) {
+    } else if (view.error case final ZanshinFfiException error?) {
+      body = InspectorDiffView._note(context, error.context ?? error.code);
+    } else if (view.diff case final FileDiff diff?) {
       final Widget mode = modePicked == null
-          ? _note(context, strings.inspectorDiffModeChange)
+          ? InspectorDiffView._note(context, strings.inspectorDiffModeChange)
           : Padding(
               padding: const EdgeInsets.only(left: 10),
               child: Row(
@@ -1182,13 +1244,13 @@ class InspectorDiffView extends StatelessWidget {
                     value: modePicked,
                     child: ZsCheckbox(
                       value: modePicked,
-                      onChanged: (_) => onModeToggled?.call(),
+                      onChanged: (_) => view.onModeToggled?.call(),
                       label: strings.inspectorModeCheck,
                       size: ZsCheckboxSize.sm,
                       identifier: 'inspector-mode-check',
                     ),
                   ),
-                  Expanded(child: _note(context, strings.inspectorDiffModeChange)),
+                  Expanded(child: InspectorDiffView._note(context, strings.inspectorDiffModeChange)),
                 ],
               ),
             );
@@ -1197,26 +1259,26 @@ class InspectorDiffView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (diff.modeChange) mode,
-                _note(context, strings.inspectorDiffBinary),
+                InspectorDiffView._note(context, strings.inspectorDiffBinary),
               ],
             )
           : diff.hunks.isEmpty
-          ? (diff.modeChange ? mode : _note(context, strings.inspectorDiffNoLines))
+          ? (diff.modeChange ? mode : InspectorDiffView._note(context, strings.inspectorDiffNoLines))
           : _DiffBody(
               // A new file starts at the top and the left; its opened parts reset with the file and the mode.
-              key: ValueKey<(String, DiffWhitespaceSetting)>((path, whitespace)),
+              key: ValueKey<(String, DiffWhitespaceSetting)>((view.path, view.whitespace)),
               diff: diff,
-              ignoring: ignoring,
-              revealAll: revealAll,
+              ignoring: view.ignoring,
+              revealAll: view.revealAll,
               mode: diff.modeChange ? mode : null,
               layout: layout,
-              wordMarks: wordMarks,
+              wordMarks: view.wordMarks,
               bounded: bounded,
-              readLines: readLines,
-              linesRevision: linesRevision,
-              partPicked: partPicked,
-              onPartToggled: onPartToggled,
-              lineMenu: lineMenu,
+              readLines: view.readLines,
+              linesRevision: view.linesRevision,
+              partPicked: view.partPicked,
+              onPartToggled: view.onPartToggled,
+              lineMenu: view.lineMenu,
             );
     } else {
       body = const SizedBox.shrink();
@@ -1246,7 +1308,7 @@ class InspectorDiffView extends StatelessWidget {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: _DiffPath(path: path, copyPath: copyPath),
+                    child: _DiffPath(path: view.path, copyPath: view.copyPath),
                   ),
                 ),
                 ZsSegmented<DiffLayoutSetting>(
@@ -1254,7 +1316,7 @@ class InspectorDiffView extends StatelessWidget {
                   label: strings.inspectorDiffLayout,
                   identifier: 'inspector-diff-layout',
                   value: layout,
-                  onChanged: onLayoutChanged,
+                  onChanged: view.onLayoutChanged,
                   segments: <ZsSegment<DiffLayoutSetting>>[
                     ZsSegment(
                       value: DiffLayoutSetting.unified,
@@ -1273,8 +1335,8 @@ class InspectorDiffView extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 8),
                     child: _ViewedToggle(viewed: viewed, onChanged: onViewedChanged),
                   ),
-                if (onWhitespaceChanged case final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged)
-                  _optionsMenu(strings, onWhitespaceChanged),
+                if (view.onWhitespaceChanged case final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged)
+                  _DiffOptionsMenu(view: view, onWhitespaceChanged: onWhitespaceChanged),
               ],
             ),
           ),
@@ -1288,11 +1350,21 @@ class InspectorDiffView extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// The diff options menu (Story 10.33): the last control, its glyph `--accent` while a value is off its default.
-  Widget _optionsMenu(AppLocalizations strings, ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged) {
+/// The diff options menu (Story 10.33): the last control, its glyph `--accent` while a value is off its default.
+class _DiffOptionsMenu extends StatelessWidget {
+  const _DiffOptionsMenu({required this.view, required this.onWhitespaceChanged});
+
+  final InspectorDiffView view;
+  final ValueChanged<DiffWhitespaceSetting> onWhitespaceChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final DiffWhitespaceSetting whitespace = view.whitespace;
     final String mode = diffWhitespaceLabel(strings, whitespace);
-    final int? lines = contextLines;
+    final int? lines = view.contextLines;
     return ZsMenuButton(
       label: lines == null ? strings.inspectorDiffOptionsUnreadable(mode) : strings.inspectorDiffOptions(mode, lines),
       icon: ZI.viewOptions,
@@ -1305,8 +1377,8 @@ class InspectorDiffView extends StatelessWidget {
         whitespace: whitespace,
         onWhitespaceChanged: onWhitespaceChanged,
         contextLines: lines,
-        contextFromRepo: contextFromRepo,
-        onContextLinesChanged: onContextLinesChanged,
+        contextFromRepo: view.contextFromRepo,
+        onContextLinesChanged: view.onContextLinesChanged,
       ),
     );
   }
@@ -1455,6 +1527,8 @@ class InspectorTextButton extends StatelessWidget {
 
 /// The lines of one file's hunks with their scrolling (see [InspectorDiffView]): keyed by the path, so a new file
 /// starts at the top and the left.
+// WHY: Flutter needs a State for the body's vertical and horizontal ScrollControllers.
+// ignore: inject_lints/avoid_stateful_widget
 class _DiffBody extends StatefulWidget {
   const _DiffBody({
     required this.diff,
@@ -1490,30 +1564,65 @@ class _DiffBody extends StatefulWidget {
 }
 
 class _DiffBodyState extends State<_DiffBody> {
+  late final _body = _DiffBodyController(this);
+
+  @override
+  void didUpdateWidget(_DiffBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _body.follow(oldWidget);
+  }
+
+  @override
+  void dispose() {
+    _body.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _body,
+    builder: (context, _) => _DiffBodyLines(controller: _body),
+  );
+}
+
+/// What a [_DiffBody] owns beside its widget: the scroll controllers, the line menu, the opened gaps with their reads,
+/// and the part the pointer rests on. It reads the body's widget and context through the state it lives and dies with,
+/// and notifies where the body used to rebuild.
+class _DiffBodyController extends ChangeNotifier {
+  _DiffBodyController(this._state);
+
+  final _DiffBodyState _state;
+
   // Unbounded, the vertical controller stays unattached: the body scrolls only sideways, its host scrolls it down.
-  final _vertical = ScrollController();
-  final _horizontal = ScrollController();
+  final vertical = ScrollController();
+  final horizontal = ScrollController();
 
   // The line menu (Story 10.39): its rows are built for the line it opens on, when it opens.
-  final _menu = ZsMenuController();
-  var _menuEntries = const <ZsMenuEntry>[];
+  final menu = ZsMenuController();
+  var menuEntries = const <ZsMenuEntry>[];
 
   // The gaps the user opened, by their first left number (Story 10.41); the key resets them with the file and the mode.
-  final _opened = <int>{};
+  final opened = <int>{};
 
   // The unchanged gaps the user opened (Story 10.43), by their first left line; the key resets them with the file and
   // the mode, a new diff (another fingerprint) here, and a new lines revision reads them again. A read in flight belongs
   // to its generation.
-  final _gaps = <int, DiffGapOpen>{};
-  final _reading = <int>{};
+  final gaps = <int, DiffGapOpen>{};
+  final reading = <int>{};
   var _generation = 0;
 
   // The part whose checkbox the pointer rests on: its rows show the pick edge.
-  ({int hunk, int part})? _hot;
+  ({int hunk, int part})? hot;
+
+  // Stands in for the State's `mounted`: a read may finish after the body is gone.
+  var _disposed = false;
+
+  /// The body's widget.
+  _DiffBody get widget => _state.widget;
 
   /// The number columns' width in digits: the largest number the file can show, so every hunk's numbers line up and a
   /// gap that opens keeps them in place.
-  int get _digits {
+  int get digits {
     var largest = 0;
     final FileDiff? ignoring = widget.ignoring;
     final Iterable<HunkLine> lines = ignoring == null
@@ -1528,9 +1637,8 @@ class _DiffBodyState extends State<_DiffBody> {
     return '$largest'.length;
   }
 
-  @override
-  void didUpdateWidget(_DiffBody oldWidget) {
-    super.didUpdateWidget(oldWidget);
+  /// The body got [oldWidget]'s successor: a new diff drops the opened gaps, a new lines revision reads them again.
+  void follow(_DiffBody oldWidget) {
     final FileDiff old = oldWidget.diff;
     final FileDiff now = widget.diff;
     // The fingerprint ignores line numbers: a reload that only shifts the hunks moves every gap too.
@@ -1541,33 +1649,137 @@ class _DiffBodyState extends State<_DiffBody> {
           (i) => old.hunks[i].before != now.hunks[i].before || old.hunks[i].after != now.hunks[i].after,
         );
     if (old.fingerprint != now.fingerprint || moved) {
-      _gaps.clear();
-      _reading.clear();
+      gaps.clear();
+      reading.clear();
       _generation++;
       // A box that unmounts under the pointer reports no exit.
-      _hot = null;
+      hot = null;
     } else if (oldWidget.linesRevision != widget.linesRevision) {
       // Same changes at another revision (a rewrite): the unchanged lines may differ, so open gaps read again.
-      _reading.clear();
+      reading.clear();
       _generation++;
-      for (final MapEntry<int, DiffGapOpen>(:key, :value) in _gaps.entries.toList()) {
+      for (final MapEntry<int, DiffGapOpen>(:key, :value) in gaps.entries.toList()) {
         unawaited(_reread(key, value));
       }
     }
     if (widget.partPicked == null) {
-      _hot = null;
+      hot = null;
     }
+  }
+
+  /// The pointer entered [part]'s checkbox in the hunk at [hunk], or left it (null).
+  void hover(int hunk, int? part) {
+    hot = part == null ? null : (hunk: hunk, part: part);
+    notifyListeners();
+  }
+
+  /// Opens the line menu for [line] at the pointer's [global] position.
+  void openLineMenu(int line, Offset global) {
+    final List<ZsMenuEntry> Function(BuildContext context, int line)? build = widget.lineMenu;
+    final BuildContext context = _state.context;
+    final box = context.findRenderObject() as RenderBox?;
+    if (build == null || box == null) {
+      return;
+    }
+    menuEntries = build(context, line);
+    notifyListeners();
+    menu.open(position: box.globalToLocal(global));
+  }
+
+  /// Opens or closes the whitespace gap at [key].
+  void toggleGap(int key) {
+    if (!opened.remove(key)) {
+      opened.add(key);
+    }
+    notifyListeners();
+  }
+
+  /// Reads the open gap at [key] again over its range and keeps its [open] extent; meanwhile its old lines show and its
+  /// controls are inert. A refusal or an empty read closes it.
+  Future<void> _reread(int key, DiffGapOpen open) async {
+    final Future<List<HunkLine>> Function(int start, int end)? read = widget.readLines;
+    final int? end = open.lines.lastOrNull?.left;
+    if (read == null || end == null) {
+      gaps.remove(key);
+      return;
+    }
+    final int generation = _generation;
+    reading.add(key);
+    List<HunkLine>? lines;
+    try {
+      lines = await read(key, end);
+    } on ZanshinFfiException {
+      // The read already logged it.
+    }
+    if (_disposed || generation != _generation) {
+      return;
+    }
+    reading.remove(key);
+    if (lines == null || lines.isEmpty) {
+      gaps.remove(key);
+    } else {
+      gaps[key] = DiffGapOpen(down: open.down, up: open.up, lines: lines);
+    }
+    notifyListeners();
+  }
+
+  /// Opens [gap] by [how]: its first 20 lines, its last 20, or all of them. The first use reads the gap's whole range
+  /// once; while it runs the gap's controls are inert, and a refusal leaves it closed.
+  Future<void> expand(DiffUnchangedRow gap, DiffGapExpand how) async {
+    final Future<List<HunkLine>> Function(int start, int end)? read = widget.readLines;
+    if (read == null || reading.contains(gap.key)) {
+      return;
+    }
+    DiffGapOpen state = gaps[gap.key] ?? const DiffGapOpen();
+    if (!gaps.containsKey(gap.key)) {
+      final int generation = _generation;
+      reading.add(gap.key);
+      notifyListeners();
+      List<HunkLine>? lines;
+      try {
+        lines = await read(gap.key, gap.end);
+      } on ZanshinFfiException {
+        // A refusal leaves the gap closed; the read already logged it.
+      } finally {
+        // Any failure frees the controls again, so a later click retries.
+        if (!_disposed && generation == _generation) {
+          reading.remove(gap.key);
+          notifyListeners();
+        }
+      }
+      if (lines == null || _disposed || generation != _generation) {
+        return;
+      }
+      state = DiffGapOpen(lines: lines);
+    }
+    final DiffGapOpen grown = switch (how) {
+      DiffGapExpand.down => DiffGapOpen(down: state.down + diffGapStep, up: state.up, lines: state.lines),
+      DiffGapExpand.up => DiffGapOpen(down: state.down, up: state.up + diffGapStep, lines: state.lines),
+      DiffGapExpand.all => DiffGapOpen(down: gap.end - gap.key - state.up, up: state.up, lines: state.lines),
+    };
+    gaps[gap.key] = grown;
+    notifyListeners();
   }
 
   @override
   void dispose() {
-    _vertical.dispose();
-    _horizontal.dispose();
+    _disposed = true;
+    vertical.dispose();
+    horizontal.dispose();
     super.dispose();
   }
+}
+
+/// [_DiffBody]'s content: its hunks with gap rows between them, scrolling as the body is bounded or not, under the line
+/// menu when there is one.
+class _DiffBodyLines extends StatelessWidget {
+  const _DiffBodyLines({required this.controller});
+
+  final _DiffBodyController controller;
 
   @override
   Widget build(BuildContext context) {
+    final _DiffBody widget = controller.widget;
     final ZsColors colors = ZsColors.of(context);
     final unified = widget.layout == DiffLayoutSetting.unified;
     final bool Function(HunkKey part)? partPicked = widget.partPicked;
@@ -1579,7 +1791,7 @@ class _DiffBodyState extends State<_DiffBody> {
         // Any picked part of the exact hunk opens every gap, without Hide: a pick never takes a line not seen.
         final bool revealed = widget.revealAll || block.exact.sections.any((part) => partPicked?.call(part) ?? false);
         hunks.add(block.hunk);
-        base.add(diffBlockRows(block, opened: _opened, revealed: revealed));
+        base.add(diffBlockRows(block, opened: controller.opened, revealed: revealed));
         parts.add(block.parts);
       }
     } else {
@@ -1595,7 +1807,7 @@ class _DiffBodyState extends State<_DiffBody> {
       // A file that changed only in whitespace has no hunk at `-w`: jj prints no context for it, so a gap could not
       // open; it gets none.
       leftLineCount: widget.ignoring?.hunks.isEmpty ?? false ? 0 : widget.diff.leftLineCount,
-      open: _gaps,
+      open: controller.gaps,
     );
     final Future<List<HunkLine>> Function(int start, int end)? readLines = widget.readLines;
     if (hunks.isEmpty) {
@@ -1613,7 +1825,7 @@ class _DiffBodyState extends State<_DiffBody> {
     }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final int digits = _digits;
+        final int digits = controller.digits;
         final painter = TextPainter(
           text: TextSpan(text: '0' * digits, style: CodeStyleScope.of(context)),
           textDirection: TextDirection.ltr,
@@ -1621,11 +1833,14 @@ class _DiffBodyState extends State<_DiffBody> {
         )..layout();
         final double numberWidth = painter.width.ceilToDouble();
         painter.dispose();
+        final ScrollController vertical = controller.vertical;
+        final ScrollController horizontal = controller.horizontal;
         final pin = DiffPin(
-          horizontal: unified ? _horizontal : null,
+          horizontal: unified ? horizontal : null,
           digits: digits,
           numberWidth: numberWidth,
         );
+        final ({int hunk, int part})? hot = controller.hot;
         // 4 points above the first row and below the last, as the hunks had before their header went: the overlay
         // scroll bar stays off the last row.
         final Widget all = Column(
@@ -1642,17 +1857,17 @@ class _DiffBodyState extends State<_DiffBody> {
                   hunk: hunks[i],
                   rows: shown[i].rows,
                   parts: parts[i],
-                  onGapToggled: _toggleGap,
-                  onExpand: readLines == null ? null : (gap, how) => unawaited(_expand(gap, how)),
-                  reading: _reading,
+                  onGapToggled: controller.toggleGap,
+                  onExpand: readLines == null ? null : (gap, how) => unawaited(controller.expand(gap, how)),
+                  reading: controller.reading,
                   layout: widget.layout,
                   pin: pin,
                   wordMarks: widget.wordMarks,
                   partPicked: widget.partPicked,
                   onPartToggled: widget.onPartToggled,
-                  hotPart: _hot?.hunk == i ? _hot?.part : null,
-                  onHotPart: (part) => setState(() => _hot = part == null ? null : (hunk: i, part: part)),
-                  onLineMenu: widget.lineMenu == null ? null : _openLineMenu,
+                  hotPart: hot?.hunk == i ? hot?.part : null,
+                  onHotPart: (part) => controller.hover(i, part),
+                  onLineMenu: widget.lineMenu == null ? null : controller.openLineMenu,
                 ),
               ),
             const SizedBox(height: 4),
@@ -1661,7 +1876,7 @@ class _DiffBodyState extends State<_DiffBody> {
         // Unified: one horizontal unit for the whole file, every line as wide as the widest.
         final Widget lines = unified
             ? SingleChildScrollView(
-                controller: _horizontal,
+                controller: horizontal,
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
@@ -1675,21 +1890,21 @@ class _DiffBodyState extends State<_DiffBody> {
             : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[mode, lines]);
         if (widget.bounded) {
           content = ZsScrollArea(
-            controller: _vertical,
-            horizontalController: unified ? _horizontal : null,
+            controller: vertical,
+            horizontalController: unified ? horizontal : null,
             identifier: 'inspector-diff-body',
-            child: SingleChildScrollView(controller: _vertical, child: content),
+            child: SingleChildScrollView(controller: vertical, child: content),
           );
         } else if (unified) {
-          content = ZsScrollArea(controller: _vertical, horizontalController: _horizontal, child: content);
+          content = ZsScrollArea(controller: vertical, horizontalController: horizontal, child: content);
         }
         if (widget.lineMenu == null) {
           return SelectionArea(child: content);
         }
         // The line menu replaces the selection's own right-click menu.
         return ZsMenuAnchor(
-          controller: _menu,
-          entries: _menuEntries,
+          controller: controller.menu,
+          entries: controller.menuEntries,
           identifier: 'inspector-line-menu',
           maxWidth: inspectorMenuMaxWidth,
           cmdMaxWidth: inspectorMenuHintMaxWidth,
@@ -1698,83 +1913,6 @@ class _DiffBodyState extends State<_DiffBody> {
         );
       },
     );
-  }
-
-  void _openLineMenu(int line, Offset global) {
-    final List<ZsMenuEntry> Function(BuildContext context, int line)? build = widget.lineMenu;
-    final box = context.findRenderObject() as RenderBox?;
-    if (build == null || box == null) {
-      return;
-    }
-    setState(() => _menuEntries = build(context, line));
-    _menu.open(position: box.globalToLocal(global));
-  }
-
-  void _toggleGap(int key) => setState(() => _opened.remove(key) || _opened.add(key));
-
-  /// Reads the open gap at [key] again over its range and keeps its [open] extent; meanwhile its old lines show and its
-  /// controls are inert. A refusal or an empty read closes it.
-  Future<void> _reread(int key, DiffGapOpen open) async {
-    final Future<List<HunkLine>> Function(int start, int end)? read = widget.readLines;
-    final int? end = open.lines.lastOrNull?.left;
-    if (read == null || end == null) {
-      _gaps.remove(key);
-      return;
-    }
-    final int generation = _generation;
-    _reading.add(key);
-    List<HunkLine>? lines;
-    try {
-      lines = await read(key, end);
-    } on ZanshinFfiException {
-      // The read already logged it.
-    }
-    if (!mounted || generation != _generation) {
-      return;
-    }
-    setState(() {
-      _reading.remove(key);
-      if (lines == null || lines.isEmpty) {
-        _gaps.remove(key);
-      } else {
-        _gaps[key] = DiffGapOpen(down: open.down, up: open.up, lines: lines);
-      }
-    });
-  }
-
-  /// Opens [gap] by [how]: its first 20 lines, its last 20, or all of them. The first use reads the gap's whole range
-  /// once; while it runs the gap's controls are inert, and a refusal leaves it closed.
-  Future<void> _expand(DiffUnchangedRow gap, DiffGapExpand how) async {
-    final Future<List<HunkLine>> Function(int start, int end)? read = widget.readLines;
-    if (read == null || _reading.contains(gap.key)) {
-      return;
-    }
-    DiffGapOpen state = _gaps[gap.key] ?? const DiffGapOpen();
-    if (!_gaps.containsKey(gap.key)) {
-      final int generation = _generation;
-      setState(() => _reading.add(gap.key));
-      List<HunkLine>? lines;
-      try {
-        lines = await read(gap.key, gap.end);
-      } on ZanshinFfiException {
-        // A refusal leaves the gap closed; the read already logged it.
-      } finally {
-        // Any failure frees the controls again, so a later click retries.
-        if (mounted && generation == _generation) {
-          setState(() => _reading.remove(gap.key));
-        }
-      }
-      if (lines == null || !mounted || generation != _generation) {
-        return;
-      }
-      state = DiffGapOpen(lines: lines);
-    }
-    final DiffGapOpen opened = switch (how) {
-      DiffGapExpand.down => DiffGapOpen(down: state.down + diffGapStep, up: state.up, lines: state.lines),
-      DiffGapExpand.up => DiffGapOpen(down: state.down, up: state.up + diffGapStep, lines: state.lines),
-      DiffGapExpand.all => DiffGapOpen(down: gap.end - gap.key - state.up, up: state.up, lines: state.lines),
-    };
-    setState(() => _gaps[gap.key] = opened);
   }
 }
 
@@ -1907,60 +2045,100 @@ class InspectorDiffHunk extends StatelessWidget {
   /// Whether the hunk shows its parts: picks are possible and it has any.
   bool get _parts => partPicked != null && _partCount > 0;
 
-  @override
-  Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    return layout == DiffLayoutSetting.unified ? _unified(context, colors) : _sideBySide(context, colors);
-  }
+  /// Its part picks.
+  _HunkPicks get _picks => _HunkPicks(this);
 
-  /// [child] answering a right-click as [line]'s, when there is a line menu.
-  Widget _menuOn(HunkLine line, Widget child) {
-    final void Function(int line, Offset global)? onLineMenu = this.onLineMenu;
-    return onLineMenu == null
-        ? child
-        : GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onSecondaryTapUp: (details) => onLineMenu(diffNewLineOf(hunk, line), details.globalPosition),
-            child: child,
-          );
-  }
+  @override
+  Widget build(BuildContext context) =>
+      layout == DiffLayoutSetting.unified ? _UnifiedHunk(view: this) : _SideBySideHunk(view: this);
+}
+
+/// The part picks of an [InspectorDiffHunk]: the sections each part ties, its pick and its toggle, and which rows lead
+/// with the part gutter or carry the pick edge.
+class _HunkPicks {
+  const _HunkPicks(this.view);
+
+  final InspectorDiffHunk view;
 
   /// The sections of [part].
-  List<HunkKey> _sectionsOf(int part) => parts?[part] ?? <HunkKey>[hunk.sections[part]];
+  List<HunkKey> sectionsOf(int part) => view.parts?[part] ?? <HunkKey>[view.hunk.sections[part]];
 
   /// [part]'s pick: all its sections, none, or null for some.
-  bool? _partState(int part) {
-    final List<HunkKey> keys = _sectionsOf(part);
-    final int n = keys.where(partPicked!).length;
+  bool? stateOf(int part) {
+    final List<HunkKey> keys = sectionsOf(part);
+    final int n = keys.where(view.partPicked!).length;
     return n == 0 ? false : (n == keys.length ? true : null);
   }
 
   /// Toggles [part] as a hunk toggles: all picked → none, else → all.
-  void _togglePart(int part) {
-    final bool pick = !(_partState(part) ?? false);
-    for (final HunkKey key in _sectionsOf(part)) {
-      if (partPicked!(key) != pick) {
-        onPartToggled?.call(key);
+  void toggle(int part) {
+    final bool pick = !(stateOf(part) ?? false);
+    for (final HunkKey key in sectionsOf(part)) {
+      if (view.partPicked!(key) != pick) {
+        view.onPartToggled?.call(key);
       }
     }
   }
 
   /// Whether rows lead with the part gutter: the hunk shows its parts, or a whitespace-only part takes a pick.
-  bool _hasGutter(List<DiffRow> rows) =>
-      _parts || (_foldPicks && rows.any((row) => row is DiffGapRow && row.part != null));
+  bool hasGutter(List<DiffRow> rows) =>
+      view._parts || (view._foldPicks && rows.any((row) => row is DiffGapRow && row.part != null));
 
-  /// [box] reporting the pointer resting on it as [part]'s hover (the rows of the part show the pick edge).
-  Widget _hovering(int part, Widget box) => MouseRegion(
-    onEnter: (_) => onHotPart?.call(part),
-    onExit: (_) => onHotPart?.call(null),
-    child: box,
+  /// Whether a row of [part] carries the edge: a (partly) picked part's rows, and the rows of the part whose checkbox
+  /// the pointer rests on — picked and hovered look the same.
+  bool edged(int? part) => part != null && view.partPicked != null && (part == view.hotPart || (stateOf(part) ?? true));
+}
+
+/// [child] answering a right-click as [line]'s, when [view] has a line menu.
+class _MenuOn extends StatelessWidget {
+  const _MenuOn({required this.view, required this.line, required this.child});
+
+  final InspectorDiffHunk view;
+  final HunkLine line;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final void Function(int line, Offset global)? onLineMenu = view.onLineMenu;
+    return onLineMenu == null
+        ? child
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onSecondaryTapUp: (details) => onLineMenu(diffNewLineOf(view.hunk, line), details.globalPosition),
+            child: child,
+          );
+  }
+}
+
+/// [child] reporting the pointer resting on it as [part]'s hover (the rows of the part show the pick edge).
+class _Hovering extends StatelessWidget {
+  const _Hovering({required this.view, required this.part, required this.child});
+
+  final InspectorDiffHunk view;
+  final int part;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => view.onHotPart?.call(part),
+    onExit: (_) => view.onHotPart?.call(null),
+    child: child,
   );
+}
 
-  /// [part]'s checkbox: three-state over its sections when they are tied ([parts]).
-  Widget _partBox(BuildContext context, int part) {
+/// [part]'s checkbox: three-state over its sections when they are tied ([InspectorDiffHunk.parts]).
+class _PartBox extends StatelessWidget {
+  const _PartBox({required this.view, required this.part});
+
+  final InspectorDiffHunk view;
+  final int part;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final List<HunkKey> keys = _sectionsOf(part);
-    final bool? on = _partState(part);
+    final _HunkPicks picks = view._picks;
+    final List<HunkKey> keys = picks.sectionsOf(part);
+    final bool? on = picks.stateOf(part);
     // The part's 1-based lines on the new side; a pure deletion has none there, so its old side.
     final bool newSide = keys.any((key) => key.newCount > 0);
     final spans = <(int, int)>[
@@ -1971,14 +2149,15 @@ class InspectorDiffHunk extends StatelessWidget {
     final int end = spans.map((span) => span.$1 + span.$2).reduce(math.max);
     final int count = spans.fold(0, (sum, span) => sum + span.$2);
     return Center(
-      child: _hovering(
-        part,
-        InspectorCheck(
+      child: _Hovering(
+        view: view,
+        part: part,
+        child: InspectorCheck(
           value: on,
           child: ZsCheckbox(
             value: on,
-            tristate: parts != null,
-            onChanged: (_) => _togglePart(part),
+            tristate: view.parts != null,
+            onChanged: (_) => picks.toggle(part),
             label: on ?? false
                 ? strings.inspectorPartUnpick(count, start + 1, end)
                 : strings.inspectorPartPick(count, start + 1, end),
@@ -1989,27 +2168,36 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// Whether a row of [part] carries the edge: a (partly) picked part's rows, and the rows of the part whose checkbox
-  /// the pointer rests on — picked and hovered look the same.
-  bool _edged(int? part) => part != null && partPicked != null && (part == hotPart || (_partState(part) ?? true));
+/// A line's look (Story 5.10): its fill, its text ink and its left / right number inks. Context: faint numbers,
+/// muted text. Removed / added: the side's hue for its number and text on the side's fill. Changed: both numbers
+/// in their hue, no fill, `--text` ink. A conflict header: `--text-dim`, no numbers.
+_Look _lookOf(ZsColors colors, HunkLineKind kind) {
+  final Color none = colors.textMuted.withValues(alpha: 0);
+  return switch (kind) {
+    HunkLineKind.context => (fill: none, ink: colors.textMuted, left: colors.textFaint, right: colors.textFaint),
+    HunkLineKind.added => (fill: colors.addBg, ink: colors.add, left: colors.add, right: colors.add),
+    HunkLineKind.removed => (fill: colors.remBg, ink: colors.rem, left: colors.rem, right: colors.rem),
+    HunkLineKind.changed => (fill: none, ink: colors.text, left: colors.rem, right: colors.add),
+    HunkLineKind.conflictHeader => (fill: none, ink: colors.textDim, left: none, right: none),
+  };
+}
 
-  /// A line's look (Story 5.10): its fill, its text ink and its left / right number inks. Context: faint numbers,
-  /// muted text. Removed / added: the side's hue for its number and text on the side's fill. Changed: both numbers
-  /// in their hue, no fill, `--text` ink. A conflict header: `--text-dim`, no numbers.
-  _Look _look(ZsColors colors, HunkLineKind kind) {
-    final Color none = colors.textMuted.withValues(alpha: 0);
-    return switch (kind) {
-      HunkLineKind.context => (fill: none, ink: colors.textMuted, left: colors.textFaint, right: colors.textFaint),
-      HunkLineKind.added => (fill: colors.addBg, ink: colors.add, left: colors.add, right: colors.add),
-      HunkLineKind.removed => (fill: colors.remBg, ink: colors.rem, left: colors.rem, right: colors.rem),
-      HunkLineKind.changed => (fill: none, ink: colors.text, left: colors.rem, right: colors.add),
-      HunkLineKind.conflictHeader => (fill: none, ink: colors.textDim, left: none, right: none),
-    };
-  }
+/// A press that does nothing: a gap's controls while its lines are read.
+void _idle() {}
 
-  /// A line number in [code], right-aligned in the file's number column, outside the selection; blank for none.
-  Widget _number(TextStyle code, int? number, Color ink) => SizedBox(
+/// A line number in [code], right-aligned in the file's number column ([pin]), outside the selection; blank for none.
+class _LineNumber extends StatelessWidget {
+  const _LineNumber({required this.pin, required this.code, required this.number, required this.ink});
+
+  final DiffPin pin;
+  final TextStyle code;
+  final int? number;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
     width: pin.numberWidth,
     child: SelectionContainer.disabled(
       child: Text(
@@ -2021,19 +2209,29 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     ),
   );
+}
 
-  /// A whitespace-only [part]'s checkbox on its gap row; a pick opens the row.
-  Widget _foldBox(BuildContext context, int part) {
-    final bool? on = _partState(part);
+/// A whitespace-only [part]'s checkbox on its gap row; a pick opens the row.
+class _FoldBox extends StatelessWidget {
+  const _FoldBox({required this.view, required this.part});
+
+  final InspectorDiffHunk view;
+  final int part;
+
+  @override
+  Widget build(BuildContext context) {
+    final _HunkPicks picks = view._picks;
+    final bool? on = picks.stateOf(part);
     return Center(
-      child: _hovering(
-        part,
-        InspectorCheck(
+      child: _Hovering(
+        view: view,
+        part: part,
+        child: InspectorCheck(
           value: on,
           child: ZsCheckbox(
             value: on,
             tristate: true,
-            onChanged: (_) => _togglePart(part),
+            onChanged: (_) => picks.toggle(part),
             label: on ?? false ? context.l10n.inspectorFoldUnpick : context.l10n.inspectorFoldPick,
             size: ZsCheckboxSize.sm,
             identifier: 'inspector-fold-check',
@@ -2042,28 +2240,26 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// A closed whitespace-only part's row content (design inspector-study.css `.isd-foldtxt`): its text, then the same
-  /// on-demand Show as a plain gap row's.
-  Widget _foldText(BuildContext context, DiffGapRow gap) =>
-      _gapText(context, gap, text: context.l10n.inspectorFoldText(gap.count), showIdentifier: 'inspector-fold-show');
+/// A gap row's content (design whitespace-study.css `.wss-gaptxt`, `.isd-wstag`): its text in `--text-faint`, then,
+/// while [DiffGapRow.hideable], the pill button Show (closed) or Hide (open). A [fold] row, a closed whitespace-only
+/// part's (design inspector-study.css `.isd-foldtxt`), has its own text and the same on-demand Show under its own
+/// identifier.
+class _GapText extends StatelessWidget {
+  const _GapText({required this.view, required this.gap, this.fold = false});
 
-  /// The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
-  Widget _hatched(ZsColors colors, Widget child) =>
-      CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: child);
+  final InspectorDiffHunk view;
+  final DiffGapRow gap;
+  final bool fold;
 
-  /// A gap row's content (design whitespace-study.css `.wss-gaptxt`, `.isd-wstag`): its text in `--text-faint`, then,
-  /// while [DiffGapRow.hideable], the pill button Show (closed) or Hide (open). A fold row passes its own [text] and
-  /// its Show's [showIdentifier].
-  Widget _gapText(
-    BuildContext context,
-    DiffGapRow gap, {
-    String? text,
-    String showIdentifier = 'inspector-gap-show',
-  }) {
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final int count = gap.count;
+    final String? text = fold ? strings.inspectorFoldText(count) : null;
+    final showIdentifier = fold ? 'inspector-fold-show' : 'inspector-gap-show';
     final String label = gap.open ? strings.inspectorGapHide : strings.inspectorGapShow;
     Widget pill({required bool hovered}) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -2095,7 +2291,7 @@ class InspectorDiffHunk extends StatelessWidget {
               style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
             ),
             if (gap.hideable)
-              _onDemand(
+              InspectorDiffHunk._onDemand(
                 context,
                 ZsTooltip(
                   message: gap.open ? strings.inspectorGapHideTooltip : strings.inspectorFoldShowTooltip,
@@ -2103,7 +2299,7 @@ class InspectorDiffHunk extends StatelessWidget {
                     identifier: gap.open ? 'inspector-gap-hide' : showIdentifier,
                     label: gap.open ? strings.inspectorGapHideLabel(count) : strings.inspectorGapShowLabel(count),
                     radius: 999,
-                    onPressed: () => onGapToggled?.call(gap.key),
+                    onPressed: () => view.onGapToggled?.call(gap.key),
                     builder: (status) => pill(hovered: status.hovered),
                   ),
                 ),
@@ -2113,28 +2309,33 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// An unchanged gap row's arrows (design calm-study.css `.cs-gnums`, `.cs-gbtn`): ↕ for a gap of at most
-  /// [diffGapStep] lines, else ↓ (not on the top gap) and ↑ (not on the bottom gap); none without [onExpand].
-  Widget _arrows(BuildContext context, DiffUnchangedRow gap) {
-    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = this.onExpand;
+/// An unchanged gap row's arrows (design calm-study.css `.cs-gnums`, `.cs-gbtn`): ↕ for a gap of at most
+/// [diffGapStep] lines, else ↓ (not on the top gap) and ↑ (not on the bottom gap); none without
+/// [InspectorDiffHunk.onExpand].
+class _GapArrows extends StatelessWidget {
+  const _GapArrows({required this.view, required this.gap});
+
+  final InspectorDiffHunk view;
+  final DiffUnchangedRow gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = view.onExpand;
     if (onExpand == null) {
       return const SizedBox.shrink();
     }
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final bool busy = reading.contains(gap.key);
+    final bool busy = view.reading.contains(gap.key);
     Widget arrow(String icon, String label, String identifier, DiffGapExpand how) => ZsTooltip(
       message: label,
       child: _FlatButton(
         identifier: identifier,
         label: label,
         radius: 5,
-        onPressed: () {
-          if (!busy) {
-            onExpand(gap, how);
-          }
-        },
+        onPressed: busy ? _idle : () => onExpand(gap, how),
         builder: (status) => Container(
           width: 24,
           height: 20,
@@ -2148,7 +2349,7 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
     final int count = gap.count;
-    return _onDemand(
+    return InspectorDiffHunk._onDemand(
       context,
       SelectionContainer.disabled(
         child: Row(
@@ -2183,14 +2384,22 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// An unchanged gap row's text (design calm-study.css `.cs-gtxt`, `.cs-gall`): "N unchanged lines", then Show all
-  /// for a gap of more than [diffGapStep] lines while [onExpand] is set.
-  Widget _unchangedText(BuildContext context, DiffUnchangedRow gap) {
+/// An unchanged gap row's text (design calm-study.css `.cs-gtxt`, `.cs-gall`): "N unchanged lines", then Show all
+/// for a gap of more than [diffGapStep] lines while [InspectorDiffHunk.onExpand] is set.
+class _UnchangedText extends StatelessWidget {
+  const _UnchangedText({required this.view, required this.gap});
+
+  final InspectorDiffHunk view;
+  final DiffUnchangedRow gap;
+
+  @override
+  Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = this.onExpand;
-    final bool busy = reading.contains(gap.key);
+    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = view.onExpand;
+    final bool busy = view.reading.contains(gap.key);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5);
     return SelectionContainer.disabled(
       child: Padding(
@@ -2206,17 +2415,13 @@ class InspectorDiffHunk extends StatelessWidget {
               style: style.copyWith(color: colors.textFaint),
             ),
             if (onExpand != null && gap.count > diffGapStep)
-              _onDemand(
+              InspectorDiffHunk._onDemand(
                 context,
                 _FlatButton(
                   identifier: 'inspector-unchanged-all',
                   label: strings.inspectorUnchangedShowAll,
                   radius: 5,
-                  onPressed: () {
-                    if (!busy) {
-                      onExpand(gap, DiffGapExpand.all);
-                    }
-                  },
+                  onPressed: busy ? _idle : () => onExpand(gap, DiffGapExpand.all),
                   builder: (status) => Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7),
                     decoration: BoxDecoration(
@@ -2236,14 +2441,26 @@ class InspectorDiffHunk extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _unified(BuildContext context, ZsColors colors) {
+/// [view]'s rows unified: a left and a right number column, pinned at the visible left edge while the lines scroll
+/// sideways.
+class _UnifiedHunk extends StatelessWidget {
+  const _UnifiedHunk({required this.view});
+
+  final InspectorDiffHunk view;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
     final TextStyle code = CodeStyleScope.of(context);
-    final List<DiffRow> lines = _rows;
-    final bool gutters = _hasGutter(lines);
+    final DiffPin pin = view.pin;
+    final _HunkPicks picks = view._picks;
+    final List<DiffRow> lines = view._rows;
+    final bool gutters = picks.hasGutter(lines);
     final shown = <int>{};
     // The pinned group: 10 padding, the gutter, the two number columns 8 apart, 8 before the text.
-    final double pinWidth = 10 + (gutters ? _gutter : 0) + pin.numberWidth * 2 + 16;
+    final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
     final Color none = colors.textMuted.withValues(alpha: 0);
     // The text runs under the pinned group, which paints after it on the well colour plus the line's fill.
     Widget row({
@@ -2272,7 +2489,7 @@ class InspectorDiffHunk extends StatelessWidget {
             controller: pin.horizontal,
             child: Container(
               key: const ValueKey<String>('inspector-line-pin'),
-              color: Color.alphaBlend(fill, _pinBase(colors)),
+              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
               // Always a decoration, so a toggle keeps the subtree (and a focused part checkbox) in place.
               foregroundDecoration: BoxDecoration(
                 border: edge ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
@@ -2282,10 +2499,10 @@ class InspectorDiffHunk extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    if (gutters) SizedBox(width: _gutter, child: gutter),
-                    _number(code, left, leftInk ?? none),
+                    if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
+                    _LineNumber(pin: pin, code: code, number: left, ink: leftInk ?? none),
                     const SizedBox(width: 8),
-                    _number(code, right, rightInk ?? none),
+                    _LineNumber(pin: pin, code: code, number: right, ink: rightInk ?? none),
                   ],
                 ),
               ),
@@ -2303,16 +2520,16 @@ class InspectorDiffHunk extends StatelessWidget {
       bool fold = false,
       bool hatch = false,
     }) {
-      final double arrowWidth = _arrowWidth(pin.numberWidth * 2 + 8, arrows: onExpand != null);
-      final double gapPin = 10 + (gutters ? _gutter : 0) + arrowWidth;
+      final double arrowWidth = InspectorDiffHunk._arrowWidth(pin.numberWidth * 2 + 8, arrows: view.onExpand != null);
+      final double gapPin = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + arrowWidth;
       // A closed fold is its hatch alone, as before; every other gap row is the band.
       final Color fill = fold ? none : colors.flHover;
       final Widget band = Stack(
         fit: StackFit.passthrough,
         children: <Widget>[
           Container(
-            height: _gapHeight,
-            decoration: _band(colors).copyWith(color: fill),
+            height: InspectorDiffHunk._gapHeight,
+            decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
             padding: EdgeInsets.only(left: gapPin, right: 10),
             alignment: Alignment.centerLeft,
             child: text,
@@ -2326,7 +2543,7 @@ class InspectorDiffHunk extends StatelessWidget {
               controller: pin.horizontal,
               child: Container(
                 key: const ValueKey<String>('inspector-line-pin'),
-                color: Color.alphaBlend(fill, _pinBase(colors)),
+                color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
                 foregroundDecoration: BoxDecoration(
                   border: edge ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
                 ),
@@ -2337,7 +2554,7 @@ class InspectorDiffHunk extends StatelessWidget {
                     padding: const EdgeInsets.only(left: 10),
                     child: Row(
                       children: <Widget>[
-                        if (gutters) SizedBox(width: _gutter, child: gutter),
+                        if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
                         SizedBox(
                           width: arrowWidth,
                           child: Center(child: arrows),
@@ -2351,7 +2568,8 @@ class InspectorDiffHunk extends StatelessWidget {
           ),
         ],
       );
-      return hatch ? _hatched(colors, band) : band;
+      // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
+      return hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band;
     }
 
     final rows = <Widget>[];
@@ -2361,9 +2579,9 @@ class InspectorDiffHunk extends StatelessWidget {
           KeyedSubtree(
             key: ValueKey<String>('inspector-unchanged-${entry.key}'),
             child: gapRow(
-              text: _unchangedText(context, entry),
+              text: _UnchangedText(view: view, gap: entry),
               edge: false,
-              arrows: onExpand == null ? null : _arrows(context, entry),
+              arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
             ),
           ),
         );
@@ -2371,45 +2589,49 @@ class InspectorDiffHunk extends StatelessWidget {
       }
       if (entry is DiffGapRow) {
         final int? fold = entry.part;
-        final Widget? box = fold != null && _foldPicks && shown.add(fold) ? _foldBox(context, fold) : null;
+        final Widget? box = fold != null && view._foldPicks && shown.add(fold)
+            ? _FoldBox(view: view, part: fold)
+            : null;
+        final bool folded = InspectorDiffHunk._folded(entry);
         rows.add(
           gapRow(
-            text: _folded(entry) ? _foldText(context, entry) : _gapText(context, entry),
-            edge: _edged(fold ?? entry.owner),
+            text: _GapText(view: view, gap: entry, fold: folded),
+            edge: picks.edged(fold ?? entry.owner),
             gutter: box,
-            fold: _folded(entry),
+            fold: folded,
             hatch: fold != null,
           ),
         );
         continue;
       }
       final DiffLineRow(:HunkLine line) = entry as DiffLineRow;
-      final _Look look = _look(colors, line.kind);
-      final int? part = _parts ? entry.part : null;
-      final bool edge = _edged(part);
+      final _Look look = _lookOf(colors, line.kind);
+      final int? part = view._parts ? entry.part : null;
+      final bool edge = picks.edged(part);
       if (line.kind == HunkLineKind.conflictHeader) {
         // A dim full-width row without number columns, its text at 10.
         rows.add(
           Container(
             color: look.fill,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _lineText(code, colors, line, look.ink, wordMarks: wordMarks),
+            child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
           ),
         );
         continue;
       }
       rows.add(
-        _menuOn(
-          line,
-          row(
+        _MenuOn(
+          view: view,
+          line: line,
+          child: row(
             fill: look.fill,
-            text: _lineText(code, colors, line, look.ink, wordMarks: wordMarks),
+            text: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
             edge: edge,
             left: line.left,
             right: line.right,
             leftInk: look.left,
             rightInk: look.right,
-            gutter: part != null && shown.add(part) ? _partBox(context, part) : null,
+            gutter: part != null && shown.add(part) ? _PartBox(view: view, part: part) : null,
           ),
         ),
       );
@@ -2420,11 +2642,23 @@ class InspectorDiffHunk extends StatelessWidget {
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
   }
+}
 
-  Widget _sideBySide(BuildContext context, ZsColors colors) {
+/// [view]'s rows side by side: two clipped cells per row, each with its number, whole lines rebuilt by
+/// [pairSideBySide].
+class _SideBySideHunk extends StatelessWidget {
+  const _SideBySideHunk({required this.view});
+
+  final InspectorDiffHunk view;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
     final TextStyle code = CodeStyleScope.of(context);
-    final List<DiffRow> entries = _rows;
-    final bool gutters = _hasGutter(entries);
+    final DiffPin pin = view.pin;
+    final _HunkPicks picks = view._picks;
+    final List<DiffRow> entries = view._rows;
+    final bool gutters = picks.hasGutter(entries);
     final shown = <int>{};
     // A row's part: its line's (a rebuilt cell finds it by its number); a whitespace line's by either number.
     final partByLeft = <int, int>{};
@@ -2451,14 +2685,15 @@ class InspectorDiffHunk extends StatelessWidget {
           ),
         );
       }
-      final _Look look = _look(colors, line.kind);
+      final _Look look = _lookOf(colors, line.kind);
       // A cell is rebuilt (pairSideBySide): its side's number finds its line in the hunk.
       final HunkLine source = left
-          ? hunk.lines.firstWhere((l) => l.left != null && l.left == line.left, orElse: () => line)
+          ? view.hunk.lines.firstWhere((l) => l.left != null && l.left == line.left, orElse: () => line)
           : line;
-      return _menuOn(
-        source,
-        Container(
+      return _MenuOn(
+        view: view,
+        line: source,
+        child: Container(
           constraints: const BoxConstraints(minHeight: 17),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
@@ -2472,8 +2707,13 @@ class InspectorDiffHunk extends StatelessWidget {
                 spacing: 8,
                 children: <Widget>[
                   if (line.kind != HunkLineKind.conflictHeader)
-                    _number(code, left ? line.left : line.right, left ? look.left : look.right),
-                  Expanded(child: _lineText(code, colors, line, look.ink, wordMarks: wordMarks, cell: true)),
+                    _LineNumber(
+                      pin: pin,
+                      code: code,
+                      number: left ? line.left : line.right,
+                      ink: left ? look.left : look.right,
+                    ),
+                  Expanded(child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks, cell: true)),
                 ],
               ),
               if (!line.text.endsWith('\n')) _noNewline(code, colors, EdgeInsets.zero),
@@ -2492,12 +2732,12 @@ class InspectorDiffHunk extends StatelessWidget {
       return DecoratedBox(
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(
-          border: _edged(part) ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
+          border: picks.edged(part) ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(width: _gutter, color: colors.codeBg, child: box),
+            Container(width: InspectorDiffHunk._gutter, color: colors.codeBg, child: box),
             Expanded(child: content),
           ],
         ),
@@ -2507,13 +2747,13 @@ class InspectorDiffHunk extends StatelessWidget {
     // A gap row spanning both sides (calm-study.css `.cs-gap`): the arrows over the left cell's numbers, then its text.
     Widget gapBand({required Widget text, required Color fill, Widget? arrows}) => Container(
       key: const ValueKey<String>('inspector-gap-band'),
-      height: _gapHeight,
-      decoration: _band(colors).copyWith(color: fill),
+      height: InspectorDiffHunk._gapHeight,
+      decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
       padding: const EdgeInsets.only(left: 8),
       child: Row(
         children: <Widget>[
           SizedBox(
-            width: _arrowWidth(pin.numberWidth, arrows: onExpand != null),
+            width: InspectorDiffHunk._arrowWidth(pin.numberWidth, arrows: view.onExpand != null),
             child: Center(child: arrows),
           ),
           Flexible(child: text),
@@ -2535,9 +2775,11 @@ class InspectorDiffHunk extends StatelessWidget {
                   Expanded(child: cell(right, left: false)),
                 ],
               );
-        final int? part = !_parts || header ? null : partOf(left) ?? partOf(right);
+        final int? part = !view._parts || header ? null : partOf(left) ?? partOf(right);
         rows.add(
-          IntrinsicHeight(child: lead(content, part, part != null && shown.add(part) ? _partBox(context, part) : null)),
+          IntrinsicHeight(
+            child: lead(content, part, part != null && shown.add(part) ? _PartBox(view: view, part: part) : null),
+          ),
         );
       }
       run = <HunkLine>[];
@@ -2549,14 +2791,23 @@ class InspectorDiffHunk extends StatelessWidget {
           run.add(line);
         case DiffGapRow(part: final int? fold):
           flush();
-          final Widget? box = fold != null && _foldPicks && shown.add(fold) ? _foldBox(context, fold) : null;
-          final bool folded = _folded(entry);
+          final Widget? box = fold != null && view._foldPicks && shown.add(fold)
+              ? _FoldBox(view: view, part: fold)
+              : null;
+          final bool folded = InspectorDiffHunk._folded(entry);
           final Widget band = gapBand(
-            text: folded ? _foldText(context, entry) : _gapText(context, entry),
+            text: _GapText(view: view, gap: entry, fold: folded),
             fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
           );
           rows.add(
-            IntrinsicHeight(child: lead(fold != null ? _hatched(colors, band) : band, fold ?? entry.owner, box)),
+            IntrinsicHeight(
+              child: lead(
+                // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
+                fold != null ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+                fold ?? entry.owner,
+                box,
+              ),
+            ),
           );
         case DiffUnchangedRow():
           flush();
@@ -2565,9 +2816,9 @@ class InspectorDiffHunk extends StatelessWidget {
               key: ValueKey<String>('inspector-unchanged-${entry.key}'),
               child: lead(
                 gapBand(
-                  text: _unchangedText(context, entry),
+                  text: _UnchangedText(view: view, gap: entry),
                   fill: colors.flHover,
-                  arrows: onExpand == null ? null : _arrows(context, entry),
+                  arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
                 ),
                 null,
                 null,

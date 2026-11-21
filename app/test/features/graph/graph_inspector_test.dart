@@ -1372,6 +1372,33 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('busy while the describe form is open: Save is disabled with the reason and ⌘↩ saves nothing', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openForm(tester);
+    await tester.enterText(
+      find.descendant(of: _id('inspector-summary'), matching: find.byType(EditableText)),
+      'S',
+    );
+    await tester.pump();
+    actions.hold = Completer<void>();
+    unawaited(graph.run(const GraphEdit(_mutable)));
+    await tester.pump();
+    final ZsButton save = tester.widget<ZsButton>(_button('inspector-save'));
+    expect(save.onPressed, isNull);
+    expect(save.disabledReason, isNotNull);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+    expect(actions.ran.whereType<GraphDescribe>(), isEmpty, reason: '⌘↩ saves nothing while busy');
+    actions.hold!.complete();
+    await tester.pump();
+    await tester.pump();
+    await unmount(tester);
+  });
+
   testWidgets('summary only saves "S\\n"; ↩ in Summary saves', (tester) async {
     await pump(tester);
     await openForm(tester);

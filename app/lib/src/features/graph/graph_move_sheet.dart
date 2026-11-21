@@ -43,6 +43,8 @@ typedef _CheckState = ({bool done, GraphMoveCheck? check});
 /// carries a backwards or sideways pill and needs the `--allow-backwards` switch; a refused one shows jj's reason. A tag
 /// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command line shows it on
 /// [short].
+// WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
+// ignore: inject_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
   /// The picker moving a bookmark (or a tag when [tag]) to [targetKey].
   const GraphMoveSheet({
@@ -98,262 +100,274 @@ class GraphMoveSheet extends StatefulWidget {
 }
 
 class _GraphMoveSheetState extends State<GraphMoveSheet> {
-  final _text = ZsTextEditingController();
-  final _focus = FocusNode(debugLabel: 'move sheet');
-  final _list = ZsFieldListController();
-  final _scroll = ScrollController();
-  final _checks = <String, _CheckState>{};
-  final _rowKeys = <String, GlobalKey>{};
-  List<Bookmark>? _rows;
-  var _failed = false;
-  var _allow = false;
-
-  /// This change's change id: a ref already on it moves nowhere.
-  String get _ownChangeId {
-    final GraphLayout? layout = widget.layout;
-    final int? node = layout?.indexOfKey(widget.targetKey);
-    return layout == null || node == null ? widget.targetKey : layout.changeIdOf(node);
-  }
+  late final _sheet = _MoveSheetController(widget, context: context);
 
   @override
   void initState() {
     super.initState();
-    _attach();
-    _list.addListener(_listChanged);
-    unawaited(_load());
+    _sheet.start();
+  }
+
+  @override
+  void didUpdateWidget(GraphMoveSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sheet.sheet = widget;
   }
 
   @override
   void dispose() {
-    _list.removeListener(_listChanged);
-    _list.dispose();
-    _scroll.dispose();
-    _text.dispose();
-    _focus.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final List<Bookmark> rows = _matches();
-    final Bookmark? picked = _picked();
-    final ({String text, bool warn})? blocked = picked == null ? null : _blocked(strings, picked);
-    final String title = widget.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
-    final String label = widget.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
-    final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
-    final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
-    final String? publishedOn = widget.tag && picked != null ? _publishedOn(picked.name) : null;
-    return ZsSheet(
-      semanticLabel: title,
-      onCancel: widget.onCancel,
-      closing: widget.closing,
-      onClosed: widget.onClosed,
-      initialFocus: _focus,
-      width: 500,
-      child: Semantics(
-        identifier: 'move-sheet',
-        child: Padding(
-          // The name sheet's padding and rhythm.
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
-            children: <Widget>[
-              Text(
-                title,
-                style: ZsType.control.copyWith(
-                  fontSize: ZsType.fsLg,
-                  fontWeight: FontWeight.w600,
-                  fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                  color: colors.text,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _sheet,
+    builder: (context, _) {
+      final AppLocalizations strings = context.l10n;
+      final ZsColors colors = ZsColors.of(context);
+      final List<Bookmark> rows = _sheet.matches();
+      final Bookmark? picked = _sheet.picked();
+      final ({String text, bool warn})? blocked = picked == null ? null : _sheet.blocked(strings, picked);
+      final String title = widget.tag ? strings.nameSheetMoveTagHereTitle : strings.nameSheetMoveHereTitle;
+      final String label = widget.tag ? strings.nameSheetTagNameLabel : strings.nameSheetNameLabel;
+      final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
+      final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
+      final String? publishedOn = widget.tag && picked != null ? _sheet.publishedOn(picked.name) : null;
+      return ZsSheet(
+        semanticLabel: title,
+        onCancel: widget.onCancel,
+        closing: widget.closing,
+        onClosed: widget.onClosed,
+        initialFocus: _sheet.focus,
+        width: 500,
+        child: Semantics(
+          identifier: 'move-sheet',
+          child: Padding(
+            // The name sheet's padding and rhythm.
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: ZsType.control.copyWith(
+                    fontSize: ZsType.fsLg,
+                    fontWeight: FontWeight.w600,
+                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                    color: colors.text,
+                  ),
                 ),
-              ),
-              ZsTextField(
-                controller: _text,
-                focusNode: _focus,
-                mono: true,
-                label: label,
-                placeholder: label,
-                fieldList: _list,
-                identifier: 'move-sheet-field',
-                // The keyboard row starts on the first row after every query change.
-                onChanged: (_) => _attach(),
-                onSubmitted: (_) => _confirm(),
-              ),
-              _listWell(context, strings, rows),
-              if (!widget.tag)
-                Row(
-                  spacing: 10,
-                  children: <Widget>[
-                    ZsSwitch(
-                      value: _allow,
-                      label: strings.moveSheetAllowBackwards,
-                      identifier: 'move-sheet-allow',
-                      onChanged: (value) => setState(() => _allow = value),
-                    ),
-                    // The switch's visible label: a click toggles it; VoiceOver reads the switch's own label.
-                    Flexible(
-                      child: ExcludeSemantics(
-                        child: GestureDetector(
-                          key: const ValueKey<String>('move-sheet-allow-label'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _allow = !_allow),
-                          child: Row(
-                            spacing: 10,
-                            children: <Widget>[
-                              Flexible(
-                                child: Text(
-                                  strings.moveSheetAllowBackwards,
-                                  style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
+                ZsTextField(
+                  controller: _sheet.text,
+                  focusNode: _sheet.focus,
+                  mono: true,
+                  label: label,
+                  placeholder: label,
+                  fieldList: _sheet.list,
+                  identifier: 'move-sheet-field',
+                  // The keyboard row starts on the first row after every query change.
+                  onChanged: (_) => _sheet.attach(),
+                  onSubmitted: (_) => _sheet.confirm(),
+                ),
+                _ListWell(sheet: _sheet, rows: rows),
+                if (!widget.tag)
+                  Row(
+                    spacing: 10,
+                    children: <Widget>[
+                      ZsSwitch(
+                        value: _sheet.allow,
+                        label: strings.moveSheetAllowBackwards,
+                        identifier: 'move-sheet-allow',
+                        onChanged: _sheet.allowChanged,
+                      ),
+                      // The switch's visible label: a click toggles it; VoiceOver reads the switch's own label.
+                      Flexible(
+                        child: ExcludeSemantics(
+                          child: GestureDetector(
+                            key: const ValueKey<String>('move-sheet-allow-label'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _sheet.toggleAllow,
+                            child: Row(
+                              spacing: 10,
+                              children: <Widget>[
+                                Flexible(
+                                  child: Text(
+                                    strings.moveSheetAllowBackwards,
+                                    style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
+                                  ),
                                 ),
-                              ),
-                              Text(_allowBackwards, style: mutedId),
-                            ],
+                                Text(_allowBackwards, style: mutedId),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                )
-              else if (picked != null && publishedOn != null)
+                    ],
+                  )
+                else if (picked != null && publishedOn != null)
+                  Text(
+                    strings.moveSheetPublished(picked.name, publishedOn),
+                    key: const ValueKey<String>('move-sheet-published'),
+                    style: note.copyWith(color: colors.warn),
+                  )
+                else
+                  Text(
+                    strings.moveSheetTagNote(_allowMove),
+                    key: const ValueKey<String>('move-sheet-note'),
+                    style: note,
+                  ),
                 Text(
-                  strings.moveSheetPublished(picked.name, publishedOn),
-                  key: const ValueKey<String>('move-sheet-published'),
-                  style: note.copyWith(color: colors.warn),
-                )
-              else
-                Text(
-                  strings.moveSheetTagNote(_allowMove),
-                  key: const ValueKey<String>('move-sheet-note'),
-                  style: note,
+                  picked == null ? ' ' : _sheet.action(picked, widget.short).command,
+                  key: const ValueKey<String>('move-sheet-command'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: mutedId,
                 ),
-              Text(
-                picked == null ? ' ' : _action(picked, widget.short).command,
-                key: const ValueKey<String>('move-sheet-command'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mutedId,
-              ),
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  spacing: 8,
-                  children: <Widget>[
-                    Expanded(
-                      child: blocked == null || blocked.text.isEmpty
-                          ? const SizedBox.shrink()
-                          : Text(
-                              blocked.text,
-                              key: const ValueKey<String>('move-sheet-reason'),
-                              style: note.copyWith(color: blocked.warn ? colors.warn : colors.rem),
-                            ),
-                    ),
-                    ZsButton(
-                      label: strings.nameSheetCancel,
-                      size: ZsButtonSize.md,
-                      identifier: 'move-sheet-cancel',
-                      onPressed: widget.onCancel,
-                    ),
-                    ZsButton(
-                      label: strings.nameSheetMove,
-                      size: ZsButtonSize.md,
-                      variant: ZsButtonVariant.primary,
-                      identifier: 'move-sheet-confirm',
-                      onPressed: picked == null || blocked != null ? null : _confirm,
-                    ),
-                  ],
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    spacing: 8,
+                    children: <Widget>[
+                      Expanded(
+                        child: blocked == null || blocked.text.isEmpty
+                            ? const SizedBox.shrink()
+                            : Text(
+                                blocked.text,
+                                key: const ValueKey<String>('move-sheet-reason'),
+                                style: note.copyWith(color: blocked.warn ? colors.warn : colors.rem),
+                              ),
+                      ),
+                      ZsButton(
+                        label: strings.nameSheetCancel,
+                        size: ZsButtonSize.md,
+                        identifier: 'move-sheet-cancel',
+                        onPressed: widget.onCancel,
+                      ),
+                      ZsButton(
+                        label: strings.nameSheetMove,
+                        size: ZsButtonSize.md,
+                        variant: ZsButtonVariant.primary,
+                        identifier: 'move-sheet-confirm',
+                        onPressed: picked == null || blocked != null ? null : _sheet.confirm,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+    },
+  );
+}
+
+/// What the move picker does beside showing itself: the field, its keyboard list and the list's scroll, the read refs,
+/// the per-name move checks, the `--allow-backwards` switch and the confirm. It notifies where the sheet used to
+/// rebuild.
+class _MoveSheetController extends ChangeNotifier {
+  _MoveSheetController(this.sheet, {required this.context});
+
+  /// The sheet's element; the strings of the confirm's check are looked up from it.
+  final BuildContext context;
+
+  /// The field's text.
+  final text = ZsTextEditingController();
+
+  /// The field's focus.
+  final focus = FocusNode(debugLabel: 'move sheet');
+
+  /// The field's keyboard list over the rows.
+  final list = ZsFieldListController();
+
+  /// The rows' scroll.
+  final scroll = ScrollController();
+
+  final _checks = <String, _CheckState>{};
+  final _rowKeys = <String, GlobalKey>{};
+
+  /// The sheet; the State swaps it when it gets another one.
+  GraphMoveSheet sheet;
+
+  /// The read refs, null until the read lands.
+  List<Bookmark>? rows;
+
+  /// Whether the read failed.
+  var failed = false;
+
+  /// Whether the `--allow-backwards` switch is on.
+  var allow = false;
+
+  // Stands in for the State's `mounted`: the read, a check and post-frame callbacks may come after the sheet left.
+  var _disposed = false;
+
+  /// This change's change id: a ref already on it moves nowhere.
+  String get _ownChangeId {
+    final GraphLayout? layout = sheet.layout;
+    final int? node = layout?.indexOfKey(sheet.targetKey);
+    return layout == null || node == null ? sheet.targetKey : layout.changeIdOf(node);
   }
 
-  Future<void> _load() async {
-    final Future<List<Bookmark>> Function()? read = widget.read;
-    if (read == null) {
-      return;
-    }
-    try {
-      final List<Bookmark> rows = await read();
-      if (mounted) {
-        setState(() => _rows = rows);
-        _attach();
-      }
-    } on Object catch (error, stack) {
-      final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
-      _log.warning('${widget.tag ? 'tags' : 'bookmarks'} read for the move picker failed: $reason', error, stack);
-      if (mounted) {
-        setState(() => _failed = true);
-      }
-    }
+  /// Attaches the list, follows it and starts the read.
+  void start() {
+    attach();
+    list.addListener(_listChanged);
+    unawaited(_load());
   }
 
-  void _listChanged() {
-    if (!_list.attached) {
-      // The field's first Esc detaches the list; for a sheet it is the cancel.
-      widget.onCancel();
-      return;
-    }
-    setState(() {});
-    final int active = _list.active;
-    final List<Bookmark> rows = _matches();
-    if (active < 0 || active >= rows.length) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) {
-        return;
-      }
-      final BuildContext? row = _rowKeys[rows[active].name]?.currentContext;
-      if (row != null) {
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
-      } else {
-        // Not built (a wrap or Home / End far away): the list's ends are the only rows that far.
-        _scroll.jumpTo(active == 0 ? 0 : _scroll.position.maxScrollExtent);
-      }
-    });
+  /// The switch turned [value].
+  void allowChanged(bool value) {
+    allow = value;
+    notifyListeners();
   }
+
+  /// A click on the switch's label toggles it.
+  void toggleAllow() {
+    allow = !allow;
+    notifyListeners();
+  }
+
+  /// The key of the row of the ref [name], kept for the sheet's life.
+  GlobalKey rowKey(String name) => _rowKeys.putIfAbsent(name, GlobalKey.new);
 
   /// (Re)attaches the list with the keyboard row on [active] (the first row by default).
-  void _attach({int active = 0}) {
-    final int count = _matches().length;
-    _list.attach(count: count, active: count == 0 ? -1 : active, onActivate: (_) => _confirm());
+  void attach({int active = 0}) {
+    final int count = matches().length;
+    list.attach(count: count, active: count == 0 ? -1 : active, onActivate: (_) => confirm());
   }
 
   /// The local refs that could move here, in the read's order.
-  List<Bookmark> _candidates() {
+  List<Bookmark> candidates() {
     final String own = _ownChangeId;
     return <Bookmark>[
-      for (final Bookmark row in _rows ?? const <Bookmark>[])
+      for (final Bookmark row in rows ?? const <Bookmark>[])
         if (row.kind is LocalBookmark && row.target != null && row.target != own) row,
     ];
   }
 
-  List<Bookmark> _matches() {
-    final String query = _text.text.toLowerCase();
+  /// The candidates whose name holds the field's text.
+  List<Bookmark> matches() {
+    final String query = text.text.toLowerCase();
     return <Bookmark>[
-      for (final Bookmark row in _candidates())
+      for (final Bookmark row in candidates())
         if (row.name.toLowerCase().contains(query)) row,
     ];
   }
 
-  Bookmark? _picked() {
-    final List<Bookmark> rows = _matches();
-    final int active = _list.active;
+  /// The row under the keyboard, if any.
+  Bookmark? picked() {
+    final List<Bookmark> rows = matches();
+    final int active = list.active;
     return active >= 0 && active < rows.length ? rows[active] : null;
   }
 
   /// The bookmark [row]'s check, asked once per name for the sheet's life; null without [GraphMoveSheet.drops].
-  _CheckState? _checkOf(Bookmark row) {
-    final GraphDrops? drops = widget.drops;
-    if (widget.tag || drops == null) {
+  _CheckState? checkOf(Bookmark row) {
+    final GraphDrops? drops = sheet.drops;
+    if (sheet.tag || drops == null) {
       return null;
     }
     final String name = row.name;
@@ -364,34 +378,30 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
     const _CheckState pending = (done: false, check: null);
     _checks[name] = pending;
     unawaited(
-      graphBookmarkMoveCheck(drops, widget.layout, name: name, from: row.target!, to: widget.targetKey).then((check) {
-        if (mounted) {
-          setState(() => _checks[name] = (done: true, check: check));
+      graphBookmarkMoveCheck(drops, sheet.layout, name: name, from: row.target!, to: sheet.targetKey).then((check) {
+        if (!_disposed) {
+          _checks[name] = (done: true, check: check);
+          notifyListeners();
         }
       }),
     );
     return pending;
   }
 
-  /// Whether the move a check [state] answered needs `--allow-backwards`.
-  bool _needed(_CheckState? state) {
-    final GraphMoveCheck? check = state?.check;
-    return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
-  }
-
-  GraphAction _action(Bookmark row, String id) => graphMoveAction(
-    tag: widget.tag,
+  /// The action moving [row] to [id].
+  GraphAction action(Bookmark row, String id) => graphMoveAction(
+    tag: sheet.tag,
     name: row.name,
     id: id,
-    allowBackwards: !widget.tag && _needed(_checkOf(row)) && _allow,
+    allowBackwards: !sheet.tag && _needed(checkOf(row)) && allow,
   );
 
   /// Why Move is off for [row], as `(text, warn)`; null when it may run.
-  ({String text, bool warn})? _blocked(AppLocalizations strings, Bookmark row) {
-    if (widget.tag) {
+  ({String text, bool warn})? blocked(AppLocalizations strings, Bookmark row) {
+    if (sheet.tag) {
       return null;
     }
-    final _CheckState? state = _checkOf(row);
+    final _CheckState? state = checkOf(row);
     if (state == null) {
       return null;
     }
@@ -402,23 +412,24 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
     if (check?.refusal case final String refusal) {
       return (text: refusal, warn: false);
     }
-    if (_needed(state) && !_allow) {
+    if (_needed(state) && !allow) {
       return (text: strings.moveSheetBlocked(strings.moveSheetDirection(check!.direction.name)), warn: true);
     }
     return null;
   }
 
-  void _confirm() {
-    final Bookmark? row = _picked();
-    if (row == null || widget.closing || _blocked(context.l10n, row) != null) {
+  /// Confirms the picked move unless none is picked, the sheet leaves or Move is off.
+  void confirm() {
+    final Bookmark? row = picked();
+    if (row == null || sheet.closing || blocked(context.l10n, row) != null) {
       return;
     }
-    widget.onConfirm(_action(row, widget.targetKey));
+    sheet.onConfirm(action(row, sheet.targetKey));
   }
 
   /// The first remote (not `git`) that holds the tag [name].
-  String? _publishedOn(String name) {
-    for (final Bookmark row in _rows ?? const <Bookmark>[]) {
+  String? publishedOn(String name) {
+    for (final Bookmark row in rows ?? const <Bookmark>[]) {
       if (row.kind case RemoteBookmark(:final String remoteName)
           when row.name == name && remoteName != _gitRemote && row.target != null) {
         return remoteName;
@@ -427,18 +438,95 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
     return null;
   }
 
-  /// The rows in a quiet well (DS search rows; the study's `.rs-plist`), or the one line saying why there are none.
-  Widget _listWell(BuildContext context, AppLocalizations strings, List<Bookmark> rows) {
+  Future<void> _load() async {
+    final Future<List<Bookmark>> Function()? read = sheet.read;
+    if (read == null) {
+      return;
+    }
+    try {
+      final List<Bookmark> rows = await read();
+      if (!_disposed) {
+        this.rows = rows;
+        notifyListeners();
+        attach();
+      }
+    } on Object catch (error, stack) {
+      final String reason = error is ZanshinFfiException ? error.code : error.runtimeType.toString();
+      _log.warning('${sheet.tag ? 'tags' : 'bookmarks'} read for the move picker failed: $reason', error, stack);
+      if (!_disposed) {
+        failed = true;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _listChanged() {
+    if (!list.attached) {
+      // The field's first Esc detaches the list; for a sheet it is the cancel.
+      sheet.onCancel();
+      return;
+    }
+    notifyListeners();
+    final int active = list.active;
+    final List<Bookmark> rows = matches();
+    if (active < 0 || active >= rows.length) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || !scroll.hasClients) {
+        return;
+      }
+      final BuildContext? row = _rowKeys[rows[active].name]?.currentContext;
+      if (row != null) {
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        Scrollable.ensureVisible(row, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+      } else {
+        // Not built (a wrap or Home / End far away): the list's ends are the only rows that far.
+        scroll.jumpTo(active == 0 ? 0 : scroll.position.maxScrollExtent);
+      }
+    });
+  }
+
+  /// Whether the move a check [state] answered needs `--allow-backwards`.
+  bool _needed(_CheckState? state) {
+    final GraphMoveCheck? check = state?.check;
+    return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    list.removeListener(_listChanged);
+    list.dispose();
+    scroll.dispose();
+    text.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+}
+
+/// The rows in a quiet well (DS search rows; the study's `.rs-plist`), or the one line saying why there are none.
+class _ListWell extends StatelessWidget {
+  const _ListWell({required this.sheet, required this.rows});
+
+  final _MoveSheetController sheet;
+  final List<Bookmark> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
+    final bool tag = sheet.sheet.tag;
+    final String query = sheet.text.text;
     final String? empty = rows.isNotEmpty
         ? null
-        : _failed
-        ? (widget.tag ? strings.tagMenuReadFailed : strings.bookmarkMenuReadFailed)
-        : _rows == null
-        ? (widget.tag ? strings.tagMenuReading : strings.bookmarkMenuReading)
-        : _candidates().isEmpty
-        ? strings.moveSheetNothing(widget.tag ? 'tag' : 'bookmark') // l10n-ignore: select keys
-        : (widget.tag ? strings.tagsNoMatch(_text.text) : strings.bookmarksNoMatch(_text.text));
+        : sheet.failed
+        ? (tag ? strings.tagMenuReadFailed : strings.bookmarkMenuReadFailed)
+        : sheet.rows == null
+        ? (tag ? strings.tagMenuReading : strings.bookmarkMenuReading)
+        : sheet.candidates().isEmpty
+        ? strings.moveSheetNothing(tag ? 'tag' : 'bookmark') // l10n-ignore: select keys
+        : (tag ? strings.tagsNoMatch(query) : strings.bookmarksNoMatch(query));
     return DecoratedBox(
       decoration: BoxDecoration(color: colors.flHover, borderRadius: BorderRadius.circular(10)),
       child: Padding(
@@ -455,43 +543,50 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 200),
                 child: ListView.builder(
-                  controller: _scroll,
+                  controller: sheet.scroll,
                   shrinkWrap: true,
                   padding: EdgeInsets.zero,
                   itemCount: rows.length,
-                  itemBuilder: (context, i) => _row(context, strings, rows[i], active: i == _list.active, index: i),
+                  itemBuilder: (context, i) =>
+                      _MoveRow(sheet: sheet, row: rows[i], active: i == sheet.list.active, index: i),
                 ),
               ),
       ),
     );
   }
+}
 
-  Widget _row(
-    BuildContext context,
-    AppLocalizations strings,
-    Bookmark row, {
-    required bool active,
-    required int index,
-  }) {
+/// One ref of the list: its name with the query marked, a backwards or sideways pill, and the change it is on now.
+class _MoveRow extends StatelessWidget {
+  const _MoveRow({required this.sheet, required this.row, required this.active, required this.index});
+
+  final _MoveSheetController sheet;
+  final Bookmark row;
+  final bool active;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final String query = _text.text;
+    final String query = sheet.text.text;
     final int at = query.isEmpty ? -1 : row.name.toLowerCase().indexOf(query.toLowerCase());
-    final GraphMoveCheck? check = _checkOf(row)?.check;
-    final GraphLayout? layout = widget.layout;
+    final GraphMoveCheck? check = sheet.checkOf(row)?.check;
+    final GraphLayout? layout = sheet.sheet.layout;
     final String target = row.target!;
     final int? node = layout?.indexOfKey(target);
     final String id = layout != null && node != null
         ? graphShortId(layout, node)
         : target.substring(0, target.length < 8 ? target.length : 8);
     final String subject = layout != null && node != null
-        ? (widget.content?.of(layout, node) ?? layout.contentOf(node))?.subject ?? ''
+        ? (sheet.sheet.content?.of(layout, node) ?? layout.contentOf(node))?.subject ?? ''
         : '';
     return ZsFieldListRow(
-      key: _rowKeys.putIfAbsent(row.name, GlobalKey.new),
+      key: sheet.rowKey(row.name),
       active: active,
-      icon: widget.tag ? ZI.tag : ZI.bookmark,
+      icon: sheet.sheet.tag ? ZI.tag : ZI.bookmark,
       identifier: 'move-sheet-row-${row.name}',
-      onPressed: () => _attach(active: index),
+      onPressed: () => sheet.attach(active: index),
       child: Row(
         spacing: 10,
         children: <Widget>[

@@ -231,6 +231,42 @@ void main() {
       expect(rig.search.focusField(), isFalse);
     });
 
+    _testWidgets('another search handed to the mounted field: the field follows it and lets go of the old one', (
+      tester,
+    ) async {
+      final firstRig = _Rig();
+      final secondRig = _Rig();
+      _rigs
+        ..add(firstRig)
+        ..add(secondRig);
+      final GraphSearchController first = firstRig.search;
+      final GraphSearchController second = secondRig.search;
+      useShellWindow(tester);
+      await tester.pumpWidget(shellHost(GraphSearchField(search: first)));
+      await tester.pump();
+      final bool Function()? firstFocusBefore = first.fieldFocus;
+      expect(firstFocusBefore, isNotNull);
+
+      await tester.pumpWidget(shellHost(GraphSearchField(search: second)));
+      await tester.pump();
+      final bool Function()? firstFocusAfter = first.fieldFocus;
+      final bool Function()? secondFocusMounted = second.fieldFocus;
+      expect(firstFocusAfter, isNull, reason: 'the old search no longer reaches the field');
+      expect(secondFocusMounted, isNotNull);
+      second.show(GraphFilterView(GraphFilter.author('Lena König')));
+      await tester.pump();
+      final String textAfterNew = _fieldText(tester);
+      expect(textAfterNew, 'Lena König', reason: 'the new search drives the field');
+      first.showAll();
+      await tester.pump();
+      final String textAfterOld = _fieldText(tester);
+      expect(textAfterOld, 'Lena König', reason: 'the old search does not');
+
+      await tester.pumpWidget(const SizedBox());
+      final bool Function()? secondFocusGone = second.fieldFocus;
+      expect(secondFocusGone, isNull);
+    });
+
     for (final (double width, double input, bool label, bool hint) in <(double, double, bool, bool)>[
       (1181, 320, true, true),
       (1180, 250, true, true),
