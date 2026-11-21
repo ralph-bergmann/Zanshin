@@ -28,6 +28,8 @@ deferred:
     location: >-
       packages/zanshin_ui/test/controls/zs_menu_test.dart:886, packages/zanshin_ui/test/materials/zs_fade_test.dart:18, packages/zanshin_ui/test/materials/zs_glass_test.dart:114
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (spec-12-9a-states-controllers-zanshin-ui, commit 4e10f664): _FocusProbe records the focus on its first build and both _Probes are stateless; the tests compare elements.
   - summary: >-
       The catalogue's split divider demo can get a maximum below its minimum in a narrow window, so the divider clamps and does not drag.
     evidence: |-
