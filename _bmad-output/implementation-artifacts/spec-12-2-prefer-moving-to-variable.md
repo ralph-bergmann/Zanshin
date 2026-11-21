@@ -18,6 +18,8 @@ deferred:
     location: >-
       most widget tests in app/test and packages/zanshin_ui/test (git grep 'settles again after a state change')
     severity: medium
+    resolved: >-
+      2026-11-21 — fixed (spec-12-9-file-structure-dcm-in-gate, commit c1cb68a7): the rule is off in test folders and the 287 repeated-action ignores are gone.
   - summary: >-
       177 more reasoned ignores for awaited re-reads and calls that must run again (random draws, rebuilds, undo/push re-runs).
     evidence: |-
@@ -25,6 +27,8 @@ deferred:
     location: >-
       e.g. app/test/features/graph/graph_ports_test.dart, graph_anchor_test.dart, app/widgetbook/graph/synthetic_layout.dart
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (spec-12-9-file-structure-dcm-in-gate, commit c1cb68a7): the 174 test-file ignores went with the rule's exclusion for tests; the six in app/widgetbook/graph/synthetic_layout.dart stay with their reasons.
   - summary: >-
       Tests that rely on a repeated call, left unchanged with ignores.
     evidence: |-

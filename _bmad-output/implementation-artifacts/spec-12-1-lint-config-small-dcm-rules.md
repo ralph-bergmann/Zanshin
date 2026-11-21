@@ -20,6 +20,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_card_render.dart, graph_stack_card.dart, projects_window.dart (examples)
     severity: low
+    resolved: >-
+      2026-11-21 — fixed (spec-12-9-file-structure-dcm-in-gate, commit c1cb68a7): Ralph's rule is no topic dividers inside classes member_ordering sorts; 97 such divider lines are gone from 17 files.
 ---
 
 <intent-contract>
