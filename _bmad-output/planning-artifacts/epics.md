@@ -15499,6 +15499,38 @@ Result: one correction per change and no feedback loop. A sampler after each com
 
 **Related:** 11.8, 11.22, 9.60.
 
+### Story 11.30: Sign-on-push warns before commits stay unsigned — the push preview, setting a tag, and toasts with warnings [UI/bridge]
+*(Added 2026-11-22, Ralph — console session about unsigned commits on GitHub in `inject.dart_new`.)*
+
+**Motivation.** With `git.sign-on-push`, a push signs only mutable commits. Immutable commits are skipped with jj's warning "Skipped signing N immutable commits" (`sign_before_push`, `crates/zanshin-jj/src/push.rs:1750`; CLI `cli/src/commands/git/push.rs:945-991` @ v0.47.0). A tag makes its commit and all ancestors immutable (`builtin_immutable_heads()` = `trunk() | tags() | …`). Ralph tagged a release before pushing it twice on 2026-11-22. Both pushes, from Zanshin, sent six commits to GitHub unsigned. Three things hid it:
+- The Push sheet said "git.sign-on-push is on: the push signs commits …" (`app/lib/src/features/sync/push_sheet.dart:242`, `pushSheetSigning`), which was wrong here: it signed nothing. The dry run does not sign (CLI behavior), so the sheet does not know what will be skipped.
+- Setting the tag (in Zanshin at 15:16, in the CLI at 15:25) said nothing.
+- jj's warning reached the push toast, but a warn toast hides itself after the hold time like a success toast (`_runHold` in `app/lib/src/features/shell/shell_toasts.dart:258`; only error toasts stay). Ralph did not see it.
+
+The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the CLI's; this story only tells the user earlier.
+
+**Scope.**
+1. **The push preview names what sign-on-push will skip.** When `git.sign-on-push` is on, the dry run also computes, without signing, the two sets `sign_before_push` would compute: the commits it would sign and the immutable commits it would skip. Both cross FlatBuffers on the dry-run result (schema + codegen), never derived from jj's text. The Push sheet's signing note then says what will happen: "Signs N commits" and, as a warning, "N commits stay unsigned because they are immutable (a tag or trunk points at them or a descendant)", with the skipped commits listed (change id first, commit id dimmed, as in 11.22 item 6). When nothing is signed or skipped, the note says so instead of the general sentence. One function computes the sets for the dry run and the real push, so the preview cannot drift from what the push does.
+2. **Setting a tag warns when it would leave commits unsigned.** When `git.sign-on-push` is on, every Zanshin surface that sets or moves a tag (the card menu's tag sheet, `graph_card_menu.dart:431`; the move sheet, `graph_move_sheet.dart:34`; the menu bar's `GraphTagSet`) shows a notice before the tag is set if the tag would make commits immutable that sign-on-push would otherwise sign: mutable ancestors of the target, not on any remote yet, unsigned, and passing `should_sign` with `SignBehavior::Own` (the push's own test). Proposed text: "Tagging makes N commits immutable. They are not signed yet, and the push signs only mutable commits, so they would go out unsigned. Push first, then tag." The tag can still be set; this is a notice, not a refusal. A bridge read returns the commits; jj-lib decides immutability and signing, Zanshin parses no revset text of its own.
+3. **A toast with jj warnings stays until the user closes it.** A toast built with `toastWithWarnings` and at least one warning does not hide itself after the hold time; it stays, like an error toast, until its × or a newer toast replaces it. This covers the push and fetch toasts (`sync_model.dart`), the graph toasts (`graph_toasts.dart`) and the open report (`open_report_toast.dart`). A warn toast without jj warnings keeps today's timing.
+
+**Non-goals.**
+- A `jj sign` verb or a "Sign first" button. Zanshin has no sign verb yet; a separate story if wanted.
+- Changing what the push signs or skips (the CLI's behavior), or `git.sign-on-push` → `revsets.git-sign-on-push` (jj 0.47.1). That comes with the next pin bump.
+- The operation's `args` attribute. Zanshin keeps writing none (ADR-0003; Ralph confirmed 2026-11-22).
+- Tags set outside Zanshin. The CLI says nothing there; item 1 catches it at the next push.
+
+**Depends on.** 9.20 (push with sign-on-push, done), 11.22 (push help, done), 11.29 (hints in the sync surfaces).
+
+**Witnesses.**
+- Rust tests (jj-lib's `test` signing backend, as `crates/zanshin-jj/tests/it/push.rs:886`): a dry run with sign-on-push reports the commits to sign and the immutable ones to skip, and a real push afterwards signs exactly the first set; with a tag on the head, every commit lands in the skipped set; with sign-on-push off, both sets are absent.
+- A Rust test for the tag read: tagging a head with two unsigned mutable ancestors reports both; an ancestor already on a remote, a signed one and one by another author are left out.
+- Widget tests: the Push sheet shows "Signs N" and the skipped list; the tag sheet and the move sheet show the notice and still set the tag; a push toast with a warning stays after the hold time, one without warnings leaves.
+- Real app on a throwaway repo with `git.sign-on-push` and the `test` backend (or 1Password): tag a commit, see the notice, open Push, see the skipped commits, push, the toast stays.
+- The catalogue gets the Push sheet with skipped commits and the tag notice, checked against the DS in Paper and Night.
+
+**Related:** 9.20, 11.22, 11.29.
+
 ---
 
 ## Epic 12: The new lint rules — inject_lints and DCM

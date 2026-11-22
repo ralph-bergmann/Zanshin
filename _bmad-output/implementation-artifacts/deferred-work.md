@@ -3486,3 +3486,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**Question for Ralph: the story loop's gate rule does not name `dcm analyze`, so loop stories never run DCM.**~~ — RESOLVED 2026-11-21 (console session; decided by Ralph): the gate rule in `.claude/skills/story-loop/SKILL.md` now names the gate's DCM step per touched Flutter package (`cargo make --allow-private test-<pkg>-dcm`). Low.
   - `.claude/skills/story-loop/SKILL.md:84` lists `flutter test` / `dart analyze` / `dart format --set-exit-if-changed` as the targeted checks per touched Dart package; the gate now also runs `dcm analyze --fatal-style --fatal-warnings .` per Flutter package (`Makefile.toml` `test-*-dcm`), so a DCM slip in a loop story shows up only at the loop's final gate and costs a fix-up run. The fix edits an agent skill, which build-auto does not change on its own.
   - **Follow-up:** add `dcm analyze --fatal-style --fatal-warnings .` per touched Flutter package to that rule (proposal); or leave it.
+
+## Surfaced in the console session about unsigned commits (2026-11-22)
+
+- **Sign-on-push skips commits a tag made immutable, and nothing warns in time.** Medium.
+  - In `inject.dart_new`, two Zanshin pushes (ops `6acc0183`, `f973efa9`) sent six commits to GitHub unsigned. The release tags had been set on the head before each push, which made the head and its ancestors immutable (`builtin_immutable_heads()` includes `tags()`), and sign-on-push signs only mutable commits. Zanshin behaves as the CLI does here. The Push sheet's note claimed the push signs commits, setting the tag said nothing, and jj's "Skipped signing" warning sat in a warn toast that hid itself after the hold time.
+  - **Follow-up:** Ralph decided (2026-11-22): warn in the push preview, when a tag is set, and keep toasts with jj warnings open. Covered by Story 11.30.
+- **Zanshin writes no `args` attribute into its operations.** Low.
+  - Seen while tracing the pushes above: CLI operations carry `args: jj …` in `jj op log`, Zanshin's carry nothing.
+  - **Follow-up:** none. Ralph decided (2026-11-22): leave it, as ADR-0003 says (Zanshin has no command line).
