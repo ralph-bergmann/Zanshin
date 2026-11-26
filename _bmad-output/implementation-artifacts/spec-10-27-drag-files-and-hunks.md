@@ -25,6 +25,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/inspector_diff_hunk.dart (_PartBox); graph_view.dart (_GraphDragGhostLayer)
     severity: low
+    resolved: >-
+      2026-11-26 — fixed (spec-10-27-closing-hunk-drag-ghost-symbol, commit e6bbbafb): graph_inspector_test drags a part box through a GraphView and finds the hunk's symbol in the ghost, and the label for a symbol-less hunk.
   - summary: >-
       The hunk drag source is the part's checkbox cell, a marked proposal, since Story 10.43 removed the hunk header and its grip.
     evidence: |-
