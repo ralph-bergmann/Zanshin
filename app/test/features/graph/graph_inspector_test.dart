@@ -585,6 +585,8 @@ void main() {
     ProjectFiles? files,
     AppWindowActions? windowActions,
     bool checksShown = false,
+    // A graph view behind the inspector, on the same model: it inserts the drag ghost into the overlay.
+    bool withGraph = false,
   }) async {
     // The group's tearDown deletes the folder after postTest; the writes must be done before then.
     addTearDown(() => settleSettingsWrites(tester, settings));
@@ -604,19 +606,25 @@ void main() {
     if (checksShown) {
       body = InspectorChecksShown(child: body);
     }
+    Widget host = Align(
+      alignment: Alignment.topRight,
+      child: SizedBox(
+        width: width,
+        height: 840,
+        child: body,
+      ),
+    );
+    if (withGraph) {
+      host = Stack(
+        children: <Widget>[
+          Positioned.fill(child: GraphView(model: graph)),
+          host,
+        ],
+      );
+    }
     await tester.pumpWidget(
       shellHost(
-        ImmutableReasonScope(
-          reasons: reasons,
-          child: Align(
-            alignment: Alignment.topRight,
-            child: SizedBox(
-              width: width,
-              height: 840,
-              child: body,
-            ),
-          ),
-        ),
+        ImmutableReasonScope(reasons: reasons, child: host),
         appearance: appearance,
       ),
     );
@@ -3118,7 +3126,11 @@ void main() {
     const k4 = HunkKey(oldStart: 2, oldCount: 1, newStart: 2, newCount: 1);
 
     /// a.txt: three hunks, one section each (k1 ±1/1, k2 +2, k3 −1).
-    FileDiff threeHunks(String path, {List<HunkKey> sections = const <HunkKey>[k1, k2, k3]}) => fileDiff(
+    FileDiff threeHunks(
+      String path, {
+      List<HunkKey> sections = const <HunkKey>[k1, k2, k3],
+      String? symbol,
+    }) => fileDiff(
       path,
       added: 3,
       removed: 2,
@@ -3137,6 +3149,7 @@ void main() {
         hunk(
           before: (start: 5, end: 5),
           after: (start: 5, end: 7),
+          symbol: symbol,
           sections: const <HunkKey>[k2],
           lines: const <HunkLine>[
             HunkLine(kind: HunkLineKind.added, text: 'n1\n', right: 6),
@@ -3375,6 +3388,40 @@ void main() {
       expect(state(tester, hunkBox(1)), isTrue);
       expect(graph.drag.payload, isNull);
       expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets("Story 10.27: a part box's drag ghost shows its hunk's symbol", (tester) async {
+      details.fileDiffs[_mutable] = <FileDiff>[threeHunks('m.txt', symbol: 'fn two')];
+      await pump(tester, withGraph: true);
+      await settle(tester);
+      final TestGesture part = await tester.startGesture(tester.getCenter(hunkBox(1)), kind: PointerDeviceKind.mouse);
+      await part.moveBy(const Offset(0, 6));
+      await tester.pump();
+      final payload = graph.drag.payload! as GraphDiffDrag;
+      expect(filesOf(payload.hunks), 'm.txt:5');
+      Finder inGhost(String text) => find.descendant(of: find.byType(ZsDragGhost), matching: find.text(text));
+      expect(inGhost('fn two'), findsOneWidget);
+      expect(inGhost(graphDiffLabel(AppLocalizationsEn(), payload.what)), findsNothing, reason: 'the symbol wins');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(graph.drag.payload, isNull);
+      expect(find.byType(ZsDragGhost), findsNothing);
+      await part.up();
+      await settle(tester);
+
+      // A hunk without a symbol: the ghost falls back to the label.
+      final TestGesture plain = await tester.startGesture(tester.getCenter(hunkBox(0)), kind: PointerDeviceKind.mouse);
+      await plain.moveBy(const Offset(0, 6));
+      await tester.pump();
+      final plainPayload = graph.drag.payload! as GraphDiffDrag;
+      expect(inGhost(graphDiffLabel(AppLocalizationsEn(), plainPayload.what)), findsOneWidget);
+      expect(inGhost('fn two'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(graph.drag.payload, isNull);
+      await plain.up();
+      await settle(tester);
       await unmount(tester);
     });
 
