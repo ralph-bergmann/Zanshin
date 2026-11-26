@@ -13354,6 +13354,88 @@ The label always names the command that runs. The app never shows "Split" while 
 
 ---
 
+### Story 10.51: Small fixes from Ralph's feedback — Rename starts on the old name, a tag circle on hover, the peek never covers its card, conflicts in the file list, Reload as an icon, @ starts with nothing picked [UI]
+*(Added 2026-11-26, Ralph — feedback list in a console session; read in the code the same day. Stories 10.51–10.53, 11.31 and 11.32 come from the same list.)*
+
+**Motivation.** Six small gaps Ralph found in the running app. Each one is local, so they share one story.
+
+**Scope.**
+1. **Rename starts on the old name.** The name sheet can start on a text (`GraphNameSheet.initialText`), but `GraphNameRequest` carries none, so Rename… opens empty. `GraphNameRequest` gets an initial text, and both Rename… sheets pass the bookmark's name with the whole name selected, so typing replaces it: the card's bookmark popover (`app/lib/src/features/graph/graph_card_menu.dart:513`) and the Bookmarks list (`app/lib/src/features/bookmarks/list_rail_item.dart:171`).
+2. **A tag circle on hover.** A hovered card shows an add circle for bookmarks (`render_graph_card.dart:942`, `GraphCardHoverPart.bookmarks`). A card without tags gets the same kind of circle for tags. A click opens the tag popover with Create tag here… and Move existing here… (`graph_card_menu.dart:609`); the tooltip reads "Add a tag". A card with tags keeps its tag pill. Claude proposes the circle's place in the DS ChangeCard (design-artifacts skill), and Ralph approves it before the app follows.
+3. **The peek never covers its card.** `graphPeekPosition` (`graph_peek.dart:25`) puts the peek right of the card, flips it to the left, and then clamps it into the free area. With the inspector open, neither side fits, and the clamp puts the peek on the card. In Ralph's screenshot the pointer rests on the @ card, the peek covers it, and a click no longer reaches the card. New rule: the peek never overlaps its card. It goes right of the card, else left, else above, else below; if none fits, no peek shows. `graphTooltipPosition` (`:40`) follows the same rule for an affordance's tooltip.
+4. **Conflicts in the file list.** The change carries its conflicted paths (`Change.conflictedPaths`, which reaches the inspector on `ShowEntry.change`), but the inspector's file rows have no conflict state, and neither has the DS FileRow. A conflicted file's row shows the conflict glyph (`ZI.conflict`, coloured like the header's Conflict flag, `graph_inspector.dart:2090`) after its name, and "Conflict" in its tooltip and semantics. In the tree view, a folder that holds a conflicted file shows the glyph too. The DS FileRow gets the state first (design-artifacts skill).
+5. **Reload as an icon, with progress and a result.** Reload is a text button today (`app/lib/src/features/sync/sync_island.dart:38`). It runs `ProjectSession.refresh`, a graph reload and a remote reload (`project_graph_host_view_model.dart:44`) and shows neither that it runs nor what it found. It becomes an icon button with the tooltip "Reload (⌘R)". While the three reads run, the glyph turns (under reduce motion it dims instead) and the button and ⌘R do nothing. When they end, a short toast says what changed: "Up to date" when the graph's operation and the remotes are the same as before, else what changed, for example "The graph is at a new operation" or "The remotes changed". A failed read shows its error as today.
+6. **@ starts with nothing picked.** Today @ opens with every file picked (`graph_inspector.dart:1338`). Files that arrive later, for example from an AI agent writing in the background, come in unpicked, so the picks stop meaning "everything" without the user noticing. From now on @ starts with nothing picked, like every other change. The composer already handles that: with nothing picked on @, it runs `jj commit` with every file (`composerVerb`, `:403`). While nothing is picked, its button reads "Commit all", so the label says what runs. A pick turns it into Split ▾ Commit as today (10.48).
+
+**Non-goals.** Renaming tags (jj 0.47 has no `jj tag rename`). A Reload that does more than today's three reads, such as a fetch. Resolving conflicts from the file list.
+
+**Depends on.** 10.6, 10.39, 10.45, 10.48, 11.8 (all done).
+
+**Witnesses.**
+- Widget tests:
+  - Rename… opens with the name selected, in both places, and typing replaces it.
+  - A card without tags shows the tag circle on hover; a click opens the tag popover.
+  - `graphPeekPosition` never returns a rect that overlaps the card: with room on the right, on the left, above, below, and with no room (no peek).
+  - A conflicted file's row and its folder show the glyph; a clean file's row does not.
+  - Reload is disabled while it runs; an unchanged operation gives "Up to date", a new one the change text.
+  - @ opens with nothing picked, the button reads "Commit all", and the run commits every file, including one added after the inspector opened.
+- Real app (Marionette): Ralph's screenshot case, the inspector open and the graph narrow; hovering the @ card leaves the card clickable. The new DS states are checked in Paper and Night.
+
+**Related:** 10.6, 10.39, 10.45, 10.48, 11.8.
+
+---
+
+### Story 10.52: Inspector diff — the selection follows the pointer, both layouts scroll sideways, the file list keeps its width [UI]
+*(Added 2026-11-26, Ralph — feedback list in a console session, with a screen recording of the selection.)*
+
+**Motivation.** Three findings in the inspector's diff: selected text does not match the pointer, long lines cannot be read side by side, and resizing the inspector also resizes the file list.
+
+**Scope.**
+1. **The selection follows the pointer (bug).** In Ralph's recording, dragging across the lines of a new file selects text below the pointer, and the distance grows down the view: about 1 line at line 38 and 2 lines at line 46, roughly 8 % of the distance from the top of the view. A distance that grows this way points to a scale or line-height mismatch between the painted lines and the hit test of the `SelectionArea` (`inspector_diff_view.dart:1684` and `:1694`; the word-mark proxies in `diff_word_marks.dart` sit in between). Find the cause in the running app first (systematic debugging), fix it at its root, and cover it with a test.
+2. **Side by side scrolls sideways.** Each side-by-side cell keeps one line and clips it (Story 10.43), so a long line cannot be read. Both sides get one shared horizontal scroll, as unified has (`DiffPin.horizontal`), and the line numbers stay in view while it scrolls.
+3. **Sideways scrolling works over the whole diff.** In unified, the horizontal scroll sits around the lines (`inspector_diff_view.dart:1659`). A sideways swipe below the last line does nothing, although the scrollbar runs along the bottom of the whole area. A sideways swipe or Shift + wheel anywhere in the diff area moves the lines, in both layouts.
+4. **The file list keeps its width.** Today the list takes a share of the split, 0.34 wide and 0.38 narrow (`InspectorSplit.files`, `graph_inspector.dart:3037`; stored in `LayoutSettings`, `packages/zanshin_settings`). So dragging the inspector's edge also resizes the list, and Ralph drags it back each time. Research 2026-11-26: macOS split views keep a sidebar's width and let the content take the change (`NSSplitViewItem.holdingPriority`); VS Code does the same and narrows the sidebar only when space runs out; JetBrains scales tool windows by share, and users there ask for a fixed width. New rule: the list keeps its width (wide layout) or height (narrow layout) in points, and the diff takes the rest. The list gives way only when the diff reaches its minimum (320 / 140) and takes its size back when the room returns. Dragging the split's divider still sets the list's size. `LayoutSettings` stores the two sizes in points instead of the shares; the defaults are what 0.34 and 0.38 give at the inspector's default size.
+
+**Non-goals.** Wrapping long lines; scrolling the two sides apart.
+
+**Depends on.** 10.38, 10.43 (done).
+
+**Witnesses.**
+- A widget test drags from a line far down a long file to another one and gets exactly the text between the two pointer positions, in unified and side by side.
+- Side by side, a long line can be read by scrolling, both sides move together, and the numbers stay in view.
+- A horizontal scroll event below the last line moves the lines.
+- Dragging the inspector's edge leaves the list's size unchanged until the diff reaches its minimum; growing the inspector again gives the list its size back.
+- Real app: Ralph's recording repeated; the selection stays under the pointer.
+
+**Related:** 10.38, 10.43, 10.49.
+
+---
+
+### Story 10.53: Discard in the inspector — throw away picked files or hunks [UI/bridge]
+*(Added 2026-11-26, Ralph — feedback list in a console session.)*
+
+**Motivation.** Ralph wants to undo changes in the inspector with the same picks that Commit and Split use. jj's verb for this is `jj restore`: it sets paths of a change back to their state in its parent. The button says "Discard", not "Revert": `jj revert` is a different jj verb, which creates a commit that undoes another one.
+
+**Scope.**
+1. **A Discard button** for the picks on a mutable change. It shows while at least one file or hunk is picked. Its command line reads `jj restore -c <id> <paths>`, or `jj restore <paths>` on @. Where the button sits is a design question: Claude proposes it in the DS (design-artifacts skill), and Ralph approves it before the app follows.
+2. **Whole files** run `restore` on the handle (`packages/zanshin_core/lib/src/worker/handle.dart:975`, Story 9.3) with the picked paths. A rename picked whole takes its source too, as the commit does (`graph_inspector.dart:1144`).
+3. **Hunks.** A partial pick runs `diffedit` (`handle.dart:1835`) with the tree that `selectTree` (`handle.dart:1645`, Story 9.50) builds from everything that is not picked, so the change keeps only the rest. When the story is written, confirm that `selectTree` with the complement gives exactly that tree; if it does not, the bridge gets the missing piece.
+4. **No confirm dialog.** The toast says what was discarded and offers Undo (10.23), as for every verb; the operation log keeps the old content. This is Claude's proposal; Ralph may ask for a confirmation instead.
+5. Descendants are rebased the way the CLI does it.
+
+**Non-goals.** Discard from the graph's card menu; `jj revert`; immutable changes.
+
+**Depends on.** 9.3, 9.50, 10.23, 10.26, 10.48 (all done).
+
+**Witnesses.**
+- Rust or bridge tests: discarding two of three files on @ leaves only the third; discarding one hunk of a file keeps the file's other hunks; a renamed file discarded whole brings back its source.
+- Widget tests: the button shows only with a pick; the command line matches the picks; Undo in the toast brings the changes back.
+- Real app: discard a hunk on @ and on a change below @; the descendants keep their own changes.
+
+**Related:** 9.3, 9.50, 10.26, 10.48.
+
+---
+
 ## Epic 11: Floating app shell (Flutter UI)
 
 > **Granularity:** backlog-level, like Epics 9 and 10. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
@@ -15530,6 +15612,83 @@ The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the
 - The catalogue gets the Push sheet with skipped commits and the tag notice, checked against the DS in Paper and Night.
 
 **Related:** 9.20, 11.22, 11.29.
+
+---
+
+### Story 11.31: Dialogs you can move and see past — no blur, Push in a dialog window, names in a popover at the card [UI/native]
+*(Added 2026-11-26, Ralph — feedback list in a console session. Changes DS decision 16.17.)*
+
+**Motivation.** Every sheet is modal, centred and sits on a blurred scrim (`ZsSheet`, `packages/zanshin_ui/lib/src/materials/zs_sheet.dart`; DS decision 16.17): Push, the name sheet (Create bookmark here…, Create tag here…, Rename…, Move to…), Move existing here… and the delete confirmations. Ralph finds the blur disturbing. It hides the graph, so Ralph has to remember what to name or where it goes. The dialogs also cannot be moved.
+
+**Design round first.** Claude updates the DS (design-artifacts skill): the scrim without blur, the Push dialog window, and the name popover at the card. Ralph approves before the app follows.
+
+**Scope.**
+1. **No blur.** Sheets that stay sheets keep the scrim's dimming but lose its blur, in both themes (`ZsElevation.scrimBlur`).
+2. **Push in a dialog window.** The Push sheet becomes a dialog window of its project window, on the window foundation of 11.12, the way the jj log Configurations window already works through the project window's graph (`revset_configs_window.dart`). It can be moved and has no scrim. It is not modal: the project window stays usable, and the preview reads again when the graph lands at a new operation (the sheet already re-reads its remotes then). A project window has at most one Push window; opening Push again brings it to the front.
+3. **Names in a popover at the card.** Create bookmark here…, Create tag here…, Rename… and Move to… open their field in a popover anchored at the card's chip, or at the row in the Bookmarks list, instead of a centred sheet. Nothing is dimmed or blurred, and the graph stays visible. ↩ confirms; Esc or a click outside cancels. The field keeps its checks (10.46). A verb started from the menu bar anchors at the selected card.
+4. **Move existing here…** (`graph_move_sheet.dart`) opens as the same kind of popover at the card.
+5. **Delete confirmations** (`ref_delete_sheet.dart`, `ZsConfirmDialog`) stay modal sheets, because they are short decisions, but without blur (item 1).
+
+**Non-goals.** Native `NSAlert` dialogs; changing the Projects and Settings windows.
+
+**Depends on.** 10.45, 10.46, 11.8, 11.12 (all done).
+
+**Witnesses.**
+- Widget tests: no sheet blurs; the name popover anchors at the card or row, ↩ runs the verb, Esc and a click outside cancel; Move existing here… opens as a popover.
+- A test that a second Push opens no second window, and that the preview reads again after a new operation.
+- Real app (Marionette): Push opens as a window that can be moved while the graph stays usable; creating a bookmark leaves the graph visible.
+- The catalogue shows the new states, checked against the DS in Paper and Night.
+
+**Related:** 10.45, 10.46, 11.8, 11.12, 11.22.
+
+---
+
+### Story 11.32: Tooltips — when they show and when they go is set in Settings; a file row's tooltip only when its name is cut [UI]
+*(Added 2026-11-26, Ralph — feedback list in a console session.)*
+
+**Motivation.** The tooltips in the inspector's file list disturb Ralph. A Zs tooltip shows after 700 ms of rest (`ZsMotion.delayTooltip`, `packages/zanshin_ui/lib/src/design/zs_motion.dart:40`) and never hides by itself. For 600 ms after one closes, the next one shows at once (`durTooltipWarm`), so moving down the list shows a tooltip on every row. Ralph asks for what IntelliJ does: a delay before a tooltip shows and a time after which it hides by itself, both set by the user.
+
+**Scope.**
+1. **Two settings** in Settings › General: "Show tooltips after" (0.3, 0.5, 0.7, 1, 1.5, 2 s; default 0.7 s, today's value) and "Hide tooltips after" (3, 5, 10, 30 s or Never; default 5 s, Claude's proposal). They are stored in `packages/zanshin_settings`.
+2. **`zanshin_ui` takes them through its theme.** `zanshin_ui` does not depend on the settings, so the app sets the two times in the theme it builds (`ZsMotion.delayTooltip` and a new hide time), and every Zs tooltip uses them.
+3. **Hiding.** A shown tooltip hides after the hide time, even if the pointer stays. It shows again only after the pointer has left the control and comes back. The same holds for a tooltip that keyboard focus showed. The warm window stays as it is.
+4. **A file row's tooltip only when it adds something** (`inspector_file_row.dart:184`, `inspector_folder_row.dart:88`): when the row's name or path is cut, the way `NSTableView` shows its expansion tooltips, and for the masked note. A row that shows its whole name has no tooltip.
+
+**Non-goals.** Timings per control; the graph's peek (10.51).
+
+**Depends on.** 11.7, 11.11 (done).
+
+**Witnesses.**
+- Widget tests: a tooltip shows after the set delay and hides after the set time while the pointer stays; Never keeps it open; it shows again after the pointer leaves and returns.
+- A file row with its whole name visible has no tooltip; a cut one has.
+- Real app: moving the pointer down the file list no longer shows a tooltip on every row.
+
+**Related:** 10.39, 10.49, 11.7, 11.11.
+
+---
+
+### Story 11.33: Dialog windows open on the project window's display — they keep only their size [UI/native]
+*(Added 2026-11-26, Ralph — console session, a follow-up to the feedback list of the same day.)*
+
+**Motivation.** Ralph often moves the project window from one display to another and back. The dialog windows (Projects, Settings, jj log Configurations, and Push once 11.31 makes it a window) reopen where they were last: `WindowFrameStore.restore` puts back the saved origin (`app/macos/Runner/WindowFrameStore.swift:204-219`). So they often open on the other display, and Ralph has to look for them. The project window should keep remembering its place and size.
+
+**Scope.**
+1. **A dialog window restores only its size.** A window with the `secondary` chrome never gets its saved origin back. It always opens centred over the visible project window and clamped into that display's visible frame, the way a dialog without a saved frame opens today (`centre`, `:222-224`).
+   - Frame `full`: the saved size, at least the content minimum as today, centred.
+   - Frame `position`: the content decides the size, centred as for a first placement, which re-centres on each resize before the window first shows. A size the user gave it (11.19) is kept.
+2. **The project window is unchanged.** `main` restores size and position as today (decision 16.42 j).
+3. **An open dialog follows when it is called again.** A dialog stays where it is while it is open. When the user opens it again (menu item or shortcut) and it sits on another display than the project window, it moves there, centred, before it comes to the front. This is Claude's proposal.
+4. The store keeps saving the frame on move and resize; for a dialog it only reads the size back.
+
+**Non-goals.** Remembering a dialog's place per display; the splash window.
+
+**Depends on.** 11.12, 11.19 (done). Push follows the rule once 11.31 makes it a window.
+
+**Witnesses.**
+- Runner XCTests: a dialog with a saved frame elsewhere opens centred over the project window with its saved size (`full`), or centred at its content size (`position`); the project window still gets its saved origin back.
+- Real app on two displays: with the project window moved to the other display, Settings, Projects and jj log Configurations open there. With Settings open on display A and the project window on display B, opening Settings again brings it to B.
+
+**Related:** 11.12, 11.19, 11.31.
 
 ---
 
