@@ -36,7 +36,7 @@ part 'settings_config_file_page.factory.dart';
 ///
 /// Identifiers: `settings-config-editor`, `-error`, `-stale`, `-save`, `-revert`, `-reload`, `-show`.
 // WHY: Flutter needs a State for the editor's text, undo and scroll controllers and its FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class SettingsConfigFilePage extends StatefulWidget {
   /// The page editing [scope]'s file through [vm]'s environment.
   @assistedInject

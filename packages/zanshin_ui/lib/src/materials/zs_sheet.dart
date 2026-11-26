@@ -37,7 +37,7 @@ import 'zs_surface_transition.dart';
 /// it never closed; an opener that is gone by then gets nothing. VoiceOver reads the sheet as a route named
 /// [semanticLabel] until the exit starts; from then on it reads what lies beneath again.
 // WHY: Flutter needs a State as the vsync of the fade's AnimationController and for the FocusScopeNode it owns.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSheet extends StatefulWidget {
   /// Shows [child] on a sheet over a scrim.
   const ZsSheet({

@@ -61,7 +61,7 @@ const _leg = Duration(seconds: 5);
 /// floating shell over a synthetic 10k graph with its islands open (PLACE, VIEW, ACTION, the rail, the inspector; the
 /// minimap does not exist yet), on the catalogue's fakes — never a real repo. It scrolls a fixed path, records every
 /// frame's build and raster time, prints one `GLASS_PROFILE {json}` line and exits. Not a test and not in the gate; the
-/// `_test` suffix only satisfies DCM's `prefer-correct-test-file-name`. Run it with `flutter run`, never `flutter test`:
+/// `_test` suffix only satisfies `extra_lints/prefer_correct_test_file_name`. Run it with `flutter run`, never `flutter test`:
 ///
 /// `flutter run --profile -d macos -t integration_test/glass_profile_test.dart --dart-define=GLASS=on|off` from `app/`.
 ///

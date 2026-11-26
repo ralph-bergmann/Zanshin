@@ -73,18 +73,13 @@ dart pub global activate ffigen
 cargo install cargo-make
 ```
 
-### DCM
+### The `extra_lints` analyzer plugin
 
-The gate runs `dcm analyze --fatal-style --fatal-warnings` in every Flutter package for the `dcm:`
-rules of `linter/flutter.yaml`, which `dart analyze` does not run. Tested with DCM **1.40.4** on the
-free plan, which needs a license key from dcm.dev and takes no rule options (see
-`_bmad-output/project-context.md` § Dart).
-
-```sh
-brew tap CQLabs/dcm && brew install dcm
-dcm activate --license-key=<your key>
-dcm --version   # tested with 1.40.4
-```
+The root `analysis_options.yaml` loads two analyzer plugins: `inject_lints` from pub.dev and
+`extra_lints` from a local checkout at `/Users/ralph.bergmann/development/projects/privat/lints`
+(absolute path). The gate needs that checkout. It runs `dart analyze --plugins`, so it does not ask
+to trust the plugins; a plain `dart analyze` or the IDE skips them until you run
+`dart analyze --trust-plugins <repo root>` once after their configuration changed.
 
 ### `cargo-sweep` (recommended)
 

@@ -41,7 +41,7 @@ import 'zs_tooltip.dart';
 // WHY: the divider forgets the value it last reported whenever the parent passes a new widget, which only
 // didUpdateWidget sees (a controller the caller owned would keep a value the parent ignored), and a drag cut short by
 // the divider's removal must hide the window-wide cursor portal together with the element.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSplitDivider extends StatefulWidget implements ZsControl {
   /// A divider for a split along [axis] whose leading pane is [value] long.
   const ZsSplitDivider({

@@ -17,7 +17,7 @@ import 'zs_control.dart';
 /// motion the highlight stays off the bars and they pulse instead (opacity 1 → .55 → 1; DS
 /// components/controls/controls.css:66-67). Hidden from VoiceOver; the region it stands in is the busy one.
 // WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSkeleton extends StatefulWidget implements ZsControl {
   /// A placeholder of [kind].
   const ZsSkeleton({

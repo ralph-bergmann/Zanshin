@@ -33,7 +33,7 @@ import 'zs_text_rung.dart';
 /// unfocused. Esc clears; Esc on an empty field leaves it. With a [fieldList] attached, ↑ ↓ Home End ↩ go to the list
 /// and the first Esc detaches it.
 // WHY: Flutter needs a State for the text controller and FocusNode the field owns when the caller gives none.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSearchField extends StatefulWidget implements ZsControl {
   /// A search field.
   const ZsSearchField({

@@ -27,7 +27,7 @@ _RadioLook _lerpRadio(_RadioLook a, _RadioLook b, double t) => (
 /// `RawRadio` gives the group's keys (arrows move, wrap and skip disabled options; Tab reaches the chosen one) and the
 /// radio semantics (checked, in a mutually exclusive group); `ZsRadioGroup` puts the label beside it.
 // WHY: Flutter needs a State for the radio's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsRadio<T> extends StatefulWidget implements ZsControl {
   /// A radio for [value].
   const ZsRadio({

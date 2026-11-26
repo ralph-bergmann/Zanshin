@@ -1,8 +1,0 @@
-include: ../linter/flutter.yaml
-
-analyzer:
-  exclude:
-    - "**/*.inject.dart" # inject_generator output
-    - "**/*.factory.dart" # inject_generator output
-    - build/**
-    - macos/**

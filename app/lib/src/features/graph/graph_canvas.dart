@@ -113,7 +113,7 @@ Duration graphTransitionDuration(ZsMotion motion) => <Duration>[
 /// the updates without drag details that follow ones with them, until that axis's scroll end). Wheel and trackpad
 /// pans are the shell's own; programmatic scrolls are never reported.
 // WHY: Flutter needs a State as the vsync of the canvas's AnimationControllers and its auto-scroll Ticker.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphCanvas extends StatefulWidget {
   /// A canvas over [layout] whose cards read [cards].
   const GraphCanvas({
@@ -2030,7 +2030,7 @@ class _GapCalloutLayout extends SingleChildLayoutDelegate {
 
 /// The gap callout's entrance: a fade on `--dur-pop` (design/graph.css:315 `ggap-in`).
 // WHY: Flutter needs a State for the fade's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _GapFade extends StatefulWidget {
   const _GapFade({required this.child, super.key});
 
@@ -2065,7 +2065,7 @@ class _GapFadeState extends State<_GapFade> with SingleTickerProviderStateMixin 
 /// The peek's motion (DS PeekCard.prompt.md:14; decisions 16.4, 16.40): it fades in on `--dur-hover`; it leaves with a
 /// fade and a [drift] × `--motion` on `--dur-exit-lg` / `--ease-exit`.
 // WHY: Flutter needs a State for the peek's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _PeekMotion extends StatefulWidget {
   const _PeekMotion({required this.closing, required this.drift, required this.child});
 
@@ -2132,7 +2132,7 @@ class _PeekMotionState extends State<_PeekMotion> with SingleTickerProviderState
 
 /// An affordance's tooltip bubble, faded in on `--dur-hover`.
 // WHY: Flutter needs a State for the bubble's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _TipBubble extends StatefulWidget {
   const _TipBubble({required this.message, super.key});
 

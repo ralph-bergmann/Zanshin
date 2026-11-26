@@ -12,7 +12,7 @@ import '../design/zs_motion.dart';
 /// no pointer and no focus while it closes, so no key reaches a leaving surface (DS
 /// components/surfaces/surfaces.css:57-59).
 // WHY: Flutter needs a State as the vsync of the transition's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSurfaceTransition extends StatefulWidget {
   /// Animates [child] in and out as [motion].
   const ZsSurfaceTransition({

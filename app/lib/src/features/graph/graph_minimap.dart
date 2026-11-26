@@ -34,7 +34,7 @@ import 'vertical_layout.dart';
 // WHY: the decoded raster images, the text painters and the hover and press must go with the minimap's element; an
 // owner above it would keep them while the minimap is hidden and across a project's reset, and would keep a stale
 // hover when the minimap leaves under the pointer.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphMinimap extends StatefulWidget {
   /// The minimap of [model]'s canvas.
   const GraphMinimap({required this.model, this.runRaster = _isolateRaster, super.key});

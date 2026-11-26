@@ -170,7 +170,7 @@ Future<bool> runRefDeleteSteps(
 // WHY: the host is not keyed per project and follows the next project's flow; the shown sheet's overlay and its choice
 // must stay with the host so the sheet finishes its exit across a project switch, which a per-project owner would cut
 // off.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class RefDeleteHost extends StatefulWidget {
   /// The host of [flow]'s sheet around [child].
   const RefDeleteHost({required this.flow, required this.child, super.key});

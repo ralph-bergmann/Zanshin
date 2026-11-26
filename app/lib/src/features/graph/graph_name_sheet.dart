@@ -13,7 +13,7 @@ import 'graph_ref_name.dart';
 /// cancels. A ref name (Story 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name
 /// rule as the field's error, which disables the confirm and ↩.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
   /// The sheet of [request].
   const GraphNameSheet({

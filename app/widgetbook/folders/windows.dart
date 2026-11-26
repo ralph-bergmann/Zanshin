@@ -300,7 +300,7 @@ class _ScaffoldUseCase extends StatelessWidget {
 
 /// The window content of a Window scaffold use case.
 // WHY: owns the text controllers of its search field and text field.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _ScaffoldDemo extends StatefulWidget {
   const _ScaffoldDemo({required this.kind});
 

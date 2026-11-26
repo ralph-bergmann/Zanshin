@@ -27,7 +27,7 @@ import 'zs_tooltip.dart';
 /// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip. A [presentational] box
 /// takes no pointer and no focus and is hidden from VoiceOver: the button around it owns the role.
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which draw the mark.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsCheckbox extends StatefulWidget implements ZsControl {
   /// A checkbox showing [value].
   const ZsCheckbox({

@@ -1692,7 +1692,7 @@ class _ScrollSample extends StatelessWidget {
 }
 
 // WHY: owns the ScrollController of its scroll area.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _ScrollDemo extends StatefulWidget {
   const _ScrollDemo({required this.jumpToClickedSpot});
 

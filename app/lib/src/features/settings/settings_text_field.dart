@@ -10,7 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 /// pending write is registered with [register] for the window's close, which writes a valid one and drops an invalid
 /// one.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class SettingsTextField extends StatefulWidget {
   /// A field showing [value] that writes through [onCommit].
   const SettingsTextField({

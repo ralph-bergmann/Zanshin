@@ -1,9 +1,0 @@
-include: ../analysis_options.yaml
-
-dcm:
-  rules:
-    # WHY: test files cannot match (`x_test.dart` holds no class `XTest`), and a repeated
-    # `pumpAndSettle` is an action, not a value to keep. DCM's free plan has no per-rule
-    # `exclude`, so the rules are turned off here.
-    - prefer-match-file-name: false
-    - prefer-moving-to-variable: false

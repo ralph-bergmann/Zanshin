@@ -22,8 +22,8 @@ ViewModelFactory<T> catalogueViewModelFactory<T extends ChangeNotifier>(T Functi
           child: child,
         );
 
-/// The [Provider] that hands the [ViewModelBuilder] its view model. It is named after the file, as DCM's
-/// prefer-match-file-name asks of a file's first class.
+/// The [Provider] that hands the [ViewModelBuilder] its view model. It is named after the file, as
+/// `extra_lints/prefer_match_file_name` asks of a file's first class.
 class _CatalogueViewModel<T> implements Provider<T> {
   const _CatalogueViewModel(this._create);
 

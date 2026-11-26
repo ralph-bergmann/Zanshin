@@ -46,7 +46,7 @@ import 'stale_notice.dart';
 /// window resize and the window turning inactive close them; the context-menu key and ⇧F10 open the focused card's
 /// menu.
 // WHY: Flutter needs a State for the graph's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphView extends StatefulWidget {
   /// The graph of [model].
   const GraphView({

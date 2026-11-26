@@ -202,7 +202,7 @@ int diffNewLineOf(Hunk hunk, HunkLine line) {
 /// "Copied" in `--add` for 1.3 s; without, plain text.
 // WHY: the "Copied" mark and its timer end with this path's element (keyed by change in the inspector, unkeyed in the
 // operation view); an owner outside does not see the element replaced and would carry them to another change's path.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _DiffPath extends StatefulWidget {
   const _DiffPath({required this.path, required this.copyPath});
 
@@ -1291,7 +1291,7 @@ class _ViewedToggle extends StatelessWidget {
 /// The lines of one file's hunks with their scrolling (see [InspectorDiffView]): keyed by the path, so a new file
 /// starts at the top and the left.
 // WHY: Flutter needs a State for the body's vertical and horizontal ScrollControllers.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _DiffBody extends StatefulWidget {
   const _DiffBody({
     required this.diff,

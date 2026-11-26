@@ -13,7 +13,7 @@ import 'shell_controller.dart';
 /// VoiceOver reads it as a live region named after the item, so pinning announces it (DS
 /// components/surfaces/Callout.prompt.md:11).
 // WHY: Flutter needs a State for the body's ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class PinnedPanel extends StatefulWidget {
   /// The panel of [item]; [onClose] unpins it.
   const PinnedPanel({required this.item, required this.onClose, this.identifier = 'panel', super.key});

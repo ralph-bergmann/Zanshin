@@ -54,7 +54,7 @@ final Uri revsetReferenceUrl = jjDocumentationUrl.resolve('revsets/'); // l10n-i
 ///   ([AppWindows.addCloseGuard]). ↩ outside a text field = OK.
 // WHY: Flutter needs a State for the name and rule fields' text controllers, the name field's and the window's
 // FocusNodes and the editor's ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class RevsetConfigsWindow extends StatefulWidget {
   /// The window [windowKey] (default [revsetConfigsWindowKey]) of [windows] over [settings] and the project window's
   /// [graph].

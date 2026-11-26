@@ -15,7 +15,7 @@ import 'sync_model.dart';
 /// included — it holds the shell's calm scrolling (I1), released when it closes or this host unmounts.
 // WHY: the overlay and the calm hold of a shown sheet must end with this host, which is not keyed per project and
 // follows the next project's sync; an owner above it would keep the hold after the host leaves the tree.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class PushSheetHost extends StatefulWidget {
   /// The host of [sync]'s sheet around [child].
   const PushSheetHost({required this.sync, required this.child, super.key});

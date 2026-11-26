@@ -100,7 +100,7 @@ class _UndoTimelinePreview extends StatelessWidget {
 /// (Story 10.29), which swaps the list for the operation's [OperationChangesView] until Esc or Back. A disabled
 /// button names its reason, its tooltip the full jj command (decisions 16.39, 16.44).
 // WHY: Flutter needs a State for the list's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class UndoTimelinePanel extends StatefulWidget {
   /// The panel of [model], acting through [actions]; Show changes opens what [changes] builds.
   const UndoTimelinePanel({required this.model, required this.changes, this.actions, super.key});

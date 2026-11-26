@@ -22,7 +22,7 @@ import 'zs_tooltip.dart';
 /// The menu panel itself: the material, the rows, the keys, the highlight, submenus and the blink. Shared by
 /// [ZsMenuAnchor], the select's list and the text field's context menu; not exported.
 // WHY: Flutter needs a State for the panel's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsMenuPanel extends StatefulWidget {
   /// A panel of [entries].
   const ZsMenuPanel({

@@ -1,6 +1,92 @@
+include: package:flutter_lints/flutter.yaml
+
 formatter:
   page_width: 120
   trailing_commas: preserve
+
+analyzer:
+  exclude:
+    - "**/*.inject.dart" # inject_generator output
+    - "**/*.factory.dart" # inject_generator output
+    - "**/*.freezed.dart" # freezed output
+    - "**/*.g.dart" # json_serializable output
+    - build/**
+    - macos/**
+    - spikes/**
+    - _bmad/**
+    - _bmad-output/**
+
+plugins:
+  inject_lints:
+    version: ^0.4.0
+    diagnostics:
+      avoid_asynchronous_on_inject: true
+      avoid_constructing_injected_class: true
+      avoid_generated_component: true
+      avoid_inject_constructor_in_component: true
+      avoid_inline_qualifier: true
+      avoid_manual_view_model_builder: true
+      avoid_qualified_and_unqualified_provider: true
+      prefer_inject_over_provides: true
+      prefer_injected_widget: true
+      prefer_single_entry_point: true
+      require_abstract_component: true
+      require_assisted_parameter: true
+      require_provides_annotation: true
+      require_provision_listener_type: true
+      require_public_module: true
+      require_unambiguous_inject_constructor: true
+      require_valid_factory: true
+      require_valid_module_list: true
+  extra_lints:
+    path: /Users/ralph.bergmann/development/projects/privat/lints
+    diagnostics:
+      avoid_empty_setstate: true
+      avoid_high_cognitive_complexity: true
+      avoid_high_cyclomatic_complexity: true
+      avoid_long_functions: true
+      avoid_returning_widgets: true
+      avoid_single_child_column_or_row: true
+      avoid_state_constructors: true
+      avoid_stateful_widget: true
+      avoid_stateless_widget_initialized_fields: true
+      avoid_undisposed_instances: true
+      avoid_unnecessary_setstate: true
+      avoid_widget_methods: true
+      member_ordering: true
+      prefer_correct_test_file_name: true
+      prefer_extracting_callbacks: true
+      prefer_for_loop_in_children: true
+      prefer_immediate_return: true
+      prefer_match_file_name: true
+      prefer_moving_to_variable: true
+      prefer_single_widget_per_file: true
+      prefer_typedefs_for_callbacks: true
+      prefer_widget_private_members: true
+      proper_super_calls: true
+      use_setstate_synchronously: true
+
+inject_lints:
+  rules:
+    avoid_constructing_injected_class:
+      exclude:
+        - "**/test/**"
+        - app/widgetbook/**
+
+extra_lints:
+  rules:
+    # WHY: a test file cannot match (`x_test.dart` holds no class `XTest`), and a catalogue folder file
+    # exports a `WidgetbookFolder` variable and only private classes.
+    prefer_match_file_name:
+      exclude:
+        - "**/test/**"
+        - "**/integration_test/**"
+        - app/widgetbook/folders/**
+    # WHY: a repeated `pumpAndSettle` in a test is an action, not a value to keep.
+    prefer_moving_to_variable:
+      exclude:
+        - "**/test/**"
+        - "**/integration_test/**"
 
 linter:
   rules:
@@ -85,7 +171,7 @@ linter:
     - tighten_type_of_initializing_formals # Tighten type of initializing formal.
     - unawaited_futures # Future results in async function bodies must be awaited or marked unawaited using dart:async.
     - unnecessary_breaks # Don't use explicit breaks when a break is implied.
-#    - unnecessary_const_in_enum_constructor # Don't use an explicit const in a generative enum constructor.
+    #    - unnecessary_const_in_enum_constructor # Don't use an explicit const in a generative enum constructor.
     - unnecessary_ignore # Don't ignore a diagnostic code that is not produced.
     - unnecessary_lambdas # Don't create a lambda when a tear-off will do.
     - unnecessary_null_checks # Unnecessary null checks.

@@ -77,7 +77,7 @@ const double _footerH = 30;
 /// highlight is solid `--accent` with `--accent-ink`. The pointer is the drag's, so the canvas highlights by geometry.
 /// It fades in (its scale × `--motion`).
 // WHY: Flutter needs a State for the fade's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphDropMenu extends StatefulWidget {
   /// A menu of [rows].
   const GraphDropMenu({

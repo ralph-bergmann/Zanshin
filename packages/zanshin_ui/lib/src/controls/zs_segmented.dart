@@ -38,7 +38,7 @@ import 'zs_lerp_builder.dart';
 /// (and ↑/↓) choose, skipping disabled segments, and wrap. VoiceOver: a radio group named [label] of radios (tabs:
 /// selected tabs).
 // WHY: Flutter needs a State as the vsync of the thumb's AnimationController and for the segments' FocusNodes.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSegmented<T> extends StatefulWidget implements ZsControl {
   /// A segmented control over [segments] showing [value].
   const ZsSegmented({

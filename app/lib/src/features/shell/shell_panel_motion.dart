@@ -9,7 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 /// slide goes. It takes no pointer and no focus while it leaves. The inspector (Story 10.8) uses it with a [drift] of
 /// +12 px from the right.
 // WHY: Flutter needs a State for the AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ShellPanelMotion extends StatefulWidget {
   /// Animates [child] in, and out while [closing].
   const ShellPanelMotion({required this.closing, required this.child, this.drift = panelDrift, super.key});

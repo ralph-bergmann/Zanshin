@@ -11,7 +11,7 @@ import 'inspector_checks_shown.dart';
 /// ones do. Focus a click left inside counts again only after the next key. Each pane is its own scope, so hovering one reveals only its boxes.
 // WHY: the keyboard handler and the hover, focus and keyboard flags end with this pane's element: a caller-owned flag
 // would survive a pane remount, a shared one would reset every pane.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class InspectorCheckReveal extends StatefulWidget {
   /// The scope over [child].
   const InspectorCheckReveal({required this.child, super.key});

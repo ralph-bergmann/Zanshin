@@ -42,7 +42,7 @@ import 'zs_menu_panel.dart';
 /// without refocusing. VoiceOver: a button named "‹label›: ‹value›", expanded while open; the list a menu of radio
 /// rows.
 // WHY: Flutter needs a State for the trigger's FocusNode and the list's ScrollController it owns.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSelect<T> extends StatefulWidget implements ZsControl {
   /// A select over [options] showing [value].
   const ZsSelect({

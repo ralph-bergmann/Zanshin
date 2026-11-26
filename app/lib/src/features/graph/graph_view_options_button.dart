@@ -17,7 +17,7 @@ import 'graph_view_controls.dart';
 
 /// The View options button and its popover (see [GraphViewControls]).
 // WHY: Flutter needs a State for the button's FocusNode and the popover's FocusScopeNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphViewOptionsButton extends StatefulWidget {
   /// The button over [preferences].
   const GraphViewOptionsButton({required this.preferences, this.onSettings, super.key});

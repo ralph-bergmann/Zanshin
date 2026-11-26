@@ -30,7 +30,7 @@ class GraphAtPill extends StatelessWidget {
 
 /// The pill's in and out; it is mounted only while the pill is open or leaving, so it keeps the last [direction].
 // WHY: Flutter needs a State for the pill's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _PillMotion extends StatefulWidget {
   const _PillMotion({required this.closing, required this.direction, required this.onPressed});
 

@@ -48,7 +48,7 @@ part 'settings_window.factory.dart';
 ///
 /// Identifiers: `settings-window` (also the content's key), `settings-tabs`, and the rows' `settings-*`.
 // WHY: Flutter needs a State for the body's ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class SettingsWindow extends StatefulWidget {
   /// The content showing [state] through [viewModel], which it disposes; [windowKey] defaults to [settingsWindowKey].
   @assistedInject

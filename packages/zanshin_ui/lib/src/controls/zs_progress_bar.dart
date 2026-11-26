@@ -19,7 +19,7 @@ import 'zs_lerp_builder.dart';
 /// increased contrast the groove has a 1 px `--border-strong` edge (DS tokens/contrast.css:23). Not focusable.
 /// VoiceOver: a progress indicator named [label] with the value in percent, or "in progress".
 // WHY: Flutter needs a State as the vsync of the sweep's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsProgressBar extends StatefulWidget implements ZsControl {
   /// A bar at [value] of [max], or indeterminate without a value.
   const ZsProgressBar({this.value, this.max = 1, this.label, this.width = 200, this.identifier, super.key})

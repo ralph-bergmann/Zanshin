@@ -67,7 +67,7 @@ const _minimapResize = Duration(milliseconds: 200);
 ///   inspector enters and leaves through [ShellPanelMotion] with a 12 px slide from the right; the shell keeps the
 ///   last one mounted for its exit and removes the edge as the exit starts.
 // WHY: Flutter needs a State for the shell's FocusNodes (the View island, the inspector, the bottom slot, Esc and F6).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class FloatingShell extends StatefulWidget {
   /// The shell over [controller]; every slot left null stays empty (an empty island in the bar).
   const FloatingShell({
@@ -700,7 +700,7 @@ class _MinimapMotion extends StatelessWidget {
 /// `--dur-exit-lg` on `--ease-exit` (the stale notice; DS components/overlays/StaleNotice.prompt.md:13; decision
 /// 16.40).
 // WHY: Flutter needs a State for the AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _FadeMotion extends StatefulWidget {
   const _FadeMotion({required this.closing, required this.child});
 

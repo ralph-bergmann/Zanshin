@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 /// null, or not null, for the element's life: switching swaps that widget, which builds the child's subtree anew.
 // WHY: a MouseRegion that leaves the tree reports no exit, so the hover and press must live and end with this
 // element; a caller-owned listenable would carry them over to whatever takes the row's place.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsHoverPressBuilder extends StatefulWidget {
   /// Builds the child from its hover and press.
   const ZsHoverPressBuilder({required this.builder, this.cursor = MouseCursor.defer, this.onTap, super.key});

@@ -38,7 +38,7 @@ const double _pad = 5;
 /// leave. It enters with a fade on `--dur-pop` and leaves ([closing]) with a fade and a 4 px drift back toward the card
 /// × `--motion` on `--dur-exit-lg` / `--ease-exit`. Not announced, as the peek.
 // WHY: Flutter needs a State for the list's AnimationController (vsync) and its ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphStackPopover extends StatefulWidget {
   /// The list of [node] in [layout], at [card] (viewport coordinates) inside [area].
   const GraphStackPopover({

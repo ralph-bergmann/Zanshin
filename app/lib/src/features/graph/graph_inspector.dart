@@ -82,7 +82,7 @@ final _log = Logger('zanshin.inspector');
 ///   describe draft it leaves the field; else it closes the form, else on another change than @ it clears the picks
 ///   (Story 10.26), else the selection.
 // WHY: Flutter needs a State for the top part's ScrollController and the inspector's and composer's FocusNodes.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphInspector extends StatefulWidget {
   /// The inspector of [model].
   const GraphInspector({required this.model, super.key});
@@ -1745,7 +1745,7 @@ class _Flag extends StatelessWidget {
 /// click writes [full] to the clipboard and shows "Copied" briefly; a failed write opens a popover with [full] as
 /// selectable text until a tap outside or Esc. A Tab stop: ↩ / Space copy too, and the result is announced.
 // WHY: Flutter needs a State for the bubble's AnimationController (vsync) and the id's and popover's FocusNodes.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _CopyId extends StatefulWidget {
   const _CopyId({
     required this.full,
@@ -2229,7 +2229,7 @@ class _Title extends StatelessWidget {
 // WHY: "Show more" starts closed whenever this element is replaced: another change, the describe form shown, the entry
 // gone, an empty body, the title switching between its plain and its editable branch. Only this element sees all of
 // that; a reset by the parent would only approximate it.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _Description extends StatefulWidget {
   const _Description({required this.text, required this.style, super.key});
 
@@ -2301,7 +2301,7 @@ class _DescriptionState extends State<_Description> {
 /// The describe form (DS inspector.jsx:11-38; kit.css:125-128): margin 8 12 0, padding 10, radius 12, `--fl-hover`,
 /// gap 8; Summary (lg) and Details (multiline) 6 apart; the footer the command, Cancel and the gold Save.
 // WHY: Flutter needs a State for the Summary and Details text controllers and the Summary's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _DescribeForm extends StatefulWidget {
   const _DescribeForm({
     required this.model,
@@ -3052,7 +3052,7 @@ class InspectorSplit {
 /// change. The rows are the model's shown files; the funnel before the flat / tree switch opens the file
 /// masks popover, and while ticked masks hide files a [FileMasksHint] sits below the list.
 // WHY: Flutter needs a State for the list's FocusNode and ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _Changes extends StatefulWidget {
   const _Changes({required this.model, required this.data, required this.wide});
 
@@ -3911,7 +3911,7 @@ List<ZsMenuEntry> inspectorPathMenu(
 /// The composer's entrance (DS kit.css:129-130): it rises 12 px × `--motion` and fades in on `--dur-slide` /
 /// `--ease-glide`, and leaves with a fade on `--dur-exit-lg` / `--ease-exit`; reduce motion keeps only the fades.
 // WHY: Flutter needs a State for the motion's AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _ComposerMotion extends StatefulWidget {
   const _ComposerMotion({required this.closing, required this.child});
 
@@ -4001,7 +4001,7 @@ class _SheenPainter extends CustomPainter {
 /// and the bookmark chips follow. When Split would take everything only its hint and Cancel show, the
 /// draft kept; a refusal shows in the warn colour.
 // WHY: Flutter needs a State for the Summary and Details text controllers.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _Composer extends StatefulWidget {
   const _Composer({required this.model, required this.data, required this.shortId, required this.blocked});
 

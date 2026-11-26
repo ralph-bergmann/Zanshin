@@ -68,9 +68,11 @@ RecordedGraphLayout syntheticLayout(
         used.add(lane);
         place(row, lane, <int>[head[from]]);
       } else if (p < .22 && active.length >= 2) {
-        // ignore: prefer-moving-to-variable, each call draws a new random number
+        // WHY: each call draws a new random number.
+        // ignore: extra_lints/prefer_moving_to_variable
         final int into = active[rng.nextInt(active.length)];
-        // ignore: prefer-moving-to-variable, each call draws a new random number
+        // WHY: each call draws a new random number.
+        // ignore: extra_lints/prefer_moving_to_variable
         final int other = active[rng.nextInt(active.length)];
         if (other == into || used.contains(into)) {
           continue;
@@ -86,7 +88,8 @@ RecordedGraphLayout syntheticLayout(
           for (final lane in active)
             if (lane < 3) lane,
         ];
-        // ignore: prefer-moving-to-variable, each call draws a new random number
+        // WHY: each call draws a new random number.
+        // ignore: extra_lints/prefer_moving_to_variable
         final int lane = rng.nextDouble() < .8 && near.isNotEmpty
             ? near[rng.nextInt(near.length)]
             : active[rng.nextInt(active.length)];
@@ -95,7 +98,8 @@ RecordedGraphLayout syntheticLayout(
         }
         used.add(lane);
         place(row, lane, <int>[head[lane]]);
-        // ignore: prefer-moving-to-variable, each call draws a new random number
+        // WHY: each call draws a new random number.
+        // ignore: extra_lints/prefer_moving_to_variable
         if (lane != 0 && rng.nextDouble() < .04) {
           ended.add(lane);
         }
@@ -147,7 +151,8 @@ RecordedGraphLayout syntheticLayout(
     cols[i] = laneOf[id];
     colCount = math.max(colCount, laneOf[id] + 1);
     nodeRows[i] = y[rowOf[id]];
-    // ignore: prefer-moving-to-variable, each call draws a new random number
+    // WHY: each call draws a new random number.
+    // ignore: extra_lints/prefer_moving_to_variable
     final bool stub = id > 0 && missing.nextDouble() < .01;
     elided[i] = stub ? 1 : 0;
     parentCounts[i] = parents[id].length + (stub ? 1 : 0);
@@ -163,7 +168,8 @@ RecordedGraphLayout syntheticLayout(
       final int parent = parents[id][position];
       edgeChildren.add(i);
       edgeParents.add(nodeCount - 1 - parent);
-      // ignore: prefer-moving-to-variable, each call draws a new random number
+      // WHY: each call draws a new random number.
+      // ignore: extra_lints/prefer_moving_to_variable
       edgeKinds.add(missing.nextDouble() < .05 ? GraphEdgeKind.indirect : GraphEdgeKind.direct);
       edgeShapes.add(switch (position) {
         0 when laneOf[parent] == laneOf[id] => GraphEdgeShape.straight,

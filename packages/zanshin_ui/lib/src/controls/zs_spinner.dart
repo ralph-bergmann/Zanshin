@@ -18,7 +18,7 @@ import 'zs_control.dart';
 /// motion between states (DS components/base.css:64; decision 16.4). It is not focusable; with a [label] it is a
 /// progress indicator reading "busy", without one it is hidden (a busy button carries the state itself).
 // WHY: Flutter needs a State as the vsync of the turn's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSpinner extends StatefulWidget implements ZsControl {
   /// A spinner [size] wide.
   const ZsSpinner({this.size = ZsIconSize.md, this.label, this.color, this.identifier, super.key});

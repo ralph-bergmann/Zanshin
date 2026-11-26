@@ -63,7 +63,7 @@ import 'tree_drop_placement.dart';
 /// selected and expanded state. Identifiers: `projects-tree`, `projects-row-<i>`, `projects-row-<i>-more` in visible
 /// order, `projects-menu` (entries `projects-menu-*`), `projects-new-group-name`, `projects-rename-group-name`.
 // WHY: Flutter needs a State for the rows' FocusNodes, the name field's text controller and the scroll controller.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ProjectsTree extends StatefulWidget {
   /// The tree of [projects].
   const ProjectsTree({

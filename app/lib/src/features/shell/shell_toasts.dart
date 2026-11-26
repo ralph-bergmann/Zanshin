@@ -88,7 +88,7 @@ class ShellToastEntry {
 /// - **keys:** its buttons are no Tab stops until focus is inside the toast (the shell's F6 puts it there); then Tab
 ///   moves between them.
 // WHY: Flutter needs a State for the toast's AnimationControllers (vsync) and its FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ShellToastView extends StatefulWidget {
   /// The host of [toasts].
   const ShellToastView({required this.toasts, super.key});

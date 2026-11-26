@@ -1,8 +1,0 @@
-include: ../../analysis_options.yaml
-
-dcm:
-  rules:
-    # WHY: a catalogue folder file exports a `WidgetbookFolder` variable and only private
-    # classes, so no class can match its name. DCM's free plan has no per-rule `exclude`,
-    # so the rule is turned off here.
-    - prefer-match-file-name: false

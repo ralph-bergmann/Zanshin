@@ -37,7 +37,7 @@ import 'zs_tooltip.dart';
 /// text of an enclosing `ZsTooltip` as tooltip (unless it repeats the label or hint), and a tap action that
 /// activates; the painted child's own semantics are excluded unless [excludeChildSemantics] is false.
 // WHY: Flutter needs a State for the FocusNode the core owns when the caller gives none.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsControlCore extends StatefulWidget {
   /// Builds a control from its [ZsControlStatus].
   const ZsControlCore({

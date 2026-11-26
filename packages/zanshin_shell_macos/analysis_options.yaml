@@ -1,6 +1,0 @@
-include: ../../linter/flutter.yaml
-
-analyzer:
-  exclude:
-    - build/**
-    - macos/**

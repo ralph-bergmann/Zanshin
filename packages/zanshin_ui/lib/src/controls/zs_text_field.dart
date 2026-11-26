@@ -44,7 +44,7 @@ import 'zs_tooltip.dart';
 /// ([ZsTextEditingController]). The context menu is a Zs menu ([contextMenu]). With a [fieldList] attached, ↑ ↓
 /// Home End ↩ go to the list and the first Esc detaches it.
 // WHY: Flutter needs a State for the text controller and FocusNode the field owns when the caller gives none.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsTextField extends StatefulWidget implements ZsControl {
   /// A field editing [controller]'s text.
   const ZsTextField({

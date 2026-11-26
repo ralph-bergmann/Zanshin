@@ -50,9 +50,9 @@ rather than baking in defaults. See project-context.md § zanshin-jj for the can
 `cargo make test` is the single local quality gate (there is no CI — GitHub is
 code storage only). Run it — and make it pass — before considering any code
 change complete. Its steps: clippy (pedantic, `-D warnings`) + rustfmt + Rust
-doctests + `flutter test` / `dart analyze` / `dart format` per Dart package +
-`dcm analyze --fatal-style --fatal-warnings` per Flutter package (the `dcm:` rules
-of `linter/flutter.yaml`, which `dart analyze` does not run) +
+doctests + `flutter test` / `dart analyze` / `dart format` per Dart package
+(`dart analyze` with the analyzer plugins, through `cargo xtask dart-analyze`: it fails
+only on findings in code changed after `ZANSHIN_LINT_SINCE` in `Makefile.toml`) +
 the runner's XCTests (`test-runner`, when `app/macos/` changed) +
 `cargo deny` + the **coverage ratchet**, which also runs the Rust test suites and
 the `packages/zanshin_core` suite.

@@ -48,7 +48,7 @@ import 'zs_fade.dart';
 // WHY: the GlobalKey carries the content's state across the filter's and the fade's coming and going; without it the
 // clip, the filter and the opacity would have to stay in the tree always, so a surface without glass or fade would no
 // longer leave them out.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSurface extends StatefulWidget {
   /// Paints [child] on the surface the values describe.
   const ZsSurface({

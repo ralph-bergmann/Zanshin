@@ -88,12 +88,10 @@ flatc --version   # must print 25.12.19
 # Codegen tools for the C header (cbindgen) and Dart FFI bindings (ffigen):
 cargo install cbindgen
 dart pub global activate ffigen
-
-# DCM (dcm.dev) — the gate runs `dcm analyze` per Flutter package (free plan, tested with 1.40.4).
-# The free plan needs a license key from dcm.dev, activated once per machine:
-brew tap CQLabs/dcm && brew install dcm
-dcm activate --license-key=<your key>
 ```
+
+`analysis_options.yaml` loads the `extra_lints` analyzer plugin from a local checkout by absolute
+path (`/Users/ralph.bergmann/development/projects/privat/lints`); the gate needs it there.
 
 See `docs/development-setup.md` for the full prerequisites and version-pin table.
 
@@ -211,8 +209,8 @@ cargo make test
 
 Runs the gate: `cargo clippy` (pedantic, `-D warnings`), `cargo fmt --check`,
 Rust doctests, `flutter test` / `dart analyze` / `dart format --check` per Dart
-package, `dcm analyze --fatal-style --fatal-warnings` per Flutter package (the
-[DCM](https://dcm.dev) rules in `linter/flutter.yaml`), `cargo deny check
+package (`dart analyze` fails only on findings in code changed after
+`ZANSHIN_LINT_SINCE` in `Makefile.toml`; older code may keep its findings), `cargo deny check
 advisories bans`, a `Cargo.toml` hygiene check (every
 `default-features = false` needs an inline `# WHY:`), and the coverage ratchet,
 which runs the Rust and `zanshin_core` test suites and fails if per-file Rust

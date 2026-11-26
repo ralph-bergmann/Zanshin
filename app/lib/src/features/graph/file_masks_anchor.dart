@@ -19,7 +19,7 @@ import 'file_mask_matcher.dart';
 /// aligned, kept 8 inside the window. Esc and a click outside close it; Esc gives the focus back to what had it when
 /// it opened. The popover counts each entry's matches among [paths] (the shown change's files).
 // WHY: Flutter needs a State for the popover's FocusScopeNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class FileMasksAnchor extends StatefulWidget {
   /// The host of the popover on [settings]' masks.
   const FileMasksAnchor({
@@ -209,7 +209,7 @@ class _MasksLayout extends SingleChildLayoutDelegate {
 /// checkbox, the entry in mono, how many of [paths] it matches, a × on hover or keyboard focus; a click on the row
 /// toggles it) and the syntax footer.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _FileMasksPopover extends StatefulWidget {
   /// The popover editing [settings]' masks.
   const _FileMasksPopover({

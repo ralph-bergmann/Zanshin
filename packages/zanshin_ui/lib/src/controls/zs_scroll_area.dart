@@ -41,7 +41,7 @@ import 'zs_lerp_builder.dart';
 /// Down and Space / ⇧Space one page less 40, Home / End to the ends. VoiceOver: a region named [label]; the bars are
 /// decoration.
 // WHY: Flutter needs a State for the viewport's FocusNode it owns.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsScrollArea extends StatefulWidget implements ZsControl {
   /// A scroll area over [child].
   const ZsScrollArea({

@@ -1142,7 +1142,7 @@ void _placeMenu(
 // WHY: one State per popover: the menu, the shown sheet and the anchor box end with this host (a remount clears the
 // open card and drops a shown sheet); an owner above it would keep the sheet's portal and the menu controller open
 // across a remount.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _CardMenuHost extends StatefulWidget {
   /// The menu of [cards]' open card in [model].
   const _CardMenuHost({required this.cards, required this.model, this.inspector});
@@ -1356,7 +1356,7 @@ typedef _RefMenuState = ({
 // WHY: one State per popover: the menu, the shown sheet, the anchor box and the read's rows end with this popover (a
 // remount clears the open card and drops a shown sheet); an owner above it would keep the sheet's portal and the menu
 // controller open across a remount.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _RefMenuHost extends StatefulWidget {
   const _RefMenuHost({
     required this.open,

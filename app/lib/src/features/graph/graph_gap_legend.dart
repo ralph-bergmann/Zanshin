@@ -23,7 +23,7 @@ import 'graph_view_model.dart';
 /// rows Solid / Dashed (· N×) / End (· M×), the line about stacks, and "Show `all()`" — [GraphSearchController.showAll]
 /// (else the model's revset switch), which re-centres on @.
 // WHY: Flutter needs a State for the popover's fade AnimationController (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphGapLegend extends StatefulWidget {
   /// The legend of [model]'s layout.
   const GraphGapLegend({required this.model, this.search, super.key});

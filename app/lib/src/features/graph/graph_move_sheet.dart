@@ -44,7 +44,7 @@ typedef _CheckState = ({bool done, GraphMoveCheck? check});
 /// on a remote warns that it is published. [onConfirm] gets the action on [targetKey]; the command line shows it on
 /// [short].
 // WHY: Flutter needs a State for the field's text controller and FocusNode and the list's ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphMoveSheet extends StatefulWidget {
   /// The picker moving a bookmark (or a tag when [tag]) to [targetKey].
   const GraphMoveSheet({

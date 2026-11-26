@@ -22,7 +22,7 @@ import 'render_graph_card.dart';
 /// loader (Story 10.11), the skeleton: a non-root card still without content paints a skeleton bar in its subject slot
 /// once `--delay-skeleton` has passed, swept every `--dur-shimmer`, and rebuilds when its entry arrives.
 // WHY: Flutter needs a State for the card's reveal and skeleton AnimationControllers (vsync).
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphCard extends StatefulWidget {
   /// The card of [node] in [layout].
   const GraphCard({required this.layout, required this.node, required this.controller, this.content, super.key});

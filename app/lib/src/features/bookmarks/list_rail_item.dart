@@ -121,7 +121,7 @@ class BookmarkListPreview extends StatelessWidget {
 /// read's note and the tree as a lazy list (the panel's scroll area); the DS empty sentence without rows, the no-match
 /// sentence when the filter keeps none. It stays pinned after a pick. It hosts the rename sheet of its row menus.
 // WHY: Flutter needs a State for the filter's text controller and the rename sheet's OverlayPortalController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _BookmarkListPanel extends StatefulWidget {
   /// The panel of [model].
   const _BookmarkListPanel({required this.model, super.key});
@@ -342,7 +342,7 @@ class _Note extends StatelessWidget {
 /// A folder of the tree (Refs Study `.rs-dir`): 28 high, indent 8 + 14 × depth, the open or closed folder glyph in
 /// `--text-faint`, the name with its `/` in mono 11.5 `--text-muted`, no chevron. Click, ↩ and Space fold it.
 // WHY: Flutter needs a State for the row's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _FolderRow extends StatefulWidget {
   const _FolderRow({required this.folder, required this.query, required this.onToggle, super.key});
 

@@ -27,7 +27,7 @@ const _noDescription = '(no description set)'; // l10n-ignore: jj's text
 /// its tooltip; on hover or keyboard focus its buttons ([BookmarkRow.actions]) replace the state, and a right-click
 /// opens its menu (the actions, Rename… for a local bookmark, Copy name).
 // WHY: Flutter needs a State for the row's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class BookmarkRowTile extends StatefulWidget {
   /// The row [row], the [index]th; [preview] rows take no focus and show no button.
   const BookmarkRowTile({

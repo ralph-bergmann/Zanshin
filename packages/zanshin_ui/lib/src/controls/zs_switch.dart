@@ -31,7 +31,7 @@ _SwitchLook _lerpSwitch(_SwitchLook a, _SwitchLook b, double t) => (
 ///
 /// A Tab stop; Space and ↩ toggle, as macOS. VoiceOver: a switch (toggled) named [label].
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which slide the knob.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsSwitch extends StatefulWidget implements ZsControl {
   /// A switch showing [value].
   const ZsSwitch({

@@ -100,7 +100,7 @@ class _MenuRow {
 /// configurations in order (Story 10.22). [onEditConfigurations] opens the configurations window; null disables the
 /// row.
 // WHY: Flutter needs a State for the field's text controller, FocusNode and ScrollController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class GraphSearchField extends StatefulWidget {
   /// The field of [search].
   const GraphSearchField({required this.search, this.onEditConfigurations, super.key});

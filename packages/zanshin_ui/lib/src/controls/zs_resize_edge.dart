@@ -51,7 +51,7 @@ import 'zs_lerp_builder.dart';
 ///
 /// [inert] (during item drags, decision 16.42 (k)): no pointer, no hover, no line.
 // WHY: Flutter needs a State as the vsync of the reset's AnimationController.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsResizeEdge extends StatefulWidget implements ZsControl {
   /// An edge on the [side] of an island [value] wide.
   const ZsResizeEdge({

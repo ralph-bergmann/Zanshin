@@ -21,7 +21,7 @@ import 'zs_control_text.dart';
 /// it only fades. It takes no pointer and is not focusable; its count belongs in its button's label, so it is
 /// hidden from VoiceOver.
 // WHY: Flutter needs a State as the vsync of the enter/leave and roll AnimationControllers.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsBadge extends StatefulWidget implements ZsControl {
   /// A badge showing [count].
   const ZsBadge({this.count, this.max = 99, this.tone = ZsBadgeTone.accent, this.identifier, super.key});

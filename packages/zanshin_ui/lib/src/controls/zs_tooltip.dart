@@ -31,7 +31,7 @@ import 'zs_tooltip_bubble.dart';
 /// reads it through [semanticsOf] (the description VoiceOver gets, DS Tooltip.prompt.md:14; r4out a11y KVS-9).
 // WHY: the timer that shows the tooltip after keyboard focus arrives must be cancelled when the element goes (a timer
 // kept anywhere else outlives it), and the tooltip reports its bubble's closing to the warm window from its own State.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsTooltip extends StatefulWidget implements ZsControl {
   /// Shows [message] for [child].
   const ZsTooltip({

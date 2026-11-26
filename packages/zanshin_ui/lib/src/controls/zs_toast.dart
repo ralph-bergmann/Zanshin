@@ -27,7 +27,7 @@ import 'zs_tooltip.dart';
 /// Toast.prompt.md:15) — they still take focus when it is moved to them. VoiceOver: success and warn are a polite live
 /// region, error a `SemanticsRole.alert`; the label is the plain text.
 // WHY: Flutter needs a State for the buttons' FocusNodes it owns.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsToast extends StatefulWidget {
   /// A toast saying [message].
   const ZsToast({

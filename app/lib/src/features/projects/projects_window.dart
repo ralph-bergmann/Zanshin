@@ -74,7 +74,7 @@ final _log = Logger('zanshin.projects');
 /// `projects-clone-url`, `projects-clone-destination`, `projects-clone-choose`, `projects-clone-submit`,
 /// `projects-clone-cancel`, `projects-drop-hint`, and the tree's.
 // WHY: Flutter needs a State for the search's FocusNode and the search and clone fields' text controllers.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ProjectsWindow extends StatefulWidget {
   /// The content over [session], [registry] and [environment].
   @assistedInject

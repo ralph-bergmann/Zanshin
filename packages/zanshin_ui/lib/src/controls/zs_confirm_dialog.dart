@@ -26,7 +26,7 @@ import 'zs_control_text.dart';
 /// returns to the opener (all `ZsSheet`'s). While [busy] the confirm button shows a spinner and ⌘↩, ↩ and Esc do
 /// nothing. VoiceOver: the sheet named by the title.
 // WHY: Flutter needs a State for the Cancel and confirm buttons' FocusNodes it owns.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class ZsConfirmDialog extends StatefulWidget implements ZsControl {
   /// A confirmation asking [title].
   const ZsConfirmDialog({

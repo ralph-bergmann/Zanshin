@@ -35,7 +35,7 @@ enum _Mode { add, rename, url }
 /// Identifiers: `settings-remote-<name>`, `settings-remote-more-<name>`, `settings-remote-add`, `settings-remote-form`,
 /// `settings-remote-run`, `settings-remote-cancel`, `settings-remote-command`.
 // WHY: Flutter needs a State for the rows' and Add remote…'s FocusNodes.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class SettingsRemotesGroup extends StatefulWidget {
   /// The remotes of [vm] above [children].
   @assistedInject
@@ -380,7 +380,7 @@ class _AddRow extends StatelessWidget {
 
 /// A row as a form (`--fl-on`): the head, the fields, the command well, jj's refusal, Cancel and the verb.
 // WHY: Flutter needs a State for the form's text controllers and its first field's FocusNode.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class _FormRow extends StatefulWidget {
   const _FormRow({
     required this.vm,

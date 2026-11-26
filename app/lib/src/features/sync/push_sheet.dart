@@ -18,7 +18,7 @@ import 'remote_sync.dart';
 /// exact command with Cancel and the gold Push (Done after a partial push). Focus starts on Push; ↩ pushes except from
 /// the name field (in done it is Done); Esc and Cancel cancel, not while pushing; a click beside it does nothing.
 // WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
-// ignore: inject_lints/avoid_stateful_widget
+// ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
   /// The sheet of [model]; [onClosed] runs once its exit ends.
   const PushSheet({required this.model, this.onClosed, super.key});

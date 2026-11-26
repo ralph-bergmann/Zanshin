@@ -4,6 +4,11 @@
 skip_core_tasks = true
 default_to_workspace = false
 
+[env]
+# WHY: the lint rules hold for code written or changed after this commit (Ralph, 2026-11-26); older code
+# may keep its findings. The `*-analyze` steps fail only on findings in later lines (`xtask dart-analyze`).
+ZANSHIN_LINT_SINCE = "b07be97b351caf798864cd27ea7aac3ab5845ae5"
+
 [tasks.default]
 description = "List all available tasks."
 command = "cargo"
@@ -45,7 +50,7 @@ cwd = "app"
 # ─── test ───────────────────────────────────────────────────────────────────
 
 [tasks.test]
-description = "Run the quality gate for what changed since the last green run (clippy + fmt + doctests + flutter test + dart analyze + dcm analyze + dart format + the runner's XCTests + cargo deny advisories+bans + cargo hygiene + the coverage ratchet, which runs the Rust and zanshin_core test suites). `cargo make test-full` runs every step."
+description = "Run the quality gate for what changed since the last green run (clippy + fmt + doctests + flutter test + dart analyze (new and changed code) + dart format + the runner's XCTests + cargo deny advisories+bans + cargo hygiene + the coverage ratchet, which runs the Rust and zanshin_core test suites). `cargo make test-full` runs every step."
 # WHY: `gate-plan` (cargo xtask gate-plan) maps every path changed since the last green run to the
 # steps it needs and writes them to target/gate/plan; each `gate-*` wrapper runs its step only when
 # the plan lists it, and `gate-stamp` records the verified tree once everything passed. No stamp, a
@@ -57,30 +62,24 @@ dependencies = [
     "gate-test-cargo-doc",
     "gate-test-flutter",
     "gate-test-dart-analyze",
-    "gate-test-dart-dcm",
     "gate-test-dart-format",
     "gate-test-runner",
     "gate-test-core-analyze",
     "gate-test-core-format",
     "gate-test-shell",
     "gate-test-shell-analyze",
-    "gate-test-shell-dcm",
     "gate-test-shell-format",
     "gate-test-shell-pi",
     "gate-test-shell-pi-analyze",
-    "gate-test-shell-pi-dcm",
     "gate-test-shell-pi-format",
     "gate-test-shell-macos",
     "gate-test-shell-macos-analyze",
-    "gate-test-shell-macos-dcm",
     "gate-test-shell-macos-format",
     "gate-test-settings",
     "gate-test-settings-analyze",
-    "gate-test-settings-dcm",
     "gate-test-settings-format",
     "gate-test-ui",
     "gate-test-ui-analyze",
-    "gate-test-ui-dcm",
     "gate-test-ui-format",
     "gate-test-cargo-deny",
     "gate-test-cargo-hygiene",
@@ -173,17 +172,11 @@ env = { JJ_CONFIG = "", GIT_CONFIG_GLOBAL = "", JJ_USER = "Zanshin", JJ_EMAIL = 
 
 [tasks.test-dart-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "app"
-
-[tasks.test-dart-dcm]
-private = true
-# WHY: `dart analyze` does not run the `dcm:` rules of linter/flutter.yaml; DCM (dcm.dev) runs them.
-# Every Flutter package has a `*-dcm` step like this one; `--no-analytics` keeps the gate from sending
-# usage statistics to dcm.dev.
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+# WHY: `xtask dart-analyze` runs `dart analyze --plugins` in the package and fails on every finding in
+# code changed after ZANSHIN_LINT_SINCE (and on every error); older findings are only counted. Every
+# Dart package has an `*-analyze` step like this one.
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "app"
 
 [tasks.test-dart-format]
@@ -228,8 +221,8 @@ env = { JJ_CONFIG = "", GIT_CONFIG_GLOBAL = "", JJ_USER = "Zanshin", JJ_EMAIL = 
 
 [tasks.test-core-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_core"
 
 [tasks.test-core-format]
@@ -246,14 +239,8 @@ cwd = "packages/zanshin_shell"
 
 [tasks.test-shell-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "packages/zanshin_shell"
-
-[tasks.test-shell-dcm]
-private = true
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_shell"
 
 [tasks.test-shell-format]
@@ -270,14 +257,8 @@ cwd = "packages/zanshin_shell_platform_interface"
 
 [tasks.test-shell-pi-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "packages/zanshin_shell_platform_interface"
-
-[tasks.test-shell-pi-dcm]
-private = true
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_shell_platform_interface"
 
 [tasks.test-shell-pi-format]
@@ -294,14 +275,8 @@ cwd = "packages/zanshin_shell_macos"
 
 [tasks.test-shell-macos-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "packages/zanshin_shell_macos"
-
-[tasks.test-shell-macos-dcm]
-private = true
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_shell_macos"
 
 [tasks.test-shell-macos-format]
@@ -318,14 +293,8 @@ cwd = "packages/zanshin_settings"
 
 [tasks.test-settings-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "packages/zanshin_settings"
-
-[tasks.test-settings-dcm]
-private = true
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_settings"
 
 [tasks.test-settings-format]
@@ -342,14 +311,8 @@ cwd = "packages/zanshin_ui"
 
 [tasks.test-ui-analyze]
 private = true
-command = "dart"
-args = ["analyze", "--fatal-infos", "--fatal-warnings"]
-cwd = "packages/zanshin_ui"
-
-[tasks.test-ui-dcm]
-private = true
-command = "dcm"
-args = ["analyze", "--fatal-style", "--fatal-warnings", "--no-analytics", "."]
+command = "cargo"
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
 cwd = "packages/zanshin_ui"
 
 [tasks.test-ui-format]
@@ -513,10 +476,6 @@ run_task = "test-flutter"
 extend = "gate-step"
 run_task = "test-dart-analyze"
 
-[tasks.gate-test-dart-dcm]
-extend = "gate-step"
-run_task = "test-dart-dcm"
-
 [tasks.gate-test-dart-format]
 extend = "gate-step"
 run_task = "test-dart-format"
@@ -541,10 +500,6 @@ run_task = "test-shell"
 extend = "gate-step"
 run_task = "test-shell-analyze"
 
-[tasks.gate-test-shell-dcm]
-extend = "gate-step"
-run_task = "test-shell-dcm"
-
 [tasks.gate-test-shell-format]
 extend = "gate-step"
 run_task = "test-shell-format"
@@ -556,10 +511,6 @@ run_task = "test-shell-pi"
 [tasks.gate-test-shell-pi-analyze]
 extend = "gate-step"
 run_task = "test-shell-pi-analyze"
-
-[tasks.gate-test-shell-pi-dcm]
-extend = "gate-step"
-run_task = "test-shell-pi-dcm"
 
 [tasks.gate-test-shell-pi-format]
 extend = "gate-step"
@@ -573,10 +524,6 @@ run_task = "test-shell-macos"
 extend = "gate-step"
 run_task = "test-shell-macos-analyze"
 
-[tasks.gate-test-shell-macos-dcm]
-extend = "gate-step"
-run_task = "test-shell-macos-dcm"
-
 [tasks.gate-test-shell-macos-format]
 extend = "gate-step"
 run_task = "test-shell-macos-format"
@@ -589,10 +536,6 @@ run_task = "test-settings"
 extend = "gate-step"
 run_task = "test-settings-analyze"
 
-[tasks.gate-test-settings-dcm]
-extend = "gate-step"
-run_task = "test-settings-dcm"
-
 [tasks.gate-test-settings-format]
 extend = "gate-step"
 run_task = "test-settings-format"
@@ -604,10 +547,6 @@ run_task = "test-ui"
 [tasks.gate-test-ui-analyze]
 extend = "gate-step"
 run_task = "test-ui-analyze"
-
-[tasks.gate-test-ui-dcm]
-extend = "gate-step"
-run_task = "test-ui-dcm"
 
 [tasks.gate-test-ui-format]
 extend = "gate-step"
@@ -667,8 +606,8 @@ set -euo pipefail
 # WHY: flatc generates code in its own style; dart format normalises it so
 # that `cargo make test` (which runs dart format --set-exit-if-changed) does
 # not flag the committed generated file as unformatted. The package's width
-# (`formatter.page_width` in linter/rules.yaml) comes from
-# analysis_options.yaml's include chain, which ends in a `package:` include —
+# (`formatter.page_width` in the root analysis_options.yaml) comes from
+# analysis_options.yaml's include chain, which holds a `package:` include —
 # without the workspace package config the formatter cannot resolve it and
 # silently falls back to 80 columns, so resolve the workspace first, before
 # flatc touches the tree. Only the flatc outputs are formatted: the

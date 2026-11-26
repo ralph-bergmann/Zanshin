@@ -13,7 +13,7 @@ targets:
           explicit_to_json: true
       source_gen:combining_builder:
         options:
-          # WHY: the repo formats at page width 120 (linter/rules.yaml) while
+          # WHY: the repo formats at page width 120 (analysis_options.yaml) while
           # source_gen formats the .g.dart output at 80 but, unlike freezed and
           # inject_generator, writes no `// dart format width=80` marker — so
           # `dart format --set-exit-if-changed` would reflow every .g.dart.
