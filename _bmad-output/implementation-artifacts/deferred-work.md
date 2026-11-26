@@ -3507,3 +3507,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The hunk drag source is the part's checkbox cell, a marked proposal.** Low.
   - Story 10.27 names "a hunk header, whose grip shows on hover"; Story 10.43 removed the header and its grip (DS `DiffHunk` lost `onGrab`), so the part's hover-revealed checkbox cell starts a hunk drag (spec Design Notes); a click still toggles the part.
   - **Follow-up:** Ralph confirms the handle, or a design round places a grip.
+
+## Surfaced in the closing run of Story 10.27 (bmad-build-auto, 2026-11-26)
+
+- **No test shows that a drag of more than one hunk drops the hunk's symbol.** Low.
+  - `diffDragOf` keeps the symbol only when `part != null && what.hunks == 1` (`app/lib/src/features/graph/graph_inspector.dart:1239`); no test asserts `symbol` is null when a part drag carries the whole selection, so removing that guard fails nothing.
+  - **Follow-up:** in the Story 10.27 `diffDragOf` test, pass a symbol to the part drag that returns the selection and expect `symbol` null.
