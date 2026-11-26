@@ -13361,9 +13361,9 @@ The label always names the command that runs. The app never shows "Split" while 
 
 **Scope.**
 1. **Rename starts on the old name.** The name sheet can start on a text (`GraphNameSheet.initialText`), but `GraphNameRequest` carries none, so Rename… opens empty. `GraphNameRequest` gets an initial text, and both Rename… sheets pass the bookmark's name with the whole name selected, so typing replaces it: the card's bookmark popover (`app/lib/src/features/graph/graph_card_menu.dart:513`) and the Bookmarks list (`app/lib/src/features/bookmarks/list_rail_item.dart:171`).
-2. **A tag circle on hover.** A hovered card shows an add circle for bookmarks (`render_graph_card.dart:942`, `GraphCardHoverPart.bookmarks`). A card without tags gets the same kind of circle for tags. A click opens the tag popover with Create tag here… and Move existing here… (`graph_card_menu.dart:609`); the tooltip reads "Add a tag". A card with tags keeps its tag pill. Claude proposes the circle's place in the DS ChangeCard (design-artifacts skill), and Ralph approves it before the app follows.
+2. **A tag circle on hover.** A hovered card shows an add circle for bookmarks (`render_graph_card.dart:942`, `GraphCardHoverPart.bookmarks`). A card without tags gets the same kind of circle for tags. A click opens the tag popover with Create tag here… and Move existing here… (`graph_card_menu.dart:609`); the tooltip reads "Add a tag". A card with tags keeps its tag pill. Designed in sync #35 (Feedback Study section 1, approved 2026-11-26): the circle sits on the card's bottom edge at the right, where the tag pill goes. The DS `ChangeCard` has it since 2026-11-26 (`onTag`, sync #35).
 3. **The peek never covers its card.** `graphPeekPosition` (`graph_peek.dart:25`) puts the peek right of the card, flips it to the left, and then clamps it into the free area. With the inspector open, neither side fits, and the clamp puts the peek on the card. In Ralph's screenshot the pointer rests on the @ card, the peek covers it, and a click no longer reaches the card. New rule: the peek never overlaps its card. It goes right of the card, else left, else above, else below; if none fits, no peek shows. `graphTooltipPosition` (`:40`) follows the same rule for an affordance's tooltip.
-4. **Conflicts in the file list.** The change carries its conflicted paths (`Change.conflictedPaths`, which reaches the inspector on `ShowEntry.change`), but the inspector's file rows have no conflict state, and neither has the DS FileRow. A conflicted file's row shows the conflict glyph (`ZI.conflict`, coloured like the header's Conflict flag, `graph_inspector.dart:2090`) after its name, and "Conflict" in its tooltip and semantics. In the tree view, a folder that holds a conflicted file shows the glyph too. The DS FileRow gets the state first (design-artifacts skill).
+4. **Conflicts in the file list.** The change carries its conflicted paths (`Change.conflictedPaths`, which reaches the inspector on `ShowEntry.change`), but the inspector's file rows have no conflict state, and neither has the DS FileRow. A conflicted file's row shows the conflict glyph (`ZI.conflict`, coloured like the header's Conflict flag, `graph_inspector.dart:2090`) after its name, and "Conflict" in its tooltip and semantics. In the tree view, a folder that holds a conflicted file shows the glyph too. Designed in sync #35 (section 2): the glyph also follows a quiet word such as "new", and Viewed dims the name, never the glyph. The DS `FileRow` has it since 2026-11-26 (`conflict`, sync #35).
 5. **Reload as an icon, with progress and a result.** Reload is a text button today (`app/lib/src/features/sync/sync_island.dart:38`). It runs `ProjectSession.refresh`, a graph reload and a remote reload (`project_graph_host_view_model.dart:44`) and shows neither that it runs nor what it found. It becomes an icon button with the tooltip "Reload (⌘R)". While the three reads run, the glyph turns (under reduce motion it dims instead) and the button and ⌘R do nothing. When they end, a short toast says what changed: "Up to date" when the graph's operation and the remotes are the same as before, else what changed, for example "The graph is at a new operation" or "The remotes changed". A failed read shows its error as today.
 6. **@ starts with nothing picked.** Today @ opens with every file picked (`graph_inspector.dart:1338`). Files that arrive later, for example from an AI agent writing in the background, come in unpicked, so the picks stop meaning "everything" without the user noticing. From now on @ starts with nothing picked, like every other change. The composer already handles that: with nothing picked on @, it runs `jj commit` with every file (`composerVerb`, `:403`). While nothing is picked, its button reads "Commit all", so the label says what runs. A pick turns it into Split ▾ Commit as today (10.48).
 
@@ -13417,10 +13417,10 @@ The label always names the command that runs. The app never shows "Split" while 
 **Motivation.** Ralph wants to undo changes in the inspector with the same picks that Commit and Split use. jj's verb for this is `jj restore`: it sets paths of a change back to their state in its parent. The button says "Discard", not "Revert": `jj revert` is a different jj verb, which creates a commit that undoes another one.
 
 **Scope.**
-1. **A Discard button** for the picks on a mutable change. It shows while at least one file or hunk is picked. Its command line reads `jj restore -c <id> <paths>`, or `jj restore <paths>` on @. Where the button sits is a design question: Claude proposes it in the DS (design-artifacts skill), and Ralph approves it before the app follows.
+1. **A Discard button** for the picks on a mutable change. It shows while at least one file or hunk is picked. Its command line reads `jj restore -c <id> <paths>`, or `jj restore <paths>` on @. Designed in sync #35 (Feedback Study section 3, approved 2026-11-26): the danger button in the composer's footer, left of the run button; while the pointer or focus is on it, the preview reads "Keeps … / Discarded …" and the command line shows the `jj restore`. The DS follows in this story (design-artifacts skill).
 2. **Whole files** run `restore` on the handle (`packages/zanshin_core/lib/src/worker/handle.dart:975`, Story 9.3) with the picked paths. A rename picked whole takes its source too, as the commit does (`graph_inspector.dart:1144`).
 3. **Hunks.** A partial pick runs `diffedit` (`handle.dart:1835`) with the tree that `selectTree` (`handle.dart:1645`, Story 9.50) builds from everything that is not picked, so the change keeps only the rest. When the story is written, confirm that `selectTree` with the complement gives exactly that tree; if it does not, the bridge gets the missing piece.
-4. **No confirm dialog.** The toast says what was discarded and offers Undo (10.23), as for every verb; the operation log keeps the old content. This is Claude's proposal; Ralph may ask for a confirmation instead.
+4. **No confirm dialog.** The toast says what was discarded and offers Undo (10.23), as for every verb; the operation log keeps the old content. Ralph agreed on 2026-11-26.
 5. Descendants are rebased the way the CLI does it.
 
 **Non-goals.** Discard from the graph's card menu; `jj revert`; immutable changes.
@@ -15595,6 +15595,7 @@ The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the
 1. **The push preview names what sign-on-push will skip.** When `git.sign-on-push` is on, the dry run also computes, without signing, the two sets `sign_before_push` would compute: the commits it would sign and the immutable commits it would skip. Both cross FlatBuffers on the dry-run result (schema + codegen), never derived from jj's text. The Push sheet's signing note then says what will happen: "Signs N commits" and, as a warning, "N commits stay unsigned because they are immutable (a tag or trunk points at them or a descendant)", with the skipped commits listed (change id first, commit id dimmed, as in 11.22 item 6). When nothing is signed or skipped, the note says so instead of the general sentence. One function computes the sets for the dry run and the real push, so the preview cannot drift from what the push does.
 2. **Setting a tag warns when it would leave commits unsigned.** When `git.sign-on-push` is on, every Zanshin surface that sets or moves a tag (the card menu's tag sheet, `graph_card_menu.dart:431`; the move sheet, `graph_move_sheet.dart:34`; the menu bar's `GraphTagSet`) shows a notice before the tag is set if the tag would make commits immutable that sign-on-push would otherwise sign: mutable ancestors of the target, not on any remote yet, unsigned, and passing `should_sign` with `SignBehavior::Own` (the push's own test). Proposed text: "Tagging makes N commits immutable. They are not signed yet, and the push signs only mutable commits, so they would go out unsigned. Push first, then tag." The tag can still be set; this is a notice, not a refusal. A bridge read returns the commits; jj-lib decides immutability and signing, Zanshin parses no revset text of its own.
 3. **A toast with jj warnings stays until the user closes it.** A toast built with `toastWithWarnings` and at least one warning does not hide itself after the hold time; it stays, like an error toast, until its × or a newer toast replaces it. This covers the push and fetch toasts (`sync_model.dart`), the graph toasts (`graph_toasts.dart`) and the open report (`open_report_toast.dart`). A warn toast without jj warnings keeps today's timing.
+   > **Changed 2026-11-26 (sync #35):** a newer toast no longer replaces a toast that stays; the toasts stack. Story 11.36 builds this item together with the stack and the tone colours; whichever of the two stories comes first builds it.
 
 **Non-goals.**
 - A `jj sign` verb or a "Sign first" button. Zanshin has no sign verb yet; a separate story if wanted.
@@ -15620,12 +15621,12 @@ The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the
 
 **Motivation.** Every sheet is modal, centred and sits on a blurred scrim (`ZsSheet`, `packages/zanshin_ui/lib/src/materials/zs_sheet.dart`; DS decision 16.17): Push, the name sheet (Create bookmark here…, Create tag here…, Rename…, Move to…), Move existing here… and the delete confirmations. Ralph finds the blur disturbing. It hides the graph, so Ralph has to remember what to name or where it goes. The dialogs also cannot be moved.
 
-**Design round first.** Claude updates the DS (design-artifacts skill): the scrim without blur, the Push dialog window, and the name popover at the card. Ralph approves before the app follows.
+**Design round done** on 2026-11-26 (sync #35, Feedback Study section 4). Build to the study. The DS has the Push window (`PushDialog` in a `Window`) and the name popover (`.zs-namepop`, card *Ref popovers*) since the same day. One DS step is left for this story: `--scrim-blur` becomes `none` in `tokens/effects.css` together with `ZsElevation.scrimBlur` (null in both themes), because the DS parity test pins the token files to the app (`Dialog.prompt.md` already says so).
 
 **Scope.**
-1. **No blur.** Sheets that stay sheets keep the scrim's dimming but lose its blur, in both themes (`ZsElevation.scrimBlur`).
-2. **Push in a dialog window.** The Push sheet becomes a dialog window of its project window, on the window foundation of 11.12, the way the jj log Configurations window already works through the project window's graph (`revset_configs_window.dart`). It can be moved and has no scrim. It is not modal: the project window stays usable, and the preview reads again when the graph lands at a new operation (the sheet already re-reads its remotes then). A project window has at most one Push window; opening Push again brings it to the front.
-3. **Names in a popover at the card.** Create bookmark here…, Create tag here…, Rename… and Move to… open their field in a popover anchored at the card's chip, or at the row in the Bookmarks list, instead of a centred sheet. Nothing is dimmed or blurred, and the graph stays visible. ↩ confirms; Esc or a click outside cancels. The field keeps its checks (10.46). A verb started from the menu bar anchors at the selected card.
+1. **No blur.** Sheets that stay sheets keep the scrim's dimming as it is today but lose its blur, in both themes (`ZsElevation.scrimBlur`).
+2. **Push in a dialog window.** The Push sheet becomes a dialog window of its project window, on the window foundation of 11.12, the way the jj log Configurations window already works through the project window's graph (`revset_configs_window.dart`). It can be moved and has no scrim. It opens 560 wide with its height following the list, and it resizes like Settings (minimum 560 × 360, zoom active; Ralph: no fixed width). It is not modal: the project window stays usable, and the preview reads again when the graph lands at a new operation (the sheet already re-reads its remotes then). A project window has at most one Push window; opening Push again brings it to the front.
+3. **Names in a popover at the card.** Create bookmark here…, Create tag here…, Rename… and Move to… open their field in a popover anchored at the card's chip, or at the row in the Bookmarks list, instead of a centred sheet. Nothing is dimmed or blurred, and the graph stays visible. ↩ confirms, and a small primary button does the same for the mouse; Esc or a click outside cancels. The field keeps its checks (10.46). A verb started from the menu bar anchors at the selected card.
 4. **Move existing here…** (`graph_move_sheet.dart`) opens as the same kind of popover at the card.
 5. **Delete confirmations** (`ref_delete_sheet.dart`, `ZsConfirmDialog`) stay modal sheets, because they are short decisions, but without blur (item 1).
 
@@ -15649,7 +15650,7 @@ The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the
 **Motivation.** The tooltips in the inspector's file list disturb Ralph. A Zs tooltip shows after 700 ms of rest (`ZsMotion.delayTooltip`, `packages/zanshin_ui/lib/src/design/zs_motion.dart:40`) and never hides by itself. For 600 ms after one closes, the next one shows at once (`durTooltipWarm`), so moving down the list shows a tooltip on every row. Ralph asks for what IntelliJ does: a delay before a tooltip shows and a time after which it hides by itself, both set by the user.
 
 **Scope.**
-1. **Two settings** in Settings › General: "Show tooltips after" (0.3, 0.5, 0.7, 1, 1.5, 2 s; default 0.7 s, today's value) and "Hide tooltips after" (3, 5, 10, 30 s or Never; default 5 s, Claude's proposal). They are stored in `packages/zanshin_settings`.
+1. **Two settings** at the end of Settings › General › Appearance (sync #35): "Show tooltips after" (0.3, 0.5, 0.7, 1, 1.5, 2 s; default 0.7 s, today's value) and "Hide tooltips after" (3, 5, 10, 30 s or Never; default 5 s, agreed by Ralph on 2026-11-26). They are stored in `packages/zanshin_settings`.
 2. **`zanshin_ui` takes them through its theme.** `zanshin_ui` does not depend on the settings, so the app sets the two times in the theme it builds (`ZsMotion.delayTooltip` and a new hide time), and every Zs tooltip uses them.
 3. **Hiding.** A shown tooltip hides after the hide time, even if the pointer stays. It shows again only after the pointer has left the control and comes back. The same holds for a tooltip that keyboard focus showed. The warm window stays as it is.
 4. **A file row's tooltip only when it adds something** (`inspector_file_row.dart:184`, `inspector_folder_row.dart:88`): when the row's name or path is cut, the way `NSTableView` shows its expansion tooltips, and for the masked note. A row that shows its whole name has no tooltip.
@@ -15689,6 +15690,108 @@ The CLI warns as late as Zanshin does. Zanshin's push and tag behavior stays the
 - Real app on two displays: with the project window moved to the other display, Settings, Projects and jj log Configurations open there. With Settings open on display A and the project window on display B, opening Settings again brings it to B.
 
 **Related:** 11.12, 11.19, 11.31.
+
+---
+
+### Story 11.34: Push without thinking about tracking — new bookmarks just push; a row asks only when the remote has a different bookmark of that name [UI/bridge]
+*(Added 2026-11-26, Ralph — console session with a screen recording of the Push sheet.)*
+
+**Motivation.** Ralph wants to push and finds the Track button confusing. Git switchers, a target group, should not have to think about tracking at all. In Ralph's recording a new bookmark `test` shows "Refusing to create new remote bookmark test@origin", jj's hint "Run `jj bookmark track test@origin` and try again", a help text and a Track button. Once he ticks the row, all of it is gone, and it stays gone when he unticks it. The row shows two different dry runs:
+- While "As jj git push" is chosen, the row shows bare `jj git push`, which never creates a remote bookmark (`allow_new: false`, `cli/src/commands/git/push.rs:520` @ v0.47.0).
+- A ticked row sends `jj git push --bookmark test`, and `--bookmark` tracks a new remote bookmark by itself (its help, `push.rs:141-142`; `allow_new`, `:470`).
+- With nothing ticked, the sheet also shows jj's dry-run text "Nothing changed.", which helps nobody.
+
+Tracking needs a decision in one case only: the remote already has a bookmark of that name that the user does not track. jj refuses that even with `--bookmark` ("Non-tracking remote bookmark … exists", `push.rs:1210`). Tracking merges the remote bookmark into the local one (`track_remote_bookmark`, jj-lib `repo.rs:1892`). When one of the two targets is an ancestor of the other, the merge picks the descendant (`find_pair_to_remove`, jj-core `refs.rs:150`); when they diverged, the local bookmark becomes conflicted. The usual case is harmless: after `jj git init --colocate`, `main` and `main@origin` are equal or the local one is ahead (Ralph's first push, sync #19).
+
+**Design round done** on 2026-11-26 (sync #35, Feedback Study section 7, `design/Feedback Study.html`). Build to the study; the DS `PushDialog` has it since the same day (`untracked`, the chip tooltips, the empty text). This changes sync #19's Track fix-it for new bookmarks.
+
+**Scope.**
+1. **A new bookmark just pushes.** A row whose only refusal is a new remote bookmark (`PushRefusalKind.newRemote`) shows no refusal, no Track chip and no help text. Ticking it sends `--bookmark`, which tracks it.
+2. **"As jj git push" stays exact.** The first bulk chip keeps its label and its meaning: exactly what bare `jj git push` sends, the tracked bookmarks on the commits in `revsets.git-push` (by default `remote_bookmarks(remote=<remote>)..@`). A label like "Up to @" would be wrong for a user who set `revsets.git-push` differently, so it stays (Ralph). New bookmarks and untracked same-name ones are therefore not ticked at first; they tick without a refusal (items 1 and 4).
+3. **Tooltips say what the chip picks.** Each bulk chip's tooltip names in plain words what it selects, then the command (today "Tracked" shows only "Tracked" and `--tracked`, `push_sheet.dart:327`):
+   - As jj git push: "What jj git push sends without options: the bookmarks you track, on the commits between origin and @." (with a configured `revsets.git-push`: "…, on the commits in <revset>.") · `jj git push`
+   - Tracked: "Every bookmark you track that has something to send — on any branch, not only up to @." · `jj git push --tracked`
+   - All: "Every bookmark that has something to send, new ones too — jj tracks them." · `jj git push --all`
+   - Deleted: "Deletes on origin the bookmarks you deleted here (only the ones you track)." · `jj git push --deleted`
+   - With tags in the sheet, "bookmark" reads "bookmark or tag".
+4. **The remote has the name, but you don't track it** (`PushRefusalKind.remoteUntracked`). The bridge tells four cases apart by the ancestry of the local and the remote target, the rule jj-core's ref merge uses. If the push plan does not carry what it needs, the bridge gets it.
+   - **Equal, or the local bookmark is ahead:** the row ticks like any other. The push first runs `jj bookmark track <name>@<remote>`; the command line shows that line above `jj git push …`.
+   - **The remote is ahead:** tracking would move the local bookmark forward and push nothing. The row cannot be ticked; its note reads "origin’s <name> is ahead of yours — there is nothing to push." with one action, "Bring it in" (`jj bookmark track`).
+   - **Diverged:** tracking would leave the local bookmark conflicted. The row cannot be ticked; its note reads "origin already has a different <name>." with two actions: "Bring it in" (`jj bookmark track`) and "Rename mine…" (the name popover of 11.31 with `jj bookmark rename`).
+   - After an action the sheet re-plans, as the fix-its do today.
+5. **Order and Undo.** Push runs the tracking, then the push: two operations, as the CLI makes them. If the push fails after the tracking, the tracking stays; it only records what the remote holds. The toast's Undo takes back the push, as today.
+6. **Nothing ticked:** "Nothing to push. Tick a bookmark, or push @ as a new one." replaces jj's "Nothing changed.".
+7. **Tags** follow the same rules where the sheet shows them; `--tag` tracks a new remote tag too (`push.rs:155-156`).
+
+**Non-goals.** Track and Untrack in the Bookmarks panel (10.44) and the "Opened" toast's Track / Track all after a conversion (sync #19) stay. No change to what jj pushes or to the dry-run checks.
+
+**Depends on.** 9.20, 11.8, 11.22 (done). Pairs with 11.31 (the Push window); either order.
+
+**Witnesses.**
+- Bridge or Rust tests: an untracked remote bookmark classified as equal, local ahead, remote ahead and diverged.
+- Widget tests: "As jj git push" ticks exactly the bare plan's rows and the command stays bare; a new bookmark shows no refusal or Track chip and, ticked, is named with `--bookmark`; an untracked same-name bookmark that is equal or behind ticks and adds the track line; one that is ahead or diverged cannot be ticked and shows its note and actions; each bulk chip's tooltip holds its description and command; the empty text.
+- Real app on a throwaway repo with a bare remote: a new bookmark pushes without a Track step; a same-name bookmark pushed to the remote by another clone shows the diverged note.
+
+**Related:** 9.20, 10.44, 11.8, 11.22, 11.30, 11.31.
+
+---
+
+### Story 11.35: Tooltips that name a command say first what it does [UI]
+*(Added 2026-11-26, Ralph — console session, from the Push sheet's bulk chips.)*
+
+**Motivation.** Many tooltips show only a command, or repeat the control's label and add the command. "Tracked" in the Push sheet shows "Tracked" and `--tracked`; a toast's Undo shows only `jj undo`. Only someone who already knows jj learns anything from that, and Git switchers are a target group. Ralph: a tooltip should also say in a few words what the command means.
+
+**The rule** (sync #35, Feedback Study section 7; in the DS since 2026-11-26: `components/controls/Tooltip.prompt.md` and readme › Content fundamentals). A tooltip on a control that runs a jj command has two parts:
+- **First a plain sentence** about what happens to the user's work, for example "Takes back the last operation" for `jj undo`. One short sentence, Plain Language. Where a Git user would look for a Git term, it names it next to the jj term, as the Push help does (sync #19).
+- **Then the command**, in the tooltip's command line (`ZsTooltip.cmd`).
+- Never the label again, never a command or flag alone. A disabled control keeps its reason as the sentence, with the command under it as today.
+
+**Scope.**
+1. **Find every tooltip that names a command and rewrite the ones that break the rule.** The inventory of 2026-11-26 (line numbers of that day):
+   - **Only the command:** the toast actions (`sync_model.dart:248` Retry fetch, `:423` Undo; `graph_toasts.dart:104` Update working copy, `:192` Undo, `:202` Redo); the inspector's actions and composer (`graph_inspector.dart:2535`, `:2890`, `:2920`, `:2962` Squash, `:4404`, `:4508`); the Undo Timeline (`undo_timeline_rail_item.dart:562`); Add remote (`settings_remotes_group.dart:339`).
+   - **The label again plus the command:** the Bookmarks and Tags row actions (`bookmark_row_tile.dart:517`); the top search's Track and New change here (`graph_search_field.dart:1684`, `:1695`); the Push sheet's fix-its (`push_sheet.dart:477`); Clone (`projects_window.dart:1301`); the split button's label part (`zs_split_button.dart:143`), where its callers pass only the label.
+   - Check the rest of the `ZsTooltip` uses and every `tooltip:` that passes a command too; the list above came from a text search.
+2. **The strings** go into `app_en.arb` like every other text.
+3. **A guard:** in debug, `ZsTooltip` asserts that `message` is not a jj command (it does not start with `jj `); a command belongs in `cmd`.
+
+**Non-goals.** The Push sheet's four bulk chips (Story 11.34 item 3). Menus, which already show the label with the command as a hint. Tooltips without a command. Changing any command.
+
+**Depends on.** 11.7, 11.11, 11.29 (done).
+
+**Witnesses.**
+- Widget tests for a sample: a toast's Undo, the inspector's Squash, a Bookmarks row's Track, Add remote — each tooltip holds its sentence and its command, and none repeats the label.
+- The guard's test: a `ZsTooltip` with `message: 'jj undo'` fails its assertion.
+- Real app: point at the toast's Undo, Squash and the sync island's Fetch; each tooltip says in words what happens.
+
+**Related:** 11.22, 11.29, 11.32, 11.34.
+
+---
+
+### Story 11.36: Toasts you notice — warn and error in their colour, warnings and errors stay and stack, Undo only for the current operation [UI]
+*(Added 2026-11-26, Ralph — console session: "Der Toast unten fällt mir manchmal nicht auf".)*
+
+**Motivation.** Ralph sometimes misses a toast. Every toast is the same neutral glass; only its small glyph is amber or red (DS `components/overlays/Toast.prompt.md:10`). Success and warn toasts hide after 6.5 s, only errors stay. And only one toast shows at a time: a new one replaces the current one (`Toast.prompt.md:13`), so even a toast that should stay is pushed away by the next success toast. That is how jj's warning after a push went unseen in Story 11.30.
+
+**Design.** Done on 2026-11-26 (sync #35, Feedback Study section 6). Build to the study; the DS `Toast` has the tones and the stack (`.zs-toasts`) since the same day.
+
+**Scope.**
+1. **Colour by tone.** A warn toast takes `--warn` as a tint over its glass and as its edge; an error toast takes `--rem`. Success stays neutral. Not gold: gold means @ and the one primary action. The tints are DS tokens with their increased-contrast and reduce-transparency deltas (the study uses `rgba(234,181,50,.2)` on Night and `.3` on Paper for warn, the edge at 62 % of the tone).
+2. **What stays.** Success and refusals (a warn toast without jj warnings: nothing happened) hide after `--dur-toast-hold`, paused while the pointer or focus is on them, as today. A toast with jj's warnings and an error stay until × or their action. This takes over Story 11.30 item 3.
+3. **The stack.** Toasts that stay stack bottom centre, the newest lowest, 8 apart. At most three show; older ones wait behind an "N more" pill that opens them. From two on, a "Dismiss all" pill clears them. A repeat of the same kind, such as a second failed fetch, replaces its earlier toast in place. Success and refusals keep one slot below the stack and replace each other there.
+4. **Undo only for the current operation.** A toast's Undo shows only while its operation is still the repo's current one, the rule ⌘Z follows (`Toast.prompt.md:15`). An older toast keeps its text and loses Undo; the Undo Timeline still reaches its operation. Other actions, such as Retry, stay.
+5. **Keyboard and VoiceOver.** F6 reaches the whole stack; × and Dismiss all are buttons; each toast is announced once, errors as alerts.
+
+The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`: `ShellToastEntry` `:63`, the hold `:258`) and `ZsToast` (`packages/zanshin_ui/lib/src/controls/zs_toast.dart`).
+
+**Non-goals.** A notification history; macOS notifications; new toast texts.
+
+**Depends on.** 10.23 (done). Builds Story 11.30 item 3; either story may come first.
+
+**Witnesses.**
+- Widget tests: warn and error toasts carry their tint and edge, success does not; a toast with a jj warning stays past the hold, and a success toast after it does not remove it; four toasts that stay show three and "1 more"; Dismiss all clears the stack; a second failed fetch replaces the first; an older toast loses Undo once a newer operation exists.
+- Real app: a push with a jj warning, then a commit: both toasts show, the push's without Undo. Checked against the DS in Paper and Night.
+
+**Related:** 10.23, 11.29, 11.30, 11.35.
 
 ---
 

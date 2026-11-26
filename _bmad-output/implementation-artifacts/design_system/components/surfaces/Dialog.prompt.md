@@ -1,8 +1,8 @@
-A modal **sheet** over the project window for short modal tasks — the OK / Cancel kind. There are two: ConfirmDialog and Push. Settings, Projects and jj log Configurations are not sheets: they are windows of their own (`Window`).
+A modal **sheet** over the project window for short modal tasks — the OK / Cancel kind. Since sync #35 only the delete confirmations (`ConfirmDialog`) are sheets. Push is a window of its own, like Settings, Projects and jj log Configurations (`Window`). Naming a ref (Create bookmark here…, Create tag here…, Rename…, Move to…, Move existing here…) opens a popover beside the card, nothing dimmed (card *Ref popovers*).
 
 ~~~jsx
-<Dialog title="Rename bookmark" onClose={cancel} width={420} height="auto" initialFocus="input">…</Dialog>
+<Dialog title="Delete feature/auth-flow?" onClose={cancel} width={420} height="auto">…</Dialog>
 ~~~
 
-- Material: the 18px sheet (`--radius-dialog`) on `--fl-sheen` over `--fl-bg-solid`, `--shadow-dialog`, over `--scrim` + 12px blur, on `--z-dialog`. In: `--dur-dialog` on glide; out (`closing`): the scrim fades, the sheet drops 4px (`--dur-exit-lg`, `--ease-exit`). One gold primary.
+- Material: the 18px sheet (`--radius-dialog`) on `--fl-sheen` over `--fl-bg-solid`, `--shadow-dialog`, over `--scrim`, on `--z-dialog`. **No blur behind it** (sync #35, Story 11.31): the dim stays (Night 48 %, Paper 18 %), so you still see the graph behind the sheet. `--scrim-blur` becomes `none` in both themes together with the app's `ZsElevation` in Story 11.31 — the token files and the app are pinned to each other by the parity test, so the token moves with the app. In: `--dur-dialog` on glide; out (`closing`): the scrim fades, the sheet drops 4px (`--dur-exit-lg`, `--ease-exit`). One gold primary.
 - Keyboard · VoiceOver · Reduce motion: Esc (and Cancel / ✕) call `onClose`; **a click on the scrim does nothing** — a macOS sheet never closes by a click beside it, and unsaved input would go without asking · focus starts on `initialFocus` (a selector) or the first control, Tab / ⇧Tab stay inside the sheet (focus trap), and on close focus returns to what had it before (`useSheetFocus`, shared by every sheet) · dialog, `aria-modal`, labelled by the title · the sheet only fades (its 8px rise and scale are × `--motion`).

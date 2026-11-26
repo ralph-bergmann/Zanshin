@@ -41,6 +41,8 @@ export interface ChangeCardProps extends React.HTMLAttributes<HTMLDivElement> {
   menuOpen?: boolean;
   /** shows a round bookmark button on the top edge when the change has no bookmark */
   onBookmark?: (e: React.MouseEvent) => void;
+  /** shows a round tag button ("Add a tag") on the bottom edge, right, on hover or keyboard focus, when the change has no tag (never on root); a click opens the tag popover */
+  onTag?: (e: React.MouseEvent) => void;
   /** a click on the tag legend: opens the tag popover; without it the legend is no button */
   onTags?: (e: React.MouseEvent) => void;
   /** extra absolutely-positioned layers (e.g. a PeekCard) */

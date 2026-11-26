@@ -1811,6 +1811,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // dragged. tree: the name only, indented 14 × depth + 20 (after the check column, else after 8 px). A folder row of the tree: pass open —
 // the folder glyph open or closed (no chevron, no count), then the name (a joined chain reads "a/b/c"); indented 14 × depth.
 // masked (Story 10.49): a file mask hides the row and it shows anyway — the row at .55, eye-off after the name.
+// conflict (sync #35): the conflict glyph after the name and its word, outside the name so viewed never dims it; a folder row passes
+// it when a file below it is conflicted. The tooltip and VoiceOver add "conflict".
 function FileRow({
   status = "M",
   path = "",
@@ -1823,6 +1825,7 @@ function FileRow({
   selected = false,
   viewed = false,
   masked = false,
+  conflict = false,
   lifted = false,
   selectable = false,
   checked = false,
@@ -1858,7 +1861,7 @@ function FileRow({
         onClick(e);
       }
     },
-    title: masked ? (path || file) + " \xB7 hidden by a file mask" : from ? from + " \u2192 " + path : path || file
+    title: (masked ? (path || file) + " \xB7 hidden by a file mask" : from ? from + " \u2192 " + path : path || file) + (conflict ? " \xB7 conflict" : "")
   }, rest), selectable && /*#__PURE__*/React.createElement("span", {
     className: "zs-file-gut"
   }, /*#__PURE__*/React.createElement(__ds_scope.Checkbox, {
@@ -1885,7 +1888,13 @@ function FileRow({
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
     name: "eye-off",
     size: "sm"
-  }))), !tree && !isDir && dir && /*#__PURE__*/React.createElement("span", {
+  }))), conflict && /*#__PURE__*/React.createElement("span", {
+    className: "zs-file-cf",
+    "aria-label": "conflict"
+  }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+    name: "conflict",
+    size: "sm"
+  })), !tree && !isDir && dir && /*#__PURE__*/React.createElement("span", {
     className: "zs-file-dir"
   }, /*#__PURE__*/React.createElement("span", {
     className: "h"
@@ -2387,7 +2396,8 @@ function _extends() { return _extends = Object.assign ? Object.assign.bind() : f
 // States: workingCopy (saffron, glow) · selected (moon ring) · immutable (hatched, muted subject — no ◆, no colour; the hatch stays on hover, selection, open menu and drop) · empty / undescribed (italic, dim) · root
 // · dim · drop (rebase target) · dragging "src" | "from" · flash (just changed) · menuOpen (its card menu is showing — right-click, the
 // context-menu key, ⇧F10 or VoiceOver's "Show menu"; there is no ••• button)
-// Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge.
+// Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge; without tags, a round tag button
+// (onTag, "Add a tag") on the bottom edge, where the tag legend sits once there is a tag.
 // tags: the tag legend on the bottom edge, right — the bookmark pill's shape, calmer (tag glyph, dim regular text, a plain border),
 // at most half the card less 34px so the line to the parent stays free; with onTags a click opens the tag popover.
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
@@ -2417,6 +2427,7 @@ function ChangeCard({
   flash,
   menuOpen,
   onBookmark,
+  onTag,
   onTags,
   className = "",
   style,
@@ -2517,7 +2528,20 @@ function ChangeCard({
     className: "zs-bm-main"
   }, tags[0].slice(tagSlash + 1)), tags.length > 1 && /*#__PURE__*/React.createElement("span", {
     className: "zs-bm-more"
-  }, "+", tags.length - 1)), children);
+  }, "+", tags.length - 1)), !tags.length && !root && onTag && /*#__PURE__*/React.createElement("button", {
+    type: "button",
+    className: "zs-card-bmadd zs-card-tagadd",
+    "aria-label": "Add a tag",
+    title: "Add a tag",
+    onClick: e => {
+      stop(e);
+      onTag(e);
+    },
+    onPointerDown: stop
+  }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+    name: "tag",
+    size: "sm"
+  })), children);
 }
 Object.assign(__ds_scope, { ChangeCard });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/graph/ChangeCard.jsx", error: String((e && e.message) || e) }); }
@@ -3359,6 +3383,8 @@ const ZS_FLIP = {
 // Keyboard focus shows it after the same delay; it is the control's description for VoiceOver (aria-describedby) while shown.
 // A disabled control with a reason: wrap it — the anchor keeps the hover while the control takes none (base.css › disabled).
 // mono: the label is jj's own text (a refusal's Caused by: diagram and hints), mono --fs-sm, lines and spaces kept.
+// hold (sync #35): it hides by itself after 5s (Settings › Appearance › "Hide tooltips after"; null = never) and shows again only
+// after the pointer has left and come back. delay follows "Show tooltips after" (0.7s default = --delay-tooltip).
 function Tooltip({
   label,
   cmd,
@@ -3367,6 +3393,7 @@ function Tooltip({
   mono,
   open,
   delay,
+  hold = 5000,
   children,
   className = ""
 }) {
@@ -3379,10 +3406,19 @@ function Tooltip({
     done: false
   });
   const t = React.useRef(0),
-    tip = React.useRef(null);
+    tip = React.useRef(null),
+    spent = React.useRef(false);
   const id = React.useId();
   React.useEffect(() => () => clearTimeout(t.current), []);
+  const fade = () => {
+    setClosing(true);
+    t.current = setTimeout(() => {
+      setShow(false);
+      setClosing(false);
+    }, __ds_scope.zsMs("--dur-exit", 120));
+  };
   const enter = () => {
+    if (spent.current) return;
     clearTimeout(t.current);
     t.current = setTimeout(() => {
       setClosing(false);
@@ -3393,17 +3429,18 @@ function Tooltip({
         done: false
       });
       setShow(true);
+      if (hold != null) t.current = setTimeout(() => {
+        spent.current = true;
+        fade();
+      }, hold);
     }, Date.now() < zsTipWarmUntil ? 0 : delay != null ? delay : __ds_scope.zsMs("--delay-tooltip", 700));
   };
   const leave = () => {
+    spent.current = false;
     clearTimeout(t.current);
     if (!show) return;
     zsTipWarmUntil = Date.now() + __ds_scope.zsMs("--dur-tooltip-warm", 600);
-    setClosing(true);
-    t.current = setTimeout(() => {
-      setShow(false);
-      setClosing(false);
-    }, __ds_scope.zsMs("--dur-exit", 120));
+    fade();
   };
   const visible = open != null ? open : show;
   // measure once per showing: flip if the preferred side has no room, then clamp along the other axis
@@ -4137,8 +4174,9 @@ Object.assign(__ds_scope, { StaleNotice });
 // components/overlays/Toast.jsx
 try { (() => {
 // Toast — every graph edit can be taken back. Glass pill at the bottom centre: what happened (ids in mono), Undo (jj undo), dismiss.
-// tone: success (default — past tense + Undo, 6.5s) · warn (refused, nothing changed — 6.5s) · error (failed — action Retry, stays until dismissed).
-// One at a time: a new toast replaces the current one (replaced → the old fades in place, the new rises in). closing → slides down and fades.
+// tone: success (default — past tense + Undo, 6.5s, neutral) · warn (refused, 6.5s; or done with jj warnings, stays) · error (failed — action
+// Retry, stays). warn and error take their colour as a tint and an edge (sync #35). Toasts that stay pile up in .zs-toasts, the newest
+// lowest; success and refusals keep one slot below it (replaced → the old fades in place, the new rises in). closing → slides down and fades.
 function Toast({
   children,
   tone = "success",
@@ -5845,15 +5883,15 @@ const ZS_KIND = {
   delete: ["delete", "warn"],
   none: ["up to date", "none"]
 };
-// commit checks (jj checks every commit a ref or change would send) — three can be allowed by a flag: [reason, flag, chip, allow key]
+// commit checks (jj checks every commit a ref or change would send) — three can be allowed by a flag: [reason, flag, chip, allow key, what allowing does]
 const ZS_ALLOW = {
-  "empty-description": ["has no description", "--allow-empty-description", "Allow empty descriptions", "emptyDescription"],
-  private: ["is private (git.private-commits)", "--allow-private", "Allow private commits", "private"],
-  conflicts: ["has conflicts", "--allow-conflicts", "Allow conflicts", "conflicts"]
+  "empty-description": ["has no description", "--allow-empty-description", "Allow empty descriptions", "emptyDescription", "Pushes commits without a description too."],
+  private: ["is private (git.private-commits)", "--allow-private", "Allow private commits", "private", "Pushes commits that git.private-commits marks as private too."],
+  conflicts: ["has conflicts", "--allow-conflicts", "Allow conflicts", "conflicts", "Pushes commits with unresolved conflicts too."]
 };
 // refusals without a flag: jj's reason, the command its hint names (none where jj names none), the plain explanation for Git
 // switchers (one or two sentences, the Git term next to the jj one — sync #19) and the fix-it: a quiet chip that runs the hint's
-// command (its tooltip the full command), then the sheet re-runs its dry runs
+// command (its tooltip: what it does, then the command), then the window re-runs its dry runs
 const ZS_HARD = {
   "no-author": {
     text: () => "has no author and/or committer set",
@@ -5863,20 +5901,26 @@ const ZS_HARD = {
     text: (n, r) => (r ? n + "@" + r : n) + " is conflicted",
     hint: () => "jj git fetch",
     help: (n, r) => r ? "The remote's " + n + " moved two ways since your last fetch. Fetching brings it up to date." : "Your " + n + " points at more than one commit — like a branch that moved two ways. Point it at one commit first.",
-    fix: (n, r) => r ? ["Fetch", "jj git fetch"] : null
-  },
-  "untracked-remote": {
-    text: (n, r) => "an untracked " + n + "@" + r + " exists",
-    hint: (n, r) => "jj bookmark track " + n + "@" + r,
-    help: (n, r) => "In Git, " + n + " would follow " + r + "/" + n + ". jj links them only once you track " + n + "@" + r + " — then pushes and fetches keep them together.",
-    fix: (n, r) => ["Track " + n + "@" + r, "jj bookmark track " + n + "@" + r]
-  },
-  "tracked-elsewhere": {
-    text: (n, r, o) => "refusing to create new remote bookmark " + n + "@" + r + (o ? " — it is tracked on " + o : ""),
-    help: (n, r) => "Like git push -u, the first push sets up tracking. Track " + n + "@" + r + " to push it there too.",
-    fix: (n, r) => ["Track " + n + "@" + r, "jj bookmark track " + n + "@" + r]
+    fix: (n, r) => r ? ["Fetch", "jj git fetch", "Brings the remote's bookmarks up to date."] : null
   }
 };
+// sync #35: the remote has a ref of this name you don't track (jj refuses that even with --bookmark). Equal, or yours ahead: the row
+// ticks, and the push tracks it first — `jj bookmark track <n>@<r>` above the push line. The remote's ahead (tracking would move yours
+// forward and push nothing) or both moved (tracking would leave yours conflicted): the row can't be ticked and asks.
+const zsTrack = (b, r) => (b.type === "tag" ? "jj tag track " : "jj bookmark track ") + b.name + "@" + r;
+const ZS_UNTRACKED = {
+  behind: {
+    kind: ["behind", "none"],
+    note: (n, r) => /*#__PURE__*/React.createElement(React.Fragment, null, r, "’s ", /*#__PURE__*/React.createElement("code", null, n), " is ahead of yours — there is nothing to push."),
+    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Moves your " + b.name + " forward to " + r + "’s."]]
+  },
+  diverged: {
+    kind: ["diverged", "warn"],
+    note: (n, r) => /*#__PURE__*/React.createElement(React.Fragment, null, r, " already has a different ", /*#__PURE__*/React.createElement("code", null, n), "."),
+    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Your " + b.name + " then holds both, as a conflict you resolve in the graph."], ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " …", "Pushes yours under another name."]])]
+  }
+};
+const zsTracksFirst = t => t.untracked === "equal" || t.untracked === "ahead";
 const zsList = x => x == null ? [] : Array.isArray(x) ? x : [x];
 const zsKey = b => (b.type === "tag" ? "tag:" : "") + b.name;
 // a ref's --dry-run result on one remote: its own entry in `remotes`, else the top-level fields (one remote, or the same everywhere)
@@ -5902,18 +5946,24 @@ function zsRefusal(b, to, allow, byDefault) {
   });
   // in the preselection a ref goes only where it is in the default; otherwise (or ticked by hand) to every chosen remote
   const useDef = byDefault && to.some(r => zsSends(b, r, true));
-  if (b.remotes) to.forEach(r => {
+  const ask = [];
+  to.forEach(r => {
     if (!zsSends(b, r, useDef)) return;
-    zsList(b.remotes[r].refused).forEach(id => hard.push({
+    if (b.remotes) zsList(b.remotes[r].refused).forEach(id => hard.push({
       id,
       remote: r
     }));
+    if (ZS_UNTRACKED[zsAt(b, r).untracked]) ask.push({
+      kind: zsAt(b, r).untracked,
+      remote: r
+    });
   });
   return {
     commit,
     open,
     hard,
-    blocked: open.length > 0 || hard.length > 0
+    ask,
+    blocked: open.length > 0 || hard.length > 0 || ask.length > 0
   };
 }
 const zsBulk = (rows, k, to) => rows.filter(b => to.some(r => {
@@ -5921,8 +5971,9 @@ const zsBulk = (rows, k, to) => rows.filter(b => to.some(r => {
   return t.kind !== "none" && (k === "deleted" ? t.kind === "delete" : t.kind !== "delete" && (k === "all" || t.tracked));
 }));
 
-// PushDialog — "Push" opens this sheet instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
-// invented, no sequence of commands. The 18px modal sheet over the project window (one of the two sheets, with ConfirmDialog).
+// PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
+// invented; the one sequence is tracking an untracked same-name ref before the push (sync #35). Since sync #35 a dialog window of the
+// project window (in a Window: 560 wide, resizable to 560 × 360, zoom), not modal; scrim keeps the old sheet for specimens.
 // · Preselection = what `jj git push` alone sends, per remote: tracked bookmarks in remote_bookmarks(remote=<r>)..@ (revsets.git-push)
 //   and the tracked tags. Remotes: git.push (one name, a list or a pattern) — without it the only remote, else origin; no flag for those.
 // · Rows: bookmarks and tags (TAG) — tick one → --bookmark <name> / --tag <name>. Bulk: Tracked (--tracked) · All (--all) · Deleted
@@ -5931,11 +5982,14 @@ const zsBulk = (rows, k, to) => rows.filter(b => to.some(r => {
 // · Kinds (--dry-run, per remote): new · forward · backwards · sideways · delete — the last three warn.
 // · Refusals: jj refuses the WHOLE push while one refused commit or ref is in it, so a refused row can't be ticked. Commit reasons
 //   (several at once: "has no description and has conflicts") — three with an Allow chip (--allow-empty-description / --allow-private /
-//   --allow-conflicts), "no author" without; the ref itself (conflicted) or one remote (conflicted there, an untracked <name>@<r>, tracked
-//   on another remote) — no chip, jj's hint command instead. The change (@) is checked the same way.
-// · After: all pushed → the sheet closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
+//   --allow-conflicts), "no author" without; the ref itself (conflicted) or one remote (conflicted there) — no chip, jj's hint command
+//   instead. The change (@) is checked the same way.
+// · Tracking (sync #35): a new ref is no refusal — ticked, --bookmark / --tag tracks it. An untracked same-name ref on the remote
+//   (untracked: equal · ahead · behind · diverged): equal or ahead ticks and is tracked first; behind or diverged asks (Bring it in ·
+//   Rename mine…).
+// · After: all pushed → the window closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
 //   rejected (permissions, hooks); jj recorded the push (Undo works); Fetch where a lease failed; Done.
-// · No click outside: the scrim does nothing (a sheet never closes by a click beside it) — Esc and Cancel cancel, ↩ pushes.
+// · Esc, ⌘W and Cancel cancel, ↩ pushes. As a sheet (scrim) a click on the scrim does nothing.
 function PushDialog({
   remotes = ["origin"],
   defaultRemotes,
@@ -5962,8 +6016,8 @@ function PushDialog({
   onRetry,
   onFix,
   closing = false,
-  scrim = true,
-  width = 560
+  scrim = false,
+  width
 }) {
   const box = React.useRef(null);
   __ds_scope.useSheetFocus(box, '[data-k="push"]');
@@ -6022,18 +6076,20 @@ function PushDialog({
     }
   };
   // inline (the kind column, one reason): "Allow" — the reason stands beside it; in the chip row under several reasons: the long label
-  const allowChip = (id, short) => /*#__PURE__*/React.createElement(__ds_scope.Chip, {
+  const allowChip = (id, short) => /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
     key: id,
+    label: ZS_ALLOW[id][4],
+    cmd: ZS_ALLOW[id][1]
+  }, /*#__PURE__*/React.createElement(__ds_scope.Chip, {
     kind: "toggle",
     size: "sm",
     on: false,
-    title: (short ? ZS_ALLOW[id][2] + " — " : "") + ZS_ALLOW[id][1],
     onChange: () => onAllow && onAllow({
       ...allow,
       [ZS_ALLOW[id][3]]: true
     }),
     onClick: e => e.stopPropagation()
-  }, short ? "Allow" : ZS_ALLOW[id][2]);
+  }, short ? "Allow" : ZS_ALLOW[id][2]));
   // the sub-lines under a name: commit reasons, hard reasons with jj's hint, then the per-remote outcome of a push that failed in part
   const why = (b, rf, at, chipInline) => {
     const n = b.name,
@@ -6050,12 +6106,11 @@ function PushDialog({
       className: "zs-push-allow"
     }, rf.open.map(id => allowChip(id))));
     rf.hard.filter(h => !h.commit).forEach((h, i) => {
-      const o = h.id === "tracked-elsewhere" ? to.concat(remotes).filter((r, j, a) => a.indexOf(r) === j && r !== h.remote && b.remotes && b.remotes[r] && b.remotes[r].tracked).join(", ") : "";
       const hint = ZS_HARD[h.id].hint && ZS_HARD[h.id].hint(n, h.remote);
       out.push(/*#__PURE__*/React.createElement("span", {
         key: "h" + i,
         className: "zs-push-sub is-refused"
-      }, "Refused", multi && h.remote ? " on " + h.remote : "", " \u2014 ", ZS_HARD[h.id].text(n, h.id === "conflicted" ? h.remote : h.remote, o), hint && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("code", null, hint))));
+      }, "Refused", multi && h.remote ? " on " + h.remote : "", " \u2014 ", ZS_HARD[h.id].text(n, h.remote), hint && /*#__PURE__*/React.createElement(React.Fragment, null, " \xB7 ", /*#__PURE__*/React.createElement("code", null, hint))));
       // sync #19: the plain explanation under jj's words, and the fix-it where jj's hint names a command
       const fix = ZS_HARD[h.id].fix && ZS_HARD[h.id].fix(n, h.remote);
       if (ZS_HARD[h.id].help) out.push(/*#__PURE__*/React.createElement("span", {
@@ -6065,15 +6120,44 @@ function PushDialog({
       if (fix && !done) out.push(/*#__PURE__*/React.createElement("span", {
         key: "f" + i,
         className: "zs-push-fix"
+      }, /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
+        label: fix[2],
+        cmd: fix[1]
       }, /*#__PURE__*/React.createElement(__ds_scope.Chip, {
         kind: "action",
         size: "sm",
-        title: fix[1],
         onClick: e => {
           e.stopPropagation();
           onFix && onFix(fix[1]);
         }
-      }, fix[0])));
+      }, fix[0]))));
+    });
+    // sync #35: an untracked same-name ref the remote is ahead of, or that diverged: the note and its actions, no jj words
+    rf.ask.forEach((a, i) => {
+      const u = ZS_UNTRACKED[a.kind];
+      out.push(/*#__PURE__*/React.createElement("span", {
+        key: "u" + i,
+        className: "zs-push-sub"
+      }, u.note(n, a.remote)));
+      if (!done) out.push(/*#__PURE__*/React.createElement("span", {
+        key: "ua" + i,
+        className: "zs-push-fix"
+      }, u.acts(b, a.remote).map(([l, id, c, s]) => /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
+        key: id,
+        label: s,
+        cmd: c
+      }, /*#__PURE__*/React.createElement(__ds_scope.Chip, {
+        kind: "action",
+        size: "sm",
+        onClick: e => {
+          e.stopPropagation();
+          onFix && onFix(c, {
+            ref: zsKey(b),
+            remote: a.remote,
+            action: id
+          });
+        }
+      }, l)))));
     });
     if (done) to.forEach(r => {
       const x = res(b, r);
@@ -6083,10 +6167,6 @@ function PushDialog({
         className: "zs-push-sub " + (x.status === "lease" ? "is-refused" : "is-error")
       }, PushDialog.outcomes[x.status].text(n, r, x.message)));
     });
-    if (!out.length && !done && to.every(r => !zsAt(b, r).tracked) && to.some(r => zsAt(b, r).kind !== "delete" && zsAt(b, r).kind !== "none")) out.push(/*#__PURE__*/React.createElement("span", {
-      key: "t",
-      className: "zs-push-sub"
-    }, "not tracked yet \u2014 the push tracks it"));
     return out;
   };
   const kindOf = (b, r, rf) => {
@@ -6111,6 +6191,16 @@ function PushDialog({
       name: "conflict",
       size: "sm"
     }), "refused");
+    const u = rf.ask.find(a => a.remote === r);
+    if (u) {
+      const k = ZS_UNTRACKED[u.kind].kind;
+      return /*#__PURE__*/React.createElement("span", {
+        className: "zs-push-kind is-" + k[1]
+      }, k[1] === "warn" && /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+        name: "conflict",
+        size: "sm"
+      }), k[0]);
+    }
     if (byDefault && !t.inDefault && to.some(x => zsAt(b, x).inDefault)) return /*#__PURE__*/React.createElement("span", {
       className: "zs-push-kind is-none",
       title: "not in remote_bookmarks(remote=" + r + ")..@"
@@ -6140,15 +6230,19 @@ function PushDialog({
   }, t.kind === "none" ? "—" : "deleted"));
   const err = error && PushDialog.errors[error.kind];
   const hasTags = rows.some(b => b.type === "tag");
+  // sync #35: each bulk chip's tooltip says what it picks, then the command (Story 11.35's rule)
+  const refWord = hasTags ? "bookmark or tag" : "bookmark",
+    refsWord = hasTags ? "bookmarks and tags" : "bookmarks";
+  const bulks = [["default", "As jj git push", "What jj git push sends without options: the " + refsWord + " you track, on the commits between " + to.join(" / ") + " and @.", "jj git push"], ["tracked", "Tracked", "Every " + refWord + " you track that has something to send — on any branch, not only up to @.", "jj git push --tracked"], ["all", "All", "Every " + refWord + " that has something to send, new ones too — jj tracks them.", "jj git push --all"], ["deleted", "Deleted", "Deletes on " + to.join(" / ") + " the " + refsWord + " you deleted here (only the ones you track).", "jj git push --deleted"]];
   const sheet = /*#__PURE__*/React.createElement("div", {
     ref: box,
     role: "dialog",
-    "aria-modal": "true",
+    "aria-modal": scrim ? "true" : undefined,
     "aria-label": "Push",
-    className: "zs-push",
-    style: {
+    className: "zs-push" + (scrim ? "" : " is-window"),
+    style: width ? {
       width
-    },
+    } : undefined,
     onKeyDown: onKey
   }, /*#__PURE__*/React.createElement("div", {
     className: "zs-push-hd"
@@ -6158,19 +6252,21 @@ function PushDialog({
     className: "zs-push-to",
     role: "group",
     "aria-label": "To remote"
-  }, /*#__PURE__*/React.createElement("span", null, "to"), remotes.map(r => /*#__PURE__*/React.createElement(__ds_scope.Chip, {
+  }, /*#__PURE__*/React.createElement("span", null, "to"), remotes.map(r => /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
     key: r,
+    label: defs.includes(r) ? "The remote jj git push uses by itself (git.push)." : "Pushes to " + r + ".",
+    cmd: defs.includes(r) ? undefined : "--remote " + r
+  }, /*#__PURE__*/React.createElement(__ds_scope.Chip, {
     kind: "toggle",
     size: "sm",
     mono: true,
     on: to.includes(r),
     disabled: busy || done,
-    title: defs.includes(r) ? "git.push — no flag" : "--remote " + r,
     onChange: () => {
       const n = to.includes(r) ? to.filter(x => x !== r) : [...to, r];
       if (n.length) onRemote && onRemote(n);
     }
-  }, r)))), /*#__PURE__*/React.createElement("div", {
+  }, r))))), /*#__PURE__*/React.createElement("div", {
     className: "zs-push-bd"
   }, err && /*#__PURE__*/React.createElement("div", {
     className: "zs-push-note is-error",
@@ -6181,11 +6277,13 @@ function PushDialog({
     className: "zs-push-note-ic"
   }), /*#__PURE__*/React.createElement("span", {
     className: "zs-push-note-t"
-  }, err.text(error.remote || to[0])), /*#__PURE__*/React.createElement(__ds_scope.Button, {
+  }, err.text(error.remote || to[0])), /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
+    label: "Runs the same push again.",
+    cmd: cmd || undefined
+  }, /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "sm",
-    onClick: onRetry,
-    title: cmd || undefined
-  }, "Try again")), done && /*#__PURE__*/React.createElement("div", {
+    onClick: onRetry
+  }, "Try again"))), done && /*#__PURE__*/React.createElement("div", {
     className: "zs-push-note",
     role: "status"
   }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
@@ -6194,25 +6292,29 @@ function PushDialog({
     className: "zs-push-note-ic"
   }), /*#__PURE__*/React.createElement("span", {
     className: "zs-push-note-t"
-  }, "Pushed ", okN, " of ", results.length, " \u2014 the rest stayed as they were on ", to.join(", "), ". The push is recorded, so Undo works as usual."), leases.length > 0 && /*#__PURE__*/React.createElement(__ds_scope.Button, {
+  }, "Pushed ", okN, " of ", results.length, " \u2014 the rest stayed as they were on ", to.join(", "), ". The push is recorded, so Undo works as usual."), leases.length > 0 && /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
+    label: "Brings " + leases.join(" / ") + "’s bookmarks up to date.",
+    cmd: "jj git fetch " + leases.map(r => "--remote " + r).join(" ")
+  }, /*#__PURE__*/React.createElement(__ds_scope.Button, {
     size: "sm",
     icon: "fetch",
-    title: "jj git fetch " + leases.map(r => "--remote " + r).join(" "),
     onClick: onFetch
-  }, "Fetch")), /*#__PURE__*/React.createElement("section", {
+  }, "Fetch"))), /*#__PURE__*/React.createElement("section", {
     className: "zs-push-sec",
     "aria-label": hasTags ? "Bookmarks and tags" : "Bookmarks"
   }, /*#__PURE__*/React.createElement("div", {
     className: "zs-push-sec-hd"
   }, /*#__PURE__*/React.createElement("span", null, hasTags ? "Bookmarks and tags" : "Bookmarks"), !done && /*#__PURE__*/React.createElement("span", {
     className: "zs-push-bulk"
-  }, [["default", "As jj git push", to.map(r => "remote_bookmarks(remote=" + r + ")..@").join(" · ") + " · tracked tags"], ["tracked", "Tracked", "--tracked"], ["all", "All", "--all"], ["deleted", "Deleted", "--deleted"]].map(([k, l, t]) => /*#__PURE__*/React.createElement("button", {
+  }, bulks.map(([k, l, t, c]) => /*#__PURE__*/React.createElement(__ds_scope.Tooltip, {
     key: k,
+    label: t,
+    cmd: c
+  }, /*#__PURE__*/React.createElement("button", {
     type: "button",
     className: "zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : ""),
-    title: t,
     onClick: () => pickBulk(k)
-  }, l)))), rows.length ? /*#__PURE__*/React.createElement("div", {
+  }, l))))), rows.length ? /*#__PURE__*/React.createElement("div", {
     className: "zs-push-list",
     role: "group"
   }, rows.map(b => {
@@ -6299,7 +6401,7 @@ function PushDialog({
   }, warnN === 1 ? "One ref" : warnN + " refs", " will rewrite or remove history on ", to.join(", "), " \u2014 moved backwards, sideways or deleted. jj checks each one against what you last fetched; one that has moved there since isn\u2019t pushed.")), empty && !err && !done && /*#__PURE__*/React.createElement("div", {
     className: "zs-push-empty",
     role: "status"
-  }, "Nothing to push. Choose a bookmark or tag", change ? ", or push @ as a new one" : "", ".")), /*#__PURE__*/React.createElement("div", {
+  }, "Nothing to push. Tick a ", refWord, change ? ", or push @ as a new one" : "", ".")), /*#__PURE__*/React.createElement("div", {
     className: "zs-push-ft"
   }, busy ? /*#__PURE__*/React.createElement("div", {
     className: "zs-push-run",
@@ -6330,8 +6432,7 @@ function PushDialog({
     "data-k": "push",
     busy: busy,
     disabled: empty,
-    onClick: () => onPush && onPush(cmd),
-    title: cmd || undefined
+    onClick: () => onPush && onPush(cmd)
   }, "Push")))));
   return scrim ? /*#__PURE__*/React.createElement("div", {
     className: "zs-scrim" + (closing ? " is-closing" : "")
@@ -6375,7 +6476,9 @@ PushDialog.command = ({
   Object.entries(ZS_ALLOW).forEach(([k, v]) => {
     if (reasons.has(k) && allow[v[3]]) p.push(v[1]);
   });
-  return p.join(" ");
+  // sync #35: an untracked same-name ref that is equal or behind yours is tracked first — its own operation, one line each
+  const track = send.flatMap(b => to.filter(r => zsSends(b, r, false) && zsTracksFirst(zsAt(b, r))).map(r => zsTrack(b, r)));
+  return [...track, p.join(" ")].join("\n");
 };
 // errors that stop the whole push before anything is sent
 PushDialog.errors = {

@@ -11,23 +11,30 @@ const ZS_FLIP = { bottom: "top", top: "bottom", right: "left", left: "right" };
 // Keyboard focus shows it after the same delay; it is the control's description for VoiceOver (aria-describedby) while shown.
 // A disabled control with a reason: wrap it — the anchor keeps the hover while the control takes none (base.css › disabled).
 // mono: the label is jj's own text (a refusal's Caused by: diagram and hints), mono --fs-sm, lines and spaces kept.
-export function Tooltip({ label, cmd, shortcut, placement = "bottom", mono, open, delay, children, className = "" }) {
+// hold (sync #35): it hides by itself after 5s (Settings › Appearance › "Hide tooltips after"; null = never) and shows again only
+// after the pointer has left and come back. delay follows "Show tooltips after" (0.7s default = --delay-tooltip).
+export function Tooltip({ label, cmd, shortcut, placement = "bottom", mono, open, delay, hold = 5000, children, className = "" }) {
   const [show, setShow] = React.useState(false);
   const [closing, setClosing] = React.useState(false);
   const [fit, setFit] = React.useState({ side: placement, dx: 0, dy: 0, done: false });
-  const t = React.useRef(0), tip = React.useRef(null);
+  const t = React.useRef(0), tip = React.useRef(null), spent = React.useRef(false);
   const id = React.useId();
   React.useEffect(() => () => clearTimeout(t.current), []);
+  const fade = () => { setClosing(true); t.current = setTimeout(() => { setShow(false); setClosing(false); }, zsMs("--dur-exit", 120)); };
   const enter = () => {
+    if (spent.current) return;
     clearTimeout(t.current);
-    t.current = setTimeout(() => { setClosing(false); setFit({ side: placement, dx: 0, dy: 0, done: false }); setShow(true); }, Date.now() < zsTipWarmUntil ? 0 : delay != null ? delay : zsMs("--delay-tooltip", 700));
+    t.current = setTimeout(() => {
+      setClosing(false); setFit({ side: placement, dx: 0, dy: 0, done: false }); setShow(true);
+      if (hold != null) t.current = setTimeout(() => { spent.current = true; fade(); }, hold);
+    }, Date.now() < zsTipWarmUntil ? 0 : delay != null ? delay : zsMs("--delay-tooltip", 700));
   };
   const leave = () => {
+    spent.current = false;
     clearTimeout(t.current);
     if (!show) return;
     zsTipWarmUntil = Date.now() + zsMs("--dur-tooltip-warm", 600);
-    setClosing(true);
-    t.current = setTimeout(() => { setShow(false); setClosing(false); }, zsMs("--dur-exit", 120));
+    fade();
   };
   const visible = open != null ? open : show;
   // measure once per showing: flip if the preferred side has no room, then clamp along the other axis

@@ -5,30 +5,37 @@ import { Checkbox } from "../forms/Checkbox.jsx";
 import { Chip } from "../controls/Chip.jsx";
 import { ProgressBar } from "../controls/ProgressBar.jsx";
 import { ChangeId } from "../graph/ChangeId.jsx";
+import { Tooltip } from "../controls/Tooltip.jsx";
 import { useSheetFocus } from "../surfaces/Dialog.jsx";
 
 const ZS_KIND = { new: ["new", "new"], forward: ["forward", ""], backward: ["backwards", "warn"], sideways: ["sideways", "warn"], delete: ["delete", "warn"], none: ["up to date", "none"] };
-// commit checks (jj checks every commit a ref or change would send) — three can be allowed by a flag: [reason, flag, chip, allow key]
+// commit checks (jj checks every commit a ref or change would send) — three can be allowed by a flag: [reason, flag, chip, allow key, what allowing does]
 const ZS_ALLOW = {
-  "empty-description": ["has no description", "--allow-empty-description", "Allow empty descriptions", "emptyDescription"],
-  private: ["is private (git.private-commits)", "--allow-private", "Allow private commits", "private"],
-  conflicts: ["has conflicts", "--allow-conflicts", "Allow conflicts", "conflicts"],
+  "empty-description": ["has no description", "--allow-empty-description", "Allow empty descriptions", "emptyDescription", "Pushes commits without a description too."],
+  private: ["is private (git.private-commits)", "--allow-private", "Allow private commits", "private", "Pushes commits that git.private-commits marks as private too."],
+  conflicts: ["has conflicts", "--allow-conflicts", "Allow conflicts", "conflicts", "Pushes commits with unresolved conflicts too."],
 };
 // refusals without a flag: jj's reason, the command its hint names (none where jj names none), the plain explanation for Git
 // switchers (one or two sentences, the Git term next to the jj one — sync #19) and the fix-it: a quiet chip that runs the hint's
-// command (its tooltip the full command), then the sheet re-runs its dry runs
+// command (its tooltip: what it does, then the command), then the window re-runs its dry runs
 const ZS_HARD = {
   "no-author": { text: () => "has no author and/or committer set", help: () => "Git would take your name from user.name and user.email; jj needs them set too (Settings › General)." },
   conflicted: { text: (n, r) => (r ? n + "@" + r : n) + " is conflicted", hint: () => "jj git fetch",
     help: (n, r) => r ? "The remote's " + n + " moved two ways since your last fetch. Fetching brings it up to date." : "Your " + n + " points at more than one commit — like a branch that moved two ways. Point it at one commit first.",
-    fix: (n, r) => r ? ["Fetch", "jj git fetch"] : null },
-  "untracked-remote": { text: (n, r) => "an untracked " + n + "@" + r + " exists", hint: (n, r) => "jj bookmark track " + n + "@" + r,
-    help: (n, r) => "In Git, " + n + " would follow " + r + "/" + n + ". jj links them only once you track " + n + "@" + r + " — then pushes and fetches keep them together.",
-    fix: (n, r) => ["Track " + n + "@" + r, "jj bookmark track " + n + "@" + r] },
-  "tracked-elsewhere": { text: (n, r, o) => "refusing to create new remote bookmark " + n + "@" + r + (o ? " — it is tracked on " + o : ""),
-    help: (n, r) => "Like git push -u, the first push sets up tracking. Track " + n + "@" + r + " to push it there too.",
-    fix: (n, r) => ["Track " + n + "@" + r, "jj bookmark track " + n + "@" + r] },
+    fix: (n, r) => r ? ["Fetch", "jj git fetch", "Brings the remote's bookmarks up to date."] : null },
 };
+// sync #35: the remote has a ref of this name you don't track (jj refuses that even with --bookmark). Equal, or yours ahead: the row
+// ticks, and the push tracks it first — `jj bookmark track <n>@<r>` above the push line. The remote's ahead (tracking would move yours
+// forward and push nothing) or both moved (tracking would leave yours conflicted): the row can't be ticked and asks.
+const zsTrack = (b, r) => (b.type === "tag" ? "jj tag track " : "jj bookmark track ") + b.name + "@" + r;
+const ZS_UNTRACKED = {
+  behind: { kind: ["behind", "none"], note: (n, r) => <>{r}’s <code>{n}</code> is ahead of yours — there is nothing to push.</>,
+    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Moves your " + b.name + " forward to " + r + "’s."]] },
+  diverged: { kind: ["diverged", "warn"], note: (n, r) => <>{r} already has a different <code>{n}</code>.</>,
+    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Your " + b.name + " then holds both, as a conflict you resolve in the graph."],
+      ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " …", "Pushes yours under another name."]])] },
+};
+const zsTracksFirst = (t) => t.untracked === "equal" || t.untracked === "ahead";
 const zsList = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);
 const zsKey = (b) => (b.type === "tag" ? "tag:" : "") + b.name;
 // a ref's --dry-run result on one remote: its own entry in `remotes`, else the top-level fields (one remote, or the same everywhere)
@@ -44,13 +51,19 @@ function zsRefusal(b, to, allow, byDefault) {
   if (top.includes("conflicted")) hard.push({ id: "conflicted" });
   // in the preselection a ref goes only where it is in the default; otherwise (or ticked by hand) to every chosen remote
   const useDef = byDefault && to.some((r) => zsSends(b, r, true));
-  if (b.remotes) to.forEach((r) => { if (!zsSends(b, r, useDef)) return; zsList(b.remotes[r].refused).forEach((id) => hard.push({ id, remote: r })); });
-  return { commit, open, hard, blocked: open.length > 0 || hard.length > 0 };
+  const ask = [];
+  to.forEach((r) => {
+    if (!zsSends(b, r, useDef)) return;
+    if (b.remotes) zsList(b.remotes[r].refused).forEach((id) => hard.push({ id, remote: r }));
+    if (ZS_UNTRACKED[zsAt(b, r).untracked]) ask.push({ kind: zsAt(b, r).untracked, remote: r });
+  });
+  return { commit, open, hard, ask, blocked: open.length > 0 || hard.length > 0 || ask.length > 0 };
 }
 const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => { const t = zsAt(b, r); return t.kind !== "none" && (k === "deleted" ? t.kind === "delete" : t.kind !== "delete" && (k === "all" || t.tracked)); }));
 
-// PushDialog — "Push" opens this sheet instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
-// invented, no sequence of commands. The 18px modal sheet over the project window (one of the two sheets, with ConfirmDialog).
+// PushDialog — "Push" opens this window instead of pushing. A surface for exactly the parameters of `jj git push` (jj v0.46.0): nothing
+// invented; the one sequence is tracking an untracked same-name ref before the push (sync #35). Since sync #35 a dialog window of the
+// project window (in a Window: 560 wide, resizable to 560 × 360, zoom), not modal; scrim keeps the old sheet for specimens.
 // · Preselection = what `jj git push` alone sends, per remote: tracked bookmarks in remote_bookmarks(remote=<r>)..@ (revsets.git-push)
 //   and the tracked tags. Remotes: git.push (one name, a list or a pattern) — without it the only remote, else origin; no flag for those.
 // · Rows: bookmarks and tags (TAG) — tick one → --bookmark <name> / --tag <name>. Bulk: Tracked (--tracked) · All (--all) · Deleted
@@ -59,13 +72,16 @@ const zsBulk = (rows, k, to) => rows.filter((b) => to.some((r) => { const t = zs
 // · Kinds (--dry-run, per remote): new · forward · backwards · sideways · delete — the last three warn.
 // · Refusals: jj refuses the WHOLE push while one refused commit or ref is in it, so a refused row can't be ticked. Commit reasons
 //   (several at once: "has no description and has conflicts") — three with an Allow chip (--allow-empty-description / --allow-private /
-//   --allow-conflicts), "no author" without; the ref itself (conflicted) or one remote (conflicted there, an untracked <name>@<r>, tracked
-//   on another remote) — no chip, jj's hint command instead. The change (@) is checked the same way.
-// · After: all pushed → the sheet closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
+//   --allow-conflicts), "no author" without; the ref itself (conflicted) or one remote (conflicted there) — no chip, jj's hint command
+//   instead. The change (@) is checked the same way.
+// · Tracking (sync #35): a new ref is no refusal — ticked, --bookmark / --tag tracks it. An untracked same-name ref on the remote
+//   (untracked: equal · ahead · behind · diverged): equal or ahead ticks and is tracked first; behind or diverged asks (Bring it in ·
+//   Rename mine…).
+// · After: all pushed → the window closes, result toast. Some failed → state "done": per row and remote pushed · remote moved (the lease) ·
 //   rejected (permissions, hooks); jj recorded the push (Undo works); Fetch where a lease failed; Done.
-// · No click outside: the scrim does nothing (a sheet never closes by a click beside it) — Esc and Cancel cancel, ↩ pushes.
+// · Esc, ⌘W and Cancel cancel, ↩ pushes. As a sheet (scrim) a click on the scrim does nothing.
 export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote = "origin", remote, onRemote, bookmarks = [], selected, onSelect, bulk = null, onBulk,
-  change, onChange, allow = {}, onAllow, state = "ready", error, progress, results = [], onPush, onCancel, onDone, onFetch, onRetry, onFix, closing = false, scrim = true, width = 560 }) {
+  change, onChange, allow = {}, onAllow, state = "ready", error, progress, results = [], onPush, onCancel, onDone, onFetch, onRetry, onFix, closing = false, scrim = false, width }) {
   const box = React.useRef(null);
   useSheetFocus(box, '[data-k="push"]');
   const defs = defaultRemotes || [defaultRemote];
@@ -97,24 +113,28 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     else if (e.key === "Enter" && !e.target.matches("input,textarea")) { e.preventDefault(); if (done) close && close(); else if (!empty && !busy) onPush && onPush(cmd); }
   };
   // inline (the kind column, one reason): "Allow" — the reason stands beside it; in the chip row under several reasons: the long label
-  const allowChip = (id, short) => <Chip key={id} kind="toggle" size="sm" on={false} title={(short ? ZS_ALLOW[id][2] + " — " : "") + ZS_ALLOW[id][1]} onChange={() => onAllow && onAllow({ ...allow, [ZS_ALLOW[id][3]]: true })} onClick={(e) => e.stopPropagation()}>{short ? "Allow" : ZS_ALLOW[id][2]}</Chip>;
+  const allowChip = (id, short) => <Tooltip key={id} label={ZS_ALLOW[id][4]} cmd={ZS_ALLOW[id][1]}><Chip kind="toggle" size="sm" on={false} onChange={() => onAllow && onAllow({ ...allow, [ZS_ALLOW[id][3]]: true })} onClick={(e) => e.stopPropagation()}>{short ? "Allow" : ZS_ALLOW[id][2]}</Chip></Tooltip>;
   // the sub-lines under a name: commit reasons, hard reasons with jj's hint, then the per-remote outcome of a push that failed in part
   const why = (b, rf, at, chipInline) => {
     const n = b.name, out = [];
     if (rf.commit.length) out.push(<span key="c" className="zs-push-sub is-refused">{rf.blocked && (rf.open.length || rf.hard.some((h) => h.commit)) ? "Refused — " : "Allowed — "}<ChangeId id={at} length={8}/> {rf.commit.map((x) => (ZS_ALLOW[x] ? ZS_ALLOW[x][0] : ZS_HARD[x].text())).join(" and ")}</span>);
     if (rf.open.length > (chipInline ? 1 : 0) && !rf.hard.length) out.push(<span key="a" className="zs-push-allow">{rf.open.map((id) => allowChip(id))}</span>);
     rf.hard.filter((h) => !h.commit).forEach((h, i) => {
-      const o = h.id === "tracked-elsewhere" ? to.concat(remotes).filter((r, j, a) => a.indexOf(r) === j && r !== h.remote && b.remotes && b.remotes[r] && b.remotes[r].tracked).join(", ") : "";
       const hint = ZS_HARD[h.id].hint && ZS_HARD[h.id].hint(n, h.remote);
-      out.push(<span key={"h" + i} className="zs-push-sub is-refused">Refused{multi && h.remote ? " on " + h.remote : ""} — {ZS_HARD[h.id].text(n, h.id === "conflicted" ? h.remote : h.remote, o)}{hint && <> · <code>{hint}</code></>}</span>);
+      out.push(<span key={"h" + i} className="zs-push-sub is-refused">Refused{multi && h.remote ? " on " + h.remote : ""} — {ZS_HARD[h.id].text(n, h.remote)}{hint && <> · <code>{hint}</code></>}</span>);
       // sync #19: the plain explanation under jj's words, and the fix-it where jj's hint names a command
       const fix = ZS_HARD[h.id].fix && ZS_HARD[h.id].fix(n, h.remote);
       if (ZS_HARD[h.id].help) out.push(<span key={"x" + i} className="zs-push-help">{ZS_HARD[h.id].help(n, h.remote)}</span>);
-      if (fix && !done) out.push(<span key={"f" + i} className="zs-push-fix"><Chip kind="action" size="sm" title={fix[1]} onClick={(e) => { e.stopPropagation(); onFix && onFix(fix[1]); }}>{fix[0]}</Chip></span>);
+      if (fix && !done) out.push(<span key={"f" + i} className="zs-push-fix"><Tooltip label={fix[2]} cmd={fix[1]}><Chip kind="action" size="sm" onClick={(e) => { e.stopPropagation(); onFix && onFix(fix[1]); }}>{fix[0]}</Chip></Tooltip></span>);
+    });
+    // sync #35: an untracked same-name ref the remote is ahead of, or that diverged: the note and its actions, no jj words
+    rf.ask.forEach((a, i) => {
+      const u = ZS_UNTRACKED[a.kind];
+      out.push(<span key={"u" + i} className="zs-push-sub">{u.note(n, a.remote)}</span>);
+      if (!done) out.push(<span key={"ua" + i} className="zs-push-fix">{u.acts(b, a.remote).map(([l, id, c, s]) => <Tooltip key={id} label={s} cmd={c}><Chip kind="action" size="sm" onClick={(e) => { e.stopPropagation(); onFix && onFix(c, { ref: zsKey(b), remote: a.remote, action: id }); }}>{l}</Chip></Tooltip>)}</span>);
     });
     if (done) to.forEach((r) => { const x = res(b, r); if (!x || x.status === "pushed") return;
       out.push(<span key={"r" + r} className={"zs-push-sub " + (x.status === "lease" ? "is-refused" : "is-error")}>{PushDialog.outcomes[x.status].text(n, r, x.message)}</span>); });
-    if (!out.length && !done && to.every((r) => !zsAt(b, r).tracked) && to.some((r) => zsAt(b, r).kind !== "delete" && zsAt(b, r).kind !== "none")) out.push(<span key="t" className="zs-push-sub">not tracked yet — the push tracks it</span>);
     return out;
   };
   const kindOf = (b, r, rf) => {
@@ -122,6 +142,8 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
     if (x) { const o = PushDialog.outcomes[x.status]; return <span className={"zs-push-kind is-" + o.tone} title={x.message || undefined}>{o.icon && <Icon name={o.icon} size="sm"/>}{o.label(r)}</span>; }
     if (t.kind === "none") return <span className="zs-push-kind is-none">up to date</span>;
     if (rf.hard.some((h) => !h.remote || h.remote === r)) return <span className="zs-push-kind is-warn"><Icon name="conflict" size="sm"/>refused</span>;
+    const u = rf.ask.find((a) => a.remote === r);
+    if (u) { const k = ZS_UNTRACKED[u.kind].kind; return <span className={"zs-push-kind is-" + k[1]}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>; }
     if (byDefault && !t.inDefault && to.some((x) => zsAt(b, x).inDefault)) return <span className="zs-push-kind is-none" title={"not in remote_bookmarks(remote=" + r + ")..@"}>not sent</span>;
     const k = ZS_KIND[t.kind] || ZS_KIND.forward;
     return <span className={"zs-push-kind" + (k[1] ? " is-" + k[1] : "")}>{k[1] === "warn" && <Icon name="conflict" size="sm"/>}{k[0]}</span>;
@@ -129,13 +151,22 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
   const move = (t) => <span className="zs-push-move">{t.from ? <ChangeId id={t.from} length={8}/> : <span className="zs-push-none">—</span>}<span className="zs-push-arrow">→</span>{t.to ? <ChangeId id={t.to} length={8}/> : <span className="zs-push-none">{t.kind === "none" ? "—" : "deleted"}</span>}</span>;
   const err = error && PushDialog.errors[error.kind];
   const hasTags = rows.some((b) => b.type === "tag");
+  // sync #35: each bulk chip's tooltip says what it picks, then the command (Story 11.35's rule)
+  const refWord = hasTags ? "bookmark or tag" : "bookmark", refsWord = hasTags ? "bookmarks and tags" : "bookmarks";
+  const bulks = [
+    ["default", "As jj git push", "What jj git push sends without options: the " + refsWord + " you track, on the commits between " + to.join(" / ") + " and @.", "jj git push"],
+    ["tracked", "Tracked", "Every " + refWord + " you track that has something to send — on any branch, not only up to @.", "jj git push --tracked"],
+    ["all", "All", "Every " + refWord + " that has something to send, new ones too — jj tracks them.", "jj git push --all"],
+    ["deleted", "Deleted", "Deletes on " + to.join(" / ") + " the " + refsWord + " you deleted here (only the ones you track).", "jj git push --deleted"],
+  ];
   const sheet = (
-    <div ref={box} role="dialog" aria-modal="true" aria-label="Push" className="zs-push" style={{ width }} onKeyDown={onKey}>
+    <div ref={box} role="dialog" aria-modal={scrim ? "true" : undefined} aria-label="Push" className={"zs-push" + (scrim ? "" : " is-window")} style={width ? { width } : undefined} onKeyDown={onKey}>
       <div className="zs-push-hd">
         <h2 className="zs-push-title">Push</h2>
         <div className="zs-push-to" role="group" aria-label="To remote"><span>to</span>
-          {remotes.map((r) => <Chip key={r} kind="toggle" size="sm" mono on={to.includes(r)} disabled={busy || done} title={defs.includes(r) ? "git.push — no flag" : "--remote " + r}
-            onChange={() => { const n = to.includes(r) ? to.filter((x) => x !== r) : [...to, r]; if (n.length) onRemote && onRemote(n); }}>{r}</Chip>)}
+          {remotes.map((r) => <Tooltip key={r} label={defs.includes(r) ? "The remote jj git push uses by itself (git.push)." : "Pushes to " + r + "."} cmd={defs.includes(r) ? undefined : "--remote " + r}>
+            <Chip kind="toggle" size="sm" mono on={to.includes(r)} disabled={busy || done}
+              onChange={() => { const n = to.includes(r) ? to.filter((x) => x !== r) : [...to, r]; if (n.length) onRemote && onRemote(n); }}>{r}</Chip></Tooltip>)}
         </div>
       </div>
       <div className="zs-push-bd">
@@ -143,20 +174,20 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <div className="zs-push-note is-error" role="alert">
             <Icon name="alert" size="md" className="zs-push-note-ic"/>
             <span className="zs-push-note-t">{err.text(error.remote || to[0])}</span>
-            <Button size="sm" onClick={onRetry} title={cmd || undefined}>Try again</Button>
+            <Tooltip label="Runs the same push again." cmd={cmd || undefined}><Button size="sm" onClick={onRetry}>Try again</Button></Tooltip>
           </div>
         )}
         {done && (
           <div className="zs-push-note" role="status"><Icon name="conflict" size="md" className="zs-push-note-ic"/>
             <span className="zs-push-note-t">Pushed {okN} of {results.length} — the rest stayed as they were on {to.join(", ")}. The push is recorded, so Undo works as usual.</span>
-            {leases.length > 0 && <Button size="sm" icon="fetch" title={"jj git fetch " + leases.map((r) => "--remote " + r).join(" ")} onClick={onFetch}>Fetch</Button>}
+            {leases.length > 0 && <Tooltip label={"Brings " + leases.join(" / ") + "’s bookmarks up to date."} cmd={"jj git fetch " + leases.map((r) => "--remote " + r).join(" ")}><Button size="sm" icon="fetch" onClick={onFetch}>Fetch</Button></Tooltip>}
           </div>
         )}
         <section className="zs-push-sec" aria-label={hasTags ? "Bookmarks and tags" : "Bookmarks"}>
           <div className="zs-push-sec-hd"><span>{hasTags ? "Bookmarks and tags" : "Bookmarks"}</span>
             {!done && <span className="zs-push-bulk">
-              {[["default", "As jj git push", to.map((r) => "remote_bookmarks(remote=" + r + ")..@").join(" · ") + " · tracked tags"], ["tracked", "Tracked", "--tracked"], ["all", "All", "--all"], ["deleted", "Deleted", "--deleted"]].map(([k, l, t]) => (
-                <button key={k} type="button" className={"zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : "")} title={t} onClick={() => pickBulk(k)}>{l}</button>
+              {bulks.map(([k, l, t, c]) => (
+                <Tooltip key={k} label={t} cmd={c}><button type="button" className={"zs-push-bk" + ((k === "default" ? selDefault : bulk === k) ? " is-on" : "")} onClick={() => pickBulk(k)}>{l}</button></Tooltip>
               ))}
             </span>}
           </div>
@@ -200,7 +231,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <div className="zs-push-note" role="note"><Icon name="conflict" size="md" className="zs-push-note-ic"/>
             <span className="zs-push-note-t">{warnN === 1 ? "One ref" : warnN + " refs"} will rewrite or remove history on {to.join(", ")} — moved backwards, sideways or deleted. jj checks each one against what you last fetched; one that has moved there since isn’t pushed.</span></div>
         )}
-        {empty && !err && !done && <div className="zs-push-empty" role="status">Nothing to push. Choose a bookmark or tag{change ? ", or push @ as a new one" : ""}.</div>}
+        {empty && !err && !done && <div className="zs-push-empty" role="status">Nothing to push. Tick a {refWord}{change ? ", or push @ as a new one" : ""}.</div>}
       </div>
       <div className="zs-push-ft">
         {busy ? <div className="zs-push-run" role="status"><ProgressBar value={progress} label="Pushing" width="100%"/><span>Pushing {pushSet.length + (withChange ? 1 : 0)} to {to.join(", ")}…</span></div>
@@ -209,7 +240,7 @@ export function PushDialog({ remotes = ["origin"], defaultRemotes, defaultRemote
           <span className="zs-push-hint">{done ? "Ran" : <>Checked with <code>--dry-run</code></>}</span>
           {done ? <Button size="md" variant="primary" data-k="push" onClick={close}>Done</Button> : <>
             <Button size="md" onClick={onCancel} disabled={busy}>Cancel</Button>
-            <Button size="md" variant="primary" data-k="push" busy={busy} disabled={empty} onClick={() => onPush && onPush(cmd)} title={cmd || undefined}>Push</Button>
+            <Button size="md" variant="primary" data-k="push" busy={busy} disabled={empty} onClick={() => onPush && onPush(cmd)}>Push</Button>
           </>}
         </div>
       </div>
@@ -239,7 +270,9 @@ PushDialog.command = ({ bookmarks = [], selected = [], bulk = null, remotes, def
   if (withChange) { const nm = change.name; p.push(nm != null && nm !== change.generated && nm.trim() ? "--named " + nm.trim() + "=@" : "--change @"); }
   const reasons = new Set([...send.flatMap((b) => zsList(b.refused)), ...(withChange ? zsList(change.refused) : [])]);
   Object.entries(ZS_ALLOW).forEach(([k, v]) => { if (reasons.has(k) && allow[v[3]]) p.push(v[1]); });
-  return p.join(" ");
+  // sync #35: an untracked same-name ref that is equal or behind yours is tracked first — its own operation, one line each
+  const track = send.flatMap((b) => to.filter((r) => zsSends(b, r, false) && zsTracksFirst(zsAt(b, r))).map((r) => zsTrack(b, r)));
+  return [...track, p.join(" ")].join("\n");
 };
 // errors that stop the whole push before anything is sent
 PushDialog.errors = {

@@ -8,14 +8,15 @@ import { BookmarkChip } from "./BookmarkChip.jsx";
 // States: workingCopy (saffron, glow) · selected (moon ring) · immutable (hatched, muted subject — no ◆, no colour; the hatch stays on hover, selection, open menu and drop) · empty / undescribed (italic, dim) · root
 // · dim · drop (rebase target) · dragging "src" | "from" · flash (just changed) · menuOpen (its card menu is showing — right-click, the
 // context-menu key, ⇧F10 or VoiceOver's "Show menu"; there is no ••• button)
-// Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge.
+// Hover affordance: without bookmarks, a round bookmark button (onBookmark) on the top edge; without tags, a round tag button
+// (onTag, "Add a tag") on the bottom edge, where the tag legend sits once there is a tag.
 // tags: the tag legend on the bottom edge, right — the bookmark pill's shape, calmer (tag glyph, dim regular text, a plain border),
 // at most half the card less 34px so the line to the parent stays free; with onTags a click opens the tag popover.
 // workspaces: the workspaces whose working copy is this commit — pass them only when the repo has two or more (jj prints no marker
 // with one). Ours (ownWorkspace) is the saffron name@ badge; the others are quiet name@ tags, two at most, then +N (its title lists them).
 export function ChangeCard({
   id, subject, author, date, bookmarks = [], tags = [], workspaces, ownWorkspace, workingCopy, selected, hover, immutable, empty, root, conflict, merge,
-  detailed = true, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTags, className = "", style, children, ...rest
+  detailed = true, width, dim, drop, dragging, flash, menuOpen, onBookmark, onTag, onTags, className = "", style, children, ...rest
 }) {
   const quiet = !subject || root;
   const subj = <span className={"zs-card-subj" + (quiet ? " is-dim" : "")}>{root ? "root()" : subject || "(no description set)"}</span>;
@@ -76,6 +77,11 @@ export function ChangeCard({
           <span className="zs-bm-main">{tags[0].slice(tagSlash + 1)}</span>
           {tags.length > 1 && <span className="zs-bm-more">+{tags.length - 1}</span>}
         </span>
+      )}
+      {!tags.length && !root && onTag && (
+        <button type="button" className="zs-card-bmadd zs-card-tagadd" aria-label="Add a tag" title="Add a tag" onClick={(e) => { stop(e); onTag(e); }} onPointerDown={stop}>
+          <Icon name="tag" size="sm" />
+        </button>
       )}
       {children}
     </div>

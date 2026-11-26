@@ -2,8 +2,12 @@
    Rows are a well of 36px rows: checkbox · bookmark or tag (mono, tags marked TAG) + its notes · from → to (change ids) · what the push
    does (the --dry-run kind). With more than one remote the row gets a second line under the name, one line per remote: remote · from → to · kind.
    Kinds: new (add green) and forward (quiet) · backwards, sideways, delete, refused, moved on <remote> (warn) · rejected (rem) · pushed (add).
-   The scrim takes no clicks: a sheet closes with Esc, Cancel or Done only. */
+   The scrim takes no clicks: a sheet closes with Esc, Cancel or Done only.
+   Since sync #35 Push is a dialog window of its own (.is-window inside a Window): the window draws frame, title and shadow, the
+   content fills it; 560 wide at first, resizable to 560 × 360. */
 .zs-push{display:flex;flex-direction:column;max-width:calc(100% - 48px);max-height:calc(100% - 48px);overflow:hidden;border-radius:var(--radius-dialog);background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--shadow-dialog);color:var(--text);animation:zs-dialog-in var(--dur-dialog) var(--ease-glide)}
+.zs-push.is-window{flex:1;width:100%;max-width:none;max-height:none;min-height:0;border:0;border-radius:0;background:none;box-shadow:none;animation:none}
+.zs-push.is-window .zs-push-title{display:none}
 .zs-push:focus-visible{outline:none;animation:none}
 .zs-scrim.is-closing>.zs-push{animation:zs-dialog-out var(--dur-exit-lg) var(--ease-exit) both}
 .zs-push-hd{display:flex;align-items:center;gap:12px;padding:16px 18px 12px}

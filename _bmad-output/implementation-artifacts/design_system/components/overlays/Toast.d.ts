@@ -1,9 +1,9 @@
 import * as React from "react";
 
-/** The undo toast (and its refusal / failure variants): a 36px glass pill (--control-lg), bottom centre; Undo / Redo / Retry 26px. States: in · success / warn / error · hover (timer paused) · replaced · closing. */
+/** The undo toast (and its refusal, warning and failure variants): a 36px glass pill (--control-lg), bottom centre; Undo / Redo / Retry 26px. warn and error are tinted (--warn-bg / --rem-bg) with an edge in their colour. States: in · success / warn / error · hover (timer paused) · replaced · closing · in the stack (.zs-toasts). */
 export interface ToastProps {
   children?: React.ReactNode;
-  /** success (default) · warn (refused — nothing changed) · error (failed — offer Retry, no auto-hide) */
+  /** success (default, neutral) · warn (refused — nothing changed, hides; or done with jj warnings, stays) · error (failed — offer Retry, stays) */
   tone?: "success" | "warn" | "error";
   onUndo?: () => void;
   undoLabel?: string;

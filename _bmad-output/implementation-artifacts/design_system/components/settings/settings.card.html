@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" viewport="700x800" name="Settings" subtitle="SettingsGroup + SettingsRow — General and Project scopes in one window" -->
+<!-- @dsCard group="Components" viewport="700x900" name="Settings" subtitle="SettingsGroup + SettingsRow — General and Project scopes in one window" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -20,6 +20,8 @@
     const [th, setTh] = React.useState("system");
     const [den, setDen] = React.useState("compact");
     const [zoom, setZoom] = React.useState("100");
+    const [tipShow, setTipShow] = React.useState("700");
+    const [tipHide, setTipHide] = React.useState("5000");
     const [hide, setHide] = React.useState(true);
     const [layout, setLayout] = React.useState("unified");
     const [words, setWords] = React.useState(true);
@@ -36,6 +38,9 @@
             <SettingsRow label="Theme"><Segmented variant="inset" label="Theme" value={th} onChange={setTh} options={[{ value: "paper", label: "Paper", icon: "sun" }, { value: "night", label: "Night", icon: "moon" }, { value: "system", label: "Auto", icon: "auto" }]}/></SettingsRow>
             <SettingsRow label="Density" hint="Space between rows and cards. Text keeps its size."><Segmented variant="inset" label="Density" value={den} onChange={setDen} options={[{ value: "compact", label: "Compact" }, { value: "balanced", label: "Balanced" }, { value: "comfy", label: "Comfy" }]}/></SettingsRow>
             <SettingsRow label="Zoom" hint="Text and everything with it, in every window. ⌘+ ⌘− ⌘0"><Select label="Zoom" value={zoom} onChange={setZoom} options={["90", "100", "110", "125", "150"].map((z) => ({ value: z, label: z === "100" ? "100% (Actual Size)" : z + "%" }))}/></SettingsRow>
+            {/* sync #35 (Story 11.32): the tooltip timing, the last two rows of Appearance */}
+            <SettingsRow label="Show tooltips after" hint="How long the pointer rests on a control before its tooltip shows."><Select label="Show tooltips after" value={tipShow} onChange={setTipShow} options={[["300", "0.3 s"], ["500", "0.5 s"], ["700", "0.7 s · default"], ["1000", "1 s"], ["1500", "1.5 s"], ["2000", "2 s"]].map(([value, label]) => ({ value, label }))}/></SettingsRow>
+            <SettingsRow label="Hide tooltips after" hint="Even while the pointer stays. Leave the control and come back to see it again."><Select label="Hide tooltips after" value={tipHide} onChange={setTipHide} options={[["3000", "3 s"], ["5000", "5 s · default"], ["10000", "10 s"], ["30000", "30 s"], ["never", "Never"]].map(([value, label]) => ({ value, label }))}/></SettingsRow>
           </SettingsGroup>
           <SettingsGroup title="While you scroll">
             <SettingsRow label="Hide controls" hint="Toolbars and panels step aside while you scroll the graph. The minimap stays."><Switch label="Hide controls while scrolling" checked={hide} onChange={setHide}/></SettingsRow>

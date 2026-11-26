@@ -93,12 +93,14 @@
 /* ChangeCard — the hover affordance on the card edge: without bookmarks, a bookmark button (top right). No ••• (Story 10.45):
    the card menu opens by right-click, the context-menu key, ⇧F10 or VoiceOver's "Show menu" */
 .zs-card-bmadd{position:absolute;right:10px;top:-11px;z-index:3;display:flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border-radius:var(--radius-pill);background:var(--card-solid);border:1px solid var(--border-strong);color:var(--text-faint);cursor:default;opacity:0;pointer-events:none;transform:scale(calc(1 - .15 * var(--motion)));transition:opacity var(--dur-hover) var(--ease-state),transform var(--dur-nudge) var(--ease-glide),color var(--dur-hover) var(--ease-state),background var(--dur-hover) var(--ease-state),border-color var(--dur-hover) var(--ease-state)}
-.zs-card:hover>.zs-card-bmadd,.zs-card:focus-within>.zs-card-bmadd{opacity:1;pointer-events:auto;transform:scale(1)}
-.zs-card:hover>.zs-card-bmadd{background:var(--card-solid-hi);border-color:var(--edge-hov)}
+.zs-card:hover>.zs-card-bmadd,.zs-card.is-hover>.zs-card-bmadd,.zs-card:focus-within>.zs-card-bmadd{opacity:1;pointer-events:auto;transform:scale(1)}
+.zs-card:hover>.zs-card-bmadd,.zs-card.is-hover>.zs-card-bmadd{background:var(--card-solid-hi);border-color:var(--edge-hov)}
 .zs-card.is-sel>.zs-card-bmadd{border-color:var(--accent-line)}
 .zs-card.is-wc>.zs-card-bmadd{border-color:var(--co)}
 .zs-card-bmadd:active{background:linear-gradient(var(--fl-on),var(--fl-on)),var(--card-solid-hi)}
 .zs-card-bmadd:hover{color:var(--text)}
+/* without tags, the same round button on the bottom edge, where the tag legend sits once there is a tag (sync #35) */
+.zs-card-bmadd.zs-card-tagadd{top:auto;bottom:-11px}
 
 /* DayAxis — Free layout: dashed dividers between calendar days, one sticky label per day on the divider, at the left edge */
 .zs-days{position:absolute;left:0;top:0;pointer-events:none}

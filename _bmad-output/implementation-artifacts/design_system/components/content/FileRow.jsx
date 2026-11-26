@@ -10,7 +10,9 @@ import { Checkbox } from "../forms/Checkbox.jsx";
 // dragged. tree: the name only, indented 14 × depth + 20 (after the check column, else after 8 px). A folder row of the tree: pass open —
 // the folder glyph open or closed (no chevron, no count), then the name (a joined chain reads "a/b/c"); indented 14 × depth.
 // masked (Story 10.49): a file mask hides the row and it shows anyway — the row at .55, eye-off after the name.
-export function FileRow({ status = "M", path = "", from, name, folder, tree = false, depth = 0, open, selected = false, viewed = false, masked = false, lifted = false, selectable = false, checked = false, mixed = false, onCheck, onClick, className = "", ...rest }) {
+// conflict (sync #35): the conflict glyph after the name and its word, outside the name so viewed never dims it; a folder row passes
+// it when a file below it is conflicted. The tooltip and VoiceOver add "conflict".
+export function FileRow({ status = "M", path = "", from, name, folder, tree = false, depth = 0, open, selected = false, viewed = false, masked = false, conflict = false, lifted = false, selectable = false, checked = false, mixed = false, onCheck, onClick, className = "", ...rest }) {
   const isDir = open !== undefined;
   const file = name ?? path.split("/").pop();
   const dir = folder ?? (path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "");
@@ -26,11 +28,12 @@ export function FileRow({ status = "M", path = "", from, name, folder, tree = fa
   return (
     <div role={tree || isDir ? "treeitem" : "listitem"} aria-expanded={isDir ? open : undefined} tabIndex={0}
       className={["zs-file", isDir && "is-dir", selectable && "has-gut", selected && "is-sel", viewed && "is-viewed", masked && "is-masked", lifted && "is-lifted", className].filter(Boolean).join(" ")}
-      onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(e); } }} title={masked ? (path || file) + " · hidden by a file mask" : from ? from + " → " + path : path || file} {...rest}>
+      onClick={onClick} onKeyDown={(e) => { if (onClick && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(e); } }} title={(masked ? (path || file) + " · hidden by a file mask" : from ? from + " → " + path : path || file) + (conflict ? " · conflict" : "")} {...rest}>
       {selectable && <span className="zs-file-gut"><Checkbox size="sm" checked={checked} mixed={mixed} onChange={onCheck} label={"Select " + file} /></span>}
       <span className="zs-file-ind" style={indent ? { paddingLeft: indent } : undefined}>
         {isDir && <span className="zs-file-fold"><Icon name={open ? "folder-open" : "folder"} size="md" /></span>}
         <span className="zs-file-name">{file}{note}{masked && !isDir && <span className="zs-file-mask" aria-label="hidden by a file mask"><Icon name="eye-off" size="sm" /></span>}</span>
+        {conflict && <span className="zs-file-cf" aria-label="conflict"><Icon name="conflict" size="sm" /></span>}
         {!tree && !isDir && dir && <span className="zs-file-dir"><span className="h">{dir.slice(0, cut + 1)}</span><span className="t">{dir.slice(cut + 1)}</span></span>}
       </span>
       {viewed && <span className="zs-file-vw" title="Viewed"><Icon name="check" size="xs" /></span>}

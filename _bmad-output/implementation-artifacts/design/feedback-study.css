@@ -1,0 +1,124 @@
+/* FEEDBACK STUDY (2026-11-26). Builds on graph.css (.gcard, .gbm), float.css (.gins-btn, .rsd-btn), inspector.css (.gcomp),
+   inspector-study.css (.isd-*), calm-study.css (.cs-*), settings.css (.gconf, .gset-*), search.css (.gs-*), push.css (.gpush-*),
+   windows.css (.zw), refs-study.css (.rs-*) and extras-study.css (.xs-*). Only what is new or study-only lives here. */
+:root{--fs-conflict:#fbbf24;--fs-scrim:rgba(7,9,20,.48)}             /* DS tokens/colors.css › --conflict, --scrim (night) */
+[data-theme="light"]{--fs-conflict:#915c05;--fs-scrim:rgba(58,46,34,.18)} /* paper */
+.fs-win .xs-note b{color:var(--text)}
+.xs-note.fs-gap{margin-top:26px}
+.fs-forcebar{margin:0 0 10px;font-size:12px;color:var(--text-dim)}
+.fs-forcebar input{vertical-align:-2px;margin-right:6px}
+
+/* 1 · the tag circle: the bookmark circle's shape on the bottom edge, right — where the tag pill sits */
+.gcard .gbm.fs-tagadd{top:auto;bottom:-11px}
+.gcard .gbm.fs-tagadd .gbm-pop{top:auto;bottom:-1px}
+.fs-forced .gcard .gbm.is-btn:not(.has),.gcard.fs-hov .gbm.is-btn:not(.has),.gbm.fs-shown{opacity:1;pointer-events:auto;transform:scale(1)}
+.fs-forced .gcard:not(.sel):not(.wc),.gcard.fs-hov:not(.sel):not(.wc){border-color:var(--edge-hov);background-color:var(--card-solid-hi)}
+.fs-forced .gcard:not(.sel):not(.wc) .gbm.is-btn .gbm-trigger,.gcard.fs-hov:not(.sel):not(.wc) .gbm.is-btn .gbm-trigger{background:var(--card-solid-hi);border-color:var(--edge-hov)}
+.gbm.fs-shown .gbm-trigger{color:var(--text)}
+.gsubj.fs-dim{color:var(--text-dim);font-style:italic}
+
+/* 2 · conflicts in the file list */
+.fs-cf{display:inline-grid;flex-shrink:0;color:var(--fs-conflict)}
+.fs-flagline{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.fs-flagline .isd-seg{margin-left:20px}
+.fs-flag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font:500 11.5px var(--font-sans);color:var(--fs-conflict);background:color-mix(in oklch,var(--fs-conflict) 14%,transparent)}
+.fs-files.cs-files{flex:none;width:430px;padding:10px 12px}
+.fs-viewed{margin-left:auto;padding-right:8px;font-size:11.5px;color:var(--text-faint)}
+.fs-viewed-row .cs-name,.fs-viewed-row .cs-dir,.fs-viewed-row .cs-new{opacity:.55}
+.fs-vw{display:grid;flex-shrink:0;margin-left:auto;padding-right:8px;color:var(--add)}
+
+/* 3 · Discard: the danger button in the composer footer; while it is hot the preview and the command say what it does */
+.gcomp-ft .gins-btn.fs-discard{margin-left:0}
+.gcomp-node.fs-gone .gcomp-dot{background:var(--rem);border-color:var(--rem)}
+.gcomp-node.fs-gone .gcomp-l,.gcomp-node.fs-gone .gcomp-n{color:var(--rem)}
+.isd-cmd.fs-cmd-rem{color:var(--rem)}
+
+/* 4a · sheets keep the dim, lose the blur */
+.fs-fig{margin:0}
+.fs-fig figcaption{margin-top:6px;font-size:12px;color:var(--text-dim)}
+.fs-fig figcaption b{color:var(--text)}
+.fs-scrimbox.gws{display:block;position:relative;width:520px;height:300px;overflow:hidden;border:1px solid var(--fl-border);border-radius:14px}
+.fs-scrim{position:absolute;inset:0;z-index:50;display:grid;place-items:center;background:var(--fs-scrim)}
+.fs-scrim.is-blur{-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2)}
+.fs-scrim .gconf{animation:none}
+
+/* 4b · names in a popover at the card: the menu material, beside the card */
+.fs-npop.isd-menu{position:absolute;z-index:40;display:flex;flex-direction:column;gap:8px;width:320px;max-width:none;padding:12px;box-sizing:border-box}
+.fs-npop.is-move{width:360px}
+.xs-win section.fs-wide{max-width:none}
+.fs-wide .fs-pstage{max-width:1262px}
+.fs-np-hd{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:12.5px}
+.fs-np-hd b{font-weight:600;color:var(--text)}
+.fs-np-hd span{font-size:11.5px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fs-np-hd .gcid{font-size:11px}
+.fs-np-cmd{display:block;padding:6px 8px;border-radius:7px;background:var(--fl-hover);font:11px/1.5 var(--font-mono);color:var(--text-muted);word-break:break-all}
+.fs-np-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-faint)}
+.rsd-btn.fs-sm{height:26px;padding:0 12px;font-size:12px}
+.fs-popscene .rs-plist{max-height:150px}
+
+/* 4c · Push in a window of its own over the project window */
+.fs-pstage{position:relative;height:600px;border:1px solid var(--fl-border);border-radius:14px;overflow:hidden;background:var(--canvas)}
+.fs-proj.gws{position:absolute;inset:0;display:block}
+.fs-proj-bar{position:absolute;left:12px;right:12px;top:12px;z-index:2;display:flex;gap:12px}
+.fs-isl{display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:14px;background:var(--fl-sheen),var(--fl-bg);border:1px solid var(--fl-border);font-size:12.5px;color:var(--text-muted)}
+.fs-sync{margin-left:auto}
+.fs-pushbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:8px;background:var(--fl-on);color:var(--text)}
+.zw.fs-pushwin{max-height:calc(100% - 24px)}
+.fs-pushbody.gpush{width:auto;max-height:none;flex:1;min-height:0;border:0;border-radius:0;box-shadow:none;background:none;animation:none}
+.fs-pushbody .gpush-bd{padding-top:14px}
+.fs-pushnote{font-size:11.5px;line-height:1.45;color:var(--text-dim)}
+.fs-reopen{position:absolute;right:24px;top:72px;z-index:3}
+
+/* 5 · tooltips */
+.fs-tipwrap{display:inline-flex;min-width:0}
+.fs-tipfiles .fs-tipwrap{display:flex}
+.fs-tipwrap>.cs-row{flex:1;min-width:0}
+.fs-tip-cmd{display:block;margin-top:3px;font:11px var(--font-mono);color:var(--text-muted)}
+.fs-tip{position:fixed;z-index:300;transform:translateX(-50%);max-width:300px;padding:5px 8px;border-radius:7px;background:var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);font:11.5px/1.4 var(--font-sans);color:var(--text);overflow-wrap:anywhere;pointer-events:none}
+.fs-tipcol{display:flex;flex-direction:column;gap:8px}
+.fs-tipbar{display:flex;gap:6px;width:max-content;padding:8px}
+.fs-ib{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:var(--text-muted)}
+.fs-ib:hover,.fs-ib:focus-visible{background:var(--fl-hover);color:var(--text)}
+.fs-gapcap{margin-top:10px}
+.fs-tipfiles.cs-files{flex:none;width:250px;padding:8px}
+.gset-row.fs-new{box-shadow:inset 2px 0 0 var(--accent)}
+
+/* 6 · the toast pill (DS Toast: 36 high, glass, the glyph in its tone). Proposed: warn and error take their colour as a
+   tint and an edge. Night: --warn #f7c243, --rem #f87171 · Paper: --warn #895604, --rem #c23a3a (DS tokens/colors.css). */
+:root{--fs-warn:#f7c243;--fs-warn-fill:rgba(234,181,50,.2);--fs-err:#f87171;--fs-err-fill:rgba(248,113,113,.17)}
+[data-theme="light"]{--fs-warn:#895604;--fs-warn-fill:rgba(234,181,50,.3);--fs-err:#c23a3a;--fs-err-fill:rgba(194,58,58,.13)}
+.fs-t{display:inline-flex;align-items:center;gap:8px;width:max-content;max-width:100%;height:36px;box-sizing:border-box;padding:0 5px 0 15px;border-radius:999px;background:var(--fl-sheen),var(--fl-bg-strong);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);font-size:12.5px;color:var(--text);white-space:nowrap}
+.fs-t-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.fs-t-t .gcid{font-size:12px;vertical-align:-1px}
+.fs-t-ic{display:grid;margin-left:-3px}
+.fs-t.is-warn .fs-t-ic{color:var(--fs-warn)}
+.fs-t.is-error .fs-t-ic{color:var(--fs-err)}
+.fs-t.is-tinted.is-warn{background:linear-gradient(var(--fs-warn-fill),var(--fs-warn-fill)),var(--fl-sheen),var(--fl-bg-strong);border-color:color-mix(in oklch,var(--fs-warn) 62%,transparent)}
+.fs-t.is-tinted.is-error{background:linear-gradient(var(--fs-err-fill),var(--fs-err-fill)),var(--fl-sheen),var(--fl-bg-strong);border-color:color-mix(in oklch,var(--fs-err) 62%,transparent)}
+.fs-toast-b{display:inline-flex;align-items:center;gap:5px;flex-shrink:0;height:26px;padding:0 11px;margin-left:4px;border-radius:999px;background:var(--fl-hover);font-weight:500;color:var(--text)}
+.fs-toast-b:hover{background:var(--fl-on)}
+.fs-t-x{display:grid;place-items:center;flex-shrink:0;width:26px;height:26px;border-radius:50%;color:var(--text-dim)}
+.fs-t-x:hover{background:var(--fl-hover);color:var(--text)}
+/* 7 · Push without tracking: a window on its own stage, the legend beside it */
+.fs-p7stage{position:relative;height:620px;max-width:1262px;border:1px solid var(--fl-border);border-radius:14px;overflow:hidden;background:var(--canvas)}
+.fs-p7legend.rs-legend{position:absolute;left:668px;top:20px;right:20px;max-width:none;margin:0}
+.gpush-row.fs-blocked{align-items:start;padding-top:8px;padding-bottom:8px}
+.gpush-row.fs-blocked:hover{background:none}
+.gpush-row.fs-blocked .gpush-name{opacity:.6}
+.fs-ck-off{width:13px;height:13px;margin-top:2px;border-radius:4px;opacity:.3}
+.fs-p7note code{font:11px var(--font-mono);color:var(--text-muted)}
+
+/* the stack: bottom centre, the newest lowest, 8 apart; its header pills (N more · Dismiss all) are 24 high */
+.fs-tstack{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:300;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:90vw}
+.fs-tstack.is-static{position:static;transform:none;max-width:100%}
+.fs-tst-hd{display:flex;gap:6px}
+.fs-tst-hd button{height:24px;padding:0 10px;border-radius:999px;background:var(--fl-sheen),var(--fl-bg-strong);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);font-size:11.5px;font-weight:500;color:var(--text-dim)}
+.fs-tst-hd button:hover{color:var(--text)}
+.fs-tstackfig{display:flex;align-items:flex-end;gap:20px;margin-top:20px;flex-wrap:wrap}
+.fs-tstackbox{display:flex;justify-content:center;width:640px;padding:20px;background:var(--canvas)}
+.fs-tgrid{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:12px 18px;max-width:1500px;background:var(--canvas)}
+.fs-wide .xs-note{max-width:900px}
+.fs-th{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim)}
+.fs-tl{font-size:12px;color:var(--text-muted);white-space:nowrap}
+.fs-tw{font-size:11.5px;color:var(--text-faint);white-space:nowrap}
+.fs-tw.is-stays{color:var(--text)}

@@ -2,9 +2,13 @@ import * as React from "react";
 
 /** jj's commit checks — three can be allowed by a flag (--allow-empty-description / --allow-private / --allow-conflicts), "no-author" can't. */
 export type PushCommitRefusal = "empty-description" | "private" | "conflicts" | "no-author";
-/** refusals of one remote, none allowable: the bookmark is conflicted there (hint jj git fetch), an untracked <name>@<remote> exists
- * (hint jj bookmark track <name>@<remote>), or it is tracked on another remote ("Refusing to create new remote bookmark"). */
-export type PushRemoteRefusal = "conflicted" | "untracked-remote" | "tracked-elsewhere";
+/** refusals of one remote, none allowable: the bookmark is conflicted there (hint jj git fetch). Since sync #35 a new remote bookmark
+ * is no refusal (ticked, --bookmark tracks it), and an untracked one of the same name is PushTarget.untracked. */
+export type PushRemoteRefusal = "conflicted";
+/** the remote has a ref of this name you don't track (jj refuses it even with --bookmark), by ancestry of yours to the remote's:
+ * equal or ahead → the row ticks and the push tracks it first (`jj bookmark track <name>@<remote>` above the push line) ·
+ * behind (the remote is ahead) or diverged → the row can't be ticked; a note and Bring it in (· Rename mine… for a bookmark) */
+export type PushUntracked = "equal" | "ahead" | "behind" | "diverged";
 
 /** What a ref does on one remote — the --dry-run result there. */
 export interface PushTarget {
@@ -19,6 +23,8 @@ export interface PushTarget {
   inDefault?: boolean;
   /** only inside `remotes`: why this remote refuses it */
   refused?: PushRemoteRefusal | PushRemoteRefusal[];
+  /** the remote has an untracked ref of this name: how yours relates to it (sync #35) */
+  untracked?: PushUntracked;
 }
 
 /** A bookmark or tag the push could send. The top-level PushTarget fields are its result on every chosen remote (one remote, or the
@@ -46,7 +52,7 @@ export interface PushResult {
   message?: string;
 }
 
-/** Push sheet — a surface for exactly the parameters of jj git push (v0.46.0). States: ready (the default selection) · hand-picked · bulk (tracked / all / deleted) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. The scrim takes no clicks. */
+/** Push window (a sheet until sync #35) — a surface for exactly the parameters of jj git push (v0.46.0); the one sequence is tracking an untracked same-name ref first. States: ready (the default selection) · hand-picked · bulk (tracked / all / deleted; each chip's tooltip says what it picks, then the command) · with tags · several remotes (one line per remote) · with a change (--change / --named) · warnings (backwards, sideways, delete) · refused — allowable (Allow chip, also on the change) or not (jj's hint), several reasons · untracked same-name ref (tracked first, or asks: behind / diverged) · nothing to push · pushing (progress, busy primary) · error (network, auth) · done (some refs pushed, some not: lease, rejected) · closing. */
 export interface PushDialogProps {
   remotes?: string[];
   /** the remotes `jj git push` uses without --remote: git.push (a name, a list or a pattern, resolved), else the only remote, else origin */
@@ -77,8 +83,10 @@ export interface PushDialogProps {
   progress?: number;
   /** state "done": every ref × remote the push tried */
   results?: PushResult[];
-  /** runs the command shown in the footer */
+  /** runs the command shown in the footer — one line per operation: the tracking lines first, then jj git push */
   onPush?: (command: string) => void;
+  /** a fix-it or an untracked row's action: runs the command (Fetch, Bring it in) or, for action "rename", opens the name popover; then the window re-runs its dry runs */
+  onFix?: (command: string, target?: { ref: string; remote: string; action: "track" | "rename" }) => void;
   onCancel?: () => void;
   /** closes the "done" state (default onCancel); the result toast follows */
   onDone?: () => void;
@@ -86,7 +94,9 @@ export interface PushDialogProps {
   onFetch?: () => void;
   onRetry?: () => void;
   closing?: boolean;
+  /** false (default): the content of a Window, filling it · true: the old modal sheet over a scrim (specimens) */
   scrim?: boolean;
+  /** a fixed width; omit inside a Window */
   width?: number;
 }
 export declare function PushDialog(props: PushDialogProps): JSX.Element;
