@@ -23,7 +23,11 @@ import 'zs_control_text.dart';
 /// [ZsDragGhostKind.group] with the md folder in `--text-dim`. A [ZsDragGhostKind.change] (Story 10.10) leads with the
 /// `@` badge when [workingCopy], then [changeId] — its first [prefix] characters bold, max([prefix], 8) shown, one
 /// `Text.rich` — then the subject [label]; a [ZsDragGhostKind.bookmark] is the pill (`.is-bm`, overlays.css:48-50): 28
-/// high, padding 0 12 0 9, gap 6, the bookmark glyph in `--text-muted`, the name in 600 `--fs-md` mono.
+/// high, padding 0 12 0 9, gap 6, the bookmark glyph in `--text-muted`, the name in 600 `--fs-md` mono. A
+/// [ZsDragGhostKind.diff] (Story 10.27; DragGhost.jsx:28-35, overlays.css:60-63, content.css:9-12) has gap 9: the 17 px
+/// [status] box (radius 4, 700 10 px mono; `M`/`R` on `--accent-soft` in `--accent`, `A`/`C` on `--add-bg` in `--add`,
+/// `D` on `--rem-bg` in `--rem`) when set, the [label] (`--fs-md` mono when [status] is set), then `+[added]
+/// −[removed]` in `--fs-sm` mono, `--add` and `--rem`, 6 apart.
 ///
 /// **The words** (`.zs-ghost-cmd`, overlays.css:57-59): 8 below the chip, at most 340 wide, padding 7 10, radius
 /// `--radius-chip`, `--tooltip-bg` with `--shadow-tooltip`. A [command] (the jj command a drop would run) is
@@ -46,6 +50,9 @@ class ZsDragGhost extends StatelessWidget {
     this.changeId,
     this.prefix = 0,
     this.workingCopy = false,
+    this.status,
+    this.added = 0,
+    this.removed = 0,
     this.muted = false,
     this.hideWords = false,
     this.chipKey,
@@ -107,6 +114,15 @@ class ZsDragGhost extends StatelessWidget {
   /// Whether the change is the working copy: the `@` badge leads.
   final bool workingCopy;
 
+  /// A diff's single file's status letter (`A`, `M`, `D`, `R`, `C`); null shows no box ([ZsDragGhostKind.diff]).
+  final String? status;
+
+  /// A diff's added lines ([ZsDragGhostKind.diff]).
+  final int added;
+
+  /// A diff's removed lines ([ZsDragGhostKind.diff]).
+  final int removed;
+
   /// Whether the ghost fades to .3 (the pointer is over the drop menu).
   final bool muted;
 
@@ -123,8 +139,12 @@ class ZsDragGhost extends StatelessWidget {
     final bookmark = kind == ZsDragGhostKind.bookmark;
     final String? words = hideWords ? null : command ?? target ?? hint;
     final bool on = command != null || target != null;
+    final diff = kind == ZsDragGhostKind.diff;
+    final String? status = diff ? this.status : null;
     final TextStyle labelStyle = bookmark
         ? zsMono(ZsType.fsMd, weight: FontWeight.w600, height: 1.2).copyWith(color: colors.text)
+        : status != null
+        ? zsMono(ZsType.fsMd, height: 1.2).copyWith(color: colors.text)
         : zsSans(ZsType.fsControl, weight: FontWeight.w500, height: 1.2).copyWith(color: colors.text);
     final Widget chip = Transform.rotate(
       key: chipKey,
@@ -141,7 +161,7 @@ class ZsDragGhost extends StatelessWidget {
             padding: bookmark ? const EdgeInsets.fromLTRB(9, 0, 12, 0) : const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               mainAxisSize: MainAxisSize.min,
-              spacing: bookmark ? 6 : 8,
+              spacing: bookmark ? 6 : (diff ? 9 : 8),
               children: <Widget>[
                 if (kind == ZsDragGhostKind.group)
                   ZanshinIcon(ZI.folder, size: ZsIconSize.md, color: colors.textDim)
@@ -157,9 +177,11 @@ class ZsDragGhost extends StatelessWidget {
                 if (kind == ZsDragGhostKind.change && workingCopy) _AtBadge(colors: colors, radius: metrics.radiusXs),
                 if (kind == ZsDragGhostKind.change && changeId != null)
                   _ChangeId(colors: colors, id: changeId!, prefix: prefix),
+                if (status != null) _FileStatus(colors: colors, status: status),
                 Flexible(
                   child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: labelStyle),
                 ),
+                if (diff) _DiffStat(colors: colors, added: added, removed: removed),
               ],
             ),
           ),
@@ -224,6 +246,60 @@ enum ZsDragGhostKind {
 
   /// A local bookmark (Story 10.10): the bookmark glyph, then its name in mono, on a pill.
   bookmark,
+
+  /// Files or hunks of a change (Story 10.27): a single file's status box, the name or a count, then the ±.
+  diff,
+}
+
+/// A diff's status letter in its 17 px box (DS content.css:9-12).
+class _FileStatus extends StatelessWidget {
+  const _FileStatus({required this.colors, required this.status});
+
+  final ZsColors colors;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color fill, Color ink) = switch (status) {
+      'A' || 'C' => (colors.addBg, colors.add),
+      'D' => (colors.remBg, colors.rem),
+      _ => (colors.accentSoft, colors.accent),
+    };
+    return SizedBox.square(
+      dimension: 17,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(4)),
+        child: Center(
+          child: Text(
+            status,
+            style: zsMono(10, weight: FontWeight.w700, height: 1).copyWith(color: ink),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A diff's `+added −removed` (DS overlays.css:62-63).
+class _DiffStat extends StatelessWidget {
+  const _DiffStat({required this.colors, required this.added, required this.removed});
+
+  final ZsColors colors;
+  final int added;
+  final int removed;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = zsMono(ZsType.fsSm, height: 1.2);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: <Widget>[
+        Text('+$added', style: style.copyWith(color: colors.add)), // l10n-ignore: a line count
+        Text('−$removed', style: style.copyWith(color: colors.rem)), // l10n-ignore: a line count
+      ],
+    );
+  }
 }
 
 /// The id as menus and the card show it: the prefix bold, max(prefix, 8) characters, one `Text.rich`.

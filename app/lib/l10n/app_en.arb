@@ -1123,6 +1123,44 @@
     "description": "Drop menu row: jj bookmark move of the dragged bookmark to the target.",
     "placeholders": {"name": {"type": "String", "example": "main"}}
   },
+  "dropMoveInto": "Move into this change",
+  "@dropMoveInto": {"description": "Drop menu row for dragged files or hunks: jj squash --from … --into the target (Story 10.27)."},
+  "dropNewAfter": "Into a new change after",
+  "@dropNewAfter": {"description": "Drop menu row for dragged files or hunks: jj split -r … -A the target, the selection becomes a new change after it (Story 10.27)."},
+  "dropNewBefore": "Into a new change before",
+  "@dropNewBefore": {"description": "Drop menu row for dragged files or hunks: jj split -r … -B the target, the selection becomes a new change before it (Story 10.27)."},
+  "dragHintDiff": "Drop on the change it belongs to",
+  "@dragHintDiff": {"description": "Under the drag ghost of dragged files or hunks while no change that takes them is under the pointer (Story 10.27)."},
+  "dragDiffFiles": "{count, plural, =1{1 file} other{{count} files}}",
+  "@dragDiffFiles": {
+    "description": "Label of dragged whole files when there are several (Story 10.27).",
+    "placeholders": {"count": {"type": "int", "example": "3"}}
+  },
+  "dragDiffHunksOf": "{count, plural, =1{a hunk of {name}} other{{count} hunks of {name}}}",
+  "@dragDiffHunksOf": {
+    "description": "Label of dragged hunks of one file (Story 10.27); name is the file's name.",
+    "placeholders": {"count": {"type": "int", "example": "2"}, "name": {"type": "String", "example": "a.txt"}}
+  },
+  "dragDiffHunksFrom": "{count} hunks from {files} files",
+  "@dragDiffHunksFrom": {
+    "description": "Label of dragged hunks of several files (Story 10.27).",
+    "placeholders": {"count": {"type": "int", "example": "4"}, "files": {"type": "int", "example": "2"}}
+  },
+  "toastMovedInto": "Moved {what} into {target}",
+  "@toastMovedInto": {
+    "description": "Operation toast after dragged files or hunks ran jj squash --from … --into (Story 10.27); what is the drag's label, target a change id.",
+    "placeholders": {"what": {"type": "String", "example": "a.txt"}, "target": {"type": "String", "example": "vruxwmqv"}}
+  },
+  "toastMovedNewAfter": "Moved {what} into a new change after {target}",
+  "@toastMovedNewAfter": {
+    "description": "Operation toast after dragged files or hunks ran jj split -r … -A (Story 10.27); what is the drag's label, target a change id.",
+    "placeholders": {"what": {"type": "String", "example": "a.txt"}, "target": {"type": "String", "example": "vruxwmqv"}}
+  },
+  "toastMovedNewBefore": "Moved {what} into a new change before {target}",
+  "@toastMovedNewBefore": {
+    "description": "Operation toast after dragged files or hunks ran jj split -r … -B (Story 10.27); what is the drag's label, target a change id.",
+    "placeholders": {"what": {"type": "String", "example": "a.txt"}, "target": {"type": "String", "example": "vruxwmqv"}}
+  },
   "dragBackwardsWarning": "Moves the bookmark back. A push drops the later commits from the shared branch.",
   "@dragBackwardsWarning": {"description": "Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards)."},
   "dropMenuLabel": "Drop actions",

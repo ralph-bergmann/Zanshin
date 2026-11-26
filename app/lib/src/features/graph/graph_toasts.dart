@@ -10,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../shell/shell_toasts.dart';
 import 'graph_actions.dart';
+import 'graph_drag.dart';
 import 'graph_layout.dart';
 import 'graph_view_model.dart';
 
@@ -136,7 +137,8 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
   if (error != null) {
     // The composer shows its own refusals (Story 10.25) — only while its change is still selected.
     final String? composed = switch (outcome.action) {
-      GraphCommit(:final String id) || GraphSplit(:final String id) => id,
+      // A dropped split (Story 10.27, [GraphSplit.what]) is no composer run: its refusal is toasted.
+      GraphCommit(:final String id) || GraphSplit(:final String id, what: null) => id,
       _ => null,
     };
     if (error.code == 'jj.stale_working_copy' || (composed != null && composed == model.selected)) {
@@ -276,6 +278,16 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
       final String? inverse = outcome.born.firstOrNull;
       message = inverse == null ? strings.toastRevertedAlone(s0) : strings.toastReverted(s0, s1);
       parts = <InlineSpan>[id(reverted), ?(inverse == null ? null : id(inverse))];
+    case GraphSquash(:final GraphDiffWhat what, :final String? into):
+      // Dragged files or hunks (Story 10.27).
+      message = strings.toastMovedInto(s0, s1);
+      parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(into)];
+    case GraphSplit(:final GraphDiffWhat what, :final List<String> insertAfter, :final List<String> insertBefore):
+      message = insertAfter.isNotEmpty ? strings.toastMovedNewAfter(s0, s1) : strings.toastMovedNewBefore(s0, s1);
+      parts = <InlineSpan>[
+        TextSpan(text: graphDiffLabel(strings, what)),
+        ids(<String>[...insertAfter, ...insertBefore]),
+      ];
     case GraphSquash(:final String? revision, :final List<String> from):
       message = strings.toastSquashed(s0, s1);
       parts = <InlineSpan>[

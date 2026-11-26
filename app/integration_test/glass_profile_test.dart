@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_flutter/inject_flutter.dart';
+import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphSquash;
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
@@ -334,5 +335,5 @@ class _Details implements GraphDetails {
   Future<bool?> splitLegacyBookmarks() async => true;
 
   @override
-  Future<SquashPlan> squashPlan(String changeId) async => const SquashPlan(combinedDescription: null);
+  Future<SquashPlan> squashPlan(GraphSquash squash) async => const SquashPlan(combinedDescription: null);
 }

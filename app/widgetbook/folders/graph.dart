@@ -1487,9 +1487,13 @@ class _DemoDetails implements GraphDetails {
   }
 
   /// Story 10.25: the change's and its first parent's descriptions combined as jj's editor shows them, when both are
-  /// set; else none.
+  /// set; else none. A drop's squash (Story 10.27) never asks here.
   @override
-  Future<SquashPlan> squashPlan(String changeId) async {
+  Future<SquashPlan> squashPlan(GraphSquash squash) async {
+    final String? changeId = squash.revision;
+    if (changeId == null) {
+      return const SquashPlan(combinedDescription: null);
+    }
     final GraphLayout layout = _model.layout!;
     final int node = layout.indexOfKey(changeId)!;
     final ({int start, int end}) edges = layout.parentEdges(node);

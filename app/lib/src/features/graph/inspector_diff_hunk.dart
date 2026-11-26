@@ -10,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
 import 'diff_word_marks.dart';
+import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
 import 'inspector_check.dart';
 import 'inspector_check_reveal.dart';
@@ -54,8 +55,17 @@ class InspectorDiffHunk extends StatelessWidget {
     this.hotPart,
     this.onHotPart,
     this.onLineMenu,
+    this.partSource,
+    this.lifted,
     super.key,
   });
+
+  /// Wraps a part's checkbox as a drag source of its sections (Story 10.27); null: the box as it is.
+  final InspectorPartSource? partSource;
+
+  /// Whether a diff drag carries the hunk's sections (Story 10.27): the hunk at .38 with a 1.5 px dashed
+  /// `--accent-line` outline 1.5 px inside (DS content.css:111); null: never.
+  final InspectorHunkLifted? lifted;
 
   /// The part gutter's width (design inspector-study.css:170).
   static const double _gutter = 22;
@@ -157,9 +167,28 @@ class InspectorDiffHunk extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) =>
-      layout == DiffLayoutSetting.unified ? _UnifiedHunk(view: this) : _SideBySideHunk(view: this);
+  Widget build(BuildContext context) {
+    final bool up = lifted?.call(hunk.sections) ?? false;
+    final ZsMotion motion = ZsMotion.of(context);
+    // Always the same tree: a drag starting must not remount the box it starts from.
+    return AnimatedOpacity(
+      opacity: up ? graphLiftedOpacity : 1,
+      duration: motion.durHover,
+      curve: motion.easeState,
+      child: CustomPaint(
+        foregroundPainter: up ? GraphLiftedPainter(color: ZsColors.of(context).accentLine) : null,
+        child: layout == DiffLayoutSetting.unified ? _UnifiedHunk(view: this) : _SideBySideHunk(view: this),
+      ),
+    );
+  }
 }
+
+/// Wraps a part's checkbox [box] as a drag source of the part's [sections], its hunk's `Hunk.symbol` the [symbol]
+/// (Story 10.27).
+typedef InspectorPartSource = Widget Function(List<HunkKey> sections, String? symbol, Widget box);
+
+/// Whether a diff drag carries any of a hunk's [sections] (Story 10.27).
+typedef InspectorHunkLifted = bool Function(List<HunkKey> sections);
 
 /// The part picks of an [InspectorDiffHunk]: the sections each part ties, its pick and its toggle, and which rows lead
 /// with the part gutter or carry the pick edge.
@@ -283,23 +312,24 @@ class _PartBox extends StatelessWidget {
     final int start = spans.map((span) => span.$1).reduce(math.min);
     final int end = spans.map((span) => span.$1 + span.$2).reduce(math.max);
     final int count = spans.fold(0, (sum, span) => sum + span.$2);
+    final Widget box = InspectorCheck(
+      value: on,
+      child: ZsCheckbox(
+        value: on,
+        tristate: view.parts != null,
+        onChanged: (_) => picks.toggle(part),
+        label: on ?? false
+            ? strings.inspectorPartUnpick(count, start + 1, end)
+            : strings.inspectorPartPick(count, start + 1, end),
+        size: ZsCheckboxSize.sm,
+        identifier: 'inspector-part-check',
+      ),
+    );
     return Center(
       child: _Hovering(
         view: view,
         part: part,
-        child: InspectorCheck(
-          value: on,
-          child: ZsCheckbox(
-            value: on,
-            tristate: view.parts != null,
-            onChanged: (_) => picks.toggle(part),
-            label: on ?? false
-                ? strings.inspectorPartUnpick(count, start + 1, end)
-                : strings.inspectorPartPick(count, start + 1, end),
-            size: ZsCheckboxSize.sm,
-            identifier: 'inspector-part-check',
-          ),
-        ),
+        child: view.partSource?.call(keys, view.hunk.symbol, box) ?? box,
       ),
     );
   }

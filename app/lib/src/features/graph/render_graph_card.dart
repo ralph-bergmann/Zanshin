@@ -114,6 +114,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   var _focused = false;
   var _menuOpen = false;
   var _dropTarget = false;
+  var _dragFrom = false;
   var _pointerOnAdd = false;
   _Area? _downArea;
   String? _relative;
@@ -334,6 +335,15 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _focused = _controller.focused.value == key;
     _menuOpen = _controller.menuOpen.value == key;
     _dropTarget = _controller.dropTarget.value == key;
+    _dragFrom = _controller.dragFrom.value == key;
+  }
+
+  void _onDragFrom() {
+    final value = _controller.dragFrom.value == _data.key;
+    if (value != _dragFrom) {
+      _dragFrom = value;
+      markNeedsPaint();
+    }
   }
 
   void _onDropTarget() {
@@ -425,6 +435,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.focused.addListener(_onFocused);
     _controller.menuOpen.addListener(_onMenuOpen);
     _controller.dropTarget.addListener(_onDropTarget);
+    _controller.dragFrom.addListener(_onDragFrom);
     _controller.now.addListener(_onNow);
     _controller.actionsEnabled.addListener(markNeedsPaint);
   }
@@ -435,6 +446,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.focused.removeListener(_onFocused);
     _controller.menuOpen.removeListener(_onMenuOpen);
     _controller.dropTarget.removeListener(_onDropTarget);
+    _controller.dragFrom.removeListener(_onDragFrom);
     _controller.now.removeListener(_onNow);
     _controller.actionsEnabled.removeListener(markNeedsPaint);
   }
@@ -858,6 +870,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
     final Color border = drop
         ? t.dropTargetLine
+        : _dragFrom
+        ? t.cardSelectedBorder
         : _menuOpen
         ? t.cardBorderHover
         : wc
@@ -867,15 +881,18 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         : hover
         ? t.cardBorderHover
         : t.cardBorder;
+    final borderPaint = Paint()
+      ..color = border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    // Story 10.27: the card dragged files or hunks come from draws its border dashed (graph.css:87 `.is-drag-from`).
+    if (_dragFrom && !drop) {
+      paintGraphDash(canvas, rrect.deflate(.5), borderPaint);
+    } else {
+      canvas.drawRRect(rrect.deflate(.5), borderPaint);
+    }
     // Then the content, clipped to the padding box so no text overflows W − 24.
     canvas
-      ..drawRRect(
-        rrect.deflate(.5),
-        Paint()
-          ..color = border
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      )
       ..save()
       ..clipRect(
         Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),

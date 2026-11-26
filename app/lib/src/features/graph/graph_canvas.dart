@@ -711,7 +711,13 @@ class _CanvasController extends ChangeNotifier {
       _dragPointer = drag.pointer;
       _resolveDropTarget();
     }
-    _inputs.cards.dropTarget.value = drag.menuOpen || active ? drag.highlightedTarget : null;
+    final GraphCardController cards = _inputs.cards;
+    cards.dropTarget.value = drag.menuOpen || active ? drag.highlightedTarget : null;
+    // Story 10.27: the card files or hunks come from draws its "from" border.
+    cards.dragFrom.value = switch (drag.payload) {
+      final GraphDiffDrag diff when active => diff.key,
+      _ => null,
+    };
     if (!drag.menuOpen) {
       // A menu is hit-tested only once its layer was built for the current target.
       _menuRect = null;
@@ -1458,6 +1464,7 @@ class _Canvas extends StatelessWidget {
   Widget build(BuildContext context) {
     final _CanvasController c = controller;
     final _CanvasInputs inputs = c._inputs;
+    final GraphLayout layout = inputs.layout;
     // The card heights and gaps follow the density (Story 11.20).
     final metrics = GraphMetrics.fromOptions(inputs.options, tokens: ZsMetrics.of(context));
     final VerticalLayout rows = c._rowsFor(metrics);
@@ -1473,14 +1480,17 @@ class _Canvas extends StatelessWidget {
     final double disabledOpacity = ZsMetrics.of(context).disabledOpacity;
     final pending = <int>{
       // A pending folded member gives its stack card the pending look.
-      for (final String key in pendingKeys) ?inputs.layout.placeOfKey(key),
+      for (final String key in pendingKeys) ?layout.placeOfKey(key),
     };
     final List<(int, Rect)> brackets = c._brackets(rows, metrics);
-    // Story 10.10: the dragged card paints at .35; it and the target stay laid out (pinned).
+    // Story 10.10: the dragged card paints at .35; it and the target stay laid out (pinned). Story 10.27: the card a
+    // diff drag comes from stays at full opacity (its border shows the "from" state).
     final GraphDrag? drag = inputs.drag;
-    final String? dragSource = drag == null || !drag.active ? null : drag.payload?.key;
-    final int? sourceNode = dragSource == null ? null : inputs.layout.placeOfKey(dragSource);
-    final String? dragTarget = drag == null || !drag.active ? null : drag.target;
+    final bool dragging = drag != null && drag.active;
+    final GraphDragPayload? dragged = dragging ? drag.payload : null;
+    final String? dragSource = dragged?.key;
+    final int? sourceNode = dragged is GraphChangeDrag ? layout.placeOfKey(dragged.key) : null;
+    final String? dragTarget = dragging ? drag.target : null;
     // After layout: the layout, the insets or the size may have moved @ in or out of view.
     SchedulerBinding.instance.addPostFrameCallback((_) => c._measureDirection());
     final GraphMinimapSource? minimap = inputs.minimapSource;

@@ -147,6 +147,10 @@ enum ComposerPart {
 /// - **File masks**: `general.fileMasks` in [settings] ([fileMasks]) hides the rows of the files a ticked
 ///   mask matches ([maskedPaths]; [shownFiles] is what the list shows) unless [showMasked] — per change, off again on
 ///   a selection change. The focus moves off a file that gets hidden. Picks, Viewed and the composer keep every file.
+/// - **Diff drags** (Story 10.27): a file row or a part's checkbox drags what [diffDragOf] answers; while the graph's
+///   drag carries this change's files their rows and hunks show lifted ([fileLifted], [hunkLifted]). It is the drag's
+///   [GraphDrag.combine]: a whole drop jj would ask a combined description for opens the squash form on its
+///   destination ([combineDrop]).
 class InspectorViewModel extends ChangeNotifier {
   /// The inspector of [graph]'s selection, reading through [details]; Viewed marks in [viewed], the diff layout in
   /// [settings].
@@ -168,6 +172,9 @@ class InspectorViewModel extends ChangeNotifier {
          wide: settings.value.layout.inspectorFilesWide,
        ) {
     graph.addListener(_graphChanged);
+    graph.drag
+      ..addListener(_dragChanged)
+      ..combine = combineDrop;
     settings.addListener(_settingsChanged);
     viewed.addListener(_viewedChanged);
     _graphChanged();
@@ -260,8 +267,12 @@ class InspectorViewModel extends ChangeNotifier {
   final _composerDrafts = <String, InspectorDraft>{};
   ZanshinFfiException? _composerError;
 
-  // The squash form: the key it was opened for and the combined description's fields.
-  ({String key, InspectorDraft initial})? _squashForm;
+  // The squash form: the key it was opened for, the combined description's fields, the squash its Save runs and the
+  // command it shows.
+  ({String key, InspectorDraft initial, GraphSquash squash, String command})? _squashForm;
+
+  // The diff drag of this change while it runs (Story 10.27): its rows and hunks show lifted.
+  GraphDiffDrag? _lifted;
 
   /// The selection's `show` entry; null until it is read, while stale, and after a refusal.
   ShowEntry? get entry => _entry;
@@ -1177,6 +1188,123 @@ class InspectorViewModel extends ChangeNotifier {
     return pick.mode ? FileSelection.modeAndHunks(path, keys) : FileSelection.hunks(path, keys);
   }
 
+  /// What a drag of [path]'s row — or of its [part] (a hunk part's sections, its hunk's [symbol]) — carries (Story
+  /// 10.27): the whole current selection when the row's file has a pick or every section of the part is picked; else
+  /// the file whole, or the part alone (all sections and no mode change: the file whole). Null while the change takes
+  /// no picks ([selectable]).
+  GraphDiffDrag? diffDragOf(String path, {List<HunkKey>? part, String? symbol}) {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    final String? key = _key;
+    final ShowEntry? entry = _entry;
+    if (at == null || key == null || entry == null || !selectable) {
+      return null;
+    }
+    final Map<String, ({Set<HunkKey> keys, bool mode})?> picks = _dragPicks(path, part);
+    final files = <FileSelection>[];
+    var hunks = 0;
+    var added = 0;
+    var removed = 0;
+    FileChange? single;
+    for (final FileChange file in entry.fileChanges) {
+      if (!picks.containsKey(file.path)) {
+        continue;
+      }
+      if (picks.length == 1) {
+        single = file;
+      }
+      final ({Set<HunkKey> keys, bool mode})? pick = picks[file.path];
+      final ({List<FileSelection> files, int hunks}) dragged = _dragFile(file, pick);
+      files.addAll(dragged.files);
+      hunks += dragged.hunks;
+      final ({int added, int removed}) stat = _statOf(file.path, pick);
+      added += stat.added;
+      removed += stat.removed;
+    }
+    if (files.isEmpty) {
+      return null;
+    }
+    final what = GraphDiffWhat(
+      files: picks.length,
+      hunks: hunks,
+      whole: picks.values.every((pick) => pick == null),
+      name: single?.path.split('/').last,
+    );
+    return GraphDiffDrag(
+      key: key,
+      short: graphShortId(at.layout, at.node),
+      files: files,
+      left: entry.parentTreeIds,
+      what: what,
+      status: single == null ? null : _statusLetter(single.kind),
+      symbol: part != null && what.hunks == 1 ? symbol : null,
+      added: added,
+      removed: removed,
+    );
+  }
+
+  /// The files [diffDragOf] carries, in no order: each whole (null) or its partial pick.
+  Map<String, ({Set<HunkKey> keys, bool mode})?> _dragPicks(String path, List<HunkKey>? part) {
+    if (part == null ? hasPick(path) : part.every((section) => partPicked(path, section))) {
+      return <String, ({Set<HunkKey> keys, bool mode})?>{
+        for (final String picked in _picked) picked: null,
+        ..._partial,
+      };
+    }
+    if (part == null) {
+      return <String, ({Set<HunkKey> keys, bool mode})?>{path: null};
+    }
+    // Normalized like a pick: every section and no mode change is the file whole.
+    final FileDiff? shape = _summary?[path];
+    final bool all = shape != null && !shape.modeChange && shape.sections.every(part.contains);
+    return <String, ({Set<HunkKey> keys, bool mode})?>{path: all ? null : (keys: part.toSet(), mode: false)};
+  }
+
+  /// [file]'s selections — whole (a null [pick], a rename's source a whole entry of its own) or [pick] — and its hunk
+  /// count: a whole file's sections, a partial one's picked keys, each at least 1.
+  ({List<FileSelection> files, int hunks}) _dragFile(FileChange file, ({Set<HunkKey> keys, bool mode})? pick) {
+    if (pick != null) {
+      return (files: <FileSelection>[_selection(file.path, pick)], hunks: math.max(pick.keys.length, 1));
+    }
+    final String? from = file.kind == FileChangeKind.renamed ? file.fromPath : null;
+    return (
+      files: <FileSelection>[FileSelection.whole(file.path), if (from != null) FileSelection.whole(from)],
+      hunks: math.max(_summary?[file.path]?.sections.length ?? 0, 1),
+    );
+  }
+
+  /// The ± of [path] whole (a null [pick]) or of [pick]'s sections.
+  ({int added, int removed}) _statOf(String path, ({Set<HunkKey> keys, bool mode})? pick) {
+    if (pick == null) {
+      final FileDiff? shape = _summary?[path];
+      return (added: shape?.added ?? 0, removed: shape?.removed ?? 0);
+    }
+    var added = 0;
+    var removed = 0;
+    for (final HunkKey key in pick.keys) {
+      added += key.newCount;
+      removed += key.oldCount;
+    }
+    return (added: added, removed: removed);
+  }
+
+  /// Whether [path]'s row is lifted: a diff drag of this change carries it.
+  bool fileLifted(String path) => _lifted?.key == _key && (_lifted?.paths.contains(path) ?? false);
+
+  /// Whether the hunk holding [sections] of [path] is lifted: a diff drag of this change carries one of them (a whole
+  /// file carries every section).
+  bool hunkLifted(String path, List<HunkKey> sections) {
+    final GraphDiffDrag? lifted = _lifted;
+    if (lifted == null || lifted.key != _key) {
+      return false;
+    }
+    for (final FileSelection file in lifted.files) {
+      if (file.path == path && (file.whole || file.hunks.any(sections.contains))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /// Runs [composerActionAs] [verb] (default [composerVerb]) through the runner: done clears the key's drafts (the
   /// composer's and the title's — the change was described) and checks; a refusal stays in [composerError], the draft
   /// and checks with it. Nothing runs while [splitsEverything].
@@ -1212,10 +1340,28 @@ class InspectorViewModel extends ChangeNotifier {
   /// `squashPlan`; a combined description opens the squash form pre-filled with it, else — none, or a refused plan,
   /// which the squash refuses alike — `jj squash -r` runs at once.
   Future<void> squash(String key) async {
+    final GraphLayout? layout = graph.layout;
+    final int? node = layout?.indexOfKey(key);
+    final String short = node == null ? key : graphShortId(layout!, node);
+    await _planSquash(key, GraphSquash(revision: key), GraphSquash(revision: short).command);
+  }
+
+  /// A drop of whole files whose squash jj would ask a combined description for (Story 10.27, [GraphDrag.combine]):
+  /// as [squash], on [squash]'s destination, the form showing [command].
+  Future<void> combineDrop(GraphSquash squash, String command) async {
+    final String? into = squash.into;
+    if (into == null) {
+      await graph.run(squash);
+      return;
+    }
+    await _planSquash(into, squash, command);
+  }
+
+  Future<void> _planSquash(String key, GraphSquash squash, String command) async {
     graph.select(key);
     String? combined;
     try {
-      combined = (await details.squashPlan(key)).combinedDescription;
+      combined = (await details.squashPlan(squash)).combinedDescription;
     } on ZanshinFfiException catch (error) {
       _log.warning('squashPlan refused: ${error.code}');
     }
@@ -1223,17 +1369,20 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     if (combined == null) {
-      await graph.run(GraphSquash(revision: key));
+      await graph.run(squash);
       return;
     }
     if (graph.selected == key) {
-      _squashForm = (key: key, initial: draftFrom(combined));
+      _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
       _notify();
     }
   }
 
   /// The squash form's prefill while it is open for [key].
   InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.initial : null;
+
+  /// The command the squash form shows while it is open for [key].
+  String? squashCommandOf(String key) => _squashForm?.key == key ? _squashForm!.command : null;
 
   /// Closes the squash form; nothing runs.
   void closeSquash() {
@@ -1243,10 +1392,12 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  /// Saves the squash form: `jj squash -r` with [draft] as the edited description; the form closes once it ran.
+  /// Saves the squash form: its squash (`jj squash -r`, or a drop's) with [draft] as the edited description; the form
+  /// closes once it ran.
   Future<GraphActionResult> saveSquash(String key, InspectorDraft draft) async {
+    final GraphSquash squash = _squashForm?.key == key ? _squashForm!.squash : GraphSquash(revision: key);
     final GraphActionResult result = await graph.run(
-      GraphSquash(revision: key, editedDescription: joinMessageParagraphs(paragraphsOf(draft))),
+      squash.withEditedDescription(joinMessageParagraphs(paragraphsOf(draft))),
     );
     if (result is GraphActionDone && _squashForm?.key == key) {
       closeSquash();
@@ -1295,6 +1446,15 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     unawaited(_fetch(serial, layout!, node));
+  }
+
+  void _dragChanged() {
+    final GraphDragPayload? payload = graph.drag.payload;
+    final GraphDiffDrag? lifted = payload is GraphDiffDrag && payload.key == _key ? payload : null;
+    if (!identical(lifted, _lifted)) {
+      _lifted = lifted;
+      _notify();
+    }
   }
 
   void _clearDiff() {
@@ -1409,6 +1569,10 @@ class InspectorViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     graph.removeListener(_graphChanged);
+    final GraphDrag drag = graph.drag..removeListener(_dragChanged);
+    if (drag.combine == combineDrop) {
+      drag.combine = null;
+    }
     settings.removeListener(_settingsChanged);
     _viewedStore.removeListener(_viewedChanged);
     squashMenu.dispose();
@@ -1449,6 +1613,15 @@ class _GraphInspectorState extends State<GraphInspector> {
     );
   }
 }
+
+/// [kind]'s status letter, as a dragged file's ghost shows it (Story 10.27).
+String _statusLetter(FileChangeKind kind) => switch (kind) {
+  FileChangeKind.added => 'A', // l10n-ignore: jj's status letter
+  FileChangeKind.modified => 'M', // l10n-ignore: jj's status letter
+  FileChangeKind.removed => 'D', // l10n-ignore: jj's status letter
+  FileChangeKind.renamed => 'R', // l10n-ignore: jj's status letter
+  FileChangeKind.copied => 'C', // l10n-ignore: jj's status letter
+};
 
 /// Whether the primary focus is in a text field.
 bool _typing() {
@@ -1597,7 +1770,9 @@ class _Panel extends StatelessWidget {
                                         changeKey: data.key,
                                         initial: squashing,
                                         blocked: blocked,
-                                        squashCommand: GraphSquash(revision: graphShortId(layout, node)).command,
+                                        squashCommand:
+                                            model.squashCommandOf(data.key) ??
+                                            GraphSquash(revision: graphShortId(layout, node)).command,
                                         onClosed: inspector.refocus,
                                       )
                                     else if (editing != null)
@@ -3432,6 +3607,7 @@ class _ChangesBody extends StatelessWidget {
       final int viewed = model.viewedCount;
       final String? focused = model.focusedPath;
       final bool pickHunks = focused != null && model.previousDiff == null && model.hunkable(focused);
+      final GraphViewModel graph = model.graph;
       final Widget filesPane = InspectorCheckReveal(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3672,6 +3848,16 @@ class _ChangesBody extends StatelessWidget {
                   linesRevision: model.focusedRevision,
                   partPicked: pickHunks ? (part) => model.partPicked(focused, part) : null,
                   onPartToggled: (part) => model.togglePart(focused, part),
+                  // Story 10.27: a part's checkbox drags the part, or the selection holding it.
+                  partSource: pickHunks
+                      ? (sections, symbol, box) => GraphDragSource(
+                          drag: graph.drag,
+                          enabled: graph.actionsEnabled,
+                          payloadOf: () => model.diffDragOf(focused, part: sections, symbol: symbol),
+                          child: box,
+                        )
+                      : null,
+                  lifted: model.previousDiff == null ? (sections) => model.hunkLifted(focused, sections) : null,
                   modePicked: pickHunks ? model.modePicked(focused) : null,
                   onModeToggled: () => model.toggleMode(focused),
                 ),
@@ -3721,19 +3907,27 @@ class _ChangesRow extends StatelessWidget {
     final InspectorListRow row = this.row;
     switch (row) {
       case InspectorFileListRow(:final FileChange file):
-        return InspectorFileRow(
-          key: ValueKey<String>('inspector-file ${file.path}'),
-          file: file,
-          focused: current,
-          highlighted: false,
-          ring: focus.hasFocus && current,
-          viewed: model.isViewed(file.path),
-          masked: model.isMasked(file.path),
-          pickable: model.selectable,
-          picked: model.fileState(file.path),
-          onPick: () => model.togglePick(file.path),
-          tree: tree,
-          depth: row.depth,
+        final GraphViewModel graph = model.graph;
+        // Story 10.27: a mutable change's file row drags its file, or the selection holding it.
+        return GraphDragSource(
+          drag: graph.drag,
+          enabled: model.selectable && graph.actionsEnabled,
+          payloadOf: () => model.diffDragOf(file.path),
+          child: InspectorFileRow(
+            key: ValueKey<String>('inspector-file ${file.path}'),
+            file: file,
+            focused: current,
+            highlighted: false,
+            ring: focus.hasFocus && current,
+            viewed: model.isViewed(file.path),
+            masked: model.isMasked(file.path),
+            pickable: model.selectable,
+            picked: model.fileState(file.path),
+            onPick: () => model.togglePick(file.path),
+            tree: tree,
+            depth: row.depth,
+            lifted: model.fileLifted(file.path),
+          ),
         );
       case InspectorFolderListRow(:final List<FileChange> files):
         final paths = <String>[for (final FileChange file in files) file.path];

@@ -146,6 +146,10 @@ class GraphCardController {
   /// The highlighted drop target's key (Story 10.10): that card paints the drop look.
   final dropTarget = ValueNotifier<String?>(null);
 
+  /// The key of the card dragged files or hunks come from (Story 10.27): that card draws its border dashed in
+  /// `--accent-line` (graph.css:87 `.is-drag-from`).
+  final dragFrom = ValueNotifier<String?>(null);
+
   var _disposed = false;
 
   /// Whether hover is taken; turning it off clears the hover.
@@ -292,6 +296,7 @@ class GraphCardController {
     bookmarksOpen.dispose();
     tagsOpen.dispose();
     dropTarget.dispose();
+    dragFrom.dispose();
     now.dispose();
     actionsEnabled.dispose();
   }

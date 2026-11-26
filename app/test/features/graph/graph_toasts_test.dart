@@ -382,6 +382,53 @@ void main() {
     expect(toasts.current, isNull);
   });
 
+  toastTest('Story 10.27: a drop of files or hunks: "Moved ‹label› into ‹T›" (after / before) with Undo', (
+    tester,
+  ) async {
+    const one = GraphDiffWhat(files: 1, hunks: 2, whole: true, name: 'a.txt');
+    const hunks = GraphDiffWhat(files: 2, hunks: 3, whole: false);
+    await run(tester, const GraphSquash(from: <String>[_a], into: _c, paths: <String>['a.txt'], what: one));
+    expect(text(tester), 'Moved a.txt into kxqpsytn');
+    expect(buttons(tester), <String>['Undo']);
+    actions.born = const <String>[_b];
+    await run(
+      tester,
+      const GraphSplit(_a, message: null, paths: <String>['a.txt'], insertAfter: <String>[_c], what: one),
+    );
+    expect(text(tester), 'Moved a.txt into a new change after kxqpsytn');
+    await run(
+      tester,
+      const GraphSplit(
+        _a,
+        message: null,
+        hunks: HunkChoice(left: <String>[], files: <FileSelection>[]),
+        insertBefore: <String>[_c],
+        what: hunks,
+      ),
+    );
+    expect(text(tester), 'Moved 3 hunks from 2 files into a new change before kxqpsytn');
+  });
+
+  toastTest('Story 10.27: a dropped split refused while its change is selected is toasted', (tester) async {
+    actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
+    model.select(_a);
+    await tester.runAsync(
+      () => model.run(
+        const GraphSplit(
+          _a,
+          message: null,
+          paths: <String>['a'],
+          insertAfter: <String>[_c],
+          what: GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'a'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(tester)!.tone, ZsToastTone.warn);
+    expect(text(tester), 'Commit 1234 is immutable');
+  });
+
   toastTest('a split refused after the selection moved on warns with jj’s message', (tester) async {
     actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
     model.select(_c);

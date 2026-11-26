@@ -7,6 +7,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import '../projects/project_repos.dart';
 import '../projects/projects_environment.dart';
 import 'backend_graph_layout.dart';
+import 'graph_actions.dart';
 import 'graph_layout.dart';
 
 final _log = Logger('zanshin.graph');
@@ -192,8 +193,9 @@ abstract interface class GraphDetails {
     DiffWhitespace whitespace = DiffWhitespace.exact,
   });
 
-  /// What `jj squash -r <changeId>` would ask its editor for (Story 9.15): the combined description, or null.
-  Future<SquashPlan> squashPlan(String changeId);
+  /// What [squash] would ask its editor for (Story 9.15): the combined description, or null. Its paths arm only: a
+  /// hunk selection never empties its source, so jj never combines (Story 10.27).
+  Future<SquashPlan> squashPlan(GraphSquash squash);
 
   /// `diff.color-words.context` as `jj diff` in the workspace reads it ([readWorkspaceDiffContext]).
   Future<DiffContext> diffContext();
@@ -264,7 +266,15 @@ class RepoGraphDetails implements GraphDetails {
   }) => _repo.handle.diffLines(revision: commitId, path: path, start: start, end: end, whitespace: whitespace);
 
   @override
-  Future<SquashPlan> squashPlan(String changeId) => _repo.handle.squashPlan(revision: changeId);
+  Future<SquashPlan> squashPlan(GraphSquash squash) => _repo.handle.squashPlan(
+    revision: squash.revision,
+    from: squash.from,
+    into: squash.into,
+    paths: squash.paths,
+    message: squash.message,
+    useDestinationMessage: squash.useDestinationMessage,
+    keepEmptied: squash.keepEmptied,
+  );
 }
 
 /// [GraphSource] over an open [ProjectRepo] (`ProjectSession.repo`, Story 10.12): the worker's layout

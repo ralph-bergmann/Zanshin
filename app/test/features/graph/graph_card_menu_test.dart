@@ -268,8 +268,8 @@ class _Details implements GraphDetails {
   Future<bool?> splitLegacyBookmarks() async => true;
 
   @override
-  Future<SquashPlan> squashPlan(String changeId) async {
-    plans.add(changeId);
+  Future<SquashPlan> squashPlan(GraphSquash squash) async {
+    plans.add(squash.revision!);
     return const SquashPlan(combinedDescription: null);
   }
 }

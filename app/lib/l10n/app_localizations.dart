@@ -2546,6 +2546,66 @@ abstract class AppLocalizations {
   /// **'Move {name} here'**
   String dropMoveBookmark(String name);
 
+  /// Drop menu row for dragged files or hunks: jj squash --from … --into the target (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'Move into this change'**
+  String get dropMoveInto;
+
+  /// Drop menu row for dragged files or hunks: jj split -r … -A the target, the selection becomes a new change after it (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'Into a new change after'**
+  String get dropNewAfter;
+
+  /// Drop menu row for dragged files or hunks: jj split -r … -B the target, the selection becomes a new change before it (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'Into a new change before'**
+  String get dropNewBefore;
+
+  /// Under the drag ghost of dragged files or hunks while no change that takes them is under the pointer (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'Drop on the change it belongs to'**
+  String get dragHintDiff;
+
+  /// Label of dragged whole files when there are several (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String dragDiffFiles(int count);
+
+  /// Label of dragged hunks of one file (Story 10.27); name is the file's name.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{a hunk of {name}} other{{count} hunks of {name}}}'**
+  String dragDiffHunksOf(int count, String name);
+
+  /// Label of dragged hunks of several files (Story 10.27).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} hunks from {files} files'**
+  String dragDiffHunksFrom(int count, int files);
+
+  /// Operation toast after dragged files or hunks ran jj squash --from … --into (Story 10.27); what is the drag's label, target a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {what} into {target}'**
+  String toastMovedInto(String what, String target);
+
+  /// Operation toast after dragged files or hunks ran jj split -r … -A (Story 10.27); what is the drag's label, target a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {what} into a new change after {target}'**
+  String toastMovedNewAfter(String what, String target);
+
+  /// Operation toast after dragged files or hunks ran jj split -r … -B (Story 10.27); what is the drag's label, target a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved {what} into a new change before {target}'**
+  String toastMovedNewBefore(String what, String target);
+
   /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards).
   ///
   /// In en, this message translates to:

@@ -207,7 +207,40 @@ final class GraphRevert extends GraphAction {
   Set<String> get pendingKeys => <String>{id};
 }
 
-/// `jj squash`: [revision] into its parent (`-r`), or [from] into [into] (each `null`/empty = @).
+/// What a dragged diff carries (Story 10.27), for its label and toast: the [files] (a rename's source not counted), the
+/// [hunks] (a whole file counts its sections, a partial one its picked keys, each at least 1), the single file's base
+/// [name] (null for several files) and whether every file is [whole].
+@immutable
+final class GraphDiffWhat {
+  /// A diff of [files] files and [hunks] hunks.
+  const GraphDiffWhat({required this.files, required this.hunks, required this.whole, this.name});
+
+  /// The files, without rename sources.
+  final int files;
+
+  /// The hunks.
+  final int hunks;
+
+  /// The single file's base name; null for several.
+  final String? name;
+
+  /// Whether every file is whole.
+  final bool whole;
+
+  @override
+  int get hashCode => Object.hash(files, hunks, name, whole);
+
+  @override
+  bool operator ==(Object other) =>
+      other is GraphDiffWhat &&
+      other.files == files &&
+      other.hunks == hunks &&
+      other.name == name &&
+      other.whole == whole;
+}
+
+/// `jj squash`: [revision] into its parent (`-r`), or [from] into [into] (each `null`/empty = @). With [hunks] (Story
+/// 10.27) it moves that selection of the one [from] — `-i`, no paths.
 final class GraphSquash extends GraphAction {
   /// A squash with the CLI's defaults.
   const GraphSquash({
@@ -219,7 +252,15 @@ final class GraphSquash extends GraphAction {
     this.useDestinationMessage = false,
     this.keepEmptied = false,
     this.editedDescription,
+    this.hunks,
+    this.what,
   });
+
+  /// The hunk selection of the one [from]; null: the paths arm.
+  final HunkChoice? hunks;
+
+  /// A dragged diff's files and hunks (Story 10.27): the toast names them; null for every other squash.
+  final GraphDiffWhat? what;
 
   /// `-r`.
   final String? revision;
@@ -248,17 +289,33 @@ final class GraphSquash extends GraphAction {
   @override
   String get command => _jj(<String>[
     'squash', // l10n-ignore: jj command
+    if (hunks != null) '-i',
     if (revision case final String revision) ...<String>['-r', revision],
     for (final id in from) ...<String>['--from', id],
     if (into case final String into) ...<String>['--into', into],
     for (final paragraph in message ?? const <String>[]) ..._message(paragraph),
     if (useDestinationMessage) '-u',
     if (keepEmptied) '-k',
-    for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+    if (hunks == null)
+      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
   Set<String> get pendingKeys => <String>{?revision, ...from, ?into};
+
+  /// This squash with [description] as the editor's saved text.
+  GraphSquash withEditedDescription(String description) => GraphSquash(
+    revision: revision,
+    from: from,
+    into: into,
+    paths: paths,
+    message: message,
+    useDestinationMessage: useDestinationMessage,
+    keepEmptied: keepEmptied,
+    editedDescription: description,
+    hunks: hunks,
+    what: what,
+  );
 }
 
 /// `jj absorb --from <id>` with the CLI's defaults: into `mutable()`, all paths (Story 10.36). It runs through
@@ -322,18 +379,27 @@ final class GraphCommit extends GraphAction {
   Set<String> get pendingKeys => <String>{id};
 }
 
-/// `jj split -r <id> [-i] -m <paragraph>… root:<path>…` (Story 10.25): [paths] go into the selected change, which
-/// keeps the change id; the rest becomes its child. With [hunks] (Story 10.26) that selection goes instead — `-i`, no
-/// paths.
+/// `jj split -r <id> [-A <t>] [-B <t>] [-i] [-m <paragraph>…] root:<path>…` (Story 10.25): [paths] go into the selected
+/// change, which keeps the change id; the rest becomes its child. With [hunks] (Story 10.26) that selection goes
+/// instead — `-i`, no paths. With [insertAfter] / [insertBefore] (Story 10.27) the selection becomes a new change there
+/// and the rest keeps the change id.
 final class GraphSplit extends GraphAction {
   /// Splits [paths] (or [hunks]) out of [id].
-  const GraphSplit(this.id, {required this.message, this.paths = const <String>[], this.hunks});
+  const GraphSplit(
+    this.id, {
+    required this.message,
+    this.paths = const <String>[],
+    this.hunks,
+    this.insertAfter = const <String>[],
+    this.insertBefore = const <String>[],
+    this.what,
+  });
 
   /// The change to split.
   final String id;
 
-  /// `-m`, one entry per paragraph.
-  final List<String> message;
+  /// `-m`, one entry per paragraph; null: no `-m`, both parts keep the description.
+  final List<String>? message;
 
   /// Repo-relative path prefixes (`root:` filesets) of the selected part. Ignored with [hunks].
   final List<String> paths;
@@ -341,17 +407,28 @@ final class GraphSplit extends GraphAction {
   /// The hunk selection; null: the paths arm.
   final HunkChoice? hunks;
 
+  /// `-A`.
+  final List<String> insertAfter;
+
+  /// `-B`.
+  final List<String> insertBefore;
+
+  /// A dragged diff's files and hunks (Story 10.27): the toast names them; null for the composer's split.
+  final GraphDiffWhat? what;
+
   @override
   String get command => _jj(<String>[
     'split', '-r', id, // l10n-ignore: jj command
+    for (final t in insertAfter) ...<String>['-A', t],
+    for (final t in insertBefore) ...<String>['-B', t],
     if (hunks != null) '-i',
-    for (final paragraph in message) ..._message(paragraph),
+    for (final paragraph in message ?? const <String>[]) ..._message(paragraph),
     if (hunks == null)
       for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
   ]);
 
   @override
-  Set<String> get pendingKeys => <String>{id};
+  Set<String> get pendingKeys => <String>{id, ...insertAfter, ...insertBefore};
 }
 
 /// `jj bookmark create <names> [-r <revision>]` (`null` = @).
@@ -858,18 +935,25 @@ class RepoGraphActions implements GraphActions {
 
   /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the
   /// selected tree goes as its tree arm.
-  static Future<MutationResult> _split(
-    RepoHandle handle,
-    String id,
-    List<String> message,
-    List<String> paths,
-    HunkChoice? hunks,
-  ) async {
+  static Future<MutationResult> _split(RepoHandle handle, GraphSplit action) async {
+    final String id = action.id;
+    final HunkChoice? hunks = action.hunks;
+    // An empty location list is the flag not given.
+    final List<String>? after = action.insertAfter.isEmpty ? null : action.insertAfter;
+    final List<String>? before = action.insertBefore.isEmpty ? null : action.insertBefore;
     final SplitResult split = hunks == null
-        ? await handle.split(revision: id, paths: paths, message: message)
+        ? await handle.split(
+            revision: id,
+            paths: action.paths,
+            message: action.message,
+            insertAfter: after,
+            insertBefore: before,
+          )
         : await handle.split(
             revision: id,
-            message: message,
+            message: action.message,
+            insertAfter: after,
+            insertBefore: before,
             tree: await _tree(handle, id, hunks, SelectTreeVerb.split),
           );
     final MutationResult m = split.mutation;
@@ -881,6 +965,27 @@ class RepoGraphActions implements GraphActions {
       workingCopyChangeId: m.workingCopyChangeId,
       finish: m.finish,
       warnings: split.warnings,
+    );
+  }
+
+  /// `jj squash`: with [GraphSquash.hunks] the one source's selected tree, then the squash's tree arm.
+  static Future<MutationResult> _squash(RepoHandle handle, GraphSquash action) async {
+    final HunkChoice? hunks = action.hunks;
+    final trees = <SourceTree>[
+      if (hunks != null)
+        if (action.from.single case final String source)
+          SourceTree(source: source, tree: await _tree(handle, source, hunks, SelectTreeVerb.squash)),
+    ];
+    return handle.squash(
+      revision: action.revision,
+      from: action.from,
+      into: action.into,
+      paths: hunks == null ? action.paths : const <String>[],
+      message: action.message,
+      useDestinationMessage: action.useDestinationMessage,
+      keepEmptied: action.keepEmptied,
+      editedDescription: action.editedDescription,
+      trees: trees,
     );
   }
 
@@ -930,28 +1035,13 @@ class RepoGraphActions implements GraphActions {
       ),
       GraphAbandon(:final List<String> ids) => handle.abandon(ids),
       GraphRevert(:final String id) => _revertBeforeAt(handle, id),
-      GraphSquash() => handle.squash(
-        revision: action.revision,
-        from: action.from,
-        into: action.into,
-        paths: action.paths,
-        message: action.message,
-        useDestinationMessage: action.useDestinationMessage,
-        keepEmptied: action.keepEmptied,
-        editedDescription: action.editedDescription,
-      ),
+      GraphSquash() => _squash(handle, action),
       GraphCommit(:final List<String> message, :final List<String> paths, hunks: null) => handle.commit(
         message: message,
         paths: paths,
       ),
       GraphCommit(:final List<String> message, :final HunkChoice hunks) => _commitTree(handle, message, hunks),
-      GraphSplit(
-        :final String id,
-        :final List<String> message,
-        :final List<String> paths,
-        :final HunkChoice? hunks,
-      ) =>
-        _split(handle, id, message, paths, hunks),
+      GraphSplit() => _split(handle, action),
       GraphBookmarkCreate(:final List<String> names, :final String? revision) => handle.bookmarkCreate(
         names,
         revision: revision,

@@ -150,6 +150,29 @@ void main() {
     expect(_surfaceAround(tester, 'Drop on the change it should').border, night.tooltipBorder);
   });
 
+  testWidgets('a diff (Story 10.27): the status box, the mono label and the ± in --add / --rem', (tester) async {
+    await tester.pumpWidget(
+      _ghost(const ZsDragGhost(kind: ZsDragGhostKind.diff, label: 'a.txt', status: 'A', added: 5, removed: 2)),
+    );
+    final Finder box = find.ancestor(of: find.text('A'), matching: find.byType(SizedBox)).first;
+    expect(tester.getSize(box), const Size.square(17));
+    final DecoratedBox fill = tester.widget<DecoratedBox>(
+      find.ancestor(of: find.text('A'), matching: find.byType(DecoratedBox)).first,
+    );
+    expect((fill.decoration as BoxDecoration).color, night.addBg);
+    expect(tester.widget<Text>(find.text('A')).style?.color, night.add);
+    expect(tester.widget<Text>(find.text('a.txt')).style?.fontFamily, contains('JetBrainsMono'));
+    expect(tester.widget<Text>(find.text('+5')).style?.color, night.add);
+    expect(tester.widget<Text>(find.text('−2')).style?.color, night.rem);
+    expect(tester.widget<Text>(find.text('+5')).style?.fontSize, 11);
+
+    // Several files: no box, the count in sans.
+    await tester.pumpWidget(_ghost(const ZsDragGhost(kind: ZsDragGhostKind.diff, label: '3 files', added: 1)));
+    expect(find.text('M'), findsNothing);
+    expect(tester.widget<Text>(find.text('3 files')).style?.fontFamily, isNot(contains('JetBrainsMono')));
+    expect(find.text('−0'), findsOneWidget);
+  });
+
   testWidgets('a warning: a --warn sans line under the command, in the same words box; hidden with the words', (
     tester,
   ) async {

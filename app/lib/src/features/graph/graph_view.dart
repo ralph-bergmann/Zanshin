@@ -567,7 +567,8 @@ class _GraphCaption extends StatelessWidget {
 
 /// The drag's ghost on the root overlay, above the islands (Story 10.10): at the pointer + [graphGhostOffset], at the
 /// drop point while the drop's verb runs. Its words: a bookmark's row command on a target; on a card with no
-/// Available row the first refusal; else the hint; a backwards bookmark row adds the warning. They hide while the menu
+/// Available row the first refusal; else the hint; a backwards bookmark row adds the warning. A diff drag (Story 10.27)
+/// shows the highlighted row's command like a bookmark drag, its hint "Drop on the change it belongs to". They hide while the menu
 /// is open, and the ghost fades over it.
 class _GraphDragGhostLayer extends StatelessWidget {
   const _GraphDragGhostLayer({required this.drag});
@@ -596,9 +597,11 @@ class _GraphDragGhostLayer extends StatelessWidget {
           ? null
           : drag.target != null && drag.refusal != null
           ? drag.refusal
-          : payload is GraphBookmarkDrag
-          ? strings.dragHintBookmark
-          : strings.dragHintChange;
+          : switch (payload) {
+              GraphBookmarkDrag() => strings.dragHintBookmark,
+              GraphDiffDrag() => strings.dragHintDiff,
+              GraphChangeDrag() => strings.dragHintChange,
+            };
       return Stack(
         children: <Widget>[
           Positioned(
@@ -635,6 +638,19 @@ class _GraphDragGhostLayer extends StatelessWidget {
                 hideWords: drag.menuOpen || drag.running,
                 muted: drag.overMenu,
               ),
+              GraphDiffDrag(:final String? status, :final String? symbol, :final int added, :final int removed) =>
+                ZsDragGhost(
+                  chipKey: drag.ghostKey,
+                  kind: ZsDragGhostKind.diff,
+                  label: symbol ?? graphDiffLabel(strings, payload.what),
+                  status: status,
+                  added: added,
+                  removed: removed,
+                  command: command,
+                  hint: hint,
+                  hideWords: drag.menuOpen || drag.running,
+                  muted: drag.overMenu,
+                ),
             },
           ),
         ],

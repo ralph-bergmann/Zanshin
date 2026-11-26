@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +24,8 @@ final _log = Logger('zanshin.graph.drag');
 /// menu opens after [graphDropMenuDelay] on a target with rows; a bookmark drag never opens it (its one row runs, a
 /// backwards one too). A bookmark release on a target runs its row; a change release runs the highlighted row (the
 /// default — ⌥'s state when the menu opens picks it — unless ↑/↓ or the menu's pointer moved it) only once the menu is
-/// open; any other release cancels. [holding] stays true while the drag runs and until its verb finished: the view
+/// open; a diff drag (Story 10.27) opens the menu as a change drag does but runs the highlighted row on any release on a
+/// target with rows; any other release cancels. [holding] stays true while the drag runs and until its verb finished: the view
 /// model holds reloads meanwhile.
 class GraphDrag extends ChangeNotifier {
   /// A drag controller; the view model wires it in `init`.
@@ -42,6 +45,10 @@ class GraphDrag extends ChangeNotifier {
 
   /// Runs a row's action with the drop origin.
   Future<GraphActionResult> Function(GraphAction action, GraphDropOrigin? origin)? run;
+
+  /// Runs a [GraphDropRow.combine] row instead of [run] (Story 10.27): the squash, and its [GraphDropRow.command] as
+  /// the squash form shows it; set by the inspector.
+  GraphDropCombine? combine;
 
   /// Called each time the pointer settles on a target whose bookmark row is backwards: the ghost's warning is
   /// excluded from semantics, so the canvas announces it; set by the canvas.
@@ -241,7 +248,7 @@ class GraphDrag extends ChangeNotifier {
 
   void _armMenu() {
     // A bookmark target has one row: the release runs it, no menu.
-    if (_payload is GraphChangeDrag && (_preview?.rows.isNotEmpty ?? false)) {
+    if (_payload is! GraphBookmarkDrag && (_preview?.rows.isNotEmpty ?? false)) {
       _menuTimer = Timer(graphDropMenuDelay, () {
         _menuTimer = null;
         if (active && _target != null) {
@@ -303,7 +310,8 @@ class GraphDrag extends ChangeNotifier {
   }
 
   /// The pointer was released at its last position: a bookmark drag runs its row on a target; a change drag runs the
-  /// highlighted row once the menu is open (before it, nothing runs); else cancels.
+  /// highlighted row once the menu is open (before it, nothing runs); a diff drag (Story 10.27) runs the highlighted
+  /// row, the default before the menu opens; else cancels.
   Future<void> drop() async {
     if (!active) {
       return;
@@ -317,6 +325,14 @@ class GraphDrag extends ChangeNotifier {
   }
 
   Future<void> _runRow(GraphDropRow row) async {
+    final GraphAction action = row.action;
+    final GraphDropCombine? combine = this.combine;
+    if (row.combine && action is GraphSquash && combine != null) {
+      // The inspector asks for the combined description first; it runs the squash itself.
+      _end(notify: true);
+      await combine(action, row.command);
+      return;
+    }
     final Rect? rect = _ghostRect();
     final Rect? local = rect == null ? null : toViewport?.call(rect);
     final GraphDropOrigin? origin = local == null
@@ -427,6 +443,12 @@ class GraphDrag extends ChangeNotifier {
   }
 }
 
+/// Runs a combine row's [squash], the squash form showing [command] (Story 10.27).
+typedef GraphDropCombine = Future<void> Function(GraphSquash squash, String command);
+
+/// What a drag source carries, asked when the drag begins; null starts none (Story 10.27).
+typedef GraphDragPayloadOf = GraphDragPayload? Function();
+
 /// A drag starts after this much travel from a press (Story 10.10); the 4 px tap slop has swallowed the click by then.
 const double graphDropDragThreshold = 5;
 
@@ -438,6 +460,53 @@ const graphDropMenuDelay = Duration(milliseconds: 260);
 
 /// The dragged card's opacity while the drag runs (Story 10.10).
 const graphDragSourceOpacity = .35;
+
+/// Strokes [rrect] dashed with [paint] (a CSS `dashed` border: dashes and gaps three stroke widths long), for Story
+/// 10.27's "from" card and lifted rows.
+void paintGraphDash(Canvas canvas, RRect rrect, Paint paint) {
+  final double dash = paint.strokeWidth * 3;
+  for (final ui.PathMetric metric in (Path()..addRRect(rrect)).computeMetrics()) {
+    for (double d = 0; d < metric.length; d += dash * 2) {
+      canvas.drawPath(metric.extractPath(d, d + dash), paint);
+    }
+  }
+}
+
+/// The opacity of a lifted file row or hunk (Story 10.27; DS content.css:39, :111).
+const graphLiftedOpacity = .38;
+
+/// A lifted file row's or hunk's outline (Story 10.27; DS content.css:39, :111): 1.5 px dashed in [color], 1.5 px
+/// inside the box, its corners [radius].
+class GraphLiftedPainter extends CustomPainter {
+  /// An outline in [color].
+  const GraphLiftedPainter({required this.color, this.radius = 0});
+
+  /// `--accent-line`.
+  final Color color;
+
+  /// The box's corner radius.
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const width = 1.5;
+    final rrect = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(width / 2),
+      Radius.circular(math.max(radius - width / 2, 0)),
+    );
+    paintGraphDash(
+      canvas,
+      rrect,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width,
+    );
+  }
+
+  @override
+  bool shouldRepaint(GraphLiftedPainter oldDelegate) => oldDelegate.color != color || oldDelegate.radius != radius;
+}
 
 /// The ghost's offset from the pointer (DS components/overlays/DragGhost.prompt.md:10).
 const graphGhostOffset = Offset(14, 12);
@@ -516,6 +585,75 @@ final class GraphBookmarkDrag extends GraphDragPayload {
   bool operator ==(Object other) => other is GraphBookmarkDrag && other.name == name;
 }
 
+/// Files or hunks of the inspector's change (Story 10.27): its [key] (so the canvas never takes it on its own card), the
+/// [short] id a command shows, the selected [files] against the parent tree [left], what the label and toast name
+/// ([what]), the single file's [status] letter, the dragged part's [symbol] and the ±.
+final class GraphDiffDrag extends GraphDragPayload {
+  /// A dragged selection.
+  const GraphDiffDrag({
+    required this.key,
+    required this.short,
+    required this.files,
+    required this.left,
+    required this.what,
+    this.status,
+    this.symbol,
+    this.added = 0,
+    this.removed = 0,
+  });
+
+  @override
+  final String key;
+
+  /// The id as a command shows it (`graphShortId`).
+  final String short;
+
+  /// Whole files (a rename's source a whole entry of its own) and partial files in section order.
+  final List<FileSelection> files;
+
+  /// The change's parent tree ids (`ShowEntry.parentTreeIds`).
+  final List<String> left;
+
+  /// The files and hunks it carries.
+  final GraphDiffWhat what;
+
+  /// The single file's status letter (`A`, `M`, `D`, `R`, `C`); null for several files.
+  final String? status;
+
+  /// The dragged part's `Hunk.symbol` (a single hunk only).
+  final String? symbol;
+
+  /// The added lines.
+  final int added;
+
+  /// The removed lines.
+  final int removed;
+
+  /// Whether every file is whole: the paths arm.
+  bool get whole => what.whole;
+
+  /// Every file entry's path.
+  List<String> get paths => <String>[for (final FileSelection file in files) file.path];
+
+  /// The hunk selection; null when [whole].
+  HunkChoice? get hunks => whole ? null : HunkChoice(left: left, files: files);
+
+  @override
+  DropSource get source => SelectionDropSource(key, paths);
+}
+
+/// [what]'s label (Story 10.27): every file whole — one file its name, else "N files"; any partial — one file "a hunk
+/// of x" / "N hunks of x", else "N hunks from M files".
+String graphDiffLabel(AppLocalizations s, GraphDiffWhat what) {
+  final String? name = what.name;
+  if (what.whole) {
+    return what.files == 1 && name != null ? name : s.dragDiffFiles(what.files);
+  }
+  return what.files == 1 && name != null
+      ? s.dragDiffHunksOf(what.hunks, name)
+      : s.dragDiffHunksFrom(what.hunks, what.files);
+}
+
 /// Whether a bookmark ref drags (Story 10.10): local, its name without `@`.
 bool graphBookmarkDraggable(String name, {String? remote}) => remote == null && !name.contains('@');
 
@@ -541,6 +679,15 @@ enum GraphDropKind {
 
   /// `jj duplicate S -o T`.
   duplicate,
+
+  /// `jj squash --from A --into T` of dragged files or hunks (Story 10.27).
+  moveInto,
+
+  /// `jj split -r A -A T` of dragged files or hunks (Story 10.27).
+  newAfter,
+
+  /// `jj split -r A -B T` of dragged files or hunks (Story 10.27).
+  newBefore,
 
   /// `jj bookmark move N --to T`.
   bookmark,
@@ -575,6 +722,7 @@ class GraphDropRow {
     required this.action,
     this.name,
     this.backwards = false,
+    this.combine = false,
   });
 
   /// Which row.
@@ -592,11 +740,18 @@ class GraphDropRow {
   /// A bookmark row whose move is not a fast-forward (`--allow-backwards`): the ghost's warning names its effect.
   final bool backwards;
 
+  /// A whole diff's Move into whose squash jj would ask a combined description for (Story 10.27): the drop calls
+  /// [GraphDrag.combine] instead of running it.
+  final bool combine;
+
   /// Its group.
   GraphDropGroup get group => switch (kind) {
     GraphDropKind.moveHere || GraphDropKind.moveOnly => GraphDropGroup.move,
-    GraphDropKind.insertAfter || GraphDropKind.insertBefore => GraphDropGroup.place,
-    GraphDropKind.squash || GraphDropKind.newMerge => GraphDropGroup.combine,
+    GraphDropKind.insertAfter ||
+    GraphDropKind.insertBefore ||
+    GraphDropKind.newAfter ||
+    GraphDropKind.newBefore => GraphDropGroup.place,
+    GraphDropKind.squash || GraphDropKind.newMerge || GraphDropKind.moveInto => GraphDropGroup.combine,
     GraphDropKind.duplicate => GraphDropGroup.copy,
     GraphDropKind.bookmark => GraphDropGroup.bookmark,
   };
@@ -610,6 +765,9 @@ class GraphDropRow {
     GraphDropKind.squash => ZI.squashInto,
     GraphDropKind.newMerge => ZI.merge,
     GraphDropKind.duplicate => ZI.duplicate,
+    GraphDropKind.moveInto => ZI.squashInto,
+    GraphDropKind.newAfter => ZI.insertAfter,
+    GraphDropKind.newBefore => ZI.insertBefore,
     GraphDropKind.bookmark => ZI.bookmark,
   };
 
@@ -622,6 +780,9 @@ class GraphDropRow {
     GraphDropKind.squash => 'squash', // l10n-ignore: jj command
     GraphDropKind.newMerge => 'new', // l10n-ignore: jj command
     GraphDropKind.duplicate => 'duplicate', // l10n-ignore: jj command
+    GraphDropKind.moveInto => 'squash', // l10n-ignore: jj command
+    GraphDropKind.newAfter => 'split -A', // l10n-ignore: jj command
+    GraphDropKind.newBefore => 'split -B', // l10n-ignore: jj command
     GraphDropKind.bookmark => 'bookmark move', // l10n-ignore: jj command
   };
 
@@ -634,6 +795,9 @@ class GraphDropRow {
     GraphDropKind.squash => s.dropSquash,
     GraphDropKind.newMerge => s.dropNewMerge,
     GraphDropKind.duplicate => s.dropDuplicate,
+    GraphDropKind.moveInto => s.dropMoveInto,
+    GraphDropKind.newAfter => s.dropNewAfter,
+    GraphDropKind.newBefore => s.dropNewBefore,
     GraphDropKind.bookmark => s.dropMoveBookmark(name ?? ''),
   };
 }
@@ -673,6 +837,9 @@ GraphDropPreview graphDropRows(
       (GraphChangeDrag(), DropVerb.newMerge, _onto) => GraphDropKind.newMerge,
       (GraphChangeDrag(), DropVerb.duplicate, _onto) => GraphDropKind.duplicate,
       (GraphBookmarkDrag(), DropVerb.bookmarkMove, _onto) => GraphDropKind.bookmark,
+      (GraphDiffDrag(), DropVerb.squash, _onto) => GraphDropKind.moveInto,
+      (GraphDiffDrag(), DropVerb.split, _after) => GraphDropKind.newAfter,
+      (GraphDiffDrag(), DropVerb.split, _before) => GraphDropKind.newBefore,
       _ => null,
     };
     if (kind != null) {
@@ -706,6 +873,10 @@ GraphDropPreview graphDropRows(
         run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
         shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
       ),
+      GraphDiffDrag() => (
+        run: _diffAction(kind, payload, payload.key, targetKey),
+        shown: _diffAction(kind, payload, payload.short, targetShort),
+      ),
     };
     rows.add(
       GraphDropRow(
@@ -714,6 +885,12 @@ GraphDropPreview graphDropRows(
         action: action.run,
         name: payload is GraphBookmarkDrag ? payload.name : null,
         backwards: outcome.allowBackwardsNeeded,
+        // A partial pick never empties its source, so jj never combines its descriptions.
+        combine:
+            kind == GraphDropKind.moveInto &&
+            outcome.combinedDescriptionNeeded &&
+            payload is GraphDiffDrag &&
+            payload.whole,
       ),
     );
   }
@@ -735,9 +912,42 @@ GraphDropPreview graphDropRows(
     GraphDropKind.squash => GraphSquash(from: <String>[s], into: t),
     GraphDropKind.newMerge => GraphNew(parents: <String>[t, s]),
     GraphDropKind.duplicate => GraphDuplicate(revisions: <String>[s], onto: <String>[t]),
-    GraphDropKind.bookmark => throw StateError('a change drag has no bookmark row'),
+    GraphDropKind.bookmark ||
+    GraphDropKind.moveInto ||
+    GraphDropKind.newAfter ||
+    GraphDropKind.newBefore => throw StateError('a change drag has no $kind row'),
   };
   return (run: of(s, t), shown: of(sShort, tShort));
+}
+
+GraphAction _diffAction(GraphDropKind kind, GraphDiffDrag payload, String a, String t) {
+  final List<String> paths = payload.whole ? payload.paths : const <String>[];
+  return switch (kind) {
+    GraphDropKind.moveInto => GraphSquash(
+      from: <String>[a],
+      into: t,
+      paths: paths,
+      hunks: payload.hunks,
+      what: payload.what,
+    ),
+    GraphDropKind.newAfter => GraphSplit(
+      a,
+      message: null,
+      paths: paths,
+      hunks: payload.hunks,
+      insertAfter: <String>[t],
+      what: payload.what,
+    ),
+    GraphDropKind.newBefore => GraphSplit(
+      a,
+      message: null,
+      paths: paths,
+      hunks: payload.hunks,
+      insertBefore: <String>[t],
+      what: payload.what,
+    ),
+    _ => throw StateError('a diff drag has no $kind row'),
+  };
 }
 
 /// The index of the default row of [rows]: the first, or "Move only this change" while [alt] holds and it is there.
@@ -793,23 +1003,28 @@ class GraphDragRecognizer extends PanGestureRecognizer {
 }
 
 /// A Flutter-widget drag source (Story 10.10): a bookmark row of the popover, the Bookmarks panel or the inspector's
-/// chips. Past [graphDropDragThreshold] it starts [drag] with [payload] (the drag follows the mouse itself from then
-/// on, even when the source closes); while [enabled] is false (or [drag] is null) a drag does not begin.
+/// chips; Story 10.27 the inspector's file rows and part boxes. Past [graphDropDragThreshold] it starts [drag] with
+/// [payload] — or what [payloadOf] answers when the drag begins (null: none) — and the drag follows the mouse itself
+/// from then on, even when the source closes; while [enabled] is false (or [drag] is null) a drag does not begin.
 class GraphDragSource extends StatelessWidget {
-  /// A source of [payload].
+  /// A source of [payload] (or [payloadOf]'s).
   const GraphDragSource({
     required this.drag,
-    required this.payload,
     required this.child,
+    this.payload,
+    this.payloadOf,
     this.enabled = true,
     super.key,
-  });
+  }) : assert((payload == null) != (payloadOf == null), 'one of payload and payloadOf');
 
   /// The graph's drag; null drags nothing.
   final GraphDrag? drag;
 
   /// What a drag carries.
-  final GraphDragPayload payload;
+  final GraphDragPayload? payload;
+
+  /// What a drag carries, asked when it begins: a selection that changes with every pick.
+  final GraphDragPayloadOf? payloadOf;
 
   /// Whether it drags.
   final bool enabled;
@@ -827,7 +1042,9 @@ class GraphDragSource extends StatelessWidget {
           () => GraphDragRecognizer(debugOwner: this),
           (recognizer) => recognizer.onBegin = (at) {
             if (drag != null && enabled) {
-              drag.start(payload, at);
+              if ((payload ?? payloadOf?.call()) case final GraphDragPayload payload) {
+                drag.start(payload, at);
+              }
             }
           },
         ),

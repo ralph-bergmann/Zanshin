@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show SelectionArea;
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/file_mask_matcher.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -223,6 +224,9 @@ class _Details implements GraphDetails {
 
   /// Every `squashPlan` call's change id; [combined] is its answer, [refusePlan] its refusal.
   final plans = <String>[];
+
+  /// Every `squashPlan` call's squash (Story 10.27).
+  final plannedSquashes = <GraphSquash>[];
   String? combined;
   ZanshinFfiException? refusePlan;
 
@@ -358,8 +362,9 @@ class _Details implements GraphDetails {
   }
 
   @override
-  Future<SquashPlan> squashPlan(String changeId) async {
-    plans.add(changeId);
+  Future<SquashPlan> squashPlan(GraphSquash squash) async {
+    plans.add(squash.revision ?? squash.into!);
+    plannedSquashes.add(squash);
     if (refusePlan case final error?) {
       throw error;
     }
@@ -3257,6 +3262,162 @@ void main() {
       for (final FileSelection f in hunks!.files)
         '${f.path}:${f.whole ? 'whole' : '${f.mode ? 'mode+' : ''}${f.hunks.map((k) => k.oldStart).join(',')}'}',
     ].join(' ');
+
+    testWidgets('Story 10.27: diffDragOf — a row or a part alone, the whole selection once it holds them', (
+      tester,
+    ) async {
+      await pump(tester);
+      await settle(tester);
+      // A file row without a pick: that file whole.
+      final GraphDiffDrag row = inspector.diffDragOf('m.txt')!;
+      expect(row.key, _mutable);
+      expect(row.whole, isTrue);
+      expect(row.paths, <String>['m.txt']);
+      expect(row.hunks, isNull);
+      expect(row.status, 'M');
+      expect((row.added, row.removed), (3, 2));
+      expect(row.what, const GraphDiffWhat(files: 1, hunks: 3, whole: true, name: 'm.txt'));
+      expect((row.source as SelectionDropSource).paths, <String>['m.txt']);
+      expect(row.left, <String>['t$_mutable-'], reason: "the entry's parentTreeIds");
+      // A part without a pick: that part alone.
+      final GraphDiffDrag part = inspector.diffDragOf('m.txt', part: const <HunkKey>[k2], symbol: 'fn two')!;
+      expect(part.whole, isFalse);
+      expect(filesOf(part.hunks), 'm.txt:5');
+      expect(part.what, const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'm.txt'));
+      expect(part.symbol, 'fn two');
+      expect((part.added, part.removed), (2, 0));
+
+      // @ with a.txt partial (k1, k3) and the rest whole: any picked row or a fully picked part carries it all.
+      graph.select(_at);
+      await settle(tester);
+      if (!inspector.isPicked('a.txt')) {
+        inspector.pickAll();
+      }
+      inspector.togglePart('a.txt', k2);
+      final GraphDiffDrag all = inspector.diffDragOf('b.sh')!;
+      expect(filesOf(all.hunks), 'a.txt:0,10 b.sh:whole d.txt:whole new.txt:whole old.txt:whole');
+      expect(all.what, const GraphDiffWhat(files: 4, hunks: 5, whole: false));
+      expect(all.status, isNull);
+      expect(graphDiffLabel(AppLocalizationsEn(), all.what), '5 hunks from 4 files');
+      expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k1])!.hunks), filesOf(all.hunks));
+      // An unpicked part of a picked file: that part alone.
+      expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k2])!.hunks), 'a.txt:5');
+      await unmount(tester);
+    });
+
+    testWidgets('Story 10.27: a part of a one-part file is the file whole', (tester) async {
+      details.fileDiffs[_mutable] = <FileDiff>[
+        threeHunks('m.txt', sections: const <HunkKey>[k1]),
+      ];
+      await pump(tester);
+      await settle(tester);
+      final GraphDiffDrag drag = inspector.diffDragOf('m.txt', part: const <HunkKey>[k1], symbol: 'fn')!;
+      expect(drag.whole, isTrue);
+      expect(drag.paths, <String>['m.txt']);
+      expect(drag.what.name, 'm.txt');
+      await unmount(tester);
+    });
+
+    testWidgets('Story 10.27: a file row and a part box drag past 5 px; the rows and hunks lift; a click still works', (
+      tester,
+    ) async {
+      await pump(tester);
+      await settle(tester);
+      double opacityIn(Finder of) =>
+          tester.widget<AnimatedOpacity>(find.descendant(of: of, matching: find.byType(AnimatedOpacity)).first).opacity;
+      final Offset from = tester.getCenter(_fileRow('m.txt'));
+      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      await mouse.moveBy(const Offset(4, 0));
+      await tester.pump();
+      expect(graph.drag.payload, isNull, reason: 'within the 5 px threshold');
+      await mouse.moveBy(const Offset(2, 0));
+      await tester.pump();
+      final GraphDragPayload? dragged = graph.drag.payload;
+      expect(dragged, isA<GraphDiffDrag>().having((d) => d.paths, 'paths', <String>['m.txt']));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity);
+      expect(
+        find
+            .descendant(of: _fileRow('m.txt'), matching: find.byType(CustomPaint))
+            .evaluate()
+            .any(
+              (e) => (e.widget as CustomPaint).foregroundPainter is GraphLiftedPainter,
+            ),
+        isTrue,
+      );
+      for (var i = 0; i < 3; i++) {
+        expect(opacityIn(find.byType(InspectorDiffHunk).at(i)), graphLiftedOpacity, reason: 'the whole file lifts');
+      }
+      await mouse.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(graph.drag.payload, isNull, reason: 'released on nothing');
+      expect(opacityIn(_fileRow('m.txt')), 1);
+      expect(actions.ran, isEmpty);
+
+      // A part's box drags that part; only its hunk lifts.
+      final Offset box = tester.getCenter(hunkBox(1));
+      final TestGesture part = await tester.startGesture(box, kind: PointerDeviceKind.mouse);
+      await part.moveBy(const Offset(0, 6));
+      await tester.pump();
+      expect(filesOf((graph.drag.payload! as GraphDiffDrag).hunks), 'm.txt:5');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacityIn(find.byType(InspectorDiffHunk).at(1)), graphLiftedOpacity);
+      expect(opacityIn(find.byType(InspectorDiffHunk).at(0)), 1);
+      expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity, reason: 'its file row lifts too');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(graph.drag.payload, isNull);
+      await part.up();
+      await settle(tester);
+
+      // A click still toggles the part and focuses a row.
+      await tap(tester, hunkBox(1));
+      expect(state(tester, hunkBox(1)), isTrue);
+      expect(graph.drag.payload, isNull);
+      expect(actions.ran, isEmpty);
+      await unmount(tester);
+    });
+
+    testWidgets('Story 10.27: a combine drop opens the squash form on T; Save runs the drop with the edited text', (
+      tester,
+    ) async {
+      details.combined = 'A\n\nB\n';
+      await pump(tester, select: _at);
+      await settle(tester);
+      expect(graph.drag.combine, isNotNull, reason: 'the inspector handles combine rows');
+      const what = GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'a.txt');
+      const drop = GraphSquash(from: <String>[_at], into: _mutable, paths: <String>['a.txt'], what: what);
+      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root:a.txt');
+      await settle(tester);
+      expect(graph.selected, _mutable, reason: 'the inspector selects T');
+      expect(details.plannedSquashes.single.from, <String>[_at]);
+      expect(details.plannedSquashes.single.paths, <String>['a.txt']);
+      expect(find.text('jj squash --from wwwwwwww --into mmmmmmmm root:a.txt'), findsOneWidget);
+      expect(actions.ran, isEmpty);
+      // Cancel runs nothing.
+      await tester.tap(_button('inspector-cancel'));
+      await settle(tester);
+      expect(actions.ran, isEmpty);
+      await graph.drag.combine!(drop, 'jj squash --from wwwwwwww --into mmmmmmmm root:a.txt');
+      await settle(tester);
+      await tester.tap(_button('inspector-save'));
+      await settle(tester);
+      final squash = actions.ran.single as GraphSquash;
+      expect(squash.from, <String>[_at]);
+      expect(squash.into, _mutable);
+      expect(squash.paths, <String>['a.txt']);
+      expect(squash.editedDescription, 'A\n\nB\n');
+      expect(squash.what, what);
+      expect(_id('inspector-summary'), findsNothing);
+
+      // No combined description: it runs at once.
+      details.combined = null;
+      await graph.drag.combine!(drop, 'x');
+      await settle(tester);
+      expect(actions.ran, hasLength(2));
+      expect((actions.ran.last as GraphSquash).editedDescription, isNull);
+      await unmount(tester);
+    });
 
     testWidgets('@ opens with every file and part checked; the selected look is on every part', (tester) async {
       await pump(tester, select: _at);

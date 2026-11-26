@@ -5,6 +5,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'inspector_check.dart';
 import 'inspector_check_gutter.dart';
 import 'inspector_path_label.dart';
@@ -37,8 +38,13 @@ class InspectorFileRow extends StatelessWidget {
     this.onPick,
     this.tree = false,
     this.depth = 0,
+    this.lifted = false,
     super.key,
   });
+
+  /// Whether a diff drag carries the file (Story 10.27): the row at .38 with a 1.5 px dashed `--accent-line` outline
+  /// 1.5 px inside (DS content.css:39).
+  final bool lifted;
 
   /// Whether a ticked file mask hides it and it shows anyway: the row at .55 with the `eye-off` glyph
   /// after the name.
@@ -181,12 +187,23 @@ class InspectorFileRow extends StatelessWidget {
       ),
     );
     final String tip = from == null ? file.path : '$from → ${file.path}'; // l10n-ignore: paths and an arrow
+    final ZsMotion motion = ZsMotion.of(context);
     return ZsTooltip(
       message: masked ? strings.fileMasksMaskedTooltip(tip) : tip,
       child: Semantics(
         selected: focused,
         label: masked ? '${file.path}, ${strings.fileMasksMaskedLabel}' : file.path, // l10n-ignore: joins a path
-        child: masked ? Opacity(opacity: .55, child: row) : row,
+        // Always the same tree: a drag starting must not remount the row it starts from.
+        // `.zs-file`'s opacity transition (content.css:2).
+        child: AnimatedOpacity(
+          opacity: lifted ? graphLiftedOpacity : 1,
+          duration: motion.durHover,
+          curve: motion.easeState,
+          child: CustomPaint(
+            foregroundPainter: lifted ? GraphLiftedPainter(color: colors.accentLine, radius: metrics.radiusMd) : null,
+            child: masked ? Opacity(opacity: .55, child: row) : row,
+          ),
+        ),
       ),
     );
   }

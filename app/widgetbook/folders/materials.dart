@@ -74,14 +74,16 @@ final materialsFolder = WidgetbookFolder(
   ],
 );
 
-/// A project and a group with a target, and a project with the hint (DS components/overlays/DragGhost.prompt.md:7).
+/// A project and a group with a target, and a project with the hint (DS components/overlays/DragGhost.prompt.md:7);
+/// the graph's bookmark and diff ghosts.
 class _Ghosts extends StatelessWidget {
   const _Ghosts();
 
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    return Padding(
+    // Story 10.27's diff ghosts make the list taller than a small window.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -112,6 +114,29 @@ class _Ghosts extends StatelessWidget {
             command:
                 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo --allow-backwards',
             warning: 'Moves the bookmark back. A push drops the later commits from the shared branch.',
+          ),
+          // Story 10.27: one file over a target, a hunk with its symbol, then several files with the hint.
+          const ZsDragGhost(
+            kind: ZsDragGhostKind.diff,
+            label: 'graph_drag.dart',
+            status: 'M',
+            added: 12,
+            removed: 3,
+            command: 'jj squash --from wkumzvop --into nmomqylo root:app/lib/graph_drag.dart',
+          ),
+          const ZsDragGhost(
+            kind: ZsDragGhostKind.diff,
+            label: 'void _runRow(GraphDropRow row) async {',
+            status: 'A',
+            added: 4,
+            command: 'jj split -r wkumzvop -A nmomqylo -i',
+          ),
+          const ZsDragGhost(
+            kind: ZsDragGhostKind.diff,
+            label: '5 hunks from 3 files',
+            added: 31,
+            removed: 9,
+            hint: 'Drop on the change it belongs to',
           ),
         ],
       ),

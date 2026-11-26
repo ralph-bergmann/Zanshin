@@ -920,6 +920,113 @@ void main() {
       expect(await addedLines(repo, rest), <String>['one\n', 'three\n']);
     });
 
+    test('Story 10.27: a whole file dropped into another change moves there by path', () async {
+      final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo('drop-whole');
+      File('${pathOf('drop-whole')}/b.txt').writeAsStringSync('b\n');
+      await repo.handle.show(revset: second);
+      final GraphActionResult result = await model.run(
+        GraphSquash(
+          from: <String>[second],
+          into: first,
+          paths: const <String>['b.txt'],
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'b.txt'),
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect(filesOf((await repo.handle.show(revset: first)).single), <String>['a.txt', 'b.txt']);
+    });
+
+    test('Story 10.27: one hunk of three dropped into the parent moves through its tree; the others stay', () async {
+      final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
+          await threeHunkRepo('drop-hunk');
+      final String parent = (await repo.handle.show(revset: at)).single.change.parents.single;
+      final GraphActionResult result = await model.run(
+        GraphSquash(
+          from: <String>[at],
+          into: parent,
+          hunks: HunkChoice(
+            left: left,
+            files: <FileSelection>[
+              FileSelection.hunks('x.txt', <HunkKey>[sections[1]]),
+            ],
+          ),
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect(await addedLines(repo, at), <String>['one\n', 'three\n'], reason: 'the other two hunks stay');
+      final List<String> moved = await addedLines(repo, parent);
+      expect(moved, contains('two\n'));
+      expect(moved, isNot(contains('line 15\n')));
+    });
+
+    test('Story 10.27: a hunk dropped "into a new change before" T splits -B T with its tree', () async {
+      const name = 'drop-before';
+      final ProjectRepo repo = await openRepo(name);
+      final file = File('${pathOf(name)}/x.txt');
+      final lines = <String>[for (var i = 1; i <= 30; i++) 'line $i\n'];
+      file.writeAsStringSync(lines.join());
+      final String first = (await repo.handle.status()).workingCopyChangeId!;
+      final String middle = (await repo.handle.newChange(<String>[first])).newChangeIds.single;
+      final String at = (await repo.handle.newChange(<String>[middle])).newChangeIds.single;
+      lines
+        ..[1] = 'one\n'
+        ..[14] = 'two\n'
+        ..[27] = 'three\n';
+      file.writeAsStringSync(lines.join());
+      final ShowEntry entry = (await repo.handle.show(revset: at)).single;
+      final List<HunkKey> sections = (await repo.handle.diff(revision: at)).files.single.sections;
+      final model = GraphViewModel()..init(RepoGraphSource(repo), actions: RepoGraphActions(repo));
+      addTearDown(model.dispose);
+      await until(() => model.layout != null);
+      final GraphActionResult result = await model.run(
+        GraphSplit(
+          at,
+          message: null,
+          hunks: HunkChoice(
+            left: entry.parentTreeIds,
+            files: <FileSelection>[
+              FileSelection.hunks('x.txt', <HunkKey>[sections[1]]),
+            ],
+          ),
+          insertBefore: <String>[middle],
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      final String born = (result as GraphActionDone).outcome.born.single;
+      final ShowEntry created = (await repo.handle.show(revset: born)).single;
+      expect(created.change.parents, <String>[first]);
+      expect((await repo.handle.show(revset: middle)).single.change.parents, <String>[born]);
+      expect(await addedLines(repo, born), <String>['two\n']);
+      expect(await addedLines(repo, at), <String>['one\n', 'three\n']);
+    });
+
+    test('Story 10.27: a file dropped "into a new change after" T splits -A T by path, no -m', () async {
+      final (ProjectRepo repo, GraphViewModel model, String first, String second) = await setUpRepo('drop-after');
+      File('${pathOf('drop-after')}/b.txt').writeAsStringSync('b\n');
+      File('${pathOf('drop-after')}/c.txt').writeAsStringSync('c\n');
+      await repo.handle.describe(changeId: second, description: 'orig\n');
+      final GraphActionResult result = await model.run(
+        GraphSplit(
+          second,
+          message: null,
+          paths: const <String>['b.txt'],
+          insertAfter: <String>[first],
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'b.txt'),
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      final String born = (result as GraphActionDone).outcome.born.single;
+      final ShowEntry created = (await repo.handle.show(revset: born)).single;
+      final ShowEntry rest = (await repo.handle.show(revset: second)).single;
+      expect(created.change.parents, <String>[first]);
+      expect(filesOf(created), <String>['b.txt']);
+      expect(filesOf(rest), <String>['c.txt']);
+      expect(created.change.description, 'orig\n');
+      expect(rest.change.description, 'orig\n');
+    });
+
     test('Story 10.26: a stale left tree is refused as jj.stale_selection', () async {
       final (_, GraphViewModel model, String at, List<HunkKey> sections, _) = await threeHunkRepo('stale');
       final GraphActionResult result = await model.run(
@@ -1010,10 +1117,22 @@ void main() {
       File('${pathOf('squash-plan')}/b.txt').writeAsStringSync('b\n');
       await repo.handle.describe(changeId: first, description: 'parent text\n');
       final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf('squash-plan'));
-      expect((await details.squashPlan(second)).combinedDescription, isNull);
+      expect((await details.squashPlan(GraphSquash(revision: second))).combinedDescription, isNull);
       await repo.handle.describe(changeId: second, description: 'child text\n');
-      final String? combined = (await details.squashPlan(second)).combinedDescription;
+      final String? combined = (await details.squashPlan(GraphSquash(revision: second))).combinedDescription;
       expect(combined, allOf(contains('parent text'), contains('child text')));
+    });
+
+    test('Story 10.27: squashPlan of a drop passes --from, --into and the paths', () async {
+      final (ProjectRepo repo, _, String first, String second) = await setUpRepo('drop-plan');
+      File('${pathOf('drop-plan')}/b.txt').writeAsStringSync('b\n');
+      await repo.handle.describe(changeId: first, description: 'target text\n');
+      await repo.handle.describe(changeId: second, description: 'source text\n');
+      final details = RepoGraphDetails(repo, FakeProjectsEnvironment(), root: pathOf('drop-plan'));
+      final String? combined = (await details.squashPlan(
+        GraphSquash(from: <String>[second], into: first, paths: const <String>['b.txt']),
+      )).combinedDescription;
+      expect(combined, allOf(contains('target text'), contains('source text')));
     });
 
     test('new with no target sits on @ (the CLI default)', () async {
@@ -1525,6 +1644,32 @@ void main() {
       expect(const GraphSplit('k', message: <String>['Part'], hunks: hunks).command, 'jj split -r k -i -m Part');
       expect(const GraphCommit('w', message: <String>['']).pendingKeys, <String>{'w'});
       expect(const GraphSplit('k', message: <String>[''], paths: <String>['a']).pendingKeys, <String>{'k'});
+    });
+
+    test('Story 10.27: a dropped squash (paths or -i) and split (-A / -B, no -m)', () {
+      const hunks = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.hunks('a.txt', <HunkKey>[])]);
+      expect(
+        const GraphSquash(from: <String>['a'], into: 't', paths: <String>['a.txt']).command,
+        'jj squash --from a --into t root:a.txt',
+      );
+      expect(
+        const GraphSquash(from: <String>['a'], into: 't', paths: <String>['a.txt'], hunks: hunks).command,
+        'jj squash -i --from a --into t',
+      );
+      expect(
+        const GraphSplit('a', message: null, paths: <String>['a.txt'], insertAfter: <String>['t']).command,
+        'jj split -r a -A t root:a.txt',
+      );
+      expect(
+        const GraphSplit('a', message: null, hunks: hunks, insertBefore: <String>['t']).command,
+        'jj split -r a -B t -i',
+      );
+      expect(const GraphSplit('a', message: null, insertBefore: <String>['t']).pendingKeys, <String>{'a', 't'});
+      const what = GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'a.txt');
+      final GraphSquash edited = const GraphSquash(from: <String>['a'], into: 't', what: what).withEditedDescription(
+        'D\n',
+      );
+      expect((edited.editedDescription, edited.into, edited.what), ('D\n', 't', what));
     });
 
     test('pending keys are the changes the action names', () {

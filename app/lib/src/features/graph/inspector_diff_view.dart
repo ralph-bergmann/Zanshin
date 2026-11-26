@@ -65,6 +65,8 @@ class InspectorDiffView extends StatelessWidget {
     this.onContextLinesChanged,
     this.copyPath,
     this.lineMenu,
+    this.partSource,
+    this.lifted,
     super.key,
   }) : assert(onWhitespaceChanged == null || optionsMenu != null, 'The diff options menu needs its controller.');
 
@@ -123,6 +125,12 @@ class InspectorDiffView extends StatelessWidget {
 
   /// Toggles a part's pick.
   final ValueChanged<HunkKey>? onPartToggled;
+
+  /// Wraps a part's checkbox as a drag source (Story 10.27, [InspectorDiffHunk.partSource]); null: none.
+  final InspectorPartSource? partSource;
+
+  /// Whether a diff drag carries a hunk's sections (Story 10.27, [InspectorDiffHunk.lifted]); null: never.
+  final InspectorHunkLifted? lifted;
 
   /// Whether the mode change is picked; null: no mode checkbox.
   final bool? modePicked;
@@ -1121,6 +1129,8 @@ class _DiffViewFrame extends StatelessWidget {
               partPicked: view.partPicked,
               onPartToggled: view.onPartToggled,
               lineMenu: view.lineMenu,
+              partSource: view.partSource,
+              lifted: view.lifted,
             );
     } else {
       body = const SizedBox.shrink();
@@ -1306,6 +1316,8 @@ class _DiffBody extends StatefulWidget {
     required this.partPicked,
     required this.onPartToggled,
     required this.lineMenu,
+    required this.partSource,
+    required this.lifted,
     super.key,
   });
 
@@ -1321,6 +1333,8 @@ class _DiffBody extends StatefulWidget {
   final bool Function(HunkKey part)? partPicked;
   final ValueChanged<HunkKey>? onPartToggled;
   final List<ZsMenuEntry> Function(BuildContext context, int line)? lineMenu;
+  final InspectorPartSource? partSource;
+  final InspectorHunkLifted? lifted;
 
   @override
   State<_DiffBody> createState() => _DiffBodyState();
@@ -1645,6 +1659,8 @@ class _DiffBodyLines extends StatelessWidget {
                   wordMarks: widget.wordMarks,
                   partPicked: widget.partPicked,
                   onPartToggled: widget.onPartToggled,
+                  partSource: widget.partSource,
+                  lifted: widget.lifted,
                   hotPart: hot?.hunk == i ? hot?.part : null,
                   onHotPart: (part) => controller.hover(i, part),
                   onLineMenu: lineMenu == null

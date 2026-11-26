@@ -1779,6 +1779,60 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get dropMoveInto => 'Move into this change';
+
+  @override
+  String get dropNewAfter => 'Into a new change after';
+
+  @override
+  String get dropNewBefore => 'Into a new change before';
+
+  @override
+  String get dragHintDiff => 'Drop on the change it belongs to';
+
+  @override
+  String dragDiffFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dragDiffHunksOf(int count, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hunks of $name',
+      one: 'a hunk of $name',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String dragDiffHunksFrom(int count, int files) {
+    return '$count hunks from $files files';
+  }
+
+  @override
+  String toastMovedInto(String what, String target) {
+    return 'Moved $what into $target';
+  }
+
+  @override
+  String toastMovedNewAfter(String what, String target) {
+    return 'Moved $what into a new change after $target';
+  }
+
+  @override
+  String toastMovedNewBefore(String what, String target) {
+    return 'Moved $what into a new change before $target';
+  }
+
+  @override
   String get dragBackwardsWarning => 'Moves the bookmark back. A push drops the later commits from the shared branch.';
 
   @override

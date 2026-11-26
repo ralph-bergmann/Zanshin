@@ -94,6 +94,47 @@ DropActions _bookmarkRows(ActionOutcome outcome) => DropActions(
 
 const _source = GraphChangeDrag(key: 'kmnvxoqpzz', changeId: 'kmnvxoqpzz', prefix: 2, short: 'kmnvxoqp');
 
+/// What Rust answers for a selection (Story 9.31): `squash` at `-o`, `split` at `-A` / `-B`.
+DropActions _selectionRows({
+  ActionOutcome squash = _available,
+  ActionOutcome after = _available,
+  ActionOutcome before = _available,
+}) => DropActions(
+  actions: <DropAction>[
+    DropAction(verb: DropVerb.squash, location: 0, outcome: squash),
+    DropAction(verb: DropVerb.split, location: 1, outcome: after),
+    DropAction(verb: DropVerb.split, location: 2, outcome: before),
+  ],
+);
+
+const _k2 = HunkKey(oldStart: 9, oldCount: 0, newStart: 10, newCount: 3);
+
+/// Story 10.27: `a.txt` whole (3 hunks, +5 −2) out of `kmnvxoqpzz`.
+GraphDiffDrag _wholeDiff({String key = 'kmnvxoqpzz'}) => GraphDiffDrag(
+  key: key,
+  short: key.substring(0, key.length.clamp(0, 8)),
+  files: const <FileSelection>[FileSelection.whole('a.txt')],
+  left: const <String>['p0'],
+  what: const GraphDiffWhat(files: 1, hunks: 3, whole: true, name: 'a.txt'),
+  status: 'M',
+  added: 5,
+  removed: 2,
+);
+
+/// Story 10.27: `a.txt` whole and part `_k2` of `b.txt`.
+const _partialDiff = GraphDiffDrag(
+  key: 'kmnvxoqpzz',
+  short: 'kmnvxoqp',
+  files: <FileSelection>[
+    FileSelection.whole('a.txt'),
+    FileSelection.hunks('b.txt', <HunkKey>[_k2]),
+  ],
+  left: <String>['p0'],
+  what: GraphDiffWhat(files: 2, hunks: 4, whole: false),
+  added: 8,
+  removed: 2,
+);
+
 /// A drop port whose answers a test scripts; each call waits on its own completer while [hold] is set.
 class _Drops implements GraphDrops {
   final calls = <(DropSource, List<DropLocation>)>[];
@@ -132,7 +173,7 @@ void main() {
         targetShort: 'vruxwmqv',
         actions: _changeRows(_available),
       );
-      expect(p.rows.map((r) => r.kind), GraphDropKind.values.where((k) => k != GraphDropKind.bookmark));
+      expect(p.rows.map((r) => r.kind), GraphDropKind.values.take(GraphDropKind.duplicate.index + 1));
       expect(p.rows.map((r) => r.group).toSet(), <GraphDropGroup>{
         GraphDropGroup.move,
         GraphDropGroup.place,
@@ -233,6 +274,95 @@ void main() {
         bookmark('feat{x}', 'kmnvxoqp', _available).command,
       ];
       expect(commands, File('../test-fixtures/commands/drop-menu.txt').readAsLinesSync());
+    });
+
+    test('Story 10.27: a diff gets Move into, after and before; a refused one drops out; whole files run paths', () {
+      final GraphDropPreview p = graphDropRows(
+        _wholeDiff(),
+        targetKey: 'vruxwmqvzz',
+        targetShort: 'vruxwmqv',
+        actions: _selectionRows(after: _refused('jj.immutable', 'its child is immutable')),
+      );
+      expect(p.rows.map((r) => r.kind), <GraphDropKind>[GraphDropKind.moveInto, GraphDropKind.newBefore]);
+      expect(p.rows.map((r) => r.label(_en)), <String>['Move into this change', 'Into a new change before']);
+      expect(p.rows.map((r) => r.short), <String>['squash', 'split -B']);
+      expect(p.rows.map((r) => r.glyph), <String>[ZI.squashInto, ZI.insertBefore]);
+      expect(p.refusal, isNull, reason: 'a refusal shows only when no row is left');
+      expect(p.rows.first.command, 'jj squash --from kmnvxoqp --into vruxwmqv root:a.txt');
+      final squash = p.rows.first.action as GraphSquash;
+      expect(squash.from, <String>['kmnvxoqpzz']);
+      expect(squash.into, 'vruxwmqvzz');
+      expect(squash.paths, <String>['a.txt']);
+      expect(squash.hunks, isNull);
+      expect(squash.what, _wholeDiff().what);
+      expect(p.rows.last.command, 'jj split -r kmnvxoqp -B vruxwmqv root:a.txt', reason: 'no -m');
+      final split = p.rows.last.action as GraphSplit;
+      expect(split.insertBefore, <String>['vruxwmqvzz']);
+      expect(split.message, isNull);
+      expect(p.rows.every((r) => !r.combine), isTrue);
+
+      final GraphDropPreview after = graphDropRows(
+        _wholeDiff(),
+        targetKey: 't',
+        targetShort: 't',
+        actions: _selectionRows(squash: _noOp, before: _refused('jj.root')),
+      );
+      expect(after.rows.single.command, 'jj split -r kmnvxoqp -A t root:a.txt');
+      final GraphDropPreview none = graphDropRows(
+        _wholeDiff(),
+        targetKey: 't',
+        targetShort: 't',
+        actions: _selectionRows(squash: _refused('jj.immutable', 't is immutable'), after: _noOp, before: _noOp),
+      );
+      expect(none.rows, isEmpty);
+      expect(none.refusal, 't is immutable');
+    });
+
+    test('Story 10.27: a partial pick runs -i with the selection; only a whole Move into combines', () {
+      const combines = ActionOutcome(
+        status: ActionStatus.available,
+        refusal: null,
+        combinedDescriptionNeeded: true,
+        allowBackwardsNeeded: false,
+      );
+      final GraphDropPreview partial = graphDropRows(
+        _partialDiff,
+        targetKey: 'tt',
+        targetShort: 't',
+        actions: _selectionRows(squash: combines),
+      );
+      expect(partial.rows.map((r) => r.command), <String>[
+        'jj squash -i --from kmnvxoqp --into t',
+        'jj split -r kmnvxoqp -A t -i',
+        'jj split -r kmnvxoqp -B t -i',
+      ]);
+      final squash = partial.rows.first.action as GraphSquash;
+      expect(squash.paths, isEmpty);
+      expect(squash.hunks?.left, <String>['p0']);
+      expect(squash.hunks?.files.map((f) => (f.path, f.whole, f.hunks)), <(String, bool, List<HunkKey>)>[
+        ('a.txt', true, const <HunkKey>[]),
+        ('b.txt', false, const <HunkKey>[_k2]),
+      ]);
+      expect(partial.rows.first.combine, isFalse, reason: 'a partial pick never empties its source');
+      final GraphDropPreview whole = graphDropRows(
+        _wholeDiff(),
+        targetKey: 'tt',
+        targetShort: 't',
+        actions: _selectionRows(squash: combines),
+      );
+      expect(whole.rows.first.combine, isTrue);
+      expect(_partialDiff.source, isA<SelectionDropSource>());
+      expect((_partialDiff.source as SelectionDropSource).paths, <String>['a.txt', 'b.txt']);
+    });
+
+    test('Story 10.27: the label names one file, N files, a hunk of x, N hunks of x or N hunks from M files', () {
+      String label(int files, int hunks, {bool whole = true, String? name}) =>
+          graphDiffLabel(_en, GraphDiffWhat(files: files, hunks: hunks, whole: whole, name: name));
+      expect(label(1, 3, name: 'a.txt'), 'a.txt');
+      expect(label(3, 7), '3 files');
+      expect(label(1, 1, whole: false, name: 'a.txt'), 'a hunk of a.txt');
+      expect(label(1, 2, whole: false, name: 'a.txt'), '2 hunks of a.txt');
+      expect(label(2, 4, whole: false), '4 hunks from 2 files');
     });
 
     test('bookmarks with @ or a remote never drag', () {
@@ -385,6 +515,77 @@ void main() {
         unawaited(drag.drop());
         async.flushMicrotasks();
         expect(ran.ran.single.$1.command, 'jj rebase -s kmnvxoqpzz -o t', reason: 'released on the card');
+      });
+    });
+
+    test('Story 10.27: a diff released before the menu runs Move into; the menu arms as for a change', () {
+      fakeAsync((async) {
+        drops.answer = (_, _) => _selectionRows();
+        drag
+          ..start(_wholeDiff(), Offset.zero)
+          ..hover('t');
+        async.elapse(graphDropDebounce);
+        expect(drag.highlightedRow?.kind, GraphDropKind.moveInto);
+        unawaited(drag.drop());
+        async.flushMicrotasks();
+        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root:a.txt');
+        expect(ran.ran.single.$2, isNull, reason: 'no card glides');
+        drag
+          ..start(_wholeDiff(), Offset.zero)
+          ..hover('t');
+        async.elapse(graphDropDebounce + graphDropMenuDelay);
+        expect(drag.menuOpen, isTrue);
+        drag.hover('t', menuRow: 2);
+        unawaited(drag.drop());
+        async.flushMicrotasks();
+        expect(ran.ran.last.$1.command, 'jj split -r kmnvxoqpzz -B t root:a.txt');
+      });
+    });
+
+    test('Story 10.27: a combine row goes to combine with its command; run is not called', () {
+      fakeAsync((async) {
+        final combined = <(GraphSquash, String)>[];
+        drag.combine = (squash, command) async => combined.add((squash, command));
+        drops.answer = (_, _) => _selectionRows(
+          squash: const ActionOutcome(
+            status: ActionStatus.available,
+            refusal: null,
+            combinedDescriptionNeeded: true,
+            allowBackwardsNeeded: false,
+          ),
+        );
+        drag
+          ..shortOf = ((key) => key.substring(0, 1))
+          ..start(_wholeDiff(), Offset.zero)
+          ..hover('tt');
+        async.elapse(graphDropDebounce);
+        unawaited(drag.drop());
+        async.flushMicrotasks();
+        expect(ran.ran, isEmpty);
+        expect(combined.single.$1.into, 'tt');
+        expect(combined.single.$2, 'jj squash --from kmnvxoqp --into t root:a.txt');
+        expect(drag.holding, isFalse);
+      });
+    });
+
+    test('Story 10.27: a combine row with no combine set runs its squash', () {
+      fakeAsync((async) {
+        drops.answer = (_, _) => _selectionRows(
+          squash: const ActionOutcome(
+            status: ActionStatus.available,
+            refusal: null,
+            combinedDescriptionNeeded: true,
+            allowBackwardsNeeded: false,
+          ),
+        );
+        drag
+          ..start(_wholeDiff(), Offset.zero)
+          ..hover('t');
+        async.elapse(graphDropDebounce);
+        expect(drag.highlightedRow?.combine, isTrue);
+        unawaited(drag.drop());
+        async.flushMicrotasks();
+        expect(ran.ran.single.$1.command, 'jj squash --from kmnvxoqpzz --into t root:a.txt');
       });
     });
 
@@ -809,6 +1010,40 @@ void main() {
       model.dispose();
     });
 
+    testWidgets("Story 10.27: a diff drag holds the shell's item drag until it ends", (tester) async {
+      useShellWindow(tester);
+      final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+      final model = GraphViewModel()..init(source, actions: _Actions(), drops: _Drops());
+      final shell = ShellController();
+      addTearDown(shell.dispose);
+      await tester.pumpWidget(
+        shellHost(
+          ShellScope(
+            controller: shell,
+            layout: const ShellLayout(
+              panelWidth: 300,
+              inspectorWidth: 460,
+              collapsed: false,
+              insets: GraphInsets(top: 0, left: 0, right: 0, bottom: 0, inspectorWidth: 0, minimapWidth: 0),
+              panelMax: 440,
+              inspectorMax: 720,
+            ),
+            child: GraphView(model: model),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(shell.itemDragging, isFalse);
+      expect(model.drag.start(_wholeDiff(key: 'a'), _centre(tester, 'a')), isTrue);
+      await tester.pump();
+      expect(shell.itemDragging, isTrue, reason: 'the diff drag holds the shell');
+      model.drag.cancel();
+      await tester.pumpAndSettle();
+      expect(shell.itemDragging, isFalse, reason: 'the drag released the shell');
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+
     testWidgets('under a window zoom the ghost sits at the pointer and the drop origin is the ghost in the viewport '
         '(Story 11.20)', (tester) async {
       useShellWindow(tester);
@@ -974,6 +1209,57 @@ void main() {
       expect(drops.calls, isEmpty);
       await mouse.up();
       await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      model.dispose();
+    });
+
+    testWidgets('Story 10.27: a diff drag marks its card "from" at full opacity, shows its words and runs on release', (
+      tester,
+    ) async {
+      useShellWindow(tester);
+      final source = ScriptedGraphSource(respond: (_) => _opLayout(<String>['a', 'b', 'c'], 'op1'));
+      final drops = _Drops()..answer = (_, _) => _selectionRows();
+      final actions = _Actions();
+      final model = GraphViewModel()..init(source, actions: actions, drops: drops);
+      await tester.pumpWidget(shellHost(GraphView(model: model)));
+      await tester.pumpAndSettle();
+      final GraphDrag drag = model.drag;
+      final Offset from = _centre(tester, 'a');
+      expect(drag.start(_wholeDiff(key: 'a'), from), isTrue);
+      await tester.pump();
+      expect(_cards(tester).dragFrom.value, 'a');
+      final RenderGraphViewport viewport = tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+      expect(viewport.opacityOf?.call(model.layout!.indexOfKey('a')!) ?? 1, 1, reason: 'the source is not dimmed');
+      expect(find.descendant(of: find.byType(ZsDragGhost), matching: find.text('a.txt')), findsOneWidget);
+      expect(find.text('+5'), findsOneWidget);
+      expect(find.text(_en.dragHintDiff), findsOneWidget);
+
+      // Over its own card nothing is a target.
+      drag.move(from + const Offset(1, 1));
+      await tester.pump(graphDropDebounce);
+      await tester.pump();
+      expect(drops.calls, isEmpty);
+      expect(_dropTarget(tester), isNull);
+
+      drag.move(_centre(tester, 'c'));
+      await tester.pump(graphDropDebounce);
+      await tester.pump();
+      expect(_dropTarget(tester), 'c');
+      expect(find.text('jj squash --from a --into c root:a.txt'), findsOneWidget, reason: 'the default row\'s command');
+      unawaited(drag.drop());
+      await tester.pumpAndSettle();
+      expect(actions.ran.single.command, 'jj squash --from a --into c root:a.txt');
+      expect(_cards(tester).dragFrom.value, isNull);
+
+      // Esc: no call, the "from" state clears.
+      drag.start(_wholeDiff(key: 'a'), from);
+      await tester.pump();
+      expect(_cards(tester).dragFrom.value, 'a');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(drag.payload, isNull);
+      expect(_cards(tester).dragFrom.value, isNull);
+      expect(actions.ran, hasLength(1));
       await tester.pumpWidget(const SizedBox());
       model.dispose();
     });

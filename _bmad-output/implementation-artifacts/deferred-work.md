@@ -3495,3 +3495,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Zanshin writes no `args` attribute into its operations.** Low.
   - Seen while tracing the pushes above: CLI operations carry `args: jj …` in `jj op log`, Zanshin's carry nothing.
   - **Follow-up:** none. Ralph decided (2026-11-22): leave it, as ADR-0003 says (Zanshin has no command line).
+
+## Surfaced in Story 10.27 (bmad-build-auto, 2026-11-26)
+
+- **The diff drag's look was not checked in the running app.** Low.
+  - Unattended run with targeted checks only: the diff ghost (status box, label or hunk symbol, ±), the lifted file rows and hunks, and the source card's dashed "from" border were not compared with the DS cards (DragGhost, FileRow / DiffHunk `lifted`, ChangeCard `is-drag-from`) through Marionette; widget tests pin values only (`app/lib/src/features/graph/graph_view.dart`, `inspector_file_row.dart`, `inspector_diff_hunk.dart`, `render_graph_card.dart`).
+  - **Follow-up:** a console-session Marionette check of a file and a hunk drag over a card.
+- **No test shows a single-hunk drag's ghost with the hunk's symbol.** Low.
+  - `_PartBox` passes `hunk.symbol` (`app/lib/src/features/graph/inspector_diff_hunk.dart`) and the ghost shows `symbol ?? label` (`graph_view.dart`); tests call `diffDragOf(…, symbol:)` directly and the ghost test uses a whole-file payload, so a lost symbol would not fail any test.
+  - **Follow-up:** a GraphView-plus-inspector widget test that drags a part box of a hunk with a symbol and finds it in the ghost.
+- **The hunk drag source is the part's checkbox cell, a marked proposal.** Low.
+  - Story 10.27 names "a hunk header, whose grip shows on hover"; Story 10.43 removed the header and its grip (DS `DiffHunk` lost `onGrab`), so the part's hover-revealed checkbox cell starts a hunk drag (spec Design Notes); a click still toggles the part.
+  - **Follow-up:** Ralph confirms the handle, or a design round places a grip.
