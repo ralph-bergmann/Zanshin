@@ -5,7 +5,7 @@ created: '2026-11-27'
 status: 'done'
 baseline_revision: 'af859c0561797ca3c3644575d00c1ed2821f3767'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
 warnings: ['oversized']
@@ -126,6 +126,52 @@ deferred:
   - `[false]` `[reject]` (intent) The spec says the rect is read at layout time, the code reads it at build time — the fix edits this build's spec; the code carries a `shortcut:` comment for the limit.
   - `[false]` `[reject]` (intent) Tests for the old behaviour were removed — the intent removes copy-on-click and the jump; one test asserts the jump is gone.
 
+### 2026-11-27 — Review pass (follow-up)
+- verdicts: 42 findings — high 0, medium 1, low 30, false 10, maybe-false 1
+- findings:
+  - `[low]` `[patch]` (verification-gap) A drag that starts while the peek is open closing it is untested (the only drag test starts before the peek opens) — test added: open the peek, start `graph.drag`, the peek goes and stays gone.
+  - `[low]` `[patch]` (verification-gap) The lit look while keyboard-focused or while the peek is open is untested (only the hovered look) — the Tab test checks the solid accent underline and `--text` id on focus; the rest-and-move test checks it with the pointer on the peek.
+  - `[low]` `[reject]` (verification-gap, other) carried: `need()` never retries after a failed `loadOne` — a failed single-commit read is rare and the fix needs a result channel and a retry trigger; the skeleton and the bare label stay correct, only incomplete.
+  - `[false]` `[reject]` (intent) The time part decides the calendar day first, against the literal "minutes when under an hour" — epics.md:13448 orders the time "as the relative dates do", and they decide the calendar day first; the diff implements the source's reading.
+  - `[false]` `[reject]` (intent) Only focus-visible focus opens the peek, not any focus — the intent says "keyboard focus"; a mouse click that focuses the id must not open a peek (Design Notes).
+  - `[false]` `[reject]` (intent) A failed copy closes the peek and the popover takes its place — the intent's Copy-fails row asks for the popover with the selectable id and says nothing of the peek staying; nothing is lost.
+  - `[low]` `[reject]` (intent) carried: the distance line can read just "right below" — only without timestamps or with clock skew; new wording needs another string for a rare state.
+  - `[medium]` `[defer]` (intent) carried: all evidence is widget and unit level, the real app was not run — the existing real-app witness deferral covers it.
+  - `[low]` `[reject]` (intent) The 8 px bridge as hover region is untested — the bridge is padding inside the card's own opaque `MouseRegion` (Design Notes), so the card-hover test exercises the same region.
+  - `[low]` `[reject]` (intent) The left-edge clamp is untested — one clamp expression covers both edges and the right edge is tested.
+  - `[low]` `[reject]` (intent) A failed fetch leaving the skeleton in the inspector is untested — `GraphContent.loadOne`'s failure (logged, nothing cached) and the inspector's skeleton are each tested; the pair adds no branch.
+  - `[low]` `[patch]` (intent) The lit look while keyboard-focused or with the peek open is untested — same as the verification-gap row; patched there.
+  - `[low]` `[patch]` (intent) A drag starting with the peek open is untested — same as the verification-gap row; patched there.
+  - `[low]` `[reject]` (blind) carried: the absent parent is plain text, not focusable, its reason only in the tooltip — the intent orders exactly that: plain text, no link, today's tooltip.
+  - `[low]` `[reject]` (blind) carried: menu copy and peek copy fail differently — the menu copy follows the ref chips' menu path, the peek button the `_CopyId` path the intent names; unifying them changes the chips too.
+  - `[low]` `[reject]` (blind) `_ParentLink` has no key, so its State carries `_dismissed` and "Copied" to the next parent — `_dismissed` carrying over keeps the next parent's peek closed until the pointer leaves, Select's own rule; "Copied" shows only if Select follows a copy within 1.3 s and the pointer comes back in time; the fix adds a reset branch.
+  - `[low]` `[reject]` (blind) carried: a failed `loadOne` is never retried by the link — see the verification-gap row.
+  - `[low]` `[reject]` (blind) carried: `loadOne` does not check the page queue's in-flight requests — one duplicate read of one commit, no wrong result.
+  - `[false]` `[reject]` (blind) `_ParentLinkBody` hides the id when `indexOfKey` is null — `parentKey` comes from `layout.keyOf` on the same layout (`_parentInLayout`), so the lookup cannot be null there.
+  - `[low]` `[patch]` (blind) The `shortcut:` note does not cover a keyboard-opened peek or a resize — the note now names scrolling and resizing and that a keyboard-opened peek can stay longer.
+  - `[low]` `[reject]` (blind) The peek covers the id when it fits neither below nor above; the bridge strips swallow hover and clicks under them — carried for the no-fit case (windows that short are not met in everyday use); the bridge is part of the peek's hover region by the intent and exists only while the peek shows.
+  - `[false]` `[reject]` (blind) carried: `_close(now: true)` has a dead `portal.hide()` and notifies twice — the guarded hide covers a fade already at 0; the extra notify is one rebuild.
+  - `[false]` `[reject]` (blind) carried: "Press to select it" belongs in the semantics hint — the intent specifies the label text as written.
+  - `[false]` `[reject]` (blind) An empty `actions` list shows neither buttons nor hint — the only caller passes two buttons, so `actions` is never empty.
+  - `[low]` `[reject]` (blind) carried: the distance line can read just "right below" — see the intent row.
+  - `[low]` `[reject]` (blind) `graphCardsBetween` scans every node per rebuild and force-unwraps — carried for the walk (it runs only while a peek is open); `isFolded` implies a run and a stack node (graph_layout.dart:184-187), so the unwraps hold.
+  - `[low]` `[patch]` (blind) `ZsButton.iconColor` also recolours the busy spinner and a disabled icon — a disabled or busy button keeps the variant's icon colour; test added in `zs_button_test.dart`.
+  - `[low]` `[reject]` (blind) The peek's `_CopyIdController` carries an unused fade and portal, and `warmFor` is ignored with `bubble: false` — no user-visible effect; a narrower helper is a refactor of shared code.
+  - `[low]` `[reject]` (blind) No tests for Shift+Tab back to the id, the `anchor == null` branch, a reopen after a failed copy, or other distance texts through the inspector — the distance texts are unit-tested in `graph_peek_test.dart`; the rest are single-line paths.
+  - `[low]` `[reject]` (blind) carried: the Widgetbook sample uses English literals — the catalogue is a visual sample, as its other use cases build theirs.
+  - `[low]` `[reject]` (edge-case) carried: no retry after a failed `loadOne` — see the verification-gap row.
+  - `[low]` `[reject]` (edge-case) carried: `loadOne` may fetch a commit the page queue is fetching too — see the blind row.
+  - `[false]` `[reject]` (edge-case) A divergent or hidden parent copies its change id, not the shown commit id — the intent orders Copy change id = `layout.changeIdOf`, and the button names a change id.
+  - `[maybe-false]` `[reject]` (edge-case) In the stale state a direct edge to a stack node copies the synthetic key and `loadOne` sends a bogus commit id — would need whether a shown child's direct parent edges end at a stack node; if true it is low: the stale branch lasts only until `show` answers, and copying its key predates the story.
+  - `[low]` `[reject]` (edge-case) carried: a peek that fits neither below nor above overlaps the id — windows that short are not met in everyday use.
+  - `[false]` `[reject]` (edge-case) `menuClosed` runs on a disposed controller — `ZsMenuController` reports it in a microtask; `_sync` then only starts timers whose callbacks check `_disposed`, and notifies only through the fade branch, which needs a showing portal (`menuOpened` hid it).
+  - `[low]` `[reject]` (edge-case) The State reused for the next parent carries `_dismissed` and "Copied" — same as the blind row; rejected there.
+  - `[false]` `[reject]` (edge-case) An empty `actions` list draws nothing — same as the blind row.
+  - `[low]` `[patch]` (edge-case) `iconColor` overrides the disabled and busy look — same as the blind row; patched there.
+  - `[low]` `[reject]` (edge-case) A non-`PlatformException` from the menu's clipboard write is uncaught — `Clipboard.setData` runs on the engine's built-in platform channel; a `MissingPluginException` is met only in tests without a mock; the chips' menus catch the same.
+  - `[low]` `[reject]` (edge-case) carried: the absent parent cannot be copied by keyboard or VoiceOver — see the blind row.
+  - `[low]` `[reject]` (edge-case) carried: Esc does not close a peek opened by the pointer while focus is elsewhere — the approved study handles Esc on the focused id only (parent-peek-study.jsx:79).
+
 ## Design Notes
 
 The peek controller follows `_LegendControl` (gap legend): enter/leave counting over the id and the peek, a focus flag, one timer for open (`delayPeek`) and close (150 ms, the story's figure — `ZsMotion` has no 150 ms close token, so it is a local constant), an `OverlayPortal` with a fade. The id's hover and keyboard focus are read from the `ZsControlCore` `WidgetStatesController` (`hovered`, `focused` = focus visible), so a mouse click that focuses the id does not open a peek.
@@ -156,6 +202,14 @@ Placement uses a `SingleChildLayoutDelegate` in a `Positioned.fill` overlay chil
 - The catalogue's "Peek / Open" was looked at through Marionette in Night by the implementation run; Paper was not checked.
 - Not run, per the story-loop gate rule: `cargo make test` / `test-full` / `coverage`. No Rust, FFI or schema changed, so no cargo test, clippy, codegen or parity oracle applies.
 
+**Verification notes (follow-up review pass, 2026-11-27, after its patches):**
+- `cargo make test-app test/features/graph/graph_inspector_test.dart test/features/graph/graph_peek_test.dart test/features/graph/graph_content_test.dart test/l10n` -- 274 tests passed (the new drag-close test; the lit-look checks in two existing tests).
+- `cd packages/zanshin_ui && flutter test test/controls` -- 309 tests passed (the new disabled/busy `iconColor` test).
+- `cargo make --allow-private test-dart-analyze` -- 0 findings in code changed after `b07be97b`.
+- `cargo make --allow-private test-ui-analyze` -- first 1 finding (`avoid_redundant_argument_values` in the new test), fixed; then 0 findings in code changed after `b07be97b`.
+- `dart format --set-exit-if-changed` -- `app` (lib, test, widgetbook) 355 files, 0 changed; `packages/zanshin_ui` (lib, test) 136 files, 0 changed.
+- Not run, per the story-loop gate rule: `cargo make test` / `test-full` / `coverage`. No Rust, FFI, schema or l10n changed.
+
 ## Auto Run Result
 
 Status: done
@@ -178,3 +232,21 @@ Status: done
 **Verification.** See the verification notes: the touched app tests (273 passed), the `zanshin_ui` control tests (308 passed), both analyze steps (0 findings in changed code) and `dart format` (clean). The full gate was not run, per the story-loop gate rule.
 
 **Residual risks.** The peek keeps its place if the inspector scrolls under a resting pointer (`shortcut:` comment). Esc does not close a peek opened by hover while focus is elsewhere (the study's behavior). A failed single-commit read is not retried by the link. No test for the peek reopening after Esc with focus in the peek.
+
+### Follow-up review pass (2026-11-27)
+
+**Summary.** A fresh four-layer review of the finished change. Four entries patched, all low: tests for a drag closing an open peek and for the link's lit look on keyboard focus and with the pointer on the peek; `ZsButton.iconColor` no longer overrides a disabled or busy button's icon; the `shortcut:` note on the peek's anchor names a resize and a keyboard-opened peek.
+
+**Files changed.**
+- `app/test/features/graph/graph_inspector_test.dart` -- drag-close test; lit-look checks in the Tab test and the rest-and-move test.
+- `app/lib/src/features/graph/graph_inspector.dart` -- the `shortcut:` comment on the peek anchor.
+- `packages/zanshin_ui/lib/src/controls/zs_button.dart` -- `iconColor` applies only to an enabled, idle button; doc updated.
+- `packages/zanshin_ui/test/controls/zs_button_test.dart` -- disabled and busy keep the variant's icon colour.
+
+**Review findings.** 42 findings: 4 entries patched (low 4, 7 rows), 1 carried deferral (the real-app witness, already in `deferred:`; nothing new deferred, so nothing added to deferred-work.md), the rest rejected (10 false, 1 maybe-false with an if-true low grade, 23 low) with reasons in the triage log.
+
+**Follow-up review recommendation:** false. This follow-up pass patched no high (patched counts: high 0, medium 0, low 4), so the work has converged.
+
+**Verification.** See the follow-up verification notes: the touched app tests (274 passed), the `zanshin_ui` control tests (309 passed), both analyze steps (0 findings in changed code) and `dart format` (clean). The full gate was not run, per the story-loop gate rule.
+
+**Residual risks.** Unchanged from the first pass, plus: the stale-state meta line may link a stack node's synthetic key if a direct edge ends at one (maybe-false, low if true).
