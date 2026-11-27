@@ -16,7 +16,7 @@ const _light = AppSettings(appearance: AppearanceSettings(themeMode: ThemeMode.l
 const _darkJson =
     '{\n  "appearance": {\n    "themeMode": "dark",\n    "accentSource": "followMacOS",\n    "density": "compact",\n    "zoom": 100\n  },\n'
     '  "layout": {\n    "inspectorWidth": 460.0,\n    "panelWidth": 300.0,\n'
-    '    "inspectorFilesNarrow": 0.38,\n    "inspectorFilesWide": 0.34\n  },\n'
+    '    "inspectorFilesWidth": 250.0,\n    "inspectorFilesHeight": 160.0\n  },\n'
     '  "general": {\n    "hideControls": true,\n    "diffLayout": "unified",\n    "diffWordMarks": true,\n'
     '    "diffWhitespace": "showAll",\n    "diffFileList": "flat",\n    "editor": null,\n'
     '    "fileMasks": [\n      {\n        "mask": "*.g.dart, *.freezed.dart",\n        "active": false\n      },\n'

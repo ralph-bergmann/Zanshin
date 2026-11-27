@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
     show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting;
@@ -11,6 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../window/installed_code_fonts.dart' show CodeStyleScope;
+import 'diff_pinned.dart';
 import 'diff_word_marks.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'hatch_swatch.dart';
@@ -751,7 +753,7 @@ class _UnifiedHunk extends StatelessWidget {
           top: 0,
           bottom: 0,
           width: pinWidth,
-          child: _Pinned(
+          child: DiffPinned(
             controller: pin.horizontal,
             child: _NoSelect(
               child: Container(
@@ -807,7 +809,7 @@ class _UnifiedHunk extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: gapPin,
-            child: _Pinned(
+            child: DiffPinned(
               controller: pin.horizontal,
               child: Container(
                 key: const ValueKey<String>('inspector-line-pin'),
@@ -922,7 +924,8 @@ class _UnifiedHunk extends StatelessWidget {
 }
 
 /// [view]'s rows side by side: two clipped cells per row, each with its number, whole lines rebuilt by
-/// [pairSideBySide].
+/// [pairSideBySide]. The rows stay in view; the file's horizontal scroll ([DiffPin.horizontal]) moves each cell's
+/// text, its number stays.
 class _SideBySideHunk extends StatelessWidget {
   const _SideBySideHunk({required this.view});
 
@@ -992,7 +995,22 @@ class _SideBySideHunk extends StatelessWidget {
                         ink: left ? look.left : look.right,
                       ),
                     ),
-                  Expanded(child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks, cell: true)),
+                  // The number stays; the text scrolls sideways inside its clipped cell (Story 10.52).
+                  Expanded(
+                    child: ClipRect(
+                      child: DiffPinned(
+                        controller: pin.horizontal,
+                        follows: true,
+                        child: OverflowBox(
+                          fit: OverflowBoxFit.deferToChild,
+                          minWidth: 0,
+                          maxWidth: double.infinity,
+                          alignment: Alignment.centerLeft,
+                          child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks, cell: true),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
               if (!line.text.endsWith('\n')) _noNewline(code, colors, EdgeInsets.zero),
@@ -1184,30 +1202,6 @@ class _NoSelectRecognizer extends PanGestureRecognizer {
   @override
   bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
       globalDistanceMoved.abs() > kPrecisePointerHitSlop;
-}
-
-/// Moves [child] right by [controller]'s offset, so it stays at the visible left edge of a horizontal scroll.
-class _Pinned extends StatelessWidget {
-  const _Pinned({required this.controller, required this.child});
-
-  final ScrollController? controller;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final ScrollController? controller = this.controller;
-    if (controller == null) {
-      return child;
-    }
-    return AnimatedBuilder(
-      animation: controller,
-      child: child,
-      builder: (context, child) => Transform.translate(
-        offset: Offset(controller.hasClients ? math.max(0, controller.offset) : 0, 0),
-        child: child,
-      ),
-    );
-  }
 }
 
 /// [line]'s shown text in [code] and [ink], both layouts' one builder: its [diffWordMarks], if any, on the stronger fill of

@@ -18,9 +18,9 @@ mixin _$LayoutSettings {
 
 /// The inspector's remembered width, `--inspector-w` 460 by default (at least 380, no maximum).
  double get inspectorWidth;/// The left panels' remembered width, `--panel-w` 300 by default (at least 240, no maximum).
- double get panelWidth;/// The files' share of the inspector's split while the files sit above the diff, 0.38 by default.
- double get inspectorFilesNarrow;/// The files' share of the inspector's split while the files sit beside the diff, 0.34 by default.
- double get inspectorFilesWide;
+ double get panelWidth;/// The file list's width while the files sit beside the diff, in points, 250 by default.
+ double get inspectorFilesWidth;/// The file list's height while the files sit above the diff, in points, 160 by default.
+ double get inspectorFilesHeight;
 /// Create a copy of LayoutSettings
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -34,20 +34,20 @@ $LayoutSettingsCopyWith<LayoutSettings> get copyWith => _$LayoutSettingsCopyWith
 @override
 bool operator ==(Object other) {
   final _this = this as LayoutSettings;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is LayoutSettings&&(identical(other.inspectorWidth, _this.inspectorWidth) || other.inspectorWidth == _this.inspectorWidth)&&(identical(other.panelWidth, _this.panelWidth) || other.panelWidth == _this.panelWidth)&&(identical(other.inspectorFilesNarrow, _this.inspectorFilesNarrow) || other.inspectorFilesNarrow == _this.inspectorFilesNarrow)&&(identical(other.inspectorFilesWide, _this.inspectorFilesWide) || other.inspectorFilesWide == _this.inspectorFilesWide));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is LayoutSettings&&(identical(other.inspectorWidth, _this.inspectorWidth) || other.inspectorWidth == _this.inspectorWidth)&&(identical(other.panelWidth, _this.panelWidth) || other.panelWidth == _this.panelWidth)&&(identical(other.inspectorFilesWidth, _this.inspectorFilesWidth) || other.inspectorFilesWidth == _this.inspectorFilesWidth)&&(identical(other.inspectorFilesHeight, _this.inspectorFilesHeight) || other.inspectorFilesHeight == _this.inspectorFilesHeight));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as LayoutSettings;
-  return Object.hash(runtimeType,_this.inspectorWidth,_this.panelWidth,_this.inspectorFilesNarrow,_this.inspectorFilesWide);
+  return Object.hash(runtimeType,_this.inspectorWidth,_this.panelWidth,_this.inspectorFilesWidth,_this.inspectorFilesHeight);
 }
 
 @override
 String toString() {
   final _this = this as LayoutSettings;
-  return 'LayoutSettings(inspectorWidth: ${_this.inspectorWidth}, panelWidth: ${_this.panelWidth}, inspectorFilesNarrow: ${_this.inspectorFilesNarrow}, inspectorFilesWide: ${_this.inspectorFilesWide})';
+  return 'LayoutSettings(inspectorWidth: ${_this.inspectorWidth}, panelWidth: ${_this.panelWidth}, inspectorFilesWidth: ${_this.inspectorFilesWidth}, inspectorFilesHeight: ${_this.inspectorFilesHeight})';
 }
 
 
@@ -58,7 +58,7 @@ abstract mixin class $LayoutSettingsCopyWith<$Res>  {
   factory $LayoutSettingsCopyWith(LayoutSettings value, $Res Function(LayoutSettings) _then) = _$LayoutSettingsCopyWithImpl;
 @useResult
 $Res call({
- double inspectorWidth, double panelWidth, double inspectorFilesNarrow, double inspectorFilesWide
+ double inspectorWidth, double panelWidth, double inspectorFilesWidth, double inspectorFilesHeight
 });
 
 
@@ -75,12 +75,12 @@ class _$LayoutSettingsCopyWithImpl<$Res>
 
 /// Create a copy of LayoutSettings
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? inspectorWidth = null,Object? panelWidth = null,Object? inspectorFilesNarrow = null,Object? inspectorFilesWide = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? inspectorWidth = null,Object? panelWidth = null,Object? inspectorFilesWidth = null,Object? inspectorFilesHeight = null,}) {
   return _then(LayoutSettings(
 inspectorWidth: null == inspectorWidth ? _self.inspectorWidth : inspectorWidth // ignore: cast_nullable_to_non_nullable
 as double,panelWidth: null == panelWidth ? _self.panelWidth : panelWidth // ignore: cast_nullable_to_non_nullable
-as double,inspectorFilesNarrow: null == inspectorFilesNarrow ? _self.inspectorFilesNarrow : inspectorFilesNarrow // ignore: cast_nullable_to_non_nullable
-as double,inspectorFilesWide: null == inspectorFilesWide ? _self.inspectorFilesWide : inspectorFilesWide // ignore: cast_nullable_to_non_nullable
+as double,inspectorFilesWidth: null == inspectorFilesWidth ? _self.inspectorFilesWidth : inspectorFilesWidth // ignore: cast_nullable_to_non_nullable
+as double,inspectorFilesHeight: null == inspectorFilesHeight ? _self.inspectorFilesHeight : inspectorFilesHeight // ignore: cast_nullable_to_non_nullable
 as double,
   ));
 }
@@ -166,10 +166,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( double inspectorWidth,  double panelWidth,  double inspectorFilesNarrow,  double inspectorFilesWide)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( double inspectorWidth,  double panelWidth,  double inspectorFilesWidth,  double inspectorFilesHeight)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _LayoutSettings() when $default != null:
-return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow,_that.inspectorFilesWide);case _:
+return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesWidth,_that.inspectorFilesHeight);case _:
   return orElse();
 
 }
@@ -187,10 +187,10 @@ return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( double inspectorWidth,  double panelWidth,  double inspectorFilesNarrow,  double inspectorFilesWide)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( double inspectorWidth,  double panelWidth,  double inspectorFilesWidth,  double inspectorFilesHeight)  $default,) {final _that = this;
 switch (_that) {
 case _LayoutSettings():
-return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow,_that.inspectorFilesWide);case _:
+return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesWidth,_that.inspectorFilesHeight);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -207,10 +207,10 @@ return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( double inspectorWidth,  double panelWidth,  double inspectorFilesNarrow,  double inspectorFilesWide)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( double inspectorWidth,  double panelWidth,  double inspectorFilesWidth,  double inspectorFilesHeight)?  $default,) {final _that = this;
 switch (_that) {
 case _LayoutSettings() when $default != null:
-return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow,_that.inspectorFilesWide);case _:
+return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesWidth,_that.inspectorFilesHeight);case _:
   return null;
 
 }
@@ -222,17 +222,17 @@ return $default(_that.inspectorWidth,_that.panelWidth,_that.inspectorFilesNarrow
 @JsonSerializable()
 
 class _LayoutSettings implements LayoutSettings {
-  const _LayoutSettings({this.inspectorWidth = 460, this.panelWidth = 300, this.inspectorFilesNarrow = 0.38, this.inspectorFilesWide = 0.34});
+  const _LayoutSettings({this.inspectorWidth = 460, this.panelWidth = 300, this.inspectorFilesWidth = 250, this.inspectorFilesHeight = 160});
   factory _LayoutSettings.fromJson(Map<String, dynamic> json) => _$LayoutSettingsFromJson(json);
 
 /// The inspector's remembered width, `--inspector-w` 460 by default (at least 380, no maximum).
 @override@JsonKey() final  double inspectorWidth;
 /// The left panels' remembered width, `--panel-w` 300 by default (at least 240, no maximum).
 @override@JsonKey() final  double panelWidth;
-/// The files' share of the inspector's split while the files sit above the diff, 0.38 by default.
-@override@JsonKey() final  double inspectorFilesNarrow;
-/// The files' share of the inspector's split while the files sit beside the diff, 0.34 by default.
-@override@JsonKey() final  double inspectorFilesWide;
+/// The file list's width while the files sit beside the diff, in points, 250 by default.
+@override@JsonKey() final  double inspectorFilesWidth;
+/// The file list's height while the files sit above the diff, in points, 160 by default.
+@override@JsonKey() final  double inspectorFilesHeight;
 
 /// Create a copy of LayoutSettings
 /// with the given fields replaced by the non-null parameter values.
@@ -247,18 +247,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _LayoutSettings&&(identical(other.inspectorWidth, inspectorWidth) || other.inspectorWidth == inspectorWidth)&&(identical(other.panelWidth, panelWidth) || other.panelWidth == panelWidth)&&(identical(other.inspectorFilesNarrow, inspectorFilesNarrow) || other.inspectorFilesNarrow == inspectorFilesNarrow)&&(identical(other.inspectorFilesWide, inspectorFilesWide) || other.inspectorFilesWide == inspectorFilesWide));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _LayoutSettings&&(identical(other.inspectorWidth, inspectorWidth) || other.inspectorWidth == inspectorWidth)&&(identical(other.panelWidth, panelWidth) || other.panelWidth == panelWidth)&&(identical(other.inspectorFilesWidth, inspectorFilesWidth) || other.inspectorFilesWidth == inspectorFilesWidth)&&(identical(other.inspectorFilesHeight, inspectorFilesHeight) || other.inspectorFilesHeight == inspectorFilesHeight));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,inspectorWidth,panelWidth,inspectorFilesNarrow,inspectorFilesWide);
+    return Object.hash(runtimeType,inspectorWidth,panelWidth,inspectorFilesWidth,inspectorFilesHeight);
 }
 
 @override
 String toString() {
-    return 'LayoutSettings(inspectorWidth: $inspectorWidth, panelWidth: $panelWidth, inspectorFilesNarrow: $inspectorFilesNarrow, inspectorFilesWide: $inspectorFilesWide)';
+    return 'LayoutSettings(inspectorWidth: $inspectorWidth, panelWidth: $panelWidth, inspectorFilesWidth: $inspectorFilesWidth, inspectorFilesHeight: $inspectorFilesHeight)';
 }
 
 
@@ -269,7 +269,7 @@ abstract mixin class _$LayoutSettingsCopyWith<$Res> implements $LayoutSettingsCo
   factory _$LayoutSettingsCopyWith(_LayoutSettings value, $Res Function(_LayoutSettings) _then) = __$LayoutSettingsCopyWithImpl;
 @override @useResult
 $Res call({
- double inspectorWidth, double panelWidth, double inspectorFilesNarrow, double inspectorFilesWide
+ double inspectorWidth, double panelWidth, double inspectorFilesWidth, double inspectorFilesHeight
 });
 
 
@@ -286,12 +286,12 @@ class __$LayoutSettingsCopyWithImpl<$Res>
 
 /// Create a copy of LayoutSettings
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? inspectorWidth = null,Object? panelWidth = null,Object? inspectorFilesNarrow = null,Object? inspectorFilesWide = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? inspectorWidth = null,Object? panelWidth = null,Object? inspectorFilesWidth = null,Object? inspectorFilesHeight = null,}) {
   return _then(_LayoutSettings(
 inspectorWidth: null == inspectorWidth ? _self.inspectorWidth : inspectorWidth // ignore: cast_nullable_to_non_nullable
 as double,panelWidth: null == panelWidth ? _self.panelWidth : panelWidth // ignore: cast_nullable_to_non_nullable
-as double,inspectorFilesNarrow: null == inspectorFilesNarrow ? _self.inspectorFilesNarrow : inspectorFilesNarrow // ignore: cast_nullable_to_non_nullable
-as double,inspectorFilesWide: null == inspectorFilesWide ? _self.inspectorFilesWide : inspectorFilesWide // ignore: cast_nullable_to_non_nullable
+as double,inspectorFilesWidth: null == inspectorFilesWidth ? _self.inspectorFilesWidth : inspectorFilesWidth // ignore: cast_nullable_to_non_nullable
+as double,inspectorFilesHeight: null == inspectorFilesHeight ? _self.inspectorFilesHeight : inspectorFilesHeight // ignore: cast_nullable_to_non_nullable
 as double,
   ));
 }

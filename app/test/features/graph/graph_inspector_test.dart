@@ -4388,14 +4388,40 @@ void main() {
       }
     }
 
-    test('the split clamps the files: wide 600 → 220 … 268; a narrow 200 keeps the diff 140, the files 48', () {
+    test('the split keeps the files\' size in points: wide 600 → 220 … 268; a narrow 200 keeps the diff 140', () {
       const wide = InspectorSplit(wide: true, extent: 600);
-      expect(wide.files(50 / 588), 220, reason: 'the files\' minimum');
-      expect(wide.files(1), 600 - 12 - 320, reason: 'the diff keeps 320');
-      expect(const InspectorSplit(wide: true, extent: 900).files(.34), closeTo(.34 * 888, 1e-9));
+      expect(wide.files(50), 220, reason: 'the files\' minimum');
+      expect(wide.files(250), 250);
+      expect(wide.files(1000), 600 - 12 - 320, reason: 'the diff keeps 320');
+      expect(const InspectorSplit(wide: true, extent: 900).files(250), 250, reason: 'more room goes to the diff');
       const tiny = InspectorSplit(wide: false, extent: 200);
-      expect(tiny.files(.38), 200 - 12 - 140, reason: 'the diff\'s minimum wins');
-      expect(const InspectorSplit(wide: false, extent: 100).files(.38), 0, reason: 'never below 0');
+      expect(tiny.files(160), 200 - 12 - 140, reason: 'the diff\'s minimum wins');
+      expect(const InspectorSplit(wide: false, extent: 100).files(160), 0, reason: 'never below 0');
+    });
+
+    testWidgets('the files keep their size while the inspector shrinks, give way to the diff\'s 320 and come back', (
+      tester,
+    ) async {
+      unawaited(settings.update((s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWidth: 450))));
+      await pump(tester, width: 900);
+      await settle(tester);
+      expect(axis(tester), Axis.horizontal);
+      double files() => tester.widget<ZsSplitDivider>(divider()).value;
+      double total() => tester.widget<ZsSplitDivider>(divider()).total;
+      expect(files(), 450);
+      await resize(tester, 860);
+      await settle(tester);
+      expect(files(), 450, reason: 'the diff takes the lost width');
+      await resize(tester, 760);
+      await settle(tester);
+      expect(axis(tester), Axis.horizontal);
+      expect(total() - 320, lessThan(450));
+      expect(files(), total() - 320, reason: 'past the diff\'s minimum the files give way');
+      await resize(tester, 900);
+      await settle(tester);
+      expect(files(), 450, reason: 'the files get their size back');
+      expect(settings.value.layout.inspectorFilesWidth, 450, reason: 'resizing writes nothing');
+      await unmount(tester);
     });
 
     testWidgets('the layout follows the width with hysteresis: 760 narrow, 790 wide, 760 wide, 730 narrow', (
@@ -4413,7 +4439,7 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('a dragged divider writes its layout\'s share once, on release; a restart reads it back', (
+    testWidgets('a dragged divider writes its layout\'s size in points once, on release; a restart reads it back', (
       tester,
     ) async {
       await pump(tester, width: 900);
@@ -4432,11 +4458,10 @@ void main() {
       expect(settings.value, stored, reason: 'nothing is written per move');
       await drag.up();
       await tester.pump(const Duration(milliseconds: 500));
-      final double share = dragged / before.total;
-      final Matcher atShare = closeTo(share, 1e-9);
+      expect(before.value, 250, reason: 'the default width');
       final LayoutSettings written = settings.value.layout;
-      expect(written.inspectorFilesWide, atShare);
-      expect(written.inspectorFilesNarrow, 0.38, reason: 'the other layout keeps its share');
+      expect(written.inspectorFilesWidth, dragged);
+      expect(written.inspectorFilesHeight, 160, reason: 'the other layout keeps its size');
       await unmount(tester);
       await settleSettingsWrites(tester, settings);
       final SettingsStore restarted = (await tester.runAsync(
@@ -4448,8 +4473,8 @@ void main() {
         viewed: ProjectViewedStore(restarted, '/r/a'),
         settings: restarted,
       );
-      expect(second.filesShare(wide: true), atShare);
-      expect(second.filesShare(wide: false), 0.38);
+      expect(second.filesSize(wide: true), dragged);
+      expect(second.filesSize(wide: false), 160);
       second
         ..graph.dispose()
         ..dispose();
@@ -4459,26 +4484,25 @@ void main() {
       await pump(tester, width: 900);
       await settle(tester);
       final Finder bar = divider();
-      final ZsSplitDivider before = tester.widget<ZsSplitDivider>(bar);
-      final double total = before.total;
+      expect(tester.widget<ZsSplitDivider>(bar).value, 250);
       // The value changes at once; the write itself settles at teardown (it cannot finish in the fake zone).
-      unawaited(settings.update((s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWide: .5))));
+      unawaited(settings.update((s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWidth: 300))));
       await settle(tester);
       final ZsSplitDivider after = tester.widget<ZsSplitDivider>(bar);
-      expect(after.value, closeTo(.5 * total, 1e-9));
+      expect(after.value, 300);
       await unmount(tester);
     });
 
-    testWidgets('a double-click on the divider writes the layout\'s default share: .34 wide, .38 narrow', (
+    testWidgets('a double-click on the divider writes the layout\'s default size: 250 wide, 160 narrow', (
       tester,
     ) async {
-      for (final (double width, bool wide, double share) in const <(double, bool, double)>[
-        (900, true, .34),
-        (460, false, .38),
+      for (final (double width, bool wide, double size) in const <(double, bool, double)>[
+        (900, true, 250),
+        (460, false, 160),
       ]) {
         unawaited(
           settings.update(
-            (s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWide: .5, inspectorFilesNarrow: .5)),
+            (s) => s.copyWith(layout: s.layout.copyWith(inspectorFilesWidth: 400, inspectorFilesHeight: 130)),
           ),
         );
         await pump(tester, width: width);
@@ -4490,8 +4514,12 @@ void main() {
         await tester.tap(bar);
         await settle(tester);
         final LayoutSettings layout = settings.value.layout;
-        expect(wide ? layout.inspectorFilesWide : layout.inspectorFilesNarrow, closeTo(share, 1e-9));
-        expect(wide ? layout.inspectorFilesNarrow : layout.inspectorFilesWide, .5, reason: 'the other layout stays');
+        expect(wide ? layout.inspectorFilesWidth : layout.inspectorFilesHeight, size);
+        expect(
+          wide ? layout.inspectorFilesHeight : layout.inspectorFilesWidth,
+          wide ? 130 : 400,
+          reason: 'the other layout stays',
+        );
         await tester.pump(const Duration(milliseconds: 500));
         await unmount(tester);
       }

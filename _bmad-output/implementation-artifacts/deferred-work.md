@@ -3535,3 +3535,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The real-app witness (inspector open, narrow graph, the @ card stays clickable) and the Paper/Night check of the new DS states were not run.** Medium (unverified).
   - Unattended run, no Marionette session; `graphPeekPosition` / `graphTooltipPosition` are unit-tested with synthetic rects (`app/test/features/graph/graph_peek_test.dart`), the tag circle and conflict rows in widget tests; the canvas's unobscured area with the inspector open (`app/lib/src/features/graph/graph_canvas.dart`) is only settled in the running app.
   - **Follow-up:** a console-session Marionette run of Ralph's screenshot case, plus the tag circle and the conflict rows against the DS `ChangeCard` / `FileRow` cards in Paper and Night.
+
+## Surfaced in Story 10.52 (bmad-build-auto, 2026-11-27)
+
+- **The real-app witness (Ralph's recording repeated at 110 % zoom) and a look at both diff layouts in Paper and Night were not run.** Medium (unverified).
+  - Unattended run, no Marionette session; the cause is confirmed from the Flutter SDK (`scrollable.dart` `_ScrollableSelectionContainerDelegate`) and Ralph's `settings.json` (`appearance.zoom: 110`), and the widget test copies lines 41–49 instead of 38–46 at 110 % without the fix — `app/lib/src/features/graph/diff_selection_scope.dart`.
+  - **Follow-up:** a console-session Marionette run of Ralph's recording at 110 %, plus side-by-side sideways scrolling and the file list resize in the running inspector.
+- **No test triggers the side-by-side edge replay after a sideways scroll during a selection.** Low.
+  - The `textScroll` shift in `app/lib/src/features/graph/diff_selection_scope.dart` matters only when `StaticSelectionContainerDelegate` replays stored edges (`ensureChildUpdated` / `didChangeSelectables`) after a mid-selection scroll; the copy test at a horizontal offset passes with or without it.
+  - **Follow-up:** a widget test that scrolls sideways while a side-by-side drag is held and extends into an unselected cell, or none.

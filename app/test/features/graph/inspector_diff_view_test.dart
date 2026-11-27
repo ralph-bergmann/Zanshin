@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
@@ -11,6 +12,7 @@ import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show InspectorPartSource;
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
+import 'package:zanshin/src/features/window/window_zoom_box.dart' show WindowZoomBox;
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting, DiffWhitespaceSetting, GeneralSettings;
@@ -919,7 +921,7 @@ void main() {
     expect(box.debugNeedsPaint, isTrue, reason: 'new marks');
   });
 
-  testWidgets('a side-by-side cell clips a mark at its edge', (tester) async {
+  testWidgets('a side-by-side cell clips its text and a mark at its edge', (tester) async {
     await tester.pumpWidget(
       view(
         _file(
@@ -935,14 +937,16 @@ void main() {
       find.descendant(of: marks, matching: find.byType(RichText)),
     );
     final TextBox box = paragraph.getBoxesForSelection(const TextSelection(baseOffset: 5, extentOffset: 65)).single;
-    final double cellWidth = paragraph.size.width;
-    expect(box.left, lessThan(cellWidth));
-    expect(box.right, greaterThan(cellWidth), reason: 'the run reaches past the cell');
+    // Story 10.52: the text keeps its whole width so it can scroll sideways; the cell's clip cuts it.
+    final RenderBox clip = tester.renderObject(find.ancestor(of: marks, matching: find.byType(ClipRect)).first);
+    final double cellRight = clip.localToGlobal(Offset(clip.size.width, 0)).dx;
+    expect(paragraph.localToGlobal(Offset(box.left, 0)).dx, lessThan(cellRight));
+    expect(paragraph.localToGlobal(Offset(box.right, 0)).dx, greaterThan(cellRight), reason: 'the run reaches past');
     expect(
       tester.renderObject(marks),
       paints
         ..rect(
-          rect: Rect.fromLTRB(box.left, 0, cellWidth, paragraph.size.height),
+          rect: Rect.fromLTRB(box.left, 0, box.right, paragraph.size.height),
           color: ZsColors.night.addWordBg,
         )
         ..paragraph(),
@@ -2884,4 +2888,334 @@ void main() {
     const cell = HunkLine(kind: HunkLineKind.removed, text: 'b', left: 41);
     expect(diffNewLineOf(of(const <HunkLine>[context, removed, next]), cell), 41);
   });
+
+  group('Story 10.52: the selection follows the pointer; both layouts scroll sideways', () {
+    /// A new file of [count] lines `line 1` … `line count`.
+    FileDiff newFile(int count) => _file(
+      hunks: <Hunk>[
+        _hunk(<HunkLine>[
+          for (var n = 1; n <= count; n++) _line('+     ${'$n'.padLeft(4)}|line $n'),
+        ]),
+      ],
+    );
+
+    ScrollController verticalOf(WidgetTester tester) =>
+        tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).controller;
+    ScrollController horizontalOf(WidgetTester tester) =>
+        tester.widget<ZsScrollArea>(find.byType(ZsScrollArea)).horizontalController!;
+
+    Future<void> drag(WidgetTester tester, Offset from, Offset to) async {
+      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      for (var i = 1; i <= 10; i++) {
+        await mouse.moveTo(Offset.lerp(from, to, i / 10)!);
+        await tester.pump();
+      }
+      await mouse.up();
+      await tester.pump();
+    }
+
+    Future<String?> copy(WidgetTester tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      return copied;
+    }
+
+    List<int> numbers(String text) => <int>[for (final m in RegExp(r'line (\d+)').allMatches(text)) int.parse(m[1]!)];
+
+    testWidgets(
+      'at every zoom step, scrolled 620 down, a drag from line 38 to line 46 copies exactly lines 38-46 (both layouts)',
+      (tester) async {
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          for (final zoom in const <double>[0.9, 1, 1.1, 1.25, 1.5]) {
+            await tester.pumpWidget(_ZoomedDiff(diff: newFile(80), layout: layout, zoom: zoom));
+            // Lines 38 to 46 in view.
+            verticalOf(tester).jumpTo(620);
+            await tester.pump();
+            final Rect first = tester.getRect(find.text('line 38'));
+            final Rect last = tester.getRect(find.text('line 46'));
+            await drag(tester, first.centerLeft + const Offset(1, 0), last.centerRight + const Offset(20, 0));
+            final String copied = (await copy(tester)) ?? '';
+            final reason = '$layout at $zoom: "$copied"';
+            expect(numbers(copied), <int>[for (var n = 38; n <= 46; n++) n], reason: reason);
+            expect(copied, startsWith('line 38'), reason: reason);
+            expect(copied, endsWith('line 46'), reason: reason);
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets(
+      'at 110 %, scrolled down and sideways, a drag from "line 38" to "line 46" copies exactly that text (both layouts)',
+      (tester) async {
+        // Each line: 5 dots, `line n`, 80 dots, so it scrolls sideways in both layouts.
+        String text(int n) => '${'.' * 5}line $n${'.' * 80}';
+        final FileDiff long = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              for (var n = 1; n <= 80; n++) _line('+     ${'$n'.padLeft(4)}|${text(n)}'),
+            ]),
+          ],
+        );
+        // The global left edge of [line]'s character at [index], its right edge, and its row's middle.
+        ({double left, double right, double middle}) glyph(int line, int index) {
+          final RenderParagraph paragraph = tester.renderObject(
+            find.descendant(of: find.text(text(line)), matching: find.byType(RichText)),
+          );
+          final TextBox box = paragraph
+              .getBoxesForSelection(TextSelection(baseOffset: index, extentOffset: index + 1))
+              .single;
+          final double middle = (box.top + box.bottom) / 2;
+          return (
+            left: paragraph.localToGlobal(Offset(box.left, middle)).dx,
+            right: paragraph.localToGlobal(Offset(box.right, middle)).dx,
+            middle: paragraph.localToGlobal(Offset(box.left, middle)).dy,
+          );
+        }
+
+        final String expected = <String>[
+          text(38).substring(5),
+          for (var n = 39; n <= 45; n++) text(n),
+          text(46).substring(0, 12),
+        ].join();
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          await tester.pumpWidget(_ZoomedDiff(diff: long, layout: layout, zoom: 1.1));
+          verticalOf(tester).jumpTo(620);
+          final ScrollController horizontal = horizontalOf(tester);
+          expect(horizontal.position.maxScrollExtent, greaterThan(60), reason: '$layout');
+          horizontal.jumpTo(20);
+          await tester.pump();
+          final ({double left, double right, double middle}) start = glyph(38, 5);
+          final ({double left, double right, double middle}) end = glyph(46, 11);
+          final Rect body = tester.getRect(find.byType(ZsScrollArea));
+          expect(body.contains(Offset(end.right, end.middle)), isTrue, reason: '$layout: the drag stays in view');
+          await drag(tester, Offset(start.left + 1, start.middle), Offset(end.right - 1, end.middle));
+          final String copied = (await copy(tester)) ?? '';
+          expect(copied, expected, reason: '$layout');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
+    testWidgets('a selection drag held below the bottom edge scrolls the diff down and the selection follows', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_ZoomedDiff(diff: newFile(400), layout: DiffLayoutSetting.unified, zoom: 1.1));
+      final ScrollController vertical = verticalOf(tester);
+      final Rect body = tester.getRect(find.byType(ZsScrollArea));
+      final Offset from = tester.getRect(find.text('line 2')).centerLeft + const Offset(1, 0);
+      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      await mouse.moveTo(from + const Offset(0, 20));
+      await tester.pump();
+      await mouse.moveTo(Offset(from.dx, body.bottom + 30));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(vertical.offset, greaterThan(200), reason: 'the held drag scrolls the diff');
+      final RenderParagraph far = tester.renderObject(
+        find.descendant(of: find.text('line 25'), matching: find.byType(RichText)),
+      );
+      expect(far.selections.any((s) => !s.isCollapsed), isTrue, reason: 'the selection extends while it scrolls');
+      await mouse.up();
+      await tester.pump();
+      final double stopped = vertical.offset;
+      expect(stopped, lessThan(vertical.position.maxScrollExtent - 1000), reason: 'released well before the end');
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // At most the one step already under way (20 points) finishes.
+      expect(vertical.offset, closeTo(stopped, 20), reason: 'a released drag stops scrolling');
+    });
+
+    testWidgets('side by side: a long line scrolls both sides\' text by the same distance; the numbers stay', (
+      tester,
+    ) async {
+      final left = 'old ${'a' * 90}';
+      final right = 'new ${'b' * 90}';
+      final FileDiff long = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('-   7     |$left'),
+            _line('+        9|$right'),
+          ]),
+        ],
+      );
+      await tester.pumpWidget(_ZoomedDiff(diff: long, layout: DiffLayoutSetting.sideBySide));
+      final ScrollController horizontal = horizontalOf(tester);
+      final double extent = horizontal.position.maxScrollExtent;
+      expect(extent, greaterThan(0));
+      Offset at(String text) => tester.getTopLeft(find.text(text));
+      final Offset leftBefore = at(left);
+      final Offset rightBefore = at(right);
+      final Offset sevenBefore = at('7');
+      final Offset nineBefore = at('9');
+      horizontal.jumpTo(40);
+      await tester.pump();
+      expect(at(left), leftBefore - const Offset(40, 0));
+      expect(at(right), rightBefore - const Offset(40, 0));
+      expect(at('7'), sevenBefore, reason: 'the left number stays');
+      expect(at('9'), nineBefore, reason: 'the right number stays');
+      // At the end the wider text's end meets its cell's edge: the extent is the widest cell text's overflow.
+      horizontal.jumpTo(extent);
+      await tester.pump();
+      final Finder rightText = find.text(right);
+      final double clipRight = tester
+          .getRect(find.ancestor(of: rightText, matching: find.byType(ClipRect)).first)
+          .right;
+      expect(tester.getRect(rightText).right, closeTo(clipRight, 1));
+
+      await tester.pumpWidget(_ZoomedDiff(diff: newFile(2), layout: DiffLayoutSetting.sideBySide));
+      expect(horizontalOf(tester).position.maxScrollExtent, 0, reason: 'short lines: nothing to scroll');
+    });
+
+    testWidgets('a horizontal wheel and Shift + wheel below the last line scroll sideways (both layouts)', (
+      tester,
+    ) async {
+      final FileDiff short = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('+        1|let message = "${'x' * 120}";'),
+            _line('+        2|short'),
+          ]),
+        ],
+      );
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(_ZoomedDiff(diff: short, layout: layout));
+        final ScrollController horizontal = horizontalOf(tester);
+        expect(horizontal.position.maxScrollExtent, greaterThan(100), reason: '$layout');
+        final Rect body = tester.getRect(find.byType(ZsScrollArea));
+        final below = Offset(body.center.dx, body.bottom - 40);
+        expect(below.dy, greaterThan(tester.getRect(find.text('short')).bottom + 20), reason: 'below the last line');
+        final pointer = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(pointer.hover(below));
+        await tester.sendEventToBinding(pointer.scroll(const Offset(50, 0)));
+        await tester.pump();
+        expect(horizontal.offset, 50, reason: '$layout: a horizontal wheel delta');
+        horizontal.jumpTo(0);
+        await tester.pump();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 50)));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(horizontal.offset, 50, reason: '$layout: Shift + wheel');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('a trackpad swipe sideways below the last line scrolls sideways (both layouts)', (tester) async {
+      final FileDiff short = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[
+            _line('+        1|let message = "${'x' * 120}";'),
+            _line('+        2|short'),
+          ]),
+        ],
+      );
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(_ZoomedDiff(diff: short, layout: layout));
+        final ScrollController horizontal = horizontalOf(tester);
+        final Rect body = tester.getRect(find.byType(ZsScrollArea));
+        final below = Offset(body.center.dx, body.bottom - 40);
+        final pointer = TestPointer(2, PointerDeviceKind.trackpad);
+        await tester.sendEventToBinding(pointer.panZoomStart(below));
+        for (var i = 1; i <= 8; i++) {
+          await tester.sendEventToBinding(pointer.panZoomUpdate(below, pan: Offset(-10.0 * i, 0)));
+          await tester.pump();
+        }
+        await tester.sendEventToBinding(pointer.panZoomEnd());
+        await tester.pump();
+        expect(horizontal.offset, greaterThan(0), reason: '$layout');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('the mode row stays in view while the lines scroll sideways (both layouts)', (tester) async {
+      final FileDiff mode = _file(
+        modeChange: true,
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[_line('+        1|let message = "${'x' * 120}";')]),
+        ],
+      );
+      final Finder note = find.byKey(const ValueKey<String>('inspector-diff-note'));
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(_ZoomedDiff(diff: mode, layout: layout));
+        expect(note, findsOneWidget, reason: '$layout');
+        final double before = tester.getTopLeft(note).dx;
+        final ScrollController horizontal = horizontalOf(tester);
+        expect(horizontal.position.maxScrollExtent, greaterThan(0), reason: '$layout');
+        horizontal.jumpTo(horizontal.position.maxScrollExtent);
+        await tester.pump();
+        expect(tester.getTopLeft(note).dx, before, reason: '$layout');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
+    testWidgets('unbounded (the operation view) both layouts scroll sideways', (tester) async {
+      final FileDiff long = _file(
+        hunks: <Hunk>[
+          _hunk(<HunkLine>[_line('+        1|let message = "${'x' * 120}";')]),
+        ],
+      );
+      for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+        await tester.pumpWidget(_ZoomedDiff(diff: long, layout: layout, bounded: false));
+        expect(tester.takeException(), isNull);
+        final ScrollController horizontal = horizontalOf(tester);
+        expect(horizontal.position.maxScrollExtent, greaterThan(100), reason: '$layout');
+        final pointer = TestPointer(1, PointerDeviceKind.mouse);
+        // Above the horizontal bar's gutter, which covers the bottom of a one-line body.
+        await tester.sendEventToBinding(
+          pointer.hover(tester.getRect(find.byType(ZsScrollArea)).topCenter + const Offset(0, 4)),
+        );
+        await tester.sendEventToBinding(pointer.scroll(const Offset(50, 0)));
+        await tester.pump();
+        expect(horizontal.offset, 50, reason: '$layout');
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+  });
+}
+
+/// [diff] in a 420 wide view, 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
+/// zoomed by [zoom] (Story 10.52).
+class _ZoomedDiff extends StatelessWidget {
+  const _ZoomedDiff({required this.diff, required this.layout, this.zoom = 1, this.bounded = true});
+
+  final FileDiff diff;
+  final DiffLayoutSetting layout;
+  final double zoom;
+  final bool bounded;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget view = SizedBox(
+      width: 420,
+      height: bounded ? 300 : null,
+      child: InspectorDiffView(path: 'src/main.rs', diff: diff, error: null, layout: layout, onLayoutChanged: (_) {}),
+    );
+    // A window's app adds the text shortcuts (⌘C); the shell host alone has none.
+    return WindowZoomBox(
+      scale: zoom,
+      child: shellHost(
+        DefaultTextEditingShortcuts(
+          child: bounded ? Align(alignment: Alignment.topLeft, child: view) : SingleChildScrollView(child: view),
+        ),
+      ),
+    );
+  }
 }

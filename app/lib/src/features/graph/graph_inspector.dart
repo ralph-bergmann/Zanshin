@@ -130,7 +130,8 @@ enum ComposerPart {
 ///   listed. A file is viewed while `viewedKey(change id, path, its summary fingerprint)` is in the viewed store's set; the
 ///   layout is `general.diffLayout` in [settings], followed when another writer changes it, and so is
 ///   `general.diffWordMarks` ([wordMarks], Story 5.14), which only changes how the loaded diff is drawn. The split
-///   between files and diff takes its share per layout from `layout` in [settings] ([filesShare], Story 10.38).
+///   between files and diff takes the list's size in points per layout from `layout` in [settings] ([filesSize],
+///   Stories 10.38, 10.52).
 ///   Story 10.33: `general.diffWhitespace` ([whitespace]) is followed too; while it ignores whitespace the focused file
 ///   is also read at `-b` / `-w` ([focusedIgnoring]), and the diff options menu writes `diff.color-words.context`
 ///   ([contextLines]) through [details]. The summary and the Viewed fingerprints stay exact.
@@ -167,9 +168,9 @@ class InspectorViewModel extends ChangeNotifier {
        _wordMarks = settings.value.general.diffWordMarks,
        _whitespace = settings.value.general.diffWhitespace,
        _masks = FileMaskMatcher(settings.value.general.fileMasks),
-       _shares = (
-         narrow: settings.value.layout.inspectorFilesNarrow,
-         wide: settings.value.layout.inspectorFilesWide,
+       _sizes = (
+         narrow: settings.value.layout.inspectorFilesHeight,
+         wide: settings.value.layout.inspectorFilesWidth,
        ) {
     graph.addListener(_graphChanged);
     graph.drag
@@ -224,7 +225,7 @@ class InspectorViewModel extends ChangeNotifier {
   var _contextSerial = 0;
   bool? _legacyBookmarks;
   var _legacySerial = 0;
-  ({double narrow, double wide}) _shares;
+  ({double narrow, double wide}) _sizes;
   FileMaskMatcher _masks;
   var _showMasked = false;
 
@@ -691,22 +692,25 @@ class InspectorViewModel extends ChangeNotifier {
   /// Marks every one of [paths] Viewed or not (V on a folder).
   void setViewedAll(List<String> paths, {required bool viewed}) => _setViewed(paths, viewed);
 
-  /// The files' share of the split between the file list and the diff, per layout (Story 10.38; app-wide, in
-  /// `layout` of [settings]).
-  double filesShare({required bool wide}) =>
-      wide ? settings.value.layout.inspectorFilesWide : settings.value.layout.inspectorFilesNarrow;
+  /// The file list's size in points beside the diff, per layout: its width [wide], else its height (Stories 10.38,
+  /// 10.52; app-wide, in `layout` of [settings]).
+  double filesSize({required bool wide}) {
+    final LayoutSettings layout = settings.value.layout;
+    return wide ? layout.inspectorFilesWidth : layout.inspectorFilesHeight;
+  }
 
-  /// Writes the files' share of [wide]'s split — once a divider drag ends or on reset, never per move (a failed write
-  /// is swallowed; the store keeps the value).
-  void setFilesShare({required bool wide, required double share}) {
+  /// Writes the file list's [size] in points for [wide]'s split — once a divider drag ends or on reset, never per move
+  /// (a failed write is swallowed; the store keeps the value).
+  void setFilesSize({required bool wide, required double size}) {
     unawaited(
       settings
           .update(
-            (s) => s.copyWith(
-              layout: wide
-                  ? s.layout.copyWith(inspectorFilesWide: share)
-                  : s.layout.copyWith(inspectorFilesNarrow: share),
-            ),
+            (s) {
+              final LayoutSettings layout = s.layout;
+              return s.copyWith(
+                layout: wide ? layout.copyWith(inspectorFilesWidth: size) : layout.copyWith(inspectorFilesHeight: size),
+              );
+            },
           )
           .onError<FileSystemException>((_, _) {}),
     );
@@ -733,12 +737,12 @@ class InspectorViewModel extends ChangeNotifier {
     }
     // Another window (or a reset) moved a split.
     final LayoutSettings layoutSettings = settings.value.layout;
-    final ({double narrow, double wide}) shares = (
-      narrow: layoutSettings.inspectorFilesNarrow,
-      wide: layoutSettings.inspectorFilesWide,
+    final ({double narrow, double wide}) sizes = (
+      narrow: layoutSettings.inspectorFilesHeight,
+      wide: layoutSettings.inspectorFilesWidth,
     );
-    if (shares != _shares) {
-      _shares = shares;
+    if (sizes != _sizes) {
+      _sizes = sizes;
       changed = true;
     }
     // The switch only changes the drawing, so the loaded diff stays.
@@ -3195,8 +3199,8 @@ class _Actions extends StatelessWidget {
 }
 
 /// The lengths of the inspector's split of files and diff [extent] long, the divider's band included (Story 10.38):
-/// the files keep 220 (wide) or 110 (narrow), the diff 320 or 140; when both cannot fit the diff's minimum wins, and
-/// the files never go below 0.
+/// the files keep their size in points, at least 220 (wide) or 110 (narrow), and the diff takes the rest, at least 320
+/// or 140; when both cannot fit the diff's minimum wins, and the files never go below 0.
 @immutable
 class InspectorSplit {
   /// The split of [extent] in the [wide] or the narrow layout.
@@ -3217,15 +3221,16 @@ class InspectorSplit {
   /// The files' maximum: what leaves the diff its minimum.
   double get maxFiles => room - (wide ? 320 : 140);
 
-  /// The files' length at [share] of [room], clamped.
-  double files(double share) => math.max(0, math.min(maxFiles, math.max(minFiles, share * room)));
+  /// The files' length for a stored [size] in points, clamped.
+  double files(double size) => math.max(0, math.min(maxFiles, math.max(minFiles, size)));
 }
 
 /// The split of the files and the diff (Story 10.38; design `Inspector Study.html`, DESIGN-SYSTEM-SYNC #25; DS
 /// kit.css:114-124): padding 12 16 14; [wide] puts the files left of the diff, else above it, with a [ZsSplitDivider]
-/// between them ("Files and diff"). The files' share comes from the settings per layout (0.34 wide, 0.38 narrow by
-/// default) and is written when a drag ends or on reset; the files keep 220 / 110 and the diff 320 / 140 (wide /
-/// narrow), and when both cannot fit the diff's minimum wins.
+/// between them ("Files and diff"). The files' size in points comes from the settings per layout (250 wide, 160 narrow
+/// by default) and is written when a drag ends or on reset; the diff takes the rest, so resizing the inspector keeps
+/// the files' size. The files keep 220 / 110 and the diff 320 / 140 (wide / narrow), and when both cannot fit the
+/// diff's minimum wins.
 ///
 /// The files pane: the header "Changes" 12.5 600 and the file count, then the rows in a scroll of their own (DS
 /// components/content/FileRow, content.css:2-14). The list is one Tab stop with Finder's keys: ↑ ↓ move the current
@@ -3314,8 +3319,8 @@ class _ChangesController extends ChangeNotifier {
   InspectorListRow? menuRow;
   var menuOnDisk = true;
 
-  /// The files' share while the divider is dragged; the settings get it once the drag ends.
-  double? dragShare;
+  /// The files' size in points while the divider is dragged; the settings get it once the drag ends.
+  double? dragFiles;
 
   /// Another change is shown: its list starts afresh.
   void restart() {
@@ -3493,19 +3498,16 @@ class _ChangesController extends ChangeNotifier {
     return KeyEventResult.handled;
   }
 
-  /// The divider moved to [value] of [room].
-  void drag(double value, double room) {
-    dragShare = room > 0 ? value / room : null;
+  /// The divider moved the files to [value] points.
+  void drag(double value) {
+    dragFiles = value;
     notifyListeners();
   }
 
-  /// The divider's drag ended at [value] of [room]: the share of the [wide] or narrow layout goes to [model]'s
-  /// settings.
-  void dragEnd(double value, InspectorViewModel model, {required double room, required bool wide}) {
-    if (room > 0) {
-      model.setFilesShare(wide: wide, share: value / room);
-    }
-    dragShare = null;
+  /// The divider's drag ended at [value] points: the size of the [wide] or narrow layout goes to [model]'s settings.
+  void dragEnd(double value, InspectorViewModel model, {required bool wide}) {
+    model.setFilesSize(wide: wide, size: value);
+    dragFiles = null;
     notifyListeners();
   }
 
@@ -3983,9 +3985,9 @@ class _ChangesSplit extends StatelessWidget {
     final double room = split.room;
     final double minFiles = split.minFiles;
     final double maxFiles = split.maxFiles;
-    final double files = split.files(changes.dragShare ?? model.filesShare(wide: wide));
+    final double files = split.files(changes.dragFiles ?? model.filesSize(wide: wide));
     const defaults = LayoutSettings();
-    final double defaultShare = wide ? defaults.inspectorFilesWide : defaults.inspectorFilesNarrow;
+    final double defaultFiles = wide ? defaults.inspectorFilesWidth : defaults.inspectorFilesHeight;
     // A pane too short for its header and a row clips instead of overflowing.
     final double paneHeight = wide ? constraints.maxHeight : files;
     final Widget pane = ClipRect(
@@ -4007,13 +4009,13 @@ class _ChangesSplit extends StatelessWidget {
           value: files,
           min: minFiles,
           max: maxFiles,
-          defaultValue: defaultShare * room,
+          defaultValue: defaultFiles,
           total: room,
           label: strings.inspectorSplitLabel,
           tooltip: strings.inspectorSplitTooltip,
           identifier: 'inspector-split',
-          onChanged: (value) => changes.drag(value, room),
-          onChangeEnd: (value) => changes.dragEnd(value, model, room: room, wide: wide),
+          onChanged: changes.drag,
+          onChangeEnd: (value) => changes.dragEnd(value, model, wide: wide),
         ),
         Expanded(child: diffPane),
       ],

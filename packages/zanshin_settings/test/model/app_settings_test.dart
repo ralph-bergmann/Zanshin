@@ -53,8 +53,8 @@ void main() {
       'layout': {
         'inspectorWidth': 460.0,
         'panelWidth': 300.0,
-        'inspectorFilesNarrow': 0.38,
-        'inspectorFilesWide': 0.34,
+        'inspectorFilesWidth': 250.0,
+        'inspectorFilesHeight': 160.0,
       },
       'general': {
         'hideControls': true,
@@ -111,8 +111,8 @@ void main() {
       'layout': {
         'inspectorWidth': 460.0,
         'panelWidth': 300.0,
-        'inspectorFilesNarrow': 0.38,
-        'inspectorFilesWide': 0.34,
+        'inspectorFilesWidth': 250.0,
+        'inspectorFilesHeight': 160.0,
       },
       'general': {
         'hideControls': true,
@@ -166,8 +166,8 @@ void main() {
     expect(json['layout'], {
       'inspectorWidth': 512.0,
       'panelWidth': 255.5,
-      'inspectorFilesNarrow': 0.38,
-      'inspectorFilesWide': 0.34,
+      'inspectorFilesWidth': 250.0,
+      'inspectorFilesHeight': 160.0,
     });
     expect(json['general'], {
       'hideControls': false,
@@ -183,12 +183,21 @@ void main() {
     expect(AppSettings.fromJson(settings.toJson()), settings);
   });
 
-  test('the split shares default to 0.38 narrow and 0.34 wide and survive a JSON round trip', () {
-    expect(const LayoutSettings().inspectorFilesNarrow, 0.38);
-    expect(const LayoutSettings().inspectorFilesWide, 0.34);
-    expect(LayoutSettings.fromJson(const <String, Object?>{}).inspectorFilesWide, 0.34);
-    const changed = LayoutSettings(inspectorFilesNarrow: 0.5, inspectorFilesWide: 0.25);
+  test('the file list sizes default to 250 wide and 160 high and survive a JSON round trip', () {
+    expect(const LayoutSettings().inspectorFilesWidth, 250);
+    expect(const LayoutSettings().inspectorFilesHeight, 160);
+    expect(LayoutSettings.fromJson(const <String, Object?>{}).inspectorFilesWidth, 250);
+    const changed = LayoutSettings(inspectorFilesWidth: 300.5, inspectorFilesHeight: 120);
     expect(LayoutSettings.fromJson(changed.toJson()), changed);
+  });
+
+  test('the old split shares are ignored and drop on the next write', () {
+    final read = LayoutSettings.fromJson(const <String, Object?>{
+      'inspectorFilesNarrow': 0.5,
+      'inspectorFilesWide': 0.2,
+    });
+    expect(read, const LayoutSettings());
+    expect(read.toJson().keys, isNot(contains('inspectorFilesWide')));
   });
 
   test('the diff layout defaults to unified and Side by side survives a JSON round trip', () {
