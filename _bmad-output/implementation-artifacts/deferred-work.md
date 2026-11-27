@@ -3556,3 +3556,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The real-app witness (discard a hunk on @ and below @, descendants keep their changes) and a Paper/Night look at Discard were not run.** Medium (unverified).
   - Unattended run, no Marionette session; real-repo tests in `app/test/features/graph/graph_actions_test.dart` and widget tests in `graph_inspector_test.dart` cover the behavior.
   - **Follow-up:** a console-session Marionette run of the witness and the composer against the Feedback Study in Paper and Night.
+
+## Surfaced in Story 10.54 (bmad-build-auto, 2026-11-27)
+
+- **The real-app witness (a parent far down the graph, the peek opening left of the id inside the window) and the Paper/Night comparison with `Parent Peek Study.html` and the DS *Overlays* card were not run.** Medium (unverified).
+  - Unattended run, no Marionette session on the app; widget tests in `app/test/features/graph/graph_inspector_test.dart` (Story 10.54 group) cover placement, timing and buttons, and the catalogue's "Peek / Open" was looked at in Night only.
+  - **Follow-up:** a console-session Marionette run of the inspector on a far-down parent, in Paper and Night, against the study and the DS card.
