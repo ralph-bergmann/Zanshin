@@ -3082,6 +3082,61 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
+    testWidgets(
+      'side by side, a sideways scroll during a held drag: a cell the drag reaches later is selected from its start',
+      (tester) async {
+        String left(int n) => 'old $n${'.' * 90}';
+        String right(int n) => 'new $n${'.' * 90}';
+        final FileDiff changed = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[
+              for (var n = 1; n <= 5; n++) _line('-${'$n'.padLeft(4)}     |${left(n)}'),
+              for (var n = 1; n <= 5; n++) _line('+     ${'$n'.padLeft(4)}|${right(n)}'),
+            ]),
+          ],
+        );
+        RenderParagraph paragraph(String text) =>
+            tester.renderObject(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+        await tester.pumpWidget(_ZoomedDiff(diff: changed, layout: DiffLayoutSetting.sideBySide, zoom: 1.1));
+        final RenderParagraph pressed = paragraph(left(2));
+        // Index 15 lands on a dot past "old 2".
+        final TextBox glyph = pressed
+            .getBoxesForSelection(const TextSelection(baseOffset: 15, extentOffset: 16))
+            .single;
+        final Offset from = pressed.localToGlobal(Offset(glyph.left + 1, (glyph.top + glyph.bottom) / 2));
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        // The drag starts inside the pressed cell, before the scroll, so it never touches row 2's right cell yet.
+        final Offset dragged = from - const Offset(20, 0);
+        await mouse.moveTo(dragged);
+        await tester.pump();
+        final ScrollController horizontal = horizontalOf(tester);
+        // 30 points of overshoot put row 2's right text clearly under the press point (the precondition below checks it).
+        final double d = paragraph(right(2)).localToGlobal(Offset.zero).dx - from.dx + 30;
+        expect(d, lessThan(horizontal.position.maxScrollExtent));
+        horizontal.jumpTo(d);
+        await tester.pump();
+        // Without this the unshifted replay of the start edge would land left of the right text and still pass.
+        expect(
+          paragraph(right(2)).localToGlobal(Offset.zero).dx,
+          lessThan(from.dx),
+          reason: "row 2's right text starts left of the press point",
+        );
+        final RenderParagraph target = paragraph(left(4));
+        final to = Offset(from.dx, target.localToGlobal(Offset(0, target.size.height / 2)).dy);
+        for (var i = 1; i <= 10; i++) {
+          await mouse.moveTo(Offset.lerp(dragged, to, i / 10)!);
+          await tester.pump();
+        }
+        await mouse.up();
+        await tester.pump();
+        final String copied = (await copy(tester)) ?? '';
+        expect(copied, startsWith(left(2).substring(15) + right(2) + left(3) + right(3)), reason: '"$copied"');
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     testWidgets('side by side: a long line scrolls both sides\' text by the same distance; the numbers stay', (
       tester,
     ) async {
