@@ -3513,3 +3513,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **No test shows that a drag of more than one hunk drops the hunk's symbol.** Low.
   - `diffDragOf` keeps the symbol only when `part != null && what.hunks == 1` (`app/lib/src/features/graph/graph_inspector.dart:1239`); no test asserts `symbol` is null when a part drag carries the whole selection, so removing that guard fails nothing.
   - **Follow-up:** in the Story 10.27 `diffDragOf` test, pass a symbol to the part drag that returns the selection and expect `symbol` null.
+
+## Surfaced in Story 11.30 (bmad-build-auto, 2026-11-27)
+
+- **A toast that stays because it carries jj warnings is still replaced by the next toast.** Medium.
+  - `ShellToasts` shows one toast at a time and a newer entry replaces the shown one (`app/lib/src/features/shell/shell_toasts.dart`, `_ToastMotion._sync`); Story 11.30 added `ShellToastEntry.stays` (no hold) but not the stack the 2026-11-26 change to its item 3 asks for, so a push warning followed by any other toast is gone before the user reads it.
+  - **Follow-up:** Story 11.36 scope 3 (the stack: newest lowest, "N more", "Dismiss all", same-kind replacement), which takes over 11.30 item 3.
+- **The sign-on-push warnings were not checked in the real app or against the DS.** Medium (unverified).
+  - Unattended run: no real push with `git.sign-on-push` and the `test` backend on a throwaway repo (tag, notice, Push sheet's skipped list, toast that stays); the catalogue states "Push sheet › Sign-on-push skips immutable", "Create tag, leaves commits unsigned" and "Move picker, tag leaves commits unsigned" (`app/widgetbook/folders/sync.dart`, `graph.dart`) were rendered but not compared with the DS cards in Paper and Night.
+  - **Follow-up:** a console-session Marionette run of both.
