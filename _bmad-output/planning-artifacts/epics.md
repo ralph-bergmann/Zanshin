@@ -13436,6 +13436,44 @@ The label always names the command that runs. The app never shows "Split" while 
 
 ---
 
+### Story 10.54: The parent id is a link — resting on it shows a peek of the parent [UI]
+*(Added 2026-11-27, Ralph — console session. Designed the same day in `design/Parent Peek Study.html` and approved as is, with every open point as proposed; DESIGN-SYSTEM-SYNC #37.)*
+
+**Motivation.** A colleague built a new staging version, and its line ran far down the graph. From the inspector Ralph could not tell where the parent sat or whether it was the right one without selecting it. Wikipedia shows a preview when you rest on a link; the inspector's parent id gets the same.
+
+**Scope.**
+1. **The parent id reads as a link.** In the meta line (`_Meta`, `app/lib/src/features/graph/graph_inspector.dart:2736`) each parent id in the shown graph gets a dotted underline in `--text-faint`; while hovered, focused or while its peek is open, the underline is solid `--accent` and the id is `--text` (DS `ChangeId link`, `.zs-cid.is-link`). A click, ↩ or Space selects the parent, the way the jump does today. The jump button after the id goes (`_ParentJump`, `:2881`), and so does copy-on-click for parents (`_CopyId`, `:1928`; the header's two ids keep it).
+2. **The parent peek.** After `ZsMotion.delayPeek` (450 ms) on the id, or on keyboard focus, the parent's peek opens. It is the card peek (`GraphPeek`, `graph_peek.dart:66`; DS `PeekCard`) with three differences (DS `descLines`, `distance`, `actions`):
+   - the description is clamped to 2 lines with an ellipsis;
+   - a distance line after the meta row, the `history` glyph in `--text-faint` and the text in `--text-muted`: how much older the parent is than the change (from both timestamps, as the relative dates do: "3 days earlier", "5 hours earlier"), then how many cards the graph shows between them (cards whose `GraphLayout.rowOf` lies strictly between the two rows): "· 17 changes between them in the graph", or "· right below" when there are none;
+   - in place of the hint, a row of two `ZsButton`s in the small size: **Copy change id** (`copy` glyph; copies the parent's full change id, then "Copied" with the `check` glyph in `--add` for 1.3 s, as `_CopyId` does; a failed write behaves as there) and **Select parent** (`parent` glyph, at the row's right end).
+3. **Where it opens and when it closes.** Below the id, right-aligned to it, so it grows leftwards over the graph (the inspector sits at the window's right edge); above the id when there is no room below; clamped inside the window. A transparent 8 px bridge between id and peek keeps it open while the pointer moves into it. It stays while the pointer is on the id or the peek and closes 150 ms after it leaves both; Esc closes it. It never opens while dragging or while a menu is up (as the card peek).
+4. **Right-click menu on a parent id:** "Copy change id" and "Select parent", so copying needs no wait.
+5. **Merge.** Each parent id is its own link with its own peek.
+6. **A parent the graph does not show** (`key == null` in `_metaParents`, `:2856`) stays plain text, no link and no peek, with today's tooltip "Parent ‹id› is not in the shown graph" (`inspectorParentAbsent`). The right-click menu offers only "Copy change id".
+7. **Keyboard and VoiceOver.** The id is a Tab stop; focus opens the peek after the same delay; Tab moves into its two buttons; ↩ on the id selects; Esc closes. The id's semantics read "Parent ‹short id›, ‹subject›. Press to select it." Reduce motion: the peek appears without its fade.
+8. **Strings** go to `app/lib/l10n/app_en.arb`: the distance texts, "Copy change id", "Copied", "Select parent", the id's semantics label. `inspectorParentJump` is removed if nothing else uses it.
+
+**Non-goals.** A peek for a hidden parent (it would need a query). Peeks on other ids (the header's own ids, children, bookmarks). Walking back after Select parent (the graph's own selection history does that, if any).
+
+**Depends on.** 10.6, 10.30, 10.35 (all done). Independent of 10.51; both touch `graph_peek.dart`, so whichever lands second rebases.
+
+**Witnesses.**
+- Widget tests:
+  - A parent id shows the dotted underline; a hidden parent shows none and keeps the "not in the shown graph" tooltip.
+  - Hover 450 ms opens the peek with subject, 2-line description, meta row, distance line and both buttons; moving the pointer from the id into the peek keeps it open; leaving both closes it after 150 ms; Esc closes it.
+  - The distance line: "right below" for a direct neighbour; the count of cards between for Ralph's case (a fixture with cards between child and parent); "N days earlier" from the timestamps.
+  - Copy change id writes the full id and shows "Copied"; Select parent and a click on the id select the parent and close the peek.
+  - A merge shows two links, each with its own peek.
+  - The right-click menu on a shown and on a hidden parent.
+  - Keyboard: Tab to the id opens the peek after the delay; Tab reaches both buttons; ↩ selects.
+  - The jump button and parents' copy-on-click are gone.
+- Real app (Marionette): the inspector on a change whose parent is far down the graph; the peek opens left of the id inside the window, Paper and Night, compared with `Parent Peek Study.html` and the DS card *Overlays*.
+
+**Related:** 10.6, 10.30, 10.35, 10.51.
+
+---
+
 ## Epic 11: Floating app shell (Flutter UI)
 
 > **Granularity:** backlog-level, like Epics 9 and 10. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
