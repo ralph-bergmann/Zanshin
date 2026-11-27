@@ -197,7 +197,7 @@ void main() {
       'inspectorFilesWide': 0.2,
     });
     expect(read, const LayoutSettings());
-    expect(read.toJson().keys, isNot(contains('inspectorFilesWide')));
+    expect(read.toJson().keys, isNot(anyOf(contains('inspectorFilesWide'), contains('inspectorFilesNarrow'))));
   });
 
   test('the diff layout defaults to unified and Side by side survives a JSON round trip', () {

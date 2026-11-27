@@ -153,7 +153,7 @@ class InspectorDiffHunk extends StatelessWidget {
   /// Unified or side by side.
   final DiffLayoutSetting layout;
 
-  /// The file's number columns and, unified, its horizontal scroll.
+  /// The file's number columns and its horizontal scroll.
   final DiffPin pin;
 
   /// Whether a part is picked; null: no part checkboxes.

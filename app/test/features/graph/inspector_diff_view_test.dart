@@ -3043,6 +3043,45 @@ void main() {
       expect(vertical.offset, closeTo(stopped, 20), reason: 'a released drag stops scrolling');
     });
 
+    testWidgets(
+      'a selection drag held past the right edge scrolls sideways; the copy still starts at the press (both layouts)',
+      (tester) async {
+        String text(int n) => '${'.' * 5}line $n${'.' * 80}';
+        final FileDiff long = _file(
+          hunks: <Hunk>[
+            _hunk(<HunkLine>[for (var n = 1; n <= 5; n++) _line('+     ${'$n'.padLeft(4)}|${text(n)}')]),
+          ],
+        );
+        for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+          await tester.pumpWidget(_ZoomedDiff(diff: long, layout: layout, zoom: 1.1));
+          final ScrollController horizontal = horizontalOf(tester);
+          final Rect body = tester.getRect(find.byType(ZsScrollArea));
+          final RenderParagraph paragraph = tester.renderObject(
+            find.descendant(of: find.text(text(3)), matching: find.byType(RichText)),
+          );
+          // The press lands on the "l" of "line 3".
+          final TextBox l = paragraph.getBoxesForSelection(const TextSelection(baseOffset: 5, extentOffset: 6)).single;
+          final Offset from = paragraph.localToGlobal(Offset(l.left + 1, (l.top + l.bottom) / 2));
+          final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+          addTearDown(mouse.removePointer);
+          await tester.pump();
+          await mouse.moveTo(from + const Offset(20, 0));
+          await tester.pump();
+          await mouse.moveTo(Offset(body.right + 30, from.dy));
+          for (var i = 0; i < 20; i++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(horizontal.offset, greaterThan(30), reason: '$layout: the held drag scrolls sideways');
+          await mouse.up();
+          await tester.pump();
+          final String copied = (await copy(tester)) ?? '';
+          expect(copied, startsWith('line 3...'), reason: '$layout: "$copied"');
+          await tester.pumpWidget(const SizedBox.shrink());
+        }
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     testWidgets('side by side: a long line scrolls both sides\' text by the same distance; the numbers stay', (
       tester,
     ) async {

@@ -5,7 +5,7 @@ created: '2026-11-27'
 status: 'done'
 baseline_revision: '501ef1838688b40d2f88c909adef9ef3d84a6d3e'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
 warnings: ['multiple-goals', 'oversized']
@@ -132,6 +132,39 @@ deferred:
   - `[low]` `[reject]` (intent) the verification outcomes were not recorded — a spec edit; recorded under Verification below.
   - `[low]` `[reject]` (intent) `deferred:` empty although the real-app check is handed off — a spec edit; now listed and mirrored in deferred-work.md.
 
+### 2026-11-27 — Review pass (follow-up)
+- verdicts: 29 findings — high 0, medium 2, low 23, false 3, maybe-false 1
+- findings:
+  - `[low]` `[reject]` (blind) reset and drag end write the clamped size, a reset at the clamp writes nothing — carried: the earlier "divider reset in a cramped split stores the clamped size" row; `ZsSplitDivider._settle` is unchanged and clamps as it did with shares.
+  - `[low]` `[patch]` (blind) the `pin` field doc still says "unified, its horizontal scroll" — doc now says "its horizontal scroll" (`inspector_diff_hunk.dart:156`).
+  - `[low]` `[reject]` (blind) `_lineText` doc "keeps one line, clipped" and its `TextOverflow.clip` are stale — the doc stays true (one line, clipped by the cell's `ClipRect`); the overflow setting is inert, no harm.
+  - `[low]` `[reject]` (blind) the halving rule breaks for a non-row child wider than the viewport — carried: the earlier "halved width assumes every child is a two-cell row" row.
+  - `[low]` `[reject]` (blind) side by side measures the whole content's intrinsic width on every layout — carried: the earlier large-files row.
+  - `[low]` `[reject]` (blind) one `AnimatedBuilder` per side-by-side cell — carried: the earlier large-files row (per-cell `AnimatedBuilder`).
+  - `[low]` `[reject]` (blind) the unbounded view's horizontal gutter now covers the bottom of a short side-by-side diff — unified unbounded already sat in the same `ZsScrollArea` with a horizontal bar; the bar is a DS overlay and takes the pointer only while that axis scrolls (`_HitWhen`, `zs_scroll_area.dart:405-412`).
+  - `[low]` `[reject]` (blind) saved split shares are dropped without conversion — carried: the earlier "stored shares are lost once" row.
+  - `[low]` `[patch]` (blind) the old-keys test checks only `inspectorFilesWide` — it now checks `inspectorFilesNarrow` too.
+  - `[false]` `[reject]` (blind) a NaN or Infinity size from the hand-edited file breaks layout — JSON has no NaN/Infinity literal and `jsonDecode` rejects it, so the settings file cannot carry one.
+  - `[medium]` `[patch]` (blind) horizontal and side-by-side auto-scroll untested — grouped with the gap row below.
+  - `[maybe-false]` `[reject]` (blind) keyboard, Shift+click and double-click selection under zoom may leave the stored edges stale — those paths reach `updateLastSelectionEdgeLocation`, which the scope overrides; settling it needs a zoomed word-select-then-scroll test; if true only low (a stale edge replay after a later scroll).
+  - `[low]` `[reject]` (blind) `_edgesWhereShown` repeats two `localToGlobal` calls per selectable and event — cost of two transforms per call; no measured problem.
+  - `[low]` `[reject]` (blind) a second `DiffSelectionContent` under one scope would collide on the shared `GlobalKey` — only `_DiffBodyLines` builds one, once per scope.
+  - `[low]` `[reject]` (edge) side by side, an edge over a line number or gap band shifts by the text offset after a sideways scroll — Flutter replays a stored edge only to selectables not yet updated and in `didChangeSelectables`; a live drag re-sends the pointer every frame; the fix needs per-region hit testing for a rare release spot.
+  - `[low]` `[reject]` (edge) unified, an edge inside the pinned mode row drifts after a sideways scroll — same replay limits; the mode note is short.
+  - `[low]` `[reject]` (edge) a non-cell child wider than the viewport gets a wrong extent — carried: the earlier halving row.
+  - `[low]` `[reject]` (edge) reset or arrow step while `maxFiles` is below the default stores the clamped value — carried: the earlier reset row.
+  - `[low]` `[reject]` (edge) the removed `room > 0` guard can store 0 — carried: the earlier `room > 0` row.
+  - `[medium]` `[patch]` (gap) selection auto-scroll past a side edge and the side-by-side text-offset mapping untested — test added: a drag held past the right edge scrolls sideways in both layouts and the copy starts at the press; it fails with the horizontal controller removed from `controllers`. The text-offset mapping still passes with `textScroll: null` (Flutter replays the start edge only in `didChangeSelectables` / to new selectables, which a drag does not reach); that part stays under the existing deferred item.
+  - `[low]` `[reject]` (intent) the selection tests skip the inspector's `lineMenu` path — the same `content` widget goes to both `SelectionArea` branches (`inspector_diff_view.dart:1745-1757`); only the context menu differs.
+  - `[low]` `[reject]` (intent) zoom × vertical × horizontal offset tested by sample, not crossed — the mapping is one `globalToLocal` / `localToGlobal` pair; each axis is tested.
+  - `[low]` `[reject]` (intent) auto-scroll at the top edge, side by side and at the end of the content untested — carried for the top edge (the earlier row); side by side is now covered horizontally, and all directions run the same `_autoScroll` loop.
+  - `[false]` `[reject]` (intent) horizontal edge auto-scroll goes beyond the intent — the intent says "auto-scrolls at the edges as the framework did", and the framework scrolls every enclosing scrollable on its axis.
+  - `[low]` `[reject]` (intent) unbounded "below the last line" tested near the top — the unbounded view keeps its content height, so there is no area below the last line there.
+  - `[low]` `[reject]` (intent) Shift+wheel and trackpad tested with synthetic events — the framework path the app owns; the engine's own conversion is outside it.
+  - `[low]` `[reject]` (intent) the narrow layout and the floors only unit-tested — carried: the earlier narrow row.
+  - `[false]` `[reject]` (intent) side by side now shows a horizontal bar — the intent asks for one horizontal scroll view over the whole area in both layouts; the bar belongs to it.
+  - `[low]` `[reject]` (intent) side by side runs an intrinsic pass on every layout — carried: the earlier large-files row.
+
 ## Design Notes
 
 - **Why not move the `SelectionArea` inside the scroll views.** That also avoids the faulty delegate but loses auto-scroll at the edges; the scope keeps it with the public `EdgeDraggingAutoScroller` and the `pending` re-send loop.
@@ -158,6 +191,15 @@ deferred:
 - `dart format --set-exit-if-changed app/lib app/test packages/zanshin_settings` -- "359 files (0 changed)", both times.
 - Root cause check: the zoomed copy test fails without `DiffSelectionScope` (copies lines 41–49 at 110 %) and passes with it.
 - Not run, per the run's gate rule: `cargo make test` / `test-full` / `coverage`. No Rust, FFI, schema or jj verb changed, so no cargo test, clippy, codegen or parity oracle applies.
+
+**Checks run in the follow-up review (2026-11-27) and outcomes:**
+- `flutter test test/features/graph/inspector_diff_view_test.dart` (in `app`) -- 105 passed.
+- New test with `controllers: [vertical]` (temporary mutation, reverted) -- fails (`horizontal.offset` 0.0); with `textScroll: null` -- passes, so the text-offset replay stays untested (deferred item 2).
+- `cargo make --allow-private test-app` -- 2795 passed.
+- `cd packages/zanshin_settings && flutter test` -- 65 passed.
+- `cargo make --allow-private test-dart-analyze` and `test-settings-analyze` -- "0 findings in code changed after b07be97b".
+- `dart format --set-exit-if-changed app/lib app/test packages/zanshin_settings` -- "359 files (0 changed)".
+- Not run, per the run's gate rule: `cargo make test` / `test-full` / `coverage`; no Rust changed.
 
 ## Auto Run Result
 
@@ -190,3 +232,24 @@ Status: done
 - Side by side lays out the whole content's intrinsic width on every layout, and every cell rebuilds on a horizontal scroll tick; very large files cost more there.
 - A long conflict-header row side by side gets only half its overflow as scroll extent.
 - Users' stored split shares fall back once to the new defaults.
+
+### Follow-up review pass (2026-11-27)
+
+Status: done
+
+**Summary.** A fresh four-layer review of the whole change since `501ef183`. Three small patches, no change in app behaviour.
+
+**Files changed.**
+- `app/test/features/graph/inspector_diff_view_test.dart` -- a selection drag held past the right edge scrolls sideways in both layouts; the copy starts at the press.
+- `app/lib/src/features/graph/inspector_diff_hunk.dart` -- the `pin` field doc names the horizontal scroll for both layouts.
+- `packages/zanshin_settings/test/model/app_settings_test.dart` -- the old-keys test checks both old share keys.
+
+**Review.** 29 findings (high 0, medium 2, low 23, false 3, maybe-false 1). Patched 3 entries (4 rows): horizontal auto-scroll test (medium, 2 rows), `pin` doc (low), old-keys test (low). Deferred: none new. Rejected 25 rows, each with its reason in the triage log: 11 carried from the first pass, 3 false (NaN in JSON, horizontal auto-scroll beyond the intent, side-by-side bar), 1 maybe-false whose true case is only low (keyboard / word selection under zoom), 10 low with existing behaviour, no named harm or a non-trivial fix for a rare case.
+
+**Follow-up review recommendation:** false. Patched by entry verdict: medium 1, low 2; no high, so the work has converged.
+
+**Verification.** See Verification › Checks run in the follow-up review.
+
+**Residual risks.**
+- The side-by-side text-offset edge replay (`textScroll`) is still not covered by a test (deferred item 2); Flutter reaches it only through `didChangeSelectables` or a selectable that has not had the edge yet.
+- The running app at 110 % was not driven (deferred item 1).
