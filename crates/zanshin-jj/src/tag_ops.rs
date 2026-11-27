@@ -416,4 +416,24 @@ mod tests {
             check_names(verb, &["v*".to_owned()]).expect("a pattern");
         }
     }
+
+    /// `unsigned` answers empty on its own when `git.sign-on-push` is off — `Repo::tag_unsigned`
+    /// checks first, so only a direct call reaches this guard.
+    #[test]
+    fn unsigned_without_sign_on_push_is_empty() {
+        test_helpers::pin_test_env();
+        let tmp = tempfile::TempDir::new().expect("tempdir");
+        let repo = crate::Repo::init(&crate::InitOptions {
+            path: std::path::PathBuf::from(tmp.path()),
+            ..Default::default()
+        })
+        .result
+        .expect("init");
+        let config = crate::config::load(&repo).expect("config");
+        let mut sink = crate::warning::Warnings::default();
+        let env = crate::snapshot::CommandEnv::load(repo.workspace(), &config, &mut sink).expect("env");
+        let stats = jj_lib::working_copy::SnapshotStats::default();
+        let ctx = crate::snapshot::VerbContext::new(config, env, false, stats, sink);
+        assert_eq!(super::unsigned(repo.workspace(), &ctx, "v1", None).expect("read"), []);
+    }
 }
