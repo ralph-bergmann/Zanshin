@@ -4626,8 +4626,8 @@ class _ComposerBody extends StatelessWidget {
     );
     // The change's local bookmarks on the part the shown verb leaves them on (Inspector Extras Study `.xs-bm`): an
     // `--accent` bookmark glyph and the name in mono 11 on an `--fl-on` pill 18 high. Chips that do not fit are cut at
-    // the row's free space.
-    List<Widget> chips(ComposerPart part) => hot || landing != part || bookmarks.isEmpty
+    // the row's free space. `jj restore` leaves the bookmarks on the change: while Discard is hot, on its Keeps row.
+    List<Widget> chips(ComposerPart part) => (hot ? ComposerPart.rest : landing) != part || bookmarks.isEmpty
         ? const <Widget>[]
         : <Widget>[
             Flexible(

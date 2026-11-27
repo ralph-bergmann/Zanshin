@@ -5,7 +5,7 @@ created: '2026-11-27'
 status: 'done'
 baseline_revision: 'ff440acf6933dc0aa1c3f59f7a76ef7db65e0a97'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
 warnings: ['oversized']
@@ -134,6 +134,33 @@ deferred:
   - `[medium]` `[defer]` (intent) The design system was not updated — deferred: the DS sync runs through the design-artifacts skill in a console session.
   - `[medium]` `[defer]` (intent) The real-app witness was not run — deferred (unverified): no Marionette session in an unattended run.
 
+### 2026-11-27 — Review pass (follow-up)
+- verdicts: 23 findings — high 0, medium 0, low 17, false 6, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (blind) ⌘↩ runs Commit/Split while Discard is focused and the line shows the restore — carried: ⌘↩ is the composer's documented run shortcut, `ZsControlCore` passes modified keys to the surface on purpose.
+  - `[low]` `[reject]` (blind) The Story 10.35 cut test was widened 1000→1200 — carried: `fitted` measures the real width; the wider rig only keeps the message-cut case in reach.
+  - `[low]` `[reject]` (blind) The restore line is not fitted, so a long path list loses its last paths — carried: the restore command has no message to cut, its tooltip carries it whole.
+  - `[low]` `[reject]` (blind) `_renameSource` is a third copy of the rename-source check (`_composer`'s `source` closure, `_dragFile`) — the copies agree today; replacing the older two is a refactor of adjacent code (CLAUDE.md "surgical changes"), not a direct fix.
+  - `[low]` `[reject]` (blind) `GraphRestore` allows `paths` beside `keep` and `keep` without `right` — carried: only tests build those; the inspector always passes `entry.treeIds` and never both.
+  - `[low]` `[reject]` (blind) The paths arm has no staleness check while the tree arm does — carried: that is `jj restore <paths>`'s own behaviour on the files the user asked to discard.
+  - `[low]` `[reject]` (blind) Discard is the first Tab stop after Details, ahead of the run button, with no confirm — real on @ (the old Details → Tab → run path now lands on Discard), but focusing Discard turns the preview to "Discarded" and the `jj restore` line, and the toast offers Undo; a focus order unlike the visual order is an accessibility regression of its own and more than a direct fix.
+  - `[low]` `[reject]` (blind) A disabled Discard shows no reason when the graph has no actions — carried: `hasActions` is false only with no action port (tests, demos); the run button behaves the same.
+  - `[low]` `[patch]` (blind) The hot preview drops the bookmark chips although `jj restore` keeps the bookmarks on the change — the chips now show on the Keeps row while Discard is hot (`chips` in `_ComposerBody`), pinned by a new test in the "where the bookmarks land" group.
+  - `[false]` `[reject]` (blind) `_ComposerController.discard` has no error path for a throwing `graph.run` — `GraphViewModel._execute` catches `ZanshinFfiException` and every other error and returns a refusal (graph_view_model.dart:695-728), so `runDiscard` never throws from the run.
+  - `[false]` `[reject]` (edge) A partial pick on a renamed file resurrects its source — carried: renamed files take no partial pick (`hunkable`, `togglePart`/`toggleMode`, `_remapPartials`).
+  - `[low]` `[reject]` (edge) Picks cleared by Esc while the pointer rests on Discard leave hover stuck — carried: needs Esc with the pointer on the button; the fix adds tracking.
+  - `[low]` `[reject]` (edge) `keep` with an empty `right` reaches `diffedit` and is refused `jj.invalid_input` — carried: same as the blind `GraphRestore` row.
+  - `[low]` `[patch]` (verification-gap) The bookmark chips' behaviour while Discard is hot is pinned by no test (every Discard test runs without bookmarks) — new widget test: with `feature` on @ and legacy false, the pointer on Discard puts the chip on the Keeps row and leaving puts it back on the selected part.
+  - `[low]` `[patch]` (verification-gap) `runDiscard`'s "selection still on the same change" guard is untested — new widget test: a held Discard on @ finishes after the selection moved to another change and a file was picked there; that pick stays.
+  - `[low]` `[reject]` (intent) No test feeds an inspector-built `GraphRestore` into a real repo; the layers are tested apart — the inspector tests pin the action exactly (`paths`, `filesOf(keep)`, `command`) and the real-repo tests run those shapes; an end-to-end rig is more than a direct fix.
+  - `[low]` `[reject]` (intent) The mixed pick is tested only as an action shape — carried: the mixed and copy cases are widget-tested at the selection level.
+  - `[low]` `[reject]` (intent) `jj.stale_selection` is tested on a real repo only on @, not below @ — the below-@ arm passes `revision` through the same `diffedit` call, whose staleness is the handle's own tested behaviour; a second real-repo case adds no new path.
+  - `[low]` `[reject]` (intent) The Blocked row is exercised only for "busy" — carried: the stale and no-actions rows go through the same `blocked` reason.
+  - `[false]` `[reject]` (intent) "The title draft stays" is not tested — `runDiscard` touches only `_picked` / `_partial`; the title draft is held outside the composer and never reached from that path, so there is no changed line to pin.
+  - `[false]` `[reject]` (intent) "Discard in ‹target›" as the Undo/Redo name puts Discard in the menu bar — the intent forbids a Discard command there; the Undo label names the operation it undoes, as every verb's does, and the spec's task list asks for `menuDiscardTarget`.
+  - `[false]` `[reject]` (intent) The partial pick of a rename or copy is unspecified — carried: renamed and copied files take no partial pick.
+  - `[false]` `[reject]` (intent) The toast is tested only at the formatter level — the auditor confirms the text and Undo match the intent; Undo is the generic `jj undo` path every toast uses.
+
 ## Design Notes
 
 **`selectTree` with the complement is exactly the discard tree (confirmed).** The builtin-diff-editor semantics: a listed section takes the right side, an unlisted section and an unlisted file keep the left (parent) side. Listing every file and section the user did NOT pick therefore yields `right − picked`, which is what `jj restore -i -c X` produces when the same sections are chosen in its editor (the CLI diffs `to_tree` against the parent tree and the chosen hunks take the parent side). No bridge change is needed. Known deviation: the operation is written by `diffedit`, so its op-log description is diffedit's, not `restore into commit …`; `SelectTreeVerb` has no `restore`, so the selection resolves config for `diffedit`. Both are recorded as a deferral, not built (a restore tree arm would be a new FFI verb).
@@ -158,6 +185,13 @@ Whole-file only → `restore` (one CLI-identical call, op description `restore i
 - `cd app && dart format --set-exit-if-changed lib test` -- 331 files, 0 changed.
 - Not run, per the story-loop gate rule: `cargo make test` / `test-full` / `coverage`. No Rust, FFI or schema changed, so no cargo test, clippy, codegen or parity oracle applies.
 
+**Verification notes (follow-up review, checks run, 2026-11-27):**
+- `cargo make test-app test/features/graph/graph_inspector_test.dart --plain-name "Story 10.53"` -- 6 tests passed, the two new ones included.
+- `cargo make test-app test/features/graph/graph_actions_test.dart test/features/graph/graph_inspector_test.dart test/features/graph/graph_toasts_test.dart test/features/graph/graph_view_model_test.dart test/app/menu test/l10n` -- 424 tests passed.
+- `cargo make --allow-private test-dart-analyze` -- 0 findings in code changed after `b07be97b`.
+- `cd app && dart format --set-exit-if-changed lib test` -- 331 files, 0 changed.
+- Not run, per the story-loop gate rule: `cargo make test` / `test-full` / `coverage`. No Rust, FFI, schema or strings changed.
+
 ## Auto Run Result
 
 Status: done
@@ -180,3 +214,19 @@ Status: done
 **Follow-up review recommendation:** true. Two medium entries were patched (patched counts: high 0, medium 2, low 1). The named unverified risk: the hot-state reset now waits for the run's answer, and the button's hover is notified after the frame when it changes during a build — both are seen only in widget tests (with a forced traditional highlight), never in the running inspector.
 
 **Residual risks.** Hover can stay set if Esc clears the picks while the pointer rests on Discard (until the pointer moves). The partial arm's op-log entry is diffedit's. The design study's disabled Summary field while hot was not built (not in scope).
+
+### Follow-up review (2026-11-27)
+
+**Change.** While Discard is hot the change's local bookmark chips now show on the Keeps row (`jj restore` leaves them on the change) instead of disappearing. Two widget tests added: the chip moves to the Keeps row on hover and back on leave; a Discard that finishes after the selection moved keeps the picks on the newly selected change.
+
+**Files changed.**
+- `app/lib/src/features/graph/graph_inspector.dart` -- `chips` in `_ComposerBody`: the Keeps row while Discard is hot.
+- `app/test/features/graph/graph_inspector_test.dart` -- the two tests above.
+
+**Review findings.** 23 findings: 3 patched (all low: bookmark chips while hot, its test, the `runDiscard` selection-guard test), 0 deferred, 20 rejected (6 false, 14 low) with reasons in the follow-up triage log; 12 of them were carried from the first pass. No new `deferred:` item, so `deferred-work.md` is unchanged.
+
+**Follow-up review recommendation:** false. A follow-up pass recommends another only when it patched a `high`; this pass patched high 0, medium 0, low 3.
+
+**Verification.** See the follow-up verification notes: the touched app tests (424 passed), the analyze step (0 findings in changed code) and `dart format` (clean). The full gate was not run, per the story-loop gate rule.
+
+**Residual risks.** Discard is the first Tab stop after Details on @ (rejected: visual order, hot preview and Undo). The earlier deferrals stand (op-log wording of the tree arm, DS sync, real-app witness).

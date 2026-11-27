@@ -2786,6 +2786,25 @@ void main() {
       },
     );
 
+    testWidgets('Story 10.53: a Discard that finishes after the selection moved keeps the picks there', (tester) async {
+      await pump(tester, select: _at, width: 1000);
+      await tap(tester, box('a.txt'));
+      actions.hold = Completer<void>();
+      final Future<GraphActionResult?> discarding = inspector.runDiscard();
+      await tester.pump();
+      graph.select(_mutable);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      inspector.togglePick('src/a.dart');
+      expect(inspector.pickedCount, 1);
+      actions.hold!.complete();
+      actions.hold = null;
+      expect(await discarding, isA<GraphActionDone>());
+      await tester.pump();
+      expect(inspector.pickedCount, 1, reason: 'the picks on the change selected since stay');
+      await unmount(tester);
+    });
+
     group('where the bookmarks land', () {
       Finder chip(String part, String name) => find.byKey(ValueKey<String>('inspector-composer-bookmark-$part-$name'));
       List<String?> notes(WidgetTester tester) => <String?>[
@@ -2894,6 +2913,31 @@ void main() {
         expect(chip('selected', 'feature'), findsOneWidget);
         expect(chip('rest', 'feature'), findsNothing);
         expect(notes(tester), <String?>[null, null]);
+        await unmount(tester);
+      });
+
+      testWidgets('Story 10.53: the pointer on Discard puts the chip on the Keeps row; leaving puts it back', (
+        tester,
+      ) async {
+        // macOS shows hover highlights always; the test binding starts in touch mode.
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+        _atRefs = const <GraphRef>[GraphRef('feature')];
+        details.legacy = false;
+        await pump(tester, select: _at, width: 1000);
+        await tap(tester, box('b.txt'));
+        expect(chip('selected', 'feature'), findsOneWidget);
+        final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(_button('inspector-composer-discard')));
+        await tester.pump();
+        expect(find.descendant(of: composer, matching: find.text('Discarded')), findsOneWidget);
+        expect(chip('rest', 'feature'), findsOneWidget, reason: 'jj restore leaves the bookmark on the change');
+        expect(chip('selected', 'feature'), findsNothing);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(chip('selected', 'feature'), findsOneWidget);
+        expect(chip('rest', 'feature'), findsNothing);
         await unmount(tester);
       });
 
