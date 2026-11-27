@@ -2398,14 +2398,16 @@ Object.assign(__ds_scope, { BookmarkChip });
 try { (() => {
 // ChangeId — jj change id; the unique prefix is bold (2 characters by default; search rows bold the typed prefix).
 // Immutable history has no mark here — the card's hatch carries it (the ◆ is retired).
+// link: the inspector's parent id — dotted underline, solid accent while hovered or while its peek is open (.is-open).
 function ChangeId({
   id = "",
   length = 5,
-  prefix = 2
+  prefix = 2,
+  link = false
 }) {
   return /*#__PURE__*/React.createElement("span", {
-    className: "zs-cid"
-  }, /*#__PURE__*/React.createElement("b", null, id.slice(0, prefix)), id.slice(prefix, length));
+    className: "zs-cid" + (link ? " is-link" : "")
+  },/*#__PURE__*/React.createElement("b", null, id.slice(0, prefix)), id.slice(prefix, length));
 }
 Object.assign(__ds_scope, { ChangeId });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/graph/ChangeId.jsx", error: String((e && e.message) || e) }); }
@@ -4077,17 +4079,22 @@ try { (() => {
 // PeekCard — the hover card beside a change (after 450ms): subject, description, id · commit · author · date, file and line counts, how to act on it.
 // immutable: an eyebrow above the subject — the swatch + IMMUTABLE (caps), then the reason (11.5, --text-dim); the reason drops to its own
 // line as a whole when it doesn't fit and ellipsizes beyond that. The hint then leaves out "Double-click: jj edit".
+// The parent peek (the inspector's parent link): descLines clamps the description, distance says how far back the parent is,
+// actions takes the hint's place (Copy change id · Select parent).
 function PeekCard({
   id = "",
   commit,
   subject,
   description,
+  descLines,
   author,
   date,
   files,
   added = 0,
   removed = 0,
   hint,
+  distance,
+  actions,
   immutable = false,
   immutableWhy,
   className = "",
@@ -4108,7 +4115,10 @@ function PeekCard({
   }, immutableWhy)), /*#__PURE__*/React.createElement("div", {
     className: "zs-peek-subj"
   }, subject), description && /*#__PURE__*/React.createElement("div", {
-    className: "zs-peek-desc"
+    className: "zs-peek-desc" + (descLines ? " is-clamped" : ""),
+    style: descLines ? {
+      WebkitLineClamp: descLines
+    } : undefined
   }, description), /*#__PURE__*/React.createElement("div", {
     className: "zs-peek-meta"
   }, id && /*#__PURE__*/React.createElement("span", {
@@ -4136,9 +4146,16 @@ function PeekCard({
     className: "lr"
   }, "\u2212", removed))) : /*#__PURE__*/React.createElement("div", {
     className: "zs-peek-stats zs-peek-dim"
-  }, "No file changes")), hint && /*#__PURE__*/React.createElement("div", {
+  }, "No file changes")), distance && /*#__PURE__*/React.createElement("div", {
+    className: "zs-peek-gap"
+  }, /*#__PURE__*/React.createElement(__ds_scope.Icon, {
+    name: "history",
+    size: "sm"
+  }), distance), hint && /*#__PURE__*/React.createElement("div", {
     className: "zs-peek-hint"
-  }, hint));
+  }, hint), actions && /*#__PURE__*/React.createElement("div", {
+    className: "zs-peek-act"
+  }, actions));
 }
 Object.assign(__ds_scope, { PeekCard });
 })(); } catch (e) { __ds_ns.__errors.push({ path: "components/overlays/PeekCard.jsx", error: String((e && e.message) || e) }); }

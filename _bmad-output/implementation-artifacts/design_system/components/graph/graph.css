@@ -39,6 +39,8 @@
 /* ChangeId — first two characters carry the identity */
 .zs-cid{display:inline-flex;align-items:center;flex-shrink:0;font:var(--type-id);color:var(--text-faint);letter-spacing:.01em}
 .zs-cid b{color:var(--text);font-weight:700}
+.zs-cid.is-link{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}
+.zs-cid.is-link:hover,.zs-cid.is-link.is-open{color:var(--text);text-decoration:underline solid var(--accent)}
 
 /* AtBadge — @, the working copy */
 .zs-at{display:inline-grid;place-items:center;flex-shrink:0;height:16px;padding:0 5px;border-radius:var(--radius-xs);background:var(--co);color:var(--co-ink);font:700 var(--fs-sm)/1 var(--font-mono)}

@@ -1,6 +1,6 @@
 import * as React from "react";
 
-/** Hover card for a change (graph peek, stack rows, gap callouts). States: shown after --delay-peek · flipped left near the right edge · immutable (eyebrow). */
+/** Hover card for a change (graph peek, stack rows, gap callouts, the inspector's parent link). States: shown after --delay-peek · flipped left near the right edge · immutable (eyebrow) · parent peek (distance line, action row). */
 export interface PeekCardProps {
   /** change id (first 2 bold, 8 shown) */
   id?: string;
@@ -8,6 +8,8 @@ export interface PeekCardProps {
   commit?: string;
   subject: React.ReactNode;
   description?: string;
+  /** clamp the description to this many lines (the parent peek: 2) */
+  descLines?: number;
   author?: string;
   date?: string;
   /** file counts; pass {} for "No file changes", omit to hide the stats row */
@@ -16,6 +18,10 @@ export interface PeekCardProps {
   removed?: number;
   /** how to act: "Click: details · Double-click: jj edit · Drag: onto another change · Right-click: actions" (immutable: without the double-click) */
   hint?: string;
+  /** the parent peek: how far back the parent is — "3 days earlier · 17 changes between them in the graph" */
+  distance?: string;
+  /** the parent peek: a row of buttons in the hint's place — Copy change id · Select parent (the last one sits right) */
+  actions?: React.ReactNode;
   /** the eyebrow above the subject: swatch + IMMUTABLE */
   immutable?: boolean;
   /** the head that locks it: "below trunk() · main", "tag v1.4.2", "release/1.5.x@origin, not tracked", "below a change by Bob", "your custom revset" */

@@ -1,0 +1,54 @@
+/* PARENT PEEK STUDY (2026-11-27). Builds on inspector-study.css (isd-*), calm-study.css (cs-*), hunk-grip-study.css (tweaks),
+   inspector.css (gins-*) and graph.css (gpeek-meta, gpeek-imm). */
+html,body{overflow:auto}
+
+/* the inspector's top as a free-standing panel (the peek must leave it) */
+.pp-ins{height:auto;overflow:visible;width:420px;max-width:100%}
+.pp-top{padding:4px 16px 16px}
+.pp-top .gins-subj{margin:4px 0 8px}
+.pp-plus{margin:0 4px;color:var(--text-faint)}
+
+/* the parent id reads as a link: dotted underline, solid while its peek is open */
+.isd-id.pp-link{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--text-faint) 70%,transparent);text-underline-offset:3px}
+.isd-id.pp-link:hover,.isd-id.pp-link.is-open{text-decoration:underline solid var(--accent);color:var(--text)}
+.isd-id.pp-link:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pp-missing{font-size:11.5px}
+
+/* the peek: below the id, a transparent bridge so the pointer can move into it */
+.pp-anchor{position:relative;display:inline-flex}
+/* right-aligned to the id: the inspector sits at the window's right edge, so the peek grows to the left, over the graph */
+.pp-peek{position:absolute;top:100%;right:-14px;z-index:30;padding-top:8px;animation:pp-in 160ms ease-out}
+@keyframes pp-in{from{opacity:0;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.pp-peek{animation:none}}
+.pp-card{width:340px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:12px 14px 10px;border-radius:13px;text-align:left;
+  background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:0 14px 40px rgba(0,0,0,.45);font-family:var(--font-sans);white-space:normal}
+.pp-subj{font-size:13px;font-weight:600;color:var(--text);line-height:1.35;text-wrap:pretty}
+.pp-desc{font-size:12px;color:var(--text-dim);line-height:1.45;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pp-cid{font:11.5px var(--font-mono);color:var(--text-faint)}
+.pp-cid b{color:var(--text);font-weight:600}
+.pp-gap{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--text-muted)}
+.pp-gap svg{color:var(--text-faint);flex-shrink:0}
+
+/* the action row: where the card peek has its gesture hint */
+.pp-act{display:flex;gap:6px;padding-top:8px;border-top:1px solid var(--border)}
+.pp-btn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:7px;font-size:12px;color:var(--text-dim);background:var(--fl-hover);transition:background 120ms,color 120ms}
+.pp-btn:hover{color:var(--text);background:color-mix(in oklch,var(--text) 12%,transparent)}
+.pp-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pp-btn.is-done{color:var(--add)}
+.pp-sel{margin-left:auto}
+
+/* section 1: a stand-in graph beside the inspector */
+.pp-live{display:flex;gap:16px;align-items:flex-start;min-height:420px}
+.pp-graph{display:flex;flex-direction:column;gap:8px;width:300px;flex-shrink:0}
+.pp-gcard{display:flex;flex-direction:column;gap:4px;padding:9px 12px;border-radius:12px;text-align:left;background:var(--fl-sheen),var(--fl-bg);border:1px solid var(--fl-border)}
+.pp-gcard.is-imm{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--fl-hover) 6px 8px),var(--fl-bg)}
+.pp-gcard.is-sel{box-shadow:0 0 0 2px var(--accent)}
+.pp-gcard-s{font-size:12.5px;font-weight:500;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-gcard-m{font:11px var(--font-mono);color:var(--text-faint)}
+.pp-gcard-m b{color:var(--text)}
+.pp-hidden{font-size:11.5px;color:var(--text-faint);padding:2px 12px}
+
+/* section 2: every state */
+.pp-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(430px,1fr));gap:14px 18px;max-width:1360px}
+.pp-cell{display:flex;flex-direction:column;gap:6px;min-height:340px}
+.pp-cell .hg-col{font:600 11.5px var(--font-sans);color:var(--text-dim)}

@@ -1,10 +1,10 @@
-<!-- @dsCard group="Components" viewport="700x490" name="Overlays" subtitle="PeekCard (hover), DragGhost (direct manipulation), Toast (every edit can be undone)" -->
+<!-- @dsCard group="Components" viewport="700x640" name="Overlays" subtitle="PeekCard (hover; the inspector's parent peek), DragGhost (direct manipulation), Toast (every edit can be undone)" -->
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <link rel="stylesheet" href="../../styles.css"/>
-<style>body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-sizing:border-box;color:var(--text)}.g{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start}.ghosts{display:flex;flex-direction:column;gap:18px;padding-top:6px}.toasts{display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:22px}</style>
+<style>body{margin:0;padding:20px 24px;background:var(--canvas);min-height:100vh;box-sizing:border-box;color:var(--text)}.g{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start}.ghosts{display:flex;flex-direction:column;gap:18px;padding-top:6px}.toasts{display:flex;flex-direction:column;gap:12px;align-items:flex-start;margin-top:22px}.parent{display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start;margin-top:26px}.pmeta{font-size:12px;color:var(--text-dim);padding-top:6px}</style>
 </head>
 <body>
 <div id="root"></div>
@@ -14,7 +14,7 @@
 <script src="../../_ds_bundle.js"></script>
 <script type="text/babel">
 (() => {
-  const { PeekCard, DragGhost, Toast, ChangeId } = window.ZanshinDesignSystem_a33847;
+  const { PeekCard, DragGhost, Toast, ChangeId, Button } = window.ZanshinDesignSystem_a33847;
   const Demo = () => (
     <div>
       <div className="g">
@@ -32,6 +32,14 @@
       <div className="toasts">
         <Toast onUndo={() => {}} onClose={() => {}}>Moved <ChangeId id="ovknlmro" length={8}/> onto <ChangeId id="vruxwmqv" length={8}/></Toast>
         <Toast onUndo={() => {}} onClose={() => {}}>Committed <ChangeId id="ovknlmro" length={8}/> · “feat(onboarding): swipe hint”</Toast>
+      </div>
+      <div className="parent">
+        <PeekCard id="ptvqkmrs" commit="c81d04aa" subject="feat(onboarding): swipe gestures + haptic feedback"
+          description={"Pages can now be swiped; each page change triggers a light haptic.\nThe dots below follow the swipe instead of jumping.\nOn iPad the gesture also works with the trackpad."} descLines={2}
+          author="Ralph Stein" date="Nov 24, 16:52" immutable immutableWhy="below trunk() · main"
+          distance="3 days earlier · 17 changes between them in the graph"
+          actions={<><Button size="sm" icon="copy">Copy change id</Button><Button size="sm" icon="parent">Select parent</Button></>}/>
+        <div className="pmeta">Inspector meta line: Mara Klein · Nov 27, 10:14 · parent <ChangeId id="ptvqkmrs" length={8} link/><br/>Resting on the parent link opens the parent peek (left).</div>
       </div>
     </div>
   );
