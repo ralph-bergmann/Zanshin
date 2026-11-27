@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { DiffLine } from "./DiffView";
 
-/** One hunk of a file's color-words diff, pickable for commit / split by part. No header (Story 10.43): hunks follow each other with a 1px line, or a gap row between them. Unified, its gutter and numbers stay pinned at the visible left edge while the text scrolls. States: rest · a part picked (2px --accent-line bar on its rows) · a part's checkbox hovered (the same bar on its rows) · lifted (.38, dashed) · rows: context, removed, added, changed (both numbers in their hue, no fill) · gap rows (unchanged lines; whitespace-only lines; a hatched whitespace-only part) · side by side (each old and new line once, whole, with its number) · word marks (as DiffView, in both modes). */
+/** One hunk of a file's color-words diff, pickable for commit / split by part. No header (Story 10.43): hunks follow each other with a 1px line, or a gap row between them. Unified, its gutter and numbers stay pinned at the visible left edge while the text scrolls. States: rest · a part picked (its 2px pick column in --accent-line) · pointer on a part (its grip strip lights up: not picked both columns at 38 %, picked the grip column beside the line) · pointer on the strip (66 %, grab cursor) · lifted (.38, dashed) · rows: context, removed, added, changed (both numbers in their hue, no fill) · gap rows (unchanged lines; whitespace-only lines; a hatched whitespace-only part) · side by side (each old and new line once, whole, with its number) · word marks (as DiffView, in both modes). */
 export interface DiffHunkProps {
   /** first numbers for git-sigil lines, which carry none of their own */
   oldStart?: number;
@@ -17,9 +17,11 @@ export interface DiffHunkProps {
   lifted?: boolean;
   /** each line's part — jj's diff-editor section, 0-based; null for context and unchanged gaps. Without it the changed lines are one part, 0. A selectable hunk shows one checkbox per part, on the part's first row */
   parts?: (number | null)[];
-  /** the picked parts: their rows carry the 2px bar */
+  /** the picked parts: their pick column is --accent-line */
   picked?: number[];
   onTogglePart?: (part: number) => void;
+  /** a press on a part's grip strip (Hunk Grip Study): start dragging that part. Without it the strip still lights up but shows no grab cursor */
+  onDragPart?: (part: number, event: React.PointerEvent) => void;
   /** whitespace ignored (Story 10.41): a gap's Show (or a closed fold's row) was clicked — open it; `part` from `parts` */
   onShow?: (row: WhitespaceGap, part: number | null) => void;
   /** whitespace ignored: an open gap's Hide was clicked — close it */

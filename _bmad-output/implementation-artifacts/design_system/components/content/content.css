@@ -91,14 +91,26 @@
 /* DiffHunk — no header (Story 10.43): hunks follow each other with a 1px line, or a gap row between them */
 .zs-hunk+.zs-hunk{border-top:1px solid var(--fl-border)}
 .zs-hunk .zs-diff-body{padding:4px 0}
-/* the bar: on a picked part's rows, and on every row of the part whose checkbox the pointer rests on (.is-hot) — picked and hovered
-   look the same; on the pinned numbers so it stays when the text scrolls, side by side on the gutter (its fill would cover the row's) */
-.zs-diff-line:is(.is-pick,.is-hot) .zs-diff-pin,.zs-diff-gap:is(.is-pick,.is-hot) .zs-diff-pin,.zs-diff-row:is(.is-pick,.is-hot)>.zs-diff-gut{box-shadow:inset 2px 0 0 var(--accent-line)}
 /* parts (Stories 10.38, 10.43): a 22px gutter before the numbers holds a 13px checkbox on each part's first row */
-.zs-diff-gut{display:grid;place-items:center;flex:0 0 22px;width:22px;align-self:stretch}
-.zs-diff-row.has-gut{grid-template-columns:22px 1fr 1fr}
-.zs-diff-row.has-gut.hdr{grid-template-columns:22px 1fr}
-.zs-diff-row.has-gut>.zs-diff-gut{background:var(--code-bg)}
+.zs-diff-gut{position:relative;display:grid;place-items:center;flex:0 0 22px;width:22px;align-self:stretch}
+.zs-diff-row.has-gut{grid-template-columns:32px 1fr 1fr}
+.zs-diff-row.has-gut.hdr{grid-template-columns:32px 1fr}
+.zs-diff-row.has-gut>.zs-diff-gut{width:32px;padding-left:10px;box-sizing:border-box;background:var(--code-bg)}
+/* the grip strip (2026-11-27, Hunk Grip Study): 10px left of the gutter — unified in the pin's padding, side by side in the gutter's
+   own — a 2px pick column, then an 8px grip column, over the part's full height. Picked: the pick column is --accent-line (the bar of
+   old). Pointer on the part (.is-hot): not picked, both columns light up as one grip; picked, the grip column beside the line. Pointer
+   on the strip (.is-grip): stronger. It drags; the checkbox only picks */
+.zs-diff-grip{position:absolute;top:0;bottom:0;left:-10px;width:10px;z-index:1}
+.zs-diff-row.has-gut>.zs-diff-gut>.zs-diff-grip{left:0}
+.zs-diff-grip>i{position:absolute;top:0;bottom:0}
+.zs-diff-grip>i:first-child{left:0;width:2px}
+.zs-diff-grip>i:last-child{left:2px;right:0}
+.zs-diff-grip.is-drag{cursor:grab}
+.is-first .zs-diff-grip>i:last-child{border-top-right-radius:3px}
+.is-last .zs-diff-grip>i:last-child{border-bottom-right-radius:3px}
+.is-pick .zs-diff-grip>i:first-child{background:var(--accent-line)}
+.is-hot:not(.is-pick) .zs-diff-grip>i,.is-hot.is-pick .zs-diff-grip>i:last-child{background:color-mix(in oklch,var(--accent-line) 38%,transparent)}
+.is-hot.is-grip:not(.is-pick) .zs-diff-grip>i,.is-hot.is-grip .zs-diff-grip>i:last-child{background:color-mix(in oklch,var(--accent-line) 66%,transparent)}
 /* pinned numbers (deferred-work I1): the hunks of a DiffView scroll sideways as one unit, every line as wide as the widest; the gutter
    and numbers stay at the visible left edge on an opaque backing (the well plus the line's fill) */
 .zs-diff-hunks{overflow:auto}
@@ -116,7 +128,6 @@
    while a pick keeps it open); a part made only of whitespace changes is the same band, hatched, its checkbox in the gutter */
 .zs-diff-gap{display:flex;align-items:center;height:26px;box-sizing:border-box;font:11.5px var(--font-sans);color:var(--text-faint);background:var(--fl-hover);border-block:1px solid color-mix(in oklch,var(--fl-border) 60%,transparent)}
 .zs-diff-gap .zs-diff-pin{align-self:stretch;align-items:center;background:linear-gradient(var(--fl-hover),var(--fl-hover)),var(--code-bg)}
-.zs-diff-split .zs-diff-gap .zs-diff-pin{padding-left:0}
 .zs-diff-gap.is-fold{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--fl-hover) 5px 6px),var(--fl-hover)}
 /* as wide as the two number columns (each --ln plus 8px), in the code's ch */
 .zs-gap-arrows{display:flex;align-items:center;justify-content:center;gap:4px;min-width:calc(2 * var(--ln,2ch) + 16px);font:var(--type-code)}

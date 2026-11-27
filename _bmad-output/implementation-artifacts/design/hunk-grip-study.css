@@ -1,0 +1,44 @@
+/* HUNK GRIP STUDY (2026-11-27). Builds on inspector-study.css (isd-*), calm-study.css (cs-*) and inspector.css (.gck). */
+html,body{overflow:auto}
+.hg-board{display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));gap:10px 12px;align-items:center;max-width:1360px}
+.hg-board .hg-col{font:600 11.5px var(--font-sans);color:var(--text-dim);text-align:left}
+.hg-board .hg-rowh{font:600 11.5px var(--font-sans);color:var(--text-dim);white-space:nowrap;padding-right:6px}
+.hg-board .isd-diff{min-width:0}
+.hg-tweaks{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12px}
+.hg-tweaks>span{display:flex;align-items:center;gap:8px}
+.hg-tweaks .isd-seg button{width:auto;padding:0 10px;font-size:11.5px}
+.hg-diff{max-width:900px}
+
+/* the gutter: the grip strip (thin pick column + wider grip column), then the checkbox cell */
+.cs-gut.hg-gut{display:flex;place-items:normal;flex:0 0 calc(var(--hg-w) + 22px);width:calc(var(--hg-w) + 22px)}
+.hg-box{display:grid;place-items:center;width:22px;flex-shrink:0}
+.hg-strip{position:relative;flex:0 0 var(--hg-w);width:var(--hg-w)}
+.hg-strip>i{position:absolute;top:0;bottom:0}
+.hg-thin{left:0;width:2px}
+.hg-wide{left:2px;right:0}
+.hg-strip.is-part{cursor:grab}
+.hg-first .hg-wide{border-top-right-radius:3px}
+.hg-last .hg-wide{border-bottom-right-radius:3px}
+
+/* the dotted texture that says "grab here" */
+.hg-wide{--hg-dot:color-mix(in oklch,var(--text) 55%,transparent)}
+.hg-dots .hg-wide{background-image:radial-gradient(circle,var(--hg-dot) 0 .75px,transparent 1.1px);background-size:4px 4px;background-position:center 1px}
+
+/* not picked, pointer on the part: both columns light up as one grip */
+.hg-hover:not(.is-pick) .hg-thin,.hg-hover:not(.is-pick) .hg-wide{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 38%,transparent)}
+/* picked: the thin column is today's line; pointer on the part adds the wider grip column beside it */
+.is-pick .hg-thin{background-color:var(--accent-line,var(--accent))}
+.is-pick.hg-hover .hg-wide{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 38%,transparent)}
+/* pointer on the strip itself: the grip column gets stronger (and the thin one too while not picked) */
+.hg-grip:not(.is-pick) .hg-thin,.hg-grip .hg-wide{background-color:color-mix(in oklch,var(--accent-line,var(--accent)) 66%,transparent)!important}
+.hg-grip .hg-wide{--hg-dot:color-mix(in oklch,var(--text) 80%,transparent)}
+
+/* calm-study draws the old 2px bar as a box-shadow on the gutter: the strip replaces it here */
+.hg-diff .cs-line.is-pick>.cs-gut,.hg-board .cs-line.is-pick>.cs-gut{box-shadow:none}
+
+/* dragging: the lifted look the app already uses for a dragged file or hunk */
+.cs-line.is-lifted{opacity:.38}
+.hg-dragging,.hg-dragging *{cursor:grabbing!important}
+.hg-ghost{position:fixed;z-index:20;pointer-events:none;display:flex;align-items:center;gap:8px;padding:5px 10px;border:1px solid var(--fl-border);border-radius:8px;background:var(--fl-panel,rgba(20,24,48,.92));box-shadow:0 8px 24px rgba(0,0,0,.35);font:11.5px var(--font-sans);color:var(--text);white-space:nowrap;transform:translate(14px,10px)}
+.hg-ghost .a{color:var(--add)}
+.hg-ghost .r{color:var(--rem)}

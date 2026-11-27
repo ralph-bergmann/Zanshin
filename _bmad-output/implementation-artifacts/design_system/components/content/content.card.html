@@ -122,8 +122,8 @@
             " 43:50|  });",
           ]}/>
           {/* Story 10.38: one hunk of three parts (jj's diff-editor sections) — a checkbox per part, the second picked; the numbers stay
-              pinned when the hunks scroll sideways. */}
-          <DiffHunk mode={mode} selectable parts={[...nulls(gap("bc")), null, 0, null, null, 1, 1, null, null, 2]} picked={parts} onTogglePart={(p) => setParts(parts.includes(p) ? parts.filter((x) => x !== p) : [...parts, p])} onExpand={expand("bc")} lines={[
+              pinned when the hunks scroll sideways. Hunk Grip Study: the pointer on a part lights its grip strip, which drags. */}
+          <DiffHunk mode={mode} selectable parts={[...nulls(gap("bc")), null, 0, null, null, 1, 1, null, null, 2]} picked={parts} onTogglePart={(p) => setParts(parts.includes(p) ? parts.filter((x) => x !== p) : [...parts, p])} onDragPart={() => {}} onExpand={expand("bc")} lines={[
             ...gap("bc"),
             " 60:60|  let a = 1;",
             "~61:61|  let b = [-2-]{+3+};",

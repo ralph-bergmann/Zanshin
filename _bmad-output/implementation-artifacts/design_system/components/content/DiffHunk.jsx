@@ -71,9 +71,11 @@ const ZS_GAP_STEP = 20;
 // its marks. wordMarks={false} (or a DiffView around it with wordMarks={false}) draws them without their tint.
 // Parts (Stories 10.38, 10.43): `parts` gives each line its part (jj's diff-editor section; null for context; without `parts` the
 // changed lines are one part, 0). A selectable hunk shows a 22px gutter before the numbers (side by side: leading the row) with one
-// checkbox per part, on the part's first row — also when the hunk has one part; `picked` lists the picked parts, whose rows carry a
-// 2px --accent-line bar on the left edge. While the pointer rests on a part's checkbox every row of that part shows the same bar.
-// Unified, the gutter and numbers stay pinned at the visible left edge while the text scrolls under them.
+// checkbox per part, on the part's first row — also when the hunk has one part. Left of the checkbox each part has a 10px grip strip
+// (2026-11-27, Hunk Grip Study): a 2px pick column and an 8px grip column. `picked` lists the picked parts: their pick column is
+// --accent-line. While the pointer is on a part, its strip lights up: not picked both columns as one grip, picked the grip column
+// beside the line; on the strip itself, stronger, with the grab cursor when onDragPart is set. A press on the strip calls onDragPart;
+// the checkbox only picks. Unified, the gutter and numbers stay pinned at the visible left edge while the text scrolls under them.
 // Gap rows: one quiet 26px band — the gutter (empty but for a fold's checkbox), the arrow columns over the numbers, the text, a button.
 // `{ t: "unchanged", n, top, bottom }` stands for n hidden unchanged lines (Story 10.43): "N unchanged lines"; with onExpand,
 // n ≤ 20 gets one ↕ "Show N lines", more gets ↓ "Show 20 lines below" (not on a top gap), ↑ "Show 20 lines above" (not on a
@@ -82,29 +84,38 @@ const ZS_GAP_STEP = 20;
 // whitespace changes" with Hide (onHide; none when `fixed`, a pick keeps it open). `{ t: "fold", n, open, fixed }` is a part made only
 // of such lines: the same band, hatched, its checkbox in the gutter; closed it reads "⋯ N lines changed whitespace only", then Show.
 // Inside a pane marked .zs-check-reveal the arrows and buttons show only while the pointer or focus is in the pane.
-export function DiffHunk({ oldStart = 1, newStart = 1, lines = [], wordMarks = true, mode = "unified", selectable = false, lifted = false, parts, picked = [], onTogglePart, onShow, onHide, onExpand, className = "" }) {
+export function DiffHunk({ oldStart = 1, newStart = 1, lines = [], wordMarks = true, mode = "unified", selectable = false, lifted = false, parts, picked = [], onTogglePart, onDragPart, onShow, onHide, onExpand, className = "" }) {
   const [hot, setHot] = React.useState(null);
+  const [grip, setGrip] = React.useState(null);
   const ls = zsNumbered(lines.map(zsDiffLine).filter((l) => l.t !== "hunk"), oldStart, newStart);
   const partOf = parts
     ? lines.filter((l) => !(typeof l === "string" && l.startsWith("@@"))).map((_, i) => parts[i] ?? null)
     : ls.map((l) => (l.t === "ctx" || l.t === "hdr" || zsDiffGap(l) ? null : 0));
   const gut = selectable && partOf.some((p) => p != null);
   const seen = new Set();
-  // the part's checkbox goes on its first row; resting the pointer on it lights every row of the part
+  // the part's strip (pick column + grip column) left of the gutter, and its checkbox on its first row
   const gutter = (p, ws) => {
     if (!gut) return null;
     const first = p != null && !seen.has(p);
     if (first) seen.add(p);
     const on = picked.includes(p);
     return (
-      <span className="zs-diff-gut" onMouseEnter={first ? () => setHot(p) : undefined} onMouseLeave={first ? () => setHot(null) : undefined}>
+      <span className="zs-diff-gut">
+        {p != null && (
+          <span className={"zs-diff-grip" + (onDragPart ? " is-drag" : "")} aria-hidden="true" title={onDragPart ? "Drag these lines onto a change" : undefined}
+            onMouseEnter={() => setGrip(p)} onMouseLeave={() => setGrip(null)} onPointerDown={onDragPart ? (e) => onDragPart(p, e) : undefined}><i /><i /></span>
+        )}
         {first && <Checkbox size="sm" checked={on} onChange={() => onTogglePart && onTogglePart(p)} label={(on ? "Unpick these " : "Pick these ") + (ws ? "whitespace-only lines" : "lines")} />}
       </span>
     );
   };
-  const pick = (p) => (p == null ? "" : picked.includes(p) ? " is-pick" : hot === p ? " is-hot" : "");
+  // a row's part states; `ps` (each row's part) rounds the grip column at the ends of a run of the part's rows
+  const pick = (p, ps, i) => (p == null || !gut ? ""
+    : (picked.includes(p) ? " is-pick" : "") + (hot === p ? " is-hot" : "") + (grip === p ? " is-grip" : "")
+      + (ps[i - 1] !== p ? " is-first" : "") + (ps[i + 1] !== p ? " is-last" : ""));
+  const enter = (p) => () => setHot(p);
   const nLines = (n) => n + " " + (n === 1 ? "line" : "lines");
-  const gapRow = (l, p, k) => {
+  const gapRow = (l, p, k, cls) => {
     const btn = (icon, title, how) => <button key={how} type="button" className="zs-gap-btn" title={title} aria-label={title} onClick={() => onExpand(l, how)}><Icon name={icon} size={14} /></button>;
     const small = l.n <= ZS_GAP_STEP;
     let arrows = null, text, action = null;
@@ -123,26 +134,29 @@ export function DiffHunk({ oldStart = 1, newStart = 1, lines = [], wordMarks = t
       if (!l.fixed) action = <button type="button" className="zs-gap-all" title={l.open ? "Hide these lines again" : "Show these lines"} onClick={() => (l.open ? onHide : onShow)?.(l, p)}>{l.open ? "Hide" : "Show"}</button>;
     }
     return (
-      <div key={k} className={"zs-diff-gap" + (l.t === "fold" ? " is-fold" : "") + pick(p)}>
+      <div key={k} className={"zs-diff-gap" + (l.t === "fold" ? " is-fold" : "") + cls} onMouseEnter={enter(p)}>
         <span className="zs-diff-pin">{gutter(p, true)}<span className="zs-gap-arrows">{arrows}</span></span>
         {typeof text === "string" ? <span className="zs-gap-tx">{text}</span> : text}
         {action}
       </div>
     );
   };
-  const body = mode !== "split"
-    ? ls.map((l, i) => (zsDiffGap(l) ? gapRow(l, partOf[i], i) : (
-        <div key={i} className={"zs-diff-line " + l.t + pick(partOf[i])}>
+  const sides = mode === "split" ? zsDiffSides(ls) : null;
+  // a side-by-side row's part: the fold's part, or the part of the first changed line holding one of its numbers
+  const sidePart = (row) => (row.fold ? partOf[ls.indexOf(row.fold)] : row.length === 1 ? null : (() => { for (const c of row) { if (!c || c.t === "ctx") continue; const i = ls.findIndex((l) => l.t !== "ctx" && (c.t === "rem" ? l.l === c.n : l.r === c.n)); if (i >= 0 && partOf[i] != null) return partOf[i]; } return null; })());
+  const sideParts = sides ? sides.map(sidePart) : null;
+  const body = !sides
+    ? ls.map((l, i) => (zsDiffGap(l) ? gapRow(l, partOf[i], i, pick(partOf[i], partOf, i)) : (
+        <div key={i} className={"zs-diff-line " + l.t + pick(partOf[i], partOf, i)} onMouseEnter={enter(partOf[i])}>
           <span className="zs-diff-pin">{gutter(partOf[i])}<span className="ln l">{l.t !== "hdr" ? l.l ?? "" : ""}</span><span className="ln r">{l.t !== "hdr" ? l.r ?? "" : ""}</span></span>
           <span className="tx">{zsDiffText(l)}</span>
         </div>
       )))
-    : zsDiffSides(ls).map((row, k) => {
-        if (row.fold) return gapRow(row.fold, partOf[ls.indexOf(row.fold)], k);
-        // a row's part: the part of the first changed line holding one of its numbers
-        const p = row.length === 1 ? null : (() => { for (const c of row) { if (!c || c.t === "ctx") continue; const i = ls.findIndex((l) => l.t !== "ctx" && (c.t === "rem" ? l.l === c.n : l.r === c.n)); if (i >= 0 && partOf[i] != null) return partOf[i]; } return null; })();
+    : sides.map((row, k) => {
+        const p = sideParts[k];
+        if (row.fold) return gapRow(row.fold, p, k, pick(p, sideParts, k));
         return (
-        <div key={k} className={"zs-diff-row" + (row.length === 1 ? " hdr" : "") + (gut ? " has-gut" + pick(p) : "")}>
+        <div key={k} className={"zs-diff-row" + (row.length === 1 ? " hdr" : "") + (gut ? " has-gut" + pick(p, sideParts, k) : "")} onMouseEnter={enter(p)}>
           {gutter(p)}
           {row.map((c, j) => (
             <div key={j} className={"zs-diff-side " + (c ? c.t : "empty")}>
@@ -154,7 +168,7 @@ export function DiffHunk({ oldStart = 1, newStart = 1, lines = [], wordMarks = t
         );
       });
   return (
-    <div className={["zs-hunk", lifted && "is-lifted", !wordMarks && "no-word-marks", className].filter(Boolean).join(" ")}>
+    <div className={["zs-hunk", lifted && "is-lifted", !wordMarks && "no-word-marks", className].filter(Boolean).join(" ")} onMouseLeave={() => { setHot(null); setGrip(null); }}>
       <div className={"zs-diff-body" + (mode === "split" ? " zs-diff-split" : "")} style={{ "--ln": zsDiffDigits(ls) + "ch" }}>{body}</div>
     </div>
   );
