@@ -24,6 +24,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/diff_selection_scope.dart
     severity: low
+    resolved: >-
+      2026-11-27 — fixed (spec-10-52-closing-edge-replay-test, commit 999b5969): a widget test scrolls sideways during a held side-by-side drag and copies a cell the drag reaches later from its start; it fails with textScroll: null.
 ---
 
 <intent-contract>
