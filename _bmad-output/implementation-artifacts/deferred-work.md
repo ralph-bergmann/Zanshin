@@ -3492,6 +3492,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Sign-on-push skips commits a tag made immutable, and nothing warns in time.** Medium.
   - In `inject.dart_new`, two Zanshin pushes (ops `6acc0183`, `f973efa9`) sent six commits to GitHub unsigned. The release tags had been set on the head before each push, which made the head and its ancestors immutable (`builtin_immutable_heads()` includes `tags()`), and sign-on-push signs only mutable commits. Zanshin behaves as the CLI does here. The Push sheet's note claimed the push signs commits, setting the tag said nothing, and jj's "Skipped signing" warning sat in a warn toast that hid itself after the hold time.
   - **Follow-up:** Ralph decided (2026-11-22): warn in the push preview, when a tag is set, and keep toasts with jj warnings open. Covered by Story 11.30.
+  - **2026-11-27, Story 11.30:** the Push sheet names the commits it signs and lists the immutable ones it skips, setting or moving a tag warns about commits it leaves unsigned, and a toast with jj warnings stays until × (commit 184562a4); left: a newer toast still replaces a toast that stays — the stack is Story 11.36 scope 3.
 - **Zanshin writes no `args` attribute into its operations.** Low.
   - Seen while tracing the pushes above: CLI operations carry `args: jj …` in `jj op log`, Zanshin's carry nothing.
   - **Follow-up:** none. Ralph decided (2026-11-22): leave it, as ADR-0003 says (Zanshin has no command line).
