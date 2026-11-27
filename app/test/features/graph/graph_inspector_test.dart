@@ -19,6 +19,7 @@ import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
+import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -64,8 +65,9 @@ var _commit = 'c';
 /// The bookmarks on @; none unless a test sets them.
 var _atRefs = const <GraphRef>[];
 
-/// @ → m → the merge of p and q (both immutable) → the root, at operation [op].
-RecordedGraphLayout _layout(String op, {List<String>? changeIds}) {
+/// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
+/// content.
+RecordedGraphLayout _layout(String op, {List<String>? changeIds, Set<String> unloaded = const <String>{}}) {
   const int imm = RecordedGraphLayout.flagImmutable;
   return handLayout(
     <(String, int, int)>[(_at, 5, 0), (_mutable, 4, 0), (_merge, 3, 0), (_left, 2, 0), (_right, 1, 1), (_root, 0, 0)],
@@ -95,7 +97,11 @@ RecordedGraphLayout _layout(String op, {List<String>? changeIds}) {
       <GraphRef>[],
     ],
     contents: <GraphCommitContent?>[
-      for (final String key in _keys) GraphCommitContent(subject: 'about $key', authorName: 'Ada', empty: key == _at),
+      for (final String key in _keys)
+        if (unloaded.contains(key))
+          null
+        else
+          GraphCommitContent(subject: 'about $key', authorName: 'Ada', empty: key == _at),
     ],
     operationId: op,
   );
@@ -495,6 +501,9 @@ class _Actions implements GraphActions {
   );
 }
 
+/// What a test does with the text a clipboard write carries.
+typedef _OnCopy = void Function(String text);
+
 Finder _id(String identifier) => find.byWidgetPredicate(
   (widget) => switch (widget) {
     final ZsControl control => control.identifier == identifier,
@@ -609,6 +618,8 @@ void main() {
     bool checksShown = false,
     // A graph view behind the inspector, on the same model: it inserts the drag ghost into the overlay.
     bool withGraph = false,
+    // How far down the window the inspector starts.
+    double top = 0,
   }) async {
     // The group's tearDown deletes the folder after postTest; the writes must be done before then.
     addTearDown(() => settleSettingsWrites(tester, settings));
@@ -628,12 +639,15 @@ void main() {
     if (checksShown) {
       body = InspectorChecksShown(child: body);
     }
-    Widget host = Align(
-      alignment: Alignment.topRight,
-      child: SizedBox(
-        width: width,
-        height: 840,
-        child: body,
+    Widget host = Padding(
+      padding: EdgeInsets.only(top: top),
+      child: Align(
+        alignment: Alignment.topRight,
+        child: SizedBox(
+          width: width,
+          height: 840,
+          child: body,
+        ),
       ),
     );
     if (withGraph) {
@@ -736,7 +750,7 @@ void main() {
                 },
         );
 
-    testWidgets('a click copies the full commit id and "Copied" shows briefly; a parent copies its full id', (
+    testWidgets('a click copies the full commit id and "Copied" shows briefly; the change id copies too', (
       tester,
     ) async {
       final copiedTexts = <String>[];
@@ -756,12 +770,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey<String>('inspector-id')));
       await tester.pump();
       expect(copiedTexts.last, _mutable);
-      final Finder parent = find.byWidgetPredicate(
-        (w) => w is Semantics && w.properties.identifier == 'inspector-parent-0',
-      );
-      await tester.tap(parent);
-      await tester.pump();
-      expect(copiedTexts.last, _merge, reason: "the parent's full key");
       await tester.pump(const Duration(seconds: 2));
       await unmount(tester);
     });
@@ -877,37 +885,6 @@ void main() {
       expect(id.hasFocus, isFalse, reason: 'the popover holds focus');
       await esc(tester);
       expect(id.hasPrimaryFocus, isTrue, reason: 'Esc gives focus back to the id');
-      await unmount(tester);
-    });
-
-    testWidgets('a parent outside the layout copies the full id show names', (tester) async {
-      const outside = 'zzzzzzzzzzzzzzzz';
-      details.parents[_mutable] = <String>[outside];
-      final copiedTexts = <String>[];
-      clipboard(tester, copiedTexts.add);
-      addTearDown(() => clipboard(tester, null));
-      await pump(tester);
-      expect(find.text('zzzzzzzz', findRichText: true), findsOneWidget, reason: 'cut to 8');
-      await tester.tap(_id('inspector-parent-0'));
-      await tester.pump();
-      expect(copiedTexts, <String>[outside]);
-      await tester.pump(const Duration(seconds: 2));
-      await unmount(tester);
-    });
-
-    testWidgets("while stale a parent copies the layout parent's full key", (tester) async {
-      final copiedTexts = <String>[];
-      clipboard(tester, copiedTexts.add);
-      addTearDown(() => clipboard(tester, null));
-      await pump(tester);
-      details.parents[_mutable] = <String>['not-what-the-layout-says'];
-      source.respond = (_) => throw staleError('stale');
-      await reload(tester);
-      expect(graph.stale, isNotNull);
-      await tester.tap(_id('inspector-parent-0'));
-      await tester.pump();
-      expect(copiedTexts, <String>[_merge]);
-      await tester.pump(const Duration(seconds: 2));
       await unmount(tester);
     });
 
@@ -1190,8 +1167,8 @@ void main() {
         .toPlainText();
     expect(
       meta,
-      contains('parents \u{FFFC}\u{FFFC} + \u{FFFC}\u{FFFC}'),
-      reason: 'each parent is a copyable id (Story 10.30) and its jump (Story 10.35)',
+      contains('parents \u{FFFC} + \u{FFFC}'),
+      reason: 'each parent is a link, no jump follows it (Story 10.54)',
     );
     final Finder metaFinder = find.byKey(const ValueKey<String>('inspector-meta'));
     expect(find.descendant(of: metaFinder, matching: find.text('pppppppp')), findsOneWidget);
@@ -1213,7 +1190,7 @@ void main() {
         (prefix.text, prefix.style!.fontWeight, prefix.style!.color),
         (i == 0 ? 'pp' : 'qq', FontWeight.w600, colors.text),
       );
-      expect(tester.widget<ZsControlCore>(_id('inspector-parent-jump-$i')).disabledReason, isNull);
+      expect(tester.widget<ZsControlCore>(_id('inspector-parent-$i')).onActivate, isNotNull, reason: 'its own link');
     }
     expect(meta, contains('Ada Lovelace'));
     expect(meta, contains('1h'), reason: "the card's relative date");
@@ -1221,41 +1198,462 @@ void main() {
     await unmount(tester);
   });
 
-  group("Story 10.35: a parent's jump", () {
-    String tooltipOf(WidgetTester tester, String identifier) =>
-        tester.widget<ZsTooltip>(find.ancestor(of: _id(identifier), matching: find.byType(ZsTooltip)).first).message;
+  group('Story 10.54: the parent id is a link with a peek', () {
+    final Finder link = _id('inspector-parent-0');
+    final Finder peek = find.byType(GraphPeek);
+    final Finder copyButton = _button('inspector-parent-0-copy');
+    final Finder selectButton = _button('inspector-parent-0-select');
 
-    testWidgets('selects the parent and reveals it (goTo)', (tester) async {
+    // macOS's highlight mode: the control core reports hover and focus-visible only in it.
+    setUp(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional);
+    tearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+
+    /// Answers the clipboard write with [onCopy] (which may throw); null restores the platform channel.
+    void clipboard(WidgetTester tester, _OnCopy? onCopy) =>
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          onCopy == null
+              ? null
+              : (call) async {
+                  if (call.method == 'Clipboard.setData') {
+                    onCopy((call.arguments as Map<Object?, Object?>)['text']! as String);
+                  }
+                  return null;
+                },
+        );
+
+    /// A mouse resting on [finder]'s centre.
+    Future<TestGesture> rest(WidgetTester tester, Finder finder) async {
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(finder));
+      await tester.pump();
+      return mouse;
+    }
+
+    /// Right-clicks [finder] and lets the menu come in.
+    Future<void> rightClick(WidgetTester tester, Finder finder) async {
+      await tester.tap(finder, buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    /// Chooses the open menu's row labelled [label]; it runs after the row's blink.
+    Future<void> choose(WidgetTester tester, String label) async {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    /// The link's text spans.
+    List<InlineSpan> spansOf(WidgetTester tester, Finder finder) =>
+        (tester.widget<Text>(find.descendant(of: finder, matching: find.byType(Text)).first).textSpan! as TextSpan)
+            .children!;
+
+    testWidgets('a dotted underline and no jump; a click selects and reveals the parent (goTo)', (tester) async {
       await pump(tester);
-      final Finder jump = _id('inspector-parent-jump-0');
-      expect(tester.widget<ZsControlCore>(jump).disabledReason, isNull);
-      expect(tooltipOf(tester, 'inspector-parent-jump-0'), 'Select parent gggggggg');
+      final ZsColors colors = ZsColors.of(tester.element(link));
+      final TextStyle style = tester
+          .widget<Text>(find.descendant(of: link, matching: find.byType(Text)).first)
+          .textSpan!
+          .style!;
       expect(
-        tester.getSemantics(jump),
-        isSemantics(label: 'Select parent gggggggg', isButton: true, isEnabled: true),
+        (style.decoration, style.decorationStyle, style.decorationColor, style.color),
+        (
+          TextDecoration.underline,
+          TextDecorationStyle.dotted,
+          colors.textFaint.withValues(alpha: colors.textFaint.a * .7),
+          colors.textMuted,
+        ),
       );
-      await tester.tap(jump);
+      expect(find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.parent), findsNothing, reason: 'no jump');
+      expect(
+        tester.getSemantics(link),
+        isSemantics(
+          label: 'Parent gggggggg, about $_merge. Press to select it.',
+          isButton: true,
+          isFocusable: true,
+        ),
+      );
+      await tester.tap(link);
       await tester.pump();
       await tester.pump();
       expect(graph.selected, _merge);
       expect(graph.reveal?.key, _merge);
-      expect(graph.layout!.placeOfKey(_merge), isNotNull);
       await unmount(tester);
     });
 
-    testWidgets('a parent outside the layout: a plain id, the jump disabled with the reason', (tester) async {
-      details.parents[_mutable] = <String>['zzzzzzzzzzzzzzzz'];
+    testWidgets('↩ on the link selects the parent', (tester) async {
       await pump(tester);
-      final ZsControlCore jump = tester.widget<ZsControlCore>(_id('inspector-parent-jump-0'));
-      expect(jump.disabledReason, 'Parent zzzzzzzz is not in the shown graph');
-      expect(jump.onActivate, isNull);
-      final List<InlineSpan> spans =
-          (tester
-                      .widget<Text>(find.descendant(of: _id('inspector-parent-0'), matching: find.byType(Text)).first)
-                      .textSpan!
-                  as TextSpan)
-              .children!;
-      expect(spans.whereType<TextSpan>().map((s) => s.style?.fontWeight), isNot(contains(FontWeight.w600)));
+      Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(graph.selected, _merge);
+      await unmount(tester);
+    });
+
+    testWidgets('Space on the link selects the parent', (tester) async {
+      await pump(tester);
+      Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(graph.selected, _merge);
+      await unmount(tester);
+    });
+
+    testWidgets('a parent whose subject is empty is read "no description"', (tester) async {
+      source
+        ..contentRespond = ((_, ids) => <String, GraphCommitContent>{
+          for (final String id in ids) id: const GraphCommitContent(subject: ''),
+        })
+        ..respond = ((_) => _layout('op${ops++}', unloaded: <String>{_merge}));
+      await pump(tester);
+      await tester.pump();
+      expect(
+        tester.getSemantics(link),
+        isSemantics(label: 'Parent gggggggg, no description. Press to select it.', isButton: true, isFocusable: true),
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('after Select parent in the peek, the next parent link opens its peek again', (tester) async {
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(tester.getCenter(selectButton));
+      await tester.pump();
+      await tester.tap(selectButton);
+      await tester.pump();
+      await tester.pump();
+      expect(graph.selected, _merge);
+      expect(peek, findsNothing);
+      await mouse.moveTo(tester.getCenter(link));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 460));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(peek, findsOneWidget, reason: "the merge's first parent");
+      expect(find.descendant(of: peek, matching: find.text('about $_left')), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('back on the id while the peek fades out: it stays', (tester) async {
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(const Offset(4, 4));
+      // Frame by frame: past the 150 ms close and into the 120 ms fade.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(peek, findsOneWidget, reason: 'fading out, not gone');
+      expect(
+        tester
+            .widget<FadeTransition>(find.ancestor(of: peek, matching: find.byType(FadeTransition)).first)
+            .opacity
+            .value,
+        lessThan(1),
+      );
+      await mouse.moveTo(tester.getCenter(link));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(peek, findsOneWidget);
+      final FadeTransition fade = tester.widget<FadeTransition>(
+        find.ancestor(of: peek, matching: find.byType(FadeTransition)).first,
+      );
+      expect(fade.opacity.value, 1);
+      await unmount(tester);
+    });
+
+    testWidgets('reduce motion: the peek shows without its fade', (tester) async {
+      await pump(tester, appearance: const ZsAppearance(reduceMotion: true));
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 460));
+      await tester.pump();
+      expect(peek, findsOneWidget);
+      final FadeTransition fade = tester.widget<FadeTransition>(
+        find.ancestor(of: peek, matching: find.byType(FadeTransition)).first,
+      );
+      expect(fade.opacity.value, 1, reason: 'at full opacity on the first frame it shows');
+      await unmount(tester);
+    });
+
+    testWidgets('resting 450 ms opens the peek: subject, meta, distance, Copy change id · Select parent; moving into '
+        'it keeps it; leaving both closes it after 150 ms', (tester) async {
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      final ZsColors colors = ZsColors.of(tester.element(link));
+      expect(
+        tester
+            .widget<Text>(find.descendant(of: link, matching: find.byType(Text)).first)
+            .textSpan!
+            .style!
+            .decorationColor,
+        colors.accent,
+        reason: 'hovered: the solid accent underline',
+      );
+      await tester.pump(const Duration(milliseconds: 440));
+      expect(peek, findsNothing);
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(peek, findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('about $_merge')), findsOneWidget);
+      expect(
+        find.descendant(of: peek, matching: find.text('less than a minute earlier · right below')),
+        findsOneWidget,
+        reason: 'the same timestamps, the next card',
+      );
+      expect(find.descendant(of: peek, matching: find.text('Copy change id')), findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('Select parent')), findsOneWidget);
+      expect(tester.widget<GraphPeek>(peek).descLines, 2);
+      // Below the id, its right edge 14 px right of the id's right edge (the window allows it here).
+      final Rect id = tester.getRect(link);
+      final Rect card = tester.getRect(peek);
+      expect(card.top, closeTo(id.bottom + 8, 1));
+      expect(card.right, closeTo(id.right + 14, 1));
+
+      await mouse.moveTo(tester.getCenter(peek));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(peek, findsOneWidget, reason: 'the pointer is on the peek');
+      await mouse.moveTo(const Offset(4, 4));
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(peek, findsOneWidget, reason: 'not yet 150 ms');
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(peek, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('Tab onto the link opens the peek after 450 ms; Tab reaches Copy change id and Select parent; '
+        'Esc closes it', (tester) async {
+      await pump(tester);
+      final FocusNode id = Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first))
+        ..requestFocus();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 460));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(peek, findsOneWidget);
+      bool focusIn(Finder finder) => find
+          .descendant(of: finder, matching: find.byWidgetPredicate((w) => w is Focus && w.focusNode != null))
+          .evaluate()
+          .any(
+            (e) => (e.widget as Focus).focusNode!.hasPrimaryFocus,
+          );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focusIn(copyButton), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focusIn(selectButton), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      expect(peek, findsOneWidget, reason: 'focus in the peek keeps it');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(peek, findsNothing);
+      expect(id.hasPrimaryFocus, isTrue, reason: 'Esc gives focus back to the id');
+      expect(graph.selected, _mutable, reason: "the peek's Esc does not reach the inspector");
+      await tester.pump(const Duration(seconds: 1));
+      expect(peek, findsNothing, reason: 'stays closed while focus stays');
+      await unmount(tester);
+    });
+
+    testWidgets('Select parent in the peek selects it; Copy change id reads "Copied" for 1.3 s and announces it', (
+      tester,
+    ) async {
+      final copiedTexts = <String>[];
+      clipboard(tester, copiedTexts.add);
+      addTearDown(() => clipboard(tester, null));
+      final announced = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (
+        message,
+      ) async {
+        final event = message! as Map<Object?, Object?>;
+        if (event['type'] == 'announce') {
+          announced.add((event['data']! as Map<Object?, Object?>)['message']! as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
+          SystemChannels.accessibility,
+          null,
+        ),
+      );
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(tester.getCenter(copyButton));
+      await tester.pump();
+      await tester.tap(copyButton);
+      await tester.pump();
+      expect(copiedTexts, <String>[_merge], reason: "the parent's full change id");
+      expect(announced, <String>['Copied']);
+      final ZsButton copied = tester.widget<ZsButton>(copyButton);
+      final ZsColors colors = ZsColors.of(tester.element(copyButton));
+      expect((copied.label, copied.icon, copied.iconColor), ('Copied', ZI.check, colors.add));
+      await tester.pump(const Duration(milliseconds: 1400));
+      expect(tester.widget<ZsButton>(copyButton).label, 'Copy change id');
+      await tester.tap(selectButton);
+      await tester.pump();
+      await tester.pump();
+      expect(graph.selected, _merge);
+      expect(peek, findsNothing, reason: 'Select closes the peek');
+      await unmount(tester);
+    });
+
+    testWidgets('a failed copy shows no "Copied" and opens the popover with the selectable id until Esc', (
+      tester,
+    ) async {
+      clipboard(tester, (_) => throw PlatformException(code: 'clipboard'));
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester);
+      final TestGesture mouse = await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      await mouse.moveTo(tester.getCenter(copyButton));
+      await tester.pump();
+      await tester.tap(copyButton);
+      await tester.pump();
+      await tester.pump();
+      final Finder popover = find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.identifier == 'inspector-parent-0-popover',
+      );
+      expect(popover, findsOneWidget);
+      expect(find.descendant(of: popover, matching: find.text(_merge)), findsOneWidget);
+      expect(find.text('Copied'), findsNothing);
+      expect(peek, findsNothing, reason: 'the popover takes its place');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(popover, findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('a right-click offers Copy change id and Select parent and closes the peek; no peek opens meanwhile', (
+      tester,
+    ) async {
+      final copiedTexts = <String>[];
+      clipboard(tester, copiedTexts.add);
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(peek, findsOneWidget);
+      await rightClick(tester, link);
+      expect(peek, findsNothing, reason: 'the menu closes the peek');
+      expect(find.text('Copy change id'), findsOneWidget);
+      expect(find.text('Select parent'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(peek, findsNothing, reason: 'none opens while the menu is up');
+      await choose(tester, 'Copy change id');
+      expect(copiedTexts, <String>[_merge]);
+      await rightClick(tester, link);
+      await choose(tester, 'Select parent');
+      expect(graph.selected, _merge);
+      await unmount(tester);
+    });
+
+    testWidgets('no peek opens while the graph drags', (tester) async {
+      await pump(tester);
+      graph.drag.start(const GraphBookmarkDrag('main'), Offset.zero);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(peek, findsNothing);
+      graph.drag.cancel();
+      await unmount(tester);
+    });
+
+    testWidgets("an unloaded parent's content is fetched on its own, beside the page queue", (tester) async {
+      source
+        ..holdContent = true
+        ..respond = ((_) => _layout('op${ops++}', unloaded: <String>{_merge}));
+      await pump(tester);
+      expect(source.contentRequests.single.commitIds, <String>['c$_merge']);
+      expect(
+        tester.getSemantics(link),
+        isSemantics(label: 'Parent gggggggg. Press to select it.', isButton: true, isFocusable: true),
+      );
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.descendant(of: peek, matching: find.byKey(const ValueKey<String>('peek-skeleton'))), findsOneWidget);
+      source.heldContent.single.complete(<String, GraphCommitContent>{
+        'c$_merge': const GraphCommitContent(subject: 'The merge', description: 'The merge\n\nWhy it was merged.\n'),
+      });
+      await tester.pump();
+      await tester.pump();
+      expect(find.descendant(of: peek, matching: find.text('The merge')), findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('Why it was merged.')), findsOneWidget);
+      expect(
+        tester.getSemantics(link),
+        isSemantics(label: 'Parent gggggggg, The merge. Press to select it.', isButton: true, isFocusable: true),
+      );
+      await unmount(tester);
+    });
+
+    testWidgets('a parent outside the layout: plain text, the reason as tooltip, no peek; '
+        'a right-click offers only Copy change id', (tester) async {
+      const outside = 'zzzzzzzzzzzzzzzz';
+      details.parents[_mutable] = <String>[outside];
+      final copiedTexts = <String>[];
+      clipboard(tester, copiedTexts.add);
+      addTearDown(() => clipboard(tester, null));
+      await pump(tester);
+      final Finder plain = find.byKey(const ValueKey<String>('inspector-parent-0'));
+      expect(tester.widget<Text>(plain).data, 'zzzzzzzz', reason: 'cut to 8');
+      expect(link, findsNothing, reason: 'no link');
+      expect(
+        tester.widget<ZsTooltip>(find.ancestor(of: plain, matching: find.byType(ZsTooltip)).first).message,
+        'Parent zzzzzzzz is not in the shown graph',
+      );
+      await rest(tester, plain);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(peek, findsNothing);
+      await rightClick(tester, plain);
+      expect(find.text('Select parent'), findsNothing);
+      await choose(tester, 'Copy change id');
+      expect(copiedTexts, <String>[outside]);
+      await unmount(tester);
+    });
+
+    testWidgets('a merge: each parent is its own link with its own peek', (tester) async {
+      await pump(tester, select: _merge);
+      final TestGesture mouse = await rest(tester, _id('inspector-parent-1'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(peek, findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('about $_right')), findsOneWidget);
+      await mouse.moveTo(const Offset(4, 4));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(peek, findsNothing);
+      await mouse.moveTo(tester.getCenter(link));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(peek, findsOneWidget);
+      expect(find.descendant(of: peek, matching: find.text('about $_left')), findsOneWidget);
+      await unmount(tester);
+    });
+
+    testWidgets('without room below the id the peek opens above it, inside the window', (tester) async {
+      await pump(tester, top: 620);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(peek, findsOneWidget);
+      final Rect id = tester.getRect(link);
+      final Rect card = tester.getRect(peek);
+      expect(card.bottom, closeTo(id.top - 8, 1), reason: 'above the id, across the bridge');
+      expect(card.top, greaterThanOrEqualTo(0));
+      expect(card.right, lessThanOrEqualTo(shellWindow.width - 8));
+      await unmount(tester);
+    });
+
+    testWidgets("while stale the link follows the layout's parent", (tester) async {
+      await pump(tester);
+      details.parents[_mutable] = <String>['not-what-the-layout-says'];
+      source.respond = (_) => throw staleError('stale');
+      await reload(tester);
+      expect(graph.stale, isNotNull);
+      expect(spansOf(tester, link).whereType<TextSpan>().map((s) => s.text).join(), 'gggggggg');
       await unmount(tester);
     });
 
@@ -1276,13 +1674,12 @@ void main() {
               .children!;
       // The recorded layout has no commit prefixes, so nothing is bold; the change id's would bold 2 characters.
       expect(spans.whereType<TextSpan>().map((s) => s.style?.fontWeight), isNot(contains(FontWeight.w600)));
-      expect(tester.widget<ZsControlCore>(_id('inspector-parent-jump-0')).disabledReason, isNull);
+      expect(tester.widget<ZsControlCore>(_id('inspector-parent-0')).onActivate, isNotNull, reason: 'still a link');
       await unmount(tester);
     });
 
-    testWidgets('a parent folded into a stack: the jump is enabled and asks the graph to open the stack', (
-      tester,
-    ) async {
+    testWidgets('a parent folded into a stack: a link whose click opens the stack; its distance counts from the '
+        'stack card', (tester) async {
       source.respond = (_) => hugeStackLayout(4);
       // The harness reads `show` by the key's tail; hugeStackLayout's commit ids are its keys.
       details.descriptions['ead'] = 'head\n';
@@ -1290,9 +1687,10 @@ void main() {
       details.descriptions['2'] = 'm2\n';
       details.parents['2'] = <String>['m1'];
       await pump(tester, select: 'head');
-      final Finder jump = _id('inspector-parent-jump-0');
-      expect(tester.widget<ZsControlCore>(jump).disabledReason, isNull);
-      await tester.tap(jump);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.descendant(of: peek, matching: find.textContaining('right below')), findsOneWidget);
+      await tester.tap(link);
       await tester.pump();
       expect(graph.selected, 'm2');
       expect(source.requests.last.keepOpenKeys, contains('m2'));

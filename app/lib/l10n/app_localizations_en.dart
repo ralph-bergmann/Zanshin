@@ -1050,13 +1050,77 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String inspectorParentJump(String id) {
-    return 'Select parent $id';
+  String inspectorParentAbsent(String id) {
+    return 'Parent $id is not in the shown graph';
   }
 
   @override
-  String inspectorParentAbsent(String id) {
-    return 'Parent $id is not in the shown graph';
+  String inspectorParentLink(String id, String subject) {
+    return 'Parent $id, $subject. Press to select it.';
+  }
+
+  @override
+  String inspectorParentLinkBare(String id) {
+    return 'Parent $id. Press to select it.';
+  }
+
+  @override
+  String get inspectorParentCopy => 'Copy change id';
+
+  @override
+  String get inspectorParentSelect => 'Select parent';
+
+  @override
+  String get parentDistanceUnderMinute => 'less than a minute earlier';
+
+  @override
+  String parentDistanceMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes earlier',
+      one: '1 minute earlier',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String parentDistanceHours(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hours earlier',
+      one: '1 hour earlier',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String parentDistanceDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days earlier',
+      one: '1 day earlier',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String parentDistanceBetween(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count changes between them in the graph',
+      one: '1 change between them in the graph',
+      zero: 'right below',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String parentDistance(String time, String between) {
+    return '$time · $between';
   }
 
   @override

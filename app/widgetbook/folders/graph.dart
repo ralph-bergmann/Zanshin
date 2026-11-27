@@ -1573,7 +1573,8 @@ List<HunkLine> demoUnchangedLines(List<Hunk> hunks, int start, int end) {
 }
 
 /// "Peek / Open" (Story 10.6): the commit callout as the hover opens it, for a mutable change, an immutable one, @
-/// and the root.
+/// and the root; then the inspector's parent peek (Story 10.54) with its distance line and buttons, resting and
+/// after Copy change id.
 class _Peeks extends StatelessWidget {
   const _Peeks();
 
@@ -1602,12 +1603,56 @@ class _Peeks extends StatelessWidget {
           child: Wrap(
             spacing: 24,
             runSpacing: 24,
-            children: <Widget>[for (final GraphCardData data in peeks) GraphPeek(data: data, nowMs: _statesNow)],
+            children: <Widget>[
+              for (final GraphCardData data in peeks) GraphPeek(data: data, nowMs: _statesNow),
+              const _ParentPeekSample(copied: false),
+              const _ParentPeekSample(copied: true),
+            ],
           ),
         ),
       ],
     );
   }
+}
+
+/// The inspector's parent peek (Story 10.54) of an immutable parent three days back, resting or after Copy change id.
+class _ParentPeekSample extends StatelessWidget {
+  const _ParentPeekSample({required this.copied});
+
+  final bool copied;
+
+  @override
+  Widget build(BuildContext context) => GraphPeek(
+    data: GraphCardData.of(
+      _single(
+        'ptvqkmrsxzwl',
+        flags: RecordedGraphLayout.flagImmutable,
+        age: 3 * 24 * 60 * _minute,
+        content: const GraphCommitContent(
+          subject: 'feat(onboarding): swipe gestures + haptic feedback',
+          description:
+              'feat(onboarding): swipe gestures + haptic feedback\n\n'
+              'Pages can now be swiped; each page change triggers a light haptic.\n'
+              'The dots below follow the swipe instead of jumping.\n'
+              'On iPad the gesture also works with the trackpad.\n',
+          authorName: 'Ralph Stein',
+        ),
+      ),
+      0,
+    ),
+    nowMs: _statesNow,
+    descLines: 2,
+    distance: '3 days earlier · 17 changes between them in the graph',
+    actions: <Widget>[
+      ZsButton(
+        label: copied ? 'Copied' : 'Copy change id',
+        icon: copied ? ZI.check : ZI.copy,
+        iconColor: copied ? ZsColors.of(context).add : null,
+        onPressed: () {},
+      ),
+      ZsButton(label: 'Select parent', icon: ZI.parent, onPressed: () {}),
+    ],
+  );
 }
 
 /// "@ pill / Directions" (Story 10.6): the pill pointing to each side @ can lie on.

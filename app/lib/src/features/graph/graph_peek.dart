@@ -8,6 +8,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_card.dart';
+import 'graph_content.dart';
 import 'graph_layout.dart';
 import 'hatch_swatch.dart';
 import 'immutable_reason_builder.dart';
@@ -69,6 +70,65 @@ Offset? graphTooltipPosition(Rect target, Rect card, Size size, Rect area) {
   return null;
 }
 
+const _minuteMs = 60000;
+const _hourMs = 3600000;
+const _dayMs = 86400000;
+
+/// The parent peek's distance line (Story 10.54) from [child] to its [parent] in [layout]: "‹time› earlier · ‹N›
+/// changes between them in the graph", or "… · right below" for none.
+///
+/// The time part comes from both committer timestamps (the layout's, else [content]'s): calendar days when the local
+/// day differs, else minutes under an hour ("less than a minute earlier" for 0), else hours; it is left out when
+/// either timestamp is missing or the parent is newer.
+String graphParentDistance(
+  AppLocalizations strings,
+  GraphLayout layout,
+  int child,
+  int parent, {
+  GraphContent? content,
+}) {
+  final String between = strings.parentDistanceBetween(graphCardsBetween(layout, child, parent));
+  int? ts(int node) => layout.timestampOf(node) ?? content?.of(layout, node)?.timestampMs;
+  final int? childMs = ts(child);
+  final int? parentMs = ts(parent);
+  if (childMs == null || parentMs == null || parentMs > childMs) {
+    return between;
+  }
+  final int age = childMs - parentMs;
+  final int offset = layout.utcOffsetMinutes;
+  final int days =
+      (graphLocalDay(childMs, utcOffsetMinutes: offset) - graphLocalDay(parentMs, utcOffsetMinutes: offset)) ~/ _dayMs;
+  // The calendar day first, as the relative dates decide it: 30 minutes across midnight is a day.
+  final String time = days > 0
+      ? strings.parentDistanceDays(days)
+      : age < _minuteMs
+      ? strings.parentDistanceUnderMinute
+      : age < _hourMs
+      ? strings.parentDistanceMinutes(age ~/ _minuteMs)
+      : strings.parentDistanceHours(age ~/ _hourMs);
+  return strings.parentDistance(time, between);
+}
+
+/// The cards [layout] shows strictly between the rows of [a]'s and [b]'s cards: a folded node stands at its stack
+/// card, and folded nodes are no cards.
+int graphCardsBetween(GraphLayout layout, int a, int b) {
+  int card(int node) => layout.isFolded(node) ? layout.stackNodeOf(layout.runOf(node)!)! : node;
+  final int rowA = layout.rowOf(card(a));
+  final int rowB = layout.rowOf(card(b));
+  final int top = math.min(rowA, rowB);
+  final int bottom = math.max(rowA, rowB);
+  var count = 0;
+  for (var node = 0; node < layout.nodeCount; node++) {
+    if (!layout.isFolded(node)) {
+      final int row = layout.rowOf(node);
+      if (row > top && row < bottom) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
 /// The commit callout (Story 10.6 item 7; DS components/overlays/PeekCard.*, overlays.css:24-39) on the one menu
 /// material, 340 wide, padding 12 14 10, gap 8:
 /// - an immutable non-root change first shows the eyebrow: `HatchSwatch` and IMMUTABLE in `--type-caps` /
@@ -82,9 +142,21 @@ Offset? graphTooltipPosition(Rect target, Rect card, Size size, Rect area) {
 ///   `--text-faint` mono;
 /// - the hint line: mutable "Click: details · Double-click: jj edit", immutable "Click: details", @ "Working copy (@)
 ///   · Click for details", the root none.
+///
+/// The inspector's parent peek (Story 10.54) cuts the description to [descLines], adds the [distance] line after the
+/// meta row (the `history` glyph `--text-faint`, the text `--text-muted` at `--fs-id`) and puts [actions] in the hint's
+/// place: the first left, the last right-aligned, on the hint's `border-top` row.
 class GraphPeek extends StatelessWidget {
   /// The peek of [data] at "now" [nowMs].
-  const GraphPeek({required this.data, required this.nowMs, this.operationId, super.key});
+  const GraphPeek({
+    required this.data,
+    required this.nowMs,
+    this.operationId,
+    this.descLines,
+    this.distance,
+    this.actions,
+    super.key,
+  });
 
   /// The change's facts.
   final GraphCardData data;
@@ -94,6 +166,15 @@ class GraphPeek extends StatelessWidget {
 
   /// "Now" for the relative date, epoch ms.
   final int nowMs;
+
+  /// The description's most lines, then an ellipsis; all of it when null.
+  final int? descLines;
+
+  /// The distance line ([graphParentDistance]); none when null.
+  final String? distance;
+
+  /// The buttons in the hint's place; the hint when null.
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -200,6 +281,8 @@ class GraphPeek extends StatelessWidget {
               Text(
                 body,
                 key: const ValueKey<String>('peek-description'),
+                maxLines: descLines,
+                overflow: descLines == null ? null : TextOverflow.ellipsis,
                 style: ZsType.meta.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.textDim),
               ),
             // The change's tags (Story 10.45): the tag glyph, then the names.
@@ -255,7 +338,34 @@ class GraphPeek extends StatelessWidget {
                   ),
               ],
             ),
-            if (hint != null)
+            if (distance case final String line)
+              Row(
+                key: const ValueKey<String>('peek-distance'),
+                spacing: 6,
+                children: <Widget>[
+                  ZanshinIcon(ZI.history, size: ZsIconSize.sm, color: colors.textFaint),
+                  Expanded(
+                    child: Text(line, style: meta.copyWith(color: colors.textMuted)),
+                  ),
+                ],
+              ),
+            if (actions case final List<Widget> buttons when buttons.isNotEmpty)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: colors.border)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  // Too wide for one row (a long translation), the buttons stack, left-aligned.
+                  child: OverflowBar(
+                    spacing: 6,
+                    overflowSpacing: 6,
+                    alignment: MainAxisAlignment.spaceBetween,
+                    children: buttons,
+                  ),
+                ),
+              )
+            else if (hint != null && actions == null)
               DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: colors.border)),

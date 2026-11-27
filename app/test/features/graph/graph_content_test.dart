@@ -196,6 +196,61 @@ void main() {
       expect(calls, hasLength(1));
     });
 
+    test('loadOne fetches one commit beside the queue: a queued page is neither replaced nor dropped', () async {
+      final RecordedGraphLayout layout = _chain(10);
+      var notified = 0;
+      content
+        ..addListener(() => notified++)
+        ..load(layout, <int>[0])
+        ..load(layout, <int>[1]);
+      unawaited(content.loadOne(layout, 8));
+      // In flight already: a second call asks nothing.
+      unawaited(content.loadOne(layout, 8));
+      expect(calls, hasLength(2));
+      expect(calls.last.commitIds, <String>['c-r1']);
+      held.last.complete(page(<String>['c-r1']));
+      await pumpEventQueue();
+      expect(content['c-r1']?.subject, 'about c-r1');
+      expect(notified, 1);
+      held.first.complete(page(<String>['c-r9']));
+      await pumpEventQueue();
+      expect(content['c-r9'], isNull, reason: 'the first page was superseded by the queued one, as before');
+      expect(calls, hasLength(3), reason: 'the queued page still runs');
+      expect(calls.last.commitIds, <String>['c-r8']);
+      // Cached, root and inline content ask nothing.
+      await content.loadOne(layout, 8);
+      expect(calls, hasLength(3));
+    });
+
+    test('loadOne asks nothing for the root or inline content and logs a failure', () async {
+      final records = <LogRecord>[];
+      final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);
+      addTearDown(logs.cancel);
+      final RecordedGraphLayout layout = _chain(
+        3,
+        at: 'r2',
+        root: 2,
+        contents: const <GraphCommitContent?>[
+          GraphCommitContent(subject: 'inline'),
+          null,
+          null,
+        ],
+      );
+      await content.loadOne(layout, 2);
+      await content.loadOne(layout, 0);
+      expect(calls, isEmpty);
+      final Future<void> one = content.loadOne(layout, 1);
+      held.single.completeError(const ZanshinFfiException('jj.io_error'));
+      await one;
+      expect(content['c-r1'], isNull);
+      expect(records.where((r) => r.level == Level.WARNING && r.message.contains('jj.io_error')), hasLength(1));
+      final Future<void> again = content.loadOne(layout, 1);
+      expect(calls, hasLength(2), reason: 'a failure caches nothing, so the next call asks again');
+      held.last.completeError(StateError('boom'));
+      await again;
+      expect(records.where((r) => r.level == Level.SEVERE && r.error is StateError), hasLength(1));
+    });
+
     test("the card date is the layout's timestamp, else the content's", () async {
       const ts = 1700000000000;
       final RecordedGraphLayout layout = _chain(2, at: 'r1', timestamps: <int?>[null, 5]);

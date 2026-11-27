@@ -1580,17 +1580,71 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{parent} other{parents}}'**
   String inspectorParents(int count);
 
-  /// Inspector meta line: the tooltip and name of the button after a parent's id that selects that parent in the graph.
-  ///
-  /// In en, this message translates to:
-  /// **'Select parent {id}'**
-  String inspectorParentJump(String id);
-
-  /// Inspector meta line: why the select-parent button is disabled — the parent is outside the graph's revset.
+  /// Inspector meta line: the tooltip of a parent id that is no link — the parent is outside the graph's revset.
   ///
   /// In en, this message translates to:
   /// **'Parent {id} is not in the shown graph'**
   String inspectorParentAbsent(String id);
+
+  /// VoiceOver: a parent id in the inspector's meta line, a link that selects the parent; subject is its first line ('no description' when empty).
+  ///
+  /// In en, this message translates to:
+  /// **'Parent {id}, {subject}. Press to select it.'**
+  String inspectorParentLink(String id, String subject);
+
+  /// VoiceOver: a parent id link in the inspector's meta line while the parent's subject is not loaded yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent {id}. Press to select it.'**
+  String inspectorParentLinkBare(String id);
+
+  /// Parent peek button and parent id menu item: copies the parent's full change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy change id'**
+  String get inspectorParentCopy;
+
+  /// Parent peek button and parent id menu item: selects the parent in the graph.
+  ///
+  /// In en, this message translates to:
+  /// **'Select parent'**
+  String get inspectorParentSelect;
+
+  /// Parent peek distance line: the parent was committed less than a minute before the change.
+  ///
+  /// In en, this message translates to:
+  /// **'less than a minute earlier'**
+  String get parentDistanceUnderMinute;
+
+  /// Parent peek distance line: the parent was committed this many minutes before the change (under an hour).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute earlier} other{{count} minutes earlier}}'**
+  String parentDistanceMinutes(int count);
+
+  /// Parent peek distance line: the parent was committed this many hours before the change, the same day.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour earlier} other{{count} hours earlier}}'**
+  String parentDistanceHours(int count);
+
+  /// Parent peek distance line: the parent was committed this many calendar days before the change.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day earlier} other{{count} days earlier}}'**
+  String parentDistanceDays(int count);
+
+  /// Parent peek distance line: how many cards the graph shows between the change and its parent; 'right below' for none.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{right below} =1{1 change between them in the graph} other{{count} changes between them in the graph}}'**
+  String parentDistanceBetween(int count);
+
+  /// Parent peek distance line: the time part, then the cards-between part.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} · {between}'**
+  String parentDistance(String time, String between);
 
   /// Inspector action on an immutable change: jj new on it.
   ///

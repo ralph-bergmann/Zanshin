@@ -24,6 +24,7 @@ class GraphContent extends ChangeNotifier {
 
   // shortcut: unbounded — 100k small entries are fine for one session; bound it if sessions grow past that.
   final _cache = <String, GraphCommitContent>{};
+  final _single = <String>{};
   ({GraphLayout layout, List<int> nodes})? _queued;
   var _running = false;
   var _disposed = false;
@@ -49,6 +50,33 @@ class GraphContent extends ChangeNotifier {
     );
     if (!_running) {
       unawaited(_drain());
+    }
+  }
+
+  /// Loads [node]'s content on its own, beside the page queue (Story 10.54: the inspector's parent peek), so a queued
+  /// page is never replaced or dropped; nothing for the root, cached or inline content, or a fetch already in flight.
+  /// A failure is logged and caches nothing.
+  Future<void> loadOne(GraphLayout layout, int node) async {
+    final String id = layout.commitIdOf(node);
+    if (_disposed ||
+        node == layout.rootIndex ||
+        layout.contentOf(node) != null ||
+        _cache.containsKey(id) ||
+        !_single.add(id)) {
+      return;
+    }
+    try {
+      final Map<String, GraphCommitContent> page = await _fetch(layout.operationId, <String>[id]);
+      if (!_disposed) {
+        _cache.addAll(page);
+        notifyListeners();
+      }
+    } on ZanshinFfiException catch (error) {
+      _log.warning('loading one commit content failed: ${error.code}');
+    } catch (error, stack) {
+      _log.severe('loading one commit content threw', error, stack);
+    } finally {
+      _single.remove(id);
     }
   }
 

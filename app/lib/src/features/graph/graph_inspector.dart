@@ -5,7 +5,7 @@ import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/foundation.dart' show clampDouble, listEquals, setEquals;
 import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/semantics.dart' show SemanticsService;
@@ -34,8 +34,10 @@ import 'file_masks_button.dart';
 import 'file_masks_hint.dart';
 import 'graph_actions.dart';
 import 'graph_card.dart';
+import 'graph_content.dart';
 import 'graph_drag.dart';
 import 'graph_layout.dart';
+import 'graph_peek.dart';
 import 'graph_source.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
@@ -1888,12 +1890,12 @@ class _Panel extends StatelessWidget {
                                     else
                                       _Title(model: model, data: data, entry: entry),
                                     _Meta(
+                                      model: model,
                                       data: data,
                                       layout: layout,
                                       node: node,
                                       entry: entry,
                                       nowMs: graph.now.value,
-                                      onJump: graph.goTo,
                                     ),
                                     if (data.refs.isNotEmpty || data.tags.isNotEmpty)
                                       _Chips(
@@ -2160,20 +2162,25 @@ class _CopyIdController {
   var _disposed = false;
 
   /// Copies [full]; "Copied" starts the tooltips' warm window of [warmFor] as it leaves. [copiedText] or [failedText]
-  /// is announced on [view] in [direction].
-  Future<void> copy(
+  /// is announced on [view] in [direction]. Without [bubble] the caller shows "Copied" itself (the parent peek's
+  /// button); the failure popover opens either way. True when the write succeeded.
+  Future<bool> copy(
     String full, {
     required Duration warmFor,
     required String copiedText,
     required String failedText,
     required FlutterView view,
     required TextDirection direction,
+    bool bubble = true,
   }) async {
     try {
       await Clipboard.setData(ClipboardData(text: full));
     } on Exception {
       if (!_disposed) {
-        copied.hide();
+        // The parent peek's copy has no bubble, so its portal may be unattached: hide only what shows.
+        if (copied.isShowing) {
+          copied.hide();
+        }
         failed.show();
         _announce(failedText, view, direction);
         // Take focus even from a focused graph, so Esc reaches the popover first.
@@ -2183,13 +2190,17 @@ class _CopyIdController {
           }
         });
       }
-      return;
+      return false;
     }
     if (_disposed) {
-      return;
+      return true;
+    }
+    failed.hide();
+    if (!bubble) {
+      _announce(copiedText, view, direction);
+      return true;
     }
     _timer?.cancel();
-    failed.hide();
     copied.show();
     _announce(copiedText, view, direction);
     fade.forward(from: 0);
@@ -2200,6 +2211,7 @@ class _CopyIdController {
         copied.hide();
       }
     });
+    return true;
   }
 
   /// Esc in the popover closes it.
@@ -2826,26 +2838,25 @@ class _DescribeBody extends StatelessWidget {
 }
 
 /// The meta line (DS kit.css:106-109): padding 4 20 0, 12.5 `--text-dim`, the parts joined by a faint "·"; the
-/// parents' short ids mono in `--text-muted`, jj's unique prefix bold in `--text` as the header's, each followed by
-/// its jump (Story 10.35).
+/// parents' short ids mono in `--text-muted`, jj's unique prefix bold in `--text` as the header's. A parent in the
+/// shown graph is a link with its peek (Story 10.54, [_ParentLink]); one outside it is plain text.
 class _Meta extends StatelessWidget {
   const _Meta({
+    required this.model,
     required this.data,
     required this.layout,
     required this.node,
     required this.entry,
     required this.nowMs,
-    required this.onJump,
   });
 
+  /// The inspector's view model: the graph a parent link selects in, and the parents' menus.
+  final InspectorViewModel model;
   final GraphCardData data;
   final GraphLayout layout;
   final int node;
   final ShowEntry? entry;
   final int nowMs;
-
-  /// Selects a parent by its layout key.
-  final ValueChanged<String> onJump;
 
   @override
   Widget build(BuildContext context) {
@@ -2881,28 +2892,24 @@ class _Meta extends StatelessWidget {
               WidgetSpan(
                 alignment: PlaceholderAlignment.baseline,
                 baseline: TextBaseline.alphabetic,
-                child: _CopyId(
-                  full: parents[i].full,
-                  shown: parents[i].short.length,
-                  prefix: parents[i].prefix,
-                  style: ZsType.id.copyWith(color: colors.textMuted),
-                  bold: colors.text,
-                  identifier: 'inspector-parent-$i',
-                ),
-              ),
-              WidgetSpan(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 2),
-                  child: _ParentJump(
+                child: switch (parents[i].key) {
+                  final String key => _ParentLink(
+                    model: model,
+                    layout: layout,
+                    node: node,
+                    parentKey: key,
                     short: parents[i].short,
-                    onJump: switch (parents[i].key) {
-                      final String key => () => onJump(key),
-                      null => null,
-                    },
-                    identifier: 'inspector-parent-jump-$i',
+                    prefix: parents[i].prefix,
+                    nowMs: nowMs,
+                    identifier: 'inspector-parent-$i',
                   ),
-                ),
+                  null => _AbsentParent(
+                    model: model,
+                    full: parents[i].full,
+                    short: parents[i].short,
+                    identifier: 'inspector-parent-$i',
+                  ),
+                },
               ),
             ],
           ],
@@ -2970,48 +2977,749 @@ List<({String short, String full, int prefix, String? key})> _metaParents(
   ];
 }
 
-/// The jump after a parent's id (Story 10.35; DS ui_kits/desktop/kit.css `.zk-ins-jump`): 20 px, radius 6, the `parent` glyph in
-/// `--text-faint`, hover `--fl-hover` / `--text`, the accent ring; "Select parent `id`" as name and tooltip. Without
-/// [onJump] — the parent is not in the shown graph — it is disabled with that reason.
-class _ParentJump extends StatelessWidget {
-  const _ParentJump({required this.short, required this.onJump, required this.identifier});
+/// Copies [text] from a parent id's menu and announces it; a failed write copies nothing, as the chips' menus do.
+void _copyFromMenu(BuildContext context, String text) => unawaited(() async {
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+  } on PlatformException {
+    return;
+  }
+  if (context.mounted) {
+    announceCopied(context);
+  }
+}());
 
-  static const double _side = 20;
-  static const double _radius = 6;
+/// A parent outside the shown graph (Story 10.54): its short id as plain text in `--text-muted` with "Parent ‹id› is
+/// not in the shown graph" as tooltip, no peek; a right-click offers only Copy change id, which copies [full].
+class _AbsentParent extends StatelessWidget {
+  const _AbsentParent({required this.model, required this.full, required this.short, required this.identifier});
 
+  final InspectorViewModel model;
+  final String full;
   final String short;
-  final VoidCallback? onJump;
   final String identifier;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final String name = strings.inspectorParentJump(short);
-    final Widget button = ZsControlCore(
-      identifier: identifier,
-      onActivate: onJump,
-      enabled: onJump != null,
-      disabledReason: onJump == null ? strings.inspectorParentAbsent(short) : null,
+    final ZsColors colors = ZsColors.of(context);
+    return ZsMenuAnchor(
+      controller: model.chipMenu('parent:$identifier'),
+      entries: <ZsMenuEntry>[
+        ZsMenuItem(
+          label: strings.inspectorParentCopy,
+          identifier: 'inspector-parent-menu-copy',
+          onSelected: () => _copyFromMenu(context, full),
+        ),
+      ],
+      semanticLabel: short,
+      identifier: '$identifier-menu',
+      builder: (context, menu) => GestureDetector(
+        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+        child: ZsTooltip(
+          message: strings.inspectorParentAbsent(short),
+          child: Text(
+            short,
+            key: ValueKey<String>(identifier),
+            maxLines: 1,
+            softWrap: false,
+            style: ZsType.id.copyWith(color: colors.textMuted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How long the parent peek stays after the pointer and focus left both the id and the peek (Story 10.54; the
+/// story's figure: `ZsMotion` has no 150 ms close token).
+const _parentPeekClose = Duration(milliseconds: 150);
+
+/// A parent in the shown graph as a link (Story 10.54; DS ChangeId link, graph/graph.css `.zs-cid.is-link`;
+/// design/parent-peek-study.{jsx,css}): the short id mono in `--text-muted` with a dotted `--text-faint` (70 %)
+/// underline, jj's prefix bold in `--text`; while hovered, keyboard-focused or while its peek is open the underline is
+/// solid `--accent` and the id `--text`.
+///
+/// A click, ↩ or Space selects the parent ([GraphViewModel.goTo]: select, reveal, pulse, open a folded stack) and
+/// closes the peek. Resting on the id, or keyboard focus landing on it, opens the card peek ([GraphPeek]) of the parent
+/// after `--delay-peek`: a 2-line description, the distance line and Copy change id · Select parent in the hint's
+/// place. A right-click offers Copy change id and Select parent. A Tab stop: VoiceOver reads "Parent ‹id›, ‹subject›.
+/// Press to select it."; Tab goes on into the peek's buttons.
+// WHY: Flutter needs a State for the peek's fade and the copy's AnimationControllers (vsync) and the link's focus nodes.
+// ignore: extra_lints/avoid_stateful_widget
+class _ParentLink extends StatefulWidget {
+  const _ParentLink({
+    required this.model,
+    required this.layout,
+    required this.node,
+    required this.parentKey,
+    required this.short,
+    required this.prefix,
+    required this.nowMs,
+    required this.identifier,
+  });
+
+  final InspectorViewModel model;
+  final GraphLayout layout;
+
+  /// The change the inspector shows.
+  final int node;
+
+  /// The parent's layout key.
+  final String parentKey;
+  final String short;
+  final int prefix;
+  final int nowMs;
+  final String identifier;
+
+  @override
+  State<_ParentLink> createState() => _ParentLinkState();
+}
+
+class _ParentLinkState extends State<_ParentLink> with TickerProviderStateMixin {
+  late final _peek = _ParentPeekController(vsync: this);
+
+  @override
+  void initState() {
+    super.initState();
+    _peek.watch(widget.model.graph.drag);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _peek
+      ..start(ZsMotion.of(context))
+      ..need(widget.model.graph.content, widget.layout, widget.parentKey);
+  }
+
+  @override
+  void didUpdateWidget(_ParentLink oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final GraphViewModel graph = widget.model.graph;
+    _peek
+      ..watch(graph.drag)
+      ..need(graph.content, widget.layout, widget.parentKey);
+  }
+
+  @override
+  void dispose() {
+    _peek.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable>[_peek, widget.model.graph.content]),
+    builder: (context, _) => _ParentLinkBody(link: widget, peek: _peek),
+  );
+}
+
+/// [link]'s id, menu and peek.
+class _ParentLinkBody extends StatelessWidget {
+  const _ParentLinkBody({required this.link, required this.peek});
+
+  final _ParentLink link;
+  final _ParentPeekController peek;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final GraphViewModel graph = link.model.graph;
+    final GraphLayout layout = link.layout;
+    final int? parent = layout.indexOfKey(link.parentKey);
+    if (parent == null) {
+      return const SizedBox.shrink();
+    }
+    final String changeId = layout.changeIdOf(parent);
+    final _CopyIdController copyId = peek.copyId;
+    void select() {
+      peek.dismiss();
+      graph.goTo(link.parentKey);
+    }
+
+    void copy() => unawaited(
+      peek.copy(
+        changeId,
+        warmFor: ZsMotion.of(context).durTooltipWarm,
+        copiedText: strings.inspectorIdCopied,
+        failedText: strings.inspectorIdCopyFailed,
+        view: View.of(context),
+        direction: Directionality.of(context),
+      ),
+    );
+
+    return FocusTraversalGroup(
+      policy: OrderedTraversalPolicy(),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: peek.focusChanged,
+        onKeyEvent: peek.onKey,
+        child: OverlayPortal(
+          controller: copyId.failed,
+          overlayChildBuilder: (context) =>
+              _CopyIdPopover(controller: copyId, full: changeId, identifier: link.identifier),
+          child: OverlayPortal(
+            controller: peek.portal,
+            overlayChildBuilder: (overlay) => _ParentPeekLayer(
+              peek: peek,
+              // Read at build time: a box's size may not be read during another box's layout.
+              // shortcut: the peek keeps this place while the inspector scrolls under a resting pointer, until the
+              // pointer has left the id and the peek closes; follow the id at paint time if that ever shows.
+              anchor: peek.anchorIn(Overlay.of(overlay).context.findRenderObject()),
+              identifier: link.identifier,
+              child: _ParentPeekCard(link: link, peek: peek, parent: parent, onCopy: copy, onSelect: select),
+            ),
+            child: _ParentLinkMenu(link: link, peek: peek, parent: parent, changeId: changeId, onSelect: select),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The parent link's id under its right-click menu: Copy change id ([changeId]) and Select parent.
+class _ParentLinkMenu extends StatelessWidget {
+  const _ParentLinkMenu({
+    required this.link,
+    required this.peek,
+    required this.parent,
+    required this.changeId,
+    required this.onSelect,
+  });
+
+  final _ParentLink link;
+  final _ParentPeekController peek;
+  final int parent;
+  final String changeId;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final String identifier = link.identifier;
+    return CompositedTransformTarget(
+      link: peek.copyId.link,
+      child: ZsMenuAnchor(
+        controller: link.model.chipMenu('parent:$identifier'),
+        entries: <ZsMenuEntry>[
+          ZsMenuItem(
+            label: strings.inspectorParentCopy,
+            identifier: 'inspector-parent-menu-copy',
+            onSelected: () => _copyFromMenu(context, changeId),
+          ),
+          ZsMenuItem(
+            label: strings.inspectorParentSelect,
+            identifier: 'inspector-parent-menu-select',
+            onSelected: onSelect,
+          ),
+        ],
+        semanticLabel: link.short,
+        identifier: '$identifier-menu',
+        onOpen: peek.menuOpened,
+        onClose: peek.menuClosed,
+        builder: (context, menu) => GestureDetector(
+          onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+          child: KeyedSubtree(
+            key: peek.idKey,
+            child: FocusTraversalOrder(
+              order: const NumericFocusOrder(0),
+              child: _ParentLinkId(link: link, peek: peek, parent: parent, onSelect: onSelect),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The parent link's VoiceOver name: "Parent ‹short›, ‹subject›. Press to select it."; "no description" for an empty
+/// subject, no subject while it is unknown.
+String _parentLinkLabel(AppLocalizations strings, String short, String? subject) => switch (subject) {
+  null => strings.inspectorParentLinkBare(short),
+  '' => strings.inspectorParentLink(short, strings.cardNoDescription),
+  final String subject => strings.inspectorParentLink(short, subject),
+};
+
+/// The parent link's id itself: the Tab stop that selects the parent, its look by its states and the peek.
+class _ParentLinkId extends StatelessWidget {
+  const _ParentLinkId({required this.link, required this.peek, required this.parent, required this.onSelect});
+
+  final _ParentLink link;
+  final _ParentPeekController peek;
+  final int parent;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final String short = link.short;
+    final String label = _parentLinkLabel(
+      context.l10n,
+      short,
+      link.model.graph.content.of(link.layout, parent)?.subject,
+    );
+    final int prefix = link.prefix.clamp(0, short.length);
+    return ZsControlCore(
+      identifier: link.identifier,
+      focusNode: peek.copyId.idFocus,
+      statesController: peek.states,
+      onActivate: onSelect,
       cursor: SystemMouseCursors.click,
       ring: ZsRingPlacement.outside,
-      ringRadius: _radius,
-      semantics: SemanticsProperties(button: true, label: name),
+      ringRadius: 3,
+      semantics: SemanticsProperties(button: true, label: label),
       builder: (context, status) {
         final ZsColors colors = ZsColors.of(context);
-        final bool lit = status.hovered || status.pressed;
-        return Container(
-          width: _side,
-          height: _side,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: lit ? colors.flHover : null,
-            borderRadius: BorderRadius.circular(_radius),
+        final bool lit = status.hovered || status.focusVisible || peek.open;
+        final Color faint = colors.textFaint;
+        final TextStyle style = ZsType.id.copyWith(
+          color: lit ? colors.text : colors.textMuted,
+          decoration: TextDecoration.underline,
+          decorationStyle: lit ? TextDecorationStyle.solid : TextDecorationStyle.dotted,
+          decorationColor: lit ? colors.accent : faint.withValues(alpha: faint.a * .7),
+        );
+        return Text.rich(
+          TextSpan(
+            style: style,
+            children: <InlineSpan>[
+              if (prefix > 0)
+                TextSpan(
+                  text: short.substring(0, prefix),
+                  style: style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                    color: colors.text,
+                  ),
+                ),
+              TextSpan(text: short.substring(prefix)),
+            ],
           ),
-          child: ZanshinIcon(ZI.parent, size: ZsIconSize.sm, color: lit ? colors.text : colors.textFaint),
+          maxLines: 1,
+          softWrap: false,
         );
       },
     );
-    return onJump == null ? button : ZsTooltip(message: name, child: button);
+  }
+}
+
+/// The parent peek's card: [GraphPeek] with two description lines, the distance line and Copy change id · Select
+/// parent in the hint's place.
+class _ParentPeekCard extends StatelessWidget {
+  const _ParentPeekCard({
+    required this.link,
+    required this.peek,
+    required this.parent,
+    required this.onCopy,
+    required this.onSelect,
+  });
+
+  final _ParentLink link;
+  final _ParentPeekController peek;
+  final int parent;
+  final VoidCallback onCopy;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final GraphLayout layout = link.layout;
+    final GraphContent content = link.model.graph.content;
+    final bool copied = peek.copied;
+    final String identifier = link.identifier;
+    return GraphPeek(
+      data: GraphCardData.of(layout, parent, content: content),
+      nowMs: link.nowMs,
+      operationId: layout.operationId,
+      descLines: 2,
+      distance: graphParentDistance(strings, layout, link.node, parent, content: content),
+      actions: <Widget>[
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: ZsButton(
+            label: copied ? strings.inspectorIdCopied : strings.inspectorParentCopy,
+            icon: copied ? ZI.check : ZI.copy,
+            iconColor: copied ? ZsColors.of(context).add : null,
+            onPressed: onCopy,
+            identifier: '$identifier-copy',
+          ),
+        ),
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(2),
+          child: ZsButton(
+            label: strings.inspectorParentSelect,
+            icon: ZI.parent,
+            onPressed: onSelect,
+            identifier: '$identifier-select',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The parent peek in the overlay (Story 10.54): [child] placed by [_ParentPeekLayout], inside a hover region whose
+/// vertical 8 px padding is the transparent bridge between id and peek, fading in on `--dur-pop`.
+class _ParentPeekLayer extends StatelessWidget {
+  const _ParentPeekLayer({required this.peek, required this.anchor, required this.identifier, required this.child});
+
+  final _ParentPeekController peek;
+
+  /// The id's rect in the overlay; null once it is gone.
+  final Rect? anchor;
+  final String identifier;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: CustomSingleChildLayout(
+      delegate: _ParentPeekLayout(anchor: anchor),
+      child: MouseRegion(
+        hitTestBehavior: HitTestBehavior.opaque,
+        onEnter: peek.peekEntered,
+        onExit: peek.peekExited,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: _ParentPeekLayout.bridge),
+          child: FadeTransition(
+            opacity: peek.fade,
+            child: Semantics(container: true, identifier: '$identifier-peek', child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Places the parent peek against the id's rect [anchor] in the overlay (Story 10.54; design CSS `right:-14px`): its
+/// right edge 14 px right of the id's right edge, below the id, above it when it does not fit below, the card clamped
+/// 8 px inside the overlay. The child carries the [bridge] above and below its card.
+class _ParentPeekLayout extends SingleChildLayoutDelegate {
+  _ParentPeekLayout({required this.anchor});
+
+  static const double bridge = 8;
+  static const double _overhang = 14;
+  static const double _inset = 8;
+
+  final Rect? anchor;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) => BoxConstraints.loose(constraints.biggest);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    final Rect? id = anchor;
+    if (id == null) {
+      // The id is gone (the inspector rebuilt); the peek is closing with it.
+      return Offset(-childSize.width - _inset, -childSize.height - _inset);
+    }
+    final double x = clampDouble(
+      id.right + _overhang - childSize.width,
+      _inset,
+      math.max(_inset, size.width - _inset - childSize.width),
+    );
+    final bool fitsBelow = id.bottom + childSize.height <= size.height;
+    final double y = clampDouble(
+      fitsBelow ? id.bottom : id.top - childSize.height,
+      0,
+      math.max(0, size.height - childSize.height),
+    );
+    return Offset(x, y);
+  }
+
+  @override
+  bool shouldRelayout(_ParentPeekLayout oldDelegate) => anchor != oldDelegate.anchor;
+}
+
+/// What a parent link owns beside its widget (Story 10.54): the peek's portal, fade and timers, the id's states and
+/// focus, the copy and its "Copied" state. The peek opens `--delay-peek` after the pointer rests on the id or keyboard
+/// focus lands on it; it stays while the pointer is on the id or the peek or focus is on either, and closes
+/// [_parentPeekClose] after both are left. It never opens while the graph drags or the id's menu is up; Esc, Select
+/// and the menu close it at once, and it stays closed until the pointer and focus have left.
+class _ParentPeekController extends ChangeNotifier {
+  _ParentPeekController({required TickerProvider vsync})
+    : fade = AnimationController(vsync: vsync),
+      copyId = _CopyIdController(vsync: vsync) {
+    fade.addStatusListener(_fadeStatus);
+    states.addListener(_statesChanged);
+  }
+
+  /// Shows the peek.
+  final portal = OverlayPortalController();
+
+  /// The peek's fade.
+  final AnimationController fade;
+
+  /// The copy, its failure popover and the id's focus.
+  final _CopyIdController copyId;
+
+  /// The id's states: hovered and focus-visible open the peek.
+  final states = WidgetStatesController();
+
+  /// The id, for its rect.
+  final GlobalKey idKey = GlobalKey(debugLabel: 'parent link');
+
+  /// Whether the copy button reads "Copied".
+  var copied = false;
+
+  var _hovered = false;
+  var _focusVisible = false;
+  var _within = false;
+  var _inPeek = 0;
+  var _menu = false;
+  var _dismissed = false;
+  var _dragging = false;
+  GraphDrag? _drag;
+  String? _asked;
+  ZsMotion _motion = ZsMotion.full;
+  Timer? _timer;
+  Timer? _copiedTimer;
+  var _disposed = false;
+
+  /// Whether the peek shows and is not leaving.
+  bool get open => portal.isShowing && fade.status != AnimationStatus.reverse;
+
+  bool get _opening => _hovered || _inPeek > 0 || _focusVisible;
+
+  bool get _keep => _opening || _within;
+
+  bool get _blocked => _menu || _dismissed || _dragging;
+
+  /// Takes the durations of [motion].
+  void start(ZsMotion motion) {
+    _motion = motion;
+    fade
+      ..duration = motion.durPop
+      ..reverseDuration = motion.durExit;
+  }
+
+  /// Follows [drag]: a drag closes the peek and keeps it closed.
+  void watch(GraphDrag drag) {
+    if (identical(drag, _drag)) {
+      return;
+    }
+    _drag?.removeListener(_dragChanged);
+    _drag = drag..addListener(_dragChanged);
+    _dragging = drag.active;
+  }
+
+  /// Fetches the content of [key] in [layout] on its own when it is missing, once per commit: the link's name and the
+  /// peek show it, and the viewport's page queue is left alone.
+  void need(GraphContent content, GraphLayout layout, String key) {
+    final int? node = layout.indexOfKey(key);
+    if (node == null) {
+      return;
+    }
+    final String commitId = layout.commitIdOf(node);
+    if (_asked != commitId) {
+      _asked = commitId;
+      unawaited(content.loadOne(layout, node));
+    }
+  }
+
+  /// The id's rect in [overlay]'s coordinates, or null without both.
+  Rect? anchorIn(RenderObject? overlay) {
+    final RenderObject? id = idKey.currentContext?.findRenderObject();
+    if (id is! RenderBox || overlay is! RenderBox || !id.attached || !id.hasSize) {
+      return null;
+    }
+    return MatrixUtils.transformRect(id.getTransformTo(overlay), Offset.zero & id.size);
+  }
+
+  /// Focus entered or left the id and the peek.
+  void focusChanged(bool within) {
+    _within = within;
+    _sync();
+  }
+
+  /// The pointer entered the peek or its bridge.
+  void peekEntered(PointerEnterEvent _) {
+    _inPeek++;
+    _sync();
+  }
+
+  /// The pointer left the peek or its bridge.
+  void peekExited(PointerExitEvent _) {
+    _inPeek = _inPeek > 0 ? _inPeek - 1 : 0;
+    _sync();
+  }
+
+  /// The id's menu opened: the peek goes and cannot open meanwhile.
+  void menuOpened() {
+    _menu = true;
+    _close(now: true);
+  }
+
+  /// The id's menu closed.
+  void menuClosed() {
+    _menu = false;
+    _sync();
+  }
+
+  /// Closes the peek at once until the pointer and focus have left (Esc, Select, a failed copy).
+  void dismiss() {
+    _dismissed = true;
+    _close(now: true);
+  }
+
+  /// Esc on the id or in the peek closes an open peek; focus in the peek goes back to the id.
+  KeyEventResult onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape || !portal.isShowing) {
+      return KeyEventResult.ignored;
+    }
+    final FocusNode id = copyId.idFocus;
+    if (!id.hasPrimaryFocus) {
+      id.requestFocus();
+    }
+    dismiss();
+    return KeyEventResult.handled;
+  }
+
+  /// Copies [changeId]; the button reads "Copied" for 1.3 s. A failed write opens the failure popover in the peek's
+  /// place.
+  Future<void> copy(
+    String changeId, {
+    required Duration warmFor,
+    required String copiedText,
+    required String failedText,
+    required FlutterView view,
+    required TextDirection direction,
+  }) async {
+    final bool ok = await copyId.copy(
+      changeId,
+      warmFor: warmFor,
+      copiedText: copiedText,
+      failedText: failedText,
+      view: view,
+      direction: direction,
+      bubble: false,
+    );
+    if (_disposed) {
+      return;
+    }
+    if (!ok) {
+      dismiss();
+      return;
+    }
+    _copiedTimer?.cancel();
+    copied = true;
+    notifyListeners();
+    _copiedTimer = Timer(_CopyId._copiedFor, () {
+      if (!_disposed) {
+        copied = false;
+        notifyListeners();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _copiedTimer?.cancel();
+    _drag?.removeListener(_dragChanged);
+    states
+      ..removeListener(_statesChanged)
+      ..dispose();
+    fade.dispose();
+    copyId.dispose();
+    super.dispose();
+  }
+
+  // The id's look follows its states through its own builder; here they only drive the timers.
+  void _statesChanged() {
+    final Set<WidgetState> now = states.value;
+    _hovered = now.contains(WidgetState.hovered);
+    _focusVisible = now.contains(WidgetState.focused);
+    _sync();
+  }
+
+  void _dragChanged() {
+    final bool dragging = _drag?.active ?? false;
+    if (dragging == _dragging) {
+      return;
+    }
+    _dragging = dragging;
+    if (dragging) {
+      _close(now: true);
+    } else {
+      _sync();
+    }
+  }
+
+  void _fadeStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && portal.isShowing) {
+      portal.hide();
+      _hidden();
+      notifyListeners();
+    }
+  }
+
+  // An unmounted region reports no exit: the pointer is no longer on the peek once it is gone.
+  void _hidden() {
+    _inPeek = 0;
+    if (!_keep) {
+      _dismissed = false;
+    }
+  }
+
+  void _sync() {
+    if (!_keep) {
+      _dismissed = false;
+    }
+    _timer?.cancel();
+    _timer = null;
+    if (portal.isShowing && fade.status == AnimationStatus.reverse && _keep && !_blocked) {
+      // Back on the id or the peek while it fades out: it stays.
+      fade.forward();
+      notifyListeners();
+    } else if (open) {
+      if (!_keep) {
+        _timer = Timer(_parentPeekClose, _closeIfLeft);
+      }
+    } else if (_opening && !_blocked) {
+      _timer = Timer(_motion.delayPeek, _showIfWanted);
+    }
+  }
+
+  void _closeIfLeft() {
+    if (!_disposed && !_keep) {
+      _close();
+    }
+  }
+
+  void _showIfWanted() {
+    if (!_disposed && _opening && !_blocked) {
+      _show();
+    }
+  }
+
+  void _show() {
+    portal.show();
+    if (_motion == ZsMotion.reduced) {
+      fade.value = 1;
+    } else {
+      fade.forward();
+    }
+    notifyListeners();
+  }
+
+  void _close({bool now = false}) {
+    _timer?.cancel();
+    _timer = null;
+    if (!portal.isShowing) {
+      return;
+    }
+    if (now || _motion == ZsMotion.reduced) {
+      // Hides the portal through the fade's dismissed status.
+      fade.value = 0;
+      if (portal.isShowing) {
+        portal.hide();
+      }
+      _hidden();
+    } else {
+      fade.reverse();
+    }
+    notifyListeners();
   }
 }
 

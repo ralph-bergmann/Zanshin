@@ -47,6 +47,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
     this.variant = ZsButtonVariant.quiet,
     this.size = ZsButtonSize.sm,
     this.icon,
+    this.iconColor,
     this.iconOnly = false,
     this.busy = false,
     this.disabledReason,
@@ -72,6 +73,7 @@ class ZsButton extends StatelessWidget implements ZsControl {
     required this.statesController,
     required this.identifier,
   }) : busy = false,
+       iconColor = null,
        _chevron = true;
 
   /// The verb, in sentence case; the name and tooltip of an icon-only button.
@@ -88,6 +90,9 @@ class ZsButton extends StatelessWidget implements ZsControl {
 
   /// A `ZI` glyph before the label.
   final String? icon;
+
+  /// The [icon]'s colour in place of the variant's (the `--add` check of a "Copied" state).
+  final Color? iconColor;
 
   /// Whether the button shows only its [icon], square.
   final bool iconOnly;
@@ -293,9 +298,10 @@ class _ButtonFace extends StatelessWidget {
       curve: motion.easeState,
       builder: (context, look, _) {
         final String? glyph = button.icon;
+        final Color iconInk = button.iconColor ?? look.icon;
         final Widget? mark = busy
-            ? ZsSpinner(size: iconSize, color: look.icon)
-            : (glyph == null ? null : ZanshinIcon(glyph, size: iconSize, color: look.icon));
+            ? ZsSpinner(size: iconSize, color: iconInk)
+            : (glyph == null ? null : ZanshinIcon(glyph, size: iconSize, color: iconInk));
         final double gap = large ? 8 : 7;
         // The menu's chevron sits 5 after the label and 4 nearer the edge (DS actions.css `.zs-menubtn>span{gap:5px}`,
         // `.zs-btn.zs-menubtn{padding-right:8px}`).

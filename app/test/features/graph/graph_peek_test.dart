@@ -2,15 +2,19 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
+import 'package:zanshin/src/features/graph/graph_content.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
+import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RevsetCount, RevsetCounts, ZanshinWarning;
 import 'package:zanshin_ui/zanshin_ui.dart' show ZanshinIcon;
 
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
+import 'graph_harness.dart';
 
 void main() {
   setUpIconRegistry();
@@ -143,6 +147,129 @@ void main() {
       expect(find.text('root()'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('peek-skeleton')), findsNothing);
       expect(find.byKey(const ValueKey<String>('peek-commit')), findsNothing);
+    });
+  });
+
+  group('GraphPeek parent extras (Story 10.54)', () {
+    const content = GraphCommitContent(
+      subject: 'Swipe gestures',
+      description: 'Swipe gestures\n\nOne.\nTwo.\nThree.\nFour.\n',
+    );
+    const d = GraphCardData(
+      key: 'ptvqkmrsxzwl',
+      changeId: 'ptvqkmrsxzwl',
+      prefixLength: 2,
+      content: content,
+    );
+
+    testWidgets('descLines cuts the body; the distance line follows the meta row; actions replace the hint', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        shellHost(
+          const Center(
+            child: GraphPeek(
+              data: d,
+              nowMs: 0,
+              descLines: 2,
+              distance: '3 days earlier · right below',
+              actions: <Widget>[
+                Text('left', key: ValueKey<String>('a')),
+                Text('right', key: ValueKey<String>('b')),
+              ],
+            ),
+          ),
+        ),
+      );
+      final Text body = tester.widget<Text>(find.byKey(const ValueKey<String>('peek-description')));
+      expect(body.maxLines, 2);
+      expect(body.overflow, TextOverflow.ellipsis);
+      final Finder distance = find.byKey(const ValueKey<String>('peek-distance'));
+      expect(find.descendant(of: distance, matching: find.text('3 days earlier · right below')), findsOneWidget);
+      expect(find.descendant(of: distance, matching: find.byType(ZanshinIcon)), findsOneWidget);
+      expect(find.text('Click: details · Double-click: jj edit'), findsNothing, reason: 'the actions take its place');
+      final Rect left = tester.getRect(find.byKey(const ValueKey<String>('a')));
+      final Rect right = tester.getRect(find.byKey(const ValueKey<String>('b')));
+      final Rect peek = tester.getRect(find.byType(GraphPeek));
+      expect(left.left, closeTo(peek.left + 14, 1), reason: 'the first button left');
+      expect(right.right, closeTo(peek.right - 14, 1), reason: 'the last right-aligned');
+      expect(left.top, greaterThan(tester.getRect(distance).bottom));
+    });
+
+    testWidgets('without the extras the peek is the canvas peek: the whole body and the hint', (tester) async {
+      await tester.pumpWidget(shellHost(const Center(child: GraphPeek(data: d, nowMs: 0))));
+      expect(tester.widget<Text>(find.byKey(const ValueKey<String>('peek-description'))).maxLines, isNull);
+      expect(find.byKey(const ValueKey<String>('peek-distance')), findsNothing);
+      expect(find.text('Click: details · Double-click: jj edit'), findsOneWidget);
+    });
+  });
+
+  group('graphParentDistance (Story 10.54)', () {
+    final en = AppLocalizationsEn();
+    const t = 1790000000000;
+    const minute = 60000;
+    const int hour = 60 * minute;
+    // A chain c0 (newest, top) … c<n−1>: child 0, parent [parent], timestamps per node.
+    RecordedGraphLayout chain(int n, List<int?> timestamps, {int utcOffsetMinutes = 0}) => handLayout(
+      <(String, int, int)>[for (var i = 0; i < n; i++) ('c$i', n - 1 - i, 0)],
+      edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
+      timestamps: timestamps,
+      utcOffsetMinutes: utcOffsetMinutes,
+    );
+
+    test('the direct neighbour is right below; the time in minutes under an hour', () {
+      final RecordedGraphLayout l = chain(2, <int?>[t, t - 25 * minute]);
+      expect(graphParentDistance(en, l, 0, 1), '25 minutes earlier · right below');
+      expect(graphParentDistance(en, chain(2, <int?>[t, t - 30000]), 0, 1), 'less than a minute earlier · right below');
+    });
+
+    test('hours on the same local day, else calendar days; the cards between are counted', () {
+      // t is 2026-09-21 14:13:20 UTC.
+      final ts = <int?>[t, for (var i = 1; i < 19; i++) t - i * minute, t - 3 * 24 * hour];
+      final RecordedGraphLayout far = chain(20, ts);
+      expect(graphParentDistance(en, far, 0, 19), '3 days earlier · 18 changes between them in the graph');
+      expect(graphParentDistance(en, chain(2, <int?>[t, t - 5 * hour]), 0, 1), '5 hours earlier · right below');
+      // Three hours back crosses midnight at +11:00 (01:13 local): one calendar day.
+      expect(
+        graphParentDistance(en, chain(2, <int?>[t, t - 3 * hour], utcOffsetMinutes: 11 * 60), 0, 1),
+        '1 day earlier · right below',
+      );
+    });
+
+    test('30 minutes across local midnight is a day, as the relative dates count it', () {
+      // At +10:00, t is 00:13:20 local; half an hour earlier is the evening before.
+      expect(
+        graphParentDistance(en, chain(2, <int?>[t, t - 30 * minute], utcOffsetMinutes: 600), 0, 1),
+        '1 day earlier · right below',
+      );
+    });
+
+    test("without layout timestamps the content's timestamps give the time part", () {
+      final content = GraphContent((_, _) async => const <String, GraphCommitContent>{});
+      addTearDown(content.dispose);
+      final RecordedGraphLayout l = handLayout(
+        const <(String, int, int)>[('c0', 1, 0), ('c1', 0, 0)],
+        edges: const <(int, int)>[(0, 1)],
+        timestamps: const <int?>[null, null],
+        contents: const <GraphCommitContent?>[
+          GraphCommitContent(subject: 'child', timestampMs: t),
+          GraphCommitContent(subject: 'parent', timestampMs: t - 2 * hour),
+        ],
+      );
+      expect(graphParentDistance(en, l, 0, 1), 'right below', reason: 'no content given: no time part');
+      expect(graphParentDistance(en, l, 0, 1, content: content), '2 hours earlier · right below');
+    });
+
+    test('no time part without both timestamps or when the parent is newer', () {
+      expect(graphParentDistance(en, chain(3, <int?>[t, null, null]), 0, 2), '1 change between them in the graph');
+      expect(graphParentDistance(en, chain(2, <int?>[t, t + minute]), 0, 1), 'right below');
+    });
+
+    test('a folded parent counts from its stack card; folded members are no cards', () {
+      final RecordedGraphLayout l = hugeStackLayout(5);
+      final int head = l.indexOfKey('head')!;
+      expect(graphCardsBetween(l, head, l.indexOfKey('m2')!), 0);
+      expect(graphCardsBetween(l, head, l.indexOfKey('base')!), 1, reason: 'the stack card, not its five members');
     });
   });
 

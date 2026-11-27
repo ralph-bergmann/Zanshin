@@ -103,6 +103,18 @@ void main() {
     expect(tester.widget<ZanshinIcon>(find.byType(ZanshinIcon)).color, night.rem);
   });
 
+  testWidgets("iconColor overrides the variant's icon colour; the label keeps the variant's", (tester) async {
+    await tester.pumpWidget(
+      zsHost(
+        ZsButton(label: 'Copied', icon: ZI.check, iconColor: night.add, onPressed: () {}),
+        icons: true,
+        overlay: true,
+      ),
+    );
+    expect(tester.widget<ZanshinIcon>(find.byType(ZanshinIcon)).color, night.add);
+    expect(tester.widget<Text>(find.text('Copied')).style?.color, night.textMuted);
+  });
+
   testWidgets('the gold stays in an inactive window', (tester) async {
     await tester.pumpWidget(_button(variant: ZsButtonVariant.primary, appearance: const ZsAppearance(inactive: true)));
     expect(find.byType(ZsButton), paints..something(ringOf(color: night.primaryRing, inset: 1)));

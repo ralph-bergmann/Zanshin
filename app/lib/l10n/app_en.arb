@@ -612,15 +612,57 @@
     "description": "Inspector meta line: the word before the parents' short ids.",
     "placeholders": {"count": {"type": "int"}}
   },
-  "inspectorParentJump": "Select parent {id}",
-  "@inspectorParentJump": {
-    "description": "Inspector meta line: the tooltip and name of the button after a parent's id that selects that parent in the graph.",
-    "placeholders": {"id": {"type": "String", "example": "uyoxptom"}}
-  },
   "inspectorParentAbsent": "Parent {id} is not in the shown graph",
   "@inspectorParentAbsent": {
-    "description": "Inspector meta line: why the select-parent button is disabled — the parent is outside the graph's revset.",
+    "description": "Inspector meta line: the tooltip of a parent id that is no link — the parent is outside the graph's revset.",
     "placeholders": {"id": {"type": "String", "example": "uyoxptom"}}
+  },
+  "inspectorParentLink": "Parent {id}, {subject}. Press to select it.",
+  "@inspectorParentLink": {
+    "description": "VoiceOver: a parent id in the inspector's meta line, a link that selects the parent; subject is its first line ('no description' when empty).",
+    "placeholders": {
+      "id": {"type": "String", "example": "uyoxptom"},
+      "subject": {"type": "String", "example": "feat(onboarding): swipe gestures"}
+    }
+  },
+  "inspectorParentLinkBare": "Parent {id}. Press to select it.",
+  "@inspectorParentLinkBare": {
+    "description": "VoiceOver: a parent id link in the inspector's meta line while the parent's subject is not loaded yet.",
+    "placeholders": {"id": {"type": "String", "example": "uyoxptom"}}
+  },
+  "inspectorParentCopy": "Copy change id",
+  "@inspectorParentCopy": {"description": "Parent peek button and parent id menu item: copies the parent's full change id."},
+  "inspectorParentSelect": "Select parent",
+  "@inspectorParentSelect": {"description": "Parent peek button and parent id menu item: selects the parent in the graph."},
+  "parentDistanceUnderMinute": "less than a minute earlier",
+  "@parentDistanceUnderMinute": {"description": "Parent peek distance line: the parent was committed less than a minute before the change."},
+  "parentDistanceMinutes": "{count, plural, =1{1 minute earlier} other{{count} minutes earlier}}",
+  "@parentDistanceMinutes": {
+    "description": "Parent peek distance line: the parent was committed this many minutes before the change (under an hour).",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "parentDistanceHours": "{count, plural, =1{1 hour earlier} other{{count} hours earlier}}",
+  "@parentDistanceHours": {
+    "description": "Parent peek distance line: the parent was committed this many hours before the change, the same day.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "parentDistanceDays": "{count, plural, =1{1 day earlier} other{{count} days earlier}}",
+  "@parentDistanceDays": {
+    "description": "Parent peek distance line: the parent was committed this many calendar days before the change.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "parentDistanceBetween": "{count, plural, =0{right below} =1{1 change between them in the graph} other{{count} changes between them in the graph}}",
+  "@parentDistanceBetween": {
+    "description": "Parent peek distance line: how many cards the graph shows between the change and its parent; 'right below' for none.",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "parentDistance": "{time} · {between}",
+  "@parentDistance": {
+    "description": "Parent peek distance line: the time part, then the cards-between part.",
+    "placeholders": {
+      "time": {"type": "String", "example": "3 days earlier"},
+      "between": {"type": "String", "example": "17 changes between them in the graph"}
+    }
   },
   "inspectorNewOnTop": "New change on top",
   "@inspectorNewOnTop": {"description": "Inspector action on an immutable change: jj new on it."},
