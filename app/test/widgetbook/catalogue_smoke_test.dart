@@ -269,6 +269,9 @@ void main() {
       expect(find.descendant(of: view, matching: find.byType(GraphViewOptionsButton)), findsOneWidget);
       expect(find.descendant(of: find.byType(NewChangeButton), matching: find.text('New change')), findsOneWidget);
       expect(tester.takeException(), isNull);
+      // The parent link's content fetch is in flight on the fake's latency: let it finish after the tree is gone.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 1));
     },
   );
 
@@ -357,6 +360,8 @@ void main() {
       expect(content, findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
+      // graph/inspector/narrow's parent link fetch may still be in flight on the fake's latency: let it finish.
+      await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
     });
   }

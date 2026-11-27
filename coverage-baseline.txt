@@ -92,6 +92,7 @@ crates/zanshin-jj/src/remote_changes.rs = 100.00
 crates/zanshin-jj/src/remotes.rs = 100.00
 crates/zanshin-jj/src/repo.rs = 99.59
 crates/zanshin-jj/src/resolve.rs = 99.63
+crates/zanshin-jj/src/restore_tree.rs = 99.06
 crates/zanshin-jj/src/revert.rs = 100.00
 crates/zanshin-jj/src/revset.rs = 100.00
 crates/zanshin-jj/src/revset_search.rs = 93.29
