@@ -306,6 +306,9 @@ class _GraphViewController extends ChangeNotifier {
     if (event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
+    if (_model.drag.consumed(event)) {
+      return KeyEventResult.handled;
+    }
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       // A click still in its double-click window must not select after Esc.

@@ -78,6 +78,7 @@ class GraphDrag extends ChangeNotifier {
   final _cache = <(GraphDragPayload, String), GraphDropPreview>{};
   String? _cacheOperation;
   GraphDragPayload? _dropped;
+  KeyEvent? _consumed;
 
   var _routed = false;
 
@@ -92,6 +93,10 @@ class GraphDrag extends ChangeNotifier {
 
   /// Whether the drop's verb runs.
   bool get running => _running;
+
+  /// Whether the drag handled [event] (Esc, an arrow). Flutter hands every key to the focus tree after the keyboard
+  /// handlers, whatever they return, so focus handlers must skip it: an inspector's Esc would clear the selection too.
+  bool consumed(KeyEvent event) => identical(event, _consumed);
 
   /// The pointer, global.
   Offset get pointer => _pointer;
@@ -417,11 +422,13 @@ class GraphDrag extends ChangeNotifier {
       return false;
     }
     if (key == LogicalKeyboardKey.escape) {
+      _consumed = event;
       cancel();
       return true;
     }
     final int count = _preview?.rows.length ?? 0;
     if (count > 0 && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
+      _consumed = event;
       _highlight = (_highlight + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)) % count;
       _arrowed = true;
       notifyListeners();
@@ -967,10 +974,11 @@ typedef GraphDropOrigin = ({String? key, Rect rect});
 
 /// A drag recognizer for the graph's drag sources (Story 10.10): it calls [onBegin] once the pointer travelled more
 /// than [graphDropDragThreshold] from the press — even when it won the arena earlier, as the last member after the tap
-/// gave up at its 4 px slop.
+/// gave up at its 4 px slop. An [eager] one claims the gesture at the first move, so a text selection around it, which
+/// claims a mouse drag after about 1 px, cannot win it first.
 class GraphDragRecognizer extends PanGestureRecognizer {
   /// A recognizer for primary-button mouse drags.
-  GraphDragRecognizer({super.debugOwner})
+  GraphDragRecognizer({this.eager = false, super.debugOwner})
     : super(
         supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse},
         allowedButtonsFilter: (buttons) => buttons == kPrimaryMouseButton,
@@ -982,6 +990,9 @@ class GraphDragRecognizer extends PanGestureRecognizer {
     onStart = (details) => _travelled(details.globalPosition);
     onUpdate = (details) => _travelled(details.globalPosition);
   }
+
+  /// Whether it claims the gesture at the first move; [onBegin] still waits for [graphDropDragThreshold].
+  final bool eager;
 
   /// The drag begins at this global position.
   ValueChanged<Offset>? onBegin;
@@ -999,11 +1010,11 @@ class GraphDragRecognizer extends PanGestureRecognizer {
 
   @override
   bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
-      globalDistanceMoved.abs() > graphDropDragThreshold;
+      globalDistanceMoved.abs() > (eager ? 0 : graphDropDragThreshold);
 }
 
 /// A Flutter-widget drag source (Story 10.10): a bookmark row of the popover, the Bookmarks panel or the inspector's
-/// chips; Story 10.27 the inspector's file rows and part boxes. Past [graphDropDragThreshold] it starts [drag] with
+/// chips; Story 10.27 the inspector's file rows and part grip strips. Past [graphDropDragThreshold] it starts [drag] with
 /// [payload] — or what [payloadOf] answers when the drag begins (null: none) — and the drag follows the mouse itself
 /// from then on, even when the source closes; while [enabled] is false (or [drag] is null) a drag does not begin.
 class GraphDragSource extends StatelessWidget {
@@ -1014,6 +1025,7 @@ class GraphDragSource extends StatelessWidget {
     this.payload,
     this.payloadOf,
     this.enabled = true,
+    this.eager = false,
     super.key,
   }) : assert((payload == null) != (payloadOf == null), 'one of payload and payloadOf');
 
@@ -1029,6 +1041,10 @@ class GraphDragSource extends StatelessWidget {
   /// Whether it drags.
   final bool enabled;
 
+  /// Whether it claims a mouse press at the first move: for a source inside selectable text that has no click of its
+  /// own to keep.
+  final bool eager;
+
   /// The source.
   final Widget child;
 
@@ -1039,7 +1055,7 @@ class GraphDragSource extends StatelessWidget {
     return RawGestureDetector(
       gestures: <Type, GestureRecognizerFactory>{
         GraphDragRecognizer: GestureRecognizerFactoryWithHandlers<GraphDragRecognizer>(
-          () => GraphDragRecognizer(debugOwner: this),
+          () => GraphDragRecognizer(eager: eager, debugOwner: this),
           (recognizer) => recognizer.onBegin = (at) {
             if (drag != null && enabled) {
               if ((payload ?? payloadOf?.call()) case final GraphDragPayload payload) {

@@ -502,6 +502,24 @@ Finder _id(String identifier) => find.byWidgetPredicate(
 /// The inspector's row of the file at [path] (Story 10.39: the row shows the name first, not the path).
 Finder _fileRow(String path) => find.byKey(ValueKey<String>('inspector-file $path'));
 
+/// The pick column colour of the first grip strip in [of] (a hunk, or a unified line's stack); null: no strip there.
+Color? _pickOf(WidgetTester tester, Finder of) {
+  final Finder pick = find.descendant(of: of, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
+  return pick.evaluate().isEmpty ? null : tester.widget<ColoredBox>(pick.first).color;
+}
+
+/// Whether the unified line showing [text] lights its strip's pick column: picked, or the pointer on its part.
+bool _lineLit(WidgetTester tester, String text) =>
+    (_pickOf(tester, find.ancestor(of: find.text(text), matching: find.byType(Stack)).first)?.a ?? 0) > 0;
+
+/// The grip strip of the hunk at [i]'s first part.
+Finder _gripOf(int i) => find
+    .descendant(
+      of: find.byType(InspectorDiffHunk).at(i),
+      matching: find.byKey(const ValueKey<String>('inspector-part-grip')),
+    )
+    .first;
+
 Finder _button(String identifier) =>
     find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == identifier);
 
@@ -3255,21 +3273,8 @@ void main() {
       await settle(tester);
     }
 
-    // The unified lines draw the edge on their pinned numbers (Story 10.38): the hunk's first line's.
-    Border? edgeOf(WidgetTester tester, int i) =>
-        (tester
-                        .widget<Container>(
-                          find
-                              .descendant(
-                                of: find.byType(InspectorDiffHunk).at(i),
-                                matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                              )
-                              .first,
-                        )
-                        .foregroundDecoration
-                    as BoxDecoration?)
-                ?.border
-            as Border?;
+    // The pick column of the hunk at [i]'s first part (Hunk Grip Study): `--accent-line` while picked.
+    Color? edgeOf(WidgetTester tester, int i) => _pickOf(tester, find.byType(InspectorDiffHunk).at(i));
 
     String filesOf(HunkChoice? hunks) => <String>[
       for (final FileSelection f in hunks!.files)
@@ -3331,71 +3336,143 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('Story 10.27: a file row and a part box drag past 5 px; the rows and hunks lift; a click still works', (
-      tester,
-    ) async {
+    testWidgets(
+      'Story 10.27: a file row and a part strip drag past 5 px; the rows and hunks lift; a click still works',
+      (
+        tester,
+      ) async {
+        await pump(tester);
+        await settle(tester);
+        double opacityIn(Finder of) => tester
+            .widget<AnimatedOpacity>(find.descendant(of: of, matching: find.byType(AnimatedOpacity)).first)
+            .opacity;
+        final Offset from = tester.getCenter(_fileRow('m.txt'));
+        final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+        await mouse.moveBy(const Offset(4, 0));
+        await tester.pump();
+        expect(graph.drag.payload, isNull, reason: 'within the 5 px threshold');
+        await mouse.moveBy(const Offset(2, 0));
+        await tester.pump();
+        final GraphDragPayload? dragged = graph.drag.payload;
+        expect(dragged, isA<GraphDiffDrag>().having((d) => d.paths, 'paths', <String>['m.txt']));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity);
+        expect(
+          find
+              .descendant(of: _fileRow('m.txt'), matching: find.byType(CustomPaint))
+              .evaluate()
+              .any(
+                (e) => (e.widget as CustomPaint).foregroundPainter is GraphLiftedPainter,
+              ),
+          isTrue,
+        );
+        for (var i = 0; i < 3; i++) {
+          expect(opacityIn(find.byType(InspectorDiffHunk).at(i)), graphLiftedOpacity, reason: 'the whole file lifts');
+        }
+        await mouse.up();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(graph.drag.payload, isNull, reason: 'released on nothing');
+        expect(opacityIn(_fileRow('m.txt')), 1);
+        expect(actions.ran, isEmpty);
+
+        // A part's grip strip drags that part; only its hunk lifts.
+        final Offset strip = tester.getCenter(_gripOf(1));
+        final TestGesture part = await tester.startGesture(strip, kind: PointerDeviceKind.mouse);
+        await part.moveBy(const Offset(0, 6));
+        await tester.pump();
+        expect(filesOf((graph.drag.payload! as GraphDiffDrag).hunks), 'm.txt:5');
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(opacityIn(find.byType(InspectorDiffHunk).at(1)), graphLiftedOpacity);
+        expect(opacityIn(find.byType(InspectorDiffHunk).at(0)), 1);
+        expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity, reason: 'its file row lifts too');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(graph.drag.payload, isNull);
+        await part.up();
+        await settle(tester);
+
+        // A part's checkbox does not drag (Hunk Grip Study): a press that moves starts nothing and picks nothing.
+        final TestGesture onBox = await tester.startGesture(
+          tester.getCenter(hunkBox(1)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await onBox.moveBy(const Offset(0, 6));
+        await tester.pump();
+        expect(graph.drag.payload, isNull, reason: 'the checkbox is no drag source');
+        await onBox.up();
+        await settle(tester);
+        expect(state(tester, hunkBox(1)), isFalse);
+
+        // A click still toggles the part and focuses a row.
+        await tap(tester, hunkBox(1));
+        expect(state(tester, hunkBox(1)), isTrue);
+        expect(graph.drag.payload, isNull);
+        expect(actions.ran, isEmpty);
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('Esc during a drag with focus in the inspector only cancels the drag', (tester) async {
       await pump(tester);
       await settle(tester);
-      double opacityIn(Finder of) =>
-          tester.widget<AnimatedOpacity>(find.descendant(of: of, matching: find.byType(AnimatedOpacity)).first).opacity;
-      final Offset from = tester.getCenter(_fileRow('m.txt'));
-      final TestGesture mouse = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
-      await mouse.moveBy(const Offset(4, 0));
-      await tester.pump();
-      expect(graph.drag.payload, isNull, reason: 'within the 5 px threshold');
-      await mouse.moveBy(const Offset(2, 0));
-      await tester.pump();
-      final GraphDragPayload? dragged = graph.drag.payload;
-      expect(dragged, isA<GraphDiffDrag>().having((d) => d.paths, 'paths', <String>['m.txt']));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity);
-      expect(
-        find
-            .descendant(of: _fileRow('m.txt'), matching: find.byType(CustomPaint))
-            .evaluate()
-            .any(
-              (e) => (e.widget as CustomPaint).foregroundPainter is GraphLiftedPainter,
-            ),
-        isTrue,
-      );
-      for (var i = 0; i < 3; i++) {
-        expect(opacityIn(find.byType(InspectorDiffHunk).at(i)), graphLiftedOpacity, reason: 'the whole file lifts');
+      final String? selected = graph.selected;
+      expect(selected, isNotNull);
+      // Esc while a part drags, with focus inside the inspector, whose own Esc clears the picks, then the selection.
+      Future<void> escDuringDrag() async {
+        final Finder leaf = find
+            .descendant(of: _button('inspector-abandon'), matching: find.byWidgetPredicate((_) => true))
+            .last;
+        Focus.of(tester.element(leaf)).requestFocus();
+        await tester.pump();
+        final TestGesture part = await tester.startGesture(
+          tester.getCenter(_gripOf(1)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await part.moveBy(const Offset(0, 6));
+        await tester.pump();
+        expect(graph.drag.payload, isNotNull);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pump();
+        expect(graph.drag.payload, isNull);
+        await part.up();
+        await settle(tester);
       }
-      await mouse.up();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(graph.drag.payload, isNull, reason: 'released on nothing');
-      expect(opacityIn(_fileRow('m.txt')), 1);
-      expect(actions.ran, isEmpty);
 
-      // A part's box drags that part; only its hunk lifts.
-      final Offset box = tester.getCenter(hunkBox(1));
-      final TestGesture part = await tester.startGesture(box, kind: PointerDeviceKind.mouse);
-      await part.moveBy(const Offset(0, 6));
-      await tester.pump();
-      expect(filesOf((graph.drag.payload! as GraphDiffDrag).hunks), 'm.txt:5');
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(opacityIn(find.byType(InspectorDiffHunk).at(1)), graphLiftedOpacity);
-      expect(opacityIn(find.byType(InspectorDiffHunk).at(0)), 1);
-      expect(opacityIn(_fileRow('m.txt')), graphLiftedOpacity, reason: 'its file row lifts too');
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pump();
-      expect(graph.drag.payload, isNull);
-      await part.up();
-      await settle(tester);
-
-      // A click still toggles the part and focuses a row.
       await tap(tester, hunkBox(1));
-      expect(state(tester, hunkBox(1)), isTrue);
-      expect(graph.drag.payload, isNull);
-      expect(actions.ran, isEmpty);
+      await escDuringDrag();
+      expect(state(tester, hunkBox(1)), isTrue, reason: 'the Esc belonged to the drag, the pick stays');
+      await tap(tester, hunkBox(1));
+      await escDuringDrag();
+      expect(graph.selected, selected, reason: 'the Esc belonged to the drag, the selection stays');
       await unmount(tester);
     });
 
-    testWidgets("Story 10.27: a part box's drag ghost shows its hunk's symbol", (tester) async {
+    testWidgets('Hunk Grip Study: a mouse moving 1 px at a time from a part strip starts its drag', (tester) async {
+      await pump(tester);
+      await settle(tester);
+      for (final step in const <Offset>[Offset(0, 1), Offset(1, 0), Offset(-1, 0)]) {
+        final TestGesture mouse = await tester.startGesture(
+          tester.getCenter(_gripOf(1)),
+          kind: PointerDeviceKind.mouse,
+        );
+        for (var i = 0; i < 8; i++) {
+          await mouse.moveBy(step);
+          await tester.pump();
+        }
+        expect(graph.drag.payload, isA<GraphDiffDrag>(), reason: 'moving by $step');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await mouse.up();
+        await settle(tester);
+        expect(graph.drag.payload, isNull);
+      }
+      await unmount(tester);
+    });
+
+    testWidgets("Story 10.27: a part strip's drag ghost shows its hunk's symbol", (tester) async {
       details.fileDiffs[_mutable] = <FileDiff>[threeHunks('m.txt', symbol: 'fn two')];
       await pump(tester, withGraph: true);
       await settle(tester);
-      final TestGesture part = await tester.startGesture(tester.getCenter(hunkBox(1)), kind: PointerDeviceKind.mouse);
+      final TestGesture part = await tester.startGesture(tester.getCenter(_gripOf(1)), kind: PointerDeviceKind.mouse);
       await part.moveBy(const Offset(0, 6));
       await tester.pump();
       final payload = graph.drag.payload! as GraphDiffDrag;
@@ -3411,7 +3488,7 @@ void main() {
       await settle(tester);
 
       // A hunk without a symbol: the ghost falls back to the label.
-      final TestGesture plain = await tester.startGesture(tester.getCenter(hunkBox(0)), kind: PointerDeviceKind.mouse);
+      final TestGesture plain = await tester.startGesture(tester.getCenter(_gripOf(0)), kind: PointerDeviceKind.mouse);
       await plain.moveBy(const Offset(0, 6));
       await tester.pump();
       final plainPayload = graph.drag.payload! as GraphDiffDrag;
@@ -3479,7 +3556,7 @@ void main() {
         expect(state(tester, hunkBox(i)), isTrue);
       }
       final ZsColors colors = ZsColors.of(tester.element(composer));
-      expect(edgeOf(tester, 0)!.left, BorderSide(color: colors.accentLine, width: 2));
+      expect(edgeOf(tester, 0), colors.accentLine);
       await unmount(tester);
     });
 
@@ -3495,8 +3572,8 @@ void main() {
       expect(state(tester, aFile), isNull, reason: 'mixed');
       expect(selectAll(tester), isNull, reason: 'mixed');
       final ZsColors colors = ZsColors.of(tester.element(composer));
-      expect(edgeOf(tester, 1), isNull, reason: "an unpicked part's rows carry no edge");
-      expect(edgeOf(tester, 0)!.left, BorderSide(color: colors.accentLine, width: 2));
+      expect(edgeOf(tester, 1)!.a, 0, reason: "an unpicked part's pick column is clear");
+      expect(edgeOf(tester, 0), colors.accentLine);
       // A part on @: the button splits, Commit is the chevron's alternative.
       expect(shown(tester), "jj split -r wwwwwwww -i -m ''");
       // Selected: every file has a pick (a.txt k1+k3: +1 −2, b.sh ±1, d.txt +2); Rest: a.txt's k2 (+2).
@@ -4736,24 +4813,10 @@ void main() {
       expect(tester.widget<ZsCheckbox>(partBox(0)).value, isFalse);
       final split = inspector.composerAction! as GraphSplit;
       expect(split.hunks!.files.single.hunks, <HunkKey>[s2]);
-      // The edge marks only the second part's lines.
-      bool edged(String text) =>
-          (tester
-                      .widget<Container>(
-                        find
-                            .descendant(
-                              of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-                              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                            )
-                            .first,
-                      )
-                      .foregroundDecoration!
-                  as BoxDecoration)
-              .border !=
-          null;
+      // The pick column marks only the second part's lines.
       expect(
         <bool>[
-          for (final t in <String>['old 2', 'new 2', 'c3', 'old 6', 'new 6', 'c7', 'old 10']) edged(t),
+          for (final t in <String>['old 2', 'new 2', 'c3', 'old 6', 'new 6', 'c7', 'old 10']) _lineLit(tester, t),
         ],
         <bool>[
           false,
@@ -4800,26 +4863,13 @@ void main() {
       },
     );
 
-    testWidgets("Story 10.43: the pointer on a part's box draws the pick edge on its rows, and leaving removes it", (
+    testWidgets("Hunk Grip Study: the pointer on a part's box lights the strip on its rows, and leaving removes it", (
       tester,
     ) async {
       threeParts();
       await pump(tester, width: 1000);
       await settle(tester);
-      bool edged(String text) =>
-          (tester
-                      .widget<Container>(
-                        find
-                            .descendant(
-                              of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-                              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                            )
-                            .first,
-                      )
-                      .foregroundDecoration!
-                  as BoxDecoration)
-              .border !=
-          null;
+      bool edged(String text) => _lineLit(tester, text);
       const texts = <String>['old 2', 'new 2', 'c3', 'old 6', 'new 6'];
       expect(<bool>[for (final t in texts) edged(t)], <bool>[false, false, false, false, false]);
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

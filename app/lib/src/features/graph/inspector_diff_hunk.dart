@@ -2,6 +2,8 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart'
+    show DragStartDetails, PanGestureRecognizer, PointerDeviceKind, kPrecisePointerHitSlop;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show DiffLayoutSetting;
@@ -26,8 +28,10 @@ import 'inspector_flat_button.dart';
 ///
 /// Parts (Stories 10.38, 10.43; design calm-study.css): with [partPicked], every part of the hunk ([hunkPartOf], or
 /// [parts]) gets one 13 px checkbox in a 22 px gutter before the numbers (side by side: leading the row), on the part's
-/// first shown row; a (partly) picked part's rows carry a 2 px `--accent-line` edge on the gutter, and so do the rows of
-/// the part whose box the pointer rests on ([hotPart]).
+/// first shown row. Left of the gutter each part's rows carry its grip strip (DS DiffHunk.prompt.md, Hunk Grip Study): a
+/// 2 px pick column, `--accent-line` on a (partly) picked part, and an 8 px grip column. The pointer on a part's rows
+/// ([hotPart]) lights its strip, on the strip itself ([gripPart]) more; a press on the strip drags the part
+/// ([partSource]). The checkbox only picks.
 ///
 /// Story 10.41 (design `Whitespace Study.html`): it shows [rows] ([diffBlockRows]; [exactRows] without them). A
 /// whitespace-only line shows with jj's marks, nothing is dimmed. Gap rows (Story 10.43, calm-study.css `.cs-gap`) are a
@@ -54,13 +58,15 @@ class InspectorDiffHunk extends StatelessWidget {
     this.onPartToggled,
     this.hotPart,
     this.onHotPart,
+    this.gripPart,
+    this.onGripPart,
     this.onLineMenu,
     this.partSource,
     this.lifted,
     super.key,
   });
 
-  /// Wraps a part's checkbox as a drag source of its sections (Story 10.27); null: the box as it is.
+  /// Wraps a part's grip strip as a drag source of its sections (Story 10.27); null: the strip does not drag.
   final InspectorPartSource? partSource;
 
   /// Whether a diff drag carries the hunk's sections (Story 10.27): the hunk at .38 with a 1.5 px dashed
@@ -69,6 +75,9 @@ class InspectorDiffHunk extends StatelessWidget {
 
   /// The part gutter's width (design inspector-study.css:170).
   static const double _gutter = 22;
+
+  /// The grip strip's width (DS content.css `.zs-diff-grip`): unified it fills the pinned group's 10 px padding.
+  static const double _grip = 10;
 
   /// The opaque base of every pinned backing: the well colour on the solid window fill, so no text scrolled beneath
   /// shows through in either theme.
@@ -108,11 +117,17 @@ class InspectorDiffHunk extends StatelessWidget {
   /// The unchanged gaps being read, by [DiffUnchangedRow.key]: their controls do nothing meanwhile.
   final Set<int> reading;
 
-  /// The part whose checkbox the pointer rests on: its rows show the pick edge.
+  /// The part whose rows the pointer is on: its grip strip lights up.
   final int? hotPart;
 
-  /// Reports the part whose checkbox the pointer enters, and null when it leaves.
+  /// Reports the part of the row the pointer enters (null: a row of none), and null when it leaves the hunk.
   final ValueChanged<int?>? onHotPart;
+
+  /// The part whose grip strip the pointer is on: its strip lights up more.
+  final int? gripPart;
+
+  /// Reports the part whose grip strip the pointer enters, and null when it leaves.
+  final ValueChanged<int?>? onGripPart;
 
   /// A right-click on a line (Story 10.39): its new-side number ([diffNewLineOf]) and the pointer; null: none.
   final void Function(int line, Offset global)? onLineMenu;
@@ -163,35 +178,37 @@ class InspectorDiffHunk extends StatelessWidget {
     onPartToggled: onPartToggled,
     showsParts: _parts,
     foldPicks: _foldPicks,
-    hotPart: hotPart,
   );
 
   @override
   Widget build(BuildContext context) {
     final bool up = lifted?.call(hunk.sections) ?? false;
     final ZsMotion motion = ZsMotion.of(context);
-    // Always the same tree: a drag starting must not remount the box it starts from.
-    return AnimatedOpacity(
-      opacity: up ? graphLiftedOpacity : 1,
-      duration: motion.durHover,
-      curve: motion.easeState,
-      child: CustomPaint(
-        foregroundPainter: up ? GraphLiftedPainter(color: ZsColors.of(context).accentLine) : null,
-        child: layout == DiffLayoutSetting.unified ? _UnifiedHunk(view: this) : _SideBySideHunk(view: this),
+    // Always the same tree: a drag starting must not remount the strip it starts from.
+    return MouseRegion(
+      onExit: (_) => onHotPart?.call(null),
+      child: AnimatedOpacity(
+        opacity: up ? graphLiftedOpacity : 1,
+        duration: motion.durHover,
+        curve: motion.easeState,
+        child: CustomPaint(
+          foregroundPainter: up ? GraphLiftedPainter(color: ZsColors.of(context).accentLine) : null,
+          child: layout == DiffLayoutSetting.unified ? _UnifiedHunk(view: this) : _SideBySideHunk(view: this),
+        ),
       ),
     );
   }
 }
 
-/// Wraps a part's checkbox [box] as a drag source of the part's [sections], its hunk's `Hunk.symbol` the [symbol]
+/// Wraps a part's grip [strip] as a drag source of the part's [sections], its hunk's `Hunk.symbol` the [symbol]
 /// (Story 10.27).
-typedef InspectorPartSource = Widget Function(List<HunkKey> sections, String? symbol, Widget box);
+typedef InspectorPartSource = Widget Function(List<HunkKey> sections, String? symbol, Widget strip);
 
 /// Whether a diff drag carries any of a hunk's [sections] (Story 10.27).
 typedef InspectorHunkLifted = bool Function(List<HunkKey> sections);
 
 /// The part picks of an [InspectorDiffHunk]: the sections each part ties, its pick and its toggle, and which rows lead
-/// with the part gutter or carry the pick edge.
+/// with the part gutter.
 class _HunkPicks {
   const _HunkPicks({
     required this.hunk,
@@ -200,7 +217,6 @@ class _HunkPicks {
     required this.onPartToggled,
     required this.showsParts,
     required this.foldPicks,
-    required this.hotPart,
   });
 
   /// The hunk.
@@ -220,9 +236,6 @@ class _HunkPicks {
 
   /// Whether a folded row carries its part's checkbox.
   final bool foldPicks;
-
-  /// The part whose checkbox the pointer rests on.
-  final int? hotPart;
 
   /// The sections of [part].
   List<HunkKey> sectionsOf(int part) => parts?[part] ?? <HunkKey>[hunk.sections[part]];
@@ -247,10 +260,122 @@ class _HunkPicks {
   /// Whether rows lead with the part gutter: the hunk shows its parts, or a whitespace-only part takes a pick.
   bool hasGutter(List<DiffRow> rows) =>
       showsParts || (foldPicks && rows.any((row) => row is DiffGapRow && row.part != null));
+}
 
-  /// Whether a row of [part] carries the edge: a (partly) picked part's rows, and the rows of the part whose checkbox
-  /// the pointer rests on — picked and hovered look the same.
-  bool edged(int? part) => part != null && partPicked != null && (part == hotPart || (stateOf(part) ?? true));
+/// A hunk row, built with its grip strip.
+typedef _RowBuild = Widget Function(Widget grip);
+
+/// The rows of [view] from [builds], each given its grip strip, in order; [parts] holds each row's part (null for a row
+/// of none). A part's strip shows only while picks are possible.
+class _Rows extends StatelessWidget {
+  const _Rows({required this.view, required this.parts, required this.builds, super.key});
+
+  final InspectorDiffHunk view;
+  final List<int?> parts;
+  final List<_RowBuild> builds;
+
+  @override
+  Widget build(BuildContext context) {
+    final picks = view.partPicked != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        for (var i = 0; i < builds.length; i++)
+          _RowHover(
+            view: view,
+            part: picks ? parts[i] : null,
+            child: builds[i](
+              picks && parts[i] != null
+                  ? _Grip(
+                      view: view,
+                      part: parts[i]!,
+                      // Each part's run of rows rounds its grip column at its ends.
+                      first: i == 0 || parts[i - 1] != parts[i],
+                      last: i == parts.length - 1 || parts[i + 1] != parts[i],
+                    )
+                  : const SizedBox(width: InspectorDiffHunk._grip),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A row of [part] (null: of none) reporting the pointer entering it as its part's hover, while picks are possible.
+class _RowHover extends StatelessWidget {
+  const _RowHover({required this.view, required this.part, required this.child});
+
+  final InspectorDiffHunk view;
+  final int? part;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueChanged<int?>? onHot = view.onHotPart;
+    return view.partPicked == null || onHot == null ? child : MouseRegion(onEnter: (_) => onHot(part), child: child);
+  }
+}
+
+/// [part]'s grip strip on one of its rows (DS content.css `.zs-diff-grip`): a 2 px pick column, then an 8 px grip column
+/// rounded 3 px at the ends of the part's run ([first], [last]). Picked, the pick column is `--accent-line`; the pointer
+/// on the part lights the unpicked columns at 38 %, on the strip at 66 %. A press drags the part
+/// ([InspectorDiffHunk.partSource]); VoiceOver skips it, the checkbox picks.
+class _Grip extends StatelessWidget {
+  const _Grip({required this.view, required this.part, required this.first, required this.last});
+
+  final InspectorDiffHunk view;
+  final int part;
+  final bool first;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = ZsColors.of(context).accentLine;
+    final double alpha = accent.a;
+    final _HunkPicks picks = view._picks;
+    final bool picked = picks.stateOf(part) ?? true;
+    final Color lit = view.gripPart == part
+        ? accent.withValues(alpha: alpha * .66)
+        : view.hotPart == part
+        ? accent.withValues(alpha: alpha * .38)
+        : accent.withValues(alpha: 0);
+    const corner = Radius.circular(3);
+    final InspectorPartSource? source = view.partSource;
+    final ValueChanged<int?>? onGrip = view.onGripPart;
+    final Widget strip = MouseRegion(
+      key: const ValueKey<String>('inspector-part-grip'),
+      cursor: source == null ? MouseCursor.defer : SystemMouseCursors.grab,
+      onEnter: (_) => onGrip?.call(part),
+      onExit: (_) => onGrip?.call(null),
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: InspectorDiffHunk._grip,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(
+                width: 2,
+                child: ColoredBox(key: const ValueKey<String>('inspector-grip-pick'), color: picked ? accent : lit),
+              ),
+              Expanded(
+                child: DecoratedBox(
+                  key: const ValueKey<String>('inspector-grip-handle'),
+                  decoration: BoxDecoration(
+                    color: lit,
+                    borderRadius: BorderRadius.only(
+                      topRight: first ? corner : Radius.zero,
+                      bottomRight: last ? corner : Radius.zero,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return source?.call(picks.sectionsOf(part), view.hunk.symbol, strip) ?? strip;
+  }
 }
 
 /// [child] answering a right-click as [line]'s, when [view] has a line menu.
@@ -272,22 +397,6 @@ class _MenuOn extends StatelessWidget {
             child: child,
           );
   }
-}
-
-/// [child] reporting the pointer resting on it as [part]'s hover (the rows of the part show the pick edge).
-class _Hovering extends StatelessWidget {
-  const _Hovering({required this.view, required this.part, required this.child});
-
-  final InspectorDiffHunk view;
-  final int part;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => view.onHotPart?.call(part),
-    onExit: (_) => view.onHotPart?.call(null),
-    child: child,
-  );
 }
 
 /// [part]'s checkbox: three-state over its sections when they are tied ([InspectorDiffHunk.parts]).
@@ -312,24 +421,19 @@ class _PartBox extends StatelessWidget {
     final int start = spans.map((span) => span.$1).reduce(math.min);
     final int end = spans.map((span) => span.$1 + span.$2).reduce(math.max);
     final int count = spans.fold(0, (sum, span) => sum + span.$2);
-    final Widget box = InspectorCheck(
-      value: on,
-      child: ZsCheckbox(
-        value: on,
-        tristate: view.parts != null,
-        onChanged: (_) => picks.toggle(part),
-        label: on ?? false
-            ? strings.inspectorPartUnpick(count, start + 1, end)
-            : strings.inspectorPartPick(count, start + 1, end),
-        size: ZsCheckboxSize.sm,
-        identifier: 'inspector-part-check',
-      ),
-    );
     return Center(
-      child: _Hovering(
-        view: view,
-        part: part,
-        child: view.partSource?.call(keys, view.hunk.symbol, box) ?? box,
+      child: InspectorCheck(
+        value: on,
+        child: ZsCheckbox(
+          value: on,
+          tristate: view.parts != null,
+          onChanged: (_) => picks.toggle(part),
+          label: on ?? false
+              ? strings.inspectorPartUnpick(count, start + 1, end)
+              : strings.inspectorPartPick(count, start + 1, end),
+          size: ZsCheckboxSize.sm,
+          identifier: 'inspector-part-check',
+        ),
       ),
     );
   }
@@ -388,19 +492,15 @@ class _FoldBox extends StatelessWidget {
     final _HunkPicks picks = view._picks;
     final bool? on = picks.stateOf(part);
     return Center(
-      child: _Hovering(
-        view: view,
-        part: part,
-        child: InspectorCheck(
+      child: InspectorCheck(
+        value: on,
+        child: ZsCheckbox(
           value: on,
-          child: ZsCheckbox(
-            value: on,
-            tristate: true,
-            onChanged: (_) => picks.toggle(part),
-            label: on ?? false ? context.l10n.inspectorFoldUnpick : context.l10n.inspectorFoldPick,
-            size: ZsCheckboxSize.sm,
-            identifier: 'inspector-fold-check',
-          ),
+          tristate: true,
+          onChanged: (_) => picks.toggle(part),
+          label: on ?? false ? context.l10n.inspectorFoldUnpick : context.l10n.inspectorFoldPick,
+          size: ZsCheckboxSize.sm,
+          identifier: 'inspector-fold-check',
         ),
       ),
     );
@@ -627,11 +727,12 @@ class _UnifiedHunk extends StatelessWidget {
     // The pinned group: 10 padding, the gutter, the two number columns 8 apart, 8 before the text.
     final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
     final Color none = colors.textMuted.withValues(alpha: 0);
-    // The text runs under the pinned group, which paints after it on the well colour plus the line's fill.
+    // The text runs under the pinned group, which paints after it on the well colour plus the line's fill. The grip
+    // strip fills the group's 10 px padding.
     Widget row({
       required Color fill,
       required Widget text,
-      required bool edge,
+      required Widget grip,
       int? left,
       int? right,
       Color? leftInk,
@@ -652,22 +753,24 @@ class _UnifiedHunk extends StatelessWidget {
           width: pinWidth,
           child: _Pinned(
             controller: pin.horizontal,
-            child: Container(
-              key: const ValueKey<String>('inspector-line-pin'),
-              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
-              // Always a decoration, so a toggle keeps the subtree (and a focused part checkbox) in place.
-              foregroundDecoration: BoxDecoration(
-                border: edge ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 10),
+            child: _NoSelect(
+              child: Container(
+                key: const ValueKey<String>('inspector-line-pin'),
+                color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    grip,
                     if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
-                    _LineNumber(pin: pin, code: code, number: left, ink: leftInk ?? none),
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: _LineNumber(pin: pin, code: code, number: left, ink: leftInk ?? none),
+                    ),
                     const SizedBox(width: 8),
-                    _LineNumber(pin: pin, code: code, number: right, ink: rightInk ?? none),
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: _LineNumber(pin: pin, code: code, number: right, ink: rightInk ?? none),
+                    ),
                   ],
                 ),
               ),
@@ -679,7 +782,7 @@ class _UnifiedHunk extends StatelessWidget {
     // A gap row (calm-study.css `.cs-gap`): the band, then pinned the gutter (a fold's checkbox) and the arrow columns.
     Widget gapRow({
       required Widget text,
-      required bool edge,
+      required Widget grip,
       Widget? gutter,
       Widget? arrows,
       bool fold = false,
@@ -709,23 +812,19 @@ class _UnifiedHunk extends StatelessWidget {
               child: Container(
                 key: const ValueKey<String>('inspector-line-pin'),
                 color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
-                foregroundDecoration: BoxDecoration(
-                  border: edge ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
-                ),
                 // The opaque backing hides the row's hatch, so a fold row repeats it here (full width, as the DS draws).
                 child: CustomPaint(
                   painter: hatch ? _FoldHatchPainter(colors.flHover) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 10),
-                    child: Row(
-                      children: <Widget>[
-                        if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
-                        SizedBox(
-                          width: arrowWidth,
-                          child: Center(child: arrows),
-                        ),
-                      ],
-                    ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      grip,
+                      if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
+                      SizedBox(
+                        width: arrowWidth,
+                        child: Center(child: arrows),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -734,18 +833,28 @@ class _UnifiedHunk extends StatelessWidget {
         ],
       );
       // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
-      return hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band;
+      return _NoSelect(
+        child: hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+      );
     }
 
-    final rows = <Widget>[];
+    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
+    final parts = <int?>[];
+    final builds = <_RowBuild>[];
+    void add(int? part, _RowBuild build) {
+      parts.add(part);
+      builds.add(build);
+    }
+
     for (final entry in lines) {
       if (entry is DiffUnchangedRow) {
-        rows.add(
-          KeyedSubtree(
+        add(
+          null,
+          (grip) => KeyedSubtree(
             key: ValueKey<String>('inspector-unchanged-${entry.key}'),
             child: gapRow(
               text: _UnchangedText(view: view, gap: entry),
-              edge: false,
+              grip: grip,
               arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
             ),
           ),
@@ -758,10 +867,11 @@ class _UnifiedHunk extends StatelessWidget {
             ? _FoldBox(view: view, part: fold)
             : null;
         final bool folded = InspectorDiffHunk._folded(entry);
-        rows.add(
-          gapRow(
+        add(
+          fold ?? entry.owner,
+          (grip) => gapRow(
             text: _GapText(view: view, gap: entry, fold: folded),
-            edge: picks.edged(fold ?? entry.owner),
+            grip: grip,
             gutter: box,
             fold: folded,
             hatch: fold != null,
@@ -772,11 +882,11 @@ class _UnifiedHunk extends StatelessWidget {
       final DiffLineRow(:HunkLine line) = entry as DiffLineRow;
       final _Look look = _lookOf(colors, line.kind);
       final int? part = view._parts ? entry.part : null;
-      final bool edge = picks.edged(part);
       if (line.kind == HunkLineKind.conflictHeader) {
         // A dim full-width row without number columns, its text at 10.
-        rows.add(
-          Container(
+        add(
+          null,
+          (_) => Container(
             color: look.fill,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
@@ -784,28 +894,30 @@ class _UnifiedHunk extends StatelessWidget {
         );
         continue;
       }
-      rows.add(
-        _MenuOn(
+      final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+      add(
+        part,
+        (grip) => _MenuOn(
           view: view,
           line: line,
           child: row(
             fill: look.fill,
             text: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
-            edge: edge,
+            grip: grip,
             left: line.left,
             right: line.right,
             leftInk: look.left,
             rightInk: look.right,
-            gutter: part != null && shown.add(part) ? _PartBox(view: view, part: part) : null,
+            gutter: box,
           ),
         ),
       );
       // Blank number columns put the marker where the line's text starts.
       if (!line.text.endsWith('\n')) {
-        rows.add(row(fill: none, text: _noNewline(code, colors, EdgeInsets.zero), edge: edge));
+        add(part, (grip) => row(fill: none, text: _noNewline(code, colors, EdgeInsets.zero), grip: grip));
       }
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    return _Rows(view: view, parts: parts, builds: builds);
   }
 }
 
@@ -872,11 +984,13 @@ class _SideBySideHunk extends StatelessWidget {
                 spacing: 8,
                 children: <Widget>[
                   if (line.kind != HunkLineKind.conflictHeader)
-                    _LineNumber(
-                      pin: pin,
-                      code: code,
-                      number: left ? line.left : line.right,
-                      ink: left ? look.left : look.right,
+                    _NoSelect(
+                      child: _LineNumber(
+                        pin: pin,
+                        code: code,
+                        number: left ? line.left : line.right,
+                        ink: left ? look.left : look.right,
+                      ),
                     ),
                   Expanded(child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks, cell: true)),
                 ],
@@ -884,27 +998,6 @@ class _SideBySideHunk extends StatelessWidget {
               if (!line.text.endsWith('\n')) _noNewline(code, colors, EdgeInsets.zero),
             ],
           ),
-        ),
-      );
-    }
-
-    // The gutter leading [content]: [box] in it; the edge when [part]'s lines carry it.
-    Widget lead(Widget content, int? part, Widget? box) {
-      if (!gutters) {
-        return content;
-      }
-      // Always a decoration, so a toggle keeps the subtree (and a focused part checkbox) in place.
-      return DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: picks.edged(part) ? Border(left: BorderSide(color: colors.accentLine, width: 2)) : null,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Container(width: InspectorDiffHunk._gutter, color: colors.codeBg, child: box),
-            Expanded(child: content),
-          ],
         ),
       );
     }
@@ -926,7 +1019,14 @@ class _SideBySideHunk extends StatelessWidget {
       ),
     );
 
-    final rows = <Widget>[];
+    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
+    final parts = <int?>[];
+    final builds = <_RowBuild>[];
+    void add(int? part, _RowBuild build) {
+      parts.add(part);
+      builds.add(build);
+    }
+
     var run = <HunkLine>[];
     void flush() {
       for (final (HunkLine? left, HunkLine? right) in pairSideBySide(run)) {
@@ -941,9 +1041,11 @@ class _SideBySideHunk extends StatelessWidget {
                 ],
               );
         final int? part = !view._parts || header ? null : partOf(left) ?? partOf(right);
-        rows.add(
-          IntrinsicHeight(
-            child: lead(content, part, part != null && shown.add(part) ? _PartBox(view: view, part: part) : null),
+        final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+        add(
+          part,
+          (grip) => IntrinsicHeight(
+            child: _Lead(gutters: gutters, grip: grip, box: box, child: content),
           ),
         );
       }
@@ -960,45 +1062,82 @@ class _SideBySideHunk extends StatelessWidget {
               ? _FoldBox(view: view, part: fold)
               : null;
           final bool folded = InspectorDiffHunk._folded(entry);
-          final Widget band = gapBand(
-            text: _GapText(view: view, gap: entry, fold: folded),
-            fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
+          final Widget band = _NoSelect(
+            child: gapBand(
+              text: _GapText(view: view, gap: entry, fold: folded),
+              fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
+            ),
           );
-          rows.add(
-            IntrinsicHeight(
-              child: lead(
+          add(
+            fold ?? entry.owner,
+            (grip) => IntrinsicHeight(
+              child: _Lead(
+                gutters: gutters,
+                grip: grip,
+                box: box,
                 // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
-                fold != null ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
-                fold ?? entry.owner,
-                box,
+                child: fold != null ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
               ),
             ),
           );
         case DiffUnchangedRow():
           flush();
-          rows.add(
-            IntrinsicHeight(
+          add(
+            null,
+            (grip) => IntrinsicHeight(
               key: ValueKey<String>('inspector-unchanged-${entry.key}'),
-              child: lead(
-                gapBand(
-                  text: _UnchangedText(view: view, gap: entry),
-                  fill: colors.flHover,
-                  arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+              child: _Lead(
+                gutters: gutters,
+                grip: grip,
+                box: null,
+                child: _NoSelect(
+                  child: gapBand(
+                    text: _UnchangedText(view: view, gap: entry),
+                    fill: colors.flHover,
+                    arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+                  ),
                 ),
-                null,
-                null,
               ),
             ),
           );
       }
     }
     flush();
-    return Column(
-      key: const ValueKey<String>('inspector-diff-split'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: rows,
-    );
+    return _Rows(key: const ValueKey<String>('inspector-diff-split'), view: view, parts: parts, builds: builds);
   }
+}
+
+/// The gutter leading a side-by-side row's [child] while [gutters] (DS content.css: a 32 px column): the [grip] strip,
+/// then [box].
+class _Lead extends StatelessWidget {
+  const _Lead({required this.gutters, required this.grip, required this.box, required this.child});
+
+  final bool gutters;
+  final Widget grip;
+  final Widget? box;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => !gutters
+      ? child
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _NoSelect(
+              child: ColoredBox(
+                color: ZsColors.of(context).codeBg,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    grip,
+                    SizedBox(width: InspectorDiffHunk._gutter, child: box),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(child: child),
+          ],
+        );
 }
 
 /// A folded whitespace-only row's hatch (design inspector-study.css `.isd-foldrow`): `paintGraphHatch` every 6 px.
@@ -1013,6 +1152,38 @@ class _FoldHatchPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FoldHatchPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Keeps a mouse drag that starts on [child] (the gutter, a line number, a gap row) from selecting code: the
+/// `SelectionArea` around the diff selects from wherever a drag starts, and its recognizer accepts after 2 px. This
+/// one sits deeper, so it accepts first, after 1 px, and does nothing; a click on [child] still reaches its buttons.
+class _NoSelect extends StatelessWidget {
+  const _NoSelect({required this.child});
+
+  static void _idleOf(_NoSelectRecognizer recognizer) {}
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => RawGestureDetector(
+    gestures: const <Type, GestureRecognizerFactory>{
+      _NoSelectRecognizer: GestureRecognizerFactoryWithHandlers<_NoSelectRecognizer>(_NoSelectRecognizer.new, _idleOf),
+    },
+    child: child,
+  );
+}
+
+class _NoSelectRecognizer extends PanGestureRecognizer {
+  // A drag recognizer without a callback never joins the arena.
+  _NoSelectRecognizer() : super(supportedDevices: const <PointerDeviceKind>{PointerDeviceKind.mouse}) {
+    onStart = _started;
+  }
+
+  static void _started(DragStartDetails details) {}
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
+      globalDistanceMoved.abs() > kPrecisePointerHitSlop;
 }
 
 /// Moves [child] right by [controller]'s offset, so it stays at the visible left edge of a horizontal scroll.

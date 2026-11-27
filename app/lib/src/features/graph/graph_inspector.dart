@@ -147,7 +147,7 @@ enum ComposerPart {
 /// - **File masks**: `general.fileMasks` in [settings] ([fileMasks]) hides the rows of the files a ticked
 ///   mask matches ([maskedPaths]; [shownFiles] is what the list shows) unless [showMasked] — per change, off again on
 ///   a selection change. The focus moves off a file that gets hidden. Picks, Viewed and the composer keep every file.
-/// - **Diff drags** (Story 10.27): a file row or a part's checkbox drags what [diffDragOf] answers; while the graph's
+/// - **Diff drags** (Story 10.27): a file row or a part's grip strip drags what [diffDragOf] answers; while the graph's
 ///   drag carries this change's files their rows and hunks show lifted ([fileLifted], [hunkLifted]). It is the drag's
 ///   [GraphDrag.combine]: a whole drop jj would ask a combined description for opens the squash form on its
 ///   destination ([combineDrop]).
@@ -1653,7 +1653,11 @@ class _InspectorController {
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    final String? key = model.graph.selected;
+    final GraphViewModel graph = model.graph;
+    if (graph.drag.consumed(event)) {
+      return KeyEventResult.handled;
+    }
+    final String? key = graph.selected;
     if (key == null) {
       return KeyEventResult.ignored;
     }
@@ -1670,7 +1674,7 @@ class _InspectorController {
       root.requestFocus();
       return KeyEventResult.handled;
     }
-    final GraphLayout? layout = model.graph.layout;
+    final GraphLayout? layout = graph.layout;
     final int? node = layout?.indexOfKey(key);
     if (node != null && editing(model, layout!, node) != null) {
       if (!(typing && model.dirty(key))) {
@@ -1684,7 +1688,7 @@ class _InspectorController {
       model.clearPicks();
       return KeyEventResult.handled;
     }
-    model.graph.select(null);
+    graph.select(null);
     return KeyEventResult.handled;
   }
 
@@ -3848,13 +3852,14 @@ class _ChangesBody extends StatelessWidget {
                   linesRevision: model.focusedRevision,
                   partPicked: pickHunks ? (part) => model.partPicked(focused, part) : null,
                   onPartToggled: (part) => model.togglePart(focused, part),
-                  // Story 10.27: a part's checkbox drags the part, or the selection holding it.
+                  // Story 10.27: a part's grip strip drags the part, or the selection holding it.
                   partSource: pickHunks
-                      ? (sections, symbol, box) => GraphDragSource(
+                      ? (sections, symbol, strip) => GraphDragSource(
                           drag: graph.drag,
                           enabled: graph.actionsEnabled,
+                          eager: true,
                           payloadOf: () => model.diffDragOf(focused, part: sections, symbol: symbol),
-                          child: box,
+                          child: strip,
                         )
                       : null,
                   lifted: model.previousDiff == null ? (sections) => model.hunkLifted(focused, sections) : null,

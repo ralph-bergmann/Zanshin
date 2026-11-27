@@ -126,7 +126,7 @@ class InspectorDiffView extends StatelessWidget {
   /// Toggles a part's pick.
   final ValueChanged<HunkKey>? onPartToggled;
 
-  /// Wraps a part's checkbox as a drag source (Story 10.27, [InspectorDiffHunk.partSource]); null: none.
+  /// Wraps a part's grip strip as a drag source (Story 10.27, [InspectorDiffHunk.partSource]); null: none.
   final InspectorPartSource? partSource;
 
   /// Whether a diff drag carries a hunk's sections (Story 10.27, [InspectorDiffHunk.lifted]); null: never.
@@ -1391,8 +1391,9 @@ class _DiffBodyController extends ChangeNotifier {
   final reading = <int>{};
   var _generation = 0;
 
-  // The part whose checkbox the pointer rests on: its rows show the pick edge.
+  // The part whose rows the pointer is on, and the part whose grip strip it is on: their strips light up.
   ({int hunk, int part})? hot;
+  ({int hunk, int part})? grip;
 
   // A read may finish after this controller is disposed.
   var _disposed = false;
@@ -1418,8 +1419,9 @@ class _DiffBodyController extends ChangeNotifier {
       gaps.clear();
       reading.clear();
       _generation++;
-      // A box that unmounts under the pointer reports no exit.
+      // A row that unmounts under the pointer reports no exit.
       hot = null;
+      grip = null;
     } else if (oldRevision != revision) {
       // Same changes at another revision (a rewrite): the unchanged lines may differ, so open gaps read again.
       reading.clear();
@@ -1430,13 +1432,29 @@ class _DiffBodyController extends ChangeNotifier {
     }
     if (!parts) {
       hot = null;
+      grip = null;
     }
   }
 
-  /// The pointer entered [part]'s checkbox in the hunk at [hunk], or left it (null).
+  /// The pointer entered a row of [part] in the hunk at [hunk] (null: a row of none), or left the hunk (null: then it
+  /// is on no strip either).
   void hover(int hunk, int? part) {
-    hot = part == null ? null : (hunk: hunk, part: part);
-    notifyListeners();
+    final ({int hunk, int part})? now = part == null ? null : (hunk: hunk, part: part);
+    final ({int hunk, int part})? onGrip = part == null ? null : grip;
+    if (now != hot || onGrip != grip) {
+      hot = now;
+      grip = onGrip;
+      notifyListeners();
+    }
+  }
+
+  /// The pointer entered [part]'s grip strip in the hunk at [hunk], or left it (null).
+  void hoverGrip(int hunk, int? part) {
+    final ({int hunk, int part})? now = part == null ? null : (hunk: hunk, part: part);
+    if (now != grip) {
+      grip = now;
+      notifyListeners();
+    }
   }
 
   /// Opens the line menu with [entries] at [local], the pointer's position in the body.
@@ -1635,6 +1653,7 @@ class _DiffBodyLines extends StatelessWidget {
           numberWidth: numberWidth,
         );
         final ({int hunk, int part})? hot = controller.hot;
+        final ({int hunk, int part})? grip = controller.grip;
         // 4 points above the first row and below the last, as the hunks had before their header went: the overlay
         // scroll bar stays off the last row.
         final Widget all = Column(
@@ -1663,6 +1682,8 @@ class _DiffBodyLines extends StatelessWidget {
                   lifted: widget.lifted,
                   hotPart: hot?.hunk == i ? hot?.part : null,
                   onHotPart: (part) => controller.hover(i, part),
+                  gripPart: grip?.hunk == i ? grip?.part : null,
+                  onGripPart: (part) => controller.hoverGrip(i, part),
                   onLineMenu: lineMenu == null
                       ? null
                       : (line, global) => _openLineMenu(context, controller, lineMenu, line, global),

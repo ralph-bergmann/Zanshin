@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
+import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show InspectorPartSource;
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
@@ -260,6 +261,31 @@ FileDiff _textFieldIgnoring() => FileDiff(
   whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _textFieldMoved(' ', i)],
 );
 
+/// The row showing [text]: unified the row's stack, side by side the row.
+Finder _rowOf(String text, DiffLayoutSetting layout) => find
+    .ancestor(
+      of: find.text(text),
+      matching: find.byType(layout == DiffLayoutSetting.unified ? Stack : IntrinsicHeight),
+    )
+    .first;
+
+/// The pick column of the grip strip on [row] (Hunk Grip Study), and its grip column's fill; null for a row of no part.
+({Color pick, Color grip})? _stripOf(WidgetTester tester, Finder row) {
+  final Finder pick = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
+  if (pick.evaluate().isEmpty) {
+    return null;
+  }
+  final Finder grip = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-handle')));
+  return (
+    pick: tester.widget<ColoredBox>(pick.first).color,
+    grip: (tester.widget<DecoratedBox>(grip.first).decoration as BoxDecoration).color!,
+  );
+}
+
+/// Whether [text]'s row shows its strip's pick column: picked, or the pointer on the part.
+bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayoutSetting.unified]) =>
+    (_stripOf(tester, _rowOf(text, layout))?.pick.a ?? 0) > 0;
+
 void main() {
   setUpIconRegistry();
 
@@ -486,6 +512,7 @@ void main() {
     bool Function(HunkKey part)? partPicked,
     bool wordMarks = true,
     TextStyle? codeStyle,
+    InspectorPartSource? partSource,
   }) {
     final Widget diffView = InspectorDiffView(
       path: 'src/main.rs',
@@ -497,6 +524,7 @@ void main() {
       onLayoutChanged: (_) {},
       partPicked: partPicked,
       onPartToggled: (_) {},
+      partSource: partSource,
     );
     return shellHost(
       SizedBox(
@@ -700,7 +728,9 @@ void main() {
     }
   });
 
-  testWidgets('Story 10.43: no hunk header; a picked part keeps its checkbox on its row and the edge', (tester) async {
+  testWidgets('Story 10.43: no hunk header; a picked part keeps its checkbox on its row and its pick column', (
+    tester,
+  ) async {
     final Finder partCheck = find.bySemanticsIdentifier('inspector-part-check');
     final Finder hunkHeader = find.textContaining('@@');
     await tester.pumpWidget(view(matrix(), partPicked: (_) => true));
@@ -723,14 +753,146 @@ void main() {
     expect(partCheck, findsOneWidget, reason: 'one part, one box');
     expect(hunkHeader, findsNothing);
     const ZsColors colors = ZsColors.night;
-    final Container pin = tester.widget(find.byKey(const ValueKey<String>('inspector-line-pin')));
-    expect(
-      ((pin.foregroundDecoration! as BoxDecoration).border! as Border).left,
-      BorderSide(color: colors.accentLine, width: 2),
-    );
+    final Finder pin = find.byKey(const ValueKey<String>('inspector-line-pin'));
+    expect(_stripOf(tester, pin), (pick: colors.accentLine, grip: colors.accentLine.withValues(alpha: 0)));
+    // The strip fills the pinned group's 10 px padding: a 2 px pick column, then the 8 px grip column.
+    final Finder strip = find.byKey(const ValueKey<String>('inspector-part-grip'));
+    expect(tester.getSize(strip).width, 10);
+    expect(tester.getTopLeft(strip).dx, tester.getTopLeft(pin).dx);
     await tester.pumpWidget(view(picked, partPicked: (_) => true, layout: DiffLayoutSetting.sideBySide));
     expect(partCheck, findsOneWidget);
     expect(hunkHeader, findsNothing);
+    // Side by side the gutter column is 32 px: the strip, then the 22 px checkbox cell.
+    expect(tester.getSize(strip).width, 10);
+    expect(tester.getCenter(partCheck).dx - tester.getTopLeft(strip).dx, closeTo(10 + 11, .5));
+  });
+
+  testWidgets('Hunk Grip Study: the pointer on a part lights its strip, on the strip more, with the grab cursor', (
+    tester,
+  ) async {
+    const ZsColors colors = ZsColors.night;
+    final Color accent = colors.accentLine;
+    final FileDiff two = _file(
+      hunks: <Hunk>[
+        Hunk(
+          before: (start: 0, end: 4),
+          after: (start: 0, end: 4),
+          symbol: null,
+          sections: const [
+            HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1),
+            HunkKey(oldStart: 2, oldCount: 1, newStart: 2, newCount: 1),
+          ],
+          removed: 2,
+          added: 2,
+          lines: <HunkLine>[
+            _line('-   1     |p1 old'),
+            _line('+        1|p1 new'),
+            _line('    2    2|ctx'),
+            _line('-   3     |p2 old'),
+            _line('+        3|p2 new'),
+          ],
+        ),
+      ],
+    );
+    final dragged = <List<HunkKey>>[];
+    for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await tester.pumpWidget(
+        view(
+          two,
+          layout: layout,
+          partPicked: (key) => key.oldStart == 2,
+          partSource: (sections, symbol, strip) => GestureDetector(
+            onTapDown: (_) => dragged.add(sections),
+            child: strip,
+          ),
+        ),
+      );
+      ({Color pick, Color grip})? strip(String text) => _stripOf(tester, _rowOf(text, layout));
+      final Color unlit = accent.withValues(alpha: 0);
+      final Color part = accent.withValues(alpha: accent.a * .38);
+      final Color grip = accent.withValues(alpha: accent.a * .66);
+      expect(strip('ctx'), isNull, reason: '$layout: a context row has no strip');
+      expect(strip('p1 old'), (pick: unlit, grip: unlit), reason: '$layout: at rest an unpicked part shows nothing');
+      expect(strip('p2 old'), (pick: accent, grip: unlit), reason: '$layout: a picked part keeps its line');
+      // The pointer on the code of a row lights its whole part.
+      await mouse.moveTo(tester.getCenter(find.text('p1 new')));
+      await tester.pump();
+      expect(
+        <Object?>[strip('p1 old'), strip('p1 new')],
+        <Object?>[
+          (pick: part, grip: part),
+          (pick: part, grip: part),
+        ],
+        reason: '$layout: not picked, both columns as one grip',
+      );
+      await mouse.moveTo(tester.getCenter(find.text('p2 new')));
+      await tester.pump();
+      expect(strip('p1 old'), (pick: unlit, grip: unlit));
+      expect(strip('p2 old'), (pick: accent, grip: part), reason: '$layout: picked, the grip column beside the line');
+      // On the strip itself: stronger, and the grab cursor.
+      final Finder grips = find.byKey(const ValueKey<String>('inspector-part-grip'));
+      final Finder p2Grip = find.descendant(of: _rowOf('p2 old', layout), matching: grips);
+      await mouse.moveTo(tester.getCenter(p2Grip));
+      await tester.pump();
+      expect(strip('p2 new'), (pick: accent, grip: grip), reason: '$layout: on the strip');
+      expect(tester.widget<MouseRegion>(p2Grip).cursor, SystemMouseCursors.grab);
+      // A press on the strip reaches the part's drag source; the checkbox is not one.
+      await tester.tapAt(tester.getCenter(p2Grip));
+      expect(dragged.last, const <HunkKey>[HunkKey(oldStart: 2, oldCount: 1, newStart: 2, newCount: 1)]);
+      final int presses = dragged.length;
+      await tester.tap(find.bySemanticsIdentifier('inspector-part-check').first);
+      expect(dragged, hasLength(presses), reason: '$layout: the checkbox only picks');
+      // Leaving the hunk clears it.
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      expect(strip('p2 old'), (pick: accent, grip: unlit));
+      await mouse.removePointer();
+    }
+  });
+
+  testWidgets('a mouse drag selects code only when it starts on the code, not on the gutter or a line number', (
+    tester,
+  ) async {
+    final FileDiff one = _file(
+      hunks: <Hunk>[
+        Hunk(
+          before: (start: 0, end: 2),
+          after: (start: 0, end: 2),
+          symbol: null,
+          sections: const [HunkKey(oldStart: 0, oldCount: 1, newStart: 0, newCount: 1)],
+          removed: 1,
+          added: 1,
+          lines: <HunkLine>[_line('-   1     |p1 old'), _line('+        1|p1 new'), _line('    2    2|ctx')],
+        ),
+      ],
+    );
+    bool selected() => tester
+        .renderObjectList<RenderParagraph>(find.byType(RichText))
+        .any((p) => p.selections.any((s) => !s.isCollapsed));
+    Future<void> dragFrom(Offset start) async {
+      final TestGesture mouse = await tester.startGesture(start, kind: PointerDeviceKind.mouse);
+      for (var i = 0; i < 60; i++) {
+        await mouse.moveBy(const Offset(1, 0));
+        await tester.pump();
+      }
+      await mouse.up();
+      await tester.pump();
+    }
+
+    for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
+      await tester.pumpWidget(view(one, layout: layout, partPicked: (_) => false));
+      final Finder row = _rowOf('ctx', layout);
+      final Offset number = tester.getCenter(find.descendant(of: row, matching: find.text('2')).first);
+      await dragFrom(number);
+      expect(selected(), isFalse, reason: '$layout: from a line number');
+      await dragFrom(tester.getCenter(find.bySemanticsIdentifier('inspector-part-check').first));
+      expect(selected(), isFalse, reason: '$layout: from the gutter');
+      await dragFrom(tester.getTopLeft(find.text('ctx').first) + const Offset(1, 4));
+      expect(selected(), isTrue, reason: '$layout: from the code');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('a new fill or new marks repaint the line; equal ones do not', (tester) async {
@@ -1560,23 +1722,9 @@ void main() {
           reason: 'part ${i + 1} on "$text"',
         );
       }
-      bool edged(String text) =>
-          (tester
-                      .widget<Container>(
-                        find
-                            .descendant(
-                              of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-                              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                            )
-                            .first,
-                      )
-                      .foregroundDecoration!
-                  as BoxDecoration)
-              .border !=
-          null;
       expect(
         <bool>[
-          for (final t in <String>['c1', 'old 2', 'old 6', 'new 6b', 'c10', 'new 11']) edged(t),
+          for (final t in <String>['c1', 'old 2', 'old 6', 'new 6b', 'c10', 'new 11']) _lit(tester, t),
         ],
         <bool>[
           false,
@@ -1602,26 +1750,11 @@ void main() {
       );
       expect(boxes, threeBoxes, reason: 'side by side: the gutter leads the row');
       expect(partCount, findsNothing);
-      // Side by side the edge sits on each row; a row whose left cell is empty takes its right line's part.
-      bool rowEdged(String text) =>
-          (tester
-                      .widget<DecoratedBox>(
-                        find
-                            .ancestor(
-                              of: find.text(text),
-                              matching: find.byWidgetPredicate(
-                                (w) => w is DecoratedBox && w.position == DecorationPosition.foreground,
-                              ),
-                            )
-                            .first,
-                      )
-                      .decoration
-                  as BoxDecoration)
-              .border !=
-          null;
+      // Side by side the strip sits on each row; a row whose left cell is empty takes its right line's part.
       expect(
         <bool>[
-          for (final t in <String>['c1', 'old 2', 'old 6', 'new 6b', 'c10', 'new 11']) rowEdged(t),
+          for (final t in <String>['c1', 'old 2', 'old 6', 'new 6b', 'c10', 'new 11'])
+            _lit(tester, t, DiffLayoutSetting.sideBySide),
         ],
         <bool>[false, false, true, true, false, false],
       );
@@ -1639,7 +1772,7 @@ void main() {
       expect(tester.getCenter(partBoxes()).dy, closeTo(tester.getCenter(find.text('old 2')).dy, 2));
     });
 
-    testWidgets('the pointer on a part checkbox draws the edge on its rows; leaving removes it (both layouts)', (
+    testWidgets('the pointer on a part checkbox lights the strip on its rows; leaving removes it (both layouts)', (
       tester,
     ) async {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -1647,28 +1780,7 @@ void main() {
       addTearDown(mouse.removePointer);
       for (final DiffLayoutSetting layout in DiffLayoutSetting.values) {
         await tester.pumpWidget(picks(const <HunkKey>[s1, s2, s3], layout: layout));
-        bool on(String text) {
-          final Finder pinned = find.descendant(
-            of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-            matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-          );
-          final Decoration? decoration = layout == DiffLayoutSetting.unified
-              ? tester.widget<Container>(pinned.first).foregroundDecoration
-              : tester
-                    .widget<DecoratedBox>(
-                      find
-                          .ancestor(
-                            of: find.text(text),
-                            matching: find.byWidgetPredicate(
-                              (w) => w is DecoratedBox && w.position == DecorationPosition.foreground,
-                            ),
-                          )
-                          .first,
-                    )
-                    .decoration;
-          return (decoration! as BoxDecoration).border != null;
-        }
-
+        bool on(String text) => _lit(tester, text, layout);
         const texts = <String>['old 2', 'old 6', 'new 6b', 'c10'];
         expect(<bool>[for (final t in texts) on(t)], <bool>[false, false, false, false]);
         await mouse.moveTo(tester.getCenter(partBoxes().at(1)));
@@ -1680,26 +1792,13 @@ void main() {
       }
     });
 
-    testWidgets('a reload under the pointer drops the hover edge: the hovered part index is not carried to new parts', (
+    testWidgets('a reload under the pointer drops the hover: the hovered part index is not carried to new parts', (
       tester,
     ) async {
       final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      bool on(String text) =>
-          (tester
-                      .widget<Container>(
-                        find
-                            .descendant(
-                              of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-                              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                            )
-                            .first,
-                      )
-                      .foregroundDecoration!
-                  as BoxDecoration)
-              .border !=
-          null;
+      bool on(String text) => _lit(tester, text);
       await tester.pumpWidget(picks(const <HunkKey>[s1, s2, s3]));
       await mouse.moveTo(tester.getCenter(partBoxes().at(1)));
       await tester.pump();
@@ -2330,24 +2429,11 @@ void main() {
       expect(focusLine, findsNothing);
     });
 
-    testWidgets('text_field: the pointer on the one checkbox draws the edge to its last row, across the gap row', (
+    testWidgets('text_field: the pointer on the one checkbox lights the strip to its last row, across the gap row', (
       tester,
     ) async {
       await tester.pumpWidget(wsView(exact: _textFieldFile(), ignoring: _textFieldIgnoring()));
-      bool edged(String text) =>
-          ((tester
-                      .widget<Container>(
-                        find
-                            .descendant(
-                              of: find.ancestor(of: find.text(text), matching: find.byType(Stack)).first,
-                              matching: find.byKey(const ValueKey<String>('inspector-line-pin')),
-                            )
-                            .first,
-                      )
-                      .foregroundDecoration!
-                  as BoxDecoration)
-              .border !=
-          null);
+      bool edged(String text) => _lit(tester, text);
       const rows = <String>[
         '    return Semantics(',
         '21 more lines with only whitespace changes',

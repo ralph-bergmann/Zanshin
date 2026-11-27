@@ -36,6 +36,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/hatch_swatch.dart';
 import 'package:zanshin/src/features/graph/inspector_checks_shown.dart';
+import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/layout_invariant.dart';
@@ -344,6 +345,26 @@ final graphFolder = WidgetbookFolder(
               labelBuilder: (value) => value.name,
             ),
           ),
+        ),
+        WidgetbookUseCase(
+          name: 'Grip strip',
+          builder: (context) {
+            final ObjectKnobsBuilder knobs = context.knobs.object;
+            return _GripStrip(
+              layout: knobs.dropdown(
+                label: 'layout',
+                options: DiffLayoutSetting.values,
+                initialOption: DiffLayoutSetting.unified,
+                labelBuilder: (value) => value.name,
+              ),
+              pointer: knobs.dropdown(
+                label: 'pointer',
+                options: _GripPointer.values,
+                initialOption: _GripPointer.nowhere,
+                labelBuilder: (value) => value.name,
+              ),
+            );
+          },
         ),
         WidgetbookUseCase(
           name: 'Whitespace ignored',
@@ -2269,10 +2290,8 @@ class _ThreeParts extends StatelessWidget {
     HunkKey(oldStart: 9, oldCount: 1, newStart: 10, newCount: 1),
   ];
 
-  final DiffLayoutSetting layout;
-
-  @override
-  Widget build(BuildContext context) {
+  /// The one hunk of three parts.
+  static Hunk _hunk() {
     final lines = <HunkLine>[
       _colorWords('    1    1|fn main() {'),
       _colorWords('~   2    2|    let a = [-1-]{+2+};'),
@@ -2288,7 +2307,7 @@ class _ThreeParts extends StatelessWidget {
       _colorWords('~  10   11|    exit([-0-]{+1+})'),
       _colorWords('   11   12|}'),
     ];
-    final hunk = Hunk(
+    return Hunk(
       before: (start: 0, end: 11),
       after: (start: 0, end: 12),
       symbol: 'main',
@@ -2297,6 +2316,13 @@ class _ThreeParts extends StatelessWidget {
       added: 4,
       lines: lines,
     );
+  }
+
+  final DiffLayoutSetting layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final Hunk hunk = _ThreeParts._hunk();
     final diff = FileDiff(
       path: 'src/main.rs',
       kind: FileChangeKind.modified,
@@ -2328,6 +2354,70 @@ class _ThreeParts extends StatelessWidget {
                 partPicked: (part) => part == _sections[1],
                 onPartToggled: (_) {},
                 readLines: (start, end) async => demoUnchangedLines(<Hunk>[hunk], start, end),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Where the pointer rests in [_GripStrip]: nowhere, on a part's rows, or on its grip strip.
+enum _GripPointer { nowhere, part1, part2, strip1, strip2 }
+
+/// The three parts' grip strips (DS DiffHunk, Hunk Grip Study) with the pointer held where [pointer] says: Marionette
+/// cannot hover. Part 2 is picked.
+class _GripStrip extends StatelessWidget {
+  const _GripStrip({required this.layout, required this.pointer});
+
+  final DiffLayoutSetting layout;
+  final _GripPointer pointer;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final painter = TextPainter(
+      text: const TextSpan(text: '99', style: ZsType.code),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final double numberWidth = painter.width.ceilToDouble();
+    painter.dispose();
+    final hunk = InspectorDiffHunk(
+      hunk: _ThreeParts._hunk(),
+      layout: layout,
+      pin: DiffPin(horizontal: null, digits: 2, numberWidth: numberWidth),
+      partPicked: (part) => part == _ThreeParts._sections[1],
+      onPartToggled: (_) {},
+      partSource: (sections, symbol, strip) => strip,
+      hotPart: switch (pointer) {
+        _GripPointer.nowhere => null,
+        _GripPointer.part1 || _GripPointer.strip1 => 0,
+        _GripPointer.part2 || _GripPointer.strip2 => 1,
+      },
+      gripPart: switch (pointer) {
+        _GripPointer.strip1 => 0,
+        _GripPointer.strip2 => 1,
+        _ => null,
+      },
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const ZsCanvas(),
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 560,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.codeBg,
+                  border: Border.all(color: colors.flBorder),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: hunk),
               ),
             ),
           ),
