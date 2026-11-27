@@ -254,6 +254,7 @@ class _Details implements GraphDetails {
       ),
       fileChanges: files[key] ?? const <FileChange>[],
       parentTreeIds: <String>['t$key-'],
+      treeIds: <String>['t$key'],
     );
   }
 
@@ -2624,11 +2625,14 @@ void main() {
       await pump(tester, select: _at, width: 1000);
       await tap(tester, box('a.txt'));
       await type(tester, 'inspector-composer-summary', 'Fix');
-      // The keyboard: Tab from Details reaches the label, then the chevron; Space opens the menu.
+      // The keyboard: Tab from Details reaches Discard (Story 10.53), the label, then the chevron; Space opens the menu.
       String? focusedPart() =>
           FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ZsControlCore>()?.identifier;
       await tester.tap(field('inspector-composer-details'));
       await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focusedPart(), 'inspector-composer-discard');
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       final String? focusedFirst = focusedPart();
@@ -2665,6 +2669,122 @@ void main() {
       expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.split, null));
       await unmount(tester);
     });
+
+    testWidgets(
+      'Story 10.53: Discard sits left of the run button only with a pick; the pointer on it shows the restore',
+      (
+        tester,
+      ) async {
+        // macOS shows hover highlights always; the test binding starts in touch mode.
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+        final Finder discard = _button('inspector-composer-discard');
+        Finder text(String text) => find.descendant(of: composer, matching: find.text(text));
+        await pump(tester, select: _at, width: 1000);
+        expect(discard, findsNothing, reason: 'Commit all: nothing picked');
+        await tap(tester, box('a.txt'));
+        await type(tester, 'inspector-composer-summary', 'Keep me');
+        expect(discard, findsOneWidget);
+        expect(tester.widget<ZsButton>(discard).variant, ZsButtonVariant.danger);
+        expect(tester.getCenter(discard).dx, lessThan(tester.getCenter(_part('inspector-composer-run')).dx));
+        expect(_tooltipOf(tester, 'inspector-composer-discard'), 'jj restore root:a.txt');
+        expect(inspector.discardCommand, 'jj restore root:a.txt');
+
+        final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(discard));
+        await tester.pump();
+        expect(shown(tester), 'jj restore root:a.txt');
+        for (final label in <String>['Keeps', 'description and descendants stay', 'Discarded']) {
+          expect(text(label), findsOneWidget, reason: label);
+        }
+        expect(text('set back to the parent’s content'), findsOneWidget);
+        expect(text('New working copy'), findsNothing);
+
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(shown(tester), "jj split -r wwwwwwww -m 'Keep me' root:a.txt");
+        expect(text('New working copy'), findsOneWidget);
+        expect(text('Discarded'), findsNothing);
+
+        // A run in flight disables Discard with the reason; done clears the picks, the draft stays.
+        actions.hold = Completer<void>();
+        await tester.tap(discard);
+        await tester.pump();
+        expect(tester.widget<ZsButton>(discard).onPressed, isNull);
+        expect(tester.widget<ZsButton>(discard).disabledReason, isNotNull);
+        actions.hold!.complete();
+        actions.hold = null;
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final restore = actions.ran.single as GraphRestore;
+        expect((restore.id, restore.changesIn, restore.keep), (_at, null, null));
+        expect(restore.paths, <String>['a.txt']);
+        expect(restore.what, const GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'a.txt'));
+        expect(inspector.pickedCount, 0);
+        expect(discard, findsNothing);
+        expect(inspector.composerDraftOf(_at), (summary: 'Keep me', details: ''));
+        expect(tester.widget<EditableText>(field('inspector-composer-summary')).controller.text, 'Keep me');
+        expect(text('New working copy'), findsOneWidget, reason: 'the Discard went with its hot preview');
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('Story 10.53: keyboard focus on Discard of another change shows -c and the rename source; ↩ runs it', (
+      tester,
+    ) async {
+      await pump(tester, width: 1000);
+      await tap(tester, box('src/new.dart'));
+      await tester.tap(field('inspector-composer-details'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      const command = 'jj restore -c mmmmmmmm root:src/new.dart root:src/old.dart';
+      expect(shown(tester), command);
+      expect(find.descendant(of: composer, matching: find.text('This change keeps')), findsOneWidget);
+      expect(find.descendant(of: composer, matching: find.text('Discarded')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final restore = actions.ran.single as GraphRestore;
+      expect(restore.command, 'jj restore -c $_mutable root:src/new.dart root:src/old.dart');
+      expect((restore.id, restore.changesIn), (_mutable, _mutable));
+      expect(inspector.pickedCount, 0);
+      expect(composer, findsNothing, reason: 'another change without a pick shows no composer');
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'Story 10.53: every file of another change picked: the hint row has Discard; hot swaps in the restore',
+      (
+        tester,
+      ) async {
+        // macOS shows hover highlights always; the test binding starts in touch mode.
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+        await pump(tester, width: 1000);
+        inspector.pickAll();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final Finder hint = find.byKey(const ValueKey<String>('inspector-composer-hint'));
+        final Finder discard = _button('inspector-composer-discard');
+        expect(hint, findsOneWidget);
+        expect(discard, findsOneWidget);
+        expect(tester.getCenter(discard).dx, lessThan(tester.getCenter(_button('inspector-composer-cancel')).dx));
+        final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(discard));
+        await tester.pump();
+        expect(hint, findsNothing);
+        expect(shown(tester), 'jj restore -c mmmmmmmm root:src/a.dart root:src/new.dart root:src/old.dart');
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        expect(hint, findsOneWidget);
+        await unmount(tester);
+      },
+    );
 
     group('where the bookmarks land', () {
       Finder chip(String part, String name) => find.byKey(ValueKey<String>('inspector-composer-bookmark-$part-$name'));
@@ -2984,7 +3104,8 @@ void main() {
     testWidgets('Story 10.35: a long message is cut inside its quotes; the change id and both paths stay', (
       tester,
     ) async {
-      await pump(tester, width: 1000);
+      // Discard, Cancel and Split share the footer with the line (Story 10.53).
+      await pump(tester, width: 1200);
       await tap(tester, box('src/new.dart'));
       await type(tester, 'inspector-composer-summary', 'x' * 200);
       final String full = inspector.composerCommand!;
@@ -3358,6 +3479,62 @@ void main() {
       expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k1])!.hunks), filesOf(all.hunks));
       // An unpicked part of a picked file: that part alone.
       expect(filesOf(inspector.diffDragOf('a.txt', part: const <HunkKey>[k2])!.hunks), 'a.txt:5');
+      await unmount(tester);
+    });
+
+    testWidgets('Story 10.53: a partial Discard keeps the complement — unpicked sections, mode and files — as -i', (
+      tester,
+    ) async {
+      await pump(tester, select: _at);
+      await settle(tester);
+      inspector
+        ..togglePart('a.txt', k2)
+        ..toggleMode('b.sh');
+      await settle(tester);
+      expect(inspector.discardCommand, 'jj restore -i');
+      final GraphRestore action = inspector.discardAction!;
+      expect(filesOf(action.keep), 'a.txt:0,10 b.sh:2 d.txt:whole new.txt:whole old.txt:whole');
+      expect(action.keep!.left, <String>['t$_at-']);
+      expect(action.right, <String>['t$_at']);
+      expect((action.changesIn, action.paths.isEmpty), (null, true));
+      expect(action.what, const GraphDiffWhat(files: 2, hunks: 2, whole: false));
+
+      // A refusal is toasted elsewhere: the picks stay, and so does the hot preview under the pointer.
+      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+      final Finder discarded = find.byKey(const ValueKey<String>('inspector-composer-discarded'));
+      actions.refuse = const ZanshinFfiException('jj.stale_selection', 'stale');
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(_button('inspector-composer-discard')));
+      await tester.pump();
+      expect(discarded, findsOneWidget);
+      await mouse.down(tester.getCenter(_button('inspector-composer-discard')));
+      await mouse.up();
+      await settle(tester);
+      expect(actions.ran.single, isA<GraphRestore>());
+      expect(inspector.pickedCount, 2);
+      expect(inspector.composerError, isNull);
+      expect(discarded, findsOneWidget, reason: 'the pointer is still on Discard');
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+
+      // A whole pick is left out of what stays; another change takes -c.
+      actions.refuse = null;
+      inspector
+        ..togglePart('a.txt', k2)
+        ..togglePick('a.txt');
+      expect(filesOf(inspector.discardAction!.keep), 'b.sh:2 d.txt:whole new.txt:whole old.txt:whole');
+      await tester.tap(_button('inspector-composer-discard'));
+      await settle(tester);
+      expect(filesOf((actions.ran.last as GraphRestore).keep), 'b.sh:2 d.txt:whole new.txt:whole old.txt:whole');
+      expect(inspector.pickedCount, 0);
+      graph.select(_mutable);
+      await settle(tester);
+      inspector.togglePart('m.txt', k1);
+      expect(inspector.discardCommand, 'jj restore -c mmmmmmmm -i');
+      expect(filesOf(inspector.discardAction!.keep), 'm.txt:5,10');
+      expect(inspector.discardAction!.changesIn, _mutable);
       await unmount(tester);
     });
 

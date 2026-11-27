@@ -333,6 +333,9 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
       final String subject = (paragraphs.firstOrNull ?? '').split('\n').first;
       message = subject.isEmpty ? strings.toastCommittedAlone(s0) : strings.toastCommitted(s0, s1);
       parts = <InlineSpan>[id(committed), TextSpan(text: subject)];
+    case GraphRestore(:final GraphDiffWhat what, :final String? changesIn):
+      message = strings.toastDiscarded(s0, s1);
+      parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(changesIn)];
     case GraphSplit(id: final String split):
       final String? rest = outcome.born.firstOrNull;
       message = rest == null ? strings.toastSplitAlone(s0) : strings.toastSplit(s0, s1);

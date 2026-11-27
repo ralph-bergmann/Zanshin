@@ -431,6 +431,52 @@ final class GraphSplit extends GraphAction {
   Set<String> get pendingKeys => <String>{id, ...insertAfter, ...insertBefore};
 }
 
+/// `jj restore [-c <changesIn>] [-i] [root:<path>…]` (Story 10.53): the composer's Discard. [paths] of [changesIn] (null:
+/// @) go back to the parent's content; descendants are rebased (the CLI's default). With [keep] the change gets the
+/// tree [keep] selects instead — what stays, the complement of the discarded pick — written by `diffedit` against
+/// [right]: `-i`, no paths.
+final class GraphRestore extends GraphAction {
+  /// Discards [paths] (or all but [keep]) of the change whose key is [id].
+  const GraphRestore(
+    this.id, {
+    required this.what,
+    this.changesIn,
+    this.paths = const <String>[],
+    this.keep,
+    this.right = const <String>[],
+  });
+
+  /// The change's key: the anchor and the pending card.
+  final String id;
+
+  /// `-c`; null on @.
+  final String? changesIn;
+
+  /// Repo-relative path prefixes (`root:` filesets) to discard. Ignored with [keep].
+  final List<String> paths;
+
+  /// What the change keeps; null: the paths arm.
+  final HunkChoice? keep;
+
+  /// The change's tree ids the pick was made in (`ShowEntry.treeIds`): a change edited since is refused.
+  final List<String> right;
+
+  /// The discarded files and hunks, for the toast.
+  final GraphDiffWhat what;
+
+  @override
+  String get command => _jj(<String>[
+    'restore', // l10n-ignore: jj command
+    if (changesIn case final String changesIn) ...<String>['-c', changesIn],
+    if (keep != null) '-i',
+    if (keep == null)
+      for (final path in paths) 'root:${_filesetString(path)}', // l10n-ignore: jj command
+  ]);
+
+  @override
+  Set<String> get pendingKeys => <String>{id};
+}
+
 /// `jj bookmark create <names> [-r <revision>]` (`null` = @).
 final class GraphBookmarkCreate extends GraphAction {
   /// Creates [names] on [revision].
@@ -933,6 +979,19 @@ class RepoGraphActions implements GraphActions {
   static Future<MutationResult> _commitTree(RepoHandle handle, List<String> message, HunkChoice hunks) async =>
       handle.commit(message: message, tree: await _tree(handle, null, hunks, SelectTreeVerb.commit));
 
+  /// `jj restore -i`: the tree [keep] selects in [changesIn] (`null`: @), written by `diffedit` — a change edited
+  /// since its [right] tree refuses `jj.stale_selection`.
+  static Future<MutationResult> _restoreTree(
+    RepoHandle handle,
+    String? changesIn,
+    HunkChoice keep,
+    List<String> right,
+  ) async => handle.diffedit(
+    tree: await _tree(handle, changesIn, keep, SelectTreeVerb.diffedit),
+    right: right,
+    revision: changesIn,
+  );
+
   /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the
   /// selected tree goes as its tree arm.
   static Future<MutationResult> _split(RepoHandle handle, GraphSplit action) async {
@@ -1042,6 +1101,16 @@ class RepoGraphActions implements GraphActions {
       ),
       GraphCommit(:final List<String> message, :final HunkChoice hunks) => _commitTree(handle, message, hunks),
       GraphSplit() => _split(handle, action),
+      GraphRestore(:final String? changesIn, :final List<String> paths, keep: null) => handle.restore(
+        changesIn: changesIn,
+        paths: paths,
+      ),
+      GraphRestore(:final String? changesIn, :final HunkChoice keep, :final List<String> right) => _restoreTree(
+        handle,
+        changesIn,
+        keep,
+        right,
+      ),
       GraphBookmarkCreate(:final List<String> names, :final String? revision) => handle.bookmarkCreate(
         names,
         revision: revision,

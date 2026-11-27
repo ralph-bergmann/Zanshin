@@ -774,6 +774,19 @@ void main() {
       AppMenuModel.actionName(s, model, const GraphRedo(GraphCommit('kmnvxoqpzzzz', message: <String>['']))),
       'Commit kmnvxoqp',
     );
+    // Story 10.53: the composer's Discard.
+    expect(
+      AppMenuModel.actionName(
+        s,
+        model,
+        const GraphRestore(
+          'kmnvxoqpzzzz',
+          what: GraphDiffWhat(files: 1, hunks: 1, whole: true),
+          paths: <String>['a'],
+        ),
+      ),
+      'Discard in kmnvxoqp',
+    );
   });
 
   testWidgets('Undo names the own operation and runs undoLast; after a foreign operation it is grey', (tester) async {

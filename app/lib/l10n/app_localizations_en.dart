@@ -1182,6 +1182,24 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get inspectorDiscard => 'Discard';
+
+  @override
+  String get inspectorComposerKeepsAt => 'Keeps';
+
+  @override
+  String get inspectorComposerThisKeeps => 'This change keeps';
+
+  @override
+  String get inspectorComposerDiscarded => 'Discarded';
+
+  @override
+  String get inspectorComposerDiscardStays => 'description and descendants stay';
+
+  @override
+  String get inspectorComposerDiscardBack => 'set back to the parent’s content';
+
+  @override
   String get inspectorAbandon => 'Abandon';
 
   @override
@@ -1852,6 +1870,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String toastDiscarded(String what, String target) {
+    return 'Discarded $what from $target';
+  }
+
+  @override
   String get dragBackwardsWarning => 'Moves the bookmark back. A push drops the later commits from the shared branch.';
 
   @override
@@ -2115,6 +2138,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String menuSplitTarget(String target) {
     return 'Split $target';
+  }
+
+  @override
+  String menuDiscardTarget(String target) {
+    return 'Discard in $target';
   }
 
   @override

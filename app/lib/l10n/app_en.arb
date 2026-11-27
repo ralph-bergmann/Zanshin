@@ -703,6 +703,18 @@
     "description": "Composer result preview: the selected part's summary, quoted.",
     "placeholders": {"summary": {"type": "String", "example": "Fix the parser"}}
   },
+  "inspectorDiscard": "Discard",
+  "@inspectorDiscard": {"description": "Composer button: jj restore of the picked files or parts, which sets them back to the parent's content. Never \"Revert\" (jj revert is another verb)."},
+  "inspectorComposerKeepsAt": "Keeps",
+  "@inspectorComposerKeepsAt": {"description": "Composer result preview on @ while the pointer or focus is on Discard: the working copy keeps the files that are not discarded."},
+  "inspectorComposerThisKeeps": "This change keeps",
+  "@inspectorComposerThisKeeps": {"description": "Composer result preview on another change while the pointer or focus is on Discard: the change keeps the files that are not discarded."},
+  "inspectorComposerDiscarded": "Discarded",
+  "@inspectorComposerDiscarded": {"description": "Composer result preview while the pointer or focus is on Discard: the picked files or parts it throws away."},
+  "inspectorComposerDiscardStays": "description and descendants stay",
+  "@inspectorComposerDiscardStays": {"description": "Composer result preview while the pointer or focus is on Discard: the change keeps its description, and its descendants stay."},
+  "inspectorComposerDiscardBack": "set back to the parent’s content",
+  "@inspectorComposerDiscardBack": {"description": "Composer result preview while the pointer or focus is on Discard: what jj restore does to the picked files or parts."},
   "inspectorAbandon": "Abandon",
   "@inspectorAbandon": {"description": "Inspector action: jj abandon, with no confirmation."},
   "inspectorBusy": "Another action is running",
@@ -1177,6 +1189,11 @@
     "description": "Operation toast after dragged files or hunks ran jj split -r … -B (Story 10.27); what is the drag's label, target a change id.",
     "placeholders": {"what": {"type": "String", "example": "a.txt"}, "target": {"type": "String", "example": "vruxwmqv"}}
   },
+  "toastDiscarded": "Discarded {what} from {target}",
+  "@toastDiscarded": {
+    "description": "Operation toast after the composer's Discard ran jj restore (Story 10.53); what is the picked files' or hunks' label, target @ or a change id.",
+    "placeholders": {"what": {"type": "String", "example": "2 files"}, "target": {"type": "String", "example": "vruxwmqv"}}
+  },
   "dragBackwardsWarning": "Moves the bookmark back. A push drops the later commits from the shared branch.",
   "@dragBackwardsWarning": {"description": "Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards)."},
   "dropMenuLabel": "Drop actions",
@@ -1399,6 +1416,11 @@
   "menuSplitTarget": "Split {target}",
   "@menuSplitTarget": {
     "description": "Undo/Redo menu name of a jj split; target is the split change id.",
+    "placeholders": {"target": {"type": "String", "example": "kmnvxoqp"}}
+  },
+  "menuDiscardTarget": "Discard in {target}",
+  "@menuDiscardTarget": {
+    "description": "Undo/Redo menu name of the composer's Discard (jj restore); target is the change id.",
     "placeholders": {"target": {"type": "String", "example": "kmnvxoqp"}}
   },
   "menuRevert": "Revert",

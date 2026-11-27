@@ -925,6 +925,28 @@ void main() {
       });
     });
 
+    test('Story 10.53: discard: anchored on the change and flashing it, the selection stays', () {
+      fakeAsync((async) {
+        source.respond = (_) => keysLayout(<String>['a', 'b', 'c'], at: 'a');
+        final GraphViewModel model = start(async, actions: actions)..select('a');
+        run(
+          async,
+          model,
+          const GraphRestore(
+            'b',
+            what: GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'x.txt'),
+            changesIn: 'b',
+            paths: <String>['x.txt'],
+          ),
+        );
+        final GraphOutcome? outcome = model.outcome.value;
+        expect(outcome?.anchor, 'b');
+        expect(outcome?.flash, <String>['b']);
+        expect(model.selected, 'a');
+        model.dispose();
+      });
+    });
+
     test('a refusal is published verbatim and reloads nothing; a stale refusal reloads into the stale state', () {
       fakeAsync((async) {
         final GraphViewModel model = start(async, actions: actions);

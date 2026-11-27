@@ -766,7 +766,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         return (anchor: _firstParent(ids.firstOrNull), destination: null);
       case GraphAbsorb(:final String id):
         return (anchor: _firstParent(id), destination: null);
-      case GraphRevert(:final String id) || GraphCommit(:final String id) || GraphSplit(:final String id):
+      case GraphRevert(:final String id) ||
+          GraphCommit(:final String id) ||
+          GraphSplit(:final String id) ||
+          GraphRestore(:final String id):
         return (anchor: id, destination: null);
       case GraphSquash(:final String? revision, :final List<String> from, :final String? into):
         final GraphLayout? layout = _layout;
@@ -850,6 +853,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         if (action is GraphRebase) ...<String>[...action.source, ...action.revisions],
         if (action is GraphCommit) action.id,
         if (action is GraphSplit) action.id,
+        if (action is GraphRestore) action.id,
         ...?absorbed?.rewrittenChangeIds,
       ],
     );

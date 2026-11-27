@@ -1772,6 +1772,42 @@ abstract class AppLocalizations {
   /// **'“{summary}”'**
   String inspectorComposerMessage(String summary);
 
+  /// Composer button: jj restore of the picked files or parts, which sets them back to the parent's content. Never "Revert" (jj revert is another verb).
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get inspectorDiscard;
+
+  /// Composer result preview on @ while the pointer or focus is on Discard: the working copy keeps the files that are not discarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps'**
+  String get inspectorComposerKeepsAt;
+
+  /// Composer result preview on another change while the pointer or focus is on Discard: the change keeps the files that are not discarded.
+  ///
+  /// In en, this message translates to:
+  /// **'This change keeps'**
+  String get inspectorComposerThisKeeps;
+
+  /// Composer result preview while the pointer or focus is on Discard: the picked files or parts it throws away.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded'**
+  String get inspectorComposerDiscarded;
+
+  /// Composer result preview while the pointer or focus is on Discard: the change keeps its description, and its descendants stay.
+  ///
+  /// In en, this message translates to:
+  /// **'description and descendants stay'**
+  String get inspectorComposerDiscardStays;
+
+  /// Composer result preview while the pointer or focus is on Discard: what jj restore does to the picked files or parts.
+  ///
+  /// In en, this message translates to:
+  /// **'set back to the parent’s content'**
+  String get inspectorComposerDiscardBack;
+
   /// Inspector action: jj abandon, with no confirmation.
   ///
   /// In en, this message translates to:
@@ -2636,6 +2672,12 @@ abstract class AppLocalizations {
   /// **'Moved {what} into a new change before {target}'**
   String toastMovedNewBefore(String what, String target);
 
+  /// Operation toast after the composer's Discard ran jj restore (Story 10.53); what is the picked files' or hunks' label, target @ or a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Discarded {what} from {target}'**
+  String toastDiscarded(String what, String target);
+
   /// Warning under the drag ghost's command while a bookmark is over a target that is not a fast-forward (jj's --allow-backwards).
   ///
   /// In en, this message translates to:
@@ -3055,6 +3097,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Split {target}'**
   String menuSplitTarget(String target);
+
+  /// Undo/Redo menu name of the composer's Discard (jj restore); target is the change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard in {target}'**
+  String menuDiscardTarget(String target);
 
   /// Change menu: jj revert, without a target to name.
   ///

@@ -1112,6 +1112,152 @@ void main() {
       expect(await addedLines(repo, at), <String>['one\n']);
     });
 
+    test('Story 10.53: discarding two of three files on @ leaves the third', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String second) = await setUpRepo('discard-files');
+      final String root = pathOf('discard-files');
+      for (final name in <String>['b.txt', 'c.txt', 'd.txt']) {
+        File('$root/$name').writeAsStringSync('$name\n');
+      }
+      await repo.handle.show(revset: second);
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          second,
+          what: const GraphDiffWhat(files: 2, hunks: 2, whole: true),
+          paths: const <String>['b.txt', 'c.txt'],
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect((result as GraphActionDone).outcome.undoable, isTrue);
+      expect((await repo.handle.status()).workingCopyChangeId, second);
+      expect(filesOf((await repo.handle.show(revset: second)).single), <String>['d.txt']);
+      expect(File('$root/b.txt').existsSync(), isFalse);
+    });
+
+    test('Story 10.53: discarding one hunk of three on @ (the complement selected) keeps the other two', () async {
+      final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
+          await threeHunkRepo('discard-hunk');
+      final ShowEntry entry = (await repo.handle.show(revset: at)).single;
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          at,
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+          keep: HunkChoice(
+            left: left,
+            files: <FileSelection>[
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first, sections[2]]),
+            ],
+          ),
+          right: entry.treeIds,
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect((await repo.handle.status()).workingCopyChangeId, at);
+      expect(await addedLines(repo, at), <String>['one\n', 'three\n']);
+    });
+
+    test('Story 10.53: a change edited after the pick refuses the partial discard as jj.stale_selection', () async {
+      final (ProjectRepo repo, GraphViewModel model, String at, List<HunkKey> sections, List<String> left) =
+          await threeHunkRepo('discard-stale');
+      final ShowEntry entry = (await repo.handle.show(revset: at)).single;
+      File('${pathOf('discard-stale')}/y.txt').writeAsStringSync('new on disk\n');
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          at,
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+          keep: HunkChoice(
+            left: left,
+            files: <FileSelection>[
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first, sections[2]]),
+            ],
+          ),
+          right: entry.treeIds,
+        ),
+      );
+      expect((result as GraphActionRefused).error.code, 'jj.stale_selection');
+      expect(await addedLines(repo, at), containsAll(<String>['one\n', 'two\n', 'three\n']), reason: 'nothing changed');
+    });
+
+    test('Story 10.53: discarding a hunk of the change below @ keeps @\'s own file and rebases @', () async {
+      final (ProjectRepo repo, GraphViewModel model, String below, List<HunkKey> sections, List<String> left) =
+          await threeHunkRepo('discard-below');
+      final String root = pathOf('discard-below');
+      final String at = (await repo.handle.newChange(<String>[below])).newChangeIds.single;
+      File('$root/y.txt').writeAsStringSync('y\n');
+      await repo.handle.show(revset: at);
+      final ShowEntry entry = (await repo.handle.show(revset: below)).single;
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          below,
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+          changesIn: below,
+          keep: HunkChoice(
+            left: left,
+            files: <FileSelection>[
+              FileSelection.hunks('x.txt', <HunkKey>[sections.first, sections[2]]),
+            ],
+          ),
+          right: entry.treeIds,
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect(await addedLines(repo, below), <String>['one\n', 'three\n']);
+      final ShowEntry child = (await repo.handle.show(revset: at)).single;
+      expect((await repo.handle.status()).workingCopyChangeId, at);
+      expect(child.change.parents, <String>[below], reason: '@ was rebased onto the rewritten change');
+      expect(filesOf(child), <String>['y.txt']);
+      expect(File('$root/x.txt').readAsStringSync(), isNot(contains('two\n')));
+    });
+
+    test('Story 10.53: discarding a file of the change below @ by path keeps @\'s own file and rebases @', () async {
+      final (ProjectRepo repo, GraphViewModel model, _, String below) = await setUpRepo('discard-below-paths');
+      final String root = pathOf('discard-below-paths');
+      File('$root/b.txt').writeAsStringSync('b\n');
+      File('$root/c.txt').writeAsStringSync('c\n');
+      await repo.handle.show(revset: below);
+      final String at = (await repo.handle.newChange(<String>[below])).newChangeIds.single;
+      File('$root/y.txt').writeAsStringSync('y\n');
+      await repo.handle.show(revset: at);
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          below,
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'b.txt'),
+          changesIn: below,
+          paths: const <String>['b.txt'],
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect(filesOf((await repo.handle.show(revset: below)).single), <String>['c.txt']);
+      final ShowEntry child = (await repo.handle.show(revset: at)).single;
+      expect((await repo.handle.status()).workingCopyChangeId, at);
+      expect(child.change.parents, <String>[below], reason: '@ was rebased onto the rewritten change');
+      expect(filesOf(child), <String>['y.txt']);
+      expect(File('$root/b.txt').existsSync(), isFalse);
+    });
+
+    test('Story 10.53: a rename discarded whole, with its source, brings the source back', () async {
+      final ProjectRepo repo = await openRepo('discard-rename', git: true);
+      final String root = pathOf('discard-rename');
+      File('$root/old.txt').writeAsStringSync('content to rename\n');
+      final String first = (await repo.handle.status()).workingCopyChangeId!;
+      await repo.handle.newChange(<String>[first]);
+      File('$root/old.txt').renameSync('$root/new.txt');
+      File('$root/other.txt').writeAsStringSync('other\n');
+      final String at = (await repo.handle.status()).workingCopyChangeId!;
+      final model = GraphViewModel()..init(RepoGraphSource(repo), actions: RepoGraphActions(repo));
+      addTearDown(model.dispose);
+      final GraphActionResult result = await model.run(
+        GraphRestore(
+          at,
+          what: const GraphDiffWhat(files: 1, hunks: 1, whole: true, name: 'new.txt'),
+          paths: const <String>['new.txt', 'old.txt'],
+        ),
+      );
+      expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect(filesOf((await repo.handle.show(revset: at)).single), <String>['other.txt']);
+      expect(File('$root/old.txt').existsSync(), isTrue);
+      expect(File('$root/new.txt').existsSync(), isFalse);
+    });
+
     test('Story 10.25: squashPlan combines two descriptions; an undescribed child asks nothing', () async {
       final (ProjectRepo repo, _, String first, String second) = await setUpRepo('squash-plan');
       File('${pathOf('squash-plan')}/b.txt').writeAsStringSync('b\n');
@@ -1670,6 +1816,31 @@ void main() {
         'D\n',
       );
       expect((edited.editedDescription, edited.into, edited.what), ('D\n', 't', what));
+    });
+
+    test('Story 10.53: discard is jj restore — root: paths on @, -c below @, -i with no paths for a partial pick', () {
+      const what = GraphDiffWhat(files: 2, hunks: 2, whole: true);
+      const keep = HunkChoice(left: <String>['t'], files: <FileSelection>[FileSelection.whole('c.txt')]);
+      expect(
+        const GraphRestore('w', what: what, paths: <String>['a.txt', 'b c']).command,
+        'jj restore root:a.txt \'root:"b c"\'',
+      );
+      expect(
+        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a.txt']).command,
+        'jj restore -c kmnvx root:a.txt',
+      );
+      expect(
+        const GraphRestore('w', what: what, paths: <String>['a.txt'], keep: keep, right: <String>['r']).command,
+        'jj restore -i',
+      );
+      expect(
+        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', keep: keep).command,
+        'jj restore -c kmnvx -i',
+      );
+      expect(
+        const GraphRestore('kmnvxoqpzz', what: what, changesIn: 'kmnvx', paths: <String>['a']).pendingKeys,
+        <String>{'kmnvxoqpzz'},
+      );
     });
 
     test('pending keys are the changes the action names', () {

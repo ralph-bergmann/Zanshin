@@ -141,6 +141,7 @@ class AppMenuModel extends ChangeNotifier {
       GraphAbsorb(:final String id) => s.menuAbsorbName(name(id)),
       GraphCommit(:final String id) => s.menuCommitTarget(name(id)),
       GraphSplit(:final String id) => s.menuSplitTarget(name(id)),
+      GraphRestore(:final String id) => s.menuDiscardTarget(name(id)),
       GraphBookmarkCreate(:final List<String> names) => s.menuBookmarkCreate(names.join(', ')),
       GraphBookmarkDelete(:final List<String> names) => s.menuBookmarkDelete(names.join(', ')),
       GraphBookmarkMove(:final List<String> names) => s.menuBookmarkMove(names.join(', ')),

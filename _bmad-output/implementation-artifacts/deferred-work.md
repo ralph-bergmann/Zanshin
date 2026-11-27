@@ -3544,3 +3544,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**No test triggers the side-by-side edge replay after a sideways scroll during a selection.**~~ — RESOLVED 2026-11-27 (spec-10-52-closing-edge-replay-test, commit 999b5969): a widget test scrolls sideways during a held side-by-side drag and copies a cell the drag reaches later from its start; it fails with `textScroll: null`. Low.
   - The `textScroll` shift in `app/lib/src/features/graph/diff_selection_scope.dart` matters only when `StaticSelectionContainerDelegate` replays stored edges (`ensureChildUpdated` / `didChangeSelectables`) after a mid-selection scroll; the copy test at a horizontal offset passes with or without it.
   - **Follow-up:** a widget test that scrolls sideways while a side-by-side drag is held and extends into an unselected cell, or none.
+
+## Surfaced in Story 10.53 (bmad-build-auto, 2026-11-27)
+
+- **A partial Discard is written by `diffedit`, so its op-log entry reads diffedit's description instead of `restore into commit …`, and its selection resolves config for `diffedit`.** Medium.
+  - The command line, toast and Undo menu show `jj restore -i`, but `RepoGraphActions._restoreTree` (`app/lib/src/features/graph/graph_actions.dart`) runs `handle.diffedit` with `SelectTreeVerb.diffedit`; the bridge has no restore tree arm. The written tree equals the CLI's.
+  - **Follow-up:** a `tree` arm on `RepoHandle.restore` (Rust → FFI → codegen → `zanshin_core`) and a `SelectTreeVerb.restore`, then switch `_restoreTree` to it.
+- **The design system has no Discard button or hot preview in the composer yet.** Medium.
+  - epics.md Story 10.53 scope 1 says the DS follows in this story (design-artifacts skill); no `design_system/` path changed in the unattended run.
+  - **Follow-up:** a console-session DS sync through the design-artifacts skill (Feedback Study section 3).
+- **The real-app witness (discard a hunk on @ and below @, descendants keep their changes) and a Paper/Night look at Discard were not run.** Medium (unverified).
+  - Unattended run, no Marionette session; real-repo tests in `app/test/features/graph/graph_actions_test.dart` and widget tests in `graph_inspector_test.dart` cover the behavior.
+  - **Follow-up:** a console-session Marionette run of the witness and the composer against the Feedback Study in Paper and Night.

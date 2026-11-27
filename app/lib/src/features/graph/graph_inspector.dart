@@ -7,6 +7,7 @@ import 'dart:ui' show FlutterView;
 
 import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/rendering.dart' show SemanticsProperties;
+import 'package:flutter/scheduler.dart' show SchedulerPhase;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -1197,6 +1198,91 @@ class InspectorViewModel extends ChangeNotifier {
         if (pick.keys.contains(key)) key,
     ];
     return pick.mode ? FileSelection.modeAndHunks(path, keys) : FileSelection.hunks(path, keys);
+  }
+
+  /// What the composer's Discard runs (Story 10.53): `jj restore` of the files picked whole — a rename with its source —
+  /// on @ or `-c` the change; with any partial pick `-i`, the change keeping the tree of everything not picked. Null
+  /// without a pick.
+  GraphRestore? get discardAction => _discard(short: false);
+
+  /// [discardAction]'s command as the composer previews it: the change named by its short id.
+  String? get discardCommand => _discard(short: true)?.command;
+
+  GraphRestore? _discard({required bool short}) {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    final String? key = _key;
+    final ShowEntry? entry = _entry;
+    if (at == null || key == null || entry == null || !composing || pickedCount == 0) {
+      return null;
+    }
+    final String? changesIn = _atWorkingCopy ? null : (short ? graphShortId(at.layout, at.node) : key);
+    final GraphDiffWhat what = _pickedWhat(entry.fileChanges);
+    if (_partial.isNotEmpty) {
+      final keep = HunkChoice(left: entry.parentTreeIds, files: _unpicked(entry.fileChanges));
+      return GraphRestore(key, what: what, changesIn: changesIn, keep: keep, right: entry.treeIds);
+    }
+    return GraphRestore(
+      key,
+      what: what,
+      changesIn: changesIn,
+      paths: <String>[
+        for (final FileChange file in entry.fileChanges)
+          if (_picked.contains(file.path)) ...<String>[file.path, ?_renameSource(file)],
+      ],
+    );
+  }
+
+  /// A renamed [file]'s source path; null for every other kind.
+  static String? _renameSource(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
+
+  /// The picks of [files] as the toast names them: files, hunks (as a drag counts them), whole or not.
+  GraphDiffWhat _pickedWhat(List<FileChange> files) {
+    var hunks = 0;
+    String? name;
+    for (final file in files) {
+      if (hasPick(file.path)) {
+        hunks += _dragFile(file, _partial[file.path]).hunks;
+        name = file.path.split('/').last;
+      }
+    }
+    return GraphDiffWhat(
+      files: pickedCount,
+      hunks: hunks,
+      whole: _partial.isEmpty,
+      name: pickedCount == 1 ? name : null,
+    );
+  }
+
+  /// What [files] keep when the picks go, as a selection: listed files and sections take the change's side, the rest
+  /// the parent's — every unpicked file whole (a rename with its source), a partial pick's unpicked sections and mode.
+  List<FileSelection> _unpicked(List<FileChange> files) => <FileSelection>[
+    for (final FileChange file in files)
+      if (_partial[file.path] case final pick?)
+        _selection(file.path, (
+          keys: <HunkKey>{...?_summary?[file.path]?.sections}.difference(pick.keys),
+          mode: (_summary?[file.path]?.modeChange ?? false) && !pick.mode,
+        ))
+      else if (!_picked.contains(file.path)) ...<FileSelection>[
+        FileSelection.whole(file.path),
+        if (_renameSource(file) case final String from) FileSelection.whole(from),
+      ],
+  ];
+
+  /// Runs [discardAction] through the runner: done clears the picks — the composer draft and the title's stay; a
+  /// refusal is toasted and the picks stay.
+  Future<GraphActionResult?> runDiscard() async {
+    final GraphRestore? action = discardAction;
+    final String? key = _key;
+    if (action == null || key == null) {
+      return null;
+    }
+    final GraphActionResult result = await graph.run(action);
+    if (result is GraphActionDone && _key == key) {
+      _picked.clear();
+      _partial.clear();
+      _picksChanged();
+    }
+    return result;
   }
 
   /// What a drag of [path]'s row — or of its [part] (a hunk part's sections, its hunk's [symbol]) — carries (Story
@@ -4207,7 +4293,8 @@ class _SheenPainter extends CustomPainter {
 /// runs (cut inside its message when it does not fit), Cancel (split only) and the gold Commit / Split — on @ with a
 /// part picked the split button Split ▾ Commit, whose highlighted menu row the command, the placeholder
 /// and the bookmark chips follow. When Split would take everything only its hint and Cancel show, the
-/// draft kept; a refusal shows in the warn colour.
+/// draft kept; a refusal shows in the warn colour. With a pick the danger Discard (Story 10.53) sits left of them; while
+/// the pointer or keyboard focus is on it the preview reads Keeps / Discarded and the line shows its `jj restore`.
 // WHY: Flutter needs a State for the Summary and Details text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class _Composer extends StatefulWidget {
@@ -4249,7 +4336,9 @@ class _ComposerState extends State<_Composer> {
 /// What the composer does beside showing itself: the fields' text, the highlighted menu row, the fitted command line
 /// and the run. It notifies where the composer used to rebuild.
 class _ComposerController extends ChangeNotifier {
-  _ComposerController(this.initial);
+  _ComposerController(this.initial) {
+    discardStates.addListener(_discardChanged);
+  }
 
   /// The model's draft when the composer was first built; the fields start with it.
   final InspectorDraft initial;
@@ -4266,7 +4355,59 @@ class _ComposerController extends ChangeNotifier {
   /// The split button's menu.
   final menu = ZsMenuController();
 
+  /// The Discard button's states (Story 10.53): hovered or focused makes it [discardHot].
+  final discardStates = WidgetStatesController();
+
+  /// The Discard button's focus; it goes with the button, where a forced `focused` state would stay.
+  final discardFocus = FocusNode(debugLabel: 'inspector-composer-discard');
+
   var _disposed = false;
+
+  // [discardHot] as the composer was last told.
+  var _hot = false;
+
+  /// Whether the pointer or keyboard focus is on Discard: the preview and the command line then show what it does.
+  bool get discardHot {
+    final Set<WidgetState> states = discardStates.value;
+    return states.contains(WidgetState.hovered) || (states.contains(WidgetState.focused) && discardFocus.hasFocus);
+  }
+
+  void _discardChanged() {
+    final bool hot = discardHot;
+    if (_disposed || hot == _hot) {
+      return;
+    }
+    _hot = hot;
+    // The button's core drops its hover while it rebuilds disabled, inside the composer's own build: tell the composer
+    // after that frame.
+    final WidgetsBinding binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        if (!_disposed) {
+          notifyListeners();
+        }
+      });
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Runs [model]'s Discard unless [blocked] or there is none; once it is done the button stops being hot — it went with
+  /// the picks. A refusal keeps the picks, the button and its preview.
+  void discard(InspectorViewModel model, {required String? blocked}) {
+    if (blocked != null || !model.graph.hasActions || model.discardAction == null) {
+      return;
+    }
+    unawaited(
+      model.runDiscard().then((result) {
+        if (result is GraphActionDone && !_disposed) {
+          discardStates
+            ..update(WidgetState.hovered, false)
+            ..update(WidgetState.focused, false);
+        }
+      }),
+    );
+  }
 
   /// The verb the preview shows: the highlighted row's while it is one of [model]'s composer verbs, else the button's.
   ComposerVerb? shown(InspectorViewModel model) {
@@ -4361,6 +4502,10 @@ class _ComposerController extends ChangeNotifier {
     summary.dispose();
     details.dispose();
     menu.dispose();
+    discardStates
+      ..removeListener(_discardChanged)
+      ..dispose();
+    discardFocus.dispose();
     super.dispose();
   }
 }
@@ -4399,6 +4544,9 @@ class _ComposerBody extends StatelessWidget {
     // keeps naming its own verb.
     final String command = model.composerCommandAs(shown) ?? '';
     final String labelCommand = model.composerCommand ?? '';
+    // Story 10.53: while the pointer or focus is on Discard the preview and the command line show what it does.
+    final String? discardCommand = model.discardCommand;
+    final bool hot = composer.discardHot && discardCommand != null;
     final List<String> bookmarks = model.composerBookmarks;
     final ComposerPart? landing = shown == null ? null : model.bookmarksLandOn(shown);
     final ZanshinFfiException? error = model.composerError;
@@ -4429,17 +4577,18 @@ class _ComposerBody extends StatelessWidget {
       );
     }
 
+    // While Discard is hot the selected part is the discarded one: its dot is `--rem` (feedback-study.css `.fs-gone`).
     Widget dot({required bool chosen}) => Container(
       width: 9,
       height: 9,
       margin: const EdgeInsets.symmetric(horizontal: 2.5),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: chosen ? colors.accent : null,
+        color: chosen ? (hot ? colors.rem : colors.accent) : null,
         border: Border.all(
           width: 1.5,
           color: chosen
-              ? colors.accentLine
+              ? (hot ? colors.rem : colors.accentLine)
               : isAt
               ? colors.co
               : colors.textFaint,
@@ -4478,7 +4627,7 @@ class _ComposerBody extends StatelessWidget {
     // The change's local bookmarks on the part the shown verb leaves them on (Inspector Extras Study `.xs-bm`): an
     // `--accent` bookmark glyph and the name in mono 11 on an `--fl-on` pill 18 high. Chips that do not fit are cut at
     // the row's free space.
-    List<Widget> chips(ComposerPart part) => landing != part || bookmarks.isEmpty
+    List<Widget> chips(ComposerPart part) => hot || landing != part || bookmarks.isEmpty
         ? const <Widget>[]
         : <Widget>[
             Flexible(
@@ -4533,27 +4682,50 @@ class _ComposerBody extends StatelessWidget {
                 label: <Widget>[
                   if (isAt) ...<Widget>[
                     ZanshinIcon(ZI.workingCopyAt, size: ZsIconSize.sm, color: colors.co),
-                    Text(strings.inspectorComposerNewWorkingCopy, style: labelStyle),
+                    Text(
+                      hot ? strings.inspectorComposerKeepsAt : strings.inspectorComposerNewWorkingCopy,
+                      style: labelStyle,
+                    ),
                   ] else
-                    Text(strings.inspectorComposerRest, style: labelStyle),
+                    Text(hot ? strings.inspectorComposerThisKeeps : strings.inspectorComposerRest, style: labelStyle),
                   ...chips(ComposerPart.rest),
                 ],
                 meta: rest.isEmpty ? Text(strings.inspectorComposerEmpty, style: node) : count(rest, chosen: false),
-                note: noteText(isAt ? strings.inspectorComposerStays : strings.inspectorComposerKeeps(subject)),
+                note: noteText(
+                  hot
+                      ? strings.inspectorComposerDiscardStays
+                      : isAt
+                      ? strings.inspectorComposerStays
+                      : strings.inspectorComposerKeeps(subject),
+                ),
               ),
-              row(
-                dot: dot(chosen: true),
-                label: <Widget>[
-                  Text(strings.inspectorComposerSelected, style: labelStyle),
-                  ...chips(ComposerPart.selected),
-                ],
-                meta: selected.isEmpty
-                    ? Text(strings.inspectorComposerNothingYet, style: node)
-                    : count(selected, chosen: true),
-                note: summary.isEmpty
-                    ? noteText(strings.inspectorComposerNoDescription)
-                    : noteText(strings.inspectorComposerMessage(summary), color: colors.text),
-              ),
+              if (hot)
+                row(
+                  dot: dot(chosen: true),
+                  label: <Widget>[
+                    Text(
+                      strings.inspectorComposerDiscarded,
+                      key: const ValueKey<String>('inspector-composer-discarded'),
+                      style: labelStyle.copyWith(color: colors.rem),
+                    ),
+                  ],
+                  meta: count(selected, chosen: true),
+                  note: noteText(strings.inspectorComposerDiscardBack, color: colors.rem),
+                )
+              else
+                row(
+                  dot: dot(chosen: true),
+                  label: <Widget>[
+                    Text(strings.inspectorComposerSelected, style: labelStyle),
+                    ...chips(ComposerPart.selected),
+                  ],
+                  meta: selected.isEmpty
+                      ? Text(strings.inspectorComposerNothingYet, style: node)
+                      : count(selected, chosen: true),
+                  note: summary.isEmpty
+                      ? noteText(strings.inspectorComposerNoDescription)
+                      : noteText(strings.inspectorComposerMessage(summary), color: colors.text),
+                ),
             ],
           ),
         ),
@@ -4577,6 +4749,23 @@ class _ComposerBody extends StatelessWidget {
       onPressed: model.clearPicks,
       identifier: 'inspector-composer-cancel',
     );
+    final Widget? discard = discardCommand == null
+        ? null
+        : ZsTooltip(
+            message: blocked ?? discardCommand,
+            cmd: blocked == null ? null : discardCommand,
+            child: ZsButton(
+              label: strings.inspectorDiscard,
+              variant: ZsButtonVariant.danger,
+              onPressed: blocked == null && model.graph.hasActions
+                  ? () => composer.discard(model, blocked: blocked)
+                  : null,
+              disabledReason: blocked,
+              focusNode: composer.discardFocus,
+              statesController: composer.discardStates,
+              identifier: 'inspector-composer-discard',
+            ),
+          );
     // Where a verb leaves the bookmarks, said under its menu row while the two verbs differ.
     String? landsNote(ComposerVerb verb) {
       if (!model.composerBookmarksDiffer) {
@@ -4628,6 +4817,14 @@ class _ComposerBody extends StatelessWidget {
     final TextStyle commandStyle = DefaultTextStyle.of(
       context,
     ).style.merge(ZsType.command.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint));
+    // The restore Discard runs, in `--rem` (feedback-study.css `.fs-cmd-rem`).
+    final Widget restoreLine = Text(
+      discardCommand ?? '',
+      key: const ValueKey<String>('inspector-composer-command'),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: commandStyle.copyWith(color: colors.rem),
+    );
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.enter, meta: true): start,
@@ -4655,12 +4852,15 @@ class _ComposerBody extends StatelessWidget {
                     spacing: 6,
                     children: <Widget>[
                       Expanded(
-                        child: Text(
-                          strings.inspectorSplitAllHint,
-                          key: const ValueKey<String>('inspector-composer-hint'),
-                          style: note,
-                        ),
+                        child: hot
+                            ? restoreLine
+                            : Text(
+                                strings.inspectorSplitAllHint,
+                                key: const ValueKey<String>('inspector-composer-hint'),
+                                style: note,
+                              ),
                       ),
+                      ?discard,
                       cancel,
                     ],
                   )
@@ -4696,23 +4896,26 @@ class _ComposerBody extends StatelessWidget {
                     spacing: 6,
                     children: <Widget>[
                       Expanded(
-                        child: LayoutBuilder(
-                          builder: (_, constraints) => Text(
-                            composer.fitted(
-                              command,
-                              constraints.maxWidth,
-                              commandStyle,
-                              model,
-                              scaler: MediaQuery.textScalerOf(context),
-                              direction: Directionality.of(context),
-                            ),
-                            key: const ValueKey<String>('inspector-composer-command'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: commandStyle,
-                          ),
-                        ),
+                        child: hot
+                            ? restoreLine
+                            : LayoutBuilder(
+                                builder: (_, constraints) => Text(
+                                  composer.fitted(
+                                    command,
+                                    constraints.maxWidth,
+                                    commandStyle,
+                                    model,
+                                    scaler: MediaQuery.textScalerOf(context),
+                                    direction: Directionality.of(context),
+                                  ),
+                                  key: const ValueKey<String>('inspector-composer-command'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: commandStyle,
+                                ),
+                              ),
                       ),
+                      ?discard,
                       if (!isAt) cancel,
                       if (runButton is ZsButton && (blocked ?? (labelCommand.isEmpty ? null : labelCommand)) != null)
                         ZsTooltip(

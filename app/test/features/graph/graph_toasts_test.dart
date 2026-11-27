@@ -383,6 +383,57 @@ void main() {
     expect(text(tester), 'Undid jj split -r $_b -m Part root:a.txt');
   });
 
+  toastTest('Story 10.53: discard: "Discarded ‹what› from @" or "from ‹x›" with Undo; Undo runs jj undo of it', (
+    tester,
+  ) async {
+    await run(
+      tester,
+      const GraphRestore(
+        _a,
+        what: GraphDiffWhat(files: 2, hunks: 2, whole: true),
+        paths: <String>['a.txt', 'b.txt'],
+      ),
+    );
+    expect(text(tester), 'Discarded 2 files from @');
+    expect(buttons(tester), <String>['Undo']);
+    await run(
+      tester,
+      const GraphRestore(
+        _b,
+        what: GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+        changesIn: _b,
+        keep: HunkChoice(left: <String>[], files: <FileSelection>[]),
+      ),
+    );
+    expect(text(tester), 'Discarded a hunk of x.txt from vruxwmqvz');
+    expect(buttons(tester), <String>['Undo']);
+    await tester.tap(find.text('Undo'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(actions.ran.last, isA<GraphUndo>());
+    expect(text(tester), 'Undid jj restore -c $_b -i');
+  });
+
+  toastTest('Story 10.53: a refused discard of the selection is toasted with jj\'s message', (tester) async {
+    actions.refuse = const ZanshinFfiException('jj.stale_selection', 'The selection is out of date');
+    model.select(_b);
+    await tester.runAsync(
+      () => model.run(
+        const GraphRestore(
+          _b,
+          what: GraphDiffWhat(files: 1, hunks: 1, whole: false, name: 'x.txt'),
+          changesIn: _b,
+          keep: HunkChoice(left: <String>[], files: <FileSelection>[]),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(shown(tester)!.tone, ZsToastTone.warn);
+    expect(text(tester), 'The selection is out of date');
+  });
+
   toastTest('a refused commit or split of the selection shows no toast: the composer shows it', (tester) async {
     actions.refuse = const ZanshinFfiException('jj.immutable', 'Commit 1234 is immutable');
     model.select(_a);
