@@ -17,6 +17,8 @@ deferred:
     location: >-
       app/lib/src/features/graph/graph_actions.dart (RepoGraphActions._restoreTree)
     severity: medium
+    resolved: >-
+      2026-11-27 — fixed (spec-10-53-closing-restore-tree-arm, commit 664312ce): a restore tree arm through the bridge (Repo::restore_tree, RestoreRequest.tree/right, SelectTreeVerb.restore); a partial Discard's op-log entry now reads "restore into commit …", pinned by the parity oracle.
   - summary: >-
       The design system was not updated with the composer's Discard button and its hot preview, which the epic says follows in this story.
     evidence: |-

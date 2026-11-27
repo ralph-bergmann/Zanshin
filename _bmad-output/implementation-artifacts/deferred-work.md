@@ -3547,7 +3547,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 10.53 (bmad-build-auto, 2026-11-27)
 
-- **A partial Discard is written by `diffedit`, so its op-log entry reads diffedit's description instead of `restore into commit …`, and its selection resolves config for `diffedit`.** Medium.
+- ~~**A partial Discard is written by `diffedit`, so its op-log entry reads diffedit's description instead of `restore into commit …`, and its selection resolves config for `diffedit`.**~~ — RESOLVED 2026-11-27 (spec-10-53-closing-restore-tree-arm, commit 664312ce): a restore tree arm through the bridge (`Repo::restore_tree`, `RestoreRequest.tree`/`right`, `SelectTreeVerb.restore`); the op-log entry now reads `restore into commit …`, pinned by the parity oracle. Medium.
   - The command line, toast and Undo menu show `jj restore -i`, but `RepoGraphActions._restoreTree` (`app/lib/src/features/graph/graph_actions.dart`) runs `handle.diffedit` with `SelectTreeVerb.diffedit`; the bridge has no restore tree arm. The written tree equals the CLI's.
   - **Follow-up:** a `tree` arm on `RepoHandle.restore` (Rust → FFI → codegen → `zanshin_core`) and a `SelectTreeVerb.restore`, then switch `_restoreTree` to it.
 - **The design system has no Discard button or hot preview in the composer yet.** Medium.
