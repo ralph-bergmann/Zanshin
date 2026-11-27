@@ -91,7 +91,8 @@ class ZsButton extends StatelessWidget implements ZsControl {
   /// A `ZI` glyph before the label.
   final String? icon;
 
-  /// The [icon]'s colour in place of the variant's (the `--add` check of a "Copied" state).
+  /// The [icon]'s colour in place of the variant's (the `--add` check of a "Copied" state); a disabled or busy button
+  /// keeps its own look.
   final Color? iconColor;
 
   /// Whether the button shows only its [icon], square.
@@ -298,7 +299,7 @@ class _ButtonFace extends StatelessWidget {
       curve: motion.easeState,
       builder: (context, look, _) {
         final String? glyph = button.icon;
-        final Color iconInk = button.iconColor ?? look.icon;
+        final Color iconInk = busy || status.disabled ? look.icon : (button.iconColor ?? look.icon);
         final Widget? mark = busy
             ? ZsSpinner(size: iconSize, color: iconInk)
             : (glyph == null ? null : ZanshinIcon(glyph, size: iconSize, color: iconInk));

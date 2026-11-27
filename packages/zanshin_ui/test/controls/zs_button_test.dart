@@ -115,6 +115,25 @@ void main() {
     expect(tester.widget<Text>(find.text('Copied')).style?.color, night.textMuted);
   });
 
+  testWidgets('a disabled or busy button keeps its own icon colour over iconColor', (tester) async {
+    await tester.pumpWidget(
+      zsHost(
+        ZsButton(label: 'Copied', icon: ZI.check, iconColor: night.add),
+        icons: true,
+        overlay: true,
+      ),
+    );
+    expect(tester.widget<ZanshinIcon>(find.byType(ZanshinIcon)).color, isNot(night.add));
+    await tester.pumpWidget(
+      zsHost(
+        ZsButton(label: 'Copied', icon: ZI.check, iconColor: night.add, busy: true, onPressed: () {}),
+        icons: true,
+        overlay: true,
+      ),
+    );
+    expect(tester.widget<ZsSpinner>(find.byType(ZsSpinner)).color, isNot(night.add));
+  });
+
   testWidgets('the gold stays in an inactive window', (tester) async {
     await tester.pumpWidget(_button(variant: ZsButtonVariant.primary, appearance: const ZsAppearance(inactive: true)));
     expect(find.byType(ZsButton), paints..something(ringOf(color: night.primaryRing, inset: 1)));

@@ -3165,8 +3165,9 @@ class _ParentLinkBody extends StatelessWidget {
             overlayChildBuilder: (overlay) => _ParentPeekLayer(
               peek: peek,
               // Read at build time: a box's size may not be read during another box's layout.
-              // shortcut: the peek keeps this place while the inspector scrolls under a resting pointer, until the
-              // pointer has left the id and the peek closes; follow the id at paint time if that ever shows.
+              // shortcut: the peek keeps this place while the inspector scrolls or the window resizes under it, until
+              // the pointer has left the id and the peek and focus has left both (a keyboard-opened peek can stay
+              // longer); follow the id at paint time if that ever shows.
               anchor: peek.anchorIn(Overlay.of(overlay).context.findRenderObject()),
               identifier: link.identifier,
               child: _ParentPeekCard(link: link, peek: peek, parent: parent, onCopy: copy, onSelect: select),

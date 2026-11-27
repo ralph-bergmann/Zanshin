@@ -1418,6 +1418,15 @@ void main() {
       await mouse.moveTo(tester.getCenter(peek));
       await tester.pump(const Duration(milliseconds: 400));
       expect(peek, findsOneWidget, reason: 'the pointer is on the peek');
+      final TextStyle lit = tester
+          .widget<Text>(find.descendant(of: link, matching: find.byType(Text)).first)
+          .textSpan!
+          .style!;
+      expect(
+        (lit.decorationStyle, lit.decorationColor, lit.color),
+        (TextDecorationStyle.solid, colors.accent, colors.text),
+        reason: 'the peek is open: the link stays lit',
+      );
       await mouse.moveTo(const Offset(4, 4));
       await tester.pump(const Duration(milliseconds: 140));
       expect(peek, findsOneWidget, reason: 'not yet 150 ms');
@@ -1433,6 +1442,17 @@ void main() {
       final FocusNode id = Focus.of(tester.element(find.descendant(of: link, matching: find.byType(Text)).first))
         ..requestFocus();
       await tester.pump();
+      await tester.pump(); // the core's focus-visible state lands a frame after the focus
+      final ZsColors colors = ZsColors.of(tester.element(link));
+      final TextStyle focused = tester
+          .widget<Text>(find.descendant(of: link, matching: find.byType(Text)).first)
+          .textSpan!
+          .style!;
+      expect(
+        (focused.decorationStyle, focused.decorationColor, focused.color),
+        (TextDecorationStyle.solid, colors.accent, colors.text),
+        reason: 'keyboard-focused: the link is lit',
+      );
       await tester.pump(const Duration(milliseconds: 460));
       await tester.pump(const Duration(milliseconds: 200));
       expect(peek, findsOneWidget);
@@ -1560,6 +1580,20 @@ void main() {
       await rest(tester, link);
       await tester.pump(const Duration(milliseconds: 600));
       expect(peek, findsNothing);
+      graph.drag.cancel();
+      await unmount(tester);
+    });
+
+    testWidgets('a drag that starts while the peek is open closes it', (tester) async {
+      await pump(tester);
+      await rest(tester, link);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(peek, findsOneWidget);
+      graph.drag.start(const GraphBookmarkDrag('main'), Offset.zero);
+      await tester.pump();
+      expect(peek, findsNothing);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(peek, findsNothing, reason: 'none opens again while the drag lasts');
       graph.drag.cancel();
       await unmount(tester);
     });
