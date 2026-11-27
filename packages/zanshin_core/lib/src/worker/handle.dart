@@ -945,7 +945,8 @@ final class RepoHandle {
   }
 
   /// Give the paths in [paths] the content they have in another commit
-  /// (Story 9.3) — the CLI's `jj restore`, whole-file only.
+  /// (Story 9.3) — the CLI's `jj restore`; with [tree], its interactive form
+  /// `jj restore -i`.
   ///
   /// A `null` [from]/[into]/[changesIn] applies the CLI's own defaults: if
   /// exactly one of [from]/[into] is given the other is `@`; if neither is, the
@@ -966,18 +967,33 @@ final class RepoHandle {
   /// written and `newOpId` is the pre-call op-log head. The working copy is
   /// snapshotted first, as by the CLI, so on-disk edits are part of `@`.
   ///
+  /// The tree arm: a non-null [tree] gives the destination that tree instead of
+  /// restoring [paths] (not with a non-empty [paths]). It is what [selectTree]
+  /// returned with [SelectTreeVerb.restore] for the destination, against the
+  /// restore's source tree — its `ShowEntry.parentTreeIds`, or in the [from] /
+  /// [into] form the source's `ShowEntry.treeIds` with `selectTree(from:)` =
+  /// [from], or `@`'s change id when only [into] is given (the source is then
+  /// `@`); the
+  /// listed files keep the destination's side, so list the complement of what
+  /// is restored. [right] is the destination's `ShowEntry.treeIds` the
+  /// selection saw (required). A source tree that is no longer `tree.left`, or
+  /// a destination tree that is no longer [right], refuses
+  /// `jj.stale_selection`; the operation is `restore into commit <hex>`.
+  ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.invalid_input`, `jj.change_not_found`,
   /// `jj.revset_resolution_error` (an ambiguous change-id prefix, a divergent
   /// change or a failing `revsets.short-prefixes` load), `jj.immutable`,
-  /// `jj.config_error`).
+  /// `jj.stale_selection`, `jj.config_error`).
   Future<MutationResult> restore({
     String? from,
     String? into,
     String? changesIn,
     List<String> paths = const <String>[],
     bool restoreDescendants = false,
+    TreeSelection? tree,
+    List<String> right = const <String>[],
   }) {
     if (_closed) {
       throw StateError('RepoHandle is already closed');
@@ -989,6 +1005,8 @@ final class RepoHandle {
       changesIn: changesIn,
       paths: paths,
       restoreDescendants: restoreDescendants,
+      tree: tree,
+      right: right,
     );
   }
 

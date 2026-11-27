@@ -3655,7 +3655,8 @@ impl Repo {
     }
 
     /// Gives the paths matching `paths` in one commit the content they have in another
-    /// (Story 9.3) — the CLI's `jj restore`, whole-file only.
+    /// (Story 9.3) — the CLI's `jj restore`, whole files; the interactive form (`jj restore -i`)
+    /// is the tree arm, [`Repo::restore_tree`].
     ///
     /// Default resolution is the CLI's (`cli/src/commands/restore.rs:120-138` @ v0.46.0):
     /// if either `from` or `into` is given the omitted one is `@`; if NEITHER is given the
@@ -3728,6 +3729,50 @@ impl Repo {
                 restore_descendants,
             )
         })
+    }
+
+    /// Gives the destination a GUI-selected tree — the CLI's `jj restore -i` with its builtin
+    /// diff editor, the tree arm of [`Repo::restore`].
+    ///
+    /// `from`, `into` and `changes_in` resolve with [`Repo::restore`]'s defaults, and the
+    /// destination must be rewritable. `tree` is what [`Repo::select_tree`] returned against the
+    /// restore's source tree — the destination's parent tree in the `changes_in` form, the
+    /// source's own tree in the `from`/`into` form ([`crate::SelectTreeOptions::from`] = `from`, or
+    /// `@`'s change id when only `into` is given, since the source is then `@`) — with
+    /// [`crate::SelectTreeVerb::Restore`]; the files listed there keep the destination's side, so
+    /// the GUI lists the complement of what it restores. `right` is the destination's tree ids the
+    /// selection saw ([`crate::ShowEntry::tree_ids`]). A source tree that is no longer `tree.left`,
+    /// or a destination tree that is no longer `right` (an edit folded in by the snapshot would be
+    /// lost), refuses as stale. A tree equal to the destination's writes NO operation ("Nothing
+    /// changed."; `new_op_id` is the pre-call head). Otherwise the destination gets the tree, its
+    /// descendants are rebased — or, with `restore_descendants`, reparented with their content
+    /// kept — and the operation is the CLI's `restore into commit <hex>`.
+    ///
+    /// The working copy is snapshotted first (Story 9.26) — see [`Repo::restore`].
+    ///
+    /// # Errors
+    ///
+    /// - [`crate::MutateError::InvalidInput`] — `changes_in` together with `from`/`into`, a `tree`
+    ///   of the wrong shape (see [`Repo::diffedit`]), or an empty or malformed `right` — before
+    ///   the snapshot, so nothing is written.
+    /// - [`crate::MutateError::ChangeNotFound`], [`crate::MutateError::RevsetResolutionError`],
+    ///   [`crate::MutateError::Immutable`], [`crate::MutateError::Config`] — as [`Repo::restore`].
+    /// - [`crate::MutateError::StaleSelection`] — the source tree is not `tree.left`, or then the
+    ///   destination's tree is not `right`.
+    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed (Story 9.26).
+    /// - [`crate::MutateError::NotAGitRepo`] — the colocated finish found no Git backend.
+    /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure, an unknown tree id
+    ///   among them.
+    #[must_use = "the Result must be used; drop it explicitly if intentional"]
+    pub fn restore_tree(
+        &mut self,
+        options: &crate::RestoreTreeOptions,
+    ) -> Result<crate::MutationResult, crate::MutateError> {
+        self.with_checked_verb(
+            cli_command::RESTORE,
+            crate::restore_tree::check_restore_tree_args(options),
+            |repo, ctx| crate::restore_tree::restore_tree(repo.workspace_mut(), ctx, options),
+        )
     }
 
     /// Moves each hunk of `from` into the closest commit in `destinations` where the
@@ -5805,6 +5850,7 @@ mod tests {
         records!(repo, TAG_TRACK, tag_track(&names, &names));
         records!(repo, TAG_UNTRACK, tag_untrack(&names, &names));
         records!(repo, RESTORE, restore(Some(none()), None, None, &[], false));
+        records!(repo, RESTORE, restore_tree(&crate::RestoreTreeOptions::default()));
         records!(repo, ABSORB, absorb(Some(none()), None, &[]));
         let squash = crate::SquashOptions {
             revision: Some(none()),
@@ -5857,6 +5903,7 @@ mod tests {
             (crate::SelectTreeVerb::Split, cli_command::SPLIT),
             (crate::SelectTreeVerb::Squash, cli_command::SQUASH),
             (crate::SelectTreeVerb::Diffedit, cli_command::DIFFEDIT),
+            (crate::SelectTreeVerb::Restore, cli_command::RESTORE),
         ] {
             repo.command = Some("zanshin test sentinel");
             let _ = repo.select_tree(&crate::SelectTreeOptions {

@@ -3134,6 +3134,7 @@ pub fn scenarios() -> Vec<Scenario> {
     .chain(simplify_parents_scenarios())
     .chain(resolve_scenarios())
     .chain(diffedit_scenarios())
+    .chain(restore_tree_scenarios())
     .chain(revert_scenarios())
     .chain(crate::git_scenarios::bookmark_tracking_scenarios())
     .chain(crate::git_scenarios::push_scenarios())
@@ -6402,6 +6403,80 @@ fn diffedit_scenarios() -> Vec<Scenario> {
                     diffedit_outcome(repo, s.change("@"), None, vec![f_sections(&[0, 2, 4])], options)
                 },
                 |_| args(&["diffedit", "--tool", "zs"]),
+            )
+        },
+    ]
+}
+
+/// `files` of the destination through `select_tree` (verb `Restore`) against its parent tree,
+/// then `restore_tree` with that tree. The CLI's editor diffs the destination against the source
+/// and the chosen sections take the source's side; Zanshin lists the COMPLEMENT, which takes the
+/// destination's side over the source tree — the same written tree.
+fn restore_tree_outcome(
+    repo: &mut zanshin_jj::Repo,
+    destination: zanshin_jj::ChangeId,
+    files: Vec<FileSelection>,
+    options: zanshin_jj::RestoreTreeOptions,
+) -> Outcome {
+    let shown = repo.show(Some(&destination.0), None).expect("show").swap_remove(0);
+    let (left, right) = (shown.parent_tree_ids, shown.tree_ids);
+    let tree = repo
+        .select_tree(&SelectTreeOptions {
+            revision: Some(destination),
+            from: None,
+            left: left.clone(),
+            files,
+            verb: Some(zanshin_jj::SelectTreeVerb::Restore),
+        })
+        .expect("select");
+    let _ = repo.take_warnings();
+    let result = repo.restore_tree(&zanshin_jj::RestoreTreeOptions {
+        tree: TreeSelection { tree, left },
+        right,
+        ..options
+    });
+    zanshin_outcome(repo, &result)
+}
+
+/// `jj restore --tool zs` (`-i` with an editor): on `@`, `-c D` with E rebased, and an editor that
+/// restores nothing. The tool keeps sections 1 and 3 of the destination — restoring section 2 —
+/// which Zanshin lists as sections 1 and 3.
+fn restore_tree_scenarios() -> Vec<Scenario> {
+    vec![
+        Scenario {
+            setup: SECTIONS_TOOL,
+            ..simple(
+                "restore_tree_tool_section_2",
+                |repo, _, s| {
+                    let options = zanshin_jj::RestoreTreeOptions::default();
+                    restore_tree_outcome(repo, s.change("@"), vec![f_sections(&[0, 4])], options)
+                },
+                |_| args(&["restore", "--tool", "zs"]),
+            )
+        },
+        Scenario {
+            setup: DIFFEDIT_CHILD_TOOL,
+            ..simple(
+                "restore_tree_changes_in",
+                |repo, _, s| {
+                    let options = zanshin_jj::RestoreTreeOptions {
+                        changes_in: Some(s.change("D")),
+                        ..Default::default()
+                    };
+                    restore_tree_outcome(repo, s.change("D"), vec![f_sections(&[0, 4])], options)
+                },
+                |s| verb_argv(s, "restore", &[("-c", "D")], &["--tool", "zs"]),
+            )
+        },
+        Scenario {
+            setup: UNCHANGED_TOOL,
+            ..simple(
+                "restore_tree_nothing_changed",
+                |repo, _, s| {
+                    let options = zanshin_jj::RestoreTreeOptions::default();
+                    restore_tree_outcome(repo, s.change("@"), vec![f_sections(&[0, 2, 4])], options)
+                },
+                |_| args(&["restore", "--tool", "zs"]),
             )
         },
     ]

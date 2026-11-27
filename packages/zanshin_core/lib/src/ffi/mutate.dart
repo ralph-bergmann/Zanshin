@@ -11,6 +11,7 @@ import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show FinishFacts, decodeEnvelopeErrorInternal, decodeFinishFactsInternal;
 import 'request_bytes.dart';
+import 'select_tree.dart' show SelectTreeVerb, TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
 import 'warning.dart';
 
 // This file owns the Dart half of the whole mutation surface: the Story 6.5
@@ -136,6 +137,11 @@ Uint8List zanshinRedo(int rawHandle, {bool allowCrossWorkspace = false}) =>
 /// be combined with [from]/[into]. An empty [paths] means all paths; entries are
 /// repo-relative PREFIXES — and an empty-STRING entry is the repository root, which
 /// prefixes everything, so `paths: ['']` matches all paths just as `paths: []` does.
+///
+/// A non-null [tree] is the tree arm, `jj restore -i`: the destination takes
+/// that tree — what `selectTree` returned with [SelectTreeVerb.restore] against
+/// the restore's source tree — and [right] is the destination's tree ids the
+/// selection saw (its `ShowEntry.treeIds`); not with a non-empty [paths].
 Uint8List zanshinRestore(
   int rawHandle, {
   String? from,
@@ -143,11 +149,17 @@ Uint8List zanshinRestore(
   String? changesIn,
   List<String> paths = const <String>[],
   bool restoreDescendants = false,
+  TreeSelection? tree,
+  List<String> right = const <String>[],
 }) {
   rejectInteriorNul(from, 'from');
   rejectInteriorNul(into, 'into');
   rejectInteriorNul(changesIn, 'changesIn');
   rejectInteriorNuls(paths, 'paths');
+  if (tree != null) {
+    rejectTreeSelectionNuls(tree);
+  }
+  rejectInteriorNuls(right, 'right');
   final Uint8List request = fbs.RestoreRequestObjectBuilder(
     kind: fbs.RequestKind.Restore,
     from: from,
@@ -155,6 +167,8 @@ Uint8List zanshinRestore(
     changesIn: changesIn,
     paths: paths,
     restoreDescendants: restoreDescendants,
+    tree: tree == null ? null : treeSelectionBuilder(tree),
+    right: tree == null ? null : right,
   ).toBytes();
   return withRequestBytes(request, (ptr, len) => readToken(zanshin_restore(rawHandle, ptr, len)));
 }

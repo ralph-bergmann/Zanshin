@@ -33,8 +33,9 @@ use crate::select_tree::{check_left, check_tree_selection, parse_tree_ids};
 use crate::snapshot::VerbContext;
 use crate::{ChangeId, TreeSelection};
 
-/// The stale-`right` refusal's reason.
-const STALE_RIGHT: &str = "The target's tree changed since the selection was made: re-read it and select again";
+/// The stale-`right` refusal's reason, shared with `restore_tree`.
+pub(crate) const STALE_RIGHT: &str =
+    "The target's tree changed since the selection was made: re-read it and select again";
 
 /// [`crate::Repo::diffedit`]'s arguments (Story 9.17) — the CLI's `jj diffedit` flags this verb
 /// ports. `revision` conflicts with `from` and `to`, as in the CLI.

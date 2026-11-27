@@ -275,6 +275,18 @@ table ChangeIdList {
 /// `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
 /// `restore_descendants` reparents children (preserving their content) instead of
 /// rebasing them.
+///
+/// The tree arm (`jj restore -i`, the GUI as the builtin diff editor): `tree` present makes the
+/// call write that tree into the destination instead of restoring `paths`.
+///   tree               what `zanshin_select_tree` returned with verb `Restore`, against the
+///                      restore's source tree (its `left`: the destination's parent tree, or
+///                      `from`'s own tree with from/into); the listed files keep the destination's
+///                      side; stale (`jj.stale_selection`) when the source tree is no longer `left`;
+///                      not with non-empty `paths` (`jj.invalid_input`)
+///   right              tree arm only: the destination's tree ids the selection saw — its
+///                      `ShowEntry.tree_ids`, hex in order; required (absent / empty / even count /
+///                      non-hex → `jj.invalid_input`); a destination tree that differs now refuses
+///                      `jj.stale_selection`, since restore replaces the whole tree
 table RestoreRequest {
   kind: RequestKind;
   from: string;
@@ -282,6 +294,8 @@ table RestoreRequest {
   changes_in: string;
   paths: [string];
   restore_descendants: bool;
+  tree: TreeSelection;
+  right: [string];
 }
 
 /// Arguments of `zanshin_absorb` (Story 9.3, FR-JJ-10a).
@@ -327,7 +341,7 @@ table FileSelection {
 
 /// The verb a `SelectTreeRequest` selects for (Story 9.41). `Unspecified` (0, the default) is no
 /// verb. Member order IS the wire value — APPEND only.
-enum SelectTreeVerb : ubyte { Unspecified, Commit, Split, Squash, Diffedit }
+enum SelectTreeVerb : ubyte { Unspecified, Commit, Split, Squash, Diffedit, Restore }
 
 /// Arguments of `zanshin_select_tree` (Story 9.50) — a hunk selection, applied as the CLI's
 /// builtin diff editor applies a choice.

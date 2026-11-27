@@ -33,7 +33,7 @@ use zanshin_ffi::status::zanshin_status;
 use zanshin_ffi::{
     FFI_INVALID_ARGUMENT, FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_CANCELLED, JJ_CHANGE_NOT_FOUND, JJ_CONFIG_ERROR,
     JJ_IMMUTABLE, JJ_INVALID_INPUT, JJ_NOTHING_TO_UNDO, JJ_REVSET_PARSE_ERROR, JJ_REVSET_RESOLUTION_ERROR,
-    JJ_UNDO_CROSS_WORKSPACE,
+    JJ_STALE_SELECTION, JJ_UNDO_CROSS_WORKSPACE,
 };
 use zanshin_jj::{resolve_revset, ChangeId, Repo};
 
@@ -155,6 +155,45 @@ fn restore_request_bytes(
             changes_in: changes_in_off,
             paths: Some(paths_vec),
             restore_descendants,
+            ..Default::default()
+        },
+    );
+    b.finish(req, None);
+    b.finished_data().to_vec()
+}
+
+/// Build a tree-arm `RestoreRequest` buffer (`jj restore -i`): `from` / `into` given, `tree`
+/// selected against `left`, the destination's `right`, and `paths`.
+fn restore_tree_request_bytes(from: &str, into: &str, tree: &str, left: &str, right: &str, paths: &[&str]) -> Vec<u8> {
+    let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
+    let mut list = |items: &[&str]| {
+        let offs: Vec<_> = items.iter().map(|s| b.create_string(s)).collect();
+        b.create_vector(&offs)
+    };
+    let tree_ids = list(&[tree]);
+    let left = list(&[left]);
+    let right = list(&[right]);
+    let paths = list(paths);
+    let tree = fbs::TreeSelection::create(
+        &mut b,
+        &fbs::TreeSelectionArgs {
+            tree_ids: Some(tree_ids),
+            labels: None,
+            left: Some(left),
+        },
+    );
+    let from = b.create_string(from);
+    let into = b.create_string(into);
+    let req = fbs::RestoreRequest::create(
+        &mut b,
+        &fbs::RestoreRequestArgs {
+            kind: fbs::RequestKind::Restore,
+            from: Some(from),
+            into: Some(into),
+            paths: Some(paths),
+            tree: Some(tree),
+            right: Some(right),
+            ..Default::default()
         },
     );
     b.finish(req, None);
@@ -1377,6 +1416,68 @@ fn restore_changes_in_combined_with_from_returns_jj_invalid_input() {
 
     assert!(!env.ok());
     assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_INVALID_INPUT));
+
+    close_handle(handle);
+    drop(fixture);
+}
+
+/// The tree arm (`jj restore -i`): a present `tree` reaches `Repo::restore_tree`. The destination
+/// takes the selected tree — `S`'s, not the source `A`'s the paths arm would write — and the
+/// operation is the CLI's; a `right` that is not the destination's tree refuses stale first.
+#[test]
+fn restore_with_a_tree_writes_the_selected_tree_and_refuses_a_stale_right() {
+    test_helpers::pin_test_env();
+    // SAFETY: handle is closed below, before `fixture` drops at end of scope.
+    let (fixture, handle, a_change, b_change, s_change) = unsafe { open_content_fixture() };
+    let a_tree = tree_hex_of_change(&fixture.path, &a_change);
+    let b_tree = tree_hex_of_change(&fixture.path, &b_change);
+    let s_tree = tree_hex_of_change(&fixture.path, &s_change);
+    let restore = |right: &str| {
+        let req = restore_tree_request_bytes(&a_change, &b_change, &s_tree, &a_tree, right, &[]);
+        let token = unsafe { zanshin_restore(handle, req.as_ptr(), req.len()) };
+        unsafe { read_and_free(token) }
+    };
+
+    let bytes = restore(&a_tree);
+    let env = parse_envelope(&bytes);
+    assert!(!env.ok());
+    assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_STALE_SELECTION));
+    assert_eq!(tree_hex_of_change(&fixture.path, &b_change), b_tree);
+
+    let bytes = restore(&b_tree);
+    let env = parse_envelope(&bytes);
+    assert!(env.ok(), "{:?}", env.error().and_then(|e| e.context()));
+    assert_eq!(tree_hex_of_change(&fixture.path, &b_change), s_tree);
+    let mut repo = Repo::open(&fixture.path).expect("reopen");
+    let head = repo.op_log(Some(1)).expect("op log").remove(0);
+    assert!(
+        head.description.starts_with("restore into commit "),
+        "{}",
+        head.description
+    );
+
+    close_handle(handle);
+    drop(fixture);
+}
+
+/// `tree` together with a non-empty `paths` refuses `jj.invalid_input`, writing nothing.
+#[test]
+fn restore_with_a_tree_and_paths_returns_jj_invalid_input() {
+    test_helpers::pin_test_env();
+    // SAFETY: handle is closed below, before `fixture` drops at end of scope.
+    let (fixture, handle, a_change, b_change, _) = unsafe { open_content_fixture() };
+    let a_tree = tree_hex_of_change(&fixture.path, &a_change);
+    let b_tree = tree_hex_of_change(&fixture.path, &b_change);
+
+    let req = restore_tree_request_bytes(&a_change, &b_change, &a_tree, &a_tree, &b_tree, &["a.txt"]);
+    let token = unsafe { zanshin_restore(handle, req.as_ptr(), req.len()) };
+    let bytes = unsafe { read_and_free(token) };
+    let env = parse_envelope(&bytes);
+
+    assert!(!env.ok());
+    assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_INVALID_INPUT));
+    assert!(env.precondition().is_none(), "refused before the snapshot");
+    assert_eq!(tree_hex_of_change(&fixture.path, &b_change), b_tree);
 
     close_handle(handle);
     drop(fixture);

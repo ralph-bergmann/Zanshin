@@ -155,17 +155,20 @@ pub enum SelectTreeVerb {
     Squash,
     /// `jj diffedit` ([`crate::Repo::diffedit`]).
     Diffedit,
+    /// `jj restore -i` ([`crate::Repo::restore_tree`]).
+    Restore,
 }
 
 impl SelectTreeVerb {
     /// The CLI command the verb plays.
     pub(crate) fn command(self) -> crate::cli_command::CliCommand {
-        use crate::cli_command::{COMMIT, DIFFEDIT, SPLIT, SQUASH};
+        use crate::cli_command::{COMMIT, DIFFEDIT, RESTORE, SPLIT, SQUASH};
         match self {
             Self::Commit => COMMIT,
             Self::Split => SPLIT,
             Self::Squash => SQUASH,
             Self::Diffedit => DIFFEDIT,
+            Self::Restore => RESTORE,
         }
     }
 }

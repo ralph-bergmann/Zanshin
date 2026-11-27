@@ -478,6 +478,9 @@ parity!(
     diffedit_from_to,
     diffedit_restore_descendants,
     diffedit_nothing_changed,
+    restore_tree_tool_section_2,
+    restore_tree_changes_in,
+    restore_tree_nothing_changed,
     revert_onto_wc,
     revert_two_revisions,
     revert_insert_after,
@@ -581,7 +584,7 @@ fn defined_ids() -> BTreeSet<&'static str> {
 #[test]
 fn every_scenario_has_a_test() {
     assert_eq!(SCENARIO_IDS.iter().copied().collect::<BTreeSet<_>>(), defined_ids());
-    assert_eq!(SCENARIO_IDS.len(), 505);
+    assert_eq!(SCENARIO_IDS.len(), 508);
 }
 
 #[test]

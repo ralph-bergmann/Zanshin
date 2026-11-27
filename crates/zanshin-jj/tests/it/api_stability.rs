@@ -2080,6 +2080,32 @@ fn resolve_and_diffedit_surface_resolves() {
         ) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>;
 }
 
+/// The `restore -i` surface: `restore_tree`'s options named field by field, its select-tree verb,
+/// and the verb as a `fn` pointer.
+#[test]
+fn restore_tree_surface_resolves() {
+    let options = zanshin_jj::RestoreTreeOptions {
+        from: Some(zanshin_jj::ChangeId("f".to_owned())),
+        into: None,
+        changes_in: None,
+        tree: sample_tree_selection(),
+        right: vec!["ab".to_owned()],
+        restore_descendants: true,
+    };
+    assert_eq!(options.clone(), options);
+    assert!(!zanshin_jj::RestoreTreeOptions::default().restore_descendants);
+    assert!(zanshin_jj::RestoreTreeOptions::default().right.is_empty());
+    assert_ne!(
+        zanshin_jj::SelectTreeVerb::Restore,
+        zanshin_jj::SelectTreeVerb::Diffedit
+    );
+    _ = zanshin_jj::Repo::restore_tree
+        as fn(
+            &mut zanshin_jj::Repo,
+            &zanshin_jj::RestoreTreeOptions,
+        ) -> Result<zanshin_jj::MutationResult, zanshin_jj::MutateError>;
+}
+
 /// The Story 9.18 surface: `revert`'s options named field by field, and the verb as a `fn`
 /// pointer.
 #[test]

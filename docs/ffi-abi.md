@@ -666,7 +666,7 @@ or no `# Errors` block.
 | `zanshin_new_change` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `ChangeIdList` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 6.5, 9.48, 10.44 |
 | `zanshin_edit` | `(uint64_t handle, const char *change_id)` | — | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.utf8_error`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 6.5 |
 | `zanshin_abandon` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `ChangeIdList` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 6.5 |
-| `zanshin_restore` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `RestoreRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.3 |
+| `zanshin_restore` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `RestoreRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.stale_selection`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.3, 10.53 |
 | `zanshin_absorb` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `AbsorbRequest` | `AbsorbResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.invalid_input`, `jj.change_not_found`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.3 |
 | `zanshin_squash` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `SquashRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.stale_selection`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.15 (+9.54, 9.50) |
 | `zanshin_squash_plan` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `SquashRequest` | `SquashPlan` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.stale_selection`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.15 (+9.54, 9.50) |
@@ -2319,7 +2319,8 @@ v0.46.0). The verbs then take that tree in their **tree arm**.
    diff against and split/squash/commit diff against, as hex tree ids in order (several for a
    conflicted merge of parents).
 2. **`SelectTreeRequest`** (`kind = SelectTree`): `revision` (absent = `@`), `left`, `verb`
-   (appended 2026-10-26: `SelectTreeVerb` `Commit` / `Split` / `Squash` / `Diffedit` — the call
+   (appended 2026-10-26: `SelectTreeVerb` `Commit` / `Split` / `Squash` / `Diffedit`, and
+   `Restore` appended 2026-11-27 for `jj restore -i` — the call
    resolves its config for that verb's CLI command, so a `--when.commands` scope for it applies;
    `Unspecified`, the default, resolves for no command; a value outside the enum is
    `ffi.invalid_argument`), `files` — per
@@ -2365,6 +2366,23 @@ editor not being launched. Dart: `RepoHandle.selectTree(...)` → `SelectedTree`
 
 `SelectTreeRequest.from` (Story 9.17) makes `from`'s OWN tree the diff's left side — `diffedit
 --from`; `left` is then that tree, `ShowEntry.tree_ids` (the revision's own tree, hex in order).
+
+**`RestoreRequest`'s tree arm** (`jj restore -i`, appended 2026-11-27): `tree: TreeSelection` and
+`right: [string]` are appended to the table. An old buffer without `tree` is the paths arm,
+unchanged. With `tree`, the destination (resolved as for the paths arm: `from` / `into`, else
+`changes_in`, else `@`) takes that tree: what `zanshin_select_tree` returned with verb `Restore`
+for the destination as `revision`, against the restore's source tree as `left` — the destination's
+`ShowEntry.parent_tree_ids`, or `from`'s `ShowEntry.tree_ids` with `SelectTreeRequest.from` =
+`from` in the `from` / `into` form. The listed files keep the destination's side, so the GUI lists
+the complement of what it restores; that writes the tree the CLI's `restore -i` writes for the same
+choice. `right` is the destination's `ShowEntry.tree_ids` the selection saw (required). Order: the
+destination must be rewritable (`jj.immutable`), THEN a source tree that is no longer `tree.left`,
+THEN a destination tree that is no longer `right`, is `jj.stale_selection` (restore replaces the
+whole tree). A tree equal to the destination's writes NO operation; otherwise descendants are
+rebased (reparented with `restore_descendants`) and the operation is `restore into commit <hex>`.
+`tree` with a non-empty `paths`, `changes_in` with `from` / `into`, a malformed tree, or an absent
+or malformed `right`: `jj.invalid_input` before the snapshot. Dart: `RepoHandle.restore(tree:,
+right:)` and `SelectTreeVerb.restore`.
 
 ## `zanshin_resolve_list`, `zanshin_resolve`, `zanshin_diffedit` (Story 9.17)
 

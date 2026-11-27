@@ -102,13 +102,17 @@ enum SelectTreeVerb {
   squash,
 
   /// `jj diffedit`.
-  diffedit;
+  diffedit,
+
+  /// `jj restore -i`.
+  restore;
 
   fbs.SelectTreeVerb get _wire => switch (this) {
     SelectTreeVerb.commit => fbs.SelectTreeVerb.Commit,
     SelectTreeVerb.split => fbs.SelectTreeVerb.Split,
     SelectTreeVerb.squash => fbs.SelectTreeVerb.Squash,
     SelectTreeVerb.diffedit => fbs.SelectTreeVerb.Diffedit,
+    SelectTreeVerb.restore => fbs.SelectTreeVerb.Restore,
   };
 }
 

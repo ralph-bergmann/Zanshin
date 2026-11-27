@@ -101,6 +101,7 @@ mod remotes;
 mod remotes_write;
 mod repo;
 mod resolve;
+mod restore_tree;
 mod revert;
 mod revset;
 mod revset_search;

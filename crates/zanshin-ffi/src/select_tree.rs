@@ -125,6 +125,7 @@ fn select_tree_verb(verb: fbs::SelectTreeVerb) -> Result<Option<SelectTreeVerb>,
         fbs::SelectTreeVerb::Split => Ok(Some(SelectTreeVerb::Split)),
         fbs::SelectTreeVerb::Squash => Ok(Some(SelectTreeVerb::Squash)),
         fbs::SelectTreeVerb::Diffedit => Ok(Some(SelectTreeVerb::Diffedit)),
+        fbs::SelectTreeVerb::Restore => Ok(Some(SelectTreeVerb::Restore)),
         other => Err(FfiErrorObj {
             report: None,
             hints: Vec::new(),
@@ -355,6 +356,7 @@ mod tests {
             (fbs::SelectTreeVerb::Split, Some(SelectTreeVerb::Split)),
             (fbs::SelectTreeVerb::Squash, Some(SelectTreeVerb::Squash)),
             (fbs::SelectTreeVerb::Diffedit, Some(SelectTreeVerb::Diffedit)),
+            (fbs::SelectTreeVerb::Restore, Some(SelectTreeVerb::Restore)),
         ] {
             assert_eq!(read(wire).expect("valid").verb, expected, "{wire:?}");
         }

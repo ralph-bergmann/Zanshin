@@ -843,11 +843,20 @@ final class RestoreCommand extends WorkerCommand implements HandleScopedCommand 
     required this.changesIn,
     required this.paths,
     required this.restoreDescendants,
+    required this.tree,
+    required this.right,
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
   @override
   final int handleId;
+
+  /// The tree arm (`jj restore -i`): the selected tree and the `left` it was
+  /// selected against; `null` = the paths arm.
+  final TreeSelection? tree;
+
+  /// The tree arm's destination tree ids the selection saw.
+  final List<String> right;
 
   /// Source revision, jj reverse-hex change id; `null` = `@` (or, when [into]
   /// and [changesIn] are also `null`, the destination's parent tree).

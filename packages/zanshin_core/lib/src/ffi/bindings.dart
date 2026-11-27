@@ -3967,8 +3967,15 @@ external ffi.Pointer<ZanshinBuf> zanshin_resolve_list(
 );
 
 /// Give the paths selected by the request the content they have in another commit, in the
-/// repo referenced by `handle` — the CLI's `jj restore`, whole-file only (no interactive
-/// or hunk selection).
+/// repo referenced by `handle` — the CLI's `jj restore`; with `tree`, its interactive form
+/// `jj restore -i` with the GUI as the builtin diff editor.
+///
+/// The tree arm: a present `tree` (what `zanshin_select_tree` returned with verb `Restore`,
+/// against the restore's source tree) and `right` (the destination's `ShowEntry.tree_ids` the
+/// selection saw, required) give the destination that tree; a source tree that is no longer
+/// `tree.left`, or then a destination tree that is no longer `right`, is stale. The defaults,
+/// the no-op, the descendant pass and the operation (`restore into commit <hex>`) are the paths
+/// arm's. `tree` cannot be combined with a non-empty `paths`.
 ///
 /// The arguments cross as a `RestoreRequest` `FlatBuffers` request buffer (ADR-0001
 /// composite-input pattern). An ABSENT string is the wire form of "the user did not supply
@@ -3988,9 +3995,12 @@ external ffi.Pointer<ZanshinBuf> zanshin_resolve_list(
 /// - `ffi.null_pointer` — `data` is a null pointer.
 /// - `ffi.invalid_argument` — `data` does not verify as a `RestoreRequest` buffer, or its `kind`
 /// is not `Restore`, i.e. the buffer was built for a different wrapper.
-/// - `jj.invalid_input` — `changes_in` was combined with `from`/`into` (clap's refusal: before the
-/// snapshot, nothing written, no `precondition`), or a `paths` entry is not a valid repo path;
-/// detail in `context`.
+/// - `jj.invalid_input` — `changes_in` was combined with `from`/`into`, `tree` with a non-empty
+/// `paths`, or (tree arm) a `tree` of the wrong shape or an absent / malformed `right` (clap's
+/// refusal: before the snapshot, nothing written, no `precondition`); or a `paths` entry is not
+/// a valid repo path; detail in `context`.
+/// - `jj.stale_selection` — (tree arm) the source tree is not the selection's `left`, or the
+/// destination's tree is not `right`; detail in `context`.
 /// - `jj.revset_resolution_error` — an absent one's `@` default in a workspace with no
 /// working-copy commit; the CLI's text in `context`.
 /// - `jj.change_not_found` — `from`, `into` or `changes_in` is malformed, carried by no

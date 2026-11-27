@@ -979,17 +979,17 @@ class RepoGraphActions implements GraphActions {
   static Future<MutationResult> _commitTree(RepoHandle handle, List<String> message, HunkChoice hunks) async =>
       handle.commit(message: message, tree: await _tree(handle, null, hunks, SelectTreeVerb.commit));
 
-  /// `jj restore -i`: the tree [keep] selects in [changesIn] (`null`: @), written by `diffedit` — a change edited
-  /// since its [right] tree refuses `jj.stale_selection`.
+  /// `jj restore -i`: the tree [keep] selects in [changesIn] (`null`: @), written by restore's tree arm — a change
+  /// edited since its [right] tree refuses `jj.stale_selection`.
   static Future<MutationResult> _restoreTree(
     RepoHandle handle,
     String? changesIn,
     HunkChoice keep,
     List<String> right,
-  ) async => handle.diffedit(
-    tree: await _tree(handle, changesIn, keep, SelectTreeVerb.diffedit),
+  ) async => handle.restore(
+    changesIn: changesIn,
+    tree: await _tree(handle, changesIn, keep, SelectTreeVerb.restore),
     right: right,
-    revision: changesIn,
   );
 
   /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the

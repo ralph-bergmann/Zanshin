@@ -405,7 +405,8 @@ enum SelectTreeVerb {
   Commit(1),
   Split(2),
   Squash(3),
-  Diffedit(4);
+  Diffedit(4),
+  Restore(5);
 
   final int value;
   const SelectTreeVerb(this.value);
@@ -422,6 +423,8 @@ enum SelectTreeVerb {
         return SelectTreeVerb.Squash;
       case 4:
         return SelectTreeVerb.Diffedit;
+      case 5:
+        return SelectTreeVerb.Restore;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -430,7 +433,7 @@ enum SelectTreeVerb {
   static SelectTreeVerb? _createOrNull(int? value) => value == null ? null : SelectTreeVerb.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 4;
+  static const int maxValue = 5;
   static const fb.Reader<SelectTreeVerb> reader = _SelectTreeVerbReader();
 }
 
@@ -3043,6 +3046,18 @@ class ChangeIdListObjectBuilder extends fb.ObjectBuilder {
 ///  `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
 ///  `restore_descendants` reparents children (preserving their content) instead of
 ///  rebasing them.
+///
+///  The tree arm (`jj restore -i`, the GUI as the builtin diff editor): `tree` present makes the
+///  call write that tree into the destination instead of restoring `paths`.
+///    tree               what `zanshin_select_tree` returned with verb `Restore`, against the
+///                       restore's source tree (its `left`: the destination's parent tree, or
+///                       `from`'s own tree with from/into); the listed files keep the destination's
+///                       side; stale (`jj.stale_selection`) when the source tree is no longer `left`;
+///                       not with non-empty `paths` (`jj.invalid_input`)
+///    right              tree arm only: the destination's tree ids the selection saw — its
+///                       `ShowEntry.tree_ids`, hex in order; required (absent / empty / even count /
+///                       non-hex → `jj.invalid_input`); a destination tree that differs now refuses
+///                       `jj.stale_selection`, since restore replaces the whole tree
 class RestoreRequest {
   RestoreRequest._(this._bc, this._bcOffset);
   factory RestoreRequest(List<int> bytes) {
@@ -3061,10 +3076,12 @@ class RestoreRequest {
   String? get changesIn => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 10);
   List<String>? get paths => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 12);
   bool get restoreDescendants => const fb.BoolReader().vTableGet(_bc, _bcOffset, 14, false);
+  TreeSelection? get tree => TreeSelection.reader.vTableGetNullable(_bc, _bcOffset, 16);
+  List<String>? get right => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 18);
 
   @override
   String toString() {
-    return 'RestoreRequest{kind: ${kind}, from: ${from}, into: ${into}, changesIn: ${changesIn}, paths: ${paths}, restoreDescendants: ${restoreDescendants}}';
+    return 'RestoreRequest{kind: ${kind}, from: ${from}, into: ${into}, changesIn: ${changesIn}, paths: ${paths}, restoreDescendants: ${restoreDescendants}, tree: ${tree}, right: ${right}}';
   }
 }
 
@@ -3081,7 +3098,7 @@ class RestoreRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(6);
+    fbBuilder.startTable(8);
   }
 
   int addKind(RequestKind? kind) {
@@ -3114,6 +3131,16 @@ class RestoreRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addTreeOffset(int? offset) {
+    fbBuilder.addOffset(6, offset);
+    return fbBuilder.offset;
+  }
+
+  int addRightOffset(int? offset) {
+    fbBuilder.addOffset(7, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -3126,6 +3153,8 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
   final String? _changesIn;
   final List<String>? _paths;
   final bool? _restoreDescendants;
+  final TreeSelectionObjectBuilder? _tree;
+  final List<String>? _right;
 
   RestoreRequestObjectBuilder({
     RequestKind? kind,
@@ -3134,12 +3163,16 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
     String? changesIn,
     List<String>? paths,
     bool? restoreDescendants,
+    TreeSelectionObjectBuilder? tree,
+    List<String>? right,
   }) : _kind = kind,
        _from = from,
        _into = into,
        _changesIn = changesIn,
        _paths = paths,
-       _restoreDescendants = restoreDescendants;
+       _restoreDescendants = restoreDescendants,
+       _tree = tree,
+       _right = right;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -3148,13 +3181,17 @@ class RestoreRequestObjectBuilder extends fb.ObjectBuilder {
     final int? intoOffset = _into == null ? null : fbBuilder.writeString(_into!);
     final int? changesInOffset = _changesIn == null ? null : fbBuilder.writeString(_changesIn!);
     final int? pathsOffset = _paths == null ? null : fbBuilder.writeList(_paths!.map(fbBuilder.writeString).toList());
-    fbBuilder.startTable(6);
+    final int? treeOffset = _tree?.getOrCreateOffset(fbBuilder);
+    final int? rightOffset = _right == null ? null : fbBuilder.writeList(_right!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(8);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, fromOffset);
     fbBuilder.addOffset(2, intoOffset);
     fbBuilder.addOffset(3, changesInOffset);
     fbBuilder.addOffset(4, pathsOffset);
     fbBuilder.addBool(5, _restoreDescendants);
+    fbBuilder.addOffset(6, treeOffset);
+    fbBuilder.addOffset(7, rightOffset);
     return fbBuilder.endTable();
   }
 

@@ -1151,6 +1151,7 @@ void main() {
         ),
       );
       expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect((await repo.handle.opLog(limit: 1)).single.description, startsWith('restore into commit '));
       expect((await repo.handle.status()).workingCopyChangeId, at);
       expect(await addedLines(repo, at), <String>['one\n', 'three\n']);
     });
@@ -1200,6 +1201,7 @@ void main() {
         ),
       );
       expect(result, isA<GraphActionDone>(), reason: result is GraphActionRefused ? '${result.error}' : null);
+      expect((await repo.handle.opLog(limit: 1)).single.description, startsWith('restore into commit '));
       expect(await addedLines(repo, below), <String>['one\n', 'three\n']);
       final ShowEntry child = (await repo.handle.show(revset: at)).single;
       expect((await repo.handle.status()).workingCopyChangeId, at);

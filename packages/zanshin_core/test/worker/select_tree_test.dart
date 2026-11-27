@@ -148,6 +148,35 @@ void main() {
       await select(null);
     });
 
+    test('a_restore_scope_reaches_select_tree_for_the_restore_verb_only', () async {
+      final List<String> left = await leftOf(at);
+      final String root = tempDir.resolveSymbolicLinksSync();
+      final ConfigFileText repoConfig = await worker.configFileRead(
+        const ConfigScopeTarget(ConfigScope.repo),
+        workspaceRoot: root,
+      );
+      // An `immutable_heads()` that does not parse faults the start-up of the verbs the scope reaches.
+      await worker.configFileWrite(
+        repoConfig.path,
+        '[[--scope]]\n--when.commands = ["restore"]\n[--scope.revset-aliases]\n"immutable_heads()" = "("\n',
+        workspaceRoot: root,
+      );
+      Future<SelectedTree> select(SelectTreeVerb? verb) => repo.selectTree(
+        left: left,
+        files: const [
+          FileSelection.hunks('f.txt', [section1, section3]),
+        ],
+        verb: verb,
+      );
+
+      await expectLater(
+        select(SelectTreeVerb.restore),
+        throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.config_error')),
+      );
+      await select(SelectTreeVerb.diffedit);
+      await select(null);
+    });
+
     test('a_stale_left_is_refused_with_jj_stale_selection', () async {
       final List<String> left = await leftOf(at);
       final SelectedTree tree = await selectOneAndThree(left);

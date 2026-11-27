@@ -1455,6 +1455,7 @@ class ZanshinWorker {
   /// A `null` [from]/[into]/[changesIn] applies the CLI's own defaults — see
   /// [RepoHandle.restore]. If the resulting tree already equals the
   /// destination's, no operation is written and `newOpId` is the pre-call head.
+  /// A non-null [tree] is the tree arm (`jj restore -i`) with its [right].
   ///
   /// Sends a [RestoreCommand] via [send] and decodes the returned FlatBuffers
   /// `Envelope<MutationResult>` bytes into a [repo_ffi_mutate.MutationResult].
@@ -1470,6 +1471,8 @@ class ZanshinWorker {
     String? changesIn,
     List<String> paths = const <String>[],
     bool restoreDescendants = false,
+    repo_ffi_select_tree.TreeSelection? tree,
+    List<String> right = const <String>[],
   }) async {
     final Uint8List bytes = await send(
       RestoreCommand(
@@ -1480,6 +1483,8 @@ class ZanshinWorker {
         changesIn: changesIn,
         paths: paths,
         restoreDescendants: restoreDescendants,
+        tree: tree,
+        right: right,
       ),
     );
     return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
@@ -4419,6 +4424,8 @@ void _workerEntry(_WorkerInit init) {
           :final String? changesIn,
           :final List<String> paths,
           :final bool restoreDescendants,
+          :final repo_ffi_select_tree.TreeSelection? tree,
+          :final List<String> right,
         ):
           final int? raw = handles[handleId]; // lookup — never remove
           if (raw == null) {
@@ -4433,6 +4440,8 @@ void _workerEntry(_WorkerInit init) {
               changesIn: changesIn,
               paths: paths,
               restoreDescendants: restoreDescendants,
+              tree: tree,
+              right: right,
             );
             responseSP.send((commandId, BufferResult(bytes)));
           }

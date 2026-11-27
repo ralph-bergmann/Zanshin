@@ -622,18 +622,19 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_SELECT_TREE_VERB: u8 = 4;
+        pub const ENUM_MAX_SELECT_TREE_VERB: u8 = 5;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_SELECT_TREE_VERB: [SelectTreeVerb; 5] = [
+        pub const ENUM_VALUES_SELECT_TREE_VERB: [SelectTreeVerb; 6] = [
             SelectTreeVerb::Unspecified,
             SelectTreeVerb::Commit,
             SelectTreeVerb::Split,
             SelectTreeVerb::Squash,
             SelectTreeVerb::Diffedit,
+            SelectTreeVerb::Restore,
         ];
 
         /// The verb a `SelectTreeRequest` selects for (Story 9.41). `Unspecified` (0, the default) is no
@@ -648,15 +649,17 @@ pub mod zanshin {
             pub const Split: Self = Self(2);
             pub const Squash: Self = Self(3);
             pub const Diffedit: Self = Self(4);
+            pub const Restore: Self = Self(5);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 4;
+            pub const ENUM_MAX: u8 = 5;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::Unspecified,
                 Self::Commit,
                 Self::Split,
                 Self::Squash,
                 Self::Diffedit,
+                Self::Restore,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -666,6 +669,7 @@ pub mod zanshin {
                     Self::Split => Some("Split"),
                     Self::Squash => Some("Squash"),
                     Self::Diffedit => Some("Diffedit"),
+                    Self::Restore => Some("Restore"),
                     _ => None,
                 }
             }
@@ -6283,6 +6287,18 @@ pub mod zanshin {
         /// `paths` are repo-relative paths interpreted as PREFIXES; empty/absent = all paths.
         /// `restore_descendants` reparents children (preserving their content) instead of
         /// rebasing them.
+        ///
+        /// The tree arm (`jj restore -i`, the GUI as the builtin diff editor): `tree` present makes the
+        /// call write that tree into the destination instead of restoring `paths`.
+        ///   tree               what `zanshin_select_tree` returned with verb `Restore`, against the
+        ///                      restore's source tree (its `left`: the destination's parent tree, or
+        ///                      `from`'s own tree with from/into); the listed files keep the destination's
+        ///                      side; stale (`jj.stale_selection`) when the source tree is no longer `left`;
+        ///                      not with non-empty `paths` (`jj.invalid_input`)
+        ///   right              tree arm only: the destination's tree ids the selection saw — its
+        ///                      `ShowEntry.tree_ids`, hex in order; required (absent / empty / even count /
+        ///                      non-hex → `jj.invalid_input`); a destination tree that differs now refuses
+        ///                      `jj.stale_selection`, since restore replaces the whole tree
         pub struct RestoreRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -6304,6 +6320,8 @@ pub mod zanshin {
             pub const VT_CHANGES_IN: ::flatbuffers::VOffsetT = 10;
             pub const VT_PATHS: ::flatbuffers::VOffsetT = 12;
             pub const VT_RESTORE_DESCENDANTS: ::flatbuffers::VOffsetT = 14;
+            pub const VT_TREE: ::flatbuffers::VOffsetT = 16;
+            pub const VT_RIGHT: ::flatbuffers::VOffsetT = 18;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -6315,6 +6333,12 @@ pub mod zanshin {
                 args: &'args RestoreRequestArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<RestoreRequest<'bldr>> {
                 let mut builder = RestoreRequestBuilder::new(_fbb);
+                if let Some(x) = args.right {
+                    builder.add_right(x);
+                }
+                if let Some(x) = args.tree {
+                    builder.add_tree(x);
+                }
                 if let Some(x) = args.paths {
                     builder.add_paths(x);
                 }
@@ -6395,6 +6419,27 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn tree(&self) -> Option<TreeSelection<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<TreeSelection>>(RestoreRequest::VT_TREE, None)
+                }
+            }
+            #[inline]
+            pub fn right(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(RestoreRequest::VT_RIGHT, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for RestoreRequest<'_> {
@@ -6410,6 +6455,8 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("changes_in", Self::VT_CHANGES_IN, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("paths", Self::VT_PATHS, false)?
      .visit_field::<bool>("restore_descendants", Self::VT_RESTORE_DESCENDANTS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<TreeSelection>>("tree", Self::VT_TREE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("right", Self::VT_RIGHT, false)?
      .finish();
                 Ok(())
             }
@@ -6422,6 +6469,9 @@ pub mod zanshin {
             pub paths:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub restore_descendants: bool,
+            pub tree: Option<::flatbuffers::WIPOffset<TreeSelection<'a>>>,
+            pub right:
+                Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
         }
         impl<'a> Default for RestoreRequestArgs<'a> {
             #[inline]
@@ -6433,6 +6483,8 @@ pub mod zanshin {
                     changes_in: None,
                     paths: None,
                     restore_descendants: false,
+                    tree: None,
+                    right: None,
                 }
             }
         }
@@ -6476,6 +6528,19 @@ pub mod zanshin {
                     .push_slot::<bool>(RestoreRequest::VT_RESTORE_DESCENDANTS, restore_descendants, false);
             }
             #[inline]
+            pub fn add_tree(&mut self, tree: ::flatbuffers::WIPOffset<TreeSelection<'b>>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<TreeSelection>>(RestoreRequest::VT_TREE, tree);
+            }
+            #[inline]
+            pub fn add_right(
+                &mut self,
+                right: ::flatbuffers::WIPOffset<::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>>,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(RestoreRequest::VT_RIGHT, right);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> RestoreRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 RestoreRequestBuilder {
@@ -6499,6 +6564,8 @@ pub mod zanshin {
                 ds.field("changes_in", &self.changes_in());
                 ds.field("paths", &self.paths());
                 ds.field("restore_descendants", &self.restore_descendants());
+                ds.field("tree", &self.tree());
+                ds.field("right", &self.right());
                 ds.finish()
             }
         }

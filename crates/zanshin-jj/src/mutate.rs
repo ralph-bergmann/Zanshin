@@ -1884,10 +1884,60 @@ pub(crate) struct RestorePlan {
     pub(crate) restored: Option<SelectedTree>,
 }
 
+/// `jj restore`'s two ends, as [`restore_endpoints`] resolves them.
+pub(crate) struct RestoreEndpoints {
+    /// The destination commit.
+    pub(crate) to_commit: Commit,
+    /// The source tree: `from`'s own tree, or the destination's parent tree.
+    pub(crate) from_tree: jj_lib::merged_tree::MergedTree,
+    /// The source commits: `from`, or the destination's parents.
+    pub(crate) from_commits: Vec<Commit>,
+}
+
+/// `jj restore`'s endpoints (`restore.rs:122-139` @ v0.47.0), shared by the paths arm
+/// ([`plan_restore`]) and the tree arm (`restore_tree`): `into` then `from` resolved with the
+/// CLI's defaults (see [`restore`]), then the rewritability guard on the destination.
+///
+/// # Errors
+///
+/// As [`restore`] for the resolution and the guard.
+pub(crate) fn restore_endpoints(
+    tx: &Transaction,
+    workspace_name: &WorkspaceName,
+    templates: &Templates<'_>,
+    from: Option<&ChangeId>,
+    into: Option<&ChangeId>,
+    changes_in: Option<&ChangeId>,
+) -> Result<RestoreEndpoints, MutateError> {
+    let prefixes = templates.prefixes();
+    let endpoints = if from.is_some() || into.is_some() {
+        let to_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, into)?;
+        let from_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, from)?;
+        RestoreEndpoints {
+            to_commit,
+            from_tree: from_commit.tree(),
+            from_commits: vec![from_commit],
+        }
+    } else {
+        let to_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, changes_in)?;
+        let from_tree = pollster::block_on(to_commit.parent_tree(tx.repo().index())).map_err(be)?;
+        let from_commits = pollster::block_on(to_commit.parents()).map_err(be)?;
+        RestoreEndpoints {
+            to_commit,
+            from_tree,
+            from_commits,
+        }
+    };
+    // CLI parity (`restore.rs:139` @ v0.47.0): the rewritability guard runs BEFORE any matcher or
+    // tree work, so an immutable destination costs no diffing and writes no blobs.
+    guard_rewritable(tx, templates, std::slice::from_ref(endpoints.to_commit.id()))?;
+    Ok(endpoints)
+}
+
 /// `jj restore`'s plan (`restore.rs:121-183` @ v0.46.0), shared by [`restore`] and
-/// `drop_actions`' restore row (Story 9.31 follow-on): `into` then `from` resolved with the
-/// CLI's defaults (see [`restore`]), the rewritability guard on the destination, the matcher,
-/// the selected tree, the unmatched-paths warning, and the same-tree check. Writes nothing.
+/// `drop_actions`' restore row (Story 9.31 follow-on): the endpoints ([`restore_endpoints`]), the
+/// matcher, the selected tree, the unmatched-paths warning, and the same-tree check. Writes
+/// nothing.
 ///
 /// # Errors
 ///
@@ -1901,23 +1951,12 @@ pub(crate) fn plan_restore(
     changes_in: Option<&ChangeId>,
     paths: &[String],
 ) -> Result<RestorePlan, MutateError> {
-    let workspace_name = workspace.workspace_name();
     let templates = ctx.templates(workspace);
-    let prefixes = templates.prefixes();
-    let (to_commit, from_tree, from_commits) = if from.is_some() || into.is_some() {
-        let to_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, into)?;
-        let from_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, from)?;
-        let from_tree = from_commit.tree();
-        (to_commit, from_tree, vec![from_commit])
-    } else {
-        let to_commit = resolve_or_wc(tx.repo(), workspace_name, prefixes, changes_in)?;
-        let from_tree = pollster::block_on(to_commit.parent_tree(tx.repo().index())).map_err(be)?;
-        let from_commits = pollster::block_on(to_commit.parents()).map_err(be)?;
-        (to_commit, from_tree, from_commits)
-    };
-    // CLI parity (`restore.rs:139` @ v0.46.0): the rewritability guard runs BEFORE any matcher or
-    // tree work, so an immutable destination costs no diffing and writes no blobs.
-    guard_rewritable(tx, &templates, std::slice::from_ref(to_commit.id()))?;
+    let RestoreEndpoints {
+        to_commit,
+        from_tree,
+        from_commits,
+    } = restore_endpoints(tx, workspace.workspace_name(), &templates, from, into, changes_in)?;
 
     let matcher = build_matcher(paths)?;
     let to_tree = to_commit.tree();
@@ -1956,7 +1995,8 @@ pub(crate) fn check_restore_args(
 }
 
 /// Gives the paths matching `paths` in the destination commit the content they have in the
-/// source commit (Story 9.3) — the CLI's `jj restore`, whole-file only.
+/// source commit (Story 9.3) — the CLI's `jj restore`, its paths arm; the interactive form
+/// (`jj restore -i`) is the tree arm, `restore_tree`.
 ///
 /// Default resolution mirrors `cli/src/commands/restore.rs:120-138` @ v0.46.0 exactly:
 ///
@@ -1975,8 +2015,9 @@ pub(crate) fn check_restore_args(
 /// replaced by `has_changes()`: `rewrite_commit(...).set_tree(same_tree).write()` already
 /// records a rewrite.
 ///
-/// There is NO interactive/hunk selection (epics.md:5536 scopes this to whole files); `@` is
-/// the working-copy commit the pre-verb snapshot has just brought up to date (Story 9.26).
+/// The paths arm selects whole files; a hunk selection goes through the tree arm,
+/// `restore_tree`. `@` is the working-copy commit the pre-verb snapshot has just brought up to
+/// date (Story 9.26).
 ///
 /// An explicitly named path that matches nothing in either tree warns
 /// (`jj.paths_unmatched`, `restore.rs:175-181` @ v0.46.0) after the rewritability guard and before the

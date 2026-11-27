@@ -332,6 +332,10 @@ struct RestoreRequestOwned {
     changes_in: Option<ChangeId>,
     paths: Vec<String>,
     restore_descendants: bool,
+    /// The tree arm (`jj restore -i`): present selects `Repo::restore_tree`.
+    tree: Option<zanshin_jj::TreeSelection>,
+    /// The tree arm's `right`; absent is empty, which `zanshin_jj` refuses.
+    right: Vec<String>,
 }
 
 /// Owned Rust form of an `AbsorbRequest` buffer (Story 9.3). `into` is a revset
@@ -348,6 +352,7 @@ struct AbsorbRequestOwned {
 /// - `ffi.null_pointer` — `data` is a null pointer.
 /// - `ffi.invalid_argument` — `data` does not verify as a `RestoreRequest` buffer, or its `kind`
 ///   is not `Restore`.
+/// - `jj.invalid_input` — `tree` together with a non-empty `paths`.
 fn read_restore_request(data: *const u8, len: usize) -> Result<RestoreRequestOwned, FfiErrorObj> {
     reject_null_request(data)?;
     // SAFETY: caller-owned, borrowed for this call only (see the module comment above).
@@ -355,6 +360,18 @@ fn read_restore_request(data: *const u8, len: usize) -> Result<RestoreRequestOwn
     let req = flatbuffers::root_with_opts::<fbs::RestoreRequest>(&VerifierOptions::default(), bytes)
         .map_err(|e| invalid_request(&e))?;
     expect_request_kind(req.kind(), fbs::RequestKind::Restore)?;
+    let paths: Vec<String> = req.paths().into_iter().flatten().map(ToOwned::to_owned).collect();
+    let tree = req.tree().map(crate::select_tree::tree_selection);
+    if tree.is_some() && !paths.is_empty() {
+        return Err(FfiErrorObj {
+            report: None,
+            hints: Vec::new(),
+            code: JJ_INVALID_INPUT.to_owned(),
+            context: Some(
+                "paths cannot be combined with a selected tree: the tree already holds the selection".to_owned(),
+            ),
+        });
+    }
     Ok(RestoreRequestOwned {
         from: req.from().map(|s| ChangeId(s.to_owned())),
         // WHY the fully-qualified inherent call: the generated accessor is named after
@@ -362,8 +379,10 @@ fn read_restore_request(data: *const u8, len: usize) -> Result<RestoreRequestOwn
         // `req.into()` is ambiguous.
         into: fbs::RestoreRequest::into(&req).map(|s| ChangeId(s.to_owned())),
         changes_in: req.changes_in().map(|s| ChangeId(s.to_owned())),
-        paths: req.paths().into_iter().flatten().map(ToOwned::to_owned).collect(),
+        paths,
         restore_descendants: req.restore_descendants(),
+        tree,
+        right: crate::select_tree::strings(req.right()),
     })
 }
 
@@ -1657,8 +1676,15 @@ pub unsafe extern "C" fn zanshin_git_fetch(handle: u64, data: *const u8, len: us
 // ── Content ops (Story 9.3) ──────────────────────────────────────────────────
 
 /// Give the paths selected by the request the content they have in another commit, in the
-/// repo referenced by `handle` — the CLI's `jj restore`, whole-file only (no interactive
-/// or hunk selection).
+/// repo referenced by `handle` — the CLI's `jj restore`; with `tree`, its interactive form
+/// `jj restore -i` with the GUI as the builtin diff editor.
+///
+/// The tree arm: a present `tree` (what `zanshin_select_tree` returned with verb `Restore`,
+/// against the restore's source tree) and `right` (the destination's `ShowEntry.tree_ids` the
+/// selection saw, required) give the destination that tree; a source tree that is no longer
+/// `tree.left`, or then a destination tree that is no longer `right`, is stale. The defaults,
+/// the no-op, the descendant pass and the operation (`restore into commit <hex>`) are the paths
+/// arm's. `tree` cannot be combined with a non-empty `paths`.
 ///
 /// The arguments cross as a `RestoreRequest` `FlatBuffers` request buffer (ADR-0001
 /// composite-input pattern). An ABSENT string is the wire form of "the user did not supply
@@ -1678,9 +1704,12 @@ pub unsafe extern "C" fn zanshin_git_fetch(handle: u64, data: *const u8, len: us
 /// - `ffi.null_pointer` — `data` is a null pointer.
 /// - `ffi.invalid_argument` — `data` does not verify as a `RestoreRequest` buffer, or its `kind`
 ///   is not `Restore`, i.e. the buffer was built for a different wrapper.
-/// - `jj.invalid_input` — `changes_in` was combined with `from`/`into` (clap's refusal: before the
-///   snapshot, nothing written, no `precondition`), or a `paths` entry is not a valid repo path;
-///   detail in `context`.
+/// - `jj.invalid_input` — `changes_in` was combined with `from`/`into`, `tree` with a non-empty
+///   `paths`, or (tree arm) a `tree` of the wrong shape or an absent / malformed `right` (clap's
+///   refusal: before the snapshot, nothing written, no `precondition`); or a `paths` entry is not
+///   a valid repo path; detail in `context`.
+/// - `jj.stale_selection` — (tree arm) the source tree is not the selection's `left`, or the
+///   destination's tree is not `right`; detail in `context`.
 /// - `jj.revset_resolution_error` — an absent one's `@` default in a workspace with no
 ///   working-copy commit; the CLI's text in `context`.
 /// - `jj.change_not_found` — `from`, `into` or `changes_in` is malformed, carried by no
@@ -1717,9 +1746,19 @@ pub unsafe extern "C" fn zanshin_restore(handle: u64, data: *const u8, len: usiz
         let req = read_restore_request(data, len)?;
         // SAFETY: see `session_from_handle`.
         let session = unsafe { session_from_handle(handle) }?;
-        let result = session
-            .repo
-            .restore(req.from, req.into, req.changes_in, &req.paths, req.restore_descendants);
+        let result = match req.tree {
+            Some(tree) => session.repo.restore_tree(&zanshin_jj::RestoreTreeOptions {
+                from: req.from,
+                into: req.into,
+                changes_in: req.changes_in,
+                tree,
+                right: req.right,
+                restore_descendants: req.restore_descendants,
+            }),
+            None => session
+                .repo
+                .restore(req.from, req.into, req.changes_in, &req.paths, req.restore_descendants),
+        };
         precondition_envelope(&mut session.repo, result, map_mutate_err, ok_mutation_result)
     });
     vec_into_token(buf)

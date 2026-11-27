@@ -65,6 +65,7 @@ pub(crate) mod remote_changes;
 pub(crate) mod remotes;
 mod repo;
 pub(crate) mod resolve;
+pub(crate) mod restore_tree;
 pub(crate) mod revert;
 pub(crate) mod revset;
 pub(crate) mod revset_search;
@@ -145,6 +146,7 @@ pub use repo::{Backend, CreationOutcome, Repo, RepoError};
 pub use resolve::{
     ConflictHunk, ConflictedFile, ResolveList, ResolveListOptions, ResolveOptions, ResolveTool, ResolvedFile,
 };
+pub use restore_tree::RestoreTreeOptions;
 pub use revert::RevertOptions;
 pub use revset::{resolve_revset, RevsetError, RevsetErrorDetail, RevsetErrorKind, RevsetSpan, DEFAULT_LOG_REVSET};
 pub use revset_search::{FoundChange, FoundChanges, RevsetCount, RevsetCounts, RevsetSearchError};
