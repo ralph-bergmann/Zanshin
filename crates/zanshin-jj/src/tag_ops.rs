@@ -22,10 +22,12 @@
 //!   `jj.tag_remotes_unmatched`, `jj.tag_already_tracked`, `jj.tag_git_tracking_untrack` and
 //!   `jj.tag_not_tracked`.
 
+use jj_lib::commit::Commit;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_store::RefTarget;
 use jj_lib::ref_name::{RefName, RefNameBuf, RemoteRefSymbolBuf};
 use jj_lib::repo::Repo as _;
+use jj_lib::revset::{RemoteRefSymbolExpression, RevsetExpression};
 use jj_lib::str_util::{StringExpression, StringMatcher};
 use jj_lib::view::View;
 use jj_lib::workspace::Workspace;
@@ -121,6 +123,67 @@ pub(crate) fn set(
         Ok(())
     })?;
     Ok(finished.mutation)
+}
+
+/// The unsigned commits setting tag `name` on `revision` would make immutable (Story 11.30) — what
+/// sign-on-push then skips. `revision` is `tag set`'s `-r` (`None` = `@`).
+///
+/// jj-lib decides immutability: the immutable set is evaluated on a transaction with the tag set
+/// (dropped, never committed), minus the immutable set at head, so the user's
+/// `immutable_heads()` decides for this very name and moving a tag needs no special case. Of
+/// those, the commits on no remote bookmark that sign-on-push would sign
+/// ([`crate::push::needs_signing`]) are returned, in revset order; jj's `git` pseudo-remote counts
+/// as no remote. Empty when `git.sign-on-push` is off ([`crate::Repo::tag_unsigned`] checks that
+/// before the snapshot).
+///
+/// # Errors
+///
+/// - [`MutateError::InvalidInput`] — `name` is empty.
+/// - [`MutateError::Config`] — `git.sign-on-push` is not a boolean.
+/// - [`MutateError::ChangeNotFound`] / [`MutateError::RevsetResolutionError`] — `revision` does not
+///   resolve, or there is no `@` for its default.
+/// - [`MutateError::Backend`] — an underlying jj-lib failure.
+pub(crate) fn unsigned(
+    workspace: &Workspace,
+    ctx: &VerbContext,
+    name: &str,
+    revision: Option<&ChangeId>,
+) -> Result<Vec<crate::UnsignedCommit>, MutateError> {
+    let ref_names = validate_names("tag", "set", &[name.to_owned()])?;
+    if !crate::config::git_sign_on_push(&ctx.config).map_err(mutate::cfg)? {
+        return Ok(Vec::new());
+    }
+    let readonly = crate::snapshot::reload_head(workspace).map_err(mutate::be)?;
+    let prefixes = ctx.template_startup.id_prefix_context();
+    let target = crate::op_support::resolve_or_wc(readonly.as_ref(), workspace.workspace_name(), &prefixes, revision)
+        .map_err(|e| mutate::res(e, revision))?;
+    // The immutable set is closed under ancestors, so its heads stand for it in the transaction,
+    // where the commits are the same and only the tag moved.
+    let immutable_before = crate::push::collect_ids(readonly.as_ref(), &ctx.immutable.heads(), &prefixes)?;
+    let mut tx = crate::op_support::start_repo_transaction(&readonly, workspace.workspace_name());
+    for ref_name in &ref_names {
+        tx.repo_mut()
+            .set_local_tag_target(ref_name, RefTarget::normal(target.id().clone()));
+    }
+    // Without jj's `git` pseudo-remote, as jj's own `remote_bookmarks()`: in a colocated repo every
+    // local bookmark has a `name@git` ref, which says nothing about a push.
+    let on_remote = RevsetExpression::remote_bookmarks(
+        RemoteRefSymbolExpression {
+            name: StringExpression::all(),
+            remote: StringExpression::exact(jj_lib::git::REMOTE_NAME_FOR_LOCAL_GIT_REPO.as_str()).negated(),
+        },
+        None,
+    );
+    let newly_immutable = ctx
+        .immutable
+        .minus(&RevsetExpression::commits(immutable_before).ancestors())
+        .minus(&on_remote.ancestors());
+    let needs_signing = crate::push::needs_signing(tx.repo());
+    let commits: Vec<Commit> = crate::push::commits_of(tx.repo(), &newly_immutable, &prefixes)?
+        .into_iter()
+        .filter(|commit| needs_signing(commit))
+        .collect();
+    crate::push::unsigned_commits(tx.repo(), &prefixes, &commits)
 }
 
 /// Deletes the local tags matching `patterns` — the CLI's `jj tag delete` (`tag/delete.rs:43-75` @

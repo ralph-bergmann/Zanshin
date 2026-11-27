@@ -4651,6 +4651,46 @@ external ffi.Pointer<ZanshinBuf> zanshin_tag_track(
   int len,
 );
 
+/// The unsigned commits `jj tag set NAME -r REVISION` would make immutable, in the repo identified
+/// by `handle` — so `git.sign-on-push` would skip them (Story 11.30).
+///
+/// The arguments cross as a `TagUnsignedRequest` `FlatBuffers` request buffer: `name` is a DECODED
+/// tag name; `revision` ABSENT is `tag set`'s `-r` default `@`, present a jj reverse-hex CHANGE ID.
+/// The commits that become immutable with the tag set (jj-lib's immutable set on an uncommitted
+/// transaction, minus the one at head), on no remote bookmark (jj's `git` pseudo-remote counts as
+/// none), unsigned and own (`SignBehavior::Own`), in revset order. The name check and the effective
+/// `git.sign-on-push` come before the snapshot: with sign-on-push off the call returns EMPTY without
+/// snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and writes nothing
+/// else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on success.
+///
+/// # Errors
+/// - `ffi.null_pointer` — `data` is a null pointer.
+/// - `ffi.invalid_argument` — `data` does not verify as a `TagUnsignedRequest` buffer, or its
+/// `kind` is not `TagUnsigned`.
+/// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
+/// - `jj.invalid_input` — `name` is empty or absent (before the snapshot).
+/// - `jj.change_not_found` — with sign-on-push on, `revision` is malformed, unknown or hidden; the
+/// id in `context`.
+/// - `jj.revset_resolution_error` — with sign-on-push on, no `@` for `revision`'s default, or
+/// `revision` is ambiguous.
+/// - `jj.config_error` — `git.sign-on-push` is not a boolean, or the refresh or pre-verb snapshot
+/// faults as for `zanshin_bookmark_move`.
+/// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
+/// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
+///
+/// # Safety
+/// Same handle contract as `zanshin_tags`.
+/// `data` must be null or point to `len` bytes of a caller-owned buffer built and owned/freed by
+/// Dart (`fbs.TagUnsignedRequestObjectBuilder(...).toBytes()`); Rust only borrows it for the
+/// duration of the call.
+/// The returned token must be freed exactly once via `zanshin_buffer_free_token`.
+@ffi.Native<ffi.Pointer<ZanshinBuf> Function(ffi.Uint64, ffi.Pointer<ffi.Uint8>, ffi.UintPtr)>()
+external ffi.Pointer<ZanshinBuf> zanshin_tag_unsigned(
+  int handle,
+  ffi.Pointer<ffi.Uint8> data,
+  int len,
+);
+
 /// Stop tracking remote tags, in the repo referenced by `handle` — the CLI's `jj tag untrack`
 /// (Story 9.59).
 ///

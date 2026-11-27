@@ -66,7 +66,8 @@ enum _Sheet {
   change('Change allowed'),
   done('Done in part'),
   gitSwitcher('Git switcher'),
-  refused('Refused with hints');
+  refused('Refused with hints'),
+  signSkips('Sign-on-push skips immutable');
 
   const _Sheet(this.label);
 
@@ -179,19 +180,23 @@ GitPushResult _gitSwitcherPlan(PushRequest request, {required bool tracked}) {
 /// `fresh`'s change id (Story 11.22: the row names it before the commit id).
 const _freshChange = 'ovvzwvxvqnqnzzzzzzzzzzzzzzzzzzzz'; // l10n-ignore: demo data
 
-GitPushResult _result(Map<String, List<PushRef>> remotes, {List<PushCreatedBookmark> created = const []}) =>
-    GitPushResult(
-      remotes: <PushRemote>[
-        for (final MapEntry<String, List<PushRef>> remote in remotes.entries)
-          PushRemote(name: remote.key, refs: remote.value, alreadyMatches: const <PushRefName>[], finished: false),
-      ],
-      createdBookmarks: created,
-      hints: const <String>[],
-      nothingChanged: false,
-      dryRun: true,
-      recorded: false,
-      newOpId: 'op',
-    );
+GitPushResult _result(
+  Map<String, List<PushRef>> remotes, {
+  List<PushCreatedBookmark> created = const [],
+  PushSignPlan? signPlan,
+}) => GitPushResult(
+  signPlan: signPlan,
+  remotes: <PushRemote>[
+    for (final MapEntry<String, List<PushRef>> remote in remotes.entries)
+      PushRemote(name: remote.key, refs: remote.value, alreadyMatches: const <PushRefName>[], finished: false),
+  ],
+  createdBookmarks: created,
+  hints: const <String>[],
+  nothingChanged: false,
+  dryRun: true,
+  recorded: false,
+  newOpId: 'op',
+);
 
 /// Demo plans: `main` forward, `wip` skipped for its empty description, the tag `v1.5.0` new, `feature/ZAN-412`
 /// sideways and new on upstream.
@@ -201,11 +206,15 @@ class _DemoSync implements RemoteSync {
     this.done = false,
     this.gitSwitcher = false,
     this.refused = false,
+    this.signSkips = false,
   });
 
   final List<String> names;
   final bool done;
   final bool gitSwitcher;
+
+  /// `git.sign-on-push` is on and the dry run plans to skip tagged commits (Story 11.30).
+  final bool signSkips;
 
   /// Every push refuses with a context and two hints (Story 11.29).
   final bool refused;
@@ -230,7 +239,8 @@ class _DemoSync implements RemoteSync {
   Future<List<String>> remoteNames() async => names;
 
   @override
-  Future<PushConfig> pushConfig() async => const PushConfig(gitPushRevset: 'remote_bookmarks(remote=origin)..@');
+  Future<PushConfig> pushConfig() async =>
+      PushConfig(gitPushRevset: 'remote_bookmarks(remote=origin)..@', signOnPush: signSkips);
 
   @override
   NetworkOperation<GitFetchResult> fetch() => NetworkOperation<GitFetchResult>(
@@ -359,10 +369,30 @@ class _DemoSync implements RemoteSync {
               _ref('v1.5.0', kind: PushRefKind.tag, action: 'add to 9e8f7a6b5c4d'), // l10n-ignore: demo data
             ],
           },
-      }),
+      }, signPlan: signSkips ? _signPlan : null),
     );
   }
 }
+
+/// Story 11.30: what sign-on-push would do after `v1.5.0` was set on `main` — one commit signed, twelve tagged ones
+/// skipped (the sheet lists ten, then "and 2 more").
+final _signPlan = PushSignPlan(
+  toSign: const <UnsignedCommit>[
+    UnsignedCommit(
+      commitId: '7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', // l10n-ignore: demo data
+      changeId: 'ovknlmrozxywzzzzzzzzzzzzzzzzzzzz', // l10n-ignore: demo data
+      changePrefixLen: 2,
+    ),
+  ],
+  skipped: <UnsignedCommit>[
+    for (var i = 0; i < 12; i++)
+      UnsignedCommit(
+        commitId: '${'9e8f7a6b5c4d'.substring(i % 6)}${'0123456789ab' * 4}'.substring(0, 40),
+        changeId: '${'kpqxywzsvrtm'[i]}${'tnvoyqrwpmlk' * 3}'.substring(0, 32), // l10n-ignore: demo data
+        changePrefixLen: i.isEven ? 3 : 4,
+      ),
+  ],
+);
 
 /// The project window's "Opened" toast after a conversion (Story 11.22): nothing left untracked, one remote bookmark
 /// (Track), several with a warning (Track all) — the app's own [openReportToast].
@@ -505,6 +535,7 @@ class _SheetModel extends ChangeNotifier {
           done: sheet == _Sheet.done,
           gitSwitcher: sheet == _Sheet.gitSwitcher,
           refused: sheet == _Sheet.refused,
+          signSkips: sheet == _Sheet.signSkips,
         ),
         change: (id: 'ovknlmro', rev: '@'),
         onPushed: (_) {},
@@ -524,7 +555,7 @@ class _SheetModel extends ChangeNotifier {
   Future<void> _play() async {
     await pushSheet.load();
     switch (sheet) {
-      case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused:
+      case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused || _Sheet.signSkips:
         break;
       case _Sheet.remotes:
         pushSheet.toggleRemote('upstream');

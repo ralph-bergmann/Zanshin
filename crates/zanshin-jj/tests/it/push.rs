@@ -932,6 +932,86 @@ fn sign_on_push_signs_the_commits_to_push() {
     assert_eq!(outcome.new_op_id, w.head_op());
 }
 
+/// Story 11.30: the dry run names the commit sign-on-push would sign — through the one function
+/// the real push signs from — and the real push afterwards signs exactly it.
+#[test]
+fn the_dry_run_plans_what_sign_on_push_signs() {
+    let mut w = world();
+    w.add_repo_config(SIGN_ON_PUSH);
+    let third = advance_main(&mut w);
+    let (change, _) = w.change(&third);
+    let before = w.head_op();
+    let dry = w
+        .push(&GitPushArgs {
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("dry run");
+    assert_eq!(w.head_op(), before, "the dry run signs nothing");
+    let plan = dry.sign_plan.expect("planned");
+    assert!(plan.skipped.is_empty(), "{plan:?}");
+    assert_eq!(plan.to_sign.len(), 1, "{plan:?}");
+    assert_eq!(plan.to_sign[0].commit_id, third);
+    assert_eq!(plan.to_sign[0].change_id, change.0);
+    assert!(plan.to_sign[0].change_prefix_len > 0);
+    let outcome = w.push(&GitPushArgs::default()).expect("push");
+    assert_eq!(outcome.sign_plan, None, "a real push carries no plan");
+    assert_eq!(outcome.signing.expect("signed").updated_signatures, plan.to_sign.len());
+    let pushed = w.remote_refs()["refs/heads/main"].clone();
+    assert_eq!(w.change(&pushed).0, change, "the planned change is pushed");
+    assert!(w.is_signed(&pushed));
+}
+
+/// Story 11.30: a tag on the head makes every commit to push immutable — the dry run plans them as
+/// skipped and nothing to sign; without sign-on-push, and when nothing changed, there is no plan.
+#[test]
+fn the_dry_run_plans_the_skipped_immutable_commits() {
+    let dry = GitPushArgs {
+        dry_run: true,
+        ..Default::default()
+    };
+    let mut off = world();
+    advance_main(&mut off);
+    assert_eq!(off.push(&dry).expect("dry run").sign_plan, None, "sign-on-push off");
+
+    let mut w = world();
+    w.add_repo_config(SIGN_ON_PUSH);
+    let unchanged = w.push(&dry).expect("dry run");
+    assert!(unchanged.nothing_changed);
+    assert_eq!(unchanged.sign_plan, None, "nothing to push");
+    let third = advance_main(&mut w);
+    test_helpers::set_tag(&w.root, "v2", &[&third]);
+    w.reopen();
+    let plan = w.push(&dry).expect("dry run").sign_plan.expect("planned");
+    assert!(plan.to_sign.is_empty(), "{plan:?}");
+    let skipped: Vec<&str> = plan.skipped.iter().map(|c| c.commit_id.as_str()).collect();
+    assert_eq!(skipped, [third.as_str()]);
+    let aborted = w
+        .push(&GitPushArgs {
+            changes: vec!["@".to_owned()],
+            ..dry
+        })
+        .expect("dry run");
+    assert!(aborted.failure.is_some(), "an undescribed @ aborts");
+    assert_eq!(aborted.sign_plan, None, "an abort has no plan");
+}
+
+/// Story 11.30: a `git.sign-on-push` that is not a boolean does not refuse the dry run; it only
+/// has no plan.
+#[test]
+fn the_dry_run_has_no_plan_for_a_malformed_sign_on_push() {
+    let mut w = world();
+    w.add_repo_config("[git]\nsign-on-push = \"maybe\"\n");
+    advance_main(&mut w);
+    let dry = w
+        .push(&GitPushArgs {
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("dry run");
+    assert_eq!(dry.sign_plan, None);
+}
+
 /// A push that fails after signing keeps the signatures — the `sign commits before push`
 /// operation stays and is the outcome's `new_op_id` — while the `--change` bookmark, created for
 /// the push, goes with the push's transaction.

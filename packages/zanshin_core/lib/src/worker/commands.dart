@@ -1780,6 +1780,32 @@ final class TagSetCommand extends WorkerCommand implements HandleScopedCommand {
   final bool allowMove;
 }
 
+/// Read the unsigned commits setting tag [name] on [revision] would make
+/// immutable, so `git.sign-on-push` would skip them, in the repo identified by
+/// [handleId] (Story 11.30).
+///
+/// The worker looks up the raw handle in its Model-A table (read — never remove),
+/// calls `zanshinTagUnsigned(raw, …)`, and replies with a `BufferResult` carrying
+/// the FlatBuffers `Envelope<UnsignedCommits>` bytes.
+final class TagUnsignedCommand extends WorkerCommand implements HandleScopedCommand {
+  const TagUnsignedCommand({
+    required super.commandId,
+    required this.handleId,
+    required this.name,
+    required this.revision,
+  });
+
+  /// Opaque dense handle id assigned by the worker on open/init/clone.
+  @override
+  final int handleId;
+
+  /// The DECODED tag name.
+  final String name;
+
+  /// jj reverse-hex change id of the target; `null` = `@`.
+  final String? revision;
+}
+
 /// Delete local tags, in the repo identified by [handleId] (Story 9.59) — the
 /// CLI's `jj tag delete`.
 ///

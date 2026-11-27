@@ -11,7 +11,7 @@
 
 use flatbuffers::{FlatBufferBuilder, VerifierOptions};
 use tracing::debug;
-use zanshin_jj::{ChangeId, ConfigError, Tag, TagKind, ViewError};
+use zanshin_jj::{ChangeId, ConfigError, Tag, TagKind, UnsignedCommit, ViewError};
 
 use crate::bookmark_ops::strings;
 use crate::envelope::{
@@ -20,6 +20,7 @@ use crate::envelope::{
 };
 use crate::fbs;
 use crate::ffi_strings::{vec_into_token, ZanshinBuf};
+use crate::push::unsigned_commits_vector;
 use crate::repo::map_mutate_err;
 
 // ── Request-buffer readers ───────────────────────────────────────────────────
@@ -53,6 +54,26 @@ fn read_tag_set_request(data: *const u8, len: usize) -> Result<TagSetRequestOwne
         revision: req.revision().map(|s| ChangeId(s.to_owned())),
         allow_move: req.allow_move(),
     })
+}
+
+/// Parse a `TagUnsignedRequest` buffer into its `(name, revision)`; an absent name is empty (the jj
+/// layer refuses it).
+///
+/// # Errors
+/// - `ffi.null_pointer` — `data` is a null pointer.
+/// - `ffi.invalid_argument` — `data` does not verify as a `TagUnsignedRequest` buffer, or its
+///   `kind` is not `TagUnsigned`.
+fn read_tag_unsigned_request(data: *const u8, len: usize) -> Result<(String, Option<ChangeId>), FfiErrorObj> {
+    reject_null_request(data)?;
+    // SAFETY: caller-owned, borrowed for this call only.
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    let req = flatbuffers::root_with_opts::<fbs::TagUnsignedRequest>(&VerifierOptions::default(), bytes)
+        .map_err(|e| invalid_request(&e))?;
+    expect_request_kind(req.kind(), fbs::RequestKind::TagUnsigned)?;
+    Ok((
+        req.name().unwrap_or_default().to_owned(),
+        req.revision().map(|s| ChangeId(s.to_owned())),
+    ))
 }
 
 /// Parse a `TagDeleteRequest` buffer into its pattern list; absent `names` are empty.
@@ -171,6 +192,62 @@ pub unsafe extern "C" fn zanshin_tags(handle: u64) -> *mut ZanshinBuf {
         let tags = session.repo.list_tags();
         precondition_envelope(&mut session.repo, tags, map_view_err, |tags, p| {
             tags_to_envelope(tags, p)
+        })
+    });
+    vec_into_token(buf)
+}
+
+/// Serialise the unsigned commits into a finished `Envelope<UnsignedCommits>` buffer.
+fn unsigned_to_envelope(commits: &[UnsignedCommit], report: &crate::envelope::CallReport) -> Vec<u8> {
+    let mut b = FlatBufferBuilder::with_capacity(256);
+    let commits = unsigned_commits_vector(&mut b, commits);
+    let payload = fbs::UnsignedCommits::create(&mut b, &fbs::UnsignedCommitsArgs { commits: Some(commits) });
+    finish_envelope(b, fbs::Payload::UnsignedCommits, Some(payload.as_union_value()), report)
+}
+
+/// The unsigned commits `jj tag set NAME -r REVISION` would make immutable, in the repo identified
+/// by `handle` — so `git.sign-on-push` would skip them (Story 11.30).
+///
+/// The arguments cross as a `TagUnsignedRequest` `FlatBuffers` request buffer: `name` is a DECODED
+/// tag name; `revision` ABSENT is `tag set`'s `-r` default `@`, present a jj reverse-hex CHANGE ID.
+/// The commits that become immutable with the tag set (jj-lib's immutable set on an uncommitted
+/// transaction, minus the one at head), on no remote bookmark (jj's `git` pseudo-remote counts as
+/// none), unsigned and own (`SignBehavior::Own`), in revset order. The name check and the effective
+/// `git.sign-on-push` come before the snapshot: with sign-on-push off the call returns EMPTY without
+/// snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and writes nothing
+/// else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on success.
+///
+/// # Errors
+/// - `ffi.null_pointer` — `data` is a null pointer.
+/// - `ffi.invalid_argument` — `data` does not verify as a `TagUnsignedRequest` buffer, or its
+///   `kind` is not `TagUnsigned`.
+/// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
+/// - `jj.invalid_input` — `name` is empty or absent (before the snapshot).
+/// - `jj.change_not_found` — with sign-on-push on, `revision` is malformed, unknown or hidden; the
+///   id in `context`.
+/// - `jj.revset_resolution_error` — with sign-on-push on, no `@` for `revision`'s default, or
+///   `revision` is ambiguous.
+/// - `jj.config_error` — `git.sign-on-push` is not a boolean, or the refresh or pre-verb snapshot
+///   faults as for `zanshin_bookmark_move`.
+/// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
+/// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
+///
+/// # Safety
+/// Same handle contract as `zanshin_tags`.
+/// `data` must be null or point to `len` bytes of a caller-owned buffer built and owned/freed by
+/// Dart (`fbs.TagUnsignedRequestObjectBuilder(...).toBytes()`); Rust only borrows it for the
+/// duration of the call.
+/// The returned token must be freed exactly once via `zanshin_buffer_free_token`.
+#[no_mangle]
+pub unsafe extern "C" fn zanshin_tag_unsigned(handle: u64, data: *const u8, len: usize) -> *mut ZanshinBuf {
+    debug!(fn_name = "zanshin_tag_unsigned", handle);
+    let buf = catch(|| {
+        let (name, revision) = read_tag_unsigned_request(data, len)?;
+        // SAFETY: see `session_from_handle`.
+        let session = unsafe { session_from_handle(handle) }?;
+        let result = session.repo.tag_unsigned(&name, revision.as_ref());
+        precondition_envelope(&mut session.repo, result, map_mutate_err, |commits, p| {
+            unsigned_to_envelope(commits, p)
         })
     });
     vec_into_token(buf)

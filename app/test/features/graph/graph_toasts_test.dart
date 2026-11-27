@@ -304,6 +304,19 @@ void main() {
     expect(text(tester), 'Abandoned ovknlmro · Name and email not configured.');
     final TextSpan clause = leaves(tester).last;
     expect(clause.style?.color, ZsColors.night.warn);
+    // Story 11.30: a toast carrying jj warnings stays past the hold.
+    await tester.pump(const Duration(seconds: 20));
+    expect(toasts.current, isNotNull);
+  });
+
+  toastTest('Story 11.30: a success without warnings leaves after the hold; a warn-only toast stays', (tester) async {
+    await run(tester, const GraphAbandon(<String>[_a]));
+    await tester.pump(const Duration(milliseconds: 6600));
+    expect(toasts.current, isNull);
+    actions.warnings = const <ZanshinWarning>[_warning];
+    await run(tester, const GraphEdit(_b));
+    await tester.pump(const Duration(seconds: 20));
+    expect(toasts.current, isNotNull);
   });
 
   toastTest('Undo calls undoLast once: "Undid jj …" with Redo follows; its Redo calls redoLast once', (tester) async {
@@ -574,6 +587,9 @@ void main() {
     await update(StaleRecoveryOutcome.recovered);
     expect(text(tester), 'Created and checked out recovery commit abcdef012345 · Name and email not configured.');
     expect(buttons(tester), isEmpty);
+    // Story 11.30: the recovered toast carries jj's warning, so it stays past the hold.
+    await tester.pump(const Duration(seconds: 20));
+    expect(text(tester), 'Created and checked out recovery commit abcdef012345 · Name and email not configured.');
 
     source.update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
     await tester.runAsync(model.updateStale);

@@ -15,7 +15,9 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
+import 'package:zanshin_core/src/ffi/config.dart' show ConfigScope, ConfigScopeTarget;
 import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
+import 'package:zanshin_core/src/ffi/push.dart' show UnsignedCommit;
 import 'package:zanshin_core/src/ffi/tags.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
@@ -84,6 +86,29 @@ void main() {
         handle.tagSet(const []),
         throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'jj.invalid_input')),
       );
+      await handle.close();
+    });
+
+    test('tagUnsigned_lists_the_unsigned_commits_a_tag_would_make_immutable_with_sign_on_push', () async {
+      // The Makefile's XDG_CONFIG_HOME pin keeps the repo-scope config write out of ~/.config/jj.
+      Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
+      final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
+      final String at = (await handle.status()).workingCopyChangeId!;
+      expect(await handle.tagUnsigned('v1'), isEmpty, reason: 'sign-on-push is off');
+
+      await worker.configSet(
+        const ConfigScopeTarget(ConfigScope.repo),
+        'git.sign-on-push',
+        'true',
+        workspaceRoot: tempDir.resolveSymbolicLinksSync(),
+      );
+      final String before = await head(handle);
+      final List<UnsignedCommit> unsigned = await handle.tagUnsigned('v1', revision: at);
+      expect(unsigned.map((c) => c.changeId), [at]);
+      expect(unsigned.single.commitId, isNotEmpty);
+      expect(unsigned.single.changePrefixLen, greaterThan(0));
+      expect(await head(handle), before, reason: 'the read writes no operation');
+      expect(await handle.tags(), isEmpty, reason: 'the tag is not set');
       await handle.close();
     });
 
@@ -160,6 +185,7 @@ void main() {
       expect(() => handle.tagDelete(['v1']), throwsA(isA<StateError>()));
       expect(() => handle.tagTrack(['v1']), throwsA(isA<StateError>()));
       expect(() => handle.tagUntrack(['v1']), throwsA(isA<StateError>()));
+      expect(() => handle.tagUnsigned('v1'), throwsA(isA<StateError>()));
 
       final Matcher invalid = throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.invalid_handle'));
       await expectLater(worker.tags(handle.handleId), invalid);
@@ -167,6 +193,7 @@ void main() {
       await expectLater(worker.tagDelete(handle.handleId, ['v1']), invalid);
       await expectLater(worker.tagTrack(handle.handleId, ['v1']), invalid);
       await expectLater(worker.tagUntrack(handle.handleId, ['v1']), invalid);
+      await expectLater(worker.tagUnsigned(handle.handleId, 'v1'), invalid);
     });
 
     test('interior_NUL_in_the_tag_verbs_is_an_ArgumentError', () async {
@@ -181,6 +208,8 @@ void main() {
       expect(() => handle.tagTrack(['v1'], remotes: ['o$nul']), argument('remotes'));
       expect(() => handle.tagUntrack(['v${nul}1']), argument('names'));
       expect(() => handle.tagUntrack(['v1'], remotes: ['o$nul']), argument('remotes'));
+      expect(() => handle.tagUnsigned('v${nul}1'), argument('name'));
+      expect(() => handle.tagUnsigned('v1', revision: 'q$nul'), argument('revision'));
 
       await handle.close();
     });

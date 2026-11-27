@@ -724,6 +724,7 @@ void main() {
       GraphDeleteBookmark? deleteBookmark,
       Future<List<Bookmark>> Function()? tags,
       GraphDeleteBookmark? deleteTag,
+      GraphTagUnsigned? tagUnsigned,
       bool textShortcuts = false,
       GraphDrops? drops,
     }) async {
@@ -751,6 +752,7 @@ void main() {
         deleteBookmark: deleteBookmark,
         tags: tags,
         deleteTag: deleteTag,
+        tagUnsigned: tagUnsigned,
       );
       final Widget host = shellHost(
         windowActions == null ? view : AppWindowActionsScope(actions: windowActions, child: view),
@@ -1157,6 +1159,148 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('Story 11.30: Create tag here… warns about the commits the typed tag leaves unsigned; Create still '
+        'sets it', (tester) async {
+      final reads = <(String, String)>[];
+      await pump(
+        tester,
+        tagUnsigned: (name, revision) async {
+          reads.add((name, revision));
+          return <UnsignedCommit>[
+            for (final String change in <String>['k', 'l'])
+              UnsignedCommit(commitId: 'a' * 40, changeId: change * 12, changePrefixLen: 2),
+          ];
+        },
+      );
+      final GraphCardController c = cards(tester);
+      final at = Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0);
+      c.openMenu(_side, at);
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      final Finder notice = find.byKey(const ValueKey<String>('name-sheet-unsigned'));
+      await tester.enterText(find.byType(EditableText), 'v');
+      await tester.pump();
+      await tester.enterText(find.byType(EditableText), 'v9');
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(reads, isEmpty, reason: 'the read waits for typing to pause');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(reads, <(String, String)>[('v9', _side)], reason: 'only the name typing paused on');
+      expect(tester.widget<Text>(notice).data, startsWith('Tagging makes 2 commits immutable'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.last.command, 'jj tag set v9 -r $_side', reason: 'a notice, never a refusal');
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.30: a failed read and Create bookmark here… show no notice', (tester) async {
+      await pump(
+        tester,
+        tagUnsigned: (name, revision) async => throw const ZanshinFfiException('jj.jj_lib_error', 'x'),
+      );
+      final GraphCardController c = cards(tester);
+      final at = Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0);
+      c.openMenu(_side, at);
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      await tester.enterText(find.byType(EditableText), 'v9');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(find.byKey(const ValueKey<String>('name-sheet-unsigned')), findsNothing);
+      await confirmName(tester, 'v9');
+      expect(actions.ran.last.command, 'jj tag set v9 -r $_side', reason: 'a failed read never holds the confirm');
+
+      c.openMenu(_side, at);
+      await settle(tester);
+      await tapRow(tester, 'Create bookmark here…');
+      await tester.enterText(find.byType(EditableText), 'feat');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(find.byKey(const ValueKey<String>('name-sheet-unsigned')), findsNothing);
+      await confirmName(tester, 'feat');
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.30: an immediate ↩ on Create tag here… reads first and shows the notice; the next ↩ sets '
+        'the tag', (tester) async {
+      final reads = <(String, String)>[];
+      await pump(
+        tester,
+        tagUnsigned: (name, revision) async {
+          reads.add((name, revision));
+          return <UnsignedCommit>[UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 2)];
+        },
+      );
+      cards(tester).openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      await tester.enterText(find.byType(EditableText), 'v9');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump();
+      expect(reads, <(String, String)>[('v9', _side)], reason: 'the confirm reads at once');
+      final Finder notice = find.byKey(const ValueKey<String>('name-sheet-unsigned'));
+      expect(tester.widget<Text>(notice).data, startsWith('Tagging makes 1 commit immutable'));
+      expect(tester.widget<Text>(notice).data, endsWith('Push first, then tag.'));
+      expect(actions.ran, isEmpty, reason: 'the notice shows before the tag is set');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.single.command, 'jj tag set v9 -r $_side');
+      expect(reads, hasLength(1), reason: 'the known count is not read again');
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.30: while a confirm waits for its read, ↩ does nothing; a name changed meanwhile drops it', (
+      tester,
+    ) async {
+      final pending = <String, Completer<List<UnsignedCommit>>>{};
+      await pump(
+        tester,
+        tagUnsigned: (name, revision) => (pending[name] = Completer<List<UnsignedCommit>>()).future,
+      );
+      cards(tester).openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      await tester.enterText(find.byType(EditableText), 'v1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      pending['v1']!.complete(const <UnsignedCommit>[]);
+      await tester.pump();
+      await tester.enterText(find.byType(EditableText), 'v9');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(pending.keys, contains('v9'), reason: 'the confirm reads v9 at once');
+      await tester.enterText(find.byType(EditableText), 'v1');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(actions.ran, isEmpty, reason: 'a held confirm takes no other confirm, even for a known name');
+      pending['v9']!.complete(const <UnsignedCommit>[]);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      expect(actions.ran, isEmpty, reason: 'v9 is no longer the name, so its held confirm drops');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.30: with nothing left unsigned an immediate ↩ on Create tag here… sets the tag', (
+      tester,
+    ) async {
+      await pump(tester, tagUnsigned: (name, revision) async => const <UnsignedCommit>[]);
+      cards(tester).openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      await confirmName(tester, 'v9');
+      expect(actions.ran.single.command, 'jj tag set v9 -r $_side');
+      expect(find.byKey(const ValueKey<String>('name-sheet-unsigned')), findsNothing);
+      await finish(tester);
+    });
+
     testWidgets('Story 10.45: the tag popover lists the tags with their state; Delete… goes to the delete flow; '
         'Move existing here… runs jj tag set --allow-move', (tester) async {
       final deleted = <(String, List<Bookmark>)>[];
@@ -1196,6 +1340,36 @@ void main() {
       await tester.pump();
       expect(actions.ran.last.command, 'jj tag set v1 -r $_b --allow-move');
       expect(moveSheet, findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.30: the tag popover\'s Move existing here… warns about the commits the picked tag leaves '
+        'unsigned; Move still runs', (tester) async {
+      final reads = <(String, String)>[];
+      await pump(
+        tester,
+        tags: () async => <Bookmark>[localRow('v1', 'c$_b'), localRow('v2', 'c$_b')],
+        tagUnsigned: (name, revision) async {
+          reads.add((name, revision));
+          return <UnsignedCommit>[UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 2)];
+        },
+      );
+      cards(tester).openTags(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
+      await settle(tester);
+      await tapRow(tester, 'Move existing here…');
+      await tester.enterText(find.byType(EditableText), 'v1');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(reads.last, ('v1', _b), reason: 'the picked tag, on this card');
+      final Finder notice = find.byKey(const ValueKey<String>('move-sheet-unsigned'));
+      expect(tester.widget<Text>(notice).data, startsWith('Moving the tag here makes 1 commit immutable'));
+      expect(tester.widget<Text>(notice).data, endsWith('Push first, then move the tag.'));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.last.command, 'jj tag set v1 -r $_b --allow-move', reason: 'a notice, never a refusal');
       await finish(tester);
     });
 

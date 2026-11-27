@@ -208,7 +208,8 @@ enum RequestKind {
   TagSet(75),
   TagDelete(76),
   TagTrack(77),
-  TagUntrack(78);
+  TagUntrack(78),
+  TagUnsigned(79);
 
   final int value;
   const RequestKind(this.value);
@@ -373,6 +374,8 @@ enum RequestKind {
         return RequestKind.TagTrack;
       case 78:
         return RequestKind.TagUntrack;
+      case 79:
+        return RequestKind.TagUnsigned;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -381,7 +384,7 @@ enum RequestKind {
   static RequestKind? _createOrNull(int? value) => value == null ? null : RequestKind.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 78;
+  static const int maxValue = 79;
   static const fb.Reader<RequestKind> reader = _RequestKindReader();
 }
 
@@ -2311,7 +2314,8 @@ enum PayloadTypeId {
   GitColocationResult(61),
   Diff(62),
   DiffLines(63),
-  Tags(64);
+  Tags(64),
+  UnsignedCommits(65);
 
   final int value;
   const PayloadTypeId(this.value);
@@ -2448,6 +2452,8 @@ enum PayloadTypeId {
         return PayloadTypeId.DiffLines;
       case 64:
         return PayloadTypeId.Tags;
+      case 65:
+        return PayloadTypeId.UnsignedCommits;
       default:
         throw StateError('Invalid value $value for bit flag enum');
     }
@@ -2456,7 +2462,7 @@ enum PayloadTypeId {
   static PayloadTypeId? _createOrNull(int? value) => value == null ? null : PayloadTypeId.fromValue(value);
 
   static const int minValue = 0;
-  static const int maxValue = 64;
+  static const int maxValue = 65;
   static const fb.Reader<PayloadTypeId> reader = _PayloadTypeIdReader();
 }
 
@@ -9515,6 +9521,103 @@ class TagSetRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(1, namesOffset);
     fbBuilder.addOffset(2, revisionOffset);
     fbBuilder.addBool(3, _allowMove);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  Arguments of `zanshin_tag_unsigned` (Story 11.30) — the unsigned commits `jj tag set NAME -r
+///  REVISION` would make immutable, so `git.sign-on-push` would skip them.
+///
+///  `name` is a DECODED name (ABSENT/EMPTY is refused with `jj.invalid_input`). `revision` ABSENT is
+///  `tag set`'s `-r` default `@`; present it is a jj reverse-hex CHANGE ID.
+class TagUnsignedRequest {
+  TagUnsignedRequest._(this._bc, this._bcOffset);
+  factory TagUnsignedRequest(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<TagUnsignedRequest> reader = _TagUnsignedRequestReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  RequestKind get kind => RequestKind.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 4, 0));
+  String? get name => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  String? get revision => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 8);
+
+  @override
+  String toString() {
+    return 'TagUnsignedRequest{kind: ${kind}, name: ${name}, revision: ${revision}}';
+  }
+}
+
+class _TagUnsignedRequestReader extends fb.TableReader<TagUnsignedRequest> {
+  const _TagUnsignedRequestReader();
+
+  @override
+  TagUnsignedRequest createObject(fb.BufferContext bc, int offset) => TagUnsignedRequest._(bc, offset);
+}
+
+class TagUnsignedRequestBuilder {
+  TagUnsignedRequestBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(3);
+  }
+
+  int addKind(RequestKind? kind) {
+    fbBuilder.addUint8(0, kind?.value);
+    return fbBuilder.offset;
+  }
+
+  int addNameOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addRevisionOffset(int? offset) {
+    fbBuilder.addOffset(2, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class TagUnsignedRequestObjectBuilder extends fb.ObjectBuilder {
+  final RequestKind? _kind;
+  final String? _name;
+  final String? _revision;
+
+  TagUnsignedRequestObjectBuilder({
+    RequestKind? kind,
+    String? name,
+    String? revision,
+  }) : _kind = kind,
+       _name = name,
+       _revision = revision;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? nameOffset = _name == null ? null : fbBuilder.writeString(_name!);
+    final int? revisionOffset = _revision == null ? null : fbBuilder.writeString(_revision!);
+    fbBuilder.startTable(3);
+    fbBuilder.addUint8(0, _kind?.value);
+    fbBuilder.addOffset(1, nameOffset);
+    fbBuilder.addOffset(2, revisionOffset);
     return fbBuilder.endTable();
   }
 
@@ -19578,9 +19681,13 @@ class GitPushResult {
   String? get newOpId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 20);
   PushFailure? get failure => PushFailure.reader.vTableGetNullable(_bc, _bcOffset, 22);
 
+  ///  What sign-on-push would sign and skip (Story 11.30): only on a dry run with
+  ///  `git.sign-on-push` on, an update to push and no abort; ABSENT otherwise.
+  PushSignPlan? get signPlan => PushSignPlan.reader.vTableGetNullable(_bc, _bcOffset, 24);
+
   @override
   String toString() {
-    return 'GitPushResult{remotes: ${remotes}, createdBookmarks: ${createdBookmarks}, hints: ${hints}, signing: ${signing}, nothingChanged: ${nothingChanged}, dryRun: ${dryRun}, recorded: ${recorded}, description: ${description}, newOpId: ${newOpId}, failure: ${failure}}';
+    return 'GitPushResult{remotes: ${remotes}, createdBookmarks: ${createdBookmarks}, hints: ${hints}, signing: ${signing}, nothingChanged: ${nothingChanged}, dryRun: ${dryRun}, recorded: ${recorded}, description: ${description}, newOpId: ${newOpId}, failure: ${failure}, signPlan: ${signPlan}}';
   }
 }
 
@@ -19597,7 +19704,7 @@ class GitPushResultBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(10);
+    fbBuilder.startTable(11);
   }
 
   int addRemotesOffset(int? offset) {
@@ -19650,6 +19757,11 @@ class GitPushResultBuilder {
     return fbBuilder.offset;
   }
 
+  int addSignPlanOffset(int? offset) {
+    fbBuilder.addOffset(10, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -19666,6 +19778,7 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
   final String? _description;
   final String? _newOpId;
   final PushFailureObjectBuilder? _failure;
+  final PushSignPlanObjectBuilder? _signPlan;
 
   GitPushResultObjectBuilder({
     List<PushRemoteObjectBuilder>? remotes,
@@ -19678,6 +19791,7 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
     String? description,
     String? newOpId,
     PushFailureObjectBuilder? failure,
+    PushSignPlanObjectBuilder? signPlan,
   }) : _remotes = remotes,
        _createdBookmarks = createdBookmarks,
        _hints = hints,
@@ -19687,7 +19801,8 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
        _recorded = recorded,
        _description = description,
        _newOpId = newOpId,
-       _failure = failure;
+       _failure = failure,
+       _signPlan = signPlan;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -19703,7 +19818,8 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
     final int? descriptionOffset = _description == null ? null : fbBuilder.writeString(_description!);
     final int? newOpIdOffset = _newOpId == null ? null : fbBuilder.writeString(_newOpId!);
     final int? failureOffset = _failure?.getOrCreateOffset(fbBuilder);
-    fbBuilder.startTable(10);
+    final int? signPlanOffset = _signPlan?.getOrCreateOffset(fbBuilder);
+    fbBuilder.startTable(11);
     fbBuilder.addOffset(0, remotesOffset);
     fbBuilder.addOffset(1, createdBookmarksOffset);
     fbBuilder.addOffset(2, hintsOffset);
@@ -19714,6 +19830,268 @@ class GitPushResultObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addOffset(7, descriptionOffset);
     fbBuilder.addOffset(8, newOpIdOffset);
     fbBuilder.addOffset(9, failureOffset);
+    fbBuilder.addOffset(10, signPlanOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  A commit that needs a signature and is, or would stay, unsigned (Story 11.30). `commit_id` is
+///  the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+class UnsignedCommit {
+  UnsignedCommit._(this._bc, this._bcOffset);
+  factory UnsignedCommit(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<UnsignedCommit> reader = _UnsignedCommitReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  String? get commitId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 4);
+  String? get changeId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 6);
+  int get changePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 8, 0);
+
+  @override
+  String toString() {
+    return 'UnsignedCommit{commitId: ${commitId}, changeId: ${changeId}, changePrefixLen: ${changePrefixLen}}';
+  }
+}
+
+class _UnsignedCommitReader extends fb.TableReader<UnsignedCommit> {
+  const _UnsignedCommitReader();
+
+  @override
+  UnsignedCommit createObject(fb.BufferContext bc, int offset) => UnsignedCommit._(bc, offset);
+}
+
+class UnsignedCommitBuilder {
+  UnsignedCommitBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(3);
+  }
+
+  int addCommitIdOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int addChangeIdOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int addChangePrefixLen(int? changePrefixLen) {
+    fbBuilder.addUint32(2, changePrefixLen);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class UnsignedCommitObjectBuilder extends fb.ObjectBuilder {
+  final String? _commitId;
+  final String? _changeId;
+  final int? _changePrefixLen;
+
+  UnsignedCommitObjectBuilder({
+    String? commitId,
+    String? changeId,
+    int? changePrefixLen,
+  }) : _commitId = commitId,
+       _changeId = changeId,
+       _changePrefixLen = changePrefixLen;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? commitIdOffset = _commitId == null ? null : fbBuilder.writeString(_commitId!);
+    final int? changeIdOffset = _changeId == null ? null : fbBuilder.writeString(_changeId!);
+    fbBuilder.startTable(3);
+    fbBuilder.addOffset(0, commitIdOffset);
+    fbBuilder.addOffset(1, changeIdOffset);
+    fbBuilder.addUint32(2, _changePrefixLen);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  What sign-on-push would do to a push (Story 11.30): `to_sign` the mutable commits it signs,
+///  `skipped` every immutable one that needs a signature (the "Skipped signing N immutable
+///  commits" warning's, complete).
+class PushSignPlan {
+  PushSignPlan._(this._bc, this._bcOffset);
+  factory PushSignPlan(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<PushSignPlan> reader = _PushSignPlanReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  List<UnsignedCommit>? get toSign =>
+      const fb.ListReader<UnsignedCommit>(UnsignedCommit.reader).vTableGetNullable(_bc, _bcOffset, 4);
+  List<UnsignedCommit>? get skipped =>
+      const fb.ListReader<UnsignedCommit>(UnsignedCommit.reader).vTableGetNullable(_bc, _bcOffset, 6);
+
+  @override
+  String toString() {
+    return 'PushSignPlan{toSign: ${toSign}, skipped: ${skipped}}';
+  }
+}
+
+class _PushSignPlanReader extends fb.TableReader<PushSignPlan> {
+  const _PushSignPlanReader();
+
+  @override
+  PushSignPlan createObject(fb.BufferContext bc, int offset) => PushSignPlan._(bc, offset);
+}
+
+class PushSignPlanBuilder {
+  PushSignPlanBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(2);
+  }
+
+  int addToSignOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int addSkippedOffset(int? offset) {
+    fbBuilder.addOffset(1, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class PushSignPlanObjectBuilder extends fb.ObjectBuilder {
+  final List<UnsignedCommitObjectBuilder>? _toSign;
+  final List<UnsignedCommitObjectBuilder>? _skipped;
+
+  PushSignPlanObjectBuilder({
+    List<UnsignedCommitObjectBuilder>? toSign,
+    List<UnsignedCommitObjectBuilder>? skipped,
+  }) : _toSign = toSign,
+       _skipped = skipped;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? toSignOffset = _toSign == null
+        ? null
+        : fbBuilder.writeList(_toSign!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    final int? skippedOffset = _skipped == null
+        ? null
+        : fbBuilder.writeList(_skipped!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    fbBuilder.startTable(2);
+    fbBuilder.addOffset(0, toSignOffset);
+    fbBuilder.addOffset(1, skippedOffset);
+    return fbBuilder.endTable();
+  }
+
+  /// Convenience method to serialize to byte list.
+  @override
+  Uint8List toBytes([String? fileIdentifier]) {
+    final fbBuilder = fb.Builder(deduplicateTables: false);
+    fbBuilder.finish(finish(fbBuilder), fileIdentifier);
+    return fbBuilder.buffer;
+  }
+}
+
+///  Payload of `zanshin_tag_unsigned` (Story 11.30): the unsigned commits a tag would make
+///  immutable, in revset order; EMPTY when `git.sign-on-push` is off.
+class UnsignedCommits {
+  UnsignedCommits._(this._bc, this._bcOffset);
+  factory UnsignedCommits(List<int> bytes) {
+    final rootRef = fb.BufferContext.fromBytes(bytes);
+    return reader.read(rootRef, 0);
+  }
+
+  static const fb.Reader<UnsignedCommits> reader = _UnsignedCommitsReader();
+
+  final fb.BufferContext _bc;
+  final int _bcOffset;
+
+  List<UnsignedCommit>? get commits =>
+      const fb.ListReader<UnsignedCommit>(UnsignedCommit.reader).vTableGetNullable(_bc, _bcOffset, 4);
+
+  @override
+  String toString() {
+    return 'UnsignedCommits{commits: ${commits}}';
+  }
+}
+
+class _UnsignedCommitsReader extends fb.TableReader<UnsignedCommits> {
+  const _UnsignedCommitsReader();
+
+  @override
+  UnsignedCommits createObject(fb.BufferContext bc, int offset) => UnsignedCommits._(bc, offset);
+}
+
+class UnsignedCommitsBuilder {
+  UnsignedCommitsBuilder(this.fbBuilder);
+
+  final fb.Builder fbBuilder;
+
+  void begin() {
+    fbBuilder.startTable(1);
+  }
+
+  int addCommitsOffset(int? offset) {
+    fbBuilder.addOffset(0, offset);
+    return fbBuilder.offset;
+  }
+
+  int finish() {
+    return fbBuilder.endTable();
+  }
+}
+
+class UnsignedCommitsObjectBuilder extends fb.ObjectBuilder {
+  final List<UnsignedCommitObjectBuilder>? _commits;
+
+  UnsignedCommitsObjectBuilder({
+    List<UnsignedCommitObjectBuilder>? commits,
+  }) : _commits = commits;
+
+  /// Finish building, and store into the [fbBuilder].
+  @override
+  int finish(fb.Builder fbBuilder) {
+    final int? commitsOffset = _commits == null
+        ? null
+        : fbBuilder.writeList(_commits!.map((b) => b.getOrCreateOffset(fbBuilder)).toList());
+    fbBuilder.startTable(1);
+    fbBuilder.addOffset(0, commitsOffset);
     return fbBuilder.endTable();
   }
 
@@ -26615,6 +26993,8 @@ class Envelope {
         return DiffLines.reader.vTableGetNullable(_bc, _bcOffset, 10);
       case 64:
         return Tags.reader.vTableGetNullable(_bc, _bcOffset, 10);
+      case 65:
+        return UnsignedCommits.reader.vTableGetNullable(_bc, _bcOffset, 10);
       default:
         return null;
     }

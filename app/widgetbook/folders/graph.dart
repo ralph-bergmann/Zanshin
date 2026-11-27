@@ -84,6 +84,7 @@ import 'package:zanshin_core/zanshin_core.dart'
         Signature,
         SkippedPath,
         SquashPlan,
+        UnsignedCommit,
         ZanshinWarning;
 import 'package:zanshin_settings/zanshin_settings.dart'
     show DiffFileListSetting, DiffLayoutSetting, DiffWhitespaceSetting, FileMask, SettingsStore;
@@ -316,8 +317,17 @@ final graphFolder = WidgetbookFolder(
           name: 'Name, rule error',
           builder: (context) => _onCanvas(_nameSheet(context, 'release/1.5.')),
         ),
-        WidgetbookUseCase(name: 'Move picker, bookmark', builder: (context) => _onCanvas(_moveSheet(tag: false))),
-        WidgetbookUseCase(name: 'Move picker, tag', builder: (context) => _onCanvas(_moveSheet(tag: true))),
+        WidgetbookUseCase(name: 'Move picker, bookmark', builder: (context) => _onCanvas(const _MoveSheet(tag: false))),
+        WidgetbookUseCase(name: 'Move picker, tag', builder: (context) => _onCanvas(const _MoveSheet(tag: true))),
+        // Story 11.30: sign-on-push would skip the commits the tag makes immutable.
+        WidgetbookUseCase(
+          name: 'Create tag, leaves commits unsigned',
+          builder: (context) => _onCanvas(const _TagSheet('v1.5.0')),
+        ),
+        WidgetbookUseCase(
+          name: 'Move picker, tag leaves commits unsigned',
+          builder: (context) => _onCanvas(const _MoveSheet(tag: true, unsigned: true)),
+        ),
       ],
     ),
     WidgetbookComponent(
@@ -2070,6 +2080,43 @@ Widget _nameSheet(BuildContext context, String text) {
   );
 }
 
+/// The Create tag here… sheet opened with [text] typed, sign-on-push skipping two commits the tag makes immutable
+/// (Story 11.30).
+class _TagSheet extends StatelessWidget {
+  const _TagSheet(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return GraphNameSheet(
+      request: GraphNameRequest(
+        title: s.nameSheetCreateTagTitle,
+        label: s.nameSheetTagNameLabel,
+        confirm: s.nameSheetCreate,
+        action: (text, id) => GraphTagSet(<String>[text], revision: id),
+        tag: true,
+      ),
+      id: 'srkvzmop',
+      initialText: text,
+      unsigned: (_) async => _unsignedDemo(2),
+      onConfirm: (_) {},
+      onCancel: () {},
+    );
+  }
+}
+
+/// [count] demo commits sign-on-push would skip.
+List<UnsignedCommit> _unsignedDemo(int count) => <UnsignedCommit>[
+  for (var i = 0; i < count; i++)
+    UnsignedCommit(
+      commitId: '${'9e8f7a6b5c4d'.substring(i)}${'0123456789ab' * 4}'.substring(0, 40), // l10n-ignore: demo data
+      changeId: '${'kpqxyw'[i]}${'tnvoyqrwpmlk' * 3}'.substring(0, 32), // l10n-ignore: demo data
+      changePrefixLen: 3,
+    ),
+];
+
 /// The demo refs the move picker lists: bookmarks, or tags with one on origin.
 List<Bookmark> _moveRefs({required bool tag}) => tag
     ? const <Bookmark>[
@@ -2095,17 +2142,27 @@ List<Bookmark> _moveRefs({required bool tag}) => tag
         Bookmark(name: 'main', target: 'tnoyqlsv', kind: LocalBookmark(), conflicted: false, synced: true),
       ];
 
-/// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one needs `--allow-backwards`.
-Widget _moveSheet({required bool tag}) => GraphMoveSheet(
-  key: ValueKey<bool>(tag),
-  tag: tag,
-  targetKey: 'srkvzmop',
-  short: 'srkvzmop',
-  drops: const _MoveDrops(),
-  read: () async => _moveRefs(tag: tag),
-  onConfirm: (_) {},
-  onCancel: () {},
-);
+/// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one needs `--allow-backwards`. With [unsigned]
+/// (Story 11.30) the picked tag would make three commits immutable that sign-on-push has not signed.
+class _MoveSheet extends StatelessWidget {
+  const _MoveSheet({required this.tag, this.unsigned = false});
+
+  final bool tag;
+  final bool unsigned;
+
+  @override
+  Widget build(BuildContext context) => GraphMoveSheet(
+    key: ValueKey<(bool, bool)>((tag, unsigned)),
+    tag: tag,
+    targetKey: 'srkvzmop',
+    short: 'srkvzmop',
+    drops: const _MoveDrops(),
+    read: () async => _moveRefs(tag: tag),
+    unsigned: unsigned ? (_) async => _unsignedDemo(3) : null,
+    onConfirm: (_) {},
+    onCancel: () {},
+  );
+}
 
 /// The move preview of the catalogue: only `feature/onboarding/pager` is not a fast-forward.
 class _MoveDrops implements GraphDrops {

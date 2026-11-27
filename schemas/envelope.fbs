@@ -239,7 +239,8 @@ enum RequestKind : ubyte {
   TagSet,
   TagDelete,
   TagTrack,
-  TagUntrack
+  TagUntrack,
+  TagUnsigned
 }
 
 /// A list of jj change ids (reverse-hex), passed by value for `zanshin_new_change`'s
@@ -1262,6 +1263,17 @@ table TagSetRequest {
   names: [string];
   revision: string;
   allow_move: bool;
+}
+
+/// Arguments of `zanshin_tag_unsigned` (Story 11.30) — the unsigned commits `jj tag set NAME -r
+/// REVISION` would make immutable, so `git.sign-on-push` would skip them.
+///
+/// `name` is a DECODED name (ABSENT/EMPTY is refused with `jj.invalid_input`). `revision` ABSENT is
+/// `tag set`'s `-r` default `@`; present it is a jj reverse-hex CHANGE ID.
+table TagUnsignedRequest {
+  kind: RequestKind;
+  name: string;
+  revision: string;
 }
 
 /// Arguments of `zanshin_tag_delete` (Story 9.59) — the CLI's `jj tag delete`.
@@ -2563,6 +2575,31 @@ table GitPushResult {
   description: string;
   new_op_id: string;
   failure: PushFailure;
+  /// What sign-on-push would sign and skip (Story 11.30): only on a dry run with
+  /// `git.sign-on-push` on, an update to push and no abort; ABSENT otherwise.
+  sign_plan: PushSignPlan;
+}
+
+/// A commit that needs a signature and is, or would stay, unsigned (Story 11.30). `commit_id` is
+/// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+table UnsignedCommit {
+  commit_id: string;
+  change_id: string;
+  change_prefix_len: uint;
+}
+
+/// What sign-on-push would do to a push (Story 11.30): `to_sign` the mutable commits it signs,
+/// `skipped` every immutable one that needs a signature (the "Skipped signing N immutable
+/// commits" warning's, complete).
+table PushSignPlan {
+  to_sign: [UnsignedCommit];
+  skipped: [UnsignedCommit];
+}
+
+/// Payload of `zanshin_tag_unsigned` (Story 11.30): the unsigned commits a tag would make
+/// immutable, in revset order; EMPTY when `git.sign-on-push` is off.
+table UnsignedCommits {
+  commits: [UnsignedCommit];
 }
 
 /// What a tree entry IS (Story 9.4) — the CLI's `TreeEntry.file_type` keyword
@@ -3479,6 +3516,7 @@ union Payload {
   Diff,
   DiffLines,
   Tags,
+  UnsignedCommits,
 }
 
 // ── Envelope ──────────────────────────────────────────────────────────────────

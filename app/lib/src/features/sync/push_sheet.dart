@@ -222,6 +222,8 @@ class _Body extends StatelessWidget {
     final done = model.phase == PushSheetPhase.done;
     final List<String> remotes = model.chosen;
     final bool hasTags = model.rows.any((key) => key.kind == PushRefKind.tag);
+    final bool signOnPush = model.config.signOnPush;
+    final PushSignPlan? signPlan = model.signPlan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -239,10 +241,22 @@ class _Body extends StatelessWidget {
             identifier: 'push-error',
           ),
         if (done) _DoneNote(model: model),
-        if (model.config.signOnPush)
+        if (signOnPush)
           _Note(
-            text: <String>[strings.pushSheetSigning, strings.pushHelpSigning].join('\n'),
+            text: <String>[
+              switch (signPlan) {
+                null => strings.pushSheetSigning,
+                final PushSignPlan plan => strings.pushSheetSigningPlan(plan.toSign.length),
+              },
+              strings.pushHelpSigning,
+            ].join('\n'),
             identifier: 'push-signing',
+          ),
+        if (signPlan case PushSignPlan(:final skipped) when signOnPush && skipped.isNotEmpty)
+          _Note(
+            text: strings.pushSheetSigningSkipped(skipped.length),
+            identifier: 'push-signing-skipped',
+            details: _SkippedCommits(commits: skipped),
           ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -968,27 +982,77 @@ List<InlineSpan> _actionSpans(String action, PushRef ref, TextStyle style, ZsCol
     if (at < 0) {
       continue;
     }
-    final String shown = change.substring(0, math.min(change.length, math.max(prefix, 8)));
-    final int bold = math.min(prefix, shown.length);
-    spans.addAll(<InlineSpan>[
-      TextSpan(text: rest.substring(0, at)),
-      TextSpan(
-        text: shown.substring(0, bold),
-        style: style.copyWith(
-          fontWeight: FontWeight.w600,
-          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-        ),
-      ),
-      TextSpan(text: '${shown.substring(bold)} '),
-      TextSpan(
-        text: short,
-        style: style.copyWith(color: colors.textDim),
-      ),
-    ]);
+    spans
+      ..add(TextSpan(text: rest.substring(0, at)))
+      ..addAll(_idSpans(change, prefix, short, style, colors));
     rest = rest.substring(at + short.length);
   }
   spans.add(TextSpan(text: rest));
   return spans;
+}
+
+/// A commit as the sheet names it: the change id (its unique [prefix] bold, at least 8 shown), then the [commit] id's
+/// first 12 hex digits dimmed (Story 11.22).
+List<InlineSpan> _idSpans(String change, int prefix, String commit, TextStyle style, ZsColors colors) {
+  final String short = commit.substring(0, math.min(12, commit.length));
+  final String shown = change.substring(0, math.min(change.length, math.max(prefix, 8)));
+  final int bold = math.min(prefix, shown.length);
+  return <InlineSpan>[
+    TextSpan(
+      text: shown.substring(0, bold),
+      style: style.copyWith(
+        fontWeight: FontWeight.w600,
+        fontVariations: const <FontVariation>[FontVariation.weight(600)],
+      ),
+    ),
+    TextSpan(text: '${shown.substring(bold)} '),
+    TextSpan(
+      text: short,
+      style: style.copyWith(color: colors.textDim),
+    ),
+  ];
+}
+
+/// The commits sign-on-push skips, one line each (Story 11.30): at most [_skippedShown], then "and N more".
+class _SkippedCommits extends StatelessWidget {
+  const _SkippedCommits({required this.commits});
+
+  static const _skippedShown = 10;
+
+  final List<UnsignedCommit> commits;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle style = ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.text);
+    final int more = commits.length - _skippedShown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: <Widget>[
+        for (final UnsignedCommit commit in commits.take(_skippedShown))
+          Text.rich(
+            TextSpan(
+              children: _idSpans(
+                commit.changeId,
+                commit.changePrefixLen,
+                commit.commitId,
+                style,
+                colors,
+              ),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        if (more > 0)
+          Text(
+            context.l10n.pushSheetSigningMore(more),
+            style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+          ),
+      ],
+    );
+  }
 }
 
 /// The tone of jj's dry-run words: add green, forward quiet, backward, sideways and delete warn.
@@ -1218,11 +1282,14 @@ class _Quiet extends StatelessWidget {
 
 /// A note in the warn or error tone (DS push.css:60-65), announced.
 class _Note extends StatelessWidget {
-  const _Note({required this.text, this.tone = _NoteTone.warn, this.identifier});
+  const _Note({required this.text, this.tone = _NoteTone.warn, this.identifier, this.details});
 
   final String text;
   final _NoteTone tone;
   final String? identifier;
+
+  /// Shown under [text], e.g. the commits the note is about.
+  final Widget? details;
 
   @override
   Widget build(BuildContext context) {
@@ -1251,9 +1318,16 @@ class _Note extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Text(
-                  text,
-                  style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.text),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 6,
+                  children: <Widget>[
+                    Text(
+                      text,
+                      style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.text),
+                    ),
+                    ?details,
+                  ],
                 ),
               ),
             ],

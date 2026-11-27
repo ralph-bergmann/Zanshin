@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Bookmark;
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, UnsignedCommit;
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting, SettingsStore;
 
 import '../bookmarks/list_model.dart';
@@ -150,6 +150,10 @@ class ProjectScope {
 
   /// The tag popover's `jj tag list --all-remotes`, as bookmark-shaped rows (Story 10.45).
   Future<List<Bookmark>> remoteTags() => RepoTagListSource(_repo).bookmarks();
+
+  /// The unsigned commits tag [name] on [revision] would make immutable, for the tag notices (Story 11.30).
+  Future<List<UnsignedCommit>> tagUnsigned(String name, String revision) =>
+      _repo.handle.tagUnsigned(name, revision: revision);
 
   /// Disposes the objects, those that read the graph before the graph.
   void dispose() {

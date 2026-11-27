@@ -28,7 +28,7 @@ import '../ffi/movement.dart' show MovementDirection, MovementTargets;
 import '../ffi/mutate.dart' show AbsorbResult, MutationResult;
 import '../ffi/op_log.dart' show OpAbandonResult, OpDiffResult, OpIntegrateResult, OpShow, Operation, RestoreWhat;
 import '../ffi/precondition.dart' show Precondition;
-import '../ffi/push.dart' show GitPushResult;
+import '../ffi/push.dart' show GitPushResult, UnsignedCommit;
 import '../ffi/rebase.dart' show ArrangeAction, SimplifyParentsResult, SwapDownAction, SwapUpAction;
 import '../ffi/remotes.dart' show Remote, RemoteRefChange;
 import '../ffi/resolve.dart' show ResolveFiles, ResolveList, ResolveOurs, ResolveTheirs, ResolveTool;
@@ -2789,6 +2789,28 @@ final class RepoHandle {
       throw StateError('RepoHandle is already closed');
     }
     return _worker.tagSet(_handleId, names, revision: revision, allowMove: allowMove);
+  }
+
+  /// The unsigned commits [tagSet] of [name] on [revision] (`null` = `@`)
+  /// would make immutable, so `git.sign-on-push` would skip them (Story 11.30).
+  ///
+  /// The commits that become immutable with the tag set — jj-lib's immutable
+  /// set with the tag in an uncommitted transaction, minus the one at head —
+  /// that are on no remote bookmark, unsigned and own, in revset order. Empty
+  /// when `git.sign-on-push` is off. Runs the pre-verb snapshot and writes
+  /// nothing else.
+  ///
+  /// Throws [StateError] synchronously if the handle is already [_closed];
+  /// throws [ArgumentError] on an interior NUL (U+0000); throws
+  /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
+  /// `jj.invalid_input` — an empty name — `jj.change_not_found`,
+  /// `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`,
+  /// `jj.jj_lib_error`).
+  Future<WarnedList<UnsignedCommit>> tagUnsigned(String name, {String? revision}) {
+    if (_closed) {
+      throw StateError('RepoHandle is already closed');
+    }
+    return _worker.tagUnsigned(_handleId, name, revision: revision);
   }
 
   /// Delete local tags (Story 9.59) — the CLI's `jj tag delete`.

@@ -159,6 +159,47 @@ void main() {
       expect(r.warnings.single.code, ZanshinWarningCode.pushRefSkipped);
     });
 
+    test('Story 11.30: the sign plan decodes both lists; absent it is null', () {
+      final GitPushResult planned = decodeGitPushResultEnvelope(
+        _envelope(
+          fbs.GitPushResultObjectBuilder(
+            newOpId: 'op',
+            dryRun: true,
+            signPlan: fbs.PushSignPlanObjectBuilder(
+              toSign: [fbs.UnsignedCommitObjectBuilder(commitId: 'c1', changeId: 'k1', changePrefixLen: 2)],
+              skipped: [
+                fbs.UnsignedCommitObjectBuilder(commitId: 'c2', changeId: 'k2', changePrefixLen: 3),
+                fbs.UnsignedCommitObjectBuilder(commitId: 'c3', changeId: 'k3', changePrefixLen: 4),
+              ],
+            ),
+          ),
+        ),
+      );
+      final PushSignPlan plan = planned.signPlan!;
+      expect(plan.toSign.map((c) => (c.commitId, c.changeId, c.changePrefixLen)), [('c1', 'k1', 2)]);
+      expect(plan.skipped.map((c) => c.changeId), ['k2', 'k3']);
+      expect(plan.skipped.last.changePrefixLen, 4);
+
+      final GitPushResult empty = decodeGitPushResultEnvelope(
+        _envelope(fbs.GitPushResultObjectBuilder(newOpId: 'op', signPlan: fbs.PushSignPlanObjectBuilder())),
+      );
+      expect(empty.signPlan!.toSign, isEmpty);
+      expect(empty.signPlan!.skipped, isEmpty);
+      expect(decodeGitPushResultEnvelope(_envelope(fbs.GitPushResultObjectBuilder(newOpId: 'op'))).signPlan, isNull);
+      expect(
+        () => decodeGitPushResultEnvelope(
+          _envelope(
+            fbs.GitPushResultObjectBuilder(
+              newOpId: 'op',
+              signPlan: fbs.PushSignPlanObjectBuilder(toSign: [fbs.UnsignedCommitObjectBuilder(changeId: 'k')]),
+            ),
+          ),
+        ),
+        throwsA(isA<ZanshinFfiException>()),
+        reason: 'a row without its commit id is corruption',
+      );
+    });
+
     test('Story 11.22: refusal kinds, reason kinds, the working copy and the change ids decode', () {
       GitPushResult decode(fbs.PushRefObjectBuilder row) => decodeGitPushResultEnvelope(
         _envelope(

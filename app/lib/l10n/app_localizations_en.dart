@@ -2615,6 +2615,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nameSheetReplaced => 'Spaces and ~ ^ : ? * [ \\ become _';
 
   @override
+  String nameSheetUnsigned(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Tagging makes $count commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then tag.',
+      one: 'Tagging makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then tag.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String moveSheetUnsigned(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Moving the tag here makes $count commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then move the tag.',
+      one: 'Moving the tag here makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then move the tag.',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String refNameAlone(String text) {
     return 'Must not be “$text” alone';
   }
@@ -3623,7 +3647,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetSigning =>
-      'git.sign-on-push is on: the push signs commits and rebases their descendants, so the pushed ids can differ from this preview.';
+      'git.sign-on-push is on: the push signs the mutable commits it sends and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.';
+
+  @override
+  String pushSheetSigningPlan(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          'Signs $count commits: git.sign-on-push signs them and rebases their descendants, so the pushed ids can differ from this preview.',
+      one: 'Signs 1 commit: git.sign-on-push signs it and rebases its descendants, so the pushed ids can differ from this preview.',
+      zero: 'Signs nothing: git.sign-on-push is on, but no mutable commit to push needs a signature.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pushSheetSigningSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count commits stay unsigned because they are immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.',
+      one: '1 commit stays unsigned because it is immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String pushSheetSigningMore(int count) {
+    return 'and $count more';
+  }
 
   @override
   String get pushSheetChecked => 'Checked with --dry-run';

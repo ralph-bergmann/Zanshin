@@ -348,6 +348,33 @@ final class PushSigning {
   final int rebasedDescendants;
 }
 
+/// A commit that needs a signature and is, or would stay, unsigned (Story
+/// 11.30): one of sign-on-push's sets, or a commit a tag would make immutable.
+final class UnsignedCommit {
+  const UnsignedCommit({required this.commitId, required this.changeId, required this.changePrefixLen});
+
+  /// The full commit id (hex).
+  final String commitId;
+
+  /// The change id (reverse hex).
+  final String changeId;
+
+  /// The length of the change id's shortest unique prefix.
+  final int changePrefixLen;
+}
+
+/// What `git.sign-on-push` would do to a push (Story 11.30), from a dry run.
+final class PushSignPlan {
+  const PushSignPlan({required this.toSign, required this.skipped});
+
+  /// The mutable commits to push the push would sign.
+  final List<UnsignedCommit> toSign;
+
+  /// The immutable commits to push that need a signature: the push skips them
+  /// and they go out unsigned. Complete.
+  final List<UnsignedCommit> skipped;
+}
+
 /// How a push did not fully succeed.
 final class PushFailure {
   const PushFailure({required this.kind, required this.message, this.hint});
@@ -374,6 +401,7 @@ final class GitPushResult {
     required this.recorded,
     required this.newOpId,
     this.signing,
+    this.signPlan,
     this.description,
     this.failure,
     this.warnings = const [],
@@ -390,6 +418,10 @@ final class GitPushResult {
 
   /// What sign-on-push did; `null` when it signed nothing.
   final PushSigning? signing;
+
+  /// What sign-on-push would sign and skip; only on a dry run with
+  /// `git.sign-on-push` on, an update to push and no abort, else `null`.
+  final PushSignPlan? signPlan;
 
   /// The CLI's "Nothing changed."
   final bool nothingChanged;
@@ -447,6 +479,13 @@ GitPushResult decodeGitPushResultEnvelopeInternal(Uint8List bytes) {
     signing: signing == null
         ? null
         : PushSigning(updatedSignatures: signing.updatedSignatures, rebasedDescendants: signing.rebasedDescendants),
+    signPlan: switch (payload.signPlan) {
+      null => null,
+      final fbs.PushSignPlan plan => PushSignPlan(
+        toSign: decodeUnsignedCommitsInternal(plan.toSign),
+        skipped: decodeUnsignedCommitsInternal(plan.skipped),
+      ),
+    },
     nothingChanged: payload.nothingChanged,
     dryRun: payload.dryRun,
     recorded: payload.recorded,
@@ -462,6 +501,18 @@ GitPushResult decodeGitPushResultEnvelopeInternal(Uint8List bytes) {
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
+
+/// The `[UnsignedCommit]` vector of a sign plan or a tag read (Story 11.30);
+/// absent is empty.
+List<UnsignedCommit> decodeUnsignedCommitsInternal(List<fbs.UnsignedCommit>? commits) => [
+  for (final commit in commits ?? const <fbs.UnsignedCommit>[])
+    UnsignedCommit(
+      // The ids are the row's identity: an absent field is corruption.
+      commitId: commit.commitId ?? (throw const ZanshinFfiException('ffi.unknown', 'UnsignedCommit missing commit_id')),
+      changeId: commit.changeId ?? (throw const ZanshinFfiException('ffi.unknown', 'UnsignedCommit missing change_id')),
+      changePrefixLen: commit.changePrefixLen,
+    ),
+];
 
 PushRemote _remote(fbs.PushRemote remote) => PushRemote(
   name: remote.name ?? _missing('remotes.name'),

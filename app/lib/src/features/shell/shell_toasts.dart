@@ -66,10 +66,14 @@ class ShellToasts extends ChangeNotifier {
 @immutable
 class ShellToastEntry {
   /// An entry of [tone].
-  const ShellToastEntry({required this.tone, required this.build, this.listenable});
+  const ShellToastEntry({required this.tone, required this.build, this.listenable, this.stays = false});
 
-  /// Success and warn hide after the hold; error stays.
+  /// Success and warn hide after the hold, unless the entry [stays]; error stays.
   final ZsToastTone tone;
+
+  /// Whether the toast stays until × or a newer toast whatever its [tone] (Story 11.30): one built with
+  /// `toastWithWarnings` that carries jj warnings, so they are not missed.
+  final bool stays;
 
   /// The toast.
   final ZsToast Function(BuildContext context, VoidCallback dismiss) build;
@@ -84,7 +88,8 @@ class ShellToastEntry {
 ///   and a fade on `--dur-exit-lg` / `--ease-exit`, then [ShellToasts.exited]; a **replaced** toast fades in place on
 ///   `--dur-exit` under the new one. Glass fades only through [ZsFade].
 /// - **hold:** success and warn hide after `--dur-toast-hold`, paused while the pointer is over the toast or focus is
-///   inside it (Claude's proposal for the focus); an error stays until × or its action.
+///   inside it (Claude's proposal for the focus); an error, and an entry that [ShellToastEntry.stays] (it carries jj
+///   warnings, Story 11.30), stay until × or its action — or until a newer toast replaces them.
 /// - **keys:** its buttons are no Tab stops until focus is inside the toast (the shell's F6 puts it there); then Tab
 ///   moves between them.
 // WHY: Flutter needs a State for the toast's AnimationControllers (vsync) and its FocusNode.
@@ -256,7 +261,7 @@ class _ToastMotion extends ChangeNotifier {
   }
 
   void _runHold() {
-    if (shown?.tone == ZsToastTone.error || closing || _paused) {
+    if (shown?.tone == ZsToastTone.error || (shown?.stays ?? false) || closing || _paused) {
       _hold.stop();
     } else {
       _hold.forward();

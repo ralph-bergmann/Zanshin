@@ -9,6 +9,7 @@ import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
+import 'package:zanshin/src/features/graph/graph_unsigned_notice.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -123,6 +124,7 @@ void main() {
       Future<List<Bookmark>> Function()? read,
       GraphDrops? drops,
       String target = _z,
+      GraphUnsignedRead? unsigned,
     }) async {
       confirmed = <GraphAction>[];
       cancelled = 0;
@@ -136,6 +138,7 @@ void main() {
             layout: _layout,
             drops: drops,
             read: read,
+            unsigned: unsigned,
             onConfirm: confirmed.add,
             onCancel: () => cancelled++,
           ),
@@ -330,6 +333,77 @@ void main() {
             .having((a) => a.revision, 'revision', _z)
             .having((a) => a.allowMove, 'allowMove', true),
       );
+    });
+
+    testWidgets('Story 11.30: the picked tag warns about the commits it leaves unsigned; Move still runs', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      await pump(
+        tester,
+        tag: true,
+        read: () async => tags,
+        unsigned: (name) async {
+          asked.add(name);
+          return <UnsignedCommit>[
+            if (name == 'v1.4') UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 1),
+          ];
+        },
+      );
+      final Finder notice = find.byKey(const ValueKey<String>('move-sheet-unsigned'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(asked, <String>['v1.5.0-rc1']);
+      expect(notice, findsNothing, reason: 'nothing left unsigned');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      expect(text(tester, 'move-sheet-unsigned'), startsWith('Moving the tag here makes 1 commit immutable'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(
+        confirmed.single,
+        isA<GraphTagSet>().having((a) => a.names, 'names', <String>['v1.4']).having((a) => a.revision, 'revision', _z),
+        reason: 'a notice, never a refusal',
+      );
+    });
+
+    testWidgets('Story 11.30: an immediate ↩ on a tag reads first and shows the notice; the next ↩ moves', (
+      tester,
+    ) async {
+      final asked = <String>[];
+      await pump(
+        tester,
+        tag: true,
+        read: () async => tags,
+        unsigned: (name) async {
+          asked.add(name);
+          return <UnsignedCommit>[UnsignedCommit(commitId: 'a' * 40, changeId: 'k' * 12, changePrefixLen: 1)];
+        },
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(asked, <String>['v1.4'], reason: 'the confirm reads at once');
+      expect(confirmed, isEmpty, reason: 'the notice shows before the tag moves');
+      expect(text(tester, 'move-sheet-unsigned'), endsWith('Push first, then move the tag.'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['v1.4']));
+      expect(asked, hasLength(1));
+    });
+
+    testWidgets('Story 11.30: with nothing left unsigned an immediate ↩ on a tag moves it', (tester) async {
+      await pump(tester, tag: true, read: () async => tags, unsigned: (name) async => const <UnsignedCommit>[]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(confirmed.single, isA<GraphTagSet>().having((a) => a.names, 'names', <String>['v1.4']));
+      expect(find.byKey(const ValueKey<String>('move-sheet-unsigned')), findsNothing);
     });
   });
 }

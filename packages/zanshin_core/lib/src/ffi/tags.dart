@@ -9,6 +9,7 @@ import '../worker/responses.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
+import 'push.dart' show UnsignedCommit, decodeUnsignedCommitsInternal;
 import 'request_bytes.dart';
 import 'warning.dart';
 
@@ -44,6 +45,21 @@ Uint8List zanshinTagSet(int rawHandle, List<String> names, {String? revision, bo
     allowMove: allowMove,
   ).toBytes();
   return withRequestBytes(request, (ptr, len) => readToken(zanshin_tag_set(rawHandle, ptr, len)));
+}
+
+/// Call `zanshin_tag_unsigned` with the raw `u64` handle and a
+/// `TagUnsignedRequest` request buffer, and return the FlatBuffers `Envelope`
+/// bytes (Story 11.30): the unsigned commits setting tag [name] on [revision]
+/// (`null` = `@`) would make immutable, so sign-on-push would skip them.
+Uint8List zanshinTagUnsigned(int rawHandle, String name, {String? revision}) {
+  rejectInteriorNul(name, 'name');
+  rejectInteriorNul(revision, 'revision');
+  final Uint8List request = fbs.TagUnsignedRequestObjectBuilder(
+    kind: fbs.RequestKind.TagUnsigned,
+    name: name,
+    revision: revision,
+  ).toBytes();
+  return withRequestBytes(request, (ptr, len) => readToken(zanshin_tag_unsigned(rawHandle, ptr, len)));
 }
 
 /// Call `zanshin_tag_delete` with the raw `u64` handle and a
@@ -166,6 +182,24 @@ WarnedList<Tag> _decodeTagsEnvelope(Uint8List bytes) {
     throw ZanshinFfiException('ffi.unknown', 'expected Tags payload, got ${env.dataType}');
   }
   return WarnedList(payload.tags?.map(_mapTag).toList() ?? const [], decodeEnvelopeWarningsInternal(env));
+}
+
+/// Decode an `UnsignedCommits` `Envelope` buffer (Story 11.30) into its
+/// commits, carrying the call's warnings. Exposed for decode-contract tests.
+@visibleForTesting
+WarnedList<UnsignedCommit> decodeTagUnsignedEnvelope(Uint8List bytes) => decodeTagUnsignedEnvelopeInternal(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+WarnedList<UnsignedCommit> decodeTagUnsignedEnvelopeInternal(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.UnsignedCommits) {
+    throw ZanshinFfiException('ffi.unknown', 'expected UnsignedCommits payload, got ${env.dataType}');
+  }
+  return WarnedList(decodeUnsignedCommitsInternal(payload.commits), decodeEnvelopeWarningsInternal(env));
 }
 
 Tag _mapTag(fbs.Tag t) => Tag(

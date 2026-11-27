@@ -146,6 +146,7 @@ class _Slots extends StatelessWidget {
                       scope.refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
                   tags: scope.remoteTags,
                   deleteTag: (name, rows) => scope.refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
+                  tagUnsigned: scope.tagUnsigned,
                   search: scope.search,
                 ),
               ),

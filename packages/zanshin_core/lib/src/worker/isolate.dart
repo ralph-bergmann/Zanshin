@@ -3407,6 +3407,25 @@ class ZanshinWorker {
     return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
   }
 
+  /// Read the unsigned commits setting tag [name] on [revision] would make
+  /// immutable, in the repo identified by [handleId] (Story 11.30). See
+  /// [RepoHandle.tagUnsigned].
+  ///
+  /// Sends a [TagUnsignedCommand] via [send] and decodes the returned
+  /// FlatBuffers `Envelope<UnsignedCommits>` bytes. Throws [ArgumentError] if
+  /// [name] or [revision] contains an interior NUL (U+0000). Throws
+  /// [ZanshinFfiException] on FFI errors. Completes with a [StateError] after
+  /// [close].
+  Future<WarnedList<repo_ffi_push.UnsignedCommit>> tagUnsigned(int handleId, String name, {String? revision}) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNul(name, 'name');
+    rejectInteriorNul(revision, 'revision');
+    final Uint8List bytes = await send(
+      TagUnsignedCommand(commandId: _correlator.allocateId(), handleId: handleId, name: name, revision: revision),
+    );
+    return repo_ffi_tags.decodeTagUnsignedEnvelopeInternal(bytes);
+  }
+
   /// Delete local tags, in the repo identified by [handleId] (Story 9.59) — the
   /// CLI's `jj tag delete`. See [RepoHandle.tagDelete].
   ///
@@ -5452,6 +5471,16 @@ void _workerEntry(_WorkerInit init) {
             responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
           } else {
             final Uint8List bytes = repo_ffi_tags.zanshinTagSet(raw, names, revision: revision, allowMove: allowMove);
+            responseSP.send((commandId, BufferResult(bytes)));
+          }
+
+        case TagUnsignedCommand(:final int handleId, :final String name, :final String? revision):
+          final int? raw = handles[handleId]; // lookup — never remove
+          if (raw == null) {
+            log.warning('Worker: TagUnsignedCommand for unknown handleId $handleId');
+            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
+          } else {
+            final Uint8List bytes = repo_ffi_tags.zanshinTagUnsigned(raw, name, revision: revision);
             responseSP.send((commandId, BufferResult(bytes)));
           }
 

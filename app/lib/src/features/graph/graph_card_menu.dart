@@ -19,6 +19,7 @@ import 'graph_layout.dart';
 import 'graph_menu_id.dart';
 import 'graph_move_sheet.dart';
 import 'graph_name_sheet.dart';
+import 'graph_unsigned_notice.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
 
@@ -48,6 +49,7 @@ class GraphCardMenu extends StatelessWidget {
     this.deleteBookmark,
     this.tags,
     this.deleteTag,
+    this.tagUnsigned,
     super.key,
   });
 
@@ -72,19 +74,26 @@ class GraphCardMenu extends StatelessWidget {
   /// The project's delete flow for a tag.
   final GraphDeleteBookmark? deleteTag;
 
+  /// The unsigned commits a tag would make immutable, for the tag sheets' notice (Story 11.30).
+  final GraphTagUnsigned? tagUnsigned;
+
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
     children: <Widget>[
-      _CardMenuHost(cards: cards, model: model, inspector: inspector),
+      _CardMenuHost(cards: cards, model: model, inspector: inspector, tagUnsigned: tagUnsigned),
       _BookmarkMenuHost(cards: cards, model: model, bookmarks: bookmarks, deleteBookmark: deleteBookmark),
-      _TagMenuHost(cards: cards, model: model, tags: tags, deleteTag: deleteTag),
+      _TagMenuHost(cards: cards, model: model, tags: tags, deleteTag: deleteTag, tagUnsigned: tagUnsigned),
     ],
   );
 }
 
 /// Delete of the bookmark `name` through the project's delete flow (Story 10.44), given jj's `--all-remotes` [rows].
 typedef GraphDeleteBookmark = void Function(String name, List<Bookmark> rows);
+
+/// The unsigned commits setting tag `name` on the change `revision` would make immutable, so `git.sign-on-push` would
+/// skip them (Story 11.30): `RepoHandle.tagUnsigned`.
+typedef GraphTagUnsigned = Future<List<UnsignedCommit>> Function(String name, String revision);
 
 /// A sheet a menu row asks for (Story 10.46): the name sheet or the move picker.
 @immutable
@@ -104,6 +113,7 @@ class GraphNameRequest extends GraphSheetRequest {
     required this.confirm,
     required this.action,
     this.refName = true,
+    this.tag = false,
   });
 
   /// The sheet's title.
@@ -120,6 +130,9 @@ class GraphNameRequest extends GraphSheetRequest {
 
   /// Whether the field takes a ref name (false: a revision, typed as is).
   final bool refName;
+
+  /// Whether the typed name is a tag's (Story 11.30): the sheet then warns about the commits it leaves unsigned.
+  final bool tag;
 }
 
 /// "Move existing here…" (Story 10.46): the move picker over the existing bookmarks, or the tags when [tag].
@@ -429,6 +442,7 @@ GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest
   label: strings.nameSheetTagNameLabel,
   confirm: strings.nameSheetCreate,
   action: (text, id) => GraphTagSet(<String>[text], revision: id),
+  tag: true,
 );
 
 /// The thin bookmark popover's rows for [node] (Story 10.15): per local bookmark a submenu Rename…, Move to…,
@@ -819,18 +833,25 @@ class _MenuHost extends StatelessWidget {
   );
 }
 
+/// [tagUnsigned] for a tag on the change [key]; null without it, or for a sheet that sets no [tag].
+GraphUnsignedRead? _unsignedOn(GraphTagUnsigned? tagUnsigned, String key, {required bool tag}) => switch (tagUnsigned) {
+  final GraphTagUnsigned read when tag => (name) => read(name, key),
+  _ => null,
+};
+
 /// One shown sheet: what it asks for, the change it acts on and that change's short id.
 typedef _SheetAsk = ({GraphSheetRequest request, String key, String short});
 
 /// The name sheet and the move picker in the root overlay, shared by the card menu and both popovers: [popover]'s
 /// `askFor` shows one over [child]; a confirmed action runs through [model]'s runner. The picker reads the refs through
-/// [read].
+/// [read]; the tag sheets warn about unsigned commits through [tagUnsigned].
 class _NameSheetHost extends StatelessWidget {
-  const _NameSheetHost({required this.popover, required this.model, required this.child, this.read});
+  const _NameSheetHost({required this.popover, required this.model, required this.child, this.read, this.tagUnsigned});
 
   final _PopoverController popover;
   final GraphViewModel model;
   final Future<List<Bookmark>> Function()? read;
+  final GraphTagUnsigned? tagUnsigned;
   final Widget child;
 
   @override
@@ -850,6 +871,7 @@ class _NameSheetHost extends StatelessWidget {
             final GraphNameRequest request => GraphNameSheet(
               request: request,
               id: ask.short,
+              unsigned: _unsignedOn(tagUnsigned, ask.key, tag: request.tag),
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
@@ -863,6 +885,7 @@ class _NameSheetHost extends StatelessWidget {
               content: model.layout == null ? null : model.content,
               drops: model.drag.drops,
               read: read,
+              unsigned: _unsignedOn(tagUnsigned, ask.key, tag: tag),
               closing: popover.closing,
               onClosed: popover.closed,
               onCancel: popover.close,
@@ -1145,7 +1168,7 @@ void _placeMenu(
 // ignore: extra_lints/avoid_stateful_widget
 class _CardMenuHost extends StatefulWidget {
   /// The menu of [cards]' open card in [model].
-  const _CardMenuHost({required this.cards, required this.model, this.inspector});
+  const _CardMenuHost({required this.cards, required this.model, this.inspector, this.tagUnsigned});
 
   /// The graph's card controller.
   final GraphCardController cards;
@@ -1155,6 +1178,9 @@ class _CardMenuHost extends StatefulWidget {
 
   /// The inspector Describe… opens; without it the row is disabled.
   final InspectorViewModel? inspector;
+
+  /// Create tag here…'s notice read (Story 11.30).
+  final GraphTagUnsigned? tagUnsigned;
 
   @override
   State<_CardMenuHost> createState() => _CardMenuHostState();
@@ -1199,6 +1225,7 @@ class _CardMenuHostState extends State<_CardMenuHost> {
     return _NameSheetHost(
       popover: _popover,
       model: model,
+      tagUnsigned: widget.tagUnsigned,
       child: _MenuHost(
         popover: _popover,
         stack: _stack,
@@ -1300,7 +1327,7 @@ class _BookmarkMenuHost extends StatelessWidget {
 /// landed yet).
 class _TagMenuHost extends StatelessWidget {
   /// The popover of [cards]' open card in [model].
-  const _TagMenuHost({required this.cards, required this.model, this.tags, this.deleteTag});
+  const _TagMenuHost({required this.cards, required this.model, this.tags, this.deleteTag, this.tagUnsigned});
 
   /// The graph's card controller.
   final GraphCardController cards;
@@ -1315,6 +1342,9 @@ class _TagMenuHost extends StatelessWidget {
   /// `jj tag delete` at once.
   final GraphDeleteBookmark? deleteTag;
 
+  /// The tag sheets' notice read (Story 11.30).
+  final GraphTagUnsigned? tagUnsigned;
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
@@ -1327,6 +1357,7 @@ class _TagMenuHost extends StatelessWidget {
       kind: 'tags', // l10n-ignore: log text
       read: tags,
       delete: deleteTag,
+      tagUnsigned: tagUnsigned,
       entries: (layout, node, state) => graphTagMenuEntries(
         strings,
         layout,
@@ -1368,6 +1399,7 @@ class _RefMenuHost extends StatefulWidget {
     required this.read,
     required this.delete,
     required this.entries,
+    this.tagUnsigned,
   });
 
   final ValueNotifier<String?> open;
@@ -1378,6 +1410,7 @@ class _RefMenuHost extends StatefulWidget {
   final String kind;
   final Future<List<Bookmark>> Function()? read;
   final GraphDeleteBookmark? delete;
+  final GraphTagUnsigned? tagUnsigned;
   final List<ZsMenuEntry> Function(GraphLayout layout, int node, _RefMenuState state) entries;
 
   @override
@@ -1421,6 +1454,7 @@ class _RefMenuHostState extends State<_RefMenuHost> {
     popover: _popover,
     model: widget.model,
     read: widget.read,
+    tagUnsigned: widget.tagUnsigned,
     child: _MenuHost(
       popover: _popover,
       stack: _stack,

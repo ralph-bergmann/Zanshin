@@ -348,7 +348,11 @@ void main() {
     expect(toast.actions, isEmpty);
     expect(session.openReport.value, isNull, reason: 'taken');
 
-    await tester.pump(const Duration(seconds: 7));
+    // Story 11.30: a toast carrying jj warnings stays past the hold, until ×.
+    await tester.pump(const Duration(seconds: 20));
+    expect(find.byType(ZsToast), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Dismiss'));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ZsToast), findsNothing);
   });

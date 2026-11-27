@@ -709,6 +709,7 @@ or no `# Errors` block.
 | `zanshin_tag_delete` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `TagDeleteRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.59 |
 | `zanshin_tag_track` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `TagTrackRequest` (`kind` `TagTrack`) | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.59 |
 | `zanshin_tag_untrack` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `TagTrackRequest` (`kind` `TagUntrack`) | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.59 |
+| `zanshin_tag_unsigned` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `TagUnsignedRequest` | `UnsignedCommits` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 11.30 |
 | `zanshin_file_track` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileTrackRequest` | `TrackResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.no_working_copy`, `jj.concurrent_working_copy`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.22 |
 | `zanshin_file_untrack` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileUntrackRequest` | `UntrackResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.config_error`, `jj.no_working_copy`, `jj.concurrent_working_copy`, `jj.path_not_ignored`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.22 |
 | `zanshin_file_chmod` | `(uint64_t handle, const uint8_t *data, uintptr_t len)` | `FileChmodRequest` | `MutationResult` | `ffi.invalid_handle`, `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`, `jj.change_not_found`, `jj.revset_resolution_error`, `jj.immutable`, `jj.config_error`, `jj.stale_working_copy`, `jj.jj_lib_error` | 9.13 |
@@ -1851,6 +1852,21 @@ Only clap's checks (empty `names`, `set`'s empty name) refuse before the pre-ver
 (track), `jj.tag_git_tracking_untrack` and `jj.tag_not_tracked` (untrack). Untracking `name@git` warns
 and writes nothing — that is the CLI's refusal.
 
+## `zanshin_tag_unsigned` (Story 11.30)
+
+A read for the UI's notice before a tag is set: `TagUnsignedRequest { kind, name, revision }` (`name`
+DECODED, `revision` absent = `tag set`'s `-r` default `@`) returns `UnsignedCommits { commits:
+[UnsignedCommit] }`: the commits that become immutable when `name` points at `revision`, on no remote
+bookmark (jj's `git` pseudo-remote counts as none, as in jj's revsets), unsigned and own
+(`SignBehavior::Own`), so `git.sign-on-push` would skip them. jj-lib decides: its immutable set on an
+uncommitted transaction with the tag set, minus the immutable set at head. `UnsignedCommit` is
+`commit_id` (full hex), `change_id` (reverse hex) and `change_prefix_len` (shortest unique prefix).
+
+The name check and the effective `git.sign-on-push` come BEFORE the snapshot: an empty or absent
+`name` is `jj.invalid_input`, and with sign-on-push off the call returns EMPTY without snapshotting
+or resolving `revision` (so an unknown `revision` is no error then). With sign-on-push on it runs the
+pre-verb snapshot and writes nothing else.
+
 ## File chmod; workspace forget, rename and remove (Story 9.13)
 
 The four wrappers port `jj file chmod` and `jj workspace forget` / `rename` / `remove` at v0.46.0
@@ -2242,6 +2258,7 @@ envelope:
 | `created_bookmarks` | The bookmarks `--change` created (`name`, `change_id`). |
 | `hints` | Hints a UI shows verbatim: "Pushing to the only existing remote: R", the push-stats hints. |
 | `signing` | `PushSigning { updated_signatures, rebased_descendants }` when sign-on-push signed; ABSENT otherwise. |
+| `sign_plan` (Story 11.30) | `PushSignPlan { to_sign, skipped }` of `UnsignedCommit`s: what sign-on-push would sign, and skip as immutable, computed by the function the real push signs from; both lists complete. Present only on a dry run with `git.sign-on-push` on, an update to push and no abort; ABSENT otherwise. |
 | `nothing_changed` / `dry_run` / `recorded` | The CLI's "Nothing changed."; a plan; the operation was written (only when every ref succeeded or one was exported — "Undo works"). |
 | `description` / `new_op_id` | The operation's description (a dry run's: the one the real push writes; ABSENT when nothing changed) and the head after the call. |
 | `failure` | `PushFailure { kind, message, hint }`: `RefRefused` / `CommitRejected` (a dry run's explicit refusal), `SomeRefsFailed` ("Failed to push some bookmarks", possibly recorded), `PushError` (stopped at a remote; nothing recorded), `Cancelled` (Story 9.52: the push's cancel token was cancelled — it stopped before the next remote, nothing recorded; see § Cancel). ABSENT on full success. |

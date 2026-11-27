@@ -2934,6 +2934,7 @@ fn story_9_20_push_outcome_resolves() {
             updated_signatures: 0,
             rebased_descendants: 0,
         }),
+        sign_plan: Some(zanshin_jj::PushSignPlan::default()),
         nothing_changed: false,
         dry_run: false,
         recorded: false,
@@ -3093,4 +3094,24 @@ fn graph_search_surface_resolves() {
             u64,
             &str,
         ) -> Result<zanshin_jj::FoundChanges, zanshin_jj::Warned<zanshin_jj::RevsetSearchError>>;
+}
+
+/// Story 11.30: the dry run's sign plan and the tag read's unsigned commits.
+#[test]
+fn story_11_30_sign_on_push_warnings_resolve() {
+    let commit = zanshin_jj::UnsignedCommit {
+        commit_id: String::new(),
+        change_id: String::new(),
+        change_prefix_len: 0u32,
+    };
+    let _ = zanshin_jj::PushSignPlan {
+        to_sign: vec![commit.clone()],
+        skipped: vec![commit],
+    };
+    _ = zanshin_jj::Repo::tag_unsigned
+        as fn(
+            &mut zanshin_jj::Repo,
+            &str,
+            Option<&zanshin_jj::ChangeId>,
+        ) -> Result<Vec<zanshin_jj::UnsignedCommit>, zanshin_jj::MutateError>;
 }

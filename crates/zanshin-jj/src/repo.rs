@@ -3522,6 +3522,49 @@ impl Repo {
         )
     }
 
+    /// The unsigned commits [`Repo::tag_set`] of `name` on `revision` would make immutable, so
+    /// `git.sign-on-push` would skip them (Story 11.30). `revision` is `tag set`'s `-r` (`None` =
+    /// `@`).
+    ///
+    /// The commits that become immutable when `name` points at `revision` — jj-lib's immutable set
+    /// on an uncommitted transaction with the tag set, minus the immutable set at head — that are
+    /// on no remote bookmark (jj's `git` pseudo-remote counts as none), unsigned, and that
+    /// sign-on-push would sign (`SignBehavior::Own`), in revset order.
+    ///
+    /// The name check and the effective `git.sign-on-push` come BEFORE the snapshot: an empty name
+    /// refuses as [`Repo::tag_set`] does, and with sign-on-push off the read returns an empty list
+    /// without snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot (as
+    /// `tag set` would) and writes nothing else.
+    ///
+    /// # Errors
+    ///
+    /// - [`crate::MutateError::InvalidInput`] — `name` is empty (before the snapshot).
+    /// - [`crate::MutateError::Config`] — the config does not read, or `git.sign-on-push` is not a
+    ///   boolean.
+    /// - [`crate::MutateError::ChangeNotFound`] / [`crate::MutateError::RevsetResolutionError`] —
+    ///   with sign-on-push on, `revision` does not resolve, or there is no `@` for its default.
+    /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed.
+    /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
+    #[must_use = "the Result must be used; drop it explicitly if intentional"]
+    pub fn tag_unsigned(
+        &mut self,
+        name: &str,
+        revision: Option<&crate::ChangeId>,
+    ) -> Result<Vec<crate::UnsignedCommit>, crate::MutateError> {
+        let checked = crate::tag_ops::check_set_args(&[name.to_owned()]);
+        if checked.is_ok() {
+            // Leaves the fix-up's warnings and no precondition report, as a refusal does.
+            self.refuse_before_snapshot(cli_command::TAG_SET)?;
+            let config = crate::config::load(self).map_err(crate::mutate::cfg)?;
+            if !crate::config::git_sign_on_push(&config).map_err(crate::mutate::cfg)? {
+                return Ok(Vec::new());
+            }
+        }
+        self.with_checked_verb(cli_command::TAG_SET, checked, |repo, ctx| {
+            crate::tag_ops::unsigned(repo.workspace(), ctx, name, revision)
+        })
+    }
+
     /// Deletes local tags (Story 9.59) — the CLI's `jj tag delete`.
     ///
     /// `patterns` are string patterns passed through VERBATIM (a BARE pattern is a GLOB), unioned.
@@ -5757,6 +5800,7 @@ mod tests {
         records!(repo, BOOKMARK_TRACK, bookmark_track(&names, &names));
         records!(repo, BOOKMARK_UNTRACK, bookmark_untrack(&names, &names));
         records!(repo, TAG_SET, tag_set(&names, Some(&none()), false));
+        records!(repo, TAG_SET, tag_unsigned("nope", Some(&none())));
         records!(repo, TAG_DELETE, tag_delete(&names));
         records!(repo, TAG_TRACK, tag_track(&names, &names));
         records!(repo, TAG_UNTRACK, tag_untrack(&names, &names));

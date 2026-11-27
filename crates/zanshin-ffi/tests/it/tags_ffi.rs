@@ -18,7 +18,9 @@ use zanshin_ffi::fbs;
 use zanshin_ffi::ffi_strings::{zanshin_buffer_free_token, ZanshinBuf};
 use zanshin_ffi::op_log::zanshin_op_log;
 use zanshin_ffi::repo::{zanshin_repo_close, zanshin_repo_open};
-use zanshin_ffi::tags::{zanshin_tag_delete, zanshin_tag_set, zanshin_tag_track, zanshin_tag_untrack, zanshin_tags};
+use zanshin_ffi::tags::{
+    zanshin_tag_delete, zanshin_tag_set, zanshin_tag_track, zanshin_tag_unsigned, zanshin_tag_untrack, zanshin_tags,
+};
 use zanshin_ffi::{FFI_INVALID_ARGUMENT, FFI_INVALID_HANDLE, FFI_NULL_POINTER, JJ_INVALID_INPUT};
 
 /// Copy bytes out of a `ZanshinBuf` token and free the token.
@@ -183,6 +185,85 @@ fn track_request(kind: fbs::RequestKind, names: Option<&[&str]>, remotes: Option
     b.finished_data().to_vec()
 }
 
+fn unsigned_request(name: Option<&str>, revision: Option<&str>) -> Vec<u8> {
+    let mut b = flatbuffers::FlatBufferBuilder::with_capacity(256);
+    let name = name.map(|s| b.create_string(s));
+    let revision = revision.map(|s| b.create_string(s));
+    let req = fbs::TagUnsignedRequest::create(
+        &mut b,
+        &fbs::TagUnsignedRequestArgs {
+            kind: fbs::RequestKind::TagUnsigned,
+            name,
+            revision,
+        },
+    );
+    b.finish(req, None);
+    b.finished_data().to_vec()
+}
+
+/// The `(commit id, change id, prefix length)` rows of a `zanshin_tag_unsigned` envelope.
+fn unsigned_rows(bytes: &[u8]) -> Vec<(String, String, u32)> {
+    let env = parse_envelope(bytes);
+    assert!(env.ok(), "{:?}", env.error().and_then(|e| e.context()));
+    env.data_as_unsigned_commits()
+        .expect("UnsignedCommits payload")
+        .commits()
+        .expect("commits vector")
+        .iter()
+        .map(|c| {
+            (
+                c.commit_id().unwrap_or_default().to_owned(),
+                c.change_id().unwrap_or_default().to_owned(),
+                c.change_prefix_len(),
+            )
+        })
+        .collect()
+}
+
+/// Story 11.30: the tag read over the wire — empty without sign-on-push; with it, the own unsigned
+/// commit the tag would make immutable, its ids and prefix length decoded; no operation written;
+/// an absent name refused.
+#[test]
+fn unsigned_round_trips_the_commits_a_tag_would_make_immutable() {
+    test_helpers::pin_test_env();
+    let (handle, root) = open_fixture();
+    let g_hex = test_helpers::add_commit_off_root(&root, "g");
+    set_tag(&root, "probe", &[&g_hex]);
+    let g = tag_rows(handle)
+        .into_iter()
+        .find(|r| r.0 == "probe")
+        .and_then(|r| r.3)
+        .expect("probe target");
+    set_tag(&root, "probe", &[]);
+    let off = call(zanshin_tag_unsigned, handle, &unsigned_request(Some("v9"), Some(&g)));
+    assert_eq!(unsigned_rows(&off), []);
+
+    zanshin_jj::config_set(
+        Some(&root),
+        &zanshin_jj::ConfigTarget::Scope(zanshin_jj::ConfigScope::Repo),
+        "git.sign-on-push",
+        "true",
+    )
+    .result
+    .expect("config set --repo");
+    let before = head_op(handle).0;
+    let rows = unsigned_rows(&call(
+        zanshin_tag_unsigned,
+        handle,
+        &unsigned_request(Some("v9"), Some(&g)),
+    ));
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!((rows[0].0.as_str(), rows[0].1.as_str()), (g_hex.as_str(), g.as_str()));
+    assert!(rows[0].2 > 0);
+    assert_eq!(head_op(handle).0, before, "the read writes no operation");
+    assert!(tag_rows(handle).iter().all(|r| r.0 != "v9"), "the tag is not set");
+
+    let bytes = call(zanshin_tag_unsigned, handle, &unsigned_request(None, Some(&g)));
+    let env = parse_envelope(&bytes);
+    assert_eq!(env.error().and_then(|e| e.code()), Some(JJ_INVALID_INPUT));
+    close_handle(handle);
+}
+
 /// The guards of the four verbs: a zero handle answers after null and malformed buffers and a
 /// buffer of another kind — a track buffer included, which `untrack` refuses (and vice versa). The
 /// list refuses a zero handle.
@@ -207,6 +288,11 @@ fn a_zero_handle_and_bad_buffers_are_refused_by_every_tag_wrapper() {
             zanshin_tag_delete as BufWrapper,
             delete_request(Some(&["a"])),
             set_request(Some(&["a"]), None, false),
+        ),
+        (
+            zanshin_tag_unsigned as BufWrapper,
+            unsigned_request(Some("a"), None),
+            delete_request(Some(&["a"])),
         ),
         (zanshin_tag_track as BufWrapper, track.clone(), untrack.clone()),
         (zanshin_tag_untrack as BufWrapper, untrack, track),

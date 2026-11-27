@@ -79,6 +79,7 @@ class HomePageViewModel extends ChangeNotifier {
     toasts.show(
       ShellToastEntry(
         tone: report.trackableRemoteBookmarks.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
+        stays: report.warnings.isNotEmpty,
         build: (context, dismiss) => openReportToast(
           context,
           report,

@@ -101,7 +101,9 @@ export 'src/ffi/push.dart'
         PushRefusalKind,
         PushRejectReason,
         PushRemote,
-        PushSigning;
+        PushSignPlan,
+        PushSigning,
+        UnsignedCommit;
 export 'src/ffi/rebase.dart'
     show AbandonAction, ArrangeAction, KeepAction, SimplifyParentsResult, SwapDownAction, SwapUpAction;
 export 'src/ffi/remotes.dart' show Remote, RemoteRefChange, RemoteRefChangeKind, RemoteRefKind;

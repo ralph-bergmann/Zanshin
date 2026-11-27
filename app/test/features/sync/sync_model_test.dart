@@ -143,6 +143,25 @@ void main() {
       expect(await _toastText(tester, rig.toasts), 'Nothing changed.');
     });
 
+    _rigTest('Story 11.30: a fetched toast with jj\'s warning stays; one without keeps the hold', (tester) async {
+      final rig = _Rig();
+      await tester.pump();
+      rig.sync.fetchAnswer = () => fetchResult(
+        bookmarks: <String>['main'],
+        warnings: const <ZanshinWarning>[
+          ZanshinWarning(code: ZanshinWarningCode.gitImportFailed, message: 'Failed to import some Git refs'),
+        ],
+      );
+      await rig.model.fetch();
+      expect(rig.toasts.current?.tone, ZsToastTone.warn);
+      expect(rig.toasts.current?.stays, isTrue);
+
+      final quiet = _Rig();
+      await tester.pump();
+      await quiet.model.fetch();
+      expect(quiet.toasts.current?.stays, isFalse);
+    });
+
     _rigTest("a failure shows jj's text with Retry, keeps the badge; Retry fetches again", (tester) async {
       final rig = _Rig();
       await tester.pump();
@@ -500,6 +519,37 @@ void main() {
       await tester.pump();
       expect(rig.graph.undos.single.$1, 'pushop');
       expect(rig.graph.undos.single.$2.id, 'pushop');
+    });
+
+    _rigTest('Story 11.30: a pushed toast with jj\'s warning stays; one without keeps the hold', (tester) async {
+      final rig = _Rig();
+      await push(
+        tester,
+        rig,
+        pushResult(
+          <String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+          },
+          warnings: const <ZanshinWarning>[
+            ZanshinWarning(
+              code: ZanshinWarningCode.pushSigningSkippedImmutable,
+              message: 'Skipped signing 1 immutable commits:',
+            ),
+          ],
+        ),
+      );
+      expect(rig.toasts.current?.tone, ZsToastTone.warn);
+      expect(rig.toasts.current?.stays, isTrue);
+
+      final quiet = _Rig();
+      await push(
+        tester,
+        quiet,
+        pushResult(<String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+        }),
+      );
+      expect(quiet.toasts.current?.stays, isFalse);
     });
 
     _rigTest('a real push runs inside the syncing dot', (tester) async {

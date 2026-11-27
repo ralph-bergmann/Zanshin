@@ -130,7 +130,9 @@ class FakeRemoteSync implements RemoteSync {
 GitFetchResult fetchResult({
   List<String> bookmarks = const <String>[],
   List<String> remotes = const <String>['origin'],
+  List<ZanshinWarning> warnings = const <ZanshinWarning>[],
 }) => GitFetchResult(
+  warnings: warnings,
   mutation: const MutationResult(
     newOpId: 'op',
     committed: true,
@@ -159,7 +161,11 @@ GitPushResult pushResult(
   List<PushCreatedBookmark> created = const <PushCreatedBookmark>[],
   Map<String, String> errors = const <String, String>{},
   Set<String> finished = const <String>{},
+  PushSignPlan? signPlan,
+  List<ZanshinWarning> warnings = const <ZanshinWarning>[],
 }) => GitPushResult(
+  signPlan: signPlan,
+  warnings: warnings,
   remotes: <PushRemote>[
     for (final MapEntry<String, List<PushRef>> remote in remotes.entries)
       PushRemote(

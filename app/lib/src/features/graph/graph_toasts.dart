@@ -63,6 +63,7 @@ class GraphToasts {
 
   ShellToastEntry _staleResultEntry(StaleRecovery recovery) => ShellToastEntry(
     tone: ZsToastTone.success,
+    stays: recovery.warnings.isNotEmpty,
     build: (context, dismiss) {
       final ZsColors colors = ZsColors.of(context);
       // jj's `short_commit_hash`: 12 hex digits.
@@ -165,6 +166,7 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
     }
     return ShellToastEntry(
       tone: ZsToastTone.warn,
+      stays: warnings.isNotEmpty,
       build: (context, dismiss) => ZsToast(
         tone: ZsToastTone.warn,
         message: toastWithWarnings(ZsColors.of(context), null, warnings),
@@ -175,6 +177,7 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
   }
   return ShellToastEntry(
     tone: ZsToastTone.success,
+    stays: warnings.isNotEmpty,
     listenable: model,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;

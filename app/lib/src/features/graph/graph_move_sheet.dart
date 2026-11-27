@@ -14,6 +14,7 @@ import 'graph_content.dart';
 import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_search_field.dart' show graphSearchHighlight;
+import 'graph_unsigned_notice.dart';
 
 final _log = Logger('zanshin.graph.move');
 
@@ -57,6 +58,7 @@ class GraphMoveSheet extends StatefulWidget {
     this.content,
     this.drops,
     this.read,
+    this.unsigned,
     this.closing = false,
     this.onClosed,
     super.key,
@@ -64,6 +66,10 @@ class GraphMoveSheet extends StatefulWidget {
 
   /// Whether it moves a tag.
   final bool tag;
+
+  /// The unsigned commits the picked tag would make immutable here (Story 11.30): a warn line, never a refusal. A
+  /// confirm before the line could show reads first and shows it instead; the next confirm moves the tag.
+  final GraphUnsignedRead? unsigned;
 
   /// The node key of the change the ref moves to.
   final String targetKey;
@@ -101,12 +107,15 @@ class GraphMoveSheet extends StatefulWidget {
 
 class _GraphMoveSheetState extends State<GraphMoveSheet> {
   final _sheet = _MoveSheetController();
+  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
 
   @override
   void initState() {
     super.initState();
     _sheet
-      ..activations.addListener(() => _sheet.confirm(closing: widget.closing, onConfirm: widget.onConfirm))
+      ..activations.addListener(
+        () => _sheet.confirm(closing: () => widget.closing, read: widget.unsigned, onConfirm: widget.onConfirm),
+      )
       ..list.addListener(() {
         // The field's first Esc detaches the list; for a sheet it is the cancel.
         if (!_sheet.list.attached) {
@@ -137,7 +146,7 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _sheet,
+    listenable: _changes,
     builder: (context, _) {
       final AppLocalizations strings = context.l10n;
       final ZsColors colors = ZsColors.of(context);
@@ -149,6 +158,9 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
       final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, height: 1.4, color: colors.textDim);
       final TextStyle mutedId = ZsType.id.copyWith(color: colors.textMuted);
       final String? publishedOn = widget.tag && picked != null ? _sheet.publishedOn(picked.name) : null;
+      final int? unsigned = widget.tag && picked != null
+          ? _sheet.unsigned.countFor(picked.name, widget.unsigned)
+          : null;
       return ZsSheet(
         semanticLabel: title,
         onCancel: widget.onCancel,
@@ -185,7 +197,8 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
                   identifier: 'move-sheet-field',
                   // The keyboard row starts on the first row after every query change.
                   onChanged: (_) => _sheet.attach(),
-                  onSubmitted: (_) => _sheet.confirm(closing: widget.closing, onConfirm: widget.onConfirm),
+                  onSubmitted: (_) =>
+                      _sheet.confirm(closing: () => widget.closing, read: widget.unsigned, onConfirm: widget.onConfirm),
                 ),
                 _ListWell(sheet: _sheet, rows: rows, tag: widget.tag, layout: widget.layout, content: widget.content),
                 if (!widget.tag)
@@ -234,6 +247,15 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
                     key: const ValueKey<String>('move-sheet-note'),
                     style: note,
                   ),
+                if (unsigned != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      strings.moveSheetUnsigned(unsigned),
+                      key: const ValueKey<String>('move-sheet-unsigned'),
+                      style: note.copyWith(color: colors.warn),
+                    ),
+                  ),
                 Text(
                   picked == null ? ' ' : _sheet.action(picked, widget.short).command,
                   key: const ValueKey<String>('move-sheet-command'),
@@ -268,7 +290,11 @@ class _GraphMoveSheetState extends State<GraphMoveSheet> {
                         identifier: 'move-sheet-confirm',
                         onPressed: picked == null || blocked != null
                             ? null
-                            : () => _sheet.confirm(closing: widget.closing, onConfirm: widget.onConfirm),
+                            : () => _sheet.confirm(
+                                closing: () => widget.closing,
+                                read: widget.unsigned,
+                                onConfirm: widget.onConfirm,
+                              ),
                       ),
                     ],
                   ),
@@ -301,6 +327,9 @@ class _MoveSheetController extends ChangeNotifier {
 
   /// Ticks each time ↩ activates the keyboard row.
   final activations = ValueNotifier<int>(0);
+
+  /// The tag notice (Story 11.30), for the picked tag.
+  final unsigned = GraphUnsignedNotice();
 
   final _checks = <String, _CheckState>{};
   final _rowKeys = <String, GlobalKey>{};
@@ -454,13 +483,28 @@ class _MoveSheetController extends ChangeNotifier {
     return null;
   }
 
-  /// Hands the picked move to [onConfirm] unless none is picked, the sheet is [closing] or Move is off.
-  void confirm({required bool closing, required ValueChanged<GraphAction> onConfirm}) {
+  /// Hands the picked move to [onConfirm] unless none is picked, the sheet is [closing] or Move is off — for a tag
+  /// ([read]) once its notice had its chance to show (Story 11.30).
+  void confirm({
+    required ValueGetter<bool> closing,
+    required GraphUnsignedRead? read,
+    required ValueChanged<GraphAction> onConfirm,
+  }) {
     final Bookmark? row = picked();
-    if (row == null || closing || blocked(strings, row) != null) {
+    if (row == null || closing() || blocked(strings, row) != null) {
       return;
     }
-    onConfirm(action(row, _targetKey));
+    final GraphAction move = action(row, _targetKey);
+    final bool done = unsigned.confirm(row.name, _tag ? read : null, () {
+      // A held confirm drops when another row was picked while the read was out.
+      if (!closing() && picked()?.name == row.name) {
+        onConfirm(move);
+      }
+    });
+    if (!done) {
+      // A submit unfocuses the field; the held confirm keeps it, so the next ↩ confirms.
+      focus.requestFocus();
+    }
   }
 
   /// The first remote (not `git`) that holds the tag [name].
@@ -536,6 +580,7 @@ class _MoveSheetController extends ChangeNotifier {
     scroll.dispose();
     text.dispose();
     focus.dispose();
+    unsigned.dispose();
     super.dispose();
   }
 }

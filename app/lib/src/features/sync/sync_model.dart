@@ -210,27 +210,31 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  ShellToastEntry _fetchedEntry(GitFetchResult result) => ShellToastEntry(
-    tone: result.warnings.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
-    build: (context, dismiss) {
-      final bool nothing =
-          result.changedBookmarks.isEmpty &&
-          result.changedTags.isEmpty &&
-          result.mutation.abandonedChangeIds.isEmpty &&
-          result.numRewritten == 0;
-      final InlineSpan text = TextSpan(
-        text: nothing
-            ? 'Nothing changed.' // l10n-ignore: jj's text
-            : context.l10n.toastFetched(result.changedBookmarks.length, result.remotes.join(', ')),
-      );
-      return ZsToast(
-        tone: result.warnings.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
-        message: toastWithWarnings(ZsColors.of(context), text, result.warnings),
-        onDismiss: dismiss,
-        identifier: 'sync-toast',
-      );
-    },
-  );
+  ShellToastEntry _fetchedEntry(GitFetchResult result) {
+    final bool warned = result.warnings.isNotEmpty;
+    return ShellToastEntry(
+      tone: warned ? ZsToastTone.warn : ZsToastTone.success,
+      stays: warned,
+      build: (context, dismiss) {
+        final bool nothing =
+            result.changedBookmarks.isEmpty &&
+            result.changedTags.isEmpty &&
+            result.mutation.abandonedChangeIds.isEmpty &&
+            result.numRewritten == 0;
+        final InlineSpan text = TextSpan(
+          text: nothing
+              ? 'Nothing changed.' // l10n-ignore: jj's text
+              : context.l10n.toastFetched(result.changedBookmarks.length, result.remotes.join(', ')),
+        );
+        return ZsToast(
+          tone: warned ? ZsToastTone.warn : ZsToastTone.success,
+          message: toastWithWarnings(ZsColors.of(context), text, result.warnings),
+          onDismiss: dismiss,
+          identifier: 'sync-toast',
+        );
+      },
+    );
+  }
 
   ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
     tone: ZsToastTone.error,
@@ -403,8 +407,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       }
     }
     final bool undo = result.recorded;
+    final bool warned = result.warnings.isNotEmpty;
     return ShellToastEntry(
-      tone: result.warnings.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
+      tone: warned ? ZsToastTone.warn : ZsToastTone.success,
+      stays: warned,
       build: (context, dismiss) {
         final AppLocalizations strings = context.l10n;
         final ZsColors colors = ZsColors.of(context);
@@ -414,7 +420,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
                 toastList(strings, <InlineSpan>[for (final String name in names) toastMono(colors, name)]),
               ]);
         return ZsToast(
-          tone: result.warnings.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
+          tone: warned ? ZsToastTone.warn : ZsToastTone.success,
           message: toastWithWarnings(colors, text, result.warnings),
           actions: <ZsToastAction>[
             if (undo)

@@ -190,13 +190,13 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_REQUEST_KIND: u8 = 78;
+        pub const ENUM_MAX_REQUEST_KIND: u8 = 79;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_REQUEST_KIND: [RequestKind; 79] = [
+        pub const ENUM_VALUES_REQUEST_KIND: [RequestKind; 80] = [
             RequestKind::Unspecified,
             RequestKind::Restore,
             RequestKind::Absorb,
@@ -276,6 +276,7 @@ pub mod zanshin {
             RequestKind::TagDelete,
             RequestKind::TagTrack,
             RequestKind::TagUntrack,
+            RequestKind::TagUnsigned,
         ];
 
         /// Which `extern "C"` wrapper a request buffer was built FOR.
@@ -388,9 +389,10 @@ pub mod zanshin {
             pub const TagDelete: Self = Self(76);
             pub const TagTrack: Self = Self(77);
             pub const TagUntrack: Self = Self(78);
+            pub const TagUnsigned: Self = Self(79);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 78;
+            pub const ENUM_MAX: u8 = 79;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::Unspecified,
                 Self::Restore,
@@ -471,6 +473,7 @@ pub mod zanshin {
                 Self::TagDelete,
                 Self::TagTrack,
                 Self::TagUntrack,
+                Self::TagUnsigned,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -554,6 +557,7 @@ pub mod zanshin {
                     Self::TagDelete => Some("TagDelete"),
                     Self::TagTrack => Some("TagTrack"),
                     Self::TagUntrack => Some("TagUntrack"),
+                    Self::TagUnsigned => Some("TagUnsigned"),
                     _ => None,
                 }
             }
@@ -4822,13 +4826,13 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
-        pub const ENUM_MAX_PAYLOAD: u8 = 64;
+        pub const ENUM_MAX_PAYLOAD: u8 = 65;
         #[deprecated(
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
         #[allow(non_camel_case_types)]
-        pub const ENUM_VALUES_PAYLOAD: [Payload; 65] = [
+        pub const ENUM_VALUES_PAYLOAD: [Payload; 66] = [
             Payload::NONE,
             Payload::RepoHandle,
             Payload::Diagnostics,
@@ -4894,6 +4898,7 @@ pub mod zanshin {
             Payload::Diff,
             Payload::DiffLines,
             Payload::Tags,
+            Payload::UnsignedCommits,
         ];
 
         #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -4966,9 +4971,10 @@ pub mod zanshin {
             pub const Diff: Self = Self(62);
             pub const DiffLines: Self = Self(63);
             pub const Tags: Self = Self(64);
+            pub const UnsignedCommits: Self = Self(65);
 
             pub const ENUM_MIN: u8 = 0;
-            pub const ENUM_MAX: u8 = 64;
+            pub const ENUM_MAX: u8 = 65;
             pub const ENUM_VALUES: &'static [Self] = &[
                 Self::NONE,
                 Self::RepoHandle,
@@ -5035,6 +5041,7 @@ pub mod zanshin {
                 Self::Diff,
                 Self::DiffLines,
                 Self::Tags,
+                Self::UnsignedCommits,
             ];
             /// Returns the variant's name or "" if unknown.
             pub fn variant_name(self) -> Option<&'static str> {
@@ -5104,6 +5111,7 @@ pub mod zanshin {
                     Self::Diff => Some("Diff"),
                     Self::DiffLines => Some("DiffLines"),
                     Self::Tags => Some("Tags"),
+                    Self::UnsignedCommits => Some("UnsignedCommits"),
                     _ => None,
                 }
             }
@@ -17267,6 +17275,160 @@ pub mod zanshin {
                 ds.field("names", &self.names());
                 ds.field("revision", &self.revision());
                 ds.field("allow_move", &self.allow_move());
+                ds.finish()
+            }
+        }
+        pub enum TagUnsignedRequestOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// Arguments of `zanshin_tag_unsigned` (Story 11.30) — the unsigned commits `jj tag set NAME -r
+        /// REVISION` would make immutable, so `git.sign-on-push` would skip them.
+        ///
+        /// `name` is a DECODED name (ABSENT/EMPTY is refused with `jj.invalid_input`). `revision` ABSENT is
+        /// `tag set`'s `-r` default `@`; present it is a jj reverse-hex CHANGE ID.
+        pub struct TagUnsignedRequest<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for TagUnsignedRequest<'a> {
+            type Inner = TagUnsignedRequest<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> TagUnsignedRequest<'a> {
+            pub const VT_KIND: ::flatbuffers::VOffsetT = 4;
+            pub const VT_NAME: ::flatbuffers::VOffsetT = 6;
+            pub const VT_REVISION: ::flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                TagUnsignedRequest { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args TagUnsignedRequestArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<TagUnsignedRequest<'bldr>> {
+                let mut builder = TagUnsignedRequestBuilder::new(_fbb);
+                if let Some(x) = args.revision {
+                    builder.add_revision(x);
+                }
+                if let Some(x) = args.name {
+                    builder.add_name(x);
+                }
+                builder.add_kind(args.kind);
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn kind(&self) -> RequestKind {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<RequestKind>(TagUnsignedRequest::VT_KIND, Some(RequestKind::Unspecified))
+                        .unwrap()
+                }
+            }
+            #[inline]
+            pub fn name(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(TagUnsignedRequest::VT_NAME, None)
+                }
+            }
+            #[inline]
+            pub fn revision(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(TagUnsignedRequest::VT_REVISION, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for TagUnsignedRequest<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<RequestKind>("kind", Self::VT_KIND, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("name", Self::VT_NAME, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("revision", Self::VT_REVISION, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct TagUnsignedRequestArgs<'a> {
+            pub kind: RequestKind,
+            pub name: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub revision: Option<::flatbuffers::WIPOffset<&'a str>>,
+        }
+        impl<'a> Default for TagUnsignedRequestArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                TagUnsignedRequestArgs {
+                    kind: RequestKind::Unspecified,
+                    name: None,
+                    revision: None,
+                }
+            }
+        }
+
+        pub struct TagUnsignedRequestBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> TagUnsignedRequestBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_kind(&mut self, kind: RequestKind) {
+                self.fbb_
+                    .push_slot::<RequestKind>(TagUnsignedRequest::VT_KIND, kind, RequestKind::Unspecified);
+            }
+            #[inline]
+            pub fn add_name(&mut self, name: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(TagUnsignedRequest::VT_NAME, name);
+            }
+            #[inline]
+            pub fn add_revision(&mut self, revision: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(TagUnsignedRequest::VT_REVISION, revision);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> TagUnsignedRequestBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                TagUnsignedRequestBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<TagUnsignedRequest<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for TagUnsignedRequest<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("TagUnsignedRequest");
+                ds.field("kind", &self.kind());
+                ds.field("name", &self.name());
+                ds.field("revision", &self.revision());
                 ds.finish()
             }
         }
@@ -34058,6 +34220,7 @@ pub mod zanshin {
             pub const VT_DESCRIPTION: ::flatbuffers::VOffsetT = 18;
             pub const VT_NEW_OP_ID: ::flatbuffers::VOffsetT = 20;
             pub const VT_FAILURE: ::flatbuffers::VOffsetT = 22;
+            pub const VT_SIGN_PLAN: ::flatbuffers::VOffsetT = 24;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -34069,6 +34232,9 @@ pub mod zanshin {
                 args: &'args GitPushResultArgs<'args>,
             ) -> ::flatbuffers::WIPOffset<GitPushResult<'bldr>> {
                 let mut builder = GitPushResultBuilder::new(_fbb);
+                if let Some(x) = args.sign_plan {
+                    builder.add_sign_plan(x);
+                }
                 if let Some(x) = args.failure {
                     builder.add_failure(x);
                 }
@@ -34197,6 +34363,18 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<PushFailure>>(GitPushResult::VT_FAILURE, None)
                 }
             }
+            /// What sign-on-push would sign and skip (Story 11.30): only on a dry run with
+            /// `git.sign-on-push` on, an update to push and no abort; ABSENT otherwise.
+            #[inline]
+            pub fn sign_plan(&self) -> Option<PushSignPlan<'a>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<PushSignPlan>>(GitPushResult::VT_SIGN_PLAN, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for GitPushResult<'_> {
@@ -34216,6 +34394,7 @@ pub mod zanshin {
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("description", Self::VT_DESCRIPTION, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("new_op_id", Self::VT_NEW_OP_ID, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<PushFailure>>("failure", Self::VT_FAILURE, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<PushSignPlan>>("sign_plan", Self::VT_SIGN_PLAN, false)?
      .finish();
                 Ok(())
             }
@@ -34238,6 +34417,7 @@ pub mod zanshin {
             pub description: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub new_op_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub failure: Option<::flatbuffers::WIPOffset<PushFailure<'a>>>,
+            pub sign_plan: Option<::flatbuffers::WIPOffset<PushSignPlan<'a>>>,
         }
         impl<'a> Default for GitPushResultArgs<'a> {
             #[inline]
@@ -34253,6 +34433,7 @@ pub mod zanshin {
                     description: None,
                     new_op_id: None,
                     failure: None,
+                    sign_plan: None,
                 }
             }
         }
@@ -34326,6 +34507,11 @@ pub mod zanshin {
                     .push_slot_always::<::flatbuffers::WIPOffset<PushFailure>>(GitPushResult::VT_FAILURE, failure);
             }
             #[inline]
+            pub fn add_sign_plan(&mut self, sign_plan: ::flatbuffers::WIPOffset<PushSignPlan<'b>>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<PushSignPlan>>(GitPushResult::VT_SIGN_PLAN, sign_plan);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> GitPushResultBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 GitPushResultBuilder {
@@ -34353,6 +34539,428 @@ pub mod zanshin {
                 ds.field("description", &self.description());
                 ds.field("new_op_id", &self.new_op_id());
                 ds.field("failure", &self.failure());
+                ds.field("sign_plan", &self.sign_plan());
+                ds.finish()
+            }
+        }
+        pub enum UnsignedCommitOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// A commit that needs a signature and is, or would stay, unsigned (Story 11.30). `commit_id` is
+        /// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
+        pub struct UnsignedCommit<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for UnsignedCommit<'a> {
+            type Inner = UnsignedCommit<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> UnsignedCommit<'a> {
+            pub const VT_COMMIT_ID: ::flatbuffers::VOffsetT = 4;
+            pub const VT_CHANGE_ID: ::flatbuffers::VOffsetT = 6;
+            pub const VT_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 8;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                UnsignedCommit { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args UnsignedCommitArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<UnsignedCommit<'bldr>> {
+                let mut builder = UnsignedCommitBuilder::new(_fbb);
+                builder.add_change_prefix_len(args.change_prefix_len);
+                if let Some(x) = args.change_id {
+                    builder.add_change_id(x);
+                }
+                if let Some(x) = args.commit_id {
+                    builder.add_commit_id(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn commit_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(UnsignedCommit::VT_COMMIT_ID, None)
+                }
+            }
+            #[inline]
+            pub fn change_id(&self) -> Option<&'a str> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<::flatbuffers::ForwardsUOffset<&str>>(UnsignedCommit::VT_CHANGE_ID, None)
+                }
+            }
+            #[inline]
+            pub fn change_prefix_len(&self) -> u32 {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<u32>(UnsignedCommit::VT_CHANGE_PREFIX_LEN, Some(0))
+                        .unwrap()
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for UnsignedCommit<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("commit_id", Self::VT_COMMIT_ID, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<&str>>("change_id", Self::VT_CHANGE_ID, false)?
+                    .visit_field::<u32>("change_prefix_len", Self::VT_CHANGE_PREFIX_LEN, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct UnsignedCommitArgs<'a> {
+            pub commit_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
+            pub change_prefix_len: u32,
+        }
+        impl<'a> Default for UnsignedCommitArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                UnsignedCommitArgs {
+                    commit_id: None,
+                    change_id: None,
+                    change_prefix_len: 0,
+                }
+            }
+        }
+
+        pub struct UnsignedCommitBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> UnsignedCommitBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_commit_id(&mut self, commit_id: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(UnsignedCommit::VT_COMMIT_ID, commit_id);
+            }
+            #[inline]
+            pub fn add_change_id(&mut self, change_id: ::flatbuffers::WIPOffset<&'b str>) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(UnsignedCommit::VT_CHANGE_ID, change_id);
+            }
+            #[inline]
+            pub fn add_change_prefix_len(&mut self, change_prefix_len: u32) {
+                self.fbb_
+                    .push_slot::<u32>(UnsignedCommit::VT_CHANGE_PREFIX_LEN, change_prefix_len, 0);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> UnsignedCommitBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                UnsignedCommitBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<UnsignedCommit<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for UnsignedCommit<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("UnsignedCommit");
+                ds.field("commit_id", &self.commit_id());
+                ds.field("change_id", &self.change_id());
+                ds.field("change_prefix_len", &self.change_prefix_len());
+                ds.finish()
+            }
+        }
+        pub enum PushSignPlanOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// What sign-on-push would do to a push (Story 11.30): `to_sign` the mutable commits it signs,
+        /// `skipped` every immutable one that needs a signature (the "Skipped signing N immutable
+        /// commits" warning's, complete).
+        pub struct PushSignPlan<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for PushSignPlan<'a> {
+            type Inner = PushSignPlan<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> PushSignPlan<'a> {
+            pub const VT_TO_SIGN: ::flatbuffers::VOffsetT = 4;
+            pub const VT_SKIPPED: ::flatbuffers::VOffsetT = 6;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                PushSignPlan { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args PushSignPlanArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<PushSignPlan<'bldr>> {
+                let mut builder = PushSignPlanBuilder::new(_fbb);
+                if let Some(x) = args.skipped {
+                    builder.add_skipped(x);
+                }
+                if let Some(x) = args.to_sign {
+                    builder.add_to_sign(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn to_sign(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>(PushSignPlan::VT_TO_SIGN, None)
+                }
+            }
+            #[inline]
+            pub fn skipped(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>(PushSignPlan::VT_SKIPPED, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for PushSignPlan<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>("to_sign", Self::VT_TO_SIGN, false)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>("skipped", Self::VT_SKIPPED, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct PushSignPlanArgs<'a> {
+            pub to_sign: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>>,
+            >,
+            pub skipped: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>>,
+            >,
+        }
+        impl<'a> Default for PushSignPlanArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                PushSignPlanArgs {
+                    to_sign: None,
+                    skipped: None,
+                }
+            }
+        }
+
+        pub struct PushSignPlanBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> PushSignPlanBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_to_sign(
+                &mut self,
+                to_sign: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(PushSignPlan::VT_TO_SIGN, to_sign);
+            }
+            #[inline]
+            pub fn add_skipped(
+                &mut self,
+                skipped: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(PushSignPlan::VT_SKIPPED, skipped);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> PushSignPlanBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                PushSignPlanBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<PushSignPlan<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for PushSignPlan<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("PushSignPlan");
+                ds.field("to_sign", &self.to_sign());
+                ds.field("skipped", &self.skipped());
+                ds.finish()
+            }
+        }
+        pub enum UnsignedCommitsOffset {}
+        #[derive(Copy, Clone, PartialEq)]
+
+        /// Payload of `zanshin_tag_unsigned` (Story 11.30): the unsigned commits a tag would make
+        /// immutable, in revset order; EMPTY when `git.sign-on-push` is off.
+        pub struct UnsignedCommits<'a> {
+            pub _tab: ::flatbuffers::Table<'a>,
+        }
+
+        impl<'a> ::flatbuffers::Follow<'a> for UnsignedCommits<'a> {
+            type Inner = UnsignedCommits<'a>;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                Self {
+                    _tab: unsafe { ::flatbuffers::Table::new(buf, loc) },
+                }
+            }
+        }
+
+        impl<'a> UnsignedCommits<'a> {
+            pub const VT_COMMITS: ::flatbuffers::VOffsetT = 4;
+
+            #[inline]
+            pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
+                UnsignedCommits { _tab: table }
+            }
+            #[allow(unused_mut)]
+            pub fn create<'bldr: 'args, 'args: 'mut_bldr, 'mut_bldr, A: ::flatbuffers::Allocator + 'bldr>(
+                _fbb: &'mut_bldr mut ::flatbuffers::FlatBufferBuilder<'bldr, A>,
+                args: &'args UnsignedCommitsArgs<'args>,
+            ) -> ::flatbuffers::WIPOffset<UnsignedCommits<'bldr>> {
+                let mut builder = UnsignedCommitsBuilder::new(_fbb);
+                if let Some(x) = args.commits {
+                    builder.add_commits(x);
+                }
+                builder.finish()
+            }
+
+            #[inline]
+            pub fn commits(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>(UnsignedCommits::VT_COMMITS, None)
+                }
+            }
+        }
+
+        impl ::flatbuffers::Verifiable for UnsignedCommits<'_> {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                v.visit_table(pos)?
+                    .visit_field::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<UnsignedCommit>>,
+                    >>("commits", Self::VT_COMMITS, false)?
+                    .finish();
+                Ok(())
+            }
+        }
+        pub struct UnsignedCommitsArgs<'a> {
+            pub commits: Option<
+                ::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'a>>>>,
+            >,
+        }
+        impl<'a> Default for UnsignedCommitsArgs<'a> {
+            #[inline]
+            fn default() -> Self {
+                UnsignedCommitsArgs { commits: None }
+            }
+        }
+
+        pub struct UnsignedCommitsBuilder<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> {
+            fbb_: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>,
+            start_: ::flatbuffers::WIPOffset<::flatbuffers::TableUnfinishedWIPOffset>,
+        }
+        impl<'a: 'b, 'b, A: ::flatbuffers::Allocator + 'a> UnsignedCommitsBuilder<'a, 'b, A> {
+            #[inline]
+            pub fn add_commits(
+                &mut self,
+                commits: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<UnsignedCommit<'b>>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(UnsignedCommits::VT_COMMITS, commits);
+            }
+            #[inline]
+            pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> UnsignedCommitsBuilder<'a, 'b, A> {
+                let start = _fbb.start_table();
+                UnsignedCommitsBuilder {
+                    fbb_: _fbb,
+                    start_: start,
+                }
+            }
+            #[inline]
+            pub fn finish(self) -> ::flatbuffers::WIPOffset<UnsignedCommits<'a>> {
+                let o = self.fbb_.end_table(self.start_);
+                ::flatbuffers::WIPOffset::new(o.value())
+            }
+        }
+
+        impl ::core::fmt::Debug for UnsignedCommits<'_> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                let mut ds = f.debug_struct("UnsignedCommits");
+                ds.field("commits", &self.commits());
                 ds.finish()
             }
         }
@@ -46440,6 +47048,21 @@ pub mod zanshin {
                     None
                 }
             }
+
+            #[inline]
+            #[allow(non_snake_case)]
+            pub fn data_as_unsigned_commits(&self) -> Option<UnsignedCommits<'a>> {
+                if self.data_type() == Payload::UnsignedCommits {
+                    self.data().map(|t| {
+                        // Safety:
+                        // Created from a valid Table for this object
+                        // Which contains a valid union in this slot
+                        unsafe { UnsignedCommits::init_from_table(t) }
+                    })
+                } else {
+                    None
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for Envelope<'_> {
@@ -46517,6 +47140,7 @@ pub mod zanshin {
           Payload::Diff => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<Diff>>("Payload::Diff", pos),
           Payload::DiffLines => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<DiffLines>>("Payload::DiffLines", pos),
           Payload::Tags => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<Tags>>("Payload::Tags", pos),
+          Payload::UnsignedCommits => v.verify_union_variant::<::flatbuffers::ForwardsUOffset<UnsignedCommits>>("Payload::UnsignedCommits", pos),
           _ => Ok(()),
         }
      })?
@@ -47056,6 +47680,13 @@ pub mod zanshin {
                     }
                     Payload::Tags => {
                         if let Some(x) = self.data_as_tags() {
+                            ds.field("data", &x)
+                        } else {
+                            ds.field("data", &"InvalidFlatbuffer: Union discriminant does not match value.")
+                        }
+                    }
+                    Payload::UnsignedCommits => {
+                        if let Some(x) = self.data_as_unsigned_commits() {
                             ds.field("data", &x)
                         } else {
                             ds.field("data", &"InvalidFlatbuffer: Union discriminant does not match value.")

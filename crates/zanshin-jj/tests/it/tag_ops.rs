@@ -16,10 +16,13 @@ use std::process::Command;
 use jj_lib::object_id::ObjectId;
 use jj_lib::op_store::RefTarget;
 use jj_lib::ref_name::{RefName, RemoteName};
+use jj_lib::repo::Repo as _;
 use tempfile::TempDir;
 use zanshin_jj::{ChangeId, GitPushArgs, MutateError, ProgressEvent, Tag, TagKind, WarningKind};
 
-use crate::bookmark_move::{assert_no_op, assert_refused, base, head_op, hex, invalid_reason, names, wc, Fx};
+use crate::bookmark_move::{
+    assert_no_op, assert_refused, base, head_op, hex, invalid_reason, names, set_repo_config, wc, Fx,
+};
 
 fn load(root: &Path) -> std::sync::Arc<jj_lib::repo::ReadonlyRepo> {
     let workspace = test_helpers::load_workspace(
@@ -222,6 +225,176 @@ fn set_on_an_unknown_revision_is_change_not_found() {
     );
     assert_refused(&fx, &before);
     assert!(local_tag(&fx.root, "v1").is_absent());
+}
+
+// ── unsigned (Story 11.30) ─────────────────────────────────────────────────────
+
+/// Whether the one visible commit of `id` is signed.
+fn is_signed(fx: &Fx, id: &ChangeId) -> bool {
+    let repo = load(&fx.root);
+    let commit_id = jj_lib::backend::CommitId::try_from_hex(hex(&fx.root, id)).expect("hex");
+    repo.store().get_commit(&commit_id).expect("commit").is_signed()
+}
+
+/// The tag read returns only the unsigned own commits the tag makes immutable: a commit on a
+/// remote bookmark, a signed one and one by another author stay out; it writes no operation.
+#[test]
+fn unsigned_lists_the_own_unsigned_commits_a_tag_makes_immutable() {
+    let mut fx = base();
+    let (on_remote, other_author, signed) = (fx.a.clone(), fx.b.clone(), fx.c.clone());
+    // `behavior = "own"` signs the descendants the author change below rebases (C and D).
+    for (name, value) in [
+        ("git.sign-on-push", "true"),
+        ("signing.backend", "test"),
+        ("signing.behavior", "own"),
+    ] {
+        set_repo_config(&fx.root, name, value);
+    }
+    fx.reopen();
+    fx.set_remote("feature", "origin", &on_remote, true);
+    fx.repo
+        .metaedit(&zanshin_jj::MetaeditOptions {
+            revisions: vec![other_author.clone()],
+            author: Some("Other <other@example.com>".to_owned()),
+            ..Default::default()
+        })
+        .expect("another author");
+    assert!(is_signed(&fx, &signed) && !is_signed(&fx, &other_author));
+    // Written outside the repo's config, so unsigned.
+    let first = fx.commit_on(&signed, "e.txt");
+    let second = fx.commit_on(&first, "f.txt");
+    let before = head_op(&fx.root);
+    let mut unsigned: Vec<String> = fx
+        .repo
+        .tag_unsigned("v1", Some(&second))
+        .expect("read")
+        .into_iter()
+        .map(|commit| {
+            assert_eq!(hex(&fx.root, &ChangeId(commit.change_id.clone())), commit.commit_id);
+            assert!(commit.change_prefix_len > 0);
+            commit.change_id
+        })
+        .collect();
+    unsigned.sort();
+    let mut expected = vec![first.0, second.0];
+    expected.sort();
+    assert_eq!(unsigned, expected);
+    assert_eq!(head_op(&fx.root), before, "the read writes no operation");
+    assert!(local_tag(&fx.root, "v1").is_absent(), "the tag is not set");
+}
+
+/// Without `git.sign-on-push` the tag read is empty; an empty name refuses.
+#[test]
+fn unsigned_is_empty_without_sign_on_push() {
+    let mut fx = base();
+    let c = fx.c.clone();
+    assert_eq!(fx.repo.tag_unsigned("v1", Some(&c)).expect("read"), []);
+    let err = fx.repo.tag_unsigned("", Some(&c)).expect_err("empty name");
+    assert_eq!(invalid_reason(&err).0, "tag name must not be empty");
+}
+
+/// A `git.sign-on-push` that is not a boolean is a config error.
+#[test]
+fn unsigned_with_a_malformed_sign_on_push_is_a_config_error() {
+    let mut fx = base();
+    set_repo_config(&fx.root, "git.sign-on-push", "\"maybe\"");
+    fx.reopen();
+    let c = fx.c.clone();
+    let err = fx.repo.tag_unsigned("v1", Some(&c)).expect_err("malformed");
+    assert!(matches!(err, MutateError::Config { .. }), "{err:?}");
+}
+
+/// Sign-on-push off: the read neither snapshots a dirty working copy nor resolves `revision`.
+#[test]
+fn unsigned_without_sign_on_push_writes_no_snapshot() {
+    let mut fx = base();
+    fs::write(fx.root.join("dirty.txt"), "dirty\n").expect("write");
+    let before = head_op(&fx.root);
+    let nowhere = ChangeId("zzzzzzzzzzzz".to_owned());
+    assert_eq!(fx.repo.tag_unsigned("v1", Some(&nowhere)).expect("read"), []);
+    assert_eq!(head_op(&fx.root), before, "no snapshot operation");
+    assert!(fx.repo.take_precondition().is_none(), "no snapshot ran");
+}
+
+/// Moving an existing tag to a newer commit reports only the commits between the two.
+#[test]
+fn unsigned_for_a_moved_tag_lists_only_the_commits_it_adds() {
+    let mut fx = base();
+    enable_sign_on_push(&fx.root);
+    fx.reopen();
+    let c = fx.c.clone();
+    let first = fx.commit_on(&c, "e.txt");
+    let second = fx.commit_on(&first, "f.txt");
+    let third = fx.commit_on(&second, "g.txt");
+    set_tag(&mut fx, "v1", &first);
+    let mut unsigned: Vec<String> = fx
+        .repo
+        .tag_unsigned("v1", Some(&third))
+        .expect("read")
+        .into_iter()
+        .map(|commit| commit.change_id)
+        .collect();
+    unsigned.sort();
+    let mut expected = vec![second.0, third.0];
+    expected.sort();
+    assert_eq!(unsigned, expected);
+}
+
+/// In a colocated repo every local bookmark has a `name@git` ref; jj does not count that as a
+/// remote, so a commit only on a local bookmark is still reported.
+#[test]
+fn unsigned_counts_no_git_ref_as_a_remote_in_a_colocated_repo() {
+    test_helpers::pin_test_env();
+    let tmp = TempDir::new().expect("tempdir");
+    let root = zanshin_jj::Repo::init(&zanshin_jj::InitOptions {
+        path: tmp.path().join("colocated"),
+        backend: Some(zanshin_jj::Backend::Git),
+        colocate: Some(true),
+        ..Default::default()
+    })
+    .result
+    .expect("init")
+    .workspace_root()
+    .to_owned();
+    let mut repo = zanshin_jj::Repo::open(&root).expect("open");
+    fs::write(root.join("a.txt"), "a\n").expect("write");
+    let at = wc(&root);
+    repo.describe(at.clone(), "A\n").expect("describe");
+    repo.bookmark_set(&names(&["main"]), Some(&at), false)
+        .expect("bookmark");
+    let git_ref = load(&root)
+        .view()
+        .get_remote_bookmark(RefName::new("main").to_remote_symbol(RemoteName::new("git")))
+        .target
+        .is_present();
+    assert!(git_ref, "the colocated export wrote main@git");
+    enable_sign_on_push(&root);
+    let mut repo = zanshin_jj::Repo::open(&root).expect("reopen");
+    let unsigned: Vec<String> = repo
+        .tag_unsigned("v1", Some(&at))
+        .expect("read")
+        .into_iter()
+        .map(|commit| commit.change_id)
+        .collect();
+    assert_eq!(unsigned, [at.0]);
+}
+
+/// Turns on `git.sign-on-push` with the `test` backend in the repo config.
+fn enable_sign_on_push(root: &Path) {
+    set_repo_config(root, "git.sign-on-push", "true");
+    set_repo_config(root, "signing.backend", "test");
+}
+
+impl Fx {
+    /// A new own commit on `parent` adding `path`, written outside the repo's config; reopens.
+    fn commit_on(&mut self, parent: &ChangeId, path: &str) -> ChangeId {
+        let commit =
+            test_helpers::add_commit_with_files(&self.root, &[&hex(&self.root, parent)], &[(path, path)], path);
+        self.reopen();
+        let repo = load(&self.root);
+        let id = jj_lib::backend::CommitId::try_from_hex(&commit).expect("hex");
+        ChangeId(repo.store().get_commit(&id).expect("commit").change_id().reverse_hex())
+    }
 }
 
 // ── delete ─────────────────────────────────────────────────────────────────────

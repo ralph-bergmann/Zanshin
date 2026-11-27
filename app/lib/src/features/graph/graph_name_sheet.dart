@@ -7,11 +7,14 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'graph_card_menu.dart';
 import 'graph_ref_name.dart';
+import 'graph_unsigned_notice.dart';
 
 /// The name sheet (Story 10.15): a [ZsSheet] with the [request]'s title, one mono field focused at open, the live jj
 /// command on [id] in a mono line, Cancel and the gold confirm (disabled while the field is empty); ↩ confirms, Esc
 /// cancels. A ref name (Story 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name
-/// rule as the field's error, which disables the confirm and ↩.
+/// rule as the field's error, which disables the confirm and ↩. With [unsigned] (a tag, Story 11.30) a valid name that
+/// would make unsigned commits immutable gets a warn line; the confirm still sets the tag, but a confirm before the
+/// line could show reads first and shows it instead, so the next confirm sets the tag.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
@@ -22,10 +25,14 @@ class GraphNameSheet extends StatefulWidget {
     required this.onConfirm,
     required this.onCancel,
     this.initialText = '',
+    this.unsigned,
     this.closing = false,
     this.onClosed,
     super.key,
   });
+
+  /// The unsigned commits a tag of the typed name would make immutable; null when the sheet sets no tag.
+  final GraphUnsignedRead? unsigned;
 
   /// What the sheet asks for.
   final GraphNameRequest request;
@@ -54,6 +61,7 @@ class GraphNameSheet extends StatefulWidget {
 
 class _GraphNameSheetState extends State<GraphNameSheet> {
   late final _sheet = _NameSheetController(refName: widget.request.refName, initialText: widget.initialText);
+  late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
 
   @override
   void dispose() {
@@ -63,7 +71,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _sheet,
+    listenable: _changes,
     builder: (context, _) {
       final AppLocalizations strings = context.l10n;
       final ZsColors colors = ZsColors.of(context);
@@ -71,6 +79,8 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
       final bool refName = widget.request.refName;
       final String? error = _sheet.error(strings, text, refName: refName);
       final String title = widget.request.title;
+      final int? unsigned = text.isEmpty || error != null ? null : _sheet.unsigned.countFor(text, widget.unsigned);
+      final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
       return ZsSheet(
         semanticLabel: title,
         onCancel: widget.onCancel,
@@ -107,9 +117,10 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
                   inputFormatters: refName ? <TextInputFormatter>[_sheet.clean] : null,
                   onChanged: _sheet.changed,
                   onSubmitted: (_) => _sheet.confirm(
-                    closing: widget.closing,
+                    closing: () => widget.closing,
                     refName: refName,
                     strings: strings,
+                    read: widget.unsigned,
                     onConfirm: widget.onConfirm,
                   ),
                 ),
@@ -117,7 +128,16 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
                   Text(
                     strings.nameSheetReplaced,
                     key: const ValueKey<String>('name-sheet-replaced'),
-                    style: ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+                    style: note,
+                  ),
+                if (unsigned != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      strings.nameSheetUnsigned(unsigned),
+                      key: const ValueKey<String>('name-sheet-unsigned'),
+                      style: note.copyWith(height: 1.4, color: colors.warn),
+                    ),
                   ),
                 Text(
                   text.isEmpty ? ' ' : widget.request.action(text, widget.id).command,
@@ -144,9 +164,10 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
                         onPressed: text.isEmpty || error != null
                             ? null
                             : () => _sheet.confirm(
-                                closing: widget.closing,
+                                closing: () => widget.closing,
                                 refName: refName,
                                 strings: strings,
+                                read: widget.unsigned,
                                 onConfirm: widget.onConfirm,
                               ),
                       ),
@@ -195,16 +216,34 @@ class _NameSheetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Hands the trimmed text to [onConfirm] unless it is empty, broken (for a [refName]) or the sheet is [closing].
+  /// The tag notice (Story 11.30), for the name typed.
+  final unsigned = GraphUnsignedNotice();
+
+  /// The field's trimmed text, read afresh on each call.
+  String get _typed => text.text.trim();
+
+  /// Hands the trimmed text to [onConfirm] unless it is empty, broken (for a [refName]) or the sheet is [closing] —
+  /// for a tag ([read]) once its notice had its chance to show.
   void confirm({
-    required bool closing,
+    required ValueGetter<bool> closing,
     required bool refName,
     required AppLocalizations strings,
+    required GraphUnsignedRead? read,
     required ValueChanged<String> onConfirm,
   }) {
-    final String text = this.text.text.trim();
-    if (text.isNotEmpty && !closing && error(strings, text, refName: refName) == null) {
-      onConfirm(text);
+    final String text = _typed;
+    if (text.isEmpty || closing() || error(strings, text, refName: refName) != null) {
+      return;
+    }
+    final bool done = unsigned.confirm(text, read, () {
+      // A held confirm drops when the name changed while the read was out.
+      if (!closing() && _typed == text) {
+        onConfirm(text);
+      }
+    });
+    if (!done) {
+      // ↩ unfocused the field; the held confirm keeps it, so the next ↩ confirms.
+      focus.requestFocus();
     }
   }
 
@@ -225,6 +264,7 @@ class _NameSheetController extends ChangeNotifier {
   void dispose() {
     text.dispose();
     focus.dispose();
+    unsigned.dispose();
     super.dispose();
   }
 }

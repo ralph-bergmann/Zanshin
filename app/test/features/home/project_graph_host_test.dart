@@ -101,6 +101,8 @@ void main() {
     // Story 10.45: the tag popover reads the project's tags and deletes through the same flow, as a tag.
     expect(view.tags, isNotNull, reason: "the tag popover's states and Track / Untrack read");
     expect(view.deleteTag, isNotNull);
+    // Story 11.30: the tag sheets' unsigned-commits notice reads through the project.
+    expect(view.tagUnsigned, isNotNull, reason: "the tag sheets' sign-on-push notice read");
     view.deleteTag!('v1', <Bookmark>[
       const Bookmark(name: 'v1', target: 'a', kind: LocalBookmark(), conflicted: false, synced: true),
       const Bookmark(

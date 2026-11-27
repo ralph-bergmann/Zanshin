@@ -3872,6 +3872,18 @@ abstract class AppLocalizations {
   /// **'Spaces and ~ ^ : ? * [ \\ become _'**
   String get nameSheetReplaced;
 
+  /// Story 11.30: Create tag here… warning when the typed tag would make commits immutable that sign-on-push has not signed; the tag can still be set.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Tagging makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then tag.} other{Tagging makes {count} commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then tag.}}'**
+  String nameSheetUnsigned(int count);
+
+  /// Story 11.30: tag move picker warning when the picked tag would make commits immutable that sign-on-push has not signed; the move still runs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Moving the tag here makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then move the tag.} other{Moving the tag here makes {count} commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then move the tag.}}'**
+  String moveSheetUnsigned(int count);
+
   /// Bookmark or tag name error: the whole name is this text.
   ///
   /// In en, this message translates to:
@@ -5510,11 +5522,29 @@ abstract class AppLocalizations {
   /// **'Nothing goes to {remotes}. jj still runs git push there, which fails, and then the push is not recorded.'**
   String pushSheetEmptyRemotes(String remotes);
 
-  /// Note while git.sign-on-push is on.
+  /// Note while git.sign-on-push is on, before the dry run tells what it signs.
   ///
   /// In en, this message translates to:
-  /// **'git.sign-on-push is on: the push signs commits and rebases their descendants, so the pushed ids can differ from this preview.'**
+  /// **'git.sign-on-push is on: the push signs the mutable commits it sends and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.'**
   String get pushSheetSigning;
+
+  /// Story 11.30: note while git.sign-on-push is on, once the dry run tells how many commits the push signs.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Signs nothing: git.sign-on-push is on, but no mutable commit to push needs a signature.} =1{Signs 1 commit: git.sign-on-push signs it and rebases its descendants, so the pushed ids can differ from this preview.} other{Signs {count} commits: git.sign-on-push signs them and rebases their descendants, so the pushed ids can differ from this preview.}}'**
+  String pushSheetSigningPlan(int count);
+
+  /// Story 11.30: warning above the list of commits git.sign-on-push skips because they are immutable.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit stays unsigned because it is immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.} other{{count} commits stay unsigned because they are immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.}}'**
+  String pushSheetSigningSkipped(int count);
+
+  /// Story 11.30: the last line of the skipped-commits list when it shows only the first ones.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more'**
+  String pushSheetSigningMore(int count);
 
   /// Footer: the command was checked by a dry run.
   ///

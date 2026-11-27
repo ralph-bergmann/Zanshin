@@ -446,6 +446,93 @@ void main() {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(tester, configure: (sync) => sync.config = const PushConfig(signOnPush: true));
       expect(find.textContaining('Like git commit -S, but at push time'), findsOneWidget);
+      // Story 11.30: a check result without a sign plan keeps the general sentence.
+      expect(find.textContaining('signs the mutable commits it sends'), findsOneWidget);
+      expect(find.textContaining('immutable commits go out unsigned'), findsOneWidget);
+      expect(_id('push-signing-skipped'), findsNothing);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    UnsignedCommit unsigned(String change, String commit) =>
+        UnsignedCommit(commitId: commit * 40, changeId: change * 12, changePrefixLen: 2);
+
+    testWidgets('Story 11.30: the dry run\'s sign plan names what is signed and lists what stays unsigned', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..config = const PushConfig(signOnPush: true)
+          ..pushAnswer = (request) => pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main')],
+            },
+            signPlan: PushSignPlan(
+              toSign: <UnsignedCommit>[unsigned('k', 'a'), unsigned('l', 'b')],
+              skipped: <UnsignedCommit>[unsigned('q', 'c'), unsigned('r', 'd'), unsigned('s', 'e')],
+            ),
+          ),
+      );
+      final Finder signing = find.descendant(of: _id('push-signing'), matching: find.byType(Text));
+      expect(tester.widget<Text>(signing.first).data, startsWith('Signs 2 commits'));
+      final Finder skipped = _id('push-signing-skipped');
+      expect(find.descendant(of: skipped, matching: find.textContaining('3 commits stay unsigned')), findsOneWidget);
+      // Each skipped commit: its change id (prefix bold) first, then the 12-hex commit id dimmed.
+      for (final (String change, String commit) in <(String, String)>[('q', 'c'), ('r', 'd'), ('s', 'e')]) {
+        final Finder row = find.descendant(of: skipped, matching: find.text('${change * 8} ${commit * 12}'));
+        expect(row, findsOneWidget, reason: change);
+        final List<TextSpan> spans = ((tester.widget<Text>(row).textSpan! as TextSpan).children!).cast<TextSpan>();
+        expect(spans.first.text, change * 2);
+        expect(spans.first.style?.fontWeight, FontWeight.w600);
+        expect(spans.last.text, commit * 12);
+        expect(spans.last.style?.color, ZsColors.of(tester.element(row)).textDim);
+      }
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('Story 11.30: a plan with nothing to sign says so and shows no skipped note', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..config = const PushConfig(signOnPush: true)
+          ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[pushRef('main')],
+          }, signPlan: const PushSignPlan(toSign: <UnsignedCommit>[], skipped: <UnsignedCommit>[])),
+      );
+      final Finder signing = find.descendant(of: _id('push-signing'), matching: find.byType(Text));
+      expect(tester.widget<Text>(signing.first).data, startsWith('Signs nothing'));
+      expect(_id('push-signing-skipped'), findsNothing);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('Story 11.30: the skipped list shows 10 commits and how many more', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final letters = <String>[for (var i = 0; i < 12; i++) String.fromCharCode(0x61 + i)];
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync
+          ..config = const PushConfig(signOnPush: true)
+          ..pushAnswer = (request) => pushResult(
+            <String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main')],
+            },
+            signPlan: PushSignPlan(
+              toSign: const <UnsignedCommit>[],
+              skipped: <UnsignedCommit>[for (final String letter in letters) unsigned(letter, letter)],
+            ),
+          ),
+      );
+      final Finder skipped = _id('push-signing-skipped');
+      for (final (int i, String letter) in letters.indexed) {
+        final Finder row = find.descendant(of: skipped, matching: find.text('${letter * 8} ${letter * 12}'));
+        expect(row, i < 10 ? findsOneWidget : findsNothing, reason: letter);
+      }
+      expect(find.descendant(of: skipped, matching: find.text('and 2 more')), findsOneWidget);
       rig.dispose();
       semantics.dispose();
     });

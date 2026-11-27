@@ -14,7 +14,7 @@ use flatbuffers::{FlatBufferBuilder, ForwardsUOffset, Vector, VerifierOptions, W
 use tracing::debug;
 use zanshin_jj::{
     GitPushArgs, GitPushOutcome, PushFailureKind, PushPath, PushRef, PushRefKind, PushRefStatus, PushRefusal,
-    PushRefusalKind, PushRejectReason,
+    PushRefusalKind, PushRejectReason, PushSignPlan, UnsignedCommit,
 };
 
 use crate::envelope::{
@@ -269,6 +269,7 @@ pub fn ok_git_push_result(outcome: &GitPushOutcome, report: &CallReport) -> Vec<
             },
         )
     });
+    let sign_plan = outcome.sign_plan.as_ref().map(|plan| sign_plan_table(&mut b, plan));
     let description = outcome.description.as_deref().map(|text| b.create_string(text));
     let new_op_id = b.create_string(&outcome.new_op_id);
     let failure = outcome.failure.as_ref().map(|failure| {
@@ -296,9 +297,47 @@ pub fn ok_git_push_result(outcome: &GitPushOutcome, report: &CallReport) -> Vec<
             description,
             new_op_id: Some(new_op_id),
             failure,
+            sign_plan,
         },
     );
     finish_envelope(b, fbs::Payload::GitPushResult, Some(result.as_union_value()), report)
+}
+
+/// The dry run's `PushSignPlan` table (Story 11.30).
+fn sign_plan_table<'b>(b: &mut FlatBufferBuilder<'b>, plan: &PushSignPlan) -> WIPOffset<fbs::PushSignPlan<'b>> {
+    let to_sign = unsigned_commits_vector(b, &plan.to_sign);
+    let skipped = unsigned_commits_vector(b, &plan.skipped);
+    fbs::PushSignPlan::create(
+        b,
+        &fbs::PushSignPlanArgs {
+            to_sign: Some(to_sign),
+            skipped: Some(skipped),
+        },
+    )
+}
+
+/// `commits` as an `[UnsignedCommit]` vector (Story 11.30) — the push's sign plan and
+/// `zanshin_tag_unsigned`'s payload.
+pub(crate) fn unsigned_commits_vector<'b>(
+    b: &mut FlatBufferBuilder<'b>,
+    commits: &[UnsignedCommit],
+) -> WIPOffset<Vector<'b, ForwardsUOffset<fbs::UnsignedCommit<'b>>>> {
+    let offsets: Vec<_> = commits
+        .iter()
+        .map(|commit| {
+            let commit_id = b.create_string(&commit.commit_id);
+            let change_id = b.create_string(&commit.change_id);
+            fbs::UnsignedCommit::create(
+                b,
+                &fbs::UnsignedCommitArgs {
+                    commit_id: Some(commit_id),
+                    change_id: Some(change_id),
+                    change_prefix_len: commit.change_prefix_len,
+                },
+            )
+        })
+        .collect();
+    b.create_vector(&offsets)
 }
 
 // ── extern "C" ───────────────────────────────────────────────────────────────────
@@ -435,6 +474,14 @@ mod tests {
                 updated_signatures: 2,
                 rebased_descendants: 1,
             }),
+            sign_plan: Some(zanshin_jj::PushSignPlan {
+                to_sign: vec![UnsignedCommit {
+                    commit_id: "cd".repeat(20),
+                    change_id: "kx".repeat(16),
+                    change_prefix_len: 4,
+                }],
+                skipped: Vec::new(),
+            }),
             nothing_changed: false,
             dry_run: true,
             recorded: false,
@@ -459,6 +506,14 @@ mod tests {
         assert_eq!(result.new_op_id(), Some("op"));
         let signing = result.signing().expect("signing");
         assert_eq!((signing.updated_signatures(), signing.rebased_descendants()), (2, 1));
+        let plan = result.sign_plan().expect("sign plan");
+        let to_sign = plan.to_sign().expect("to_sign").get(0);
+        let expected = ("cd".repeat(20), "kx".repeat(16));
+        assert_eq!(
+            (to_sign.commit_id(), to_sign.change_id(), to_sign.change_prefix_len()),
+            (Some(expected.0.as_str()), Some(expected.1.as_str()), 4)
+        );
+        assert!(plan.skipped().expect("skipped").is_empty());
         let failure = result.failure().expect("failure");
         assert_eq!(failure.kind(), fbs::PushFailureKind::CommitRejected);
         assert!(failure.hint().is_none());
@@ -501,6 +556,21 @@ mod tests {
         assert_eq!(row.before_change_prefix_len(), 0);
         assert_eq!(row.after_change_id(), Some("kz".repeat(16).as_str()));
         assert_eq!(row.after_change_prefix_len(), 3);
+    }
+
+    /// No sign plan (sign-on-push off, a real push) is an ABSENT field on the wire.
+    #[test]
+    fn an_absent_sign_plan_stays_absent() {
+        let bytes = ok_git_push_result(
+            &GitPushOutcome {
+                sign_plan: None,
+                ..outcome()
+            },
+            &CallReport::default(),
+        );
+        let envelope = fbs::root_as_envelope(&bytes).expect("verifies");
+        let result = envelope.data_as_git_push_result().expect("GitPushResult");
+        assert!(result.sign_plan().is_none());
     }
 
     /// The enum mappings are total and one-to-one.

@@ -58,6 +58,7 @@ class GraphView extends StatefulWidget {
     this.deleteBookmark,
     this.tags,
     this.deleteTag,
+    this.tagUnsigned,
     this.search,
     super.key,
   });
@@ -110,6 +111,9 @@ class GraphView extends StatefulWidget {
 
   /// The tag popover's Delete… through the project's delete flow (Story 10.45).
   final GraphDeleteBookmark? deleteTag;
+
+  /// The unsigned commits a tag would make immutable, for the tag sheets' notice (Story 11.30).
+  final GraphTagUnsigned? tagUnsigned;
 
   /// The card width and detail.
   final GraphViewOptions options;
@@ -521,6 +525,7 @@ class _GraphBody extends StatelessWidget {
                 deleteBookmark: graph.deleteBookmark,
                 tags: graph.tags,
                 deleteTag: graph.deleteTag,
+                tagUnsigned: graph.tagUnsigned,
               ),
             if (view.showsCaption)
               Padding(

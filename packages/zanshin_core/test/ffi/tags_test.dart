@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
+import 'package:zanshin_core/src/ffi/push.dart' show UnsignedCommit;
 import 'package:zanshin_core/src/ffi/tags.dart';
 import 'package:zanshin_core/src/ffi/warning.dart' show WarnedList;
 import 'package:zanshin_core/src/worker/responses.dart';
@@ -177,6 +178,46 @@ void main() {
       ).toBytes();
       expect(
         () => decodeTagsEnvelope(wrong),
+        throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown')),
+      );
+    });
+  });
+
+  group('Story 11.30: zanshinTagUnsigned and decodeTagUnsignedEnvelope', () {
+    test('TagUnsignedRequest: absent revision is `@`', () {
+      final req = fbs.TagUnsignedRequest(
+        fbs.TagUnsignedRequestObjectBuilder(kind: fbs.RequestKind.TagUnsigned, name: 'v1').toBytes(),
+      );
+      expect((req.kind, req.name, req.revision), (fbs.RequestKind.TagUnsigned, 'v1', null));
+    });
+
+    test('zanshinTagUnsigned rejects an interior NUL in name and revision', () {
+      final nul = String.fromCharCode(0);
+      expect(
+        () => zanshinTagUnsigned(0, 'v${nul}1'),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'name')),
+      );
+      expect(
+        () => zanshinTagUnsigned(0, 'v1', revision: 'q$nul'),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'revision')),
+      );
+    });
+
+    test('decodes the commits and the warnings; a wrong payload throws', () {
+      final Uint8List bytes = fbs.EnvelopeObjectBuilder(
+        ok: true,
+        dataType: fbs.PayloadTypeId.UnsignedCommits,
+        data: fbs.UnsignedCommitsObjectBuilder(
+          commits: [fbs.UnsignedCommitObjectBuilder(commitId: 'c1', changeId: 'k1', changePrefixLen: 5)],
+        ),
+        warnings: [fbs.WarningObjectBuilder(code: 'jj.tag_names_unmatched', message: 'm')],
+      ).toBytes();
+      final WarnedList<UnsignedCommit> decoded = decodeTagUnsignedEnvelope(bytes);
+      expect(decoded.map((c) => (c.commitId, c.changeId, c.changePrefixLen)), [('c1', 'k1', 5)]);
+      expect(decoded.warnings, hasLength(1));
+      final Uint8List wrong = _tagsEnvelope(const []);
+      expect(
+        () => decodeTagUnsignedEnvelope(wrong),
         throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown')),
       );
     });

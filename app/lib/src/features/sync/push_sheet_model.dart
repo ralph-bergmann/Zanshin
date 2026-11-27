@@ -209,6 +209,10 @@ class PushSheetModel extends ChangeNotifier {
     return empty.length == result.remotes.length ? const <String>[] : empty;
   }
 
+  /// What sign-on-push would sign and skip, from the current command's dry run; null while it is
+  /// still out, or when sign-on-push is off.
+  PushSignPlan? get signPlan => _checked == request.asDryRun ? _checkResult?.signPlan : null;
+
   /// Whether Push may run: ready, something to send, and the command's dry run passed.
   bool get canPush => !_busy && !empty && _checked == request.asDryRun && _checkError == null;
 

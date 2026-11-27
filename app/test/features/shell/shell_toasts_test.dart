@@ -16,8 +16,14 @@ const _pill = Key('pill');
 const _graphButton = Key('graph-button');
 
 /// A toast entry saying [text], with an Undo button counting its presses in [undos].
-ShellToastEntry _entry(String text, {ZsToastTone tone = ZsToastTone.success, List<String>? undos}) => ShellToastEntry(
+ShellToastEntry _entry(
+  String text, {
+  ZsToastTone tone = ZsToastTone.success,
+  List<String>? undos,
+  bool stays = false,
+}) => ShellToastEntry(
   tone: tone,
+  stays: stays,
   build: (context, dismiss) => ZsToast(
     tone: tone,
     message: TextSpan(text: text),
@@ -123,6 +129,37 @@ void main() {
     await mouse.moveTo(Offset.zero);
     await tester.pump();
     await ms(tester, 6300);
+    expect(toasts.current, isNull);
+  });
+
+  testWidgets('Story 11.30: a toast with jj warnings stays past the hold until ×; a newer toast still replaces it', (
+    tester,
+  ) async {
+    await pumpShell(tester);
+    toasts.show(_entry('Pushed main · Skipped signing 1 immutable commits', tone: ZsToastTone.warn, stays: true));
+    await tester.pump();
+    await ms(tester, 20000);
+    expect(toasts.current, isNotNull, reason: 'the warning is not missed');
+
+    await tester.tap(find.bySemanticsLabel('Dismiss'));
+    await tester.pump();
+    expect(toasts.current, isNull);
+    await ms(tester, 200);
+
+    toasts.show(_entry('Pushed main', tone: ZsToastTone.warn, stays: true));
+    await tester.pump();
+    toasts.show(_entry('Abandoned a'));
+    await tester.pump();
+    expect(find.text('Abandoned a'), findsOneWidget, reason: 'the stack is Story 11.36\'s');
+    await ms(tester, 6600);
+    expect(toasts.current, isNull, reason: 'the newer toast keeps its hold');
+  });
+
+  testWidgets('a warn toast without warnings hides after the hold', (tester) async {
+    await pumpShell(tester);
+    toasts.show(_entry('Pushed main', tone: ZsToastTone.warn));
+    await tester.pump();
+    await ms(tester, 6600);
     expect(toasts.current, isNull);
   });
 
