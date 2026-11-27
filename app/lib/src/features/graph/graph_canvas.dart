@@ -1937,21 +1937,24 @@ class _PeekLayer extends StatelessWidget {
     }
     // Not announced (DS PeekCard.prompt.md:14): VoiceOver gets the facts from the card and the inspector.
     return ExcludeSemantics(
-      child: CustomSingleChildLayout(
-        delegate: _PeekLayout(card: card, area: area),
-        child: IgnorePointer(
-          ignoring: closing,
-          child: MouseRegion(
-            onEnter: (_) => cards.holdHover(),
-            onExit: (_) => cards.leave(cardKey),
-            child: _PeekMotion(
-              closing: closing,
-              // The drift on leaving points back at the card.
-              drift: card.right + 8 + graphPeekWidth > area.right ? 4 : -4,
-              child: GraphPeek(
-                data: GraphCardData.of(inputs.layout, node, content: inputs.content),
-                nowMs: cards.now.value,
-                operationId: inputs.layout.operationId,
+      // Clips a peek parked past the corner when no side fits.
+      child: ClipRect(
+        child: CustomSingleChildLayout(
+          delegate: _PeekLayout(card: card, area: area),
+          child: IgnorePointer(
+            ignoring: closing,
+            child: MouseRegion(
+              onEnter: (_) => cards.holdHover(),
+              onExit: (_) => cards.leave(cardKey),
+              child: _PeekMotion(
+                closing: closing,
+                // The drift on leaving points back at the card.
+                drift: card.right + 8 + graphPeekWidth > area.right ? 4 : -4,
+                child: GraphPeek(
+                  data: GraphCardData.of(inputs.layout, node, content: inputs.content),
+                  nowMs: cards.now.value,
+                  operationId: inputs.layout.operationId,
+                ),
               ),
             ),
           ),
@@ -1978,12 +1981,15 @@ class _TipLayer extends StatelessWidget {
     }
     final Rect target = hover.rect.shift(card.topLeft);
     return IgnorePointer(
-      child: CustomSingleChildLayout(
-        delegate: _TipLayout(target: target, area: area),
-        // A new affordance's tooltip is a new bubble with its own fade-in.
-        child: _TipBubble(
-          key: ValueKey<(String, GraphCardHoverPart)>((cardKey, hover.part)),
-          message: hover.tooltip!,
+      // Clips a tooltip parked past the corner when neither side fits.
+      child: ClipRect(
+        child: CustomSingleChildLayout(
+          delegate: _TipLayout(target: target, card: card, area: area),
+          // A new affordance's tooltip is a new bubble with its own fade-in.
+          child: _TipBubble(
+            key: ValueKey<(String, GraphCardHoverPart)>((cardKey, hover.part)),
+            message: hover.tooltip!,
+          ),
         ),
       ),
     );
@@ -2000,26 +2006,32 @@ class _PeekLayout extends SingleChildLayoutDelegate {
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) => graphPeekPosition(card, childSize, area).topLeft;
+  // No side fits: past the layout's corner, where the ClipRect around it hides it and nothing hit-tests it.
+  Offset getPositionForChild(Size size, Size childSize) =>
+      graphPeekPosition(card, childSize, area) ?? Offset(size.width, size.height);
 
   @override
   bool shouldRelayout(_PeekLayout oldDelegate) => card != oldDelegate.card || area != oldDelegate.area;
 }
 
 class _TipLayout extends SingleChildLayoutDelegate {
-  _TipLayout({required this.target, required this.area});
+  _TipLayout({required this.target, required this.card, required this.area});
 
   final Rect target;
+  final Rect card;
   final Rect area;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) => constraints.loosen();
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) => graphTooltipPosition(target, childSize, area).topLeft;
+  // Neither side fits: past the corner, as [_PeekLayout] does.
+  Offset getPositionForChild(Size size, Size childSize) =>
+      graphTooltipPosition(target, card, childSize, area) ?? Offset(size.width, size.height);
 
   @override
-  bool shouldRelayout(_TipLayout oldDelegate) => target != oldDelegate.target || area != oldDelegate.area;
+  bool shouldRelayout(_TipLayout oldDelegate) =>
+      target != oldDelegate.target || card != oldDelegate.card || area != oldDelegate.area;
 }
 
 class _GapCalloutLayout extends SingleChildLayoutDelegate {

@@ -1498,6 +1498,35 @@ void main() {
         await finish(tester);
       });
 
+      testWidgets('Story 10.51: Rename… starts on the old name, fully selected; typing replaces it', (tester) async {
+        await pump(tester, bookmarks: () async => _rows(tracked: false));
+        cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));
+        await settle(tester);
+        await tester.tap(find.text('b-mark'));
+        await settle(tester);
+        await tapRow(tester, 'Rename…');
+        final TextEditingValue value = tester.widget<EditableText>(find.byType(EditableText)).controller.value;
+        expect(value.text, 'b-mark');
+        expect(value.selection, const TextSelection(baseOffset: 0, extentOffset: 6));
+        // The same name: jj refuses it, so Rename and ↩ do nothing.
+        expect(confirm(tester).onPressed, isNull);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(actions.ran, isEmpty);
+        expect(find.byType(GraphNameSheet), findsOneWidget);
+        // ↩ closed the input connection: focus the field again.
+        await tester.showKeyboard(find.byType(EditableText));
+        // What the platform sends when `x` is typed over the selection.
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(text: 'x', selection: TextSelection.collapsed(offset: 1)),
+        );
+        await tester.pump();
+        expect(field(tester), 'x');
+        expect(find.text('jj bookmark rename b-mark x'), findsOneWidget);
+        expect(confirm(tester).onPressed, isNotNull);
+        await finish(tester);
+      });
+
       testWidgets('Move to… takes a revision as typed: no replacement, no rule', (tester) async {
         await pump(tester, bookmarks: () async => _rows(tracked: false));
         cards(tester).openBookmarks(_b, Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16));

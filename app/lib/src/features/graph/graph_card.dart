@@ -57,7 +57,7 @@ enum GraphCardHoverPart {
   /// The bookmark control: the legend pill or the add circle.
   bookmarks,
 
-  /// The tag legend pill (Story 10.45).
+  /// The tag control: the tag legend pill (Story 10.45) or the tag add circle (Story 10.51).
   tags,
 
   /// The `+N` tag of the folded workspaces.

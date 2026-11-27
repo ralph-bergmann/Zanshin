@@ -173,6 +173,7 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
                 label: strings.nameSheetNameLabel,
                 confirm: strings.nameSheetRename,
                 action: (text, _) => GraphBookmarkRename(name, text),
+                initialText: name,
               ),
               id: name,
               closing: _panel.closing,

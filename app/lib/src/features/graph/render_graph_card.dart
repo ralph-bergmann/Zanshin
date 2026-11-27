@@ -116,6 +116,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   var _dropTarget = false;
   var _dragFrom = false;
   var _pointerOnAdd = false;
+  var _pointerOnTagAdd = false;
   _Area? _downArea;
   String? _relative;
   String? _day;
@@ -129,6 +130,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   Rect? _legend;
   Rect? _add;
   Rect? _tagLegend;
+  // The tag add circle (Story 10.51): the add circle mirrored to the bottom edge, on a card without tags.
+  Rect? _tagAdd;
   // The skeleton bar: set for a non-root card without content while [skeleton] is set.
   Rect? _bar;
   // The other workspaces folded into the `+N` tag.
@@ -283,6 +286,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         if (_legend != null) (kind: GraphCardSlot.legend, rect: _legend!, text: null, style: null),
         if (_add != null) (kind: GraphCardSlot.addBookmark, rect: _add!, text: null, style: null),
         if (_tagLegend != null) (kind: GraphCardSlot.tagLegend, rect: _tagLegend!, text: null, style: null),
+        if (_tagAdd != null) (kind: GraphCardSlot.addTag, rect: _tagAdd!, text: null, style: null),
       ];
 
   /// The legend pill's texts in render order, for the legend witnesses.
@@ -360,6 +364,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       _hovered = value;
       if (!value) {
         _pointerOnAdd = false;
+        _pointerOnTagAdd = false;
       }
       markNeedsPaint();
     }
@@ -475,6 +480,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       });
     }
     _pointerOnAdd = false;
+    _pointerOnTagAdd = false;
     _unlisten();
     _reveal.removeListener(markNeedsPaint);
     _skeleton?.sweep.removeListener(markNeedsPaint);
@@ -745,10 +751,17 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     );
   }
 
-  /// The tag legend (Story 10.45): the bookmark legend's pill mirrored to the bottom edge, every text dim and regular.
+  /// The tag legend (Story 10.45): the bookmark legend's pill mirrored to the bottom edge, every text dim and regular;
+  /// without tags, the add circle mirrored there (Story 10.51).
   void _layoutTagLegend() {
     _tagLegend = null;
-    if (_data.isRoot || _data.tags.isEmpty) {
+    _tagAdd = null;
+    if (_data.isRoot) {
+      return;
+    }
+    if (_data.tags.isEmpty) {
+      final double bottom = _card.bottom + _affordOut;
+      _tagAdd = Rect.fromLTWH(_card.right - _affordRight - _afford, bottom - _afford, _afford, _afford);
       return;
     }
     final TextStyle dim = _weight(_mono11, FontWeight.w400).copyWith(color: _theme.cardTextDim);
@@ -950,13 +963,27 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
     final double v = _reveal.value;
     final Rect? add = _add;
-    // While v > 0 and nothing reveals it, the add circle fades out.
-    if (v > 0 && add != null) {
+    final Rect? tagAdd = _tagAdd;
+    // While v > 0 and nothing reveals them, the add circles fade out.
+    if (v > 0 && (add != null || tagAdd != null)) {
       final double alpha =
           _motion.easeState.transform(v) * (_controller.actionsEnabled.value ? 1 : _metrics.disabledOpacity);
       final double scale = 1 - .15 * _motion.motion * (1 - _motion.easeGlide.transform(v));
-      // graph.css:96: the pointer over the add circle lights its glyph only.
-      _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
+      // graph.css:96: the pointer over an add circle lights its glyph only.
+      if (add != null) {
+        _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
+      }
+      if (tagAdd != null) {
+        _paintAffordance(
+          canvas,
+          tagAdd,
+          _icons.tag,
+          alpha: alpha,
+          scale: scale,
+          lit: false,
+          glyphLit: _pointerOnTagAdd,
+        );
+      }
     }
     canvas.restore();
   }
@@ -1066,6 +1093,10 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     if (add != null && _addRevealed && _inCircle(add, p)) {
       return _Area.bookmarks;
     }
+    final Rect? tagAdd = _tagAdd;
+    if (tagAdd != null && _addRevealed && _inCircle(tagAdd, p)) {
+      return _Area.tags;
+    }
     return _cardRRect.contains(p) ? _Area.body : null;
   }
 
@@ -1090,8 +1121,11 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     } else if (event is PointerHoverEvent) {
       final Rect? add = _add;
       final bool onAdd = add != null && _addRevealed && _inCircle(add, entry.localPosition);
-      if (onAdd != _pointerOnAdd) {
+      final Rect? tagAdd = _tagAdd;
+      final bool onTagAdd = tagAdd != null && _addRevealed && _inCircle(tagAdd, entry.localPosition);
+      if (onAdd != _pointerOnAdd || onTagAdd != _pointerOnTagAdd) {
         _pointerOnAdd = onAdd;
+        _pointerOnTagAdd = onTagAdd;
         markNeedsPaint();
       }
       _controller.enter(_data.key, _hoverAreaAt(entry.localPosition));
@@ -1118,6 +1152,10 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     final Rect? add = _add;
     if (add != null && _addRevealed && _inCircle(add, p)) {
       return area(GraphCardHoverPart.bookmarks, add, _strings.cardAddBookmark);
+    }
+    final Rect? tagAdd = _tagAdd;
+    if (tagAdd != null && _addRevealed && _inCircle(tagAdd, p)) {
+      return area(GraphCardHoverPart.tags, tagAdd, _strings.cardAddTag);
     }
     for (final _Item item in _items) {
       if (item.kind == GraphCardSlot.moreTag && item.rect.contains(p)) {
@@ -1151,7 +1189,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     switch (_downArea) {
       case _Area.tags:
         if (enabled) {
-          _controller.openTags(_data.key, _global(_tagLegend ?? _card));
+          _controller.openTags(_data.key, _global(_tagLegend ?? _tagAdd ?? _card));
         }
       case _Area.bookmarks:
         if (enabled) {
@@ -1172,6 +1210,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   void _exit(PointerExitEvent event) {
     _controller.leave(_data.key);
     _pointerOnAdd = false;
+    _pointerOnTagAdd = false;
   }
 
   @override
@@ -1194,7 +1233,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
                 ? _strings.cardAddBookmark
                 : _strings.cardBookmarks(d.refs.map((r) => r.display).join(', ')),
           ): _semanticBookmarks,
-        if (!d.isRoot && d.tags.isNotEmpty) CustomSemanticsAction(label: _tagsLabel): _semanticTags,
+        if (!d.isRoot) CustomSemanticsAction(label: d.tags.isEmpty ? _strings.cardAddTag : _tagsLabel): _semanticTags,
         if (d.expandedRunSize case final int count)
           CustomSemanticsAction(label: _strings.stackCollapseTooltip(count)): _semanticCollapse,
       };
@@ -1215,11 +1254,11 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   }
 
   void _semanticTags() {
-    // As a tap on the tag pill, ignored while the actions are disabled.
+    // As a tap on the tag pill or the tag circle, ignored while the actions are disabled.
     if (!_controller.actionsEnabled.value) {
       return;
     }
-    _controller.openTags(_data.key, _global(_tagLegend ?? _card));
+    _controller.openTags(_data.key, _global(_tagLegend ?? _tagAdd ?? _card));
   }
 }
 
@@ -1267,6 +1306,9 @@ enum GraphCardSlot {
 
   /// The tag legend pill on the bottom edge (Story 10.45).
   tagLegend,
+
+  /// The add-tag circle on the bottom edge (Story 10.51).
+  addTag,
 }
 
 enum _Deco { none, badge, tag }

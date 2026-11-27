@@ -483,6 +483,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cardAddBookmark => 'Add bookmark';
 
   @override
+  String get cardAddTag => 'Add a tag';
+
+  @override
   String cardBookmarks(String names) {
     return 'Bookmarks: $names';
   }
@@ -1090,6 +1093,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorCommit => 'Commit';
 
   @override
+  String get inspectorCommitAll => 'Commit all';
+
+  @override
   String get inspectorSplit => 'Split';
 
   @override
@@ -1253,6 +1259,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get inspectorViewed => 'Viewed';
+
+  @override
+  String get inspectorConflict => 'Conflict';
+
+  @override
+  String inspectorFileConflictTooltip(String path) {
+    return '$path · conflict';
+  }
+
+  @override
+  String inspectorFolderConflictTooltip(String path) {
+    return '$path · holds a conflict';
+  }
 
   @override
   String get inspectorMarkViewed => 'Mark as viewed';
@@ -3538,6 +3557,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncNoRemote => 'No remote';
+
+  @override
+  String get syncReloadUpToDate => 'Up to date';
+
+  @override
+  String get syncReloadNewOperation => 'The graph is at a new operation';
+
+  @override
+  String get syncReloadRemotesChanged => 'The remotes changed';
+
+  @override
+  String get syncReloadBoth => 'The graph is at a new operation and the remotes changed';
 
   @override
   String toastFetched(int count, String remotes) {

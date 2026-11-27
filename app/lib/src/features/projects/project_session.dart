@@ -483,6 +483,12 @@ class ProjectSession extends ChangeNotifier {
     );
   }
 
+  /// [refresh], completing once the reads queued so far have run (Story 10.51: Reload waits for them).
+  Future<void> refreshed() {
+    refresh();
+    return _queue;
+  }
+
   Future<T> _serial<T>(Future<T> Function() task) {
     final Future<T> result = _queue.then((_) => task());
     // WHY: keep the chain alive after a failure — the error reaches this task's caller through `result`.

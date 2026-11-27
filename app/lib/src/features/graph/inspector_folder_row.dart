@@ -3,13 +3,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../l10n/strings.dart';
 import 'inspector_check_gutter.dart';
 import 'inspector_file_row.dart';
 import 'inspector_list_row.dart';
 
 /// A folder in the tree (Story 10.39; Story 10.42, design calm-study.jsx:224-231): when pickable the 22 px check column
 /// (mutable: picks or unpicks every file below; mixed when some), then indented 14 × depth the folder glyph — open
-/// while expanded, closed while collapsed, no chevron — and its name, 6 apart. Current like a file row.
+/// while expanded, closed while collapsed, no chevron — and its name, 6 apart; the conflict glyph after it when a file
+/// below is conflicted. Current like a file row.
 class InspectorFolderRow extends StatelessWidget {
   /// The row of [folder].
   const InspectorFolderRow({
@@ -19,8 +21,12 @@ class InspectorFolderRow extends StatelessWidget {
     this.pickable = false,
     this.picked = false,
     this.onPick,
+    this.conflict = false,
     super.key,
   });
+
+  /// Whether a file below it is conflicted (Story 10.51): `ZI.conflict` in `--warn` after the name.
+  final bool conflict;
 
   /// The folder.
   final InspectorFolderListRow folder;
@@ -74,20 +80,42 @@ class InspectorFolderRow extends StatelessWidget {
           ),
           const SizedBox(width: inspectorRowGap),
           Expanded(
-            child: Text(
-              folder.name,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: ZsType.id.copyWith(color: colors.text),
+            child: Row(
+              children: <Widget>[
+                Flexible(
+                  child: Text(
+                    folder.name,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: ZsType.id.copyWith(color: colors.text),
+                  ),
+                ),
+                if (conflict)
+                  Padding(
+                    padding: const EdgeInsets.only(left: inspectorRowGap),
+                    child: ZanshinIcon(
+                      ZI.conflict,
+                      size: ZsIconSize.sm,
+                      color: colors.warn,
+                      key: const ValueKey<String>('inspector-folder-conflict'),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
       ),
     );
+    final AppLocalizations strings = context.l10n;
     return ZsTooltip(
-      message: folder.path,
-      child: Semantics(selected: current, expanded: folder.open, label: folder.path, child: row),
+      message: conflict ? strings.inspectorFolderConflictTooltip(folder.path) : folder.path,
+      child: Semantics(
+        selected: current,
+        expanded: folder.open,
+        label: conflict ? '${folder.path}, ${strings.inspectorConflict}' : folder.path, // l10n-ignore: joins a path
+        child: row,
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -17,6 +18,9 @@ import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
+
+/// The project's read that Reload awaits (`ProjectSession.refreshed`).
+typedef ProjectRefresh = Future<void> Function();
 
 /// The poll's interval for [setting]; null for Off.
 Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
@@ -41,9 +45,13 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
 ///   is stale or the setting is Off.
 /// - **Push:** [openPush] opens the sheet ([pushSheet]); its result shows in the toast with Undo while recorded, through
 ///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo).
+/// - **Reload** (Story 10.51): [reload] awaits the project read (`refresh`), the graph's layout and the remotes, one run
+///   at a time ([reloading]), then toasts "Up to date" or what changed: the graph's operation, the remotes, or both. A
+///   graph that ends in an error shows that error and no toast. It fetches nothing.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
-  /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row.
+  /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`
+  /// is the project's read that Reload awaits.
   SyncModel({
     required this._sync,
     required this._graph,
@@ -52,6 +60,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     this._pollChanged,
     this._changeTarget,
     this._syncing,
+    this._refresh,
   }) {
     _stale = _graph.stale != null;
     _op = _graph.layout?.operationId;
@@ -68,7 +77,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final Listenable? _pollChanged;
   final PushChangeTarget? Function()? _changeTarget;
   final SyncRun? _syncing;
+  final ProjectRefresh? _refresh;
 
+  var _reloading = false;
   var _fetchRemotes = const <String>[];
   var _pushRemotes = const <String>[];
   var _remoteNames = const <String>[];
@@ -115,6 +126,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   /// Whether the repository has a remote at all.
   bool get hasRemote => _remoteNames.isNotEmpty;
+
+  /// Whether a [reload] runs.
+  bool get reloading => _reloading;
 
   /// The bookmark changes the last poll found, per remote; empty while stale or while the poll is Off.
   Map<String, List<String>> get remoteChanges =>
@@ -164,6 +178,52 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   Future<void> reloadRemotes() async {
     await _loadRemotes();
     await _push?.reloadRemotes();
+  }
+
+  String? get _layoutOp => _graph.layout?.operationId;
+
+  @override
+  Future<void> reload() async {
+    if (_disposed || _reloading) {
+      return;
+    }
+    _reloading = true;
+    _notify();
+    final String? op = _layoutOp;
+    final (List<String> fetch, List<String> push, List<String> names) = (_fetchRemotes, _pushRemotes, _remoteNames);
+    try {
+      await Future.wait(<Future<void>>[?_refresh?.call(), _graph.reloaded(), reloadRemotes()]);
+    } finally {
+      _reloading = false;
+      _notify();
+    }
+    if (_disposed || _graph.error != null) {
+      return;
+    }
+    // Before the first layout there is no operation to compare with.
+    final bool newOp = op != null && _layoutOp != op;
+    final bool remotesChanged =
+        !listEquals(fetch, _fetchRemotes) || !listEquals(push, _pushRemotes) || !listEquals(names, _remoteNames);
+    _show(
+      ShellToastEntry(
+        tone: ZsToastTone.success,
+        build: (context, dismiss) {
+          final AppLocalizations strings = context.l10n;
+          return ZsToast(
+            message: TextSpan(
+              text: switch ((newOp, remotesChanged)) {
+                (true, true) => strings.syncReloadBoth,
+                (true, false) => strings.syncReloadNewOperation,
+                (false, true) => strings.syncReloadRemotesChanged,
+                (false, false) => strings.syncReloadUpToDate,
+              },
+            ),
+            onDismiss: dismiss,
+            identifier: 'sync-toast',
+          );
+        },
+      ),
+    );
   }
 
   /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).

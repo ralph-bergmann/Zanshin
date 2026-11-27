@@ -152,52 +152,101 @@ void main() {
   group('graphPeekPosition', () {
     test('8 px right of the card, its top at the card top', () {
       const card = Rect.fromLTWH(100, 100, 240, 62);
-      final ({Offset topLeft, bool flipped}) p = graphPeekPosition(card, peek, area);
-      expect(p.flipped, isFalse);
-      expect(p.topLeft, const Offset(348, 100));
+      expect(graphPeekPosition(card, peek, area), const Offset(348, 100));
     });
 
-    test('flipped to the left when it would cross the right edge', () {
+    test('to the left when it would cross the right edge', () {
       const card = Rect.fromLTWH(500, 100, 240, 62);
-      final ({Offset topLeft, bool flipped}) p = graphPeekPosition(card, peek, area);
-      expect(p.flipped, isTrue);
-      expect(p.topLeft.dx, card.left - 8 - peek.width);
+      expect(graphPeekPosition(card, peek, area), Offset(card.left - 8 - peek.width, 100));
     });
 
-    test('shifted up to stay above the bottom edge', () {
+    test('beside the card, its top shifted up to stay above the bottom edge', () {
       const card = Rect.fromLTWH(100, 520, 240, 62);
-      expect(graphPeekPosition(card, peek, area).topLeft.dy, area.bottom - peek.height);
+      expect(graphPeekPosition(card, peek, area), Offset(348, area.bottom - peek.height));
     });
 
-    test('clamped inside the area on both axes', () {
-      // Flipped left past the area's left edge, and above its top.
-      const card = Rect.fromLTWH(200, 20, 500, 62);
-      final ({Offset topLeft, bool flipped}) p = graphPeekPosition(card, peek, area);
-      expect(p.topLeft, Offset(area.left, area.top));
+    test('Story 10.51: above the card when neither side fits (the inspector open), its bottom 8 px over the card', () {
+      // The area of a canvas narrowed by the inspector: no room right or left of the card.
+      const narrow = Rect.fromLTRB(76, 60, 560, 600);
+      const card = Rect.fromLTWH(200, 300, 240, 62);
+      expect(graphPeekPosition(card, peek, narrow), Offset(card.left, card.top - 8 - peek.height));
+    });
+
+    test('Story 10.51: below the card when only below fits', () {
+      const narrow = Rect.fromLTRB(76, 60, 560, 600);
+      const card = Rect.fromLTWH(200, 100, 240, 62);
+      expect(graphPeekPosition(card, peek, narrow), Offset(card.left, card.bottom + 8));
+    });
+
+    test('Story 10.51: null when no side fits', () {
+      const small = Rect.fromLTRB(76, 60, 560, 340);
+      const card = Rect.fromLTWH(200, 140, 240, 62);
+      expect(graphPeekPosition(card, peek, small), isNull);
+    });
+
+    test('Story 10.51: wherever it lands, the peek never overlaps its card', () {
+      const areas = <Rect>[
+        Rect.fromLTRB(76, 60, 800, 600),
+        Rect.fromLTRB(76, 60, 560, 600),
+        Rect.fromLTRB(0, 0, 400, 300),
+      ];
+      for (final a in areas) {
+        for (double left = -100; left <= 800; left += 37) {
+          for (double top = -50; top <= 600; top += 41) {
+            final card = Rect.fromLTWH(left, top, 240, 62);
+            final Offset? p = graphPeekPosition(card, peek, a);
+            if (p == null) {
+              continue;
+            }
+            final Rect placed = p & peek;
+            expect(placed.overlaps(card), isFalse, reason: 'card $card in $a');
+            expect(a.inflate(.001).contains(placed.topLeft) && a.inflate(.001).contains(placed.bottomRight), isTrue);
+          }
+        }
+      }
     });
   });
 
   group('graphTooltipPosition', () {
     const tip = Size(120, 24);
+    const card = Rect.fromLTWH(250, 210, 240, 62);
 
-    test('centred 8 px above the affordance', () {
+    test('centred 8 px above the card and the affordance', () {
+      // A bookmark circle straddling the card's top edge.
       const target = Rect.fromLTWH(300, 200, 20, 20);
-      final ({Offset topLeft, bool below}) p = graphTooltipPosition(target, tip, area);
-      expect(p.below, isFalse);
-      expect(p.topLeft, const Offset(250, 200 - 8 - 24));
+      expect(graphTooltipPosition(target, card, tip, area), const Offset(250, 200 - 8 - 24));
     });
 
-    test('below when above would leave the area at its top', () {
-      const target = Rect.fromLTWH(300, 70, 20, 20);
-      final ({Offset topLeft, bool below}) p = graphTooltipPosition(target, tip, area);
-      expect(p.below, isTrue);
-      expect(p.topLeft.dy, target.bottom + 8);
+    test('Story 10.51: a target on the bottom edge (the tag circle) gets its tooltip above the card', () {
+      const target = Rect.fromLTWH(460, 262, 20, 20);
+      expect(graphTooltipPosition(target, card, tip, area), Offset(410, card.top - 8 - 24));
+    });
+
+    test('below the card and the affordance when above would leave the area at its top', () {
+      const high = Rect.fromLTWH(250, 70, 240, 62);
+      const target = Rect.fromLTWH(460, 122, 20, 20);
+      expect(graphTooltipPosition(target, high, tip, area)?.dy, target.bottom + 8);
+    });
+
+    test('Story 10.51: null when neither above nor below fits', () {
+      const short = Rect.fromLTRB(76, 60, 800, 150);
+      const tall = Rect.fromLTWH(250, 70, 240, 62);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 122, 20, 20), tall, tip, short), isNull);
+    });
+
+    test('Story 10.51: a card in the obscured band takes no tooltip under the chrome', () {
+      // Above the area: "above" ends over its top; "below" starts over it too.
+      const hidden = Rect.fromLTWH(250, 0, 240, 20);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 10, 20, 20), hidden, tip, area), isNull);
+      // Below the area: "above" would start under its bottom.
+      const low = Rect.fromLTWH(250, 640, 240, 62);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 692, 20, 20), low, tip, area), isNull);
     });
 
     test('clamped horizontally inside the area', () {
-      expect(graphTooltipPosition(const Rect.fromLTWH(80, 200, 20, 20), tip, area).topLeft.dx, area.left);
+      expect(graphTooltipPosition(const Rect.fromLTWH(80, 200, 20, 20), card, tip, area)?.dx, area.left);
       expect(
-        graphTooltipPosition(const Rect.fromLTWH(790, 200, 20, 20), tip, area).topLeft.dx,
+        graphTooltipPosition(const Rect.fromLTWH(790, 200, 20, 20), card, tip, area)?.dx,
         area.right - tip.width,
       );
     });

@@ -48,6 +48,9 @@ class FakeProjectRepos implements ProjectRepos {
   /// Runs during each reading, before it answers (a test emits a change from inside one).
   void Function(FakeProjectRepo repo)? onRead;
 
+  /// While set, a reading waits for it before it answers.
+  Completer<void>? readGate;
+
   /// Every call in order.
   final log = <String>[];
 
@@ -195,6 +198,7 @@ class FakeProjectRepo implements ProjectRepo {
     _repos.log.add('read $path');
     reads++;
     _repos.onRead?.call(this);
+    await _repos.readGate?.future;
     final ZanshinFfiException? failure = _repos.readFailures[path];
     if (failure != null) {
       throw failure;

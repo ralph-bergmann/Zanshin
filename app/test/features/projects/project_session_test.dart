@@ -457,6 +457,25 @@ void main() {
       },
     );
 
+    test('Story 10.51: refreshed completes only after its reading ran and was recorded', () async {
+      await register(<String>['/r/a']);
+      await session.open('/r/a');
+      final FakeProjectRepo repo = repos.repoAt('/r/a');
+      repos
+        ..readings['/r/a'] = const ProjectReading(status: ProjectStatus.dirty)
+        ..readGate = Completer<void>();
+      var done = false;
+      final Future<void> refreshed = session.refreshed();
+      unawaited(refreshed.then((_) => done = true));
+      // Not drain(): it would queue behind the held reading.
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect((repo.reads, done), (2, false), reason: 'the reading is held');
+
+      repos.readGate!.complete();
+      await refreshed;
+      expect(session.current!.status, ProjectStatus.dirty, reason: 'recorded before it completed');
+    });
+
     test("the old project's operations no longer read once it was switched away from", () async {
       await register(<String>['/r/a', '/r/b']);
       await session.open('/r/a');

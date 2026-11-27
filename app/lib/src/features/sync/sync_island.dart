@@ -11,7 +11,8 @@ import 'sync_model.dart';
 /// The top bar's ACTION sync island (Story 10.12, Story 11.8; DS ui_kits/desktop/chrome.jsx:101-104): Reload, then
 /// Fetch and Push as the 11.11 icon buttons at the bar size.
 ///
-/// - **Reload** (⌘R): [onReload] reads the project and the graph again; null disables it.
+/// - **Reload** (⌘R): an icon button; [onReload] reads the project, the graph and the remotes again; busy while
+///   [SyncModel.reloading]; null disables it.
 /// - **Fetch** has no shortcut; its tooltip is "Fetch from ‹remotes›" over `jj git fetch`, one line per remote naming
 ///   the bookmarks the poll found changed, or "Fetching… N%" while it runs (busy). The badge counts them.
 /// - **Push…** opens the Push sheet; its tooltip names the default push remotes over `jj git push`.
@@ -31,33 +32,55 @@ class SyncIsland extends StatelessWidget {
   Widget build(BuildContext context) {
     final SyncModel? sync = this.sync;
     return ZsIsland(
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          ZsTooltip(
-            message: context.l10n.graphReloadTooltip,
-            child: ZsButton(
-              label: context.l10n.menuReload,
-              variant: ZsButtonVariant.ghost,
-              onPressed: onReload,
-              identifier: 'graph.reload',
-            ),
-          ),
-          if (sync == null) ...<Widget>[
-            ZsIconButton(icon: ZI.fetch, label: context.l10n.menuFetch, identifier: 'sync-fetch'),
-            ZsIconButton(icon: ZI.push, label: context.l10n.menuPush, identifier: 'sync-push'),
-          ] else
-            ListenableBuilder(
+      child: sync == null
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _ReloadButton(onReload: onReload, busy: false),
+                ZsIconButton(icon: ZI.fetch, label: context.l10n.menuFetch, identifier: 'sync-fetch'),
+                ZsIconButton(icon: ZI.push, label: context.l10n.menuPush, identifier: 'sync-push'),
+              ],
+            )
+          : ListenableBuilder(
               listenable: sync,
               builder: (context, _) => Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  _ReloadButton(onReload: onReload, busy: sync.reloading),
                   _FetchButton(sync: sync),
                   _PushButton(sync: sync),
                 ],
               ),
             ),
-        ],
+    );
+  }
+}
+
+/// Reload (Story 10.51): an icon button, busy while the reads run.
+class _ReloadButton extends StatelessWidget {
+  const _ReloadButton({required this.onReload, required this.busy});
+
+  final VoidCallback? onReload;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return ZsTooltip(
+      message: strings.graphReloadTooltip,
+      // shortcut: the DS has no reload glyph; `revert` mirrored is the Feedback Study's clockwise arrow — use a DS
+      // `reload` glyph once it exists. The tooltip stays outside the flip; the busy spinner is not mirrored, so it turns
+      // as Fetch's does.
+      child: Transform.flip(
+        flipX: !busy,
+        child: ZsIconButton(
+          icon: ZI.revert,
+          label: strings.menuReload,
+          tooltip: false,
+          busy: busy,
+          onPressed: onReload,
+          identifier: 'graph.reload',
+        ),
       ),
     );
   }

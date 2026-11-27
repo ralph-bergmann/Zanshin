@@ -228,47 +228,50 @@ class _PopoverBody extends StatelessWidget {
     return ExcludeSemantics(
       child: IgnorePointer(
         ignoring: popover.closing,
-        child: CustomMultiChildLayout(
-          delegate: _PopoverLayout(
-            card: popover.card,
-            area: popover.area,
-            row: callout,
-            rowHeight: rowHeight,
-            scroll: scroll,
-            motion: motion,
-            closing: popover.closing,
-            factor: tokens.motion,
-          ),
-          children: <Widget>[
-            LayoutId(
-              id: _Part.list,
-              child: FadeTransition(
-                opacity: CurvedAnimation(
-                  parent: motion,
-                  curve: tokens.easeGlide,
-                  reverseCurve: tokens.easeExit.flipped,
-                ),
-                child: list,
-              ),
+        // Clips a member peek parked past the corner when no side fits.
+        child: ClipRect(
+          child: CustomMultiChildLayout(
+            delegate: _PopoverLayout(
+              card: popover.card,
+              area: popover.area,
+              row: callout,
+              rowHeight: rowHeight,
+              scroll: scroll,
+              motion: motion,
+              closing: popover.closing,
+              factor: tokens.motion,
             ),
-            if (calloutMember != null)
+            children: <Widget>[
               LayoutId(
-                id: _Part.callout,
+                id: _Part.list,
                 child: FadeTransition(
-                  opacity: motion,
-                  child: MouseRegion(
-                    onEnter: (_) => cards.holdHover(),
-                    onExit: (_) => cards.leave(key),
-                    child: GraphPeek(
-                      key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
-                      data: GraphCardData.of(layout, calloutMember, content: popover.content),
-                      nowMs: cards.now.value,
-                      operationId: layout.operationId,
+                  opacity: CurvedAnimation(
+                    parent: motion,
+                    curve: tokens.easeGlide,
+                    reverseCurve: tokens.easeExit.flipped,
+                  ),
+                  child: list,
+                ),
+              ),
+              if (calloutMember != null)
+                LayoutId(
+                  id: _Part.callout,
+                  child: FadeTransition(
+                    opacity: motion,
+                    child: MouseRegion(
+                      onEnter: (_) => cards.holdHover(),
+                      onExit: (_) => cards.leave(key),
+                      child: GraphPeek(
+                        key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
+                        data: GraphCardData.of(layout, calloutMember, content: popover.content),
+                        nowMs: cards.now.value,
+                        operationId: layout.operationId,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -314,7 +317,8 @@ class _PopoverLayout extends MultiChildLayoutDelegate {
       final double offset = scroll.hasClients ? scroll.offset : 0;
       final rowRect = Rect.fromLTWH(x, y + _pad + 1 + row * rowHeight - offset, width, rowHeight);
       final Size peek = layoutChild(_Part.callout, BoxConstraints.loose(size));
-      positionChild(_Part.callout, graphPeekPosition(rowRect, peek, area).topLeft);
+      // No side fits: past the layout's corner, where the ClipRect around it hides it and nothing hit-tests it.
+      positionChild(_Part.callout, graphPeekPosition(rowRect, peek, area) ?? Offset(size.width, size.height));
     }
   }
 

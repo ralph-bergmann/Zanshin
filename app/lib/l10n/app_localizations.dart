@@ -836,6 +836,12 @@ abstract class AppLocalizations {
   /// **'Add bookmark'**
   String get cardAddBookmark;
 
+  /// Tooltip of the tag circle a card without tags shows on hover, and the VoiceOver custom action that opens its tag popover.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a tag'**
+  String get cardAddTag;
+
   /// VoiceOver custom action listing a card's bookmarks (comma-separated).
   ///
   /// In en, this message translates to:
@@ -1652,6 +1658,12 @@ abstract class AppLocalizations {
   /// **'Commit'**
   String get inspectorCommit;
 
+  /// Composer on the working copy while no file is picked: runs bare jj commit, which commits every file, including ones listed after the inspector opened.
+  ///
+  /// In en, this message translates to:
+  /// **'Commit all'**
+  String get inspectorCommitAll;
+
   /// Composer: runs jj split with the checked files — on another change always, on the working copy while only a part is picked.
   ///
   /// In en, this message translates to:
@@ -1885,6 +1897,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Viewed'**
   String get inspectorViewed;
+
+  /// Added to the accessible name of a file row or folder row that holds a conflicted file.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflict'**
+  String get inspectorConflict;
+
+  /// Tooltip of a conflicted file row. The path is the row's usual tooltip: its path, or `old → new` for a rename or copy.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} · conflict'**
+  String inspectorFileConflictTooltip(String path);
+
+  /// Tooltip of a folder row in the tree file list when a file below it is conflicted.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} · holds a conflict'**
+  String inspectorFolderConflictTooltip(String path);
 
   /// Tooltip of the Viewed toggle while the file is not viewed.
   ///
@@ -5353,6 +5383,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No remote'**
   String get syncNoRemote;
+
+  /// Toast after Reload when the graph's operation and the remotes did not change.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get syncReloadUpToDate;
+
+  /// Toast after Reload when the graph moved to a new operation and the remotes did not change.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph is at a new operation'**
+  String get syncReloadNewOperation;
+
+  /// Toast after Reload when the remotes (names or default fetch/push remotes) changed and the graph's operation did not.
+  ///
+  /// In en, this message translates to:
+  /// **'The remotes changed'**
+  String get syncReloadRemotesChanged;
+
+  /// Toast after Reload when both the graph's operation and the remotes changed.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph is at a new operation and the remotes changed'**
+  String get syncReloadBoth;
 
   /// Toast after a fetch; count is the number of remote bookmarks it changed.
   ///

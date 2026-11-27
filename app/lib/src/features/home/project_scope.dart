@@ -325,6 +325,7 @@ class ProjectModule {
       null => null,
     },
     syncing: session.syncing,
+    refresh: session.refreshed,
   );
 
   /// Provides the one delete flow of bookmarks and tags: the verbs through [model], the "now" choice's push through

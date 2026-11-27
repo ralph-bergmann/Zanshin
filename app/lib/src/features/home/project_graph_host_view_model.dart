@@ -40,11 +40,15 @@ class ProjectGraphHostViewModel extends ChangeNotifier {
     _sync();
   }
 
-  /// One [ProjectSession.refresh], one graph reload and one remote reload.
+  /// The scope's `SyncModel.reload` (the project read, the graph and the remotes, then its toast); without a scope one
+  /// [ProjectSession.refresh].
   void reload() {
-    _session.refresh();
-    _scope?.model.reload();
-    unawaited(_scope?.sync.reloadRemotes());
+    final ProjectScope? scope = _scope;
+    if (scope == null) {
+      _session.refresh();
+      return;
+    }
+    unawaited(scope.sync.reload());
   }
 
   @override

@@ -3523,3 +3523,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The sign-on-push warnings were not checked in the real app or against the DS.** Medium (unverified).
   - Unattended run: no real push with `git.sign-on-push` and the `test` backend on a throwaway repo (tag, notice, Push sheet's skipped list, toast that stays); the catalogue states "Push sheet › Sign-on-push skips immutable", "Create tag, leaves commits unsigned" and "Move picker, tag leaves commits unsigned" (`app/widgetbook/folders/sync.dart`, `graph.dart`) were rendered but not compared with the DS cards in Paper and Night.
   - **Follow-up:** a console-session Marionette run of both.
+
+## Surfaced in Story 10.51 (bmad-build-auto, 2026-11-27)
+
+- **Reload uses the `revert` glyph mirrored because the design system has no `reload` glyph.** Low.
+  - `app/lib/src/features/sync/sync_island.dart` `_ReloadButton` carries a `shortcut:` comment; the Feedback Study draws its own local `reload` path, and `packages/zanshin_ui/test/design/ds_parity_test.dart` pins the app's icons to the DS `glyphs.json` (65 names, no reload).
+  - **Follow-up:** add a `reload` glyph to the DS through the design-artifacts skill in a console session, then use `ZI.reload` and drop the flip.
+- **Reload's busy state is the DS IconButton spinner, not the turning glyph (dimmed under reduce motion) the story names.** Low.
+  - epics.md Story 10.51 item 5 asks for a turning glyph; `ZsIconButton` has only `busy` (a `ZsSpinner` in the glyph's place, as Fetch shows it) — `app/lib/src/features/sync/sync_island.dart`.
+  - **Follow-up:** a DS IconButton variant with a turning glyph and a reduce-motion dim, if Ralph wants it; else none.
+- **The real-app witness (inspector open, narrow graph, the @ card stays clickable) and the Paper/Night check of the new DS states were not run.** Medium (unverified).
+  - Unattended run, no Marionette session; `graphPeekPosition` / `graphTooltipPosition` are unit-tested with synthetic rects (`app/test/features/graph/graph_peek_test.dart`), the tag circle and conflict rows in widget tests; the canvas's unobscured area with the inspector open (`app/lib/src/features/graph/graph_canvas.dart`) is only settled in the running app.
+  - **Follow-up:** a console-session Marionette run of Ralph's screenshot case, plus the tag circle and the conflict rows against the DS `ChangeCard` / `FileRow` cards in Paper and Night.

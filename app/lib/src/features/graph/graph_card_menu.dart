@@ -114,6 +114,7 @@ class GraphNameRequest extends GraphSheetRequest {
     required this.action,
     this.refName = true,
     this.tag = false,
+    this.initialText = '',
   });
 
   /// The sheet's title.
@@ -133,6 +134,9 @@ class GraphNameRequest extends GraphSheetRequest {
 
   /// Whether the typed name is a tag's (Story 11.30): the sheet then warns about the commits it leaves unsigned.
   final bool tag;
+
+  /// The text the field starts on, fully selected (Story 10.51: Rename… starts on the old name).
+  final String initialText;
 }
 
 /// "Move existing here…" (Story 10.46): the move picker over the existing bookmarks, or the tags when [tag].
@@ -529,6 +533,7 @@ List<ZsMenuEntry> graphBookmarkMenuEntries(
                   label: strings.nameSheetNameLabel,
                   confirm: strings.nameSheetRename,
                   action: (text, _) => GraphBookmarkRename(name, text),
+                  initialText: name,
                 ),
               ),
             ),

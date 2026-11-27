@@ -19,7 +19,8 @@ const double inspectorRowGap = 6;
 /// "deleted" in `--rem` (both at .85), "from …" in `--text-faint` for a rename or copy (the old name, the old path
 /// when the folder changed), nothing for a modification — then (flat only) its **folder** with its `/` in
 /// `--text-faint` — the folder's head gives way first, then its last folder, then the name with its word
-/// ([InspectorPathLabel]) — then ✓ when viewed (name and folder at .55). A rename or copy shows its new path; the
+/// ([InspectorPathLabel]) — then ✓ when viewed (the label's colours at .55; the conflict glyph after the name stays
+/// whole, Story 10.51). A rename or copy shows its new path; the
 /// tooltip is the full path, `old → new` for a rename or copy. The focused row (its diff shows) is on `--fl-on` (in the
 /// inspector with the current row's [ring] while the list has focus), a highlight on `--fl-hover`. In the [tree] it
 /// shows the name only, indented 14 × [depth] + 20 after the check column (else after 8 px). Story 10.29's operation
@@ -39,8 +40,13 @@ class InspectorFileRow extends StatelessWidget {
     this.tree = false,
     this.depth = 0,
     this.lifted = false,
+    this.conflict = false,
     super.key,
   });
+
+  /// Whether the file is conflicted in the change (Story 10.51): `ZI.conflict` in `--warn` after the name and its
+  /// quiet word, at full opacity while Viewed fades the rest.
+  final bool conflict;
 
   /// Whether a diff drag carries the file (Story 10.27): the row at .38 with a 1.5 px dashed `--accent-line` outline
   /// 1.5 px inside (DS content.css:39).
@@ -86,27 +92,43 @@ class InspectorFileRow extends StatelessWidget {
     final metrics = ZsMetrics.of(context);
     final AppLocalizations strings = context.l10n;
     final String? from = file.fromPath;
+    // Viewed fades the label's colours, not the label, so the conflict glyph keeps its full colour.
+    Color faded(Color color, [double alpha = 1]) => color.withValues(alpha: color.a * alpha * (viewed ? .55 : 1));
+    final Color faint = faded(colors.textFaint);
     final TextStyle quiet = ZsType.secondary.copyWith(fontSize: 10.5);
     final TextSpan? word = switch (file.kind) {
       FileChangeKind.added => TextSpan(
         text: strings.inspectorFileNew,
-        style: quiet.copyWith(color: colors.add.withValues(alpha: colors.add.a * .85)),
+        style: quiet.copyWith(color: faded(colors.add, .85)),
       ),
       FileChangeKind.removed => TextSpan(
         text: strings.inspectorFileDeleted,
-        style: quiet.copyWith(color: colors.rem.withValues(alpha: colors.rem.a * .85)),
+        style: quiet.copyWith(color: faded(colors.rem, .85)),
       ),
       FileChangeKind.renamed || FileChangeKind.copied when from != null => TextSpan(
         text: strings.inspectorFileFrom(inspectorRenameSource(from, file.path)),
-        style: quiet.copyWith(color: colors.textFaint),
+        style: quiet.copyWith(color: faint),
       ),
       _ => null,
     };
-    final TextSpan? note = word == null && !masked
+    final TextSpan? note = word == null && !masked && !conflict
         ? null
         : TextSpan(
             children: <InlineSpan>[
               if (word != null) ...<InlineSpan>[const WidgetSpan(child: SizedBox(width: inspectorRowGap)), word],
+              if (conflict)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: inspectorRowGap),
+                    child: ZanshinIcon(
+                      ZI.conflict,
+                      size: ZsIconSize.sm,
+                      color: colors.warn,
+                      key: const ValueKey<String>('inspector-file-conflict'),
+                    ),
+                  ),
+                ),
               if (masked)
                 WidgetSpan(
                   alignment: PlaceholderAlignment.middle,
@@ -115,7 +137,7 @@ class InspectorFileRow extends StatelessWidget {
                     child: ZanshinIcon(
                       ZI.eyeOff,
                       size: ZsIconSize.sm,
-                      color: colors.textFaint,
+                      color: faint,
                       key: const ValueKey<String>('inspector-file-masked'),
                     ),
                   ),
@@ -123,7 +145,8 @@ class InspectorFileRow extends StatelessWidget {
             ],
           );
     final ({String name, String head, String tail}) parts = inspectorPathParts(file.path);
-    final TextStyle nameStyle = ZsType.id.copyWith(color: colors.text);
+    const TextStyle mono = ZsType.id;
+    final TextStyle nameStyle = mono.copyWith(color: faded(colors.text));
     final Widget label = tree
         ? Text.rich(
             TextSpan(text: parts.name, children: <InlineSpan>[?note]),
@@ -137,7 +160,7 @@ class InspectorFileRow extends StatelessWidget {
             head: parts.head,
             tail: parts.tail,
             nameStyle: nameStyle,
-            folderStyle: ZsType.id.copyWith(color: colors.textFaint),
+            folderStyle: mono.copyWith(color: faint),
             note: note,
           );
     final Widget row = Container(
@@ -166,7 +189,7 @@ class InspectorFileRow extends StatelessWidget {
               padding: EdgeInsets.only(left: tree ? 14.0 * depth + 14 + inspectorRowGap : 0),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Opacity(opacity: viewed ? .55 : 1, child: label),
+                child: label,
               ),
             ),
           ),
@@ -188,11 +211,17 @@ class InspectorFileRow extends StatelessWidget {
     );
     final String tip = from == null ? file.path : '$from → ${file.path}'; // l10n-ignore: paths and an arrow
     final ZsMotion motion = ZsMotion.of(context);
+    final String shown = conflict ? strings.inspectorFileConflictTooltip(tip) : tip;
+    final String spoken = <String>[
+      file.path,
+      if (conflict) strings.inspectorConflict,
+      if (masked) strings.fileMasksMaskedLabel,
+    ].join(', ');
     return ZsTooltip(
-      message: masked ? strings.fileMasksMaskedTooltip(tip) : tip,
+      message: masked ? strings.fileMasksMaskedTooltip(shown) : shown,
       child: Semantics(
         selected: focused,
-        label: masked ? '${file.path}, ${strings.fileMasksMaskedLabel}' : file.path, // l10n-ignore: joins a path
+        label: spoken,
         // Always the same tree: a drag starting must not remount the row it starts from.
         // `.zs-file`'s opacity transition (content.css:2).
         child: AnimatedOpacity(

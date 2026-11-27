@@ -60,7 +60,11 @@ class GraphNameSheet extends StatefulWidget {
 }
 
 class _GraphNameSheetState extends State<GraphNameSheet> {
-  late final _sheet = _NameSheetController(refName: widget.request.refName, initialText: widget.initialText);
+  late final _sheet = _NameSheetController(
+    refName: widget.request.refName,
+    initialText: widget.initialText,
+    selectedText: widget.request.initialText,
+  );
   late final _changes = Listenable.merge(<Listenable>[_sheet, _sheet.unsigned]);
 
   @override
@@ -161,7 +165,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
                         size: ZsButtonSize.md,
                         variant: ZsButtonVariant.primary,
                         identifier: 'name-sheet-confirm',
-                        onPressed: text.isEmpty || error != null
+                        onPressed: text.isEmpty || error != null || _sheet.unchanged(text)
                             ? null
                             : () => _sheet.confirm(
                                 closing: () => widget.closing,
@@ -186,14 +190,27 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
 /// What the name sheet does beside showing itself: the field's text and focus, the ref-name cleaning, whether
 /// characters were replaced, the error and the confirm. It notifies where the sheet used to rebuild.
 class _NameSheetController extends ChangeNotifier {
-  /// The field starts on [initialText], cleaned when it is a [refName].
-  _NameSheetController({required bool refName, required String initialText})
-    : text = ZsTextEditingController(text: refName ? graphCleanRefName(initialText) : initialText) {
+  /// The field starts on [initialText], cleaned when it is a [refName]; while that is empty, on [selectedText] fully
+  /// selected, so typing replaces it.
+  _NameSheetController({required bool refName, required String initialText, required String selectedText})
+    : text = ZsTextEditingController(text: refName ? graphCleanRefName(initialText) : initialText),
+      _selectedText = selectedText {
     replaced = text.text != initialText;
+    if (initialText.isEmpty && selectedText.isNotEmpty) {
+      text.value = TextEditingValue(
+        text: selectedText,
+        selection: TextSelection(baseOffset: 0, extentOffset: selectedText.length),
+      );
+    }
   }
 
   /// The field's text.
   final ZsTextEditingController text;
+
+  final String _selectedText;
+
+  /// Whether [text] is still the name the field started on: Rename… to the same name, which jj refuses.
+  bool unchanged(String text) => _selectedText.isNotEmpty && text == _selectedText;
 
   /// The field's focus.
   final focus = FocusNode(debugLabel: 'name sheet');
@@ -222,7 +239,8 @@ class _NameSheetController extends ChangeNotifier {
   /// The field's trimmed text, read afresh on each call.
   String get _typed => text.text.trim();
 
-  /// Hands the trimmed text to [onConfirm] unless it is empty, broken (for a [refName]) or the sheet is [closing] —
+  /// Hands the trimmed text to [onConfirm] unless it is empty, [unchanged], broken (for a [refName]) or the sheet is
+  /// [closing] —
   /// for a tag ([read]) once its notice had its chance to show.
   void confirm({
     required ValueGetter<bool> closing,
@@ -232,7 +250,7 @@ class _NameSheetController extends ChangeNotifier {
     required ValueChanged<String> onConfirm,
   }) {
     final String text = _typed;
-    if (text.isEmpty || closing() || error(strings, text, refName: refName) != null) {
+    if (text.isEmpty || closing() || unchanged(text) || error(strings, text, refName: refName) != null) {
       return;
     }
     final bool done = unsigned.confirm(text, read, () {

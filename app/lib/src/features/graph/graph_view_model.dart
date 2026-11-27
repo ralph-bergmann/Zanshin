@@ -134,6 +134,8 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   var _inFlight = false;
   var _queued = false;
+  // The [reloaded] callers waiting for the request chain to settle.
+  final _reloads = <Completer<void>>[];
   GraphRequest? _request;
 
   // A pending explicit reveal: its key, or @ when the key is null.
@@ -566,6 +568,26 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Requests the layout again (10.9 after a mutation).
   void reload() => _requestLayout();
 
+  /// [reload], completing once that request and any queued after it have settled, landed or failed (Story 10.51:
+  /// Reload waits for the graph); at once after dispose.
+  Future<void> reloaded() {
+    if (_disposed) {
+      return Future<void>.value();
+    }
+    final settled = Completer<void>();
+    _reloads.add(settled);
+    _requestLayout();
+    return settled.future;
+  }
+
+  void _settleReloads() {
+    final settled = List<Completer<void>>.of(_reloads);
+    _reloads.clear();
+    for (final each in settled) {
+      each.complete();
+    }
+  }
+
   /// Requests again after an [error].
   void retry() => _requestLayout();
 
@@ -982,6 +1004,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         _requestLayout();
       } else {
         _notify();
+        _settleReloads();
       }
     }
   }
@@ -1121,6 +1144,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   @override
   void dispose() {
     _disposed = true;
+    _settleReloads();
     _stackStore?.removeListener(_stacksChanged);
     drag.dispose();
     unawaited(_events?.cancel());

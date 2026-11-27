@@ -22,6 +22,7 @@ import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
 import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_settings/zanshin_settings.dart';
+import 'package:zanshin_ui/zanshin_ui.dart' show ZsIconButton;
 
 import '../../helpers/fake_projects.dart';
 import '../../helpers/fake_projects_environment.dart';
@@ -35,9 +36,8 @@ void main() {
   setUpIconRegistry();
   setUpTestWorker();
 
-  testWidgets('Reload pressed three times while a layout is in flight: one more request runs after it, not two', (
-    tester,
-  ) async {
+  testWidgets('Story 10.51: Reload pressed three times: one run, busy while its layout is in flight; the other presses '
+      'start nothing', (tester) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     useShellWindow(tester);
     final repos = FakeProjectRepos();
@@ -136,12 +136,14 @@ void main() {
       await tester.tap(find.bySemanticsIdentifier('graph.reload'));
       await tester.pump();
     }
-    expect(source.requests, hasLength(2), reason: 'one in flight, the others coalesced into one queued');
+    expect(source.requests, hasLength(2), reason: 'one in flight; the presses during the run start nothing');
+    final Finder reloadButton = find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == 'graph.reload');
+    expect(tester.widget<ZsIconButton>(reloadButton).busy, isTrue);
     source.hold = false;
     source.held.single.complete(GraphLoad(keysLayout(<String>['a', 'b', 'c'], at: 'a')));
     await tester.pump();
     await tester.pump();
-    expect(source.requests, hasLength(3), reason: 'the queued one');
+    expect(source.requests, hasLength(2), reason: 'nothing was queued');
 
     // The session's queued work started in the fake zone: alternate real time and pumps until it is done.
     var closed = false;

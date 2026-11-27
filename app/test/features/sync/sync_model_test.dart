@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
@@ -20,9 +21,11 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
+typedef _Configure = void Function(FakeRemoteSync sync);
+
 /// A sync model over a fake port, a graph view model and a toast queue; [setting] is the project's poll interval.
 class _Rig {
-  _Rig({RemotePollSetting setting = RemotePollSetting.fiveMinutes, void Function(FakeRemoteSync sync)? configure})
+  _Rig({RemotePollSetting setting = RemotePollSetting.fiveMinutes, _Configure? configure, ProjectRefresh? refresh})
     : setting = ValueNotifier(setting) {
     configure?.call(sync);
     _rigs.add(this);
@@ -40,6 +43,7 @@ class _Rig {
           syncs--;
         }
       },
+      refresh: refresh,
     );
   }
 
@@ -237,6 +241,75 @@ void main() {
       expect(stale.model.stale, isTrue);
       expect(stale.model.canFetch, isFalse);
       expect(stale.model.canPush, isFalse);
+    });
+  });
+
+  group('reload (Story 10.51)', () {
+    _rigTest('busy until the project read, the graph and the remotes land; a second press starts nothing; then '
+        '"Up to date"', (tester) async {
+      final reads = <Completer<void>>[];
+      final rig = _Rig(
+        refresh: () {
+          final read = Completer<void>();
+          reads.add(read);
+          return read.future;
+        },
+      );
+      final source = ScriptedGraphSource(respond: bookmarkLayout);
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      source.hold = true;
+      final int layouts = source.requests.length;
+
+      final Future<void> reload = rig.model.reload();
+      await tester.pump();
+      expect(rig.model.reloading, isTrue);
+      unawaited(rig.model.reload());
+      await tester.pump();
+      expect((reads.length, source.requests.length), (1, layouts + 1), reason: 'one run at a time');
+
+      source.held.single.complete(GraphLoad(bookmarkLayout(source.requests.last)));
+      await tester.pump();
+      expect(rig.model.reloading, isTrue, reason: 'the project read is still out');
+      reads.single.complete();
+      await reload;
+      expect(rig.model.reloading, isFalse);
+      expect(rig.sync.log.where((call) => call == 'fetch'), isEmpty, reason: 'Reload fetches nothing');
+      expect(await _toastText(tester, rig.toasts), 'Up to date');
+    });
+
+    _rigTest('a new operation, changed remotes, or both, say so', (tester) async {
+      final rig = _Rig();
+      final source = ScriptedGraphSource(respond: bookmarkLayout);
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+
+      source.respond = (request) => bookmarkLayout(request, op: 'op2');
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'The graph is at a new operation');
+
+      rig.sync.names = <String>['origin', 'fork'];
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'The remotes changed');
+
+      source.respond = (request) => bookmarkLayout(request, op: 'op3');
+      rig.sync.pushRemoteNames = <String>['fork'];
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'The graph is at a new operation and the remotes changed');
+    });
+
+    _rigTest('a graph that ends in an error shows no toast', (tester) async {
+      final rig = _Rig();
+      final source = ScriptedGraphSource(respond: bookmarkLayout);
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+      source.respond = (_) => throw const ZanshinFfiException('jj.demo', 'broken');
+      await rig.model.reload();
+      expect(rig.graph.error, isNotNull);
+      expect(rig.toasts.current, isNull);
     });
   });
 

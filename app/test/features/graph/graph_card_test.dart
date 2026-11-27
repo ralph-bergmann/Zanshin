@@ -705,6 +705,7 @@ void main() {
       expect(all, isNot(contains(GraphCardSlot.legend)));
       expect(all, isNot(contains(GraphCardSlot.addBookmark)));
       expect(all, isNot(contains(GraphCardSlot.tagLegend)));
+      expect(all, isNot(contains(GraphCardSlot.addTag)));
     });
 
     for (final (String name, GraphRef ref, int more, List<String> texts) in <(String, GraphRef, int, List<String>)>[
@@ -762,6 +763,7 @@ void main() {
       expect(tags.left, greaterThan(card.cardRect.center.dx));
       expect(card.debugTagLegendTexts, <String>['v1.5.0-rc1', '+1']);
       expect(card.debugSlots.map((slot) => slot.kind), isNot(contains(GraphCardSlot.addBookmark)));
+      expect(card.debugSlots.map((slot) => slot.kind), isNot(contains(GraphCardSlot.addTag)), reason: 'it has tags');
     });
 
     testWidgets('a long tag shrinks its prefix first and stays at most W/2 − 34, right of centre', (tester) async {
@@ -828,6 +830,35 @@ void main() {
       await tester.tapAt(_at + pill.center);
       expect(controller.calls, hasLength(1));
     });
+
+    testWidgets('Story 10.51: a card without tags reveals a tag circle bottom-right on hover; "Add a tag"; a click '
+        'opens the tag popover there', (tester) async {
+      final controller = RecordingController();
+      final RenderGraphCard card = await pumpCard(tester, one(), controller);
+      final Rect circle = rectOf(card, GraphCardSlot.addTag);
+      final Rect add = rectOf(card, GraphCardSlot.addBookmark);
+      expect(circle.size, const Size(20, 20));
+      expect(circle.right, add.right, reason: 'the add circle mirrored');
+      expect(circle.bottom, card.cardRect.bottom + 11, reason: 'on the bottom edge, where the tag pill sits');
+      await tester.tapAt(_at + circle.center);
+      expect(controller.calls, isEmpty, reason: 'hidden until hovered');
+
+      final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: _at + card.cardRect.center);
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      await mouse.moveTo(_at + circle.center);
+      await tester.pump();
+      final GraphCardHoverArea? hover = controller.hoverArea.value;
+      expect(hover?.part, GraphCardHoverPart.tags);
+      expect(hover?.tooltip, 'Add a tag');
+      expect(hover?.rect, circle.shift(-card.cardRect.topLeft));
+      await mouse.down(_at + circle.center);
+      await mouse.up();
+      expect(controller.calls.single, ('tags', 'kxwsnptmqrvl', (_at + circle.topLeft) & circle.size));
+      await mouse.moveTo(const Offset(700, 500));
+      await tester.pump(graphHoverIntent);
+    }, variant: macOS);
 
     test('the controller: openMenu, openBookmarks and openTags close each other; closeMenus closes all', () {
       final controller = GraphCardController(now: _now);
@@ -1061,7 +1092,7 @@ void main() {
         for (final (Symbol method, List<dynamic> args) in paintCalls(card))
           if (method == #drawOval) (args[1] as Paint).color,
       ];
-      expect(ovals, hasLength(2), reason: 'the add-bookmark circle, fill and border; no •••');
+      expect(ovals, hasLength(4), reason: 'the add-bookmark and add-tag circles, fill and border each; no •••');
       expect(ovals.first.a, inExclusiveRange(0, 1), reason: 'mid-fade');
       await tester.pumpAndSettle();
       expect(paintCalls(card).where((call) => call.$1 == #drawOval), isEmpty);
@@ -1161,7 +1192,7 @@ void main() {
       expect(data.flagsCollection.isButton, isTrue);
       expect(
         <String>[for (final int id in data.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
-        <String>['Show menu', 'Bookmarks: main, dev*'],
+        unorderedEquals(<String>['Show menu', 'Bookmarks: main, dev*', 'Add a tag']),
       );
       final RenderGraphCard card = tester.renderObject(graphCard);
       expect(node.rect, card.cardRect);
@@ -1171,7 +1202,8 @@ void main() {
       final SemanticsData plain = plainNode.getSemanticsData();
       expect(
         <String>[for (final int id in plain.customSemanticsActionIds!) CustomSemanticsAction.getAction(id)!.label!],
-        <String>['Show menu', 'Add bookmark'],
+        // The actions come in id order, which depends on which test registered a label first.
+        unorderedEquals(<String>['Show menu', 'Add bookmark', 'Add a tag']),
       );
 
       await pumpCard(

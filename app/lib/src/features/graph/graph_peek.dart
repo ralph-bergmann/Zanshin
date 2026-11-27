@@ -19,35 +19,54 @@ const double graphPeekWidth = 340;
 /// The gap between a card and its peek, and between an affordance and its tooltip.
 const double _gap = 8;
 
-/// Where a peek of [size] goes beside [card] inside [area] (Story 10.6 item 7): 8 px right of the card, flipped to
-/// its left when it would cross [area]'s right edge; its top at the card's top, shifted up to stay above [area]'s
-/// bottom; clamped inside [area]. Returns the top-left and whether it was flipped.
-({Offset topLeft, bool flipped}) graphPeekPosition(Rect card, Size size, Rect area) {
-  final bool flipped = card.right + _gap + size.width > area.right;
-  final double x = flipped ? card.left - _gap - size.width : card.right + _gap;
-  final double y = math.min(card.top, area.bottom - size.height);
-  return (
-    topLeft: Offset(
-      clampDouble(x, area.left, math.max(area.left, area.right - size.width)),
-      clampDouble(y, area.top, math.max(area.top, area.bottom - size.height)),
-    ),
-    flipped: flipped,
-  );
+/// Where a peek of [size] goes beside [card] inside [area] (Story 10.6 item 7, Story 10.51), the first side that fits:
+/// 8 px right of the card, else 8 px left of it — its top at the card's top, clamped into [area] — else 8 px above
+/// it, else 8 px below it — its left at the card's left, clamped into [area]. Null when no side fits: the peek never
+/// covers its card.
+Offset? graphPeekPosition(Rect card, Size size, Rect area) {
+  final bool tallEnough = size.height <= area.height;
+  final bool wideEnough = size.width <= area.width;
+  final double y = clampDouble(card.top, area.top, math.max(area.top, area.bottom - size.height));
+  final double x = clampDouble(card.left, area.left, math.max(area.left, area.right - size.width));
+  final double right = card.right + _gap;
+  final double left = card.left - _gap - size.width;
+  final double above = card.top - _gap - size.height;
+  final double below = card.bottom + _gap;
+  if (tallEnough && right >= area.left && right + size.width <= area.right) {
+    return Offset(right, y);
+  }
+  if (tallEnough && left >= area.left && left + size.width <= area.right) {
+    return Offset(left, y);
+  }
+  if (wideEnough && above >= area.top && above + size.height <= area.bottom) {
+    return Offset(x, above);
+  }
+  if (wideEnough && below >= area.top && below + size.height <= area.bottom) {
+    return Offset(x, below);
+  }
+  return null;
 }
 
-/// Where a tooltip of [size] goes for the affordance [target] inside [area]: centred 8 px above it, below when above
-/// would leave [area]; clamped horizontally inside [area]. Returns the top-left and whether it sits below.
-({Offset topLeft, bool below}) graphTooltipPosition(Rect target, Size size, Rect area) {
-  final double above = target.top - _gap - size.height;
-  final bool below = above < area.top;
-  final double x = target.center.dx - size.width / 2;
-  return (
-    topLeft: Offset(
-      clampDouble(x, area.left, math.max(area.left, area.right - size.width)),
-      below ? target.bottom + _gap : above,
-    ),
-    below: below,
+/// Where a tooltip of [size] goes for the affordance [target] on [card] inside [area] (Story 10.51): 8 px above the
+/// card and the target, else 8 px below them, centred on the target and clamped horizontally inside [area]. Null when
+/// neither fits: the tooltip never covers its card.
+Offset? graphTooltipPosition(Rect target, Rect card, Size size, Rect area) {
+  final Rect span = card.expandToInclude(target);
+  final double x = clampDouble(
+    target.center.dx - size.width / 2,
+    area.left,
+    math.max(area.left, area.right - size.width),
   );
+  bool inside(double top) => top >= area.top && top + size.height <= area.bottom;
+  final double above = span.top - _gap - size.height;
+  if (inside(above)) {
+    return Offset(x, above);
+  }
+  final double below = span.bottom + _gap;
+  if (inside(below)) {
+    return Offset(x, below);
+  }
+  return null;
 }
 
 /// The commit callout (Story 10.6 item 7; DS components/overlays/PeekCard.*, overlays.css:24-39) on the one menu

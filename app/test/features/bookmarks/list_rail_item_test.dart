@@ -631,6 +631,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Rename main'), findsOneWidget);
+      final TextEditingValue start = tester
+          .widget<EditableText>(find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText)))
+          .controller
+          .value;
+      expect(start.text, 'main', reason: 'Story 10.51: Rename… starts on the old name');
+      expect(start.selection, const TextSelection(baseOffset: 0, extentOffset: 4));
       await tester.enterText(
         find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText)),
         'trunk',

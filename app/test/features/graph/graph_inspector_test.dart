@@ -230,6 +230,9 @@ class _Details implements GraphDetails {
   String? combined;
   ZanshinFfiException? refusePlan;
 
+  /// The conflicted paths per key (Story 10.51); a key without an entry has none.
+  final conflictedPaths = <String, List<String>>{};
+
   /// The focused-file reads, in call order.
   List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
 
@@ -245,7 +248,7 @@ class _Details implements GraphDetails {
         committer: author,
         isSigned: false,
         conflict: conflicted.contains(key) ? ConflictState.conflicted : ConflictState.clean,
-        conflictedPaths: const <String>[],
+        conflictedPaths: conflictedPaths[key] ?? const <String>[],
         isAnonymous: false,
         divergent: false,
       ),
@@ -2498,14 +2501,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
 
-    testWidgets("@ opens with every file checked; the composer shows Commit and `jj commit -m ''`", (tester) async {
+    testWidgets("Story 10.51: @ opens with nothing checked; the composer shows Commit all and `jj commit -m ''`", (
+      tester,
+    ) async {
       await pump(tester, select: _at);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(checked(tester, 'a.txt'), isTrue);
-      expect(checked(tester, 'b.txt'), isTrue);
-      expect(checked(tester, 'Deselect all'), isTrue);
+      expect(checked(tester, 'a.txt'), isFalse);
+      expect(checked(tester, 'b.txt'), isFalse);
+      expect(checked(tester, 'Select all'), isFalse);
+      expect(inspector.commitsAll, isTrue);
       expect(composer, findsOneWidget);
-      expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit')), findsOneWidget);
+      expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit all')), findsOneWidget);
       expect(shown(tester), "jj commit -m ''");
       expect(_button('inspector-composer-cancel'), findsNothing, reason: 'Cancel only on split');
       expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
@@ -2581,7 +2587,7 @@ void main() {
         tester,
       ) async {
         await pump(tester, select: _at, width: 1000);
-        await tap(tester, box('b.txt'));
+        await tap(tester, box('a.txt'));
         expect(checked(tester, 'b.txt'), isFalse);
         expect(checked(tester, 'Select all'), isNull, reason: 'some files checked: mixed');
         await type(tester, 'inspector-composer-summary', 'Fix');
@@ -2616,7 +2622,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, select: _at, width: 1000);
-      await tap(tester, box('b.txt'));
+      await tap(tester, box('a.txt'));
       await type(tester, 'inspector-composer-summary', 'Fix');
       // The keyboard: Tab from Details reaches the label, then the chevron; Space opens the menu.
       String? focusedPart() =>
@@ -2678,7 +2684,7 @@ void main() {
           'the command and the placeholder until the highlight leaves', (tester) async {
         _atRefs = const <GraphRef>[GraphRef('feature'), GraphRef('feature', remote: 'origin')];
         await pump(tester, select: _at, width: 1000);
-        await tap(tester, box('b.txt'));
+        await tap(tester, box('a.txt'));
         await type(tester, 'inspector-composer-summary', 'Fix');
         expect(inspector.composerBookmarks, <String>['feature'], reason: 'local bookmarks only');
         final Finder restChip = chip('rest', 'feature');
@@ -2740,13 +2746,23 @@ void main() {
         await unmount(tester);
       });
 
-      testWidgets('@ with everything picked: a plain Commit, the chip on the selected part', (tester) async {
+      testWidgets('@ with nothing or everything picked: a plain Commit (all), the chip on the selected part', (
+        tester,
+      ) async {
         _atRefs = const <GraphRef>[GraphRef('feature')];
         await pump(tester, select: _at);
         expect(_split('inspector-composer-run'), findsNothing);
-        expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit')), findsOneWidget);
+        expect(
+          find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit all')),
+          findsOneWidget,
+        );
         expect(chip('selected', 'feature'), findsOneWidget);
         expect(chip('rest', 'feature'), findsNothing);
+        inspector.pickAll();
+        await tester.pump();
+        expect(_split('inspector-composer-run'), findsNothing);
+        expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit')), findsOneWidget);
+        expect(chip('selected', 'feature'), findsOneWidget);
         await unmount(tester);
       });
 
@@ -2834,20 +2850,34 @@ void main() {
       });
     });
 
-    testWidgets('nothing checked on @: the composer stays, Commit is disabled; select all checks every file', (
-      tester,
-    ) async {
+    testWidgets('Story 10.51: nothing checked on @: Commit all runs bare jj commit, a file listed after opening too; '
+        'select all checks every file', (tester) async {
       await pump(tester, select: _at);
-      await tap(tester, box('Deselect all'));
-      expect(checked(tester, 'a.txt'), isFalse);
-      expect(checked(tester, 'b.txt'), isFalse);
-      expect(composer, findsOneWidget);
-      expect(find.descendant(of: composer, matching: find.text('nothing yet')), findsOneWidget);
-      expect(tester.widget<ZsButton>(_button('inspector-composer-run')).onPressed, isNull);
-      expect(shown(tester), isEmpty, reason: 'no command: a bare jj commit would take everything');
+      details.files[_at] = const <FileChange>[
+        FileChange(path: 'a.txt', kind: FileChangeKind.added),
+        FileChange(path: 'b.txt', kind: FileChangeKind.modified),
+        FileChange(path: 'c.txt', kind: FileChangeKind.added),
+      ];
+      await reload(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(checked(tester, 'c.txt'), isFalse, reason: 'a file that arrived later is not picked either');
+      expect(inspector.commitsAll, isTrue);
+      expect(
+        find.descendant(of: composer, matching: find.text('3 files')),
+        findsOneWidget,
+        reason: 'all selected',
+      );
+      expect(tester.widget<ZsButton>(_button('inspector-composer-run')).onPressed, isNotNull);
+      expect(shown(tester), "jj commit -m ''");
       await tap(tester, box('Select all'));
       expect(checked(tester, 'a.txt'), isTrue);
-      expect(checked(tester, 'b.txt'), isTrue);
+      expect(checked(tester, 'c.txt'), isTrue);
+      await tap(tester, box('Deselect all'));
+      await runIt(tester);
+      final commit = actions.ran.single as GraphCommit;
+      expect(commit.paths, isEmpty);
+      expect(commit.hunks, isNull);
+      expect(commit.command, "jj commit -m ''");
       await unmount(tester);
     });
 
@@ -2857,7 +2887,7 @@ void main() {
         FileChange(path: 'b.txt', kind: FileChangeKind.modified),
       ];
       await pump(tester, select: _at);
-      await tap(tester, box('b.txt'));
+      await tap(tester, box('a[1].txt'));
       expect(shown(tester), 'jj split -r wwwwwwww -m \'\' \'root:"a[1].txt"\'');
       await runIt(tester);
       expect((actions.ran.single as GraphSplit).paths, <String>['a[1].txt']);
@@ -3273,6 +3303,14 @@ void main() {
       await settle(tester);
     }
 
+    /// Opens @ (Story 10.51: nothing checked) and checks every file.
+    Future<void> pumpAtAll(WidgetTester tester) async {
+      await pump(tester, select: _at);
+      await settle(tester);
+      inspector.pickAll();
+      await settle(tester);
+    }
+
     // The pick column of the hunk at [i]'s first part (Hunk Grip Study): `--accent-line` while picked.
     Color? edgeOf(WidgetTester tester, int i) => _pickOf(tester, find.byType(InspectorDiffHunk).at(i));
 
@@ -3543,15 +3581,22 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('@ opens with every file and part checked; the selected look is on every part', (tester) async {
+    testWidgets('Story 10.51: @ opens with no file or part checked; select all checks every part, the selected look on '
+        'each', (tester) async {
       await pump(tester, select: _at);
       await settle(tester);
       expect(inspector.focusedPath, 'a.txt');
-      expect(state(tester, fileBox('a.txt')), isTrue);
-      expect(selectAll(tester), isTrue);
+      expect(state(tester, fileBox('a.txt')), isFalse);
+      expect(selectAll(tester), isFalse);
       expect(hunkBox(0), findsOneWidget);
       expect(checkbox('inspector-part-check'), findsNWidgets(3), reason: 'one box per part, one part per hunk');
       expect(find.byKey(const ValueKey<String>('inspector-hunk-header')), findsNothing, reason: 'no hunk header');
+      for (var i = 0; i < 3; i++) {
+        expect(state(tester, hunkBox(i)), isFalse);
+      }
+      inspector.pickAll();
+      await settle(tester);
+      expect(selectAll(tester), isTrue);
       for (var i = 0; i < 3; i++) {
         expect(state(tester, hunkBox(i)), isTrue);
       }
@@ -3562,8 +3607,7 @@ void main() {
 
     testWidgets('uncheck hunk 2: file and select-all mixed, `-i` in the preview, one tree-arm commit; recheck: '
         'paths arm again', (tester) async {
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       final Finder secondPart = hunkBox(1);
       final Finder aFile = fileBox('a.txt');
       await tap(tester, secondPart);
@@ -3610,8 +3654,7 @@ void main() {
     });
 
     testWidgets('mode only: unchecking the content hunk keeps the mode → modeAndHunks(b.sh, [])', (tester) async {
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       await focusFile(tester, 'b.sh');
       expect(inspector.focusedPath, 'b.sh');
       final Finder modeBox = checkbox('inspector-mode-check');
@@ -3689,8 +3732,7 @@ void main() {
             file,
         fileDiff('bin.dat', binary: true, modeChange: true, fingerprint: 'fbin'),
       ];
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       await focusFile(tester, 'new.txt');
       expect(inspector.focusedPath, 'new.txt');
       expect(inspector.hunkable('new.txt'), isFalse);
@@ -3749,8 +3791,7 @@ void main() {
     });
 
     testWidgets('a rename picked whole in the paths arm: both paths, in the command too', (tester) async {
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       await tap(tester, fileBox('d.txt'));
       final commit = inspector.composerActionAs(ComposerVerb.commit)! as GraphCommit;
       expect(commit.hunks, isNull);
@@ -3762,8 +3803,7 @@ void main() {
 
     testWidgets('the three states: a file toggle from mixed takes it whole, select-all from mixed takes every file '
         'whole, from all clears', (tester) async {
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       final Finder firstPart = hunkBox(0);
       final Finder thirdPart = hunkBox(2);
       final Finder aFile = fileBox('a.txt');
@@ -3788,8 +3828,7 @@ void main() {
     });
 
     testWidgets('Space on a focused hunk checkbox toggles it', (tester) async {
-      await pump(tester, select: _at);
-      await settle(tester);
+      await pumpAtAll(tester);
       final Finder secondPart = hunkBox(1);
       await tester.ensureVisible(secondPart);
       // The box's own focus node: the nearest one above its innermost widget.
@@ -3866,8 +3905,7 @@ void main() {
 
       /// @ with b.sh and d.txt unpicked and a.txt's second hunk unpicked: some boxes off, some on, one mixed.
       Future<void> mixed(WidgetTester tester) async {
-        await pump(tester, select: _at);
-        await settle(tester);
+        await pumpAtAll(tester);
         inspector
           ..togglePick('b.sh')
           ..togglePick('d.txt')
@@ -4123,6 +4161,72 @@ void main() {
         await unmount(tester);
       });
     }
+
+    testWidgets('Story 10.51: a conflicted file and its folder show the conflict glyph, flat and tree; Viewed keeps it '
+        'whole', (tester) async {
+      details.files[_mutable] = const <FileChange>[
+        FileChange(path: 'a/b.txt', kind: FileChangeKind.modified),
+        FileChange(path: 'c.txt', kind: FileChangeKind.modified),
+      ];
+      details.fileDiffs[_mutable] = <FileDiff>[fileDiff('a/b.txt', fingerprint: 'fb'), fileDiff('c.txt')];
+      details.conflictedPaths[_mutable] = const <String>['a/b.txt'];
+      await pump(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+      Finder glyphIn(Finder row, String key) => find.descendant(of: row, matching: find.byKey(ValueKey<String>(key)));
+      expect(glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict'), findsOneWidget);
+      expect(glyphIn(_fileRow('c.txt'), 'inspector-file-conflict'), findsNothing);
+      final ZanshinIcon glyph = tester.widget(glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict'));
+      expect((glyph.name, glyph.size), (ZI.conflict, ZsIconSize.sm));
+      expect(glyph.color, ZsColors.of(tester.element(_fileRow('a/b.txt'))).warn);
+      expect(
+        tester
+            .widget<ZsTooltip>(find.descendant(of: _fileRow('a/b.txt'), matching: find.byType(ZsTooltip)).first)
+            .message,
+        'a/b.txt · conflict',
+      );
+      Finder labelled(Finder row, String label) => find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label),
+      );
+      expect(labelled(_fileRow('a/b.txt'), 'a/b.txt, Conflict'), findsOneWidget);
+      expect(labelled(_fileRow('c.txt'), 'c.txt, Conflict'), findsNothing);
+      double nameAlpha(String path, String name) => tester
+          .widget<Text>(find.descendant(of: _fileRow(path), matching: find.textContaining(name)).first)
+          .style!
+          .color!
+          .a;
+      final double unviewed = nameAlpha('c.txt', 'c.txt');
+      expect(nameAlpha('a/b.txt', 'b.txt'), unviewed);
+
+      inspector.setViewed('a/b.txt', true);
+      await tester.pump();
+      expect(inspector.isViewed('a/b.txt'), isTrue);
+      expect(nameAlpha('a/b.txt', 'b.txt'), closeTo(unviewed * .55, 1e-6), reason: 'a viewed row still dims');
+      final Finder viewedGlyph = glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict');
+      expect(
+        find.ancestor(of: viewedGlyph, matching: find.byWidgetPredicate((w) => w is Opacity && w.opacity < 1)),
+        findsNothing,
+        reason: 'Viewed fades the text, not the glyph',
+      );
+      expect(tester.widget<ZanshinIcon>(viewedGlyph).color, ZsColors.of(tester.element(viewedGlyph)).warn);
+
+      inspector.setFileList(DiffFileListSetting.tree);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+      final Finder folderA = find.byKey(const ValueKey<String>('inspector-folder a'));
+      expect(glyphIn(folderA, 'inspector-folder-conflict'), findsOneWidget);
+      expect(labelled(folderA, 'a, Conflict'), findsOneWidget);
+      expect(
+        tester.widget<ZsTooltip>(find.descendant(of: folderA, matching: find.byType(ZsTooltip)).first).message,
+        'a · holds a conflict',
+      );
+      expect(glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict'), findsOneWidget);
+      expect(glyphIn(_fileRow('c.txt'), 'inspector-file-conflict'), findsNothing);
+      await unmount(tester);
+    });
 
     testWidgets('tree: every box sits centred in the 22 px check column; names line up by depth', (tester) async {
       details.files[_mutable] = const <FileChange>[
@@ -5758,7 +5862,7 @@ void main() {
         tester.widget<Text>(find.byKey(const ValueKey<String>('inspector-masked-text'))).data!;
 
     testWidgets(
-      'the generated files of @ are not listed; the hint reads all picked, the funnel 1; Commit takes no paths',
+      'the generated files of @ are not listed; the hint reads none picked, the funnel 1; Commit all takes no paths',
       (tester) async {
         filesOf(_at, study);
         await pump(tester, select: _at);
@@ -5782,11 +5886,15 @@ void main() {
           '24 files',
           reason: 'the count stays the total',
         );
-        expect(hint(tester), '4 files hidden · all picked');
+        expect(hint(tester), '4 files hidden · none picked');
         expect(find.descendant(of: funnel, matching: find.text('1')), findsOneWidget);
         expect(inspector.maskedPaths, generated);
         final commit = inspector.composerAction! as GraphCommit;
-        expect(commit.paths, isEmpty, reason: 'every file picked, the hidden ones too');
+        expect(
+          commit.paths,
+          isEmpty,
+          reason: 'nothing picked on @: bare jj commit takes every file, the hidden ones too',
+        );
         await unmount(tester);
       },
     );
@@ -5797,6 +5905,8 @@ void main() {
       filesOf(_at, study);
       settings.addFileMask('*.g.dart, *.freezed.dart');
       await pump(tester, select: _at);
+      await settle(tester);
+      inspector.pickAll();
       await settle(tester);
       final Finder hintBox = _id('inspector-masked-check').first;
       await tester.tap(hintBox);
@@ -5824,9 +5934,7 @@ void main() {
       settings.addFileMask('*.g.dart');
       await pump(tester, select: _at);
       await settle(tester);
-      inspector
-        ..togglePick('a.dart')
-        ..togglePick('c.g.dart');
+      inspector.togglePick('b.g.dart');
       await settle(tester);
       expect(hint(tester), '2 files hidden · some picked');
       expect((inspector.composerActionAs(ComposerVerb.commit)! as GraphCommit).paths, <String>['b.g.dart']);

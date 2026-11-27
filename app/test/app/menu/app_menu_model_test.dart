@@ -524,6 +524,51 @@ void main() {
     toasts.dispose();
   });
 
+  testWidgets('Story 10.51: View › Reload (⌘R) with a bound sync runs its reload: the project read, one layout, a '
+      'toast; a second ⌘R while it runs starts nothing', (tester) async {
+    final rig = _Rig();
+    await rig.setUp(tester);
+    final remotes = FakeRemoteSync();
+    final toasts = ShellToasts();
+    final read = Completer<void>();
+    var reads = 0;
+    late final SyncModel sync;
+    await rig.bindGraph(
+      tester,
+      sync: (model) => sync = SyncModel(
+        sync: remotes,
+        graph: model,
+        toasts: toasts,
+        pollSetting: () => RemotePollSetting.off,
+        refresh: () {
+          reads++;
+          return read.future;
+        },
+      ),
+    );
+    await tester.runAsync(sync.reloadRemotes);
+    await tester.pump();
+    final int requests = rig.source!.requests.length;
+    expect(rig.item('Reload').shortcut, const SingleActivator(LogicalKeyboardKey.keyR, meta: true));
+
+    rig.select('Reload');
+    await tester.pump();
+    expect(sync.reloading, isTrue);
+    rig.select('Reload');
+    await tester.pump();
+    expect((reads, rig.source!.requests.length), (1, requests + 1), reason: 'one run at a time');
+    expect(rig.session.refreshes, 0, reason: "the sync's refresh replaces the session refresh");
+    read.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(sync.reloading, isFalse);
+    expect(toasts.current, isNotNull);
+
+    rig.unbindGraph();
+    sync.dispose();
+    toasts.dispose();
+  });
+
   testWidgets('items without a handler story are grey; graph items are grey while no graph is bound', (tester) async {
     final rig = _Rig();
     await rig.setUp(tester);

@@ -401,6 +401,10 @@ class InspectorViewModel extends ChangeNotifier {
     return at != null && at.layout.workingCopyIndex == at.node;
   }
 
+  /// Whether the composer runs bare `jj commit` with nothing picked (Story 10.51): on @ with no pick, so a file listed
+  /// after the inspector opened is committed too.
+  bool get commitsAll => composing && _atWorkingCopy && pickedCount == 0;
+
   /// The verb the composer's button names and runs on a click: on @ a part (a partial pick, or some
   /// files whole) is Split, everything whole — or nothing picked — Commit; another change is always Split; null when
   /// it shows no composer.
@@ -543,6 +547,9 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// Whether [path] is marked Viewed with its current fingerprint.
   bool isViewed(String path) => _viewed.contains(_viewedKeyOf(path));
+
+  /// Whether [path] is conflicted in the shown change (Story 10.51).
+  bool isConflicted(String path) => _entry?.change.conflictedPaths.contains(path) ?? false;
 
   /// Marks [path] Viewed or not; a path without a summary entry stays as it is.
   void setViewed(String path, bool viewed) => _setViewed(<String>[path], viewed);
@@ -1136,7 +1143,7 @@ class InspectorViewModel extends ChangeNotifier {
     final ({GraphLayout layout, int node})? at = _mutableNode;
     final String? key = _key;
     final ComposerVerb? verb = asked ?? composerVerb;
-    if (at == null || key == null || !composing || pickedCount == 0) {
+    if (at == null || key == null || !composing || (pickedCount == 0 && !commitsAll)) {
       return null;
     }
     if (verb == null || (verb != composerVerb && verb != composerAlternative)) {
@@ -1495,11 +1502,9 @@ class InspectorViewModel extends ChangeNotifier {
         }
         final List<String> paths = _listed;
         if (_pickedFor != _key) {
-          // @ starts with every file checked, another change with none.
+          // Every change starts with nothing checked; on @ that commits everything ([commitsAll]).
           _pickedFor = _key;
-          _picked
-            ..clear()
-            ..addAll(mutable && node == layout.workingCopyIndex ? paths : const <String>[]);
+          _picked.clear();
           _partial.clear();
         } else {
           _picked.retainAll(paths);
@@ -3932,6 +3937,7 @@ class _ChangesRow extends StatelessWidget {
             tree: tree,
             depth: row.depth,
             lifted: model.fileLifted(file.path),
+            conflict: model.isConflicted(file.path),
           ),
         );
       case InspectorFolderListRow(:final List<FileChange> files):
@@ -3944,6 +3950,7 @@ class _ChangesRow extends StatelessWidget {
           pickable: model.selectable,
           picked: model.picksState(paths),
           onPick: () => model.togglePicks(paths),
+          conflict: paths.any(model.isConflicted),
         );
     }
   }
@@ -4378,14 +4385,16 @@ class _ComposerBody extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final bool isAt = data.isWorkingCopy;
     final paths = <String>[for (final FileChange file in model.entry?.fileChanges ?? const []) file.path];
-    final List<String> selected = paths.where(model.hasPick).toList();
-    final List<String> rest = paths.where((p) => !model.isPicked(p)).toList();
+    // Story 10.51: on @ with nothing checked the bare `jj commit` takes every file.
+    final bool all = model.commitsAll;
+    final List<String> selected = all ? paths : paths.where(model.hasPick).toList();
+    final List<String> rest = all ? const <String>[] : paths.where((p) => !model.isPicked(p)).toList();
     final String summary = composer.summary.text.split('\n').first;
     final ComposerVerb? verb = model.composerVerb;
     final ComposerVerb? alternative = model.composerAlternative;
     final ComposerVerb? shown = composer.shown(model);
-    // Nothing checked: no command (a bare `jj commit` would take everything). The line follows a highlighted menu row;
-    // the button's tooltip keeps naming its own verb.
+    // Nothing checked on another change: no command. The line follows a highlighted menu row; the button's tooltip
+    // keeps naming its own verb.
     final String command = model.composerCommandAs(shown) ?? '';
     final String labelCommand = model.composerCommand ?? '';
     final List<String> bookmarks = model.composerBookmarks;
@@ -4400,8 +4409,9 @@ class _ComposerBody extends StatelessWidget {
       final bool sums = model.hasSummary;
       int part(String p, int Function(({int added, int removed}) stat) of) {
         final FileDiff? file = model.summaryOf(p);
-        final int picked = of(model.pickedStat(p));
-        return chosen ? picked : of((added: file?.added ?? 0, removed: file?.removed ?? 0)) - picked;
+        final int whole = of((added: file?.added ?? 0, removed: file?.removed ?? 0));
+        final int picked = all ? whole : of(model.pickedStat(p));
+        return chosen ? picked : whole - picked;
       }
 
       final int added = files.fold(0, (sum, p) => sum + part(p, (s) => s.added));
@@ -4559,7 +4569,7 @@ class _ComposerBody extends StatelessWidget {
     final bool ready = composer.ready(model, blocked: blocked);
     void start([ComposerVerb? verb]) => composer.run(model, blocked: blocked, verb: verb);
     String name(ComposerVerb? verb) => verb == ComposerVerb.split ? strings.inspectorSplit : strings.inspectorCommit;
-    final String run = name(verb);
+    final String run = all ? strings.inspectorCommitAll : name(verb);
     final cancel = ZsButton(
       label: strings.inspectorCancel,
       onPressed: model.clearPicks,

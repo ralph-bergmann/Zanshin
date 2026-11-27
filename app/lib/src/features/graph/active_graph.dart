@@ -34,6 +34,10 @@ abstract interface class GraphMenuSync implements Listenable {
 
   /// Reads the remotes again (View › Reload, a Settings remote verb).
   Future<void> reloadRemotes();
+
+  /// View › Reload (Story 10.51): reads the project, the graph and the remotes again, then says what changed; nothing
+  /// while a reload runs.
+  Future<void> reload();
 }
 
 /// What the project window publishes for the menu bar once its graph is mounted (10.12): the graph's view model, its

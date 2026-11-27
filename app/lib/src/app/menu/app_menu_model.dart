@@ -517,8 +517,14 @@ class AppMenuModel extends ChangeNotifier {
                 shortcut: const SingleActivator(LogicalKeyboardKey.keyR, meta: true),
                 onSelected: canReload
                     ? () {
+                        final GraphMenuBinding? bound = graph.value;
+                        // Story 10.51: a mounted graph's sync runs the Reload the top bar runs, with its toast.
+                        if (bound?.sync case final GraphMenuSync sync) {
+                          unawaited(sync.reload());
+                          return;
+                        }
                         _session.refresh();
-                        graph.value?.model.reload();
+                        bound?.model.reload();
                       }
                     : null,
               ),
