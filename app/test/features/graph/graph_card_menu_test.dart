@@ -1159,6 +1159,27 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('↩ and Space typed in the name sheet stay there: the graph behind it selects no card', (tester) async {
+      await pump(tester);
+      final GraphCardController c = cards(tester)
+        ..openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+      await settle(tester);
+      await tapRow(tester, 'Create bookmark here…');
+      await tester.enterText(find.byType(EditableText), 'feat');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(c.selected.value, isNull, reason: 'the keys belong to the field');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.single.command, 'jj bookmark create feat -r $_side');
+      await finish(tester);
+    });
+
     testWidgets('Story 11.30: Create tag here… warns about the commits the typed tag leaves unsigned; Create still '
         'sets it', (tester) async {
       final reads = <(String, String)>[];

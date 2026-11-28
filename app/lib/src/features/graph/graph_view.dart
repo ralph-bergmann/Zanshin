@@ -323,6 +323,11 @@ class _GraphViewController extends ChangeNotifier {
       }
       return KeyEventResult.ignored;
     }
+    // The card keys act only on the graph itself: a sheet in an OverlayPortal (the name sheet) is the graph's focus
+    // child, and the ↩ or Space its field leaves to the text input would otherwise select the focus card.
+    if (!node.hasPrimaryFocus) {
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.contextMenu ||
         (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed)) {
       // The keyboard's right-click (Story 10.45): the focused card's menu, anchored at the card.
