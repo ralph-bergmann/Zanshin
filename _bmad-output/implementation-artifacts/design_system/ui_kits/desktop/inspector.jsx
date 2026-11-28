@@ -80,11 +80,19 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
   const nf = (n) => n + (n === 1 ? " file" : " files");
   const stat = (x) => <span className="zk-comp-stat">{x.a > 0 && <span className="a">+{x.a}</span>}{x.r > 0 && <span className="r">−{x.r}</span>}</span>;
   const go = () => { if (valid) { onRun([...sel], msg); setSubj(""); setBody(""); } };
-  // Every change picked (Story 10.40): only the hint and Cancel; the draft stays and shows again once a pick goes.
+  // Discard (Story 10.53): `jj restore` of the picks; while the pointer or focus is on it the preview and the command say
+  // what it does. The kit only drops the picks; the app restores them to the parent's content, with Undo in the toast.
+  const [hot, setHot] = React.useState(false);
+  const restore = "jj restore" + (isWC ? "" : " -c " + id8) + (partial ? " -i" : " " + selF.map((x) => x.f.path).join(" "));
+  const hotNow = hot && sel.size > 0;
+  const discard = sel.size > 0 && <Button variant="danger" title={restore} onClick={() => { setHot(false); onClear(); }}
+    onMouseEnter={() => setHot(true)} onMouseLeave={() => setHot(false)} onFocus={() => setHot(true)} onBlur={() => setHot(false)}>Discard</Button>;
+  // Every change picked (Story 10.40): only the hint, Discard and Cancel; the draft stays and shows again once a pick goes.
   if (splitsAll) return (
     <div className="zk-comp" role="group" aria-label="Split">
       <div className="zk-comp-ft">
         <div className="zk-comp-hint" style={{ flex: 1 }}>Every change is picked — Split needs something left behind. To describe this change, click its title.</div>
+        {discard}
         <Button onClick={onClear}>Cancel</Button>
       </div>
     </div>
@@ -95,20 +103,24 @@ function ZKComposer({ c, isWC, files, sel, onRun, onClear }) {
       <div className="zk-comp-result" aria-label="Result">
         <div className={"zk-comp-node is-rest" + (isWC ? " is-wc" : "")}>
           <span className="zk-comp-dot"></span>
-          {isWC ? <><AtBadge size="sm"/><span className="zk-comp-l">New working copy</span></> : <span className="zk-comp-l">Rest</span>}
-          <span className="zk-comp-m">{everything ? "empty" : <>{nf(restF.length)} {stat(r)}</>}</span>
-          <span className="zk-comp-n">{isWC ? "stays here to keep working" : <>keeps “{first(c.subject)}”</>}</span>
+          {isWC && <AtBadge size="sm"/>}
+          <span className="zk-comp-l">{hotNow ? (isWC ? "Keeps" : "This change keeps") : isWC ? "New working copy" : "Rest"}</span>
+          <span className="zk-comp-m">{everything ? (hotNow ? "nothing" : "empty") : <>{nf(restF.length)} {stat(r)}</>}</span>
+          <span className="zk-comp-n">{hotNow ? "description and descendants stay" : isWC ? "stays here to keep working" : <>keeps “{first(c.subject)}”</>}</span>
         </div>
-        <div className="zk-comp-node is-sel">
+        <div className={"zk-comp-node is-sel" + (hotNow ? " is-gone" : "")}>
           <span className="zk-comp-dot"></span>
-          <span className="zk-comp-l">Selected</span>
+          <span className="zk-comp-l">{hotNow ? "Discarded" : "Selected"}</span>
           <span className="zk-comp-m">{sel.size ? <>{nf(selF.length)} {stat(s)}</> : "nothing yet"}</span>
-          <span className={"zk-comp-n" + (msg ? " is-msg" : "")}>{msg ? <>“{first(msg)}”</> : "no description yet"}</span>
+          <span className={"zk-comp-n" + (msg && !hotNow ? " is-msg" : "")}>{hotNow ? "set back to the parent’s content" : msg ? <>“{first(msg)}”</> : "no description yet"}</span>
         </div>
       </div>
       <div className="zk-comp-ft">
-        {/* The command is cut inside its message, never in the change id or the paths. */}
-        <code className="zk-comp-cmd" title={cmd}><span className="v">{verb}{m && ' -m "'}</span>{m && <span className="m">{m}</span>}<span className="v">{m && '"'}</span><span className="p">{paths}</span></code>
+        {/* The command is cut inside its message, never in the change id or the paths; while Discard is hot it is the restore. */}
+        {hotNow
+          ? <code className="zk-comp-cmd is-rem" title={restore}><span className="p">{restore}</span></code>
+          : <code className="zk-comp-cmd" title={cmd}><span className="v">{verb}{m && ' -m "'}</span>{m && <span className="m">{m}</span>}<span className="v">{m && '"'}</span><span className="p">{paths}</span></code>}
+        {discard}
         {!isWC && <Button onClick={onClear}>Cancel</Button>}
         <Button variant="primary" disabled={!valid} onClick={go} title="⌘↩">{isWC ? "Commit" : "Split"}</Button>
       </div>

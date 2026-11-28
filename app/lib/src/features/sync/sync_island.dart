@@ -68,19 +68,13 @@ class _ReloadButton extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     return ZsTooltip(
       message: strings.graphReloadTooltip,
-      // shortcut: the DS has no reload glyph; `revert` mirrored is the Feedback Study's clockwise arrow — use a DS
-      // `reload` glyph once it exists. The tooltip stays outside the flip; the busy spinner is not mirrored, so it turns
-      // as Fetch's does.
-      child: Transform.flip(
-        flipX: !busy,
-        child: ZsIconButton(
-          icon: ZI.revert,
-          label: strings.menuReload,
-          tooltip: false,
-          busy: busy,
-          onPressed: onReload,
-          identifier: 'graph.reload',
-        ),
+      child: ZsIconButton(
+        icon: ZI.reload,
+        label: strings.menuReload,
+        tooltip: false,
+        busy: busy,
+        onPressed: onReload,
+        identifier: 'graph.reload',
       ),
     );
   }

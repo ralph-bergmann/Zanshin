@@ -52,6 +52,7 @@ const ZS_ICON_SET = {
   "plus": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 3v10M3 8h10\"></path></g>",
   "pull": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 1.75v6M5 4.75l3 3 3-3\"></path><circle cx=\"8\" cy=\"12\" r=\"1.75\"></circle></g>",
   "push": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 13V5M5 8l3-3 3 3M3 2h10\"></path></g>",
+  "reload": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M11.54 4.96A5 5 0 1 1 8 3.5\"></path><path d=\"M6.5 2 8 3.5 6.5 5\"></path></g>",
   "revert": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3.43 9.61A5.25 5.25 0 1 0 4.79 4.54L2.67 6.66\"></path><path d=\"M2.67 3.16v3.5h3.5\"></path></g>",
   "reviews": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 11.5V4a1 1 0 0 1 1-1h7l3 3v5.5a1 1 0 0 1-1 1H6L3 14v-2.5z\"></path></g>",
   "search": "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"7\" cy=\"7\" r=\"4\"></circle><path d=\"M10 10l3.5 3.5\"></path></g>",

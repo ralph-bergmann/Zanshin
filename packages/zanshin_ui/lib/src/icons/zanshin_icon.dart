@@ -198,6 +198,7 @@ abstract final class ZI {
   static const plus = 'plus';
   static const pull = 'pull';
   static const push = 'push';
+  static const reload = 'reload';
   static const revert = 'revert';
   static const reviews = 'reviews';
   static const search = 'search';
@@ -266,6 +267,7 @@ abstract final class ZI {
     plus,
     pull,
     push,
+    reload,
     revert,
     reviews,
     search,
