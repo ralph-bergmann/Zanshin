@@ -2689,7 +2689,7 @@
   "pushFixRename": "Rename mine…",
   "@pushFixRename": {"description": "Action chip that opens the name popover to rename the local bookmark."},
   "pushFixRenameTooltip": "Pushes yours under another name.",
-  "@pushFixRenameTooltip": {"description": "Tooltip of Rename mine…."},
+  "@pushFixRenameTooltip": {"description": "Tooltip of the Rename mine… chip."},
   "pushSheetTag": "TAG",
   "@pushSheetTag": {"description": "Marks a tag row in the Push sheet."},
   "pushSheetNotSent": "not sent",

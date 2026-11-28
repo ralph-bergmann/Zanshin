@@ -883,6 +883,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(
+        find.descendant(
+          of: _id('push-row-bookmark-ahead'),
+          matching: find.text('move forward from aaaaaaaaaaaa to bbbbbbbbbbbb'),
+        ),
+        findsWidgets,
+        reason: 'the local-ahead row\'s remote line, from the bare plan the check leaves it out of',
+      );
+      expect(
         _command(tester),
         'jj bookmark track side@origin\n'
         'jj bookmark track ahead@origin\n'
@@ -914,9 +922,16 @@ void main() {
       expect(checkbox(tester, 'bookmark-docs'), (value: false, enabled: false, reason: behind));
       expect(find.text('behind'), findsOneWidget);
       expect(_id('push-rename-docs'), findsNothing, reason: 'only a diverged bookmark renames');
-      expect(tipOf(tester, _id('push-bring-bookmark-docs')).$2, 'jj bookmark track docs@origin');
+      expect(tipOf(tester, _id('push-bring-bookmark-docs')), (
+        'Moves your docs forward to origin’s.',
+        'jj bookmark track docs@origin',
+      ));
 
       expect(text(tester, 'push-row-bookmark-fix-untracked'), 'origin already has a different fix.');
+      expect(tipOf(tester, _id('push-bring-bookmark-fix')), (
+        'Your fix then holds both, as a conflict you resolve in the graph.',
+        'jj bookmark track fix@origin',
+      ));
       expect(checkbox(tester, 'bookmark-fix').enabled, isFalse);
       expect(find.text('diverged'), findsNWidgets(2), reason: 'fix and the tag v1');
       expect(tipOf(tester, _id('push-rename-fix')), ('Pushes yours under another name.', 'jj bookmark rename fix …'));
@@ -992,6 +1007,17 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('with two remotes chosen, each bulk chip\'s command names them', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.names = <String>['origin', 'upstream']);
+      await tester.tap(_id('push-remote-upstream'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tipOf(tester, _id('push-mode-tracked')).$2, 'jj git push --remote origin --remote upstream --tracked');
+      rig.dispose();
+      semantics.dispose();
+    });
+
     testWidgets('jj\'s default revsets.git-push reads as "between origin and @"', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
       final _Rig rig = await open(
@@ -1028,6 +1054,31 @@ void main() {
       );
       expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark, or push @ as a new one.');
       expect(find.text('Nothing changed.'), findsNothing);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('nothing to push with a change that cannot be pushed offers no change', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (request) => request.changes.isEmpty
+            ? pushResult(const <String, List<PushRef>>{})
+            : pushResult(<String, List<PushRef>>{
+                'origin': <PushRef>[
+                  pushRef(
+                    'push-ovknlmro',
+                    path: PushPath.skip,
+                    explicitRefusal: const PushRefusal(
+                      kind: PushRefusalKind.newRemote,
+                      message: 'Refusing to create new remote bookmark push-ovknlmro@origin',
+                    ),
+                  ),
+                ],
+              }),
+      );
+      expect(rig.model.pushSheet!.changeTickable, isFalse);
+      expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark.');
       rig.dispose();
       semantics.dispose();
     });

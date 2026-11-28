@@ -5744,7 +5744,7 @@ abstract class AppLocalizations {
   /// **'Rename mine…'**
   String get pushFixRename;
 
-  /// Tooltip of Rename mine….
+  /// Tooltip of the Rename mine… chip.
   ///
   /// In en, this message translates to:
   /// **'Pushes yours under another name.'**

@@ -235,7 +235,7 @@ GitPushResult _untrackedPlan(PushRequest request) {
   return _result(<String, List<PushRef>>{
     'origin': switch (request.mode) {
       PushMode.tracked || PushMode.deleted => <PushRef>[_main()],
-      PushMode.custom => <PushRef>[if (request.bookmarks.contains('fresh')) fresh],
+      PushMode.custom => <PushRef>[_main(), fresh].where((ref) => request.bookmarks.contains(ref.name)).toList(),
       PushMode.bare || PushMode.all => <PushRef>[
         _main(),
         fresh,

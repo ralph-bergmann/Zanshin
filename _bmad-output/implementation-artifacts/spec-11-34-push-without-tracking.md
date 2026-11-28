@@ -5,7 +5,7 @@ created: '2026-11-28'
 status: 'done'
 baseline_revision: 'a060441916ee58b244172fa080b0ab3c0cb00d47'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/design_system/components/push/PushDialog.prompt.md'
@@ -139,6 +139,46 @@ deferred:
   - `[false]` `[reject]` (intent) Explicit `newRemote` keeps its refusal — there `--bookmark` itself refuses (allow_new false); item 1 covers rows whose only refusal is the mode's new-remote skip.
   - `[false]` `[reject]` (intent) The extra rule's mirroring cannot be seen in the diff — it is done at the spec's commit.
 
+### 2026-11-29 — Review pass (follow-up)
+- verdicts: 36 findings — high 0, medium 7, low 15, false 13, maybe-false 1
+- findings:
+  - `[medium]` `[defer]` (blind) Tracking on one remote makes `--bookmark` refuse the new remote ref on another (allow_new = !has_tracked_remote), after the track — carried: logged deferral, code unchanged.
+  - `[medium]` `[defer]` (blind) Untracked local-ahead rows skip the commit checks (no `validator.validate` on `refused_update`'s forward move) — carried: the logged "tracking before a commit check" deferral.
+  - `[false]` `[reject]` (blind) Ticking an equal row presents a push that sends nothing — carried: item 4 says equal ticks and is tracked first.
+  - `[medium]` `[patch]` (blind) A remote whose only to-track row is equal is kept out of `emptyRemotes`, though the push sends it nothing (and that note warns the push is then not recorded) — grouped with the edge row below; patched: `emptyRemotes` counts only local-ahead tracks; model tests for both classes.
+  - `[low]` `[reject]` (blind) One operation per track instead of one per kind; a second-track failure is untested — one operation per line is the intent's ("one `jj bookmark track` … operation per line"); a second-track failure runs the same `tracked > 0` re-plan branch the push-after-track failure test covers.
+  - `[low]` `[patch]` (blind) The bulk chips' command leaves out `--remote` while the footer has it — patched: the chip builds `PushRequest(remotes: model.request.remotes, mode: …)`; widget test with two remotes.
+  - `[false]` `[reject]` (blind) Rows bare mode does not send lost every explanation — the matrix asks for no refusal, help or "skipped" pill on a new bookmark; untracked rows in a bulk mode render like every unsent row (`refOn` fallback, no pill).
+  - `[low]` `[reject]` (blind) `rename` drops jj's warnings — carried: logged reject (rename popover gaps).
+  - `[low]` `[reject]` (blind) No Rust test for tag classification or two remotes in the bridge — `refused_update` is the same code for both ref kinds; a tag fixture adds setup for an unlikely regression.
+  - `[false]` `[reject]` (blind) Escape in the rename popover reaches the sheet's `model.cancel` — the popover's `FocusScope.onKeyEvent` handles Escape and returns `handled` (`graph_ref_popover.dart:181`, `:249`), so it never bubbles to the sheet's `CallbackShortcuts`.
+  - `[false]` `[reject]` (blind) The model's rename test renames a remote-ahead row the UI never offers rename for — `PushSheetModel.rename` does not depend on the class; no caller diverges.
+  - `[low]` `[patch]` (blind) The widgetbook's custom-mode plan drops `main`, so the catalogue's check disagrees with its footer — patched: the custom plan returns the named `main` and `fresh`.
+  - `[false]` `[reject]` (blind) Remotes joined by " / " vs ", " in `pushSheetEmptyRemotes` — carried: the tooltip copy is the DS's; the empty-remotes note is older code.
+  - `[false]` `[reject]` (blind) "between origin / upstream and @" reads as one range — carried: DS wording.
+  - `[false]` `[reject]` (blind) "push @ as a new one" while tags are offered — DS `PushDialog.jsx:234` wording verbatim.
+  - `[low]` `[patch]` (blind) The `@pushFixRenameTooltip` description ends in "Rename mine…." — patched: "Tooltip of the Rename mine… chip."; `flutter gen-l10n`.
+  - `[medium]` `[defer]` (edge) Untracked-equal/ahead on one remote, new on the other: the track flips allow_new — carried: logged deferral.
+  - `[low]` `[reject]` (edge) A rename confirmed while the sheet is busy is dropped — carried: logged reject.
+  - `[medium]` `[patch]` (edge) `emptyRemotes` leaves out a remote whose only to-track row is equal — patched with the blind row above.
+  - `[medium]` `[defer]` (edge) `signPlan` under-reports with a local-ahead to-track row — carried: part of the logged trimmed-check deferral.
+  - `[medium]` `[defer]` (edge) A local-ahead row's private/conflicted/undescribed commit is not validated — carried: logged deferral.
+  - `[low]` `[reject]` (edge) An unsent equal/local-ahead row in a bulk mode has no pill and may read as pushed — the checkbox is unticked, and every unsent row (custom mode's `refOn` fallback) renders the same; a new pill state is a design change, not a direct correction.
+  - `[low]` `[reject]` (edge) With no rows and no tickable change the empty text still says "Tick a bookmark" — needs a new string variant and branch for a repository with nothing to tick; unlikely.
+  - `[false]` `[reject]` (edge) An unsent new remote ref lost its "skipped" pill — the matrix requires no "skipped" pill for a new bookmark.
+  - `[low]` `[patch]` (verification-gap) The empty text's no-change branch has no test — patched: widget test with a refused change row asserts "Nothing to push. Tick a bookmark.".
+  - `[low]` `[patch]` (verification-gap) "Bring it in"'s two tooltip messages are never asserted — patched: the blocked-row test asserts both messages with their commands.
+  - `[low]` `[patch]` (intent) The local-ahead "move forward" remote line is not asserted on the sheet (custom mode reads it from the bare plan) — patched: the track widget test asserts it in the ahead row after ticking.
+  - `[low]` `[patch]` (intent) The nothing-ticked variants are untested — grouped with the verification-gap row above; patched there.
+  - `[false]` `[reject]` (intent) The track/push error note is not widget-tested — `push-error` is the sheet's existing note, widget-tested at `push_sheet_test.dart:368`; the model tests pin the new paths into it.
+  - `[false]` `[reject]` (intent) The trimmed check vs "no change to jj's dry-run checks" — carried: logged false (jj's checks untouched; the trim is deferred).
+  - `[false]` `[reject]` (intent) The Rename chip's command shows "…" — DS `PushDialog.jsx:36` shows `jj bookmark rename <name> …`; the popover shows the real command.
+  - `[low]` `[reject]` (intent) Bulk modes show no explanation for classified untracked rows — same as the edge pill row: unsent rows render alike; the intent is silent.
+  - `[low]` `[reject]` (intent) Tag classification untested in Rust — grouped with the blind Rust-test row; same reason.
+  - `[false]` `[reject]` (intent) Bulk-chip `cmd` now the full command and " / " separator — the spec's task and the DS name `jj git push[ --tracked|--all|--deleted]`; the `--remote` gap is patched with the blind row.
+  - `[false]` `[reject]` (intent) The bridge reports before/after for local ahead where jj's dry run does not — the matrix asks for "move forward from … to …"; what is pushed is unchanged.
+  - `[maybe-false]` `[defer]` (intent) Undo leaving the separate track operations is untested — carried: the logged real-op witnesses deferral.
+
 ## Design Notes
 
 - **Why the check skips to-track names:** a dry run cannot simulate a `jj bookmark track` without a non-CLI flag on `GitPushArgs`, which the bridge must not grow. The to-track rows are covered by the bridge's ancestry class (the push after tracking is a forward move or nothing); a commit the real push refuses still comes back as the push's error. Comment it in code as a `shortcut:` line.
@@ -170,6 +210,13 @@ deferred:
 - `app`: `flutter test test/features/sync test/architecture test/l10n` — 131 passed after the patches; `flutter test test/widgetbook` — 520 passed; `cargo make --allow-private test-dart-analyze` — 0 findings in new code; `dart format --set-exit-if-changed` on the touched Dart files — no change.
 - Not run: the full gate and the coverage ratchet (loop rule), the catalogue / real-app checks.
 
+**Verification notes (follow-up review pass, 2026-11-29; gate rule: no full gate):** the patches touch only `app` (Dart), so no Rust, FFI, codegen or parity check applies.
+- `app`: `flutter test test/features/sync test/architecture test/l10n` — 134 passed (1 skipped, pre-existing); `flutter test test/widgetbook` — 520 passed.
+- `cargo make --allow-private test-dart-analyze` — first run 2 findings (`prefer_moving_to_variable` in the widgetbook patch), fixed; second run 0 findings in new code.
+- `dart format --set-exit-if-changed` on the five touched Dart files — no change.
+- `flutter gen-l10n` after the ARB description edit — regenerated `app_localizations.dart` (doc comment only).
+- Not run: the full gate and the coverage ratchet (loop rule), the real-app checks.
+
 ## Auto Run Result
 
 Status: done
@@ -193,3 +240,20 @@ Status: done
 **Follow-up review recommended: true** (3 medium entries patched, first pass). The unverified risk: the multi-remote track logic and the re-plan after a track ran and the push failed are pinned only by fake-based model tests; a real two-remote push with a to-track row has not run.
 
 **Residual risks.** The sheet's check leaves to-track rows out (documented shortcut), so their commit checks and their sign-on-push commits are seen only at the real push. "Rename mine…"'s tooltip shows `jj bookmark rename <name> …` with "…" for the new name, as the DS does. The rename popover has no "on ‹id›" line (no commits reported for a diverged row). Visual and real-app checks remain for the loop's end or Ralph.
+
+### Follow-up review pass (2026-11-29)
+
+**Summary.** A fresh four-layer review of the finished change. Fixed: `emptyRemotes` now names a remote whose only to-track row is equal (the push sends it nothing); the bulk chips' tooltip command carries the chosen `--remote` flags like the footer; the widgetbook's custom plan returns the named `main`; the `@pushFixRenameTooltip` description. Added tests for the empty text without a tickable change, both "Bring it in" tooltip messages, the local-ahead "move forward" line on the sheet and the chip command with two remotes.
+
+**Files changed.**
+- `app/lib/src/features/sync/push_sheet_model.dart` — `emptyRemotes` counts only local-ahead tracks.
+- `app/lib/src/features/sync/push_sheet.dart` — `_BulkChip`'s command with the chosen remotes.
+- `app/widgetbook/folders/sync.dart` — the untracked demo's custom-mode plan.
+- `app/lib/l10n/app_en.arb`, `app/lib/l10n/app_localizations.dart` — the rename tooltip's description.
+- `app/test/features/sync/push_sheet_model_test.dart`, `push_sheet_test.dart` — the new and extended tests.
+
+**Review.** 36 findings (high 0, medium 7, low 15, false 13, maybe-false 1). Patched: 1 medium entry (equal-only remote left out of `emptyRemotes`) and 6 low entries (chip `--remote`, widgetbook plan, ARB description, empty-text test, "Bring it in" message test, local-ahead line test). Deferred: nothing new; 5 carried rows keep their earlier deferrals (multi-remote track, commit checks and sign plan of to-track rows, real-op witnesses). Rejected: the 13 `false` rows and 6 low rows with the reasons in the triage log.
+
+**Follow-up review recommended: false** (follow-up pass; patched high 0, medium 1, low 6 — no `high` patched, so the work has converged).
+
+**Residual risks.** Unchanged from the first pass: the deferred to-track corner cases and the real-app witnesses remain for the loop's final check or Ralph.

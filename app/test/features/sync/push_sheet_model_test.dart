@@ -706,13 +706,21 @@ void main() {
         expect(model.tracks, isEmpty);
       });
 
-      test('a remote whose only row is a to-track row is not named as getting nothing', () async {
-        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{'upstream': PushUntracked.equal});
+      test('a remote whose only row is a local-ahead to-track row is not named as getting nothing', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{'upstream': PushUntracked.localAhead});
         model.toggle(side);
         await pumpEventQueue();
         expect(model.tracks.map((track) => track.remote), <String>['upstream']);
         expect(model.request.command, 'jj git push --remote origin --remote upstream --bookmark main --bookmark side');
         expect(model.emptyRemotes, isEmpty);
+      });
+
+      test('a remote whose only row is an equal to-track row gets nothing and is named', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{'upstream': PushUntracked.equal});
+        model.toggle(side);
+        await pumpEventQueue();
+        expect(model.tracks.map((track) => track.remote), <String>['upstream']);
+        expect(model.emptyRemotes, <String>['upstream']);
       });
     });
 

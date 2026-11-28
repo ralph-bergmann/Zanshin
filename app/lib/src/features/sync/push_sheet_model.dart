@@ -266,8 +266,11 @@ class PushSheetModel extends ChangeNotifier {
     if (result == null || _chosen.length < 2) {
       return const <String>[];
     }
-    // The dry run leaves the to-track rows out; the remotes they go to get them.
-    final tracked = <String>{for (final PushTrack track in tracks) track.remote};
+    // The dry run leaves the to-track rows out; a remote gets a local-ahead one, but an equal one sends nothing.
+    final tracked = <String>{
+      for (final PushTrack track in tracks)
+        if (untrackedOf(track.key)[track.remote] == PushUntracked.localAhead) track.remote,
+    };
     final empty = <String>[
       for (final PushRemote remote in result.remotes)
         if (!tracked.contains(remote.name) && !remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,

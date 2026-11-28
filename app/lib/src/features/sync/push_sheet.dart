@@ -480,7 +480,7 @@ class _BulkChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ZsTooltip(
     message: tooltip,
-    cmd: PushRequest(mode: mode).command,
+    cmd: PushRequest(remotes: model.request.remotes, mode: mode).command,
     child: ZsChip(
       label: label,
       size: ZsChipSize.sm,
