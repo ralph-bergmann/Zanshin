@@ -398,5 +398,8 @@ class _NoWindowActions implements AppWindowActions {
   Future<void> openRevsetConfigs() async {}
 
   @override
+  Future<void> openPush() async {}
+
+  @override
   Future<void> openSettings({SettingsTarget? target}) async {}
 }

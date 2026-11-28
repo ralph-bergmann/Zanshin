@@ -37,6 +37,9 @@ const settingsWindowKey = 'settings';
 /// The jj log Configurations window's key (Story 10.22; decision 16.19).
 const revsetConfigsWindowKey = 'revset-configs';
 
+/// The Push window's key (Story 11.31).
+const pushWindowKey = 'push';
+
 /// First-launch content size of a project window; afterwards the frame
 /// remembered under the window's key wins.
 const defaultWindowSize = Size(1200, 800);
@@ -479,6 +482,20 @@ const revsetConfigsWindowSpec = DialogWindowSpec(
   constraints: BoxConstraints(minWidth: 820, minHeight: 460),
   level: WindowLevel.floatingWhileActive,
 );
+
+/// The Push window (Story 11.31; DS readme.md, Feedback Study 4c): not modal, sized to its content at 560 wide and at
+/// most 740 high, resizable (and zoomable) like Settings, only its position remembered, floating above the project
+/// window while Zanshin is active like jj log Configurations, and it does not keep the app alive. No minimum at
+/// creation (see [DialogWindowSpec.size]); the content sets [pushWindowMinimum] after its first frame and keeps its
+/// height following the list until the user resizes it.
+const pushWindowSpec = DialogWindowSpec(
+  constraints: BoxConstraints(maxWidth: 560, maxHeight: 740),
+  frame: WindowFrameMode.position,
+  level: WindowLevel.floatingWhileActive,
+);
+
+/// The Push window's smallest content size (Story 11.31), set after its first frame.
+const pushWindowMinimum = Size(560, 360);
 
 /// What [AppWindows] asks its [AppWindowFactory] for: the window [key] titled [title], with [dialog]'s spec or, for a
 /// project window, of [size] within [constraints]; its lifecycle runs through [delegate], at [zoom].

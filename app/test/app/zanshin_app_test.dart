@@ -10,6 +10,7 @@ import 'package:zanshin/src/features/projects/projects_window.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_empty_island.dart';
+import 'package:zanshin/src/features/sync/push_window.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/zanshin_window_root.dart';
 import 'package:zanshin/src/links.dart';
@@ -149,6 +150,24 @@ void main() {
     expect(content.windows, same(windows));
     expect(content.windowKey, revsetConfigsWindowKey);
     expect(content.openUrl, same(openInBrowser), reason: 'the Revset reference opens in the browser');
+  });
+
+  testWidgets('the graph builds the Push window under its content-sized root over the graph and the windows', (
+    tester,
+  ) async {
+    final windows = AppWindows(exitProcess: () async {});
+    final TestComponent graph = await component(tester, windows: windows);
+
+    final Widget root = graph.coordinator.buildPush();
+
+    expect(root, isA<ZanshinWindowRoot>().having((root) => root.windowKey, 'windowKey', pushWindowKey));
+    expect((root as ZanshinWindowRoot).sizeToContent, isTrue);
+    final Widget content = root.child;
+    expect(content, isA<PushWindow>());
+    expect((content as PushWindow).graph, same(graph.activeGraph));
+    expect(content.windows, same(windows));
+    expect(content.settings, same(graph.settings));
+    expect(content.windowKey, pushWindowKey);
   });
 
   testWidgets('the graph builds Settings under its content-sized root over the session and the graph', (tester) async {

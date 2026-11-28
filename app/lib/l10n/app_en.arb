@@ -1884,8 +1884,16 @@
   "@nameSheetNameLabel": {"description": "Name sheet field label: a bookmark name."},
   "nameSheetRevisionLabel": "Revision",
   "@nameSheetRevisionLabel": {"description": "Name sheet field label: the revision a bookmark moves to."},
-  "nameSheetCancel": "Cancel",
-  "@nameSheetCancel": {"description": "Name sheet button: closes it without running anything."},
+  "nameSheetOn": "on {id}",
+  "@nameSheetOn": {
+    "description": "Name popover and move picker: the dim line under the title naming the change the verb acts on; the change's subject follows it.",
+    "placeholders": {"id": {"type": "String", "example": "kmwnqzlt"}}
+  },
+  "nameSheetHint": "↩ {verb} · Esc cancels",
+  "@nameSheetHint": {
+    "description": "Name popover and move picker footer: the keys, left of the small confirm button. verb is the confirm button's label.",
+    "placeholders": {"verb": {"type": "String", "example": "Create"}}
+  },
   "nameSheetRename": "Rename",
   "@nameSheetRename": {"description": "Name sheet confirm button: jj bookmark rename."},
   "nameSheetMove": "Move",

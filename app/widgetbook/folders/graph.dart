@@ -25,6 +25,7 @@ import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
+import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_shortcuts.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
@@ -306,28 +307,43 @@ final graphFolder = WidgetbookFolder(
       name: 'Drop menu',
       useCases: <WidgetbookUseCase>[WidgetbookUseCase(name: 'Open', builder: (context) => const _DropMenus())],
     ),
-    // Story 10.46: the ref name field and the move picker (DS components/menus/ref-sheets.card.html).
+    // Story 10.46: the ref name field and the move picker; Story 11.31: popovers beside the card (DS
+    // components/menus/ref-sheets.card.html, card *Ref popovers*).
     WidgetbookComponent(
       name: 'Ref sheets',
       useCases: <WidgetbookUseCase>[
         WidgetbookUseCase(
           name: 'Name, replaced',
-          builder: (context) => _onCanvas(_nameSheet(context, 'feature/my new:idea?')),
+          builder: (context) => _BesideCard(
+            chip: true,
+            popover: (context, anchor) => _NameSheet(anchor, 'feature/my new:idea?'),
+          ),
         ),
         WidgetbookUseCase(
           name: 'Name, rule error',
-          builder: (context) => _onCanvas(_nameSheet(context, 'release/1.5.')),
+          builder: (context) => _BesideCard(popover: (context, anchor) => _NameSheet(anchor, 'release/1.5.')),
         ),
-        WidgetbookUseCase(name: 'Move picker, bookmark', builder: (context) => _onCanvas(const _MoveSheet(tag: false))),
-        WidgetbookUseCase(name: 'Move picker, tag', builder: (context) => _onCanvas(const _MoveSheet(tag: true))),
+        WidgetbookUseCase(
+          name: 'Move picker, bookmark',
+          builder: (context) =>
+              _BesideCard(chip: true, popover: (context, anchor) => _MoveSheet(anchor: anchor, tag: false)),
+        ),
+        WidgetbookUseCase(
+          name: 'Move picker, tag',
+          builder: (context) =>
+              _BesideCard(chip: true, popover: (context, anchor) => _MoveSheet(anchor: anchor, tag: true)),
+        ),
         // Story 11.30: sign-on-push would skip the commits the tag makes immutable.
         WidgetbookUseCase(
           name: 'Create tag, leaves commits unsigned',
-          builder: (context) => _onCanvas(const _TagSheet('v1.5.0')),
+          builder: (context) => _BesideCard(popover: (context, anchor) => _TagSheet(anchor, 'v1.5.0')),
         ),
         WidgetbookUseCase(
           name: 'Move picker, tag leaves commits unsigned',
-          builder: (context) => _onCanvas(const _MoveSheet(tag: true, unsigned: true)),
+          builder: (context) => _BesideCard(
+            chip: true,
+            popover: (context, anchor) => _MoveSheet(anchor: anchor, tag: true, unsigned: true),
+          ),
         ),
       ],
     ),
@@ -2126,31 +2142,117 @@ class _DropMenus extends StatelessWidget {
   }
 }
 
-/// [sheet] over the window canvas, as the graph shows it.
-Widget _onCanvas(Widget sheet) => Stack(fit: StackFit.expand, children: <Widget>[const ZsCanvas(), sheet]);
+/// Builds a ref popover at its anchor beside the demo card.
+typedef _PopoverAt = Widget Function(BuildContext context, GraphRefAnchor anchor);
 
-/// The Create bookmark here… sheet opened with [text] typed (Story 10.46).
-Widget _nameSheet(BuildContext context, String text) {
-  final AppLocalizations s = context.l10n;
-  return GraphNameSheet(
-    request: GraphNameRequest(
-      title: s.nameSheetCreateTitle,
-      label: s.nameSheetNameLabel,
-      confirm: s.nameSheetCreate,
-      action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
-    ),
-    id: 'srkvzmop',
-    initialText: text,
-    onConfirm: (_) {},
-    onCancel: () {},
-  );
+/// The demo change's subject, in the popovers' heads.
+const _popoverSubject = 'feat(onboarding): swipe between steps'; // l10n-ignore: demo data
+
+/// A demo card on the window canvas with the popover [popover] builds at its anchor beside it, as the graph shows a
+/// ref popover (Story 11.31): at the bookmark circle on the card's top edge with [chip], else at the card's top.
+// WHY: Flutter needs a State to measure the card's global rect after its first frame; the popover hangs at it.
+// ignore: extra_lints/avoid_stateful_widget
+class _BesideCard extends StatefulWidget {
+  const _BesideCard({required this.popover, this.chip = false});
+
+  final _PopoverAt popover;
+  final bool chip;
+
+  @override
+  State<_BesideCard> createState() => _BesideCardState();
 }
 
-/// The Create tag here… sheet opened with [text] typed, sign-on-push skipping two commits the tag makes immutable
-/// (Story 11.30).
-class _TagSheet extends StatelessWidget {
-  const _TagSheet(this.text);
+class _BesideCardState extends State<_BesideCard> {
+  final GlobalKey _card = GlobalKey();
+  GraphRefAnchor? _anchor;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final RenderObject? box = _card.currentContext?.findRenderObject();
+      if (!mounted || box is! RenderBox) {
+        return;
+      }
+      final Rect card = box.localToGlobal(Offset.zero) & box.size;
+      setState(() {
+        _anchor = (card: card, chip: widget.chip ? Rect.fromLTWH(card.right - 32, card.top - 10, 20, 20) : null);
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final GraphRefAnchor? anchor = _anchor;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        const ZsCanvas(),
+        Positioned(
+          left: 40,
+          top: 72,
+          width: 280,
+          child: DecoratedBox(
+            key: _card,
+            decoration: BoxDecoration(
+              color: colors.flBgSolid,
+              border: Border.all(color: colors.flBorder),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 6,
+                children: <Widget>[
+                  Text(_popoverSubject, style: ZsType.body.copyWith(color: colors.text)),
+                  Text('srkvzmop', style: ZsType.id.copyWith(color: colors.textDim)), // l10n-ignore: demo data
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (anchor != null) Positioned.fill(child: widget.popover(context, anchor)),
+      ],
+    );
+  }
+}
+
+/// The Create bookmark here… popover at [anchor] opened with [text] typed (Story 10.46).
+class _NameSheet extends StatelessWidget {
+  const _NameSheet(this.anchor, this.text);
+
+  final GraphRefAnchor anchor;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return GraphNameSheet(
+      request: GraphNameRequest(
+        title: s.nameSheetCreateTitle,
+        label: s.nameSheetNameLabel,
+        confirm: s.nameSheetCreate,
+        action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
+      ),
+      anchor: anchor,
+      id: 'srkvzmop',
+      subject: _popoverSubject,
+      initialText: text,
+      onConfirm: (_) {},
+      onCancel: () {},
+    );
+  }
+}
+
+/// The Create tag here… popover at [anchor] opened with [text] typed, sign-on-push skipping two commits the tag makes
+/// immutable (Story 11.30).
+class _TagSheet extends StatelessWidget {
+  const _TagSheet(this.anchor, this.text);
+
+  final GraphRefAnchor anchor;
   final String text;
 
   @override
@@ -2164,7 +2266,9 @@ class _TagSheet extends StatelessWidget {
         action: (text, id) => GraphTagSet(<String>[text], revision: id),
         tag: true,
       ),
+      anchor: anchor,
       id: 'srkvzmop',
+      subject: _popoverSubject,
       initialText: text,
       unsigned: (_) async => _unsignedDemo(2),
       onConfirm: (_) {},
@@ -2211,8 +2315,9 @@ List<Bookmark> _moveRefs({required bool tag}) => tag
 /// The move picker on `srkvzmop` (Story 10.46); for bookmarks the pager one needs `--allow-backwards`. With [unsigned]
 /// (Story 11.30) the picked tag would make three commits immutable that sign-on-push has not signed.
 class _MoveSheet extends StatelessWidget {
-  const _MoveSheet({required this.tag, this.unsigned = false});
+  const _MoveSheet({required this.anchor, required this.tag, this.unsigned = false});
 
+  final GraphRefAnchor anchor;
   final bool tag;
   final bool unsigned;
 
@@ -2220,8 +2325,10 @@ class _MoveSheet extends StatelessWidget {
   Widget build(BuildContext context) => GraphMoveSheet(
     key: ValueKey<(bool, bool)>((tag, unsigned)),
     tag: tag,
+    anchor: anchor,
     targetKey: 'srkvzmop',
     short: 'srkvzmop',
+    subject: _popoverSubject,
     drops: const _MoveDrops(),
     read: () async => _moveRefs(tag: tag),
     unsigned: unsigned ? (_) async => _unsignedDemo(3) : null,

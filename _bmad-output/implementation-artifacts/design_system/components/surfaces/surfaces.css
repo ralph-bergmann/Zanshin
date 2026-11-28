@@ -23,8 +23,8 @@
 .zs-callout-text{padding:2px 14px 6px;font-size:var(--fs-md);color:var(--text-dim);line-height:1.5;text-wrap:pretty}
 .zs-callout-text code{font:var(--fs-sm) var(--font-mono);background:var(--fl-hover);padding:1px 5px;border-radius:var(--radius-xs);white-space:nowrap}
 
-/* Dialog — a modal SHEET over a blurred scrim: ConfirmDialog and Push (short modal tasks).
-   (Settings, Projects and jj log Configurations are windows of their own — components/window/window.css.) Esc closes it; the scrim takes no clicks. */
+/* Dialog — a modal SHEET over a dimmed scrim, no blur: ConfirmDialog only (short modal confirmations).
+   (Settings, Projects, jj log Configurations and Push are windows of their own — components/window/window.css.) Esc closes it; the scrim takes no clicks. */
 .zs-scrim{position:absolute;inset:0;display:grid;place-items:center;background:var(--scrim);-webkit-backdrop-filter:var(--scrim-blur);backdrop-filter:var(--scrim-blur);z-index:var(--z-dialog);animation:zs-fade var(--dur-pop) var(--ease-state)}
 .zs-dialog:focus-visible{outline:none;animation:none}
 .zs-dialog{display:grid;grid-template-columns:minmax(0,1fr);max-width:calc(100% - 48px);max-height:calc(100% - 48px);border-radius:var(--radius-dialog);overflow:hidden;background:var(--fl-sheen),var(--fl-bg-solid);border:1px solid var(--fl-border);box-shadow:var(--shadow-dialog);color:var(--text);animation:zs-dialog-in var(--dur-dialog) var(--ease-glide)}

@@ -66,11 +66,18 @@ class _Rig {
   final projectsContents = <_ProjectsContent>[];
   var projectContents = 0;
   var revsetConfigsContents = 0;
+  var pushContents = 0;
   var settingsContents = 0;
 
   /// The keys of the open windows, in registry order.
   List<String> get open => <String>[
-    for (final key in <String>[mainWindowKey, projectsWindowKey, settingsWindowKey, revsetConfigsWindowKey])
+    for (final key in <String>[
+      mainWindowKey,
+      projectsWindowKey,
+      settingsWindowKey,
+      revsetConfigsWindowKey,
+      pushWindowKey,
+    ])
       if (windows.isOpen(key)) key,
   ];
 
@@ -123,6 +130,10 @@ class _Rig {
       },
       buildRevsetConfigs: () {
         revsetConfigsContents++;
+        return const _ProjectContent();
+      },
+      buildPush: () {
+        pushContents++;
         return const _ProjectContent();
       },
       buildSettings: () {
@@ -382,6 +393,35 @@ void main() {
       rig.close(mainWindowKey);
       await rig.until(() => rig.open.length == 1 && rig.open.single == projectsWindowKey);
     });
+
+    test(
+      'Story 11.31: Push opens one floating, content-sized 560-wide window; again brings it forward with its content '
+      'kept; it closes with the project',
+      () async {
+        final _Rig rig = await launched();
+
+        await rig.coordinator.openPush();
+        await rig.coordinator.openPush();
+
+        expect(rig.open, <String>[mainWindowKey, pushWindowKey]);
+        final requests = <AppWindowRequest>[...rig.factory.requests.where((request) => request.key == pushWindowKey)];
+        expect(requests, hasLength(1));
+        expect(requests.single.title, 'Push');
+        final DialogWindowSpec spec = requests.single.dialog!;
+        expect(spec.size, isNull, reason: 'sized to its content');
+        expect(spec.constraints, const BoxConstraints(maxWidth: 560, maxHeight: 740));
+        expect(spec.resizable, isTrue);
+        expect(spec.frame, WindowFrameMode.position);
+        expect(spec.level, WindowLevel.floatingWhileActive);
+        expect(spec.keepsAppAlive, isFalse);
+        expect(pushWindowMinimum, const Size(560, 360));
+        expect(rig.pushContents, 1, reason: 'the second open only activates: the content is built once');
+        expect((rig.windows.controllerOf(pushWindowKey)! as DialogWindowController).isActivated, isTrue);
+
+        rig.close(mainWindowKey);
+        await rig.until(() => rig.open.length == 1 && rig.open.single == projectsWindowKey);
+      },
+    );
 
     test('Story 10.22: a guard that refuses keeps the project on a switch (ProjectSwitchCancelled)', () async {
       final _Rig rig = await launched(mayLeave: true);

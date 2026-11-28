@@ -35,13 +35,13 @@
 
   --glass-blur:blur(18px) saturate(1.4);/* @kind other */
   --glass-blur-strong:blur(22px) saturate(1.4);/* @kind other */
-  --scrim-blur:blur(12px) saturate(1.2);/* @kind other */
+  --scrim-blur:none;/* @kind other */
 
   /* layers — one global order. Numbers inside a component (1–3, a card lifted over its neighbours) stay local.
      Settings and Projects are windows of their own: the system orders them, no layer here. */
   --z-chrome:20;/* @kind other */  /* islands, rail, panels, inspector, minimap, toast — over the graph */
   --z-preview:40;/* @kind other */ /* hover previews: peek card, stack list, callouts */
-  --z-dialog:50;/* @kind other */  /* scrim + modal sheet: ConfirmDialog, Push */
+  --z-dialog:50;/* @kind other */  /* scrim + modal sheet: ConfirmDialog */
   --z-menu:60;/* @kind other */    /* menus, popovers, select lists — above the sheet that opened them */
   --z-drop:70;/* @kind other */    /* the drop menu while dragging */
   --z-tooltip:80;/* @kind other */

@@ -260,6 +260,35 @@ void main() {
     expect(model.phase, phase);
   });
 
+  test('Story 11.31: replan dry-runs again with the ticks kept, never while a push runs or the sheet leaves', () async {
+    final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet();
+    int dryRuns() => sync.log.where((entry) => entry.endsWith('--dry-run')).length;
+    model.toggle(_main);
+    await pumpEventQueue();
+    final int before = dryRuns();
+    await model.replan();
+    await pumpEventQueue();
+    expect(dryRuns(), greaterThan(before));
+    expect((model.mode, model.sent(_main)), (PushMode.custom, false), reason: 'the ticks stay');
+
+    sync
+      ..pushAnswer = ((request) => request.dryRun ? _plans(request) : pushResult(const <String, List<PushRef>>{}))
+      ..pushGate = Completer<void>();
+    final Future<void> push = model.push();
+    await pumpEventQueue();
+    final int pushing = dryRuns();
+    await model.replan();
+    expect(dryRuns(), pushing, reason: 'busy: the push runs');
+    sync.pushGate!.complete();
+    await push;
+
+    final (PushSheetModel leaving, FakeRemoteSync leavingSync, _) = await _sheet();
+    leaving.cancel();
+    final int closing = leavingSync.log.length;
+    await leaving.replan();
+    expect(leavingSync.log.length, closing, reason: 'the sheet leaves');
+  });
+
   test('a partial push stays as done until Done; nothing recorded is reported as such', () async {
     final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet(
       configure: (sync) => sync.names = <String>['origin', 'upstream'],

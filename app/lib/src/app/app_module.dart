@@ -10,6 +10,7 @@ import '../features/projects/projects_environment.dart';
 import '../features/projects/projects_window.dart';
 import '../features/settings/settings_window.dart';
 import '../features/settings/settings_window_state.dart';
+import '../features/sync/push_window.dart';
 import '../features/window/app_window_actions.dart';
 import '../features/window/app_windows.dart';
 import '../features/window/zanshin_window_root.dart';
@@ -25,7 +26,7 @@ class AppModule {
   /// Provides the window coordinator (Story 11.12) over the session and the app's [windows]: the project window shows
   /// [project] (its `window:main` root over `HomePage`), Projects the [projects] content under the `window:projects`
   /// root, its `onOpened` handed through, and jj log Configurations (Story 10.22) its window under the
-  /// `window:revset-configs` root.
+  /// `window:revset-configs` root, and Push (Story 11.31) its window under the content-sized `window:push` root.
   ///
   /// Settings (Story 11.7) shows its window under the content-sized `window:settings` root; the Projects window's
   /// Settings… and Set identity… open it through the coordinator's window actions.
@@ -39,6 +40,7 @@ class AppModule {
     ZanshinWindowRootFactory roots,
     ProjectsWindowFactory projects,
     RevsetConfigsWindowFactory revsetConfigs,
+    PushWindowFactory push,
     SettingsWindowFactory settings,
   ) => AppWindowCoordinator(
     windows: windows,
@@ -52,6 +54,11 @@ class AppModule {
     buildRevsetConfigs: () => roots.create(
       windowKey: revsetConfigsWindowKey,
       child: revsetConfigs.create(),
+    ),
+    buildPush: () => roots.create(
+      windowKey: pushWindowKey,
+      sizeToContent: true,
+      child: push.create(),
     ),
     buildSettings: () => roots.create(
       windowKey: settingsWindowKey,

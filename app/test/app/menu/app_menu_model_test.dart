@@ -23,6 +23,7 @@ import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/projects/projects_search_focus.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
@@ -70,6 +71,7 @@ class _Session extends ProjectSession {
 class _WindowActions implements AppWindowActions {
   var projects = 0;
   var configurations = 0;
+  var pushes = 0;
 
   final settings = <SettingsTarget?>[];
 
@@ -78,6 +80,9 @@ class _WindowActions implements AppWindowActions {
 
   @override
   Future<void> openRevsetConfigs() async => configurations++;
+
+  @override
+  Future<void> openPush() async => pushes++;
 
   @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
@@ -484,9 +489,8 @@ void main() {
     },
   );
 
-  testWidgets("Change › Fetch runs the bound sync's fetch and Push… (⇧⌘P) opens its sheet; nothing pushes", (
-    tester,
-  ) async {
+  testWidgets("Change › Fetch runs the bound sync's fetch and Push… (⇧⌘P) opens its sheet, again only asks for its "
+      'window; nothing pushes', (tester) async {
     final rig = _Rig();
     await rig.setUp(tester);
     final remotes = FakeRemoteSync();
@@ -510,9 +514,17 @@ void main() {
 
     rig.select('Push…');
     await tester.pump();
-    expect(sync.pushSheet, isNotNull);
+    final PushSheetModel? sheet = sync.pushSheet;
+    expect(sheet, isNotNull);
+    expect(sync.pushRequests, 1);
     final bool fetchWhileSheetOpen = rig.enabled('Fetch');
-    expect(fetchWhileSheetOpen, isFalse, reason: 'not while the sheet is open');
+    expect(fetchWhileSheetOpen, isFalse, reason: "a fetch would race the Push window's push");
+    final bool pushWhileSheetOpen = rig.enabled('Push…');
+    expect(pushWhileSheetOpen, isTrue, reason: 'Push… brings the window forward');
+    rig.select('Push…');
+    await tester.pump();
+    expect(sync.pushSheet, same(sheet), reason: 'the open sheet stays');
+    expect(sync.pushRequests, 2, reason: 'a new request: the project window brings the Push window forward');
     sync.pushSheetClosed();
     rig.select('Fetch');
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));

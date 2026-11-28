@@ -6,7 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
-import 'package:zanshin_ui/src/design/zs_glass_filter.dart';
 import 'package:zanshin_ui/src/materials/zs_sheet.dart';
 import 'package:zanshin_ui/src/materials/zs_surface.dart';
 import 'package:zanshin_ui/src/materials/zs_window_fill.dart';
@@ -44,7 +43,7 @@ void main() {
     });
   }
 
-  testWidgets('over the window fill, the only backdrop filter is the sheet scrim at sigma 12', (tester) async {
+  testWidgets('over the window fill, a sheet adds no backdrop filter: its scrim does not blur', (tester) async {
     await tester.pumpWidget(
       zsHost(
         SizedBox.expand(
@@ -63,10 +62,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<BackdropFilter>(find.byType(BackdropFilter)).filter,
-      const ZsGlassFilter(blur: 12, saturate: 1.2).toImageFilter(),
-    );
+    expect(find.byType(BackdropFilter), findsNothing);
   });
 
   testWidgets('the window fill shows the arrow cursor over a grab region', (tester) async {

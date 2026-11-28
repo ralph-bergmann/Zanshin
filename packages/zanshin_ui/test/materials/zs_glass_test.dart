@@ -272,7 +272,11 @@ void main() {
             );
             expect(scrimNow, scrim);
           } else {
-            expect(find.byType(BackdropFilter), findsNWidgets(_glasses.length + 1), reason: 'six glass + the scrim');
+            expect(
+              find.byType(BackdropFilter),
+              findsNWidgets(_glasses.length),
+              reason: 'six glass; the scrim never blurs',
+            );
             expect(scrimNow, base.scrim);
           }
           for (final _Glass glass in _glasses) {

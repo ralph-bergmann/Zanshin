@@ -130,17 +130,26 @@ void main() {
       cancelled = 0;
       await tester.pumpWidget(
         shellHost(
-          GraphMoveSheet(
-            key: UniqueKey(),
-            tag: tag,
-            targetKey: target,
-            short: target.substring(0, 8),
-            layout: _layout,
-            drops: drops,
-            read: read,
-            unsigned: unsigned,
-            onConfirm: confirmed.add,
-            onCancel: () => cancelled++,
+          // The graph beneath: a click there is a click outside the popover.
+          Stack(
+            children: <Widget>[
+              const Positioned.fill(child: ColoredBox(color: Color(0x00000000))),
+              Positioned.fill(
+                child: GraphMoveSheet(
+                  key: UniqueKey(),
+                  tag: tag,
+                  anchor: (card: const Rect.fromLTWH(40, 100, 300, 80), chip: const Rect.fromLTWH(300, 90, 20, 20)),
+                  targetKey: target,
+                  short: target.substring(0, 8),
+                  layout: _layout,
+                  drops: drops,
+                  read: read,
+                  unsigned: unsigned,
+                  onConfirm: confirmed.add,
+                  onCancel: () => cancelled++,
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -263,6 +272,8 @@ void main() {
       await pump(tester, read: () async => bookmarks, drops: drops, target: _w);
       final ZsButton movePending = move(tester);
       expect(movePending.onPressed, isNull, reason: 'the check is pending');
+      expect(find.byKey(const ValueKey<String>('move-sheet-reason')), findsNothing);
+      expect(find.text('↩ Move · Esc cancels'), findsOneWidget, reason: 'the hint stays while the check runs');
       drops.gate!.complete();
       await tester.pump();
       await tester.pump();
@@ -296,12 +307,35 @@ void main() {
       expect(confirmed.single.command, 'jj bookmark move feature/onboarding/pager --to $_z', reason: 'runs on the key');
     });
 
-    testWidgets('Esc cancels', (tester) async {
+    testWidgets('the first Esc detaches the list, the next one cancels', (tester) async {
       await pump(tester, read: () async => bookmarks);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      expect(cancelled, greaterThan(0));
+      expect(cancelled, 0);
+      expect(text(tester, 'move-sheet-command'), ' ', reason: 'no keyboard row once detached');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(cancelled, 1);
     });
+
+    testWidgets(
+      'Story 11.31: a 360-wide popover at the chip beside the card, nothing dimmed; a click outside cancels',
+      (
+        tester,
+      ) async {
+        await pump(tester, read: () async => bookmarks);
+        expect(find.byType(ZsSheet), findsNothing);
+        expect(find.byType(BackdropFilter), findsNothing);
+        final Rect popover = tester.getRect(find.byType(ZsMenuMaterial));
+        expect(popover.width, 360);
+        expect(popover.topLeft, const Offset(40 + 300 + 12, 90 - 11), reason: 'right of the card, at the chip − 11');
+        expect(find.text('on zzzzzzzz'), findsOneWidget);
+        expect(find.text('↩ Move · Esc cancels'), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pump();
+        expect(cancelled, 1);
+      },
+    );
 
     final tags = <Bookmark>[
       localRow('v1.5.0-rc1', _t),

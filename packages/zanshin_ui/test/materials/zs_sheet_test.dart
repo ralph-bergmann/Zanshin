@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_elevation.dart';
-import 'package:zanshin_ui/src/design/zs_glass_filter.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_root.dart';
 import 'package:zanshin_ui/src/materials/zs_island.dart';
@@ -116,48 +113,22 @@ void main() {
     expect(_scrimOpacity(tester), 0);
   });
 
-  testWidgets('over grouped islands the scrim blurs in a group of its own, its alpha following the fade', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _window(
-        ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox(width: 300, height: 200)),
-        beneath: const <Widget>[ZsIsland(child: SizedBox(width: 100, height: 20))],
-      ),
-    );
-    final Finder backdrop = find.byType(BackdropFilter);
-    final Finder scrim = find.descendant(of: find.byType(ZsSheet), matching: backdrop);
-    final Finder island = find.descendant(of: find.byType(ZsIsland), matching: backdrop);
-    const blur = ZsGlassFilter(blur: 12, saturate: 1.2);
-
-    await _pumpMs(tester, 80);
-    final double fade = _scrimOpacity(tester);
-    expect(fade, allOf(greaterThan(0), lessThan(1)));
-    // CSS opacity over the whole scrim: the blur's share is a·(1 − Lα) / (1 − a·Lα).
-    final double scrimAlpha = ZsColors.night.scrim.a;
-    final BackdropFilter fading = tester.widget<BackdropFilter>(scrim);
-    expect(
-      fading.filter,
-      blur.toImageFilter(alpha: fade * (1 - scrimAlpha) / (1 - fade * scrimAlpha)),
-    );
-    expect(find.ancestor(of: scrim, matching: find.byType(FadeTransition)), findsNothing);
-    expect(find.ancestor(of: scrim, matching: find.byType(Opacity)), findsNothing);
-
-    await tester.pumpAndSettle();
-    final BackdropFilter settled = tester.widget<BackdropFilter>(scrim);
-    expect(
-      settled.filter,
-      ImageFilter.compose(
-        outer: ColorFilter.matrix(ZsGlassFilter.saturateMatrix(1.2)),
-        inner: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-      ),
-    );
-    final BackdropKey? scrimKey = tester.renderObject<RenderBackdropFilter>(scrim).backdropKey;
-    final BackdropKey? islandKey = tester.renderObject<RenderBackdropFilter>(island).backdropKey;
-    expect(scrimKey, isNotNull);
-    expect(islandKey, isNotNull);
-    expect(scrimKey, isNot(islandKey));
-  });
+  for (final ZsTheme theme in ZsTheme.values) {
+    testWidgets('on ${theme.name} the scrim dims and does not blur, the islands beneath keep theirs', (tester) async {
+      await tester.pumpWidget(
+        _window(
+          ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox(width: 300, height: 200)),
+          beneath: const <Widget>[ZsIsland(child: SizedBox(width: 100, height: 20))],
+          appearance: ZsAppearance(theme: theme),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final Finder backdrop = find.byType(BackdropFilter);
+      expect(find.descendant(of: find.byType(ZsSheet), matching: backdrop), findsNothing);
+      expect(find.descendant(of: find.byType(ZsIsland), matching: backdrop), findsOneWidget);
+      expect(_scrimOpacity(tester), 1);
+    });
+  }
 
   testWidgets('a tap on the scrim does nothing and reaches nothing beneath', (tester) async {
     var taps = 0;

@@ -300,7 +300,7 @@ void main() {
       expect(island.boxShadows.first.spreadRadius, -12);
     });
 
-    test('glass and scrim blurs go under increased contrast and reduce transparency', () {
+    test('glass blurs go under increased contrast and reduce transparency', () {
       expect(ZsElevation.night.glassBlur, const ZsGlassFilter(blur: 18, saturate: 1.4));
       for (final appearance in const <ZsAppearance>[
         ZsAppearance(increasedContrast: true),
@@ -309,8 +309,21 @@ void main() {
         final elevation = ZsElevation.resolve(appearance);
         expect(elevation.glassBlur, isNull);
         expect(elevation.glassBlurStrong, isNull);
-        expect(elevation.scrimBlur, isNull);
       }
+    });
+
+    test('the scrim never blurs, in any appearance', () {
+      for (final ZsTheme theme in ZsTheme.values) {
+        for (final appearance in <ZsAppearance>[
+          ZsAppearance(theme: theme),
+          ZsAppearance(theme: theme, increasedContrast: true),
+          ZsAppearance(theme: theme, reduceTransparency: true),
+        ]) {
+          expect(ZsElevation.resolve(appearance).scrimBlur, isNull, reason: '$appearance');
+        }
+      }
+      expect(ZsElevation.night.scrimBlur, isNull);
+      expect(ZsElevation.paper.scrimBlur, isNull);
     });
 
     test('rings follow the accent family and the inactive window, the drop ring stays live', () {

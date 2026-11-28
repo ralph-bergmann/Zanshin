@@ -74,6 +74,9 @@ enum _Sheet {
   final String label;
 }
 
+/// The Push sheet's demo remotes and plans, for the catalogue's Push window (windows.dart).
+RemoteSync demoPushSync() => _DemoSync();
+
 PushRef _ref(
   String name, {
   PushRefKind kind = PushRefKind.bookmark,
@@ -513,7 +516,7 @@ GraphLayout _emptyLayout() => RecordedGraphLayout(
   changeIdPrefixLengths: Int32List(0),
 );
 
-/// One Push sheet state over [_DemoSync].
+/// One Push state over [_DemoSync]: the Push window's content (Story 11.31), 560 wide at its natural height.
 class _SheetHost extends StatelessWidget {
   const _SheetHost({required this.viewModelFactory, super.key});
 
@@ -522,7 +525,12 @@ class _SheetHost extends StatelessWidget {
   @override
   Widget build(BuildContext context) => viewModelFactory(
     init: (model) => model.start(),
-    builder: (context, model, _) => PushSheet(model: model.pushSheet),
+    builder: (context, model, _) => Center(
+      child: SizedBox(
+        width: PushSheet.width,
+        child: PushSheet(model: model.pushSheet),
+      ),
+    ),
   );
 }
 

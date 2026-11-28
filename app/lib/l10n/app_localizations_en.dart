@@ -2714,7 +2714,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nameSheetRevisionLabel => 'Revision';
 
   @override
-  String get nameSheetCancel => 'Cancel';
+  String nameSheetOn(String id) {
+    return 'on $id';
+  }
+
+  @override
+  String nameSheetHint(String verb) {
+    return '↩ $verb · Esc cancels';
+  }
 
   @override
   String get nameSheetRename => 'Rename';

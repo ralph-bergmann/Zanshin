@@ -19,6 +19,7 @@ import 'graph_layout.dart';
 import 'graph_menu_id.dart';
 import 'graph_move_sheet.dart';
 import 'graph_name_sheet.dart';
+import 'graph_ref_popover.dart';
 import 'graph_unsigned_notice.dart';
 import 'graph_view_model.dart';
 import 'hatch_swatch.dart';
@@ -844,12 +845,12 @@ GraphUnsignedRead? _unsignedOn(GraphTagUnsigned? tagUnsigned, String key, {requi
   _ => null,
 };
 
-/// One shown sheet: what it asks for, the change it acts on and that change's short id.
-typedef _SheetAsk = ({GraphSheetRequest request, String key, String short});
+/// One shown popover: what it asks for, the change it acts on, that change's short id and subject, and where it hangs.
+typedef _SheetAsk = ({GraphSheetRequest request, String key, String short, String? subject, GraphRefAnchor anchor});
 
-/// The name sheet and the move picker in the root overlay, shared by the card menu and both popovers: [popover]'s
-/// `askFor` shows one over [child]; a confirmed action runs through [model]'s runner. The picker reads the refs through
-/// [read]; the tag sheets warn about unsigned commits through [tagUnsigned].
+/// The name popover and the move picker in the root overlay (Story 11.31: beside the card, nothing dimmed), shared by
+/// the card menu and both popovers: [popover]'s `askFor` shows one; a confirmed action runs through [model]'s runner.
+/// The picker reads the refs through [read]; the tag popovers warn about unsigned commits through [tagUnsigned].
 class _NameSheetHost extends StatelessWidget {
   const _NameSheetHost({required this.popover, required this.model, required this.child, this.read, this.tagUnsigned});
 
@@ -875,7 +876,9 @@ class _NameSheetHost extends StatelessWidget {
           child: switch (ask.request) {
             final GraphNameRequest request => GraphNameSheet(
               request: request,
+              anchor: ask.anchor,
               id: ask.short,
+              subject: ask.subject,
               unsigned: _unsignedOn(tagUnsigned, ask.key, tag: request.tag),
               closing: popover.closing,
               onClosed: popover.closed,
@@ -884,8 +887,10 @@ class _NameSheetHost extends StatelessWidget {
             ),
             GraphMoveRequest(:final bool tag) => GraphMoveSheet(
               tag: tag,
+              anchor: ask.anchor,
               targetKey: ask.key,
               short: ask.short,
+              subject: ask.subject,
               layout: model.layout,
               content: model.layout == null ? null : model.content,
               drops: model.drag.drops,
@@ -928,6 +933,9 @@ class _PopoverController extends ChangeNotifier {
   /// The anchor box in the host's coordinates, while the menu shows.
   Rect? box;
 
+  /// The same anchor in global coordinates, from the menu's last placement: the chip a ref popover hangs at.
+  Rect? at;
+
   /// Whether the menu opens at the pointer (a zero-size anchor).
   var atPointer = false;
 
@@ -959,11 +967,12 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  /// Shows the menu for the card [key] at [local], its anchor box in the host's coordinates; [atPointer] for a
-  /// zero-size anchor.
-  void show(String key, Rect local, {required bool atPointer}) {
+  /// Shows the menu for the card [key] at [local], its anchor box in the host's coordinates ([global] in global ones);
+  /// [atPointer] for a zero-size anchor.
+  void show(String key, Rect local, {required Rect global, required bool atPointer}) {
     this.key = key;
     box = local;
+    at = global;
     this.atPointer = atPointer;
     notifyListeners();
   }
@@ -979,9 +988,15 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  /// Shows the sheet for [request] on the change [key] (its [short] id shown).
-  void askFor(String key, String short, GraphSheetRequest request) {
-    ask = (request: request, key: key, short: short);
+  /// Shows the popover for [request] on the change [key] (its [short] id and [subject] shown) at [anchor].
+  void askFor(
+    String key,
+    String short,
+    GraphSheetRequest request, {
+    required GraphRefAnchor anchor,
+    required String? subject,
+  }) {
+    ask = (request: request, key: key, short: short, subject: subject, anchor: anchor);
     closing = false;
     notifyListeners();
     portal.show();
@@ -1154,6 +1169,7 @@ void _placeMenu(
   popover.show(
     key,
     Rect.fromPoints(host.globalToLocal(at.topLeft), host.globalToLocal(at.bottomRight)),
+    global: at,
     atPointer: at.isEmpty,
   );
   shown?.call();
@@ -1227,6 +1243,7 @@ class _CardMenuHostState extends State<_CardMenuHost> {
     final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
     final GraphViewModel model = widget.model;
     final InspectorViewModel? inspector = widget.inspector;
+    final GraphCardController cards = widget.cards;
     return _NameSheetHost(
       popover: _popover,
       model: model,
@@ -1234,7 +1251,7 @@ class _CardMenuHostState extends State<_CardMenuHost> {
       child: _MenuHost(
         popover: _popover,
         stack: _stack,
-        open: widget.cards.menuOpen,
+        open: cards.menuOpen,
         model: model,
         identifier: 'card-menu',
         semanticLabel: strings.cardActions,
@@ -1251,7 +1268,19 @@ class _CardMenuHostState extends State<_CardMenuHost> {
           onImmutableCommits: windows == null
               ? null
               : () => unawaited(windows.openSettings(target: SettingsTarget.immutableCommits)),
-          ask: (request) => _popover.askFor(layout.keyOf(node), graphShortId(layout, node), request),
+          ask: (request) {
+            final String key = layout.keyOf(node);
+            // Beside the card; a right-click's pointer point stands in only while the card is not laid out.
+            final _PopoverController popover = _popover;
+            final Rect card = cards.cardRect?.call(key) ?? popover.at ?? Rect.zero;
+            popover.askFor(
+              key,
+              graphShortId(layout, node),
+              request,
+              anchor: (card: card, chip: null),
+              subject: _cardMenuSubject(strings, model, layout, node),
+            );
+          },
         ),
       ),
     );
@@ -1304,6 +1333,7 @@ class _BookmarkMenuHost extends StatelessWidget {
     return _RefMenuHost(
       open: cards.bookmarksOpen,
       anchor: () => cards.bookmarksAnchor,
+      cardRect: (key) => cards.cardRect?.call(key),
       model: model,
       identifier: 'bookmark-menu',
       semanticLabel: strings.bookmarkMenuLabel,
@@ -1356,6 +1386,7 @@ class _TagMenuHost extends StatelessWidget {
     return _RefMenuHost(
       open: cards.tagsOpen,
       anchor: () => cards.tagsAnchor,
+      cardRect: (key) => cards.cardRect?.call(key),
       model: model,
       identifier: 'tag-menu',
       semanticLabel: strings.tagMenuLabel,
@@ -1387,6 +1418,9 @@ typedef _RefMenuState = ({
   ValueChanged<String>? delete,
 });
 
+/// The global rect of the card with the given key, null while it is not laid out.
+typedef _CardRect = Rect? Function(String key);
+
 /// A ref popover (bookmarks, tags): [read] on each opening, Delete… through [delete] with the read's rows, the name
 /// sheet for the rows that ask.
 // WHY: one State per popover: the menu, the shown sheet, the anchor box and the read's rows end with this popover (a
@@ -1397,6 +1431,7 @@ class _RefMenuHost extends StatefulWidget {
   const _RefMenuHost({
     required this.open,
     required this.anchor,
+    required this.cardRect,
     required this.model,
     required this.identifier,
     required this.semanticLabel,
@@ -1409,6 +1444,9 @@ class _RefMenuHost extends StatefulWidget {
 
   final ValueNotifier<String?> open;
   final Rect? Function() anchor;
+
+  /// The global rect of the card with the given key, which the name popovers hang beside.
+  final _CardRect cardRect;
   final GraphViewModel model;
   final String identifier;
   final String semanticLabel;
@@ -1470,7 +1508,18 @@ class _RefMenuHostState extends State<_RefMenuHost> {
       entries: (context, layout, node) => widget.entries(layout, node, (
         rows: _popover.rows,
         readFailed: _popover.readFailed,
-        ask: (request) => _popover.askFor(layout.keyOf(node), graphShortId(layout, node), request),
+        ask: (request) {
+          final String key = layout.keyOf(node);
+          // Beside the card, at the height of the chip the popover came from.
+          final Rect? chip = _popover.at;
+          _popover.askFor(
+            key,
+            graphShortId(layout, node),
+            request,
+            anchor: (card: widget.cardRect(key) ?? chip ?? Rect.zero, chip: chip),
+            subject: _cardMenuSubject(context.l10n, widget.model, layout, node),
+          );
+        },
         delete: widget.delete == null
             ? null
             : (name) => _popover.delete(name, delete: widget.delete, read: widget.read, kind: widget.kind),

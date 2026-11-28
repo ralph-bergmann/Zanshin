@@ -18,6 +18,9 @@ import 'list_model.dart';
 
 const _noDescription = '(no description set)'; // l10n-ignore: jj's text
 
+/// Opens the rename popover of [row]'s bookmark beside [rect], the row's global rect (Story 11.31).
+typedef BookmarkRename = void Function(BookmarkRow row, Rect rect);
+
 /// One bookmark or tag row (DS kit.css:73-81, `.zk-bl-row`): the name (mono 12) over "id · subject", and the state
 /// (graph.css:56-57); a target outside the layout at .55. A click, ↩ or Space picks it.
 ///
@@ -64,8 +67,8 @@ class BookmarkRowTile extends StatefulWidget {
   /// The filter text highlighted in the label.
   final String query;
 
-  /// Opens the rename sheet of a local bookmark.
-  final ValueChanged<BookmarkRow>? onRename;
+  /// Opens the rename popover of a local bookmark beside the row, whose global rect it gets.
+  final BookmarkRename? onRename;
 
   /// Shows a panel row's buttons without hover or focus: the catalogue's view of a hover-only surface.
   final bool showActions;
@@ -183,9 +186,18 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
         announceCopied(context);
       }
 
+      final BookmarkRename? onRename = widget.onRename;
+      // The row's rect when Rename… is picked, so the popover hangs beside where the row is then.
+      void rename(BookmarkRow row) {
+        final RenderObject? box = context.findRenderObject();
+        if (onRename != null && box is RenderBox && box.hasSize) {
+          onRename(row, box.localToGlobal(Offset.zero) & box.size);
+        }
+      }
+
       return ZsMenuAnchor(
         controller: _tile.rowMenu,
-        entries: _rowMenu(strings, row, model, onRename: widget.onRename, onCopy: copyName),
+        entries: _rowMenu(strings, row, model, onRename: onRename == null ? null : rename, onCopy: copyName),
         semanticLabel: strings.refsActions,
         identifier: '$kind-row-menu',
         // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.

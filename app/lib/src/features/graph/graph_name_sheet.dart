@@ -7,29 +7,39 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'graph_card_menu.dart';
 import 'graph_ref_name.dart';
+import 'graph_ref_popover.dart';
 import 'graph_unsigned_notice.dart';
 
-/// The name sheet (Story 10.15): a [ZsSheet] with the [request]'s title, one mono field focused at open, the live jj
-/// command on [id] in a mono line, Cancel and the gold confirm (disabled while the field is empty); ↩ confirms, Esc
-/// cancels. A ref name (Story 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name
-/// rule as the field's error, which disables the confirm and ↩. With [unsigned] (a tag, Story 11.30) a valid name that
-/// would make unsigned commits immutable gets a warn line; the confirm still sets the tag, but a confirm before the
-/// line could show reads first and shows it instead, so the next confirm sets the tag.
+/// The name popover (Story 10.15; Story 11.31: a [GraphRefPopover] beside the card at [anchor], nothing dimmed): the
+/// [request]'s title over "on ‹[id]› ‹[subject]›", one mono field focused at open, the live jj command on [id], and
+/// the small confirm (disabled while the field is empty); ↩ confirms, Esc or a click outside cancels. A ref name (Story
+/// 10.46) has git's refused characters replaced by `_` with a note, and a broken whole-name rule as the field's error,
+/// which disables the confirm and ↩. With [unsigned] (a tag, Story 11.30) a valid name that would make unsigned
+/// commits immutable gets a warn line; the confirm still sets the tag, but a confirm before the line could show reads
+/// first and shows it instead, so the next confirm sets the tag.
 // WHY: Flutter needs a State for the field's text controller and FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class GraphNameSheet extends StatefulWidget {
-  /// The sheet of [request].
+  /// The popover of [request] at [anchor].
   const GraphNameSheet({
     required this.request,
+    required this.anchor,
     required this.id,
     required this.onConfirm,
     required this.onCancel,
+    this.subject,
     this.initialText = '',
     this.unsigned,
     this.closing = false,
     this.onClosed,
     super.key,
   });
+
+  /// Where the popover hangs.
+  final GraphRefAnchor anchor;
+
+  /// The subject of the change it acts on, after the id in its head; null for none.
+  final String? subject;
 
   /// The unsigned commits a tag of the typed name would make immutable; null when the sheet sets no tag.
   final GraphUnsignedRead? unsigned;
@@ -80,108 +90,62 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
       final AppLocalizations strings = context.l10n;
       final ZsColors colors = ZsColors.of(context);
       final String text = _sheet.text.text.trim();
-      final bool refName = widget.request.refName;
+      final GraphNameRequest request = widget.request;
+      final bool refName = request.refName;
       final String? error = _sheet.error(strings, text, refName: refName);
-      final String title = widget.request.title;
+      final String title = request.title;
       final int? unsigned = text.isEmpty || error != null ? null : _sheet.unsigned.countFor(text, widget.unsigned);
       final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
-      return ZsSheet(
-        semanticLabel: title,
+      void confirm() => _sheet.confirm(
+        closing: () => widget.closing,
+        refName: refName,
+        strings: strings,
+        read: widget.unsigned,
+        onConfirm: widget.onConfirm,
+      );
+      return GraphRefPopover(
+        anchor: widget.anchor,
+        width: GraphRefPopover.nameWidth,
+        title: title,
+        id: widget.id,
+        subject: widget.subject,
+        command: text.isEmpty ? '' : request.action(text, widget.id).command,
+        confirmLabel: request.confirm,
+        onConfirm: text.isEmpty || error != null || _sheet.unchanged(text) ? null : confirm,
         onCancel: widget.onCancel,
+        initialFocus: _sheet.focus,
         closing: widget.closing,
         onClosed: widget.onClosed,
-        initialFocus: _sheet.focus,
-        width: 420,
-        child: Semantics(
-          identifier: 'name-sheet',
-          child: Padding(
-            // ConfirmDialog's padding and rhythm (DS components/controls/controls.css:127).
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: ZsType.control.copyWith(
-                    fontSize: ZsType.fsLg,
-                    fontWeight: FontWeight.w600,
-                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                    color: colors.text,
-                  ),
-                ),
-                ZsTextField(
-                  controller: _sheet.text,
-                  focusNode: _sheet.focus,
-                  mono: true,
-                  label: widget.request.label,
-                  identifier: 'name-sheet-field',
-                  error: error,
-                  inputFormatters: refName ? <TextInputFormatter>[_sheet.clean] : null,
-                  onChanged: _sheet.changed,
-                  onSubmitted: (_) => _sheet.confirm(
-                    closing: () => widget.closing,
-                    refName: refName,
-                    strings: strings,
-                    read: widget.unsigned,
-                    onConfirm: widget.onConfirm,
-                  ),
-                ),
-                if (_sheet.replaced && error == null)
-                  Text(
-                    strings.nameSheetReplaced,
-                    key: const ValueKey<String>('name-sheet-replaced'),
-                    style: note,
-                  ),
-                if (unsigned != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      strings.nameSheetUnsigned(unsigned),
-                      key: const ValueKey<String>('name-sheet-unsigned'),
-                      style: note.copyWith(height: 1.4, color: colors.warn),
-                    ),
-                  ),
-                Text(
-                  text.isEmpty ? ' ' : widget.request.action(text, widget.id).command,
-                  key: const ValueKey<String>('name-sheet-command'),
-                  style: ZsType.id.copyWith(color: colors.textMuted),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    spacing: 8,
-                    children: <Widget>[
-                      ZsButton(
-                        label: strings.nameSheetCancel,
-                        size: ZsButtonSize.md,
-                        identifier: 'name-sheet-cancel',
-                        onPressed: widget.onCancel,
-                      ),
-                      ZsButton(
-                        label: widget.request.confirm,
-                        size: ZsButtonSize.md,
-                        variant: ZsButtonVariant.primary,
-                        identifier: 'name-sheet-confirm',
-                        onPressed: text.isEmpty || error != null || _sheet.unchanged(text)
-                            ? null
-                            : () => _sheet.confirm(
-                                closing: () => widget.closing,
-                                refName: refName,
-                                strings: strings,
-                                read: widget.unsigned,
-                                onConfirm: widget.onConfirm,
-                              ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+        identifier: 'name-sheet',
+        children: <Widget>[
+          ZsTextField(
+            controller: _sheet.text,
+            focusNode: _sheet.focus,
+            mono: true,
+            label: request.label,
+            placeholder: request.label,
+            identifier: 'name-sheet-field',
+            error: error,
+            inputFormatters: refName ? <TextInputFormatter>[_sheet.clean] : null,
+            onChanged: _sheet.changed,
+            onSubmitted: (_) => confirm(),
           ),
-        ),
+          if (_sheet.replaced && error == null)
+            Text(
+              strings.nameSheetReplaced,
+              key: const ValueKey<String>('name-sheet-replaced'),
+              style: note,
+            ),
+          if (unsigned != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                strings.nameSheetUnsigned(unsigned),
+                key: const ValueKey<String>('name-sheet-unsigned'),
+                style: note.copyWith(height: 1.4, color: colors.warn),
+              ),
+            ),
+        ],
       );
     },
   );

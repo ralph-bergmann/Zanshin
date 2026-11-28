@@ -22,6 +22,9 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart' show RevsetM
 import 'package:zanshin/src/features/settings/settings_view_model.dart' show SettingsRepoReads, SettingsViewModel;
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
+import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/push_window.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
@@ -47,6 +50,7 @@ import '../graph/fake_graph_source.dart';
 import '../graph/graph_recordings.g.dart';
 import 'graph.dart' show catalogueOperationId, recordedLayout, requestedLayout;
 import 'shell.dart' show FloatingShellDemo, ShellDemoState;
+import 'sync.dart' show demoPushSync;
 
 /// Hands the catalogue's [AppWindows] and its [ActiveWindowTracker] to the use cases that open real windows.
 class CatalogueWindows extends InheritedWidget {
@@ -149,6 +153,15 @@ final windowsFolder = WidgetbookFolder(
         WidgetbookUseCase(
           name: 'Configurations window',
           builder: (context) => const Center(child: _OpenRevsetConfigsWindow()),
+        ),
+      ],
+    ),
+    WidgetbookComponent(
+      name: 'Push window',
+      useCases: <WidgetbookUseCase>[
+        WidgetbookUseCase(
+          name: 'Push window',
+          builder: (context) => const Center(child: _OpenPushWindow()),
         ),
       ],
     ),
@@ -741,6 +754,108 @@ class _OpenRevsetConfigsWindow extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Opens Story 11.31's Push window over the Push sheet's demo plans (sync.dart) in a real dialog window with the app's
+/// spec ([pushWindowSpec]: 560 wide, its height following the list, down to 560 × 360, floating while active).
+class _OpenPushWindow extends StatelessWidget {
+  const _OpenPushWindow();
+
+  static const _key = 'widgetbook-push';
+
+  @override
+  Widget build(BuildContext context) => ZsButton(
+    label: 'Open the Push window',
+    variant: ZsButtonVariant.primary,
+    identifier: 'open-push-window',
+    onPressed: () => _open(
+      context,
+      key: _key,
+      title: platformStrings().pushSheetTitle,
+      dialog: pushWindowSpec,
+      content: _DemoPushWindow(
+        windows: CatalogueWindows.of(context),
+        windowKey: _key,
+        viewModelFactory: catalogueViewModelFactory(_DemoPushModel.new),
+      ),
+    ),
+  );
+}
+
+/// The Push window over a demo sync with its sheet open, bound like the project window's.
+class _DemoPushWindow extends StatelessWidget {
+  const _DemoPushWindow({required this.windows, required this.windowKey, required this.viewModelFactory});
+
+  final AppWindows windows;
+  final String windowKey;
+  final ViewModelFactory<_DemoPushModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) => viewModelFactory(
+    init: (model) => model.start(),
+    builder: (context, model, _) {
+      final SettingsStore? store = model.store;
+      return store == null
+          ? const SizedBox(width: 560, height: 360)
+          : PushWindow(graph: model.graph, windows: windows, settings: store, windowKey: windowKey);
+    },
+  );
+}
+
+/// The Push demo's temp folder, settings store, sync with its open sheet, and the binding the window reads it from.
+class _DemoPushModel extends ChangeNotifier {
+  late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_push');
+  final graph = ActiveGraph();
+  final _model = GraphViewModel();
+  final _toasts = ShellToasts();
+  SettingsStore? store;
+  GraphPreferences? _preferences;
+  SyncModel? _sync;
+  var _disposed = false;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    graph.value = null;
+    _sync?.dispose();
+    _preferences?.dispose();
+    _model.dispose();
+    _toasts.dispose();
+    graph.dispose();
+    try {
+      _dir.deleteSync(recursive: true);
+    } on FileSystemException {
+      // A write still under way; the temp folder goes with the system's clean-up.
+    }
+    super.dispose();
+  }
+
+  void start() => unawaited(_load());
+
+  Future<void> _load() async {
+    final SettingsStore store = await SettingsStore.load(File('${_dir.path}/settings.json'));
+    if (_disposed) {
+      return;
+    }
+    final preferences = GraphPreferences(store);
+    final sync = SyncModel(
+      sync: demoPushSync(),
+      graph: _model,
+      toasts: _toasts,
+      pollSetting: () => RemotePollSetting.off,
+      changeTarget: () => (id: 'ovknlmro', rev: '@'), // l10n-ignore: demo data
+    );
+    _preferences = preferences;
+    _sync = sync;
+    await sync.reloadRemotes();
+    if (_disposed) {
+      return;
+    }
+    sync.openPush();
+    graph.value = GraphMenuBinding(model: _model, preferences: preferences, sync: sync);
+    this.store = store;
+    notifyListeners();
+  }
 }
 
 /// The Configurations window over a temp-folder settings store holding two demo configurations, bound to a graph on

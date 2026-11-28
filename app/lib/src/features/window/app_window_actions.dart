@@ -12,6 +12,10 @@ abstract interface class AppWindowActions {
   /// Story 10.22).
   Future<void> openRevsetConfigs();
 
+  /// Opens the project window's Push window over its sync's open Push sheet, or brings it to the front (Push…, ⇧⌘P;
+  /// Story 11.31).
+  Future<void> openPush();
+
   /// Opens the Settings window, or brings it forward (Story 11.7): without a [target] (⌘, and every "Settings…") on
   /// the tab shown last, its page unchanged; with one, switched to it.
   Future<void> openSettings({SettingsTarget? target});

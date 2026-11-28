@@ -34,7 +34,7 @@ bool _defaultFolderExists(String path) => Directory(path).existsSync();
 ///   (`onShown`) the coordinator waits for the reopen and reconciles: a project is open → the project window; none →
 ///   Projects, and the project window goes.
 /// - **Following the session:** when a project opens the project window opens (or comes forward); when the open
-///   project closes, Projects opens first and then the project window and jj log Configurations go, so no moment
+///   project closes, Projects opens first and then the project window, jj log Configurations and Push go, so no moment
 ///   counts zero windows that keep the app alive.
 /// - **The red button** on the project window asks the close guards (10.22's "Discard changes?"), then closes the
 ///   project — or, with none open, shows Projects instead of the window.
@@ -59,6 +59,7 @@ class AppWindowCoordinator implements AppWindowActions {
     required this.buildProject,
     required this.buildProjects,
     required this.buildRevsetConfigs,
+    required this.buildPush,
     required this.buildSettings,
     this._folderExists = _defaultFolderExists,
     this._channel = windowFramesChannel,
@@ -81,6 +82,9 @@ class AppWindowCoordinator implements AppWindowActions {
 
   /// The jj log Configurations window's content (Story 10.22): its root over the window.
   final Widget Function() buildRevsetConfigs;
+
+  /// The Push window's content (Story 11.31): its root over the window, showing the project window's Push sheet.
+  final ValueGetter<Widget> buildPush;
 
   /// The Settings window's content (Story 11.7): its root over the window, showing [settingsState].
   final Widget Function() buildSettings;
@@ -137,6 +141,19 @@ class AppWindowCoordinator implements AppWindowActions {
         platformStrings().revsetConfigsTitle,
         () => AppWindowActionsScope(actions: this, child: buildRevsetConfigs()),
         dialog: revsetConfigsWindowSpec,
+      ),
+    );
+  }
+
+  @override
+  Future<void> openPush() async {
+    await _ready.future;
+    await _serial(
+      () => _show(
+        pushWindowKey,
+        platformStrings().pushSheetTitle,
+        () => AppWindowActionsScope(actions: this, child: buildPush()),
+        dialog: pushWindowSpec,
       ),
     );
   }
@@ -284,11 +301,12 @@ class AppWindowCoordinator implements AppWindowActions {
     return windows.openOrActivate(key: key, title: title, builder: (_) => content, dialog: dialog);
   }
 
-  /// Projects opens first, then the project window and its jj log Configurations go.
+  /// Projects opens first, then the project window and its jj log Configurations and Push windows go.
   Future<void> _showProjectsInstead() async {
     await _openProjects();
     windows
       ..close(revsetConfigsWindowKey)
+      ..close(pushWindowKey)
       ..close(mainWindowKey);
     _projectFirstFocus?.finish();
     _projectFirstFocus = null;

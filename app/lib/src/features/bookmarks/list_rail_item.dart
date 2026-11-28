@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show ZanshinFfiException;
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -119,7 +119,7 @@ class BookmarkListPreview extends StatelessWidget {
 
 /// The bookmarks' (or tags') pinned panel (Stories 10.14, 10.44): the filter on top, then the stale notice or a failed
 /// read's note and the tree as a lazy list (the panel's scroll area); the DS empty sentence without rows, the no-match
-/// sentence when the filter keeps none. It stays pinned after a pick. It hosts the rename sheet of its row menus.
+/// sentence when the filter keeps none. It stays pinned after a pick. It hosts the rename popover of its row menus.
 // WHY: Flutter needs a State for the filter's text controller and the rename sheet's OverlayPortalController.
 // ignore: extra_lints/avoid_stateful_widget
 class _BookmarkListPanel extends StatefulWidget {
@@ -162,10 +162,14 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
         controller: _panel.portal,
         overlayLocation: OverlayChildLocation.rootOverlay,
         overlayChildBuilder: (context) {
-          final String? name = _panel.renaming;
-          if (name == null) {
+          final BookmarkRow? row = _panel.renaming;
+          final Rect? at = _panel.at;
+          if (row == null || at == null) {
             return const SizedBox.shrink();
           }
+          final Bookmark bookmark = row.bookmark;
+          final String name = bookmark.name;
+          final String? target = bookmark.target;
           return Positioned.fill(
             child: GraphNameSheet(
               request: GraphNameRequest(
@@ -175,7 +179,10 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
                 action: (text, _) => GraphBookmarkRename(name, text),
                 initialText: name,
               ),
-              id: name,
+              // Beside the row it was asked from.
+              anchor: (card: at, chip: null),
+              id: target == null ? '' : target.substring(0, math.min(target.length, math.max(row.prefix, 8))),
+              subject: row.subject,
               closing: _panel.closing,
               onClosed: _panel.closed,
               onCancel: _panel.close,
@@ -247,8 +254,9 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
   }
 }
 
-/// The panel's filter text and its rename sheet: which bookmark it renames and whether it leaves. Notifies when the
-/// sheet opens, starts to leave or is gone, so the panel rebuilds its overlay child.
+/// The panel's filter text and its rename popover (Story 11.31: beside the row): which bookmark it renames, where the
+/// row is, and whether it leaves. Notifies when the popover opens, starts to leave or is gone, so the panel rebuilds
+/// its overlay child.
 class _BookmarkListPanelController extends ChangeNotifier {
   _BookmarkListPanelController(this.model) : filter = ZsTextEditingController(text: model.filter);
 
@@ -261,24 +269,28 @@ class _BookmarkListPanelController extends ChangeNotifier {
   /// The overlay that shows the rename sheet.
   final portal = OverlayPortalController();
 
-  /// The bookmark the sheet renames, or null.
-  String? renaming;
+  /// The row whose bookmark the popover renames, or null.
+  BookmarkRow? renaming;
 
-  /// Whether the rename sheet leaves.
+  /// That row's global rect, which the popover hangs beside.
+  Rect? at;
+
+  /// Whether the rename popover leaves.
   var closing = false;
 
-  /// Opens the rename sheet of [row]'s bookmark.
-  void rename(BookmarkRow row) {
-    renaming = row.bookmark.name;
+  /// Opens the rename popover of [row]'s bookmark beside [rect], the row's global rect.
+  void rename(BookmarkRow row, Rect rect) {
+    renaming = row;
+    at = rect;
     closing = false;
     notifyListeners();
     portal.show();
   }
 
-  /// Renames the bookmark to [text], and lets the sheet leave.
+  /// Renames the bookmark to [text], and lets the popover leave.
   void confirm(String text) {
-    if (renaming case final String name) {
-      unawaited(model.graph.run(GraphBookmarkRename(name, text)));
+    if (renaming case final BookmarkRow row) {
+      unawaited(model.graph.run(GraphBookmarkRename(row.bookmark.name, text)));
     }
     close();
   }
@@ -293,6 +305,7 @@ class _BookmarkListPanelController extends ChangeNotifier {
   void closed() {
     portal.hide();
     renaming = null;
+    at = null;
     notifyListeners();
   }
 

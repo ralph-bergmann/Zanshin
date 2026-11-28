@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
-import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
@@ -16,11 +15,13 @@ import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin/src/features/sync/sync_island.dart';
 import 'package:zanshin/src/features/sync/sync_model.dart';
+import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_remote_sync.dart';
+import '../../helpers/fake_window_actions.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -42,13 +43,23 @@ class _Rig {
   final graph = GraphViewModel();
   final toasts = ShellToasts();
   final shell = ShellController();
+  final windows = FakeWindowActions();
   late final SyncModel model;
 
+  /// The project window's shell with the opener, and the Push window's content beside it as [_PushWindowStandIn].
   Widget host() => shellHost(
-    FloatingShell(
-      controller: shell,
-      graph: PushSheetHost(sync: model, child: const SizedBox.expand()),
-      syncGroup: SyncIsland(onReload: () {}, sync: model),
+    AppWindowActionsScope(
+      actions: windows,
+      child: Stack(
+        children: <Widget>[
+          FloatingShell(
+            controller: shell,
+            graph: PushSheetHost(sync: model, child: const SizedBox.expand()),
+            syncGroup: SyncIsland(onReload: () {}, sync: model),
+          ),
+          Positioned(left: 40, top: 60, width: PushSheet.width, height: 700, child: _PushWindowStandIn(model)),
+        ],
+      ),
     ),
   );
 
@@ -58,6 +69,39 @@ class _Rig {
     toasts.dispose();
     shell.dispose();
   }
+}
+
+/// What the Push window does with the sheet, for these tests: it shows [model]'s sheet, and once the sheet leaves it
+/// goes and tells the sync.
+class _PushWindowStandIn extends StatelessWidget {
+  const _PushWindowStandIn(this.model);
+
+  final SyncModel model;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    builder: (context, _) {
+      final PushSheetModel? sheet = model.pushSheet;
+      if (sheet == null) {
+        return const SizedBox.shrink();
+      }
+      return ListenableBuilder(
+        listenable: sheet,
+        builder: (context, _) {
+          if (!sheet.closing) {
+            return PushSheet(model: sheet);
+          }
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (identical(model.pushSheet, sheet)) {
+              model.pushSheetClosed();
+            }
+          });
+          return const SizedBox.shrink();
+        },
+      );
+    },
+  );
 }
 
 GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{
@@ -87,14 +131,85 @@ void main() {
     return rig;
   }
 
-  testWidgets('Push opens the sheet, which holds calm; Esc while pushing and a scrim click do nothing', (tester) async {
+  testWidgets('Push opens the window and shows the sheet there; again only brings the window forward, the sheet kept', (
+    tester,
+  ) async {
+    final _Rig rig = await open(tester);
+    expect(rig.windows.pushes, 1);
+    final PushSheetModel? sheet = rig.model.pushSheet;
+    expect(sheet, isNotNull);
+    expect(find.byType(PushSheet), findsOneWidget);
+    expect(rig.shell.calm.held, isFalse, reason: 'not modal: the project window stays as it is');
+    expect(find.byType(ZsSheet), findsNothing);
+
+    await tester.tap(_id('sync-push'));
+    await tester.pump();
+    expect(rig.windows.pushes, 2, reason: 'the second Push asks for the window again, which brings it forward');
+    expect(rig.model.pushSheet, same(sheet), reason: 'the sheet is not rebuilt');
+    rig.dispose();
+  });
+
+  testWidgets('many long remote names stay inside the header', (tester) async {
+    const names = <String>[
+      'origin-with-a-very-long-name',
+      'upstream-mirror-in-another-region',
+      'fork-of-a-colleague-far-away',
+      'backup-server-in-the-basement',
+    ];
+    final _Rig rig = await open(tester, configure: (sync) => sync.names = names);
+    expect(tester.takeException(), isNull);
+    for (final remote in names) {
+      expect(_id('push-remote-$remote'), findsOneWidget);
+    }
+    rig.dispose();
+  });
+
+  testWidgets('the opener handed another project\'s sync follows it: its first Push opens the window', (tester) async {
+    final rig = _Rig(configure: (sync) => sync.pushAnswer = _bare);
+    final other = SyncModel(
+      sync: rig.sync,
+      graph: rig.graph,
+      toasts: rig.toasts,
+      pollSetting: () => RemotePollSetting.off,
+    );
+    addTearDown(other.dispose);
+    Future<void> opener(SyncModel sync) => tester.pumpWidget(
+      shellHost(
+        AppWindowActionsScope(
+          actions: rig.windows,
+          child: PushSheetHost(sync: sync, child: const SizedBox.expand()),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+    }
+
+    await opener(rig.model);
+    await settle();
+    rig.model.openPush();
+    await settle();
+    expect((rig.model.pushRequests, rig.windows.pushes), (1, 1));
+
+    await opener(other);
+    await settle();
+    expect(rig.windows.pushes, 1, reason: 'switching syncs is not a request');
+    other.openPush();
+    await settle();
+    expect((other.pushRequests, rig.windows.pushes), (1, 2));
+    rig.dispose();
+  });
+
+  testWidgets('Esc while pushing and a click in the project window do nothing; the push closes the sheet', (
+    tester,
+  ) async {
     final SemanticsHandle semantics = tester.ensureSemantics();
     final _Rig rig = await open(tester);
     final Finder sheet = _id('push-sheet');
     expect(sheet, findsOneWidget);
     expect(rig.sync.pushes, isEmpty, reason: 'nothing pushes before the sheet\'s Push');
-    final CalmController calm = rig.shell.calm;
-    expect(calm.held, isTrue);
     expect(find.text('jj git push'), findsOneWidget);
 
     rig.sync
@@ -117,25 +232,31 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(sheet, findsNothing);
-    expect(calm.held, isFalse, reason: 'the hold ends with the sheet');
+    expect(rig.model.pushSheet, isNull, reason: 'the window told the sync');
     expect(rig.toasts.current, isNotNull, reason: 'the result toast');
     rig.dispose();
     semantics.dispose();
   });
 
-  testWidgets('Cancel closes it and releases calm; a scrim click before does nothing', (tester) async {
-    final _Rig rig = await open(tester);
-    await tester.tapAt(const Offset(20, 880));
-    await tester.pump(const Duration(seconds: 1));
-    final Finder sheet = find.byType(PushSheet);
-    expect(sheet, findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(sheet, findsNothing);
-    expect(rig.shell.calm.held, isFalse);
-    rig.dispose();
-  });
+  for (final how in <String>['Cancel', 'Esc']) {
+    testWidgets('$how closes it; a click in the project window before does nothing', (tester) async {
+      final _Rig rig = await open(tester);
+      await tester.tapAt(const Offset(20, 880));
+      await tester.pump(const Duration(seconds: 1));
+      final Finder sheet = find.byType(PushSheet);
+      expect(sheet, findsOneWidget);
+      if (how == 'Cancel') {
+        await tester.tap(find.text('Cancel'));
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(sheet, findsNothing);
+      expect(rig.model.pushSheet, isNull);
+      rig.dispose();
+    });
+  }
 
   testWidgets('a partial push with nothing exported shows no Undo sentence and names the remote that stopped it', (
     tester,

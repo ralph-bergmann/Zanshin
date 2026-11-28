@@ -99,6 +99,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The operation the graph's layout was last at; null before its first layout.
   String? _op;
   PushSheetModel? _push;
+
+  /// Whether the open sheet's push runs, as last seen; the enable rules change with it.
+  var _sheetPushing = false;
+  var _pushRequests = 0;
   ShellToastEntry? _shown;
   var _disposed = false;
 
@@ -120,13 +124,17 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The running fetch's completion in `[0, 1]`, null while unknown.
   double? get fetchProgress => _fetchProgress;
 
-  /// Whether Fetch may run.
+  /// Whether Fetch may run: not while the Push window is open, whose push would race the fetch.
   @override
   bool get canFetch => !_stale && !_fetching && !_pushing && _push == null && _fetchRemotes.isNotEmpty;
 
-  /// Whether Push may open its sheet.
+  /// Whether Push may open its sheet, or bring the open one's window to the front.
   @override
-  bool get canPush => !_stale && !_fetching && !_pushing && _push == null && _remoteNames.isNotEmpty;
+  bool get canPush => !_stale && !_fetching && !_pushing && !_sheetPushing && _remoteNames.isNotEmpty;
+
+  /// Counts [openPush]'s requests while a sheet is open, so the window that shows it can tell a new request (bring it
+  /// to the front) from any other change.
+  int get pushRequests => _pushRequests;
 
   /// Whether the repository has a remote at all.
   bool get hasRemote => _remoteNames.isNotEmpty;
@@ -154,12 +162,14 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       _notify();
     }
     // An operation can add or remove a remote (`jj git remote add`); the first layout follows the constructor's read.
+    // The open sheet stays open beside the graph, so its preview reads again at the new operation, keeping its ticks.
     final String? op = _graph.layout?.operationId;
     if (op != null && op != _op) {
       final String? was = _op;
       _op = op;
       if (was != null) {
         unawaited(_loadRemotes());
+        unawaited(_push?.replan());
       }
     }
   }
@@ -178,7 +188,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   /// Reads the remotes again (View › Reload, a Settings remote verb), and so does an open, idle Push sheet. A new
-  /// operation re-reads only this model's remotes: the sheet's reload resets the remotes chosen in it.
+  /// operation re-reads this model's remotes and only re-plans the sheet: the sheet's reload resets the remotes chosen
+  /// in it.
   @override
   Future<void> reloadRemotes() async {
     await _loadRemotes();
@@ -401,16 +412,35 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  /// Opens the Push sheet; nothing pushes before its Push.
+  /// Opens the Push sheet; nothing pushes before its Push. With a sheet open it keeps that sheet and counts the request
+  /// ([pushRequests]), so its window comes to the front.
   @override
   void openPush() {
+    if (_disposed) {
+      return;
+    }
+    if (_push != null) {
+      _pushRequests++;
+      _notify();
+      return;
+    }
     if (!canPush) {
       return;
     }
-    final model = PushSheetModel(sync: _sync, change: _changeTarget?.call(), syncing: _syncing, onPushed: _pushed);
+    final model = PushSheetModel(sync: _sync, change: _changeTarget?.call(), syncing: _syncing, onPushed: _pushed)
+      ..addListener(_sheetChanged);
     _push = model;
+    _pushRequests++;
     unawaited(model.load());
     _notify();
+  }
+
+  void _sheetChanged() {
+    final pushing = _push?.phase == PushSheetPhase.pushing;
+    if (pushing != _sheetPushing) {
+      _sheetPushing = pushing;
+      _notify();
+    }
   }
 
   /// Runs [request] at once, without the sheet (Story 10.44: the delete sheet's "now" choice): the project's dot reads
@@ -472,10 +502,16 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     },
   );
 
-  /// The sheet's exit ended: it is gone.
+  /// The sheet's window went: the sheet is gone. Nothing once this model is disposed (it disposed the sheet then).
   void pushSheetClosed() {
-    _push?.dispose();
+    if (_disposed) {
+      return;
+    }
+    _push
+      ?..removeListener(_sheetChanged)
+      ..dispose();
     _push = null;
+    _sheetPushing = false;
     _notify();
   }
 
@@ -578,7 +614,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _timer?.cancel();
     _graph.removeListener(_graphChanged);
     _pollChanged?.removeListener(_schedule);
-    _push?.dispose();
+    _push
+      ?..removeListener(_sheetChanged)
+      ..dispose();
+    _push = null;
     final ShellToastEntry? shown = _shown;
     if (shown != null) {
       // Its Retry or Undo would run on a disposed model.

@@ -18,6 +18,7 @@ import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
+import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
@@ -1120,6 +1121,84 @@ void main() {
       await tester.pump();
       await tester.pump(m.durPop);
     }
+
+    /// The shown name popover's material, in global coordinates.
+    Rect namePopover(WidgetTester tester) =>
+        tester.getRect(find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(ZsMenuMaterial)));
+
+    /// Where [graphRefPopoverOffset] puts a popover of [size] beside [card] at [chip], in global coordinates.
+    Offset placed(WidgetTester tester, Size size, Rect card, Rect? chip) {
+      final Rect overlay = tester.getRect(find.byType(Overlay).first);
+      return overlay.topLeft +
+          graphRefPopoverOffset(
+            overlay: overlay.size,
+            child: size,
+            card: card.shift(-overlay.topLeft),
+            chip: chip?.shift(-overlay.topLeft),
+          );
+    }
+
+    testWidgets('Story 11.31: Create bookmark here… from the bookmark circle is a popover beside the card at the chip, '
+        'nothing dimmed; ↩ creates', (tester) async {
+      await pump(tester, bookmarks: () async => _rows(tracked: false));
+      final GraphCardController c = cards(tester);
+      final Rect cardRect = c.cardRect!(_b)!;
+      final pill = Rect.fromCenter(center: tester.getCenter(card(_b)), width: 40, height: 16);
+      c.openBookmarks(_b, pill);
+      await settle(tester);
+      await tapRow(tester, 'Create bookmark here…');
+      expect(find.byType(ZsSheet), findsNothing);
+      expect(find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(BackdropFilter)), findsNothing);
+      final Rect popover = namePopover(tester);
+      expect(popover.width, 320);
+      expect(popover.topLeft, placed(tester, popover.size, cardRect, pill));
+      expect(find.text('↩ Create · Esc cancels'), findsOneWidget);
+      expect(find.text('Cancel'), findsNothing, reason: 'a popover has no Cancel button');
+      await tester.enterText(find.byType(EditableText), 'fix/a');
+      await tester.pump();
+      // ↩ in the field.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(actions.ran.last.command, 'jj bookmark create fix/a -r $_b');
+      expect(find.byType(GraphNameSheet), findsNothing);
+      await finish(tester);
+    });
+
+    testWidgets('Story 11.31: Create tag here… from the card menu hangs beside the card at its top − 11; Esc and a '
+        'click outside cancel', (tester) async {
+      await pump(tester);
+      final GraphCardController c = cards(tester);
+      final Rect cardRect = c.cardRect!(_side)!;
+      final at = Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0);
+      c.openMenu(_side, at);
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      final Rect popover = namePopover(tester);
+      expect(popover.topLeft, placed(tester, popover.size, cardRect, null));
+      await tester.enterText(find.byType(EditableText), 'v9');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(find.byType(GraphNameSheet), findsNothing);
+      expect(actions.ran, isEmpty, reason: 'Esc runs nothing');
+
+      c.openMenu(_side, at);
+      await settle(tester);
+      await tapRow(tester, 'Create tag here…');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      final Rect shown = namePopover(tester);
+      // Beside the popover, where no menu shows.
+      await tester.tapAt(Offset(shown.left - 4 < 0 ? shown.right + 4 : shown.left - 4, shown.bottom + 20));
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(find.byType(GraphNameSheet), findsNothing);
+      expect(actions.ran, isEmpty, reason: 'a click outside runs nothing');
+      await finish(tester);
+    });
 
     Future<void> confirmName(WidgetTester tester, String name) async {
       expect(find.byType(GraphNameSheet), findsOneWidget);

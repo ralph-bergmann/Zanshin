@@ -122,7 +122,7 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
     ]),
     glassBlur: ZsGlassFilter(blur: 18, saturate: 1.4),
     glassBlurStrong: ZsGlassFilter(blur: 22, saturate: 1.4),
-    scrimBlur: ZsGlassFilter(blur: 12, saturate: 1.2),
+    scrimBlur: null,
   );
 
   /// Paper under Multicolor.
@@ -177,7 +177,7 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
     ]),
     glassBlur: ZsGlassFilter(blur: 18, saturate: 1.4),
     glassBlurStrong: ZsGlassFilter(blur: 22, saturate: 1.4),
-    scrimBlur: ZsGlassFilter(blur: 12, saturate: 1.2),
+    scrimBlur: null,
   );
 
   /// The drop part of `--shadow-drag` on night (DS tokens/effects.css:30; paper :56).
@@ -237,7 +237,8 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
   /// `--glass-blur-strong`; null for `none` (DS tokens/effects.css:37).
   final ZsGlassFilter? glassBlurStrong;
 
-  /// `--scrim-blur`; null for `none` (DS tokens/effects.css:38).
+  /// `--scrim-blur`; null for `none` (DS tokens/effects.css:38), which it is in every appearance since sheets stopped
+  /// hiding the graph (sync #35).
   final ZsGlassFilter? scrimBlur;
 
   /// `--shadow-island` = `--fl-shadow` (DS tokens/effects.css:26; paper :52).

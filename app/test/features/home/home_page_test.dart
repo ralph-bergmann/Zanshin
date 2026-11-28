@@ -62,6 +62,9 @@ class _Actions implements AppWindowActions {
   Future<void> openRevsetConfigs() async => configurations++;
 
   @override
+  Future<void> openPush() async {}
+
+  @override
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
 }
 

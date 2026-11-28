@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: MIT
 
-import 'package:flutter/widgets.dart';
-import 'package:zanshin_ui/zanshin_ui.dart';
+import 'dart:async';
 
-import '../shell/calm_controller.dart';
-import '../shell/shell_controller.dart';
-import '../shell/shell_scope.dart';
-import 'push_sheet.dart';
-import 'push_sheet_model.dart';
+import 'package:flutter/widgets.dart';
+
+import '../window/app_window_actions.dart';
 import 'sync_model.dart';
 
-/// Mounts the Push sheet of [sync] over the window while one is open (Story 11.8): a [ZsSheet] in the root overlay,
-/// around [child] (the graph slot — not glass, so no glass mounts inside other glass). While it shows — its exit
-/// included — it holds the shell's calm scrolling (I1), released when it closes or this host unmounts.
-// WHY: the overlay and the calm hold of a shown sheet must end with this host, which is not keyed per project and
-// follows the next project's sync; an owner above it would keep the hold after the host leaves the tree.
+/// Opens the Push window for [sync]'s Push sheet (Story 11.31): around [child] (the graph slot), it turns each new
+/// request of [sync] ([SyncModel.pushRequests]) into [AppWindowActions.openPush], which opens the window or brings it to
+/// the front. The window itself shows the sheet; nothing is drawn over the project window.
+// WHY: SyncModel is project-scoped and cannot reach the window actions; the host lives in the project window, under
+// its AppWindowActionsScope, and keeps the last request it saw so a rebuild never reopens the window.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheetHost extends StatefulWidget {
-  /// The host of [sync]'s sheet around [child].
+  /// The opener of [sync]'s Push window around [child].
   const PushSheetHost({required this.sync, required this.child, super.key});
 
   /// The open repository's sync.
@@ -31,107 +28,65 @@ class PushSheetHost extends StatefulWidget {
 }
 
 class _PushSheetHostState extends State<PushSheetHost> {
-  late final _host = _PushSheetHostController(widget.sync);
-
-  @override
-  void initState() {
-    super.initState();
-    _host.attach();
-    // Catches up after the first frame.
-    WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _host.update() : null);
-  }
+  late final _requests = _PushRequests(widget.sync);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _host.follow(widget.sync, shell: ShellScope.maybeOf(context));
+    _requests.actions = AppWindowActionsScope.maybeOf(context);
   }
 
   @override
   void didUpdateWidget(PushSheetHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _host.follow(widget.sync, shell: ShellScope.maybeOf(context));
+    _requests.follow(widget.sync);
   }
 
   @override
   void dispose() {
-    _host.dispose();
+    _requests.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _host,
-    builder: (context, child) => OverlayPortal(
-      controller: _host.portal,
-      overlayLocation: OverlayChildLocation.rootOverlay,
-      overlayChildBuilder: (context) {
-        final PushSheetModel? sheet = _host.shown;
-        return sheet == null
-            ? const SizedBox.shrink()
-            : Positioned.fill(
-                child: PushSheet(model: sheet, onClosed: widget.sync.pushSheetClosed),
-              );
-      },
-      child: child,
-    ),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) => widget.child;
 }
 
-/// Follows the sync's open Push sheet: shows or hides it in the root overlay and holds the shell's calm scrolling while
-/// it shows. Notifies when the shown sheet changes, so the host rebuilds its overlay child.
-class _PushSheetHostController extends ChangeNotifier {
-  _PushSheetHostController(this._sync);
-
-  /// The overlay that shows the sheet.
-  final portal = OverlayPortalController();
-
-  /// The sheet the overlay shows, or null.
-  PushSheetModel? shown;
+/// Follows a sync's Push requests and turns each new one into [AppWindowActions.openPush].
+class _PushRequests {
+  _PushRequests(this._sync) : _seen = _sync.pushRequests {
+    _sync.addListener(_changed);
+  }
 
   SyncModel _sync;
 
-  /// The host's shell, which a shown sheet holds calm through.
-  ShellController? _shell;
-  CalmHold? _hold;
+  /// The last request seen; a rebuild or remount never counts as a new one.
+  int _seen;
 
-  /// Follows [next] instead, when the host gets another sync, and keeps the host's [shell].
-  void follow(SyncModel next, {required ShellController? shell}) {
-    _shell = shell;
-    if (_sync != next) {
-      _sync.removeListener(update);
-      _sync = next;
-      next.addListener(update);
-      update();
-    }
-  }
+  /// The window actions of the host's window; null outside one.
+  AppWindowActions? actions;
 
-  /// Starts following the sync.
-  void attach() => _sync.addListener(update);
-
-  /// Shows the sync's current sheet, or hides the overlay without one.
-  void update() {
-    final PushSheetModel? sheet = _sync.pushSheet;
-    if (identical(sheet, shown)) {
+  /// Follows [next] instead, when the host gets another sync.
+  void follow(SyncModel next) {
+    if (identical(next, _sync)) {
       return;
     }
-    shown = sheet;
-    notifyListeners();
-    if (sheet == null) {
-      _hold?.release();
-      _hold = null;
-      portal.hide();
-    } else {
-      _hold ??= _shell?.openSurface();
-      portal.show();
-    }
+    _sync.removeListener(_changed);
+    _sync = next..addListener(_changed);
+    _seen = next.pushRequests;
   }
 
-  @override
-  void dispose() {
-    _sync.removeListener(update);
-    _hold?.release();
-    super.dispose();
+  void dispose() => _sync.removeListener(_changed);
+
+  void _changed() {
+    final SyncModel sync = _sync;
+    final int requests = sync.pushRequests;
+    if (requests == _seen) {
+      return;
+    }
+    _seen = requests;
+    if (sync.pushSheet != null) {
+      unawaited(actions?.openPush());
+    }
   }
 }

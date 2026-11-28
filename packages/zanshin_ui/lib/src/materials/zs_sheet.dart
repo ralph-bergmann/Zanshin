@@ -12,18 +12,17 @@ import '../design/zs_motion.dart';
 import 'zs_surface.dart';
 import 'zs_surface_transition.dart';
 
-/// The modal sheet on its scrim, for the two short modal tasks, ConfirmDialog and Push (decision 16.17; DS
+/// The modal sheet on its scrim, for the short modal confirmations, ConfirmDialog (decision 16.17; DS
 /// components/surfaces/surfaces.css:26-30; Dialog.prompt.md:1, :7-8). It fills its parent, which places it over the
-/// window's content at `--z-dialog`; its content is ConfirmDialog's (11.11) or Push's (11.8).
+/// window's content at `--z-dialog`; its content is ConfirmDialog's (11.11).
 ///
-/// **Scrim:** `--scrim` blurred by `--scrim-blur` (σ 12, saturate 1.2) in a backdrop group of its own: it overlaps
-/// every island, and backdrop filters that overlap must not share a group (Claude's proposal; it is also the group a
-/// window of its own gets while its sheet shows). It fades in over `--dur-pop` on `--ease-state` and out over
-/// `--dur-exit-lg` on `--ease-exit` without an opacity layer above the filter (Claude's proposal): the colour layer
-/// and the sheet fade by the fade value a, and the blur through the filter's alpha f = a·(1 − Lα) / (1 − a·Lα), Lα
-/// the `--scrim` colour's alpha — exactly CSS opacity a over the whole scrim (f is 0 at a = 0 and 1 at a = 1). A
-/// click on it does nothing and reaches nothing beneath; it hides the semantics beneath it until the exit starts.
-/// Under reduce transparency and increased contrast it has no blur and the darker scrim colour of the tokens.
+/// **Scrim:** `--scrim` dims the window and does not blur it, so the graph stays readable behind the sheet (sync #35):
+/// `--scrim-blur` is `none` in every appearance. Should a token set it again, the blur sits in a backdrop group of its
+/// own, since backdrop filters that overlap must not share a group, and follows the fade through the filter's alpha
+/// f = a·(1 − Lα) / (1 − a·Lα), Lα the `--scrim` colour's alpha — exactly CSS opacity a over the whole scrim. The
+/// scrim fades in over `--dur-pop` on `--ease-state` and out over `--dur-exit-lg` on `--ease-exit`. A click on it does
+/// nothing and reaches nothing beneath; it hides the semantics beneath it until the exit starts. Under reduce
+/// transparency and increased contrast it takes the darker scrim colour of the tokens.
 ///
 /// **Sheet:** [ZsSurface] with `--fl-sheen` over `--fl-bg-solid`, a 1 px `--fl-border`, `--shadow-dialog` and
 /// `--radius-dialog`, clipped, centred, [width] × [height] (its content's size where null) but at most the parent

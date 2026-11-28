@@ -11,6 +11,7 @@ import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_drag.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
+import 'package:zanshin/src/features/graph/graph_ref_popover.dart';
 import 'package:zanshin/src/features/graph/graph_shown_view.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/pinned_panel.dart';
@@ -627,10 +628,24 @@ void main() {
       expect(find.text('Delete…'), findsOneWidget);
       expect(find.text('Rename…'), findsOneWidget);
       expect(find.text('Copy name'), findsOneWidget);
+      // The row's own box, inside the tile's spacing.
+      final Rect row = tester.getRect(find.ancestor(of: _text('main'), matching: find.byType(ZsMenuAnchor)).first);
       await tester.tap(find.text('Rename…'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Rename main'), findsOneWidget);
+      // Story 11.31: a popover beside the row, nothing dimmed; measured once its entrance ended.
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ZsSheet), findsNothing);
+      final Rect popover = tester.getRect(
+        find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(ZsMenuMaterial)),
+      );
+      final Rect overlay = tester.getRect(find.byType(Overlay).first);
+      expect(
+        popover.topLeft,
+        overlay.topLeft +
+            graphRefPopoverOffset(overlay: overlay.size, child: popover.size, card: row.shift(-overlay.topLeft)),
+      );
       final TextEditingValue start = tester
           .widget<EditableText>(find.descendant(of: find.byType(GraphNameSheet), matching: find.byType(EditableText)))
           .controller
@@ -643,6 +658,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('jj bookmark rename main trunk'), findsOneWidget);
+      // ↩ in the field: the text input's done action, as the platform sends it.
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));

@@ -13,24 +13,26 @@ import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
-/// The Push sheet (Story 11.8 item 7; DS components/push/PushDialog.{jsx,prompt.md}; push.css), over [model]: the
-/// remote chips, the rows with their per-remote lines, the bulk choices, the change row, the notes, and the footer's
-/// exact command with Cancel and the gold Push (Done after a partial push). Focus starts on Push; ↩ pushes except from
-/// the name field (in done it is Done); Esc and Cancel cancel, not while pushing; a click beside it does nothing.
+/// The Push window's content (Story 11.8 item 7, Story 11.31; DS components/push/PushDialog.{jsx,prompt.md}; push.css;
+/// Feedback Study 4c), over [model]: the window header with the title and the remote chips, the rows with their
+/// per-remote lines, the bulk choices, the change row, the notes, and the footer's exact command with Cancel and the
+/// gold Push (Done after a partial push). Focus starts on Push; ↩ pushes except from the name field (in done it is
+/// Done); Esc and Cancel cancel, not while pushing. The body takes its natural height, or fills the window when
+/// [fill] is set (the user resized it).
 // WHY: Flutter needs a State for the sheet's FocusNodes, the name field's text controller and the scroll controller.
 // ignore: extra_lints/avoid_stateful_widget
 class PushSheet extends StatefulWidget {
-  /// The sheet of [model]; [onClosed] runs once its exit ends.
-  const PushSheet({required this.model, this.onClosed, super.key});
+  /// The content of [model].
+  const PushSheet({required this.model, this.fill = false, super.key});
 
-  /// The sheet's width (DS PushDialog.jsx:60).
+  /// The window's width (DS PushDialog.jsx:60).
   static const double width = 560;
 
   /// The sheet's state.
   final PushSheetModel model;
 
-  /// Runs once the exit ends.
-  final VoidCallback? onClosed;
+  /// Whether the body fills the window instead of taking its natural height.
+  final bool fill;
 
   @override
   State<PushSheet> createState() => _PushSheetState();
@@ -38,6 +40,16 @@ class PushSheet extends StatefulWidget {
 
 class _PushSheetState extends State<PushSheet> {
   late final _sheet = _PushSheetController(widget.model);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _sheet.push.requestFocus();
+      }
+    });
+  }
 
   @override
   void didUpdateWidget(PushSheet oldWidget) {
@@ -58,38 +70,40 @@ class _PushSheetState extends State<PushSheet> {
       final PushSheetModel model = widget.model;
       _sheet.showGeneratedName();
       final AppLocalizations strings = context.l10n;
-      return ZsSheet(
-        semanticLabel: strings.pushSheetTitle,
-        onCancel: model.cancel,
-        busy: model.phase == PushSheetPhase.pushing,
-        closing: model.closing,
-        onClosed: widget.onClosed,
-        initialFocus: _sheet.push,
-        width: PushSheet.width,
+      return FocusScope(
+        autofocus: true,
         child: CallbackShortcuts(
           bindings: <ShortcutActivator, VoidCallback>{
             const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
             const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
+            const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
           },
           child: Semantics(
             identifier: 'push-sheet',
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _Header(model: model),
-                Flexible(
-                  child: ZsScrollArea(
-                    controller: _sheet.scroll,
-                    child: SingleChildScrollView(
+            container: true,
+            explicitChildNodes: true,
+            child: ZsWindowScaffold(
+              title: strings.pushSheetTitle,
+              // The remotes may take three quarters of the header beside the title.
+              header: <Widget>[Flexible(flex: 3, child: _Remotes(model: model))],
+              body: Column(
+                mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Flexible(
+                    fit: widget.fill ? FlexFit.tight : FlexFit.loose,
+                    child: ZsScrollArea(
                       controller: _sheet.scroll,
-                      padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
-                      child: _Body(model: model, name: _sheet.name, nameFocus: _sheet.nameFocus),
+                      child: SingleChildScrollView(
+                        controller: _sheet.scroll,
+                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                        child: _Body(model: model, name: _sheet.name, nameFocus: _sheet.nameFocus),
+                      ),
                     ),
                   ),
-                ),
-                _Footer(model: model, push: _sheet.push),
-              ],
+                  _Footer(model: model, push: _sheet.push),
+                ],
+              ),
             ),
           ),
         ),
@@ -146,9 +160,9 @@ class _PushSheetController {
   }
 }
 
-/// The title and the remote chips.
-class _Header extends StatelessWidget {
-  const _Header({required this.model});
+/// The window header's "to" and the remote chips; the window scaffold shows the title.
+class _Remotes extends StatelessWidget {
+  const _Remotes({required this.model});
 
   final PushSheetModel model;
 
@@ -173,37 +187,28 @@ class _Header extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-      child: Row(
-        spacing: 12,
-        children: <Widget>[
-          Text(
-            strings.pushSheetTitle,
-            style: ZsType.control.copyWith(
-              fontSize: ZsType.fsLg,
-              fontWeight: FontWeight.w600,
-              fontVariations: const <FontVariation>[FontVariation.weight(600)],
-              color: colors.text,
-            ),
-          ),
-          const Spacer(),
-          Text(
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.only(right: 2),
+          child: Text(
             strings.pushSheetTo,
             style: ZsType.body.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
           ),
-          Flexible(
-            child: Wrap(
+        ),
+        // Many or long remote names scroll sideways inside the header instead of overflowing it.
+        Flexible(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               spacing: 6,
-              runSpacing: 6,
-              alignment: WrapAlignment.end,
-              children: <Widget>[
-                for (final String remote in model.remoteNames) remoteChip(remote),
-              ],
+              children: <Widget>[for (final String remote in model.remoteNames) remoteChip(remote)],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

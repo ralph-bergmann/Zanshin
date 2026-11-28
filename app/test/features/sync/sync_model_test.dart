@@ -524,11 +524,17 @@ void main() {
     expect((rig.model.hasRemote, rig.model.canPush, rig.model.canFetch), (true, true, true));
   });
 
-  _rigTest("a new operation re-reads the model's remotes and leaves an open Push sheet's choice alone", (tester) async {
+  _rigTest("a new operation re-reads the model's remotes and re-plans an open Push sheet, its remotes and ticks kept", (
+    tester,
+  ) async {
     final rig = _Rig(
       configure: (sync) => sync
         ..names = <String>['origin', 'fork']
-        ..pushRemoteNames = <String>['origin', 'fork'],
+        ..pushRemoteNames = <String>['origin', 'fork']
+        ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+          for (final String remote in request.remotes ?? const <String>['origin', 'fork'])
+            remote: <PushRef>[pushRef('main'), pushRef('feature')],
+        }),
     );
     final source = ScriptedGraphSource(respond: bookmarkLayout);
     rig.graph.init(source);
@@ -543,7 +549,11 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump();
     }
+    const PushRowKey feature = (kind: PushRefKind.bookmark, name: 'feature');
+    sheet.toggle(feature);
     expect(sheet.chosen, <String>['origin']);
+    expect((sheet.mode, sheet.sent(feature)), (PushMode.custom, false));
+    final int plansBefore = rig.sync.log.where((entry) => entry.endsWith('--dry-run')).length;
 
     rig.sync
       ..names = <String>['origin', 'fork', 'mirror']
@@ -555,7 +565,34 @@ void main() {
       await tester.pump();
     }
     expect(rig.model.pushRemotes, <String>['origin', 'fork', 'mirror']);
-    expect(sheet.chosen, <String>['origin'], reason: 'the sheet was not read again');
+    expect(
+      rig.sync.log.where((entry) => entry.endsWith('--dry-run')).length,
+      greaterThan(plansBefore),
+      reason: 'the preview read again at the new operation',
+    );
+    expect(sheet.phase, PushSheetPhase.ready);
+    expect(sheet.chosen, <String>['origin'], reason: 'the remotes chosen in the sheet stay');
+    expect((sheet.mode, sheet.sent(feature)), (PushMode.custom, false), reason: 'the ticks stay');
+    expect(sheet.sent((kind: PushRefKind.bookmark, name: 'main')), isTrue);
+  });
+
+  _rigTest('with the Push sheet open, Fetch is off and Push stays enabled; Push again keeps the sheet and counts it', (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.pump();
+    rig.model.openPush();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    final PushSheetModel sheet = rig.model.pushSheet!;
+    expect((rig.model.canFetch, rig.model.canPush, rig.model.pushRequests), (false, true, 1));
+    rig.model.openPush();
+    expect(rig.model.pushSheet, same(sheet));
+    expect(rig.model.pushRequests, 2);
+    rig.model.pushSheetClosed();
+    expect(rig.model.pushSheet, isNull);
+    expect(rig.model.canFetch, isTrue, reason: 'Fetch comes back once the window closed');
   });
 
   _rigTest('reloadRemotes re-reads an open, idle Push sheet', (tester) async {

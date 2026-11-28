@@ -3980,11 +3980,17 @@ abstract class AppLocalizations {
   /// **'Revision'**
   String get nameSheetRevisionLabel;
 
-  /// Name sheet button: closes it without running anything.
+  /// Name popover and move picker: the dim line under the title naming the change the verb acts on; the change's subject follows it.
   ///
   /// In en, this message translates to:
-  /// **'Cancel'**
-  String get nameSheetCancel;
+  /// **'on {id}'**
+  String nameSheetOn(String id);
+
+  /// Name popover and move picker footer: the keys, left of the small confirm button. verb is the confirm button's label.
+  ///
+  /// In en, this message translates to:
+  /// **'↩ {verb} · Esc cancels'**
+  String nameSheetHint(String verb);
 
   /// Name sheet confirm button: jj bookmark rename.
   ///

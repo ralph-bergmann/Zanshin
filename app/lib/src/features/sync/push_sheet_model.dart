@@ -246,6 +246,10 @@ class PushSheetModel extends ChangeNotifier {
   /// Reads the remotes again ([load]) after they changed elsewhere; nothing while the sheet is busy or leaves.
   Future<void> reloadRemotes() => _busy || _closing ? Future<void>.value() : load();
 
+  /// Plans again with the chosen remotes, mode and ticks kept, after the graph landed at a new operation; nothing while
+  /// the sheet is busy (loading, pushing, done or fixing) or leaves.
+  Future<void> replan() => _busy || _closing ? Future<void>.value() : _replan();
+
   /// Chooses [remote] in or out; the last chosen remote stays.
   void toggleRemote(String remote) {
     if (_busy) {
