@@ -60,10 +60,8 @@ class RememberedWindowController extends WindowControllerMacOS {
   final String key;
 
   /// Moves the traffic lights' centre line to [buttonMidY] native points from the window's top edge (a zoom change).
-  Future<void> placeButtons(double buttonMidY) => windowFramesChannel.invokeMethod<void>(
-    'placeButtons',
-    placeButtonsArguments(window: windowHandle.address, buttonMidY: buttonMidY),
-  );
+  Future<void> placeButtons(double buttonMidY) =>
+      sendPlaceButtons(window: windowHandle.address, buttonMidY: buttonMidY);
 }
 
 /// The chrome the runner gives a window (Story 11.12 item 2).
@@ -124,6 +122,16 @@ Map<String, Object> placeButtonsArguments({required int window, required double 
   'window': window,
   'buttonMidY': buttonMidY,
 };
+
+/// Sends `placeButtons` with [placeButtonsArguments] on [windowFramesChannel]: the runner moves the traffic lights of
+/// the NSWindow handle [window] to [buttonMidY].
+Future<void> sendPlaceButtons({required int window, required double buttonMidY}) => windowFramesChannel
+    .invokeMethod<void>('placeButtons', placeButtonsArguments(window: window, buttonMidY: buttonMidY));
+
+/// Sends `follow` on [windowFramesChannel]: the runner moves the open dialog with the NSWindow handle [window] over
+/// the visible project window when it sits on another display.
+Future<void> sendFollow({required int window}) =>
+    windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': window});
 
 /// The channel the remembered controllers restore their frames over; the runner also calls `reopen` on it.
 const windowFramesChannel = MethodChannel('zanshin/window_frames');

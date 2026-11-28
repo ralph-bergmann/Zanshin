@@ -6,11 +6,13 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/remembered_window_controller.dart' show windowFramesChannel;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_windows.dart';
@@ -384,6 +386,30 @@ void main() {
 
       expect(projects.isActivated, isTrue);
     });
+  });
+
+  testWidgets('the real follower and placer send nothing for a controller that is not a remembered one', (
+    tester,
+  ) async {
+    final (_, AppWindows windows, _, _) = newWindows();
+    await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+    await windows.openOrActivate(
+      key: projectsWindowKey,
+      title: 'Projects',
+      builder: _nothing,
+      dialog: projectsWindowSpec,
+    );
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(windowFramesChannel, null));
+
+    await followRememberedDialog(windows.controllerOf(projectsWindowKey)! as DialogWindowController);
+    await placeRememberedWindowButtons(windows.controllerOf(mainWindowKey)! as WindowController, 30);
+
+    expect(calls, isEmpty);
   });
 
   testWidgets('two opens of one key at once make one window', (tester) async {

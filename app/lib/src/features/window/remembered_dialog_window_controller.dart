@@ -58,6 +58,5 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS {
 
   /// Asks the runner to move this open window over the visible project window when it sits on another display; on
   /// the project window's display it stays where it is.
-  Future<void> follow() =>
-      windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': windowHandle.address});
+  Future<void> follow() => sendFollow(window: windowHandle.address);
 }
