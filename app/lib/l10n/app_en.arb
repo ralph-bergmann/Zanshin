@@ -2619,22 +2619,77 @@
   "@pushSheetBookmarksAndTags": {"description": "The Push sheet's list heading when it lists tags."},
   "pushSheetBare": "As jj git push",
   "@pushSheetBare": {"description": "Bulk choice: what jj git push alone sends."},
-  "pushSheetBareTooltip": "Tracked bookmarks and tags in {revset}, to {remotes}",
+  "pushSheetBareTooltip": "What jj git push sends without options: the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you track, on the commits between {remotes} and @.",
   "@pushSheetBareTooltip": {
-    "description": "Tooltip of the As-jj-git-push choice; revset is the evaluated revsets.git-push.",
-    "placeholders": {"revset": {"type": "String", "example": "remote_bookmarks(remote=origin)..@"}, "remotes": {"type": "String", "example": "origin"}}
+    "description": "Tooltip of the As-jj-git-push choice with the default revsets.git-push; kinds is 'tag' while the sheet lists tags; remotes are the chosen remotes joined by ' / '.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}, "remotes": {"type": "String", "example": "origin"}}
   },
-  "pushSheetBareTooltipNoRevset": "Tracked bookmarks and tags in revsets.git-push, to {remotes}",
-  "@pushSheetBareTooltipNoRevset": {
-    "description": "Tooltip of the As-jj-git-push choice while the revset is unknown.",
-    "placeholders": {"remotes": {"type": "String", "example": "origin"}}
+  "pushSheetBareTooltipRevset": "What jj git push sends without options: the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you track, on the commits in {revset}.",
+  "@pushSheetBareTooltipRevset": {
+    "description": "Tooltip of the As-jj-git-push choice with a configured revsets.git-push; kinds is 'tag' while the sheet lists tags.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}, "revset": {"type": "String", "example": "trunk()..@"}}
   },
   "pushSheetTracked": "Tracked",
   "@pushSheetTracked": {"description": "Bulk choice: --tracked."},
+  "pushSheetTrackedTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send — on any branch, not only up to @.",
+  "@pushSheetTrackedTooltip": {
+    "description": "Tooltip of the Tracked choice (--tracked); kinds is 'tag' while the sheet lists tags.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}}
+  },
   "pushSheetAll": "All",
   "@pushSheetAll": {"description": "Bulk choice: --all."},
+  "pushSheetAllTooltip": "Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, new ones too — jj tracks them.",
+  "@pushSheetAllTooltip": {
+    "description": "Tooltip of the All choice (--all); kinds is 'tag' while the sheet lists tags.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}}
+  },
   "pushSheetDeleted": "Deleted",
   "@pushSheetDeleted": {"description": "Bulk choice: --deleted."},
+  "pushSheetDeletedTooltip": "Deletes on {remotes} the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you deleted here (only the ones you track).",
+  "@pushSheetDeletedTooltip": {
+    "description": "Tooltip of the Deleted choice (--deleted); kinds is 'tag' while the sheet lists tags; remotes are the chosen remotes joined by ' / '.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}, "remotes": {"type": "String", "example": "origin"}}
+  },
+  "pushSheetNothingToPush": "Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}.",
+  "@pushSheetNothingToPush": {
+    "description": "The Push sheet with nothing to send and no change row; kinds is 'tag' while the sheet lists tags.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}}
+  },
+  "pushSheetNothingToPushOrChange": "Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}, or push {rev} as a new one.",
+  "@pushSheetNothingToPushOrChange": {
+    "description": "The Push sheet with nothing to send and a change row; kinds is 'tag' while the sheet lists tags; rev is @ or a change id.",
+    "placeholders": {"kinds": {"type": "String", "example": "bookmark"}, "rev": {"type": "String", "example": "@"}}
+  },
+  "pushSheetBehind": "behind",
+  "@pushSheetBehind": {"description": "A remote's line for a ref whose untracked remote counterpart is ahead of it."},
+  "pushSheetDiverged": "diverged",
+  "@pushSheetDiverged": {"description": "A remote's line for a ref whose untracked remote counterpart diverged from it."},
+  "pushUntrackedRemoteAhead": "{remote}’s {name} is ahead of yours — there is nothing to push.",
+  "@pushUntrackedRemoteAhead": {
+    "description": "Note under a row whose untracked remote counterpart descends from the local one.",
+    "placeholders": {"remote": {"type": "String", "example": "origin"}, "name": {"type": "String", "example": "docs"}}
+  },
+  "pushUntrackedDiverged": "{remote} already has a different {name}.",
+  "@pushUntrackedDiverged": {
+    "description": "Note under a row whose untracked remote counterpart diverged from the local one.",
+    "placeholders": {"remote": {"type": "String", "example": "origin"}, "name": {"type": "String", "example": "fix"}}
+  },
+  "pushFixBringIn": "Bring it in",
+  "@pushFixBringIn": {"description": "Action chip that tracks the untracked remote bookmark or tag of the row's name."},
+  "pushFixBringInAheadTooltip": "Moves your {name} forward to {remote}’s.",
+  "@pushFixBringInAheadTooltip": {
+    "description": "Tooltip of Bring it in when the remote's ref is ahead of the local one.",
+    "placeholders": {"name": {"type": "String", "example": "docs"}, "remote": {"type": "String", "example": "origin"}}
+  },
+  "pushFixBringInDivergedTooltip": "Your {name} then holds both, as a conflict you resolve in the graph.",
+  "@pushFixBringInDivergedTooltip": {
+    "description": "Tooltip of Bring it in when the remote's ref diverged from the local one.",
+    "placeholders": {"name": {"type": "String", "example": "fix"}}
+  },
+  "pushFixRename": "Rename mine…",
+  "@pushFixRename": {"description": "Action chip that opens the name popover to rename the local bookmark."},
+  "pushFixRenameTooltip": "Pushes yours under another name.",
+  "@pushFixRenameTooltip": {"description": "Tooltip of Rename mine…."},
   "pushSheetTag": "TAG",
   "@pushSheetTag": {"description": "Marks a tag row in the Push sheet."},
   "pushSheetNotSent": "not sent",

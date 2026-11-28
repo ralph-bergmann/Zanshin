@@ -4013,6 +4013,116 @@ pub mod zanshin {
             since = "2.0.0",
             note = "Use associated constants instead. This will no longer be generated in 2021."
         )]
+        pub const ENUM_MIN_PUSH_UNTRACKED: u8 = 0;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        pub const ENUM_MAX_PUSH_UNTRACKED: u8 = 4;
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
+        #[allow(non_camel_case_types)]
+        pub const ENUM_VALUES_PUSH_UNTRACKED: [PushUntracked; 5] = [
+            PushUntracked::None,
+            PushUntracked::Equal,
+            PushUntracked::LocalAhead,
+            PushUntracked::RemoteAhead,
+            PushUntracked::Diverged,
+        ];
+
+        /// How an untracked remote ref relates to the local ref of the same name, by ancestry: `Equal`,
+        /// `LocalAhead` (the local ref descends from it), `RemoteAhead` (it descends from the local ref),
+        /// `Diverged`. `None = 0` (the absent-field default) = not an untracked ref, or one of its two
+        /// targets is not a single commit. Member order IS the wire value — APPEND only.
+        #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+        #[repr(transparent)]
+        pub struct PushUntracked(pub u8);
+        #[allow(non_upper_case_globals)]
+        impl PushUntracked {
+            pub const None: Self = Self(0);
+            pub const Equal: Self = Self(1);
+            pub const LocalAhead: Self = Self(2);
+            pub const RemoteAhead: Self = Self(3);
+            pub const Diverged: Self = Self(4);
+
+            pub const ENUM_MIN: u8 = 0;
+            pub const ENUM_MAX: u8 = 4;
+            pub const ENUM_VALUES: &'static [Self] = &[
+                Self::None,
+                Self::Equal,
+                Self::LocalAhead,
+                Self::RemoteAhead,
+                Self::Diverged,
+            ];
+            /// Returns the variant's name or "" if unknown.
+            pub fn variant_name(self) -> Option<&'static str> {
+                match self {
+                    Self::None => Some("None"),
+                    Self::Equal => Some("Equal"),
+                    Self::LocalAhead => Some("LocalAhead"),
+                    Self::RemoteAhead => Some("RemoteAhead"),
+                    Self::Diverged => Some("Diverged"),
+                    _ => None,
+                }
+            }
+        }
+        impl ::core::fmt::Debug for PushUntracked {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter) -> ::core::fmt::Result {
+                if let Some(name) = self.variant_name() {
+                    f.write_str(name)
+                } else {
+                    f.write_fmt(format_args!("<UNKNOWN {:?}>", self.0))
+                }
+            }
+        }
+        impl<'a> ::flatbuffers::Follow<'a> for PushUntracked {
+            type Inner = Self;
+            #[inline]
+            unsafe fn follow(buf: &'a [u8], loc: usize) -> Self::Inner {
+                let b = unsafe { ::flatbuffers::read_scalar_at::<u8>(buf, loc) };
+                Self(b)
+            }
+        }
+
+        impl ::flatbuffers::Push for PushUntracked {
+            type Output = PushUntracked;
+            #[inline]
+            unsafe fn push(&self, dst: &mut [u8], _written_len: usize) {
+                unsafe { ::flatbuffers::emplace_scalar::<u8>(dst, self.0) };
+            }
+        }
+
+        impl ::flatbuffers::EndianScalar for PushUntracked {
+            type Scalar = u8;
+            #[inline]
+            fn to_little_endian(self) -> u8 {
+                self.0.to_le()
+            }
+            #[inline]
+            #[allow(clippy::wrong_self_convention)]
+            fn from_little_endian(v: u8) -> Self {
+                let b = u8::from_le(v);
+                Self(b)
+            }
+        }
+
+        impl<'a> ::flatbuffers::Verifiable for PushUntracked {
+            #[inline]
+            fn run_verifier(
+                v: &mut ::flatbuffers::Verifier,
+                pos: usize,
+            ) -> Result<(), ::flatbuffers::InvalidFlatbuffer> {
+                u8::run_verifier(v, pos)
+            }
+        }
+
+        impl ::flatbuffers::SimpleToVerifyInSlice for PushUntracked {}
+        #[deprecated(
+            since = "2.0.0",
+            note = "Use associated constants instead. This will no longer be generated in 2021."
+        )]
         pub const ENUM_MIN_FILE_TYPE: i8 = 0;
         #[deprecated(
             since = "2.0.0",
@@ -33061,9 +33171,10 @@ pub mod zanshin {
         #[derive(Copy, Clone, PartialEq)]
 
         /// One ref of a remote's plan. `before` / `after` are full commit hex ids — ABSENT when the ref
-        /// is absent on that side, or the ref is refused as conflicted or untracked; `action` is the move
-        /// in jj's words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT
-        /// for such a refused ref.
+        /// is absent on that side, or the ref is refused as conflicted or untracked (except an untracked
+        /// one whose local ref is ahead: the remote's and the local commit); `action` is the move in jj's
+        /// words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT for
+        /// such a refused ref. `untracked` = the ancestry class of a ref refused as `RemoteUntracked`.
         /// `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
         /// named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
         /// `status` / `status_reason` after a real push.
@@ -33100,6 +33211,7 @@ pub mod zanshin {
             pub const VT_BEFORE_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 28;
             pub const VT_AFTER_CHANGE_ID: ::flatbuffers::VOffsetT = 30;
             pub const VT_AFTER_CHANGE_PREFIX_LEN: ::flatbuffers::VOffsetT = 32;
+            pub const VT_UNTRACKED: ::flatbuffers::VOffsetT = 34;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -33143,6 +33255,7 @@ pub mod zanshin {
                 if let Some(x) = args.name {
                     builder.add_name(x);
                 }
+                builder.add_untracked(args.untracked);
                 builder.add_status(args.status);
                 builder.add_path(args.path);
                 builder.add_kind(args.kind);
@@ -33304,6 +33417,17 @@ pub mod zanshin {
                         .unwrap()
                 }
             }
+            #[inline]
+            pub fn untracked(&self) -> PushUntracked {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab
+                        .get::<PushUntracked>(PushRef::VT_UNTRACKED, Some(PushUntracked::None))
+                        .unwrap()
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for PushRef<'_> {
@@ -33348,6 +33472,7 @@ pub mod zanshin {
                         false,
                     )?
                     .visit_field::<u32>("after_change_prefix_len", Self::VT_AFTER_CHANGE_PREFIX_LEN, false)?
+                    .visit_field::<PushUntracked>("untracked", Self::VT_UNTRACKED, false)?
                     .finish();
                 Ok(())
             }
@@ -33368,6 +33493,7 @@ pub mod zanshin {
             pub before_change_prefix_len: u32,
             pub after_change_id: Option<::flatbuffers::WIPOffset<&'a str>>,
             pub after_change_prefix_len: u32,
+            pub untracked: PushUntracked,
         }
         impl<'a> Default for PushRefArgs<'a> {
             #[inline]
@@ -33388,6 +33514,7 @@ pub mod zanshin {
                     before_change_prefix_len: 0,
                     after_change_id: None,
                     after_change_prefix_len: 0,
+                    untracked: PushUntracked::None,
                 }
             }
         }
@@ -33477,6 +33604,11 @@ pub mod zanshin {
                     .push_slot::<u32>(PushRef::VT_AFTER_CHANGE_PREFIX_LEN, after_change_prefix_len, 0);
             }
             #[inline]
+            pub fn add_untracked(&mut self, untracked: PushUntracked) {
+                self.fbb_
+                    .push_slot::<PushUntracked>(PushRef::VT_UNTRACKED, untracked, PushUntracked::None);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> PushRefBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 PushRefBuilder {
@@ -33509,6 +33641,7 @@ pub mod zanshin {
                 ds.field("before_change_prefix_len", &self.before_change_prefix_len());
                 ds.field("after_change_id", &self.after_change_id());
                 ds.field("after_change_prefix_len", &self.after_change_prefix_len());
+                ds.field("untracked", &self.untracked());
                 ds.finish()
             }
         }

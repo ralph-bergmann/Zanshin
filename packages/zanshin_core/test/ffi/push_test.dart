@@ -262,6 +262,32 @@ void main() {
       expect((bare.beforeChangeId, bare.beforeChangePrefixLen), (null, 0), reason: 'absent is null and 0');
     });
 
+    test('the untracked ancestry class decodes; None and absent are null', () {
+      PushUntracked? decode(fbs.PushUntracked? wire) => decodeGitPushResultEnvelope(
+        _envelope(
+          fbs.GitPushResultObjectBuilder(
+            newOpId: 'op',
+            remotes: [
+              fbs.PushRemoteObjectBuilder(
+                name: 'origin',
+                refs: [fbs.PushRefObjectBuilder(kind: fbs.PushRefKind.Bookmark, name: 'side', untracked: wire)],
+              ),
+            ],
+          ),
+        ),
+      ).remotes.single.refs.single.untracked;
+      for (final (fbs.PushUntracked? wire, PushUntracked? dart) in [
+        (null, null),
+        (fbs.PushUntracked.None, null),
+        (fbs.PushUntracked.Equal, PushUntracked.equal),
+        (fbs.PushUntracked.LocalAhead, PushUntracked.localAhead),
+        (fbs.PushUntracked.RemoteAhead, PushUntracked.remoteAhead),
+        (fbs.PushUntracked.Diverged, PushUntracked.diverged),
+      ]) {
+        expect(decode(wire), dart, reason: '$wire');
+      }
+    });
+
     test('every failure kind and an empty result decode', () {
       for (final (fbs.PushFailureKind wire, PushFailureKind dart) in [
         (fbs.PushFailureKind.RefRefused, PushFailureKind.refRefused),

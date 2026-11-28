@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
 import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
@@ -23,7 +24,10 @@ typedef SyncRun = Future<T> Function<T>(Future<T> Function() run);
 ///   "skipped" with jj's reason and hint and never changes the command — unless the skip is a commit check the user
 ///   allowed, which the flag then sends. A hand toggle switches to the custom mode with the ticked set; a row is
 ///   tickable by hand only while naming it is not refused on any chosen remote ([PushRef.explicitRefusal]) and every
-///   reason jj refuses its commit for is allowed.
+///   reason jj refuses its commit for is allowed. A new remote ref is no refusal: `--bookmark` / `--tag` tracks it.
+/// - **Untracked same-name refs** ([PushRef.untracked]): one that is equal or behind the local ref ticks, and [push]
+///   tracks it first ([tracks], one `jj bookmark track` / `jj tag track` per remote); one the remote is ahead of, or
+///   that diverged, cannot be ticked ([blockedOf]) and offers its actions.
 /// - **Change row:** the selection, else @: `--change <rev>`, or `--named <name>=<rev>` once the generated name is
 ///   edited; ticking it switches to the custom mode. It is checked like a named ref, by its own dry run.
 /// - **Allow chips** set a flag for every commit; it is written while a sent ref or the ticked change needs it.
@@ -186,24 +190,87 @@ class PushSheetModel extends ChangeNotifier {
     );
   }
 
+  /// The tracking [push] runs before the push: for each sent row, every remote whose same-name ref it does not track
+  /// and that is equal to or behind the local ref — one `jj bookmark track` / `jj tag track` each, in row order. Only
+  /// rows named by hand: a bulk mode sends what its plan pushes, as the bare flag says.
+  List<PushTrack> get tracks => <PushTrack>[
+    if (_mode == PushMode.custom)
+      for (final PushRowKey key in _rows)
+        if (sent(key)) ..._tracksOf(key),
+  ];
+
+  /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
+  Iterable<PushTrack> _tracksOf(PushRowKey key) sync* {
+    for (final MapEntry<String, PushUntracked>(key: remote, value: untracked) in untrackedOf(key).entries) {
+      if (untracked == PushUntracked.equal || untracked == PushUntracked.localAhead) {
+        yield _track(key, remote);
+      }
+    }
+  }
+
+  /// The dry run that checks the current command: the request without the rows [tracks] covers; null when nothing
+  /// is left to check.
+  // shortcut: a dry run cannot simulate `jj bookmark track` (the bridge has no such flag), so a to-track row is
+  // covered by its ancestry class alone; a commit the real push refuses comes back as the push's error.
+  PushRequest? get _dryRun {
+    final PushRequest full = request.asDryRun;
+    final tracked = <PushRowKey>{for (final PushTrack track in tracks) track.key};
+    if (tracked.isEmpty) {
+      return full;
+    }
+    final dry = PushRequest(
+      remotes: full.remotes,
+      mode: full.mode,
+      bookmarks: <String>[
+        for (final String name in full.bookmarks)
+          if (!tracked.contains((kind: PushRefKind.bookmark, name: name))) name,
+      ],
+      tags: <String>[
+        for (final String name in full.tags)
+          if (!tracked.contains((kind: PushRefKind.tag, name: name))) name,
+      ],
+      changes: full.changes,
+      named: full.named,
+      allowEmptyDescription: full.allowEmptyDescription,
+      allowPrivate: full.allowPrivate,
+      allowConflicts: full.allowConflicts,
+      dryRun: true,
+    );
+    final bool nothing = dry.bookmarks.isEmpty && dry.tags.isEmpty && dry.changes.isEmpty && dry.named.isEmpty;
+    return nothing ? null : dry;
+  }
+
   /// Whether nothing would be sent.
   bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
 
   /// Whether the current command's dry run is still out.
-  bool get checking => _phase == PushSheetPhase.ready && !empty && _checked != request.asDryRun;
+  bool get checking {
+    final PushRequest? dry = _dryRun;
+    return _phase == PushSheetPhase.ready && !empty && dry != null && _checked != dry;
+  }
 
-  /// The current command's dry-run failure, jj's text; null when it passed or still runs.
-  String? get checkError => _checked == request.asDryRun ? _checkError : null;
+  /// The current command's dry-run failure, jj's text; null when it passed, still runs or has nothing to check.
+  String? get checkError {
+    final PushRequest? dry = _dryRun;
+    return dry != null && _checked == dry ? _checkError : null;
+  }
+
+  GitPushResult? get _currentCheck {
+    final PushRequest? dry = _dryRun;
+    return dry != null && _checked == dry ? _checkResult : null;
+  }
 
   /// The chosen remotes the current command sends nothing to, from its dry run (I4); empty with one remote.
   List<String> get emptyRemotes {
-    final GitPushResult? result = _checked == request.asDryRun ? _checkResult : null;
+    final GitPushResult? result = _currentCheck;
     if (result == null || _chosen.length < 2) {
       return const <String>[];
     }
+    // The dry run leaves the to-track rows out; the remotes they go to get them.
+    final tracked = <String>{for (final PushTrack track in tracks) track.remote};
     final empty = <String>[
       for (final PushRemote remote in result.remotes)
-        if (!remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
+        if (!tracked.contains(remote.name) && !remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
     ];
     // With nothing to push anywhere jj pushes nothing and fails nowhere.
     return empty.length == result.remotes.length ? const <String>[] : empty;
@@ -211,10 +278,16 @@ class PushSheetModel extends ChangeNotifier {
 
   /// What sign-on-push would sign and skip, from the current command's dry run; null while it is
   /// still out, or when sign-on-push is off.
-  PushSignPlan? get signPlan => _checked == request.asDryRun ? _checkResult?.signPlan : null;
+  PushSignPlan? get signPlan => _currentCheck?.signPlan;
 
-  /// Whether Push may run: ready, something to send, and the command's dry run passed.
-  bool get canPush => !_busy && !empty && _checked == request.asDryRun && _checkError == null;
+  /// Whether Push may run: ready, something to send, and the command's dry run passed (or nothing is left to check).
+  bool get canPush {
+    if (_busy || empty) {
+      return false;
+    }
+    final PushRequest? dry = _dryRun;
+    return dry == null || (_checked == dry && _checkError == null);
+  }
 
   /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
@@ -344,27 +417,50 @@ class PushSheetModel extends ChangeNotifier {
     return own ?? _modes.map((mode) => _refsIn(_plans[mode], key, remote: remote).firstOrNull).nonNulls.firstOrNull;
   }
 
-  /// The skip refusal of [key] on [remote] in the current bulk mode, when its plan skips it.
+  /// The skip refusal of [key] on [remote] in the current bulk mode, when its plan skips it — but not a new remote ref
+  /// (naming it pushes it) or an untracked same-name ref the bridge classified (its own note says what happens).
   PushRefusal? skippedOn(PushRowKey key, String remote) {
     if (_mode == PushMode.custom) {
       return null;
     }
     final PushRef? ref = _refsIn(_plans[_mode], key, remote: remote).firstOrNull;
-    return ref != null && ref.path != PushPath.push && !sent(key) ? ref.refusal : null;
+    final PushRefusal? refusal = ref != null && ref.path != PushPath.push && !sent(key) ? ref.refusal : null;
+    return refusal == null || refusal.kind == PushRefusalKind.newRemote || _classified(ref!, refusal) ? null : refusal;
   }
 
   /// The commit check's rejection of [key], when one plan reports it.
   PushCommitRejection? rejectionOf(PushRowKey key) => _allRefs(key).map((ref) => ref.rejection).nonNulls.firstOrNull;
 
-  /// Why naming [key] by hand is refused on a chosen remote, with that remote; null when it is not.
+  /// Why naming [key] by hand is refused on a chosen remote, with that remote; null when it is not. An untracked
+  /// same-name ref the bridge classified is no refusal here: [tracks] and [blockedOf] handle it.
   PushRemoteRefusal? explicitRefusalOf(PushRowKey key) {
     for (final PushMode mode in _modes) {
       for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[]) {
         for (final PushRef ref in remote.refs) {
-          if (ref.kind == key.kind && ref.name == key.name && ref.explicitRefusal != null) {
-            return (refusal: ref.explicitRefusal!, remote: remote.name);
+          final PushRefusal? refusal = ref.explicitRefusal;
+          if (ref.kind == key.kind && ref.name == key.name && refusal != null && !_classified(ref, refusal)) {
+            return (refusal: refusal, remote: remote.name);
           }
         }
+      }
+    }
+    return null;
+  }
+
+  /// How [key]'s untracked same-name ref relates to the local one, per chosen remote that has one (from any plan).
+  Map<String, PushUntracked> untrackedOf(PushRowKey key) => <String, PushUntracked>{
+    for (final PushMode mode in _modes)
+      for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
+        for (final PushRef ref in remote.refs)
+          if (ref.kind == key.kind && ref.name == key.name) remote.name: ?ref.untracked,
+  };
+
+  /// The first chosen remote whose untracked same-name ref of [key] is ahead of the local one or diverged from it:
+  /// tracking would push nothing or leave the local ref conflicted, so the row cannot be ticked.
+  PushBlock? blockedOf(PushRowKey key) {
+    for (final MapEntry<String, PushUntracked>(key: remote, value: untracked) in untrackedOf(key).entries) {
+      if (untracked == PushUntracked.remoteAhead || untracked == PushUntracked.diverged) {
+        return (untracked: untracked, remote: remote);
       }
     }
     return null;
@@ -374,7 +470,8 @@ class PushSheetModel extends ChangeNotifier {
       rejection == null || rejection.reasonKinds.every((reason) => _allow.contains(PushAllow.of(reason)));
 
   /// Whether [key] can be ticked by hand.
-  bool tickable(PushRowKey key) => explicitRefusalOf(key) == null && _allows(rejectionOf(key));
+  bool tickable(PushRowKey key) =>
+      explicitRefusalOf(key) == null && blockedOf(key) == null && _allows(rejectionOf(key));
 
   /// Whether [key] is sent: ticked by hand, or pushed by the current mode's plan (a skip for an allowed commit check
   /// included).
@@ -456,8 +553,17 @@ class PushSheetModel extends ChangeNotifier {
     _changed();
   }
 
-  /// [key]'s Track fix-it: `jj bookmark track <symbol>`, then the sheet re-plans.
-  Future<void> track(PushRowKey key, String symbol) => _fix(key, () => _sync.track(<String>[symbol]));
+  /// [key]'s Track fix-it or "Bring it in": `jj bookmark track <symbol>` (`jj tag track` for a tag), then the sheet
+  /// re-plans.
+  Future<void> track(PushRowKey key, String symbol) => _fix(key, () => _runTrack(key.kind, symbol));
+
+  /// [key]'s "Rename mine…": `jj bookmark rename <name> <newName>`, then the sheet re-plans.
+  Future<void> rename(PushRowKey key, String newName) => _fix(key, () => _sync.rename(key.name, newName));
+
+  Future<void> _runTrack(PushRefKind kind, String symbol) => switch (kind) {
+    PushRefKind.bookmark => _sync.track(<String>[symbol]),
+    PushRefKind.tag => _sync.trackTags(<String>[symbol]),
+  };
 
   /// [key]'s Fetch fix-it: `jj git fetch` with the default remotes, then the sheet re-plans.
   Future<void> fetchAndReplan(PushRowKey key) => _fix(key, () async {
@@ -498,10 +604,10 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   void _recheck() {
-    if (_phase != PushSheetPhase.ready || empty) {
+    final PushRequest? dry = _dryRun;
+    if (_phase != PushSheetPhase.ready || empty || dry == null) {
       return;
     }
-    final PushRequest dry = request.asDryRun;
     if (dry == _checked) {
       return;
     }
@@ -528,20 +634,27 @@ class PushSheetModel extends ChangeNotifier {
     }());
   }
 
-  /// Runs the command. A full success finishes the sheet; a partial one shows [PushSheetPhase.done]; a refusal before
-  /// the network keeps it ready with [pushError].
+  /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
+  /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
+  /// ready with [pushError] — tracking that ran stays.
   Future<void> push() async {
     if (!canPush) {
       return;
     }
     final PushRequest run = request.asPush;
+    final List<PushTrack> tracks = this.tracks;
     _phase = PushSheetPhase.pushing;
     _progress = null;
     _pushError = null;
     _notify();
     final GitPushResult result;
     StreamSubscription<ProgressEvent>? progress;
+    var tracked = 0;
     try {
+      for (final track in tracks) {
+        await _runTrack(track.key.kind, track.symbol);
+        tracked++;
+      }
       final NetworkOperation<GitPushResult> operation = _sync.push(run);
       progress = operation.progress.listen((event) {
         _progress = event.progress;
@@ -554,6 +667,10 @@ class PushSheetModel extends ChangeNotifier {
       _pushError = error;
       _phase = PushSheetPhase.ready;
       _notify();
+      // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
+      if (tracked > 0 && !_disposed) {
+        await _replan();
+      }
       return;
     } finally {
       unawaited(progress?.cancel());
@@ -637,6 +754,27 @@ typedef PushRowKey = ({PushRefKind kind, String name});
 
 /// A refusal with the remote whose plan reports it (the remote a fix-it acts on).
 typedef PushRemoteRefusal = ({PushRefusal refusal, String remote});
+
+/// An untracked same-name ref that blocks a row, with its remote.
+typedef PushBlock = ({PushUntracked untracked, String remote});
+
+/// One tracking the push runs first: the row, its remote, the `NAME@REMOTE` symbol, and the command the footer shows
+/// for it.
+typedef PushTrack = ({PushRowKey key, String remote, String symbol, String command});
+
+/// Whether [refusal] of [ref] is an untracked same-name ref the bridge classified by ancestry.
+bool _classified(PushRef ref, PushRefusal refusal) =>
+    refusal.kind == PushRefusalKind.remoteUntracked && ref.untracked != null;
+
+PushTrack _track(PushRowKey key, String remote) {
+  final String symbol = remoteBookmarkSymbol(key.name, remote);
+  return (
+    key: key,
+    remote: remote,
+    symbol: symbol,
+    command: jjCommand(<String>[key.kind.name, 'track', symbol]), // l10n-ignore: jj command
+  );
+}
 
 /// Where the Push sheet is.
 enum PushSheetPhase {

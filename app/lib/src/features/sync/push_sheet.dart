@@ -9,7 +9,9 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
-import '../graph/graph_actions.dart' show jjCommand, remoteBookmarkSymbol;
+import '../graph/graph_actions.dart' show GraphBookmarkRename, jjCommand, remoteBookmarkSymbol;
+import '../graph/graph_card_menu.dart' show GraphNameRequest;
+import '../graph/graph_name_sheet.dart';
 import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
@@ -70,39 +72,77 @@ class _PushSheetState extends State<PushSheet> {
       final PushSheetModel model = widget.model;
       _sheet.showGeneratedName();
       final AppLocalizations strings = context.l10n;
-      return FocusScope(
-        autofocus: true,
-        child: CallbackShortcuts(
-          bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
-            const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
-            const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
+      final _RenamePopover rename = _sheet.rename;
+      return OverlayPortal(
+        controller: rename.portal,
+        overlayLocation: OverlayChildLocation.rootOverlay,
+        overlayChildBuilder: (context) => ListenableBuilder(
+          listenable: rename,
+          builder: (context, _) {
+            final PushRowKey? row = rename.row;
+            final Rect? at = rename.at;
+            if (row == null || at == null) {
+              return const SizedBox.shrink();
+            }
+            return Positioned.fill(
+              child: GraphNameSheet(
+                request: GraphNameRequest(
+                  title: strings.nameSheetRenameTitle(row.name),
+                  label: strings.nameSheetNameLabel,
+                  confirm: strings.nameSheetRename,
+                  action: (text, _) => GraphBookmarkRename(row.name, text),
+                  initialText: row.name,
+                ),
+                // Beside the row it was asked from.
+                anchor: (card: at, chip: null),
+                id: '',
+                closing: rename.closing,
+                onClosed: rename.closed,
+                onCancel: rename.close,
+                onConfirm: (text) => rename.confirm(model, text),
+              ),
+            );
           },
-          child: Semantics(
-            identifier: 'push-sheet',
-            container: true,
-            explicitChildNodes: true,
-            child: ZsWindowScaffold(
-              title: strings.pushSheetTitle,
-              // The remotes may take three quarters of the header beside the title.
-              header: <Widget>[Flexible(flex: 3, child: _Remotes(model: model))],
-              body: Column(
-                mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Flexible(
-                    fit: widget.fill ? FlexFit.tight : FlexFit.loose,
-                    child: ZsScrollArea(
-                      controller: _sheet.scroll,
-                      child: SingleChildScrollView(
+        ),
+        child: FocusScope(
+          autofocus: true,
+          child: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.enter): _sheet.enter,
+              const SingleActivator(LogicalKeyboardKey.numpadEnter): _sheet.enter,
+              const SingleActivator(LogicalKeyboardKey.escape): model.cancel,
+            },
+            child: Semantics(
+              identifier: 'push-sheet',
+              container: true,
+              explicitChildNodes: true,
+              child: ZsWindowScaffold(
+                title: strings.pushSheetTitle,
+                // The remotes may take three quarters of the header beside the title.
+                header: <Widget>[Flexible(flex: 3, child: _Remotes(model: model))],
+                body: Column(
+                  mainAxisSize: widget.fill ? MainAxisSize.max : MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Flexible(
+                      fit: widget.fill ? FlexFit.tight : FlexFit.loose,
+                      child: ZsScrollArea(
                         controller: _sheet.scroll,
-                        padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-                        child: _Body(model: model, name: _sheet.name, nameFocus: _sheet.nameFocus),
+                        child: SingleChildScrollView(
+                          controller: _sheet.scroll,
+                          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+                          child: _Body(
+                            model: model,
+                            name: _sheet.name,
+                            nameFocus: _sheet.nameFocus,
+                            onRename: rename.open,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                  _Footer(model: model, push: _sheet.push),
-                ],
+                    _Footer(model: model, push: _sheet.push),
+                  ],
+                ),
               ),
             ),
           ),
@@ -128,6 +168,9 @@ class _PushSheetController {
 
   /// The body's scroll position.
   final scroll = ScrollController();
+
+  /// "Rename mine…"'s name popover.
+  final rename = _RenamePopover();
 
   /// The sheet's state; the widget swaps it when it gets another one.
   PushSheetModel model;
@@ -157,6 +200,54 @@ class _PushSheetController {
     name.dispose();
     nameFocus.dispose();
     scroll.dispose();
+    rename.dispose();
+  }
+}
+
+/// "Rename mine…"'s name popover (in the Push window's root overlay): the row whose bookmark it renames, the row's
+/// global rect it hangs beside, and whether it leaves.
+class _RenamePopover extends ChangeNotifier {
+  /// The overlay that shows the popover.
+  final portal = OverlayPortalController();
+
+  /// The row whose bookmark the popover renames, or null.
+  PushRowKey? row;
+
+  /// That row's global rect.
+  Rect? at;
+
+  /// Whether the popover leaves.
+  var closing = false;
+
+  /// Opens the popover for [row] beside [at].
+  void open(PushRowKey row, Rect at) {
+    this.row = row;
+    this.at = at;
+    closing = false;
+    notifyListeners();
+    portal.show();
+  }
+
+  /// Renames the row's bookmark to [text] through [model], and lets the popover leave.
+  void confirm(PushSheetModel model, String text) {
+    if (row case final PushRowKey row) {
+      unawaited(model.rename(row, text));
+    }
+    close();
+  }
+
+  /// Lets the popover leave.
+  void close() {
+    closing = true;
+    notifyListeners();
+  }
+
+  /// The popover's exit ended: the overlay hides.
+  void closed() {
+    portal.hide();
+    row = null;
+    at = null;
+    notifyListeners();
   }
 }
 
@@ -215,11 +306,12 @@ class _Remotes extends StatelessWidget {
 
 /// The notes, the rows (or after pushing, the results), the change row and the quiet lines.
 class _Body extends StatelessWidget {
-  const _Body({required this.model, required this.name, required this.nameFocus});
+  const _Body({required this.model, required this.name, required this.nameFocus, required this.onRename});
 
   final PushSheetModel model;
   final ZsTextEditingController name;
   final FocusNode nameFocus;
+  final _RenameAt onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -276,7 +368,9 @@ class _Body extends StatelessWidget {
               )
             else if (model.rows.isNotEmpty)
               _List(
-                children: <Widget>[for (final PushRowKey key in model.rows) _Row(model: model, row: key)],
+                children: <Widget>[
+                  for (final PushRowKey key in model.rows) _Row(model: model, row: key, onRename: onRename),
+                ],
               ),
           ],
         ),
@@ -284,11 +378,26 @@ class _Body extends StatelessWidget {
         if (!done && model.emptyRemotes.isNotEmpty)
           _Note(text: strings.pushSheetEmptyRemotes(model.emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
         if (!done && model.phase == PushSheetPhase.ready && model.empty && remotes.isNotEmpty)
-          const _Quiet(text: 'Nothing changed.', identifier: 'push-nothing'), // l10n-ignore: jj's text
+          _Quiet(
+            text: switch ((
+              model.changeTickable ? model.change : null,
+              (hasTags ? PushRefKind.tag : PushRefKind.bookmark).name,
+            )) {
+              (null, final String kinds) => strings.pushSheetNothingToPush(kinds),
+              (final PushChangeTarget change, final String kinds) => strings.pushSheetNothingToPushOrChange(
+                kinds,
+                change.rev,
+              ),
+            },
+            identifier: 'push-nothing',
+          ),
       ],
     );
   }
 }
+
+/// jj's default `revsets.git-push`: the bare chip's tooltip names the revset only when the user configured another.
+const _defaultGitPushRevset = 'remote_bookmarks(remote=exact:remote)..@'; // l10n-ignore: jj's default revset
 
 /// The rows' title and the bulk mode chips.
 class _SectionHeader extends StatelessWidget {
@@ -302,20 +411,9 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final ready = model.phase == PushSheetPhase.ready;
-    final String remotes = model.chosen.join(', ');
+    final String remotes = model.chosen.join(' / ');
     final String? revset = model.config.gitPushRevset;
-    Widget bulk(PushMode mode, String label, String tooltip, {String? cmd}) => ZsTooltip(
-      message: tooltip,
-      cmd: cmd,
-      child: ZsChip(
-        label: label,
-        size: ZsChipSize.sm,
-        on: model.mode == mode,
-        onChanged: ready ? (_) => model.setMode(mode) : null,
-        identifier: 'push-mode-${mode.name}',
-      ),
-    );
+    final String kinds = (hasTags ? PushRefKind.tag : PushRefKind.bookmark).name;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
@@ -336,26 +434,32 @@ class _SectionHeader extends StatelessWidget {
             Wrap(
               spacing: 2,
               children: <Widget>[
-                bulk(
-                  PushMode.bare,
-                  strings.pushSheetBare,
-                  revset == null
-                      ? strings.pushSheetBareTooltipNoRevset(remotes)
-                      : strings.pushSheetBareTooltip(revset, remotes),
+                _BulkChip(
+                  model: model,
+                  mode: PushMode.bare,
+                  label: strings.pushSheetBare,
+                  tooltip: revset == null || revset == _defaultGitPushRevset
+                      ? strings.pushSheetBareTooltip(kinds, remotes)
+                      : strings.pushSheetBareTooltipRevset(kinds, revset),
                 ),
-                bulk(
-                  PushMode.tracked,
-                  strings.pushSheetTracked,
-                  strings.pushSheetTracked,
-                  cmd: '--tracked',
-                ), // l10n-ignore: jj flag
-                bulk(PushMode.all, strings.pushSheetAll, strings.pushSheetAll, cmd: '--all'), // l10n-ignore: jj flag
-                bulk(
-                  PushMode.deleted,
-                  strings.pushSheetDeleted,
-                  strings.pushSheetDeleted,
-                  cmd: '--deleted',
-                ), // l10n-ignore: jj flag
+                _BulkChip(
+                  model: model,
+                  mode: PushMode.tracked,
+                  label: strings.pushSheetTracked,
+                  tooltip: strings.pushSheetTrackedTooltip(kinds),
+                ),
+                _BulkChip(
+                  model: model,
+                  mode: PushMode.all,
+                  label: strings.pushSheetAll,
+                  tooltip: strings.pushSheetAllTooltip(kinds),
+                ),
+                _BulkChip(
+                  model: model,
+                  mode: PushMode.deleted,
+                  label: strings.pushSheetDeleted,
+                  tooltip: strings.pushSheetDeletedTooltip(kinds, remotes),
+                ),
               ],
             ),
         ],
@@ -364,12 +468,40 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// One row to push: the checkbox, the name, the refusal or rejection lines, one line per remote and the inline chip.
+/// A bulk mode chip: its tooltip says what the mode picks, then the command.
+class _BulkChip extends StatelessWidget {
+  const _BulkChip({required this.model, required this.mode, required this.label, required this.tooltip});
+
+  final PushSheetModel model;
+  final PushMode mode;
+  final String label;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) => ZsTooltip(
+    message: tooltip,
+    cmd: PushRequest(mode: mode).command,
+    child: ZsChip(
+      label: label,
+      size: ZsChipSize.sm,
+      on: model.mode == mode,
+      onChanged: model.phase == PushSheetPhase.ready ? (_) => model.setMode(mode) : null,
+      identifier: 'push-mode-${mode.name}',
+    ),
+  );
+}
+
+/// Opens "Rename mine…"'s name popover for a row, beside the row's global rect.
+typedef _RenameAt = void Function(PushRowKey row, Rect at);
+
+/// One row to push: the checkbox, the name, the refusal, untracked or rejection lines, one line per remote and the
+/// inline chip.
 class _Row extends StatelessWidget {
-  const _Row({required this.model, required this.row});
+  const _Row({required this.model, required this.row, required this.onRename});
 
   final PushSheetModel model;
   final PushRowKey row;
+  final _RenameAt onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -379,6 +511,16 @@ class _Row extends StatelessWidget {
     final bool ready = model.phase == PushSheetPhase.ready && model.fixing == null;
     final PushRemoteRefusal? explicit = model.explicitRefusalOf(row);
     final PushCommitRejection? rejection = model.rejectionOf(row);
+    final PushBlock? blocked = model.blockedOf(row);
+    final Map<String, PushUntracked> untracked = model.untrackedOf(row);
+    // The row's rect when "Rename mine…" is picked, so the popover hangs beside where the row is then.
+    void rename() {
+      final RenderObject? box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        onRename(row, box.localToGlobal(Offset.zero) & box.size);
+      }
+    }
+
     final bool multi = model.chosen.length > 1;
     // Story 11.22 (I3): why naming the row is refused shows in every mode; the mode's own skip (the same on every remote
     // it skips on) is a quieter line, only while ticking would still push the row.
@@ -405,6 +547,8 @@ class _Row extends StatelessWidget {
           identifier: '$id-skipped',
           skip: true,
         ),
+      if (blocked != null)
+        _Blocked(model: model, row: row, block: blocked, onRename: rename, identifier: '$id-untracked'),
       if (rejection != null)
         _Rejection(
           model: model,
@@ -423,7 +567,10 @@ class _Row extends StatelessWidget {
         value: sent,
         label: row.kind == PushRefKind.tag ? '${strings.pushSheetTag} ${row.name}' : row.name,
         onChanged: ready && (sent || tickable) ? (_) => model.toggle(row) : null,
-        disabledReason: explicit?.refusal.message ?? rejection?.message,
+        disabledReason:
+            explicit?.refusal.message ??
+            (blocked == null ? null : _blockNote(strings, row, blocked)) ??
+            rejection?.message,
         identifier: '$id-check',
       ),
       name: _Name(name: row.name, tag: row.kind == PushRefKind.tag),
@@ -436,6 +583,8 @@ class _Row extends StatelessWidget {
             pill: switch (model.refOn(row, remote)) {
               null => (strings.pushSheetNotSent, _Tone.none),
               _ when refused => (strings.pushSheetRefused, _Tone.warn),
+              _ when untracked[remote] == PushUntracked.remoteAhead => (strings.pushSheetBehind, _Tone.none),
+              _ when untracked[remote] == PushUntracked.diverged => (strings.pushSheetDiverged, _Tone.warn),
               _ when model.skippedOn(row, remote) != null => (strings.pushSheetSkipped, _Tone.warn),
               _ => null,
             },
@@ -537,6 +686,111 @@ _Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, Pu
     ),
     _ => null,
   };
+}
+
+/// The note of an untracked same-name ref that blocks [row] (DS PushDialog "Push without thinking about tracking").
+String _blockNote(AppLocalizations strings, PushRowKey row, PushBlock block) => switch (block.untracked) {
+  PushUntracked.diverged => strings.pushUntrackedDiverged(block.remote, row.name),
+  _ => strings.pushUntrackedRemoteAhead(block.remote, row.name),
+};
+
+/// The lines of a row an untracked same-name ref blocks: the note (quiet when the remote is ahead, warn when the two
+/// diverged), then "Bring it in" (`jj bookmark track` / `jj tag track`) and, for a diverged bookmark, "Rename mine…",
+/// which runs [onRename].
+class _Blocked extends StatelessWidget {
+  const _Blocked({
+    required this.model,
+    required this.row,
+    required this.block,
+    required this.onRename,
+    required this.identifier,
+  });
+
+  final PushSheetModel model;
+  final PushRowKey row;
+  final PushBlock block;
+  final VoidCallback onRename;
+  final String identifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final diverged = block.untracked == PushUntracked.diverged;
+    final String name = row.name;
+    final String kind = row.kind.name;
+    final String symbol = remoteBookmarkSymbol(name, block.remote);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 3,
+      children: <Widget>[
+        _Sub(
+          text: _blockNote(strings, row, block),
+          tone: diverged ? _Tone.warn : _Tone.quiet,
+          identifier: identifier,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: <Widget>[
+              _ActionChip(
+                model: model,
+                label: strings.pushFixBringIn,
+                tooltip: diverged
+                    ? strings.pushFixBringInDivergedTooltip(name)
+                    : strings.pushFixBringInAheadTooltip(name, block.remote),
+                cmd: jjCommand(<String>[kind, 'track', symbol]), // l10n-ignore: jj command
+                onPressed: () => unawaited(model.track(row, symbol)),
+                identifier: 'push-bring-$kind-$name',
+              ),
+              if (diverged && row.kind == PushRefKind.bookmark)
+                _ActionChip(
+                  model: model,
+                  label: strings.pushFixRename,
+                  tooltip: strings.pushFixRenameTooltip,
+                  cmd: '${jjCommand(<String>['bookmark', 'rename', name])} …', // l10n-ignore: jj command
+                  onPressed: onRename,
+                  identifier: 'push-rename-$name',
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// An action chip of a blocked row, enabled while the sheet is ready and no fix-it runs.
+class _ActionChip extends StatelessWidget {
+  const _ActionChip({
+    required this.model,
+    required this.label,
+    required this.tooltip,
+    required this.cmd,
+    required this.onPressed,
+    required this.identifier,
+  });
+
+  final PushSheetModel model;
+  final String label;
+  final String tooltip;
+  final String cmd;
+  final VoidCallback onPressed;
+  final String identifier;
+
+  @override
+  Widget build(BuildContext context) => ZsTooltip(
+    message: tooltip,
+    cmd: cmd,
+    child: ZsChip(
+      label: label,
+      size: ZsChipSize.sm,
+      onChanged: model.phase == PushSheetPhase.ready && model.fixing == null ? (_) => onPressed() : null,
+      identifier: identifier,
+    ),
+  );
 }
 
 /// The commit check's lines: jj's message, or "Allowed · pushed with …"; the plain explanation of its reasons; the
@@ -871,7 +1125,10 @@ class _Footer extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     child: Text(
-                      model.request.command,
+                      // One line per operation, the tracking first.
+                      <String>[for (final PushTrack track in model.tracks) track.command, model.request.command].join(
+                        '\n',
+                      ),
                       key: const ValueKey<String>('push-command-text'),
                       style: ZsType.id.copyWith(color: colors.text, height: 1.55),
                     ),

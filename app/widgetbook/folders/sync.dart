@@ -67,7 +67,8 @@ enum _Sheet {
   done('Done in part'),
   gitSwitcher('Git switcher'),
   refused('Refused with hints'),
-  signSkips('Sign-on-push skips immutable');
+  signSkips('Sign-on-push skips immutable'),
+  untracked('Untracked on the remote');
 
   const _Sheet(this.label);
 
@@ -85,6 +86,7 @@ PushRef _ref(
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
   PushCommitRejection? rejection,
+  PushUntracked? untracked,
   PushRefStatus status = PushRefStatus.notReached,
   String? statusReason,
   String? before,
@@ -92,6 +94,7 @@ PushRef _ref(
   String? beforeChangeId,
   String? afterChangeId,
 }) => PushRef(
+  untracked: untracked,
   kind: kind,
   name: name,
   path: path,
@@ -201,6 +204,49 @@ GitPushResult _result(
   newOpId: 'op',
 );
 
+/// The remote has refs of the rows' names that the user does not track: `side` equal to the local one (it ticks and
+/// is tracked first), `docs` behind origin's, `fix` diverged; `fresh` is new and pushes with `--bookmark`.
+GitPushResult _untrackedPlan(PushRequest request) {
+  PushRef untracked(String name, PushUntracked kind) => _ref(
+    name,
+    action: '',
+    path: PushPath.skip,
+    untracked: kind,
+    refusal: PushRefusal(
+      kind: PushRefusalKind.remoteUntracked,
+      message: 'Non-tracking remote bookmark $name@origin exists', // l10n-ignore: jj's text
+      hint: 'Run `jj bookmark track $name@origin` to import the remote bookmark.', // l10n-ignore: jj's text
+    ),
+  );
+  final PushRef fresh = _ref(
+    'fresh',
+    action: 'add to 2d0dbb65bad8', // l10n-ignore: demo data
+    after: '2d0dbb65bad8${'0' * 28}',
+    afterChangeId: _freshChange,
+    path: request.mode == PushMode.bare ? PushPath.skip : PushPath.push,
+    refusal: request.mode != PushMode.bare
+        ? null
+        : const PushRefusal(
+            kind: PushRefusalKind.newRemote,
+            message: 'Refusing to create new remote bookmark fresh@origin', // l10n-ignore: jj's text
+            hint: 'Run `jj bookmark track fresh@origin` and try again.', // l10n-ignore: jj's text
+          ),
+  );
+  return _result(<String, List<PushRef>>{
+    'origin': switch (request.mode) {
+      PushMode.tracked || PushMode.deleted => <PushRef>[_main()],
+      PushMode.custom => <PushRef>[if (request.bookmarks.contains('fresh')) fresh],
+      PushMode.bare || PushMode.all => <PushRef>[
+        _main(),
+        fresh,
+        untracked('side', PushUntracked.equal),
+        untracked('docs', PushUntracked.remoteAhead),
+        untracked('fix', PushUntracked.diverged),
+      ],
+    },
+  });
+}
+
 /// Demo plans: `main` forward, `wip` skipped for its empty description, the tag `v1.5.0` new, `feature/ZAN-412`
 /// sideways and new on upstream.
 class _DemoSync implements RemoteSync {
@@ -210,11 +256,15 @@ class _DemoSync implements RemoteSync {
     this.gitSwitcher = false,
     this.refused = false,
     this.signSkips = false,
+    this.untracked = false,
   });
 
   final List<String> names;
   final bool done;
   final bool gitSwitcher;
+
+  /// The remote has untracked refs of the rows' names ([_untrackedPlan]).
+  final bool untracked;
 
   /// `git.sign-on-push` is on and the dry run plans to skip tagged commits (Story 11.30).
   final bool signSkips;
@@ -225,6 +275,12 @@ class _DemoSync implements RemoteSync {
 
   @override
   Future<void> track(List<String> symbols) async => _tracked = true;
+
+  @override
+  Future<void> trackTags(List<String> symbols) async {}
+
+  @override
+  Future<void> rename(String oldName, String newName) async {}
 
   NetworkOperation<T> _now<T>(T value) => NetworkOperation<T>(
     result: Future<T>.value(value),
@@ -295,6 +351,9 @@ class _DemoSync implements RemoteSync {
     }
     if (gitSwitcher) {
       return _now(_gitSwitcherPlan(request, tracked: _tracked));
+    }
+    if (untracked) {
+      return _now(_untrackedPlan(request));
     }
     if (done && !request.dryRun) {
       return _now(
@@ -544,6 +603,7 @@ class _SheetModel extends ChangeNotifier {
           gitSwitcher: sheet == _Sheet.gitSwitcher,
           refused: sheet == _Sheet.refused,
           signSkips: sheet == _Sheet.signSkips,
+          untracked: sheet == _Sheet.untracked,
         ),
         change: (id: 'ovknlmro', rev: '@'),
         onPushed: (_) {},
@@ -565,6 +625,9 @@ class _SheetModel extends ChangeNotifier {
     switch (sheet) {
       case _Sheet.preselection || _Sheet.gitSwitcher || _Sheet.refused || _Sheet.signSkips:
         break;
+      case _Sheet.untracked:
+        // `side` ticked: the footer shows its track line above the push.
+        pushSheet.toggle((kind: PushRefKind.bookmark, name: 'side'));
       case _Sheet.remotes:
         pushSheet.toggleRemote('upstream');
       case _Sheet.change:

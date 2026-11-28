@@ -3589,3 +3589,15 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The two-display witness was not run: the real app with the project window on another display, and an open Settings called again from display A.** Medium (unverified).
   - Unattended run on one display; the XCTests stand in for another display with a dialog on no screen, so the branch where both windows are on different real screens never ran.
   - **Follow-up:** a console-session check on two displays (Settings, Projects, jj log Configurations, Push).
+
+## Surfaced in Story 11.34 (bmad-build-auto, 2026-11-28)
+
+- **Push tracks the to-track rows before a commit check the real push may refuse, and the sign-on-push preview leaves their commits out.** Medium.
+  - The sheet's check dry-runs the request without the to-track names (`_dryRun`, `app/lib/src/features/sync/push_sheet_model.dart`): a dry run cannot simulate `jj bookmark track` without a non-CLI `GitPushArgs` flag, so a private, undescribed or conflicted commit on such a row fails only at the real push, after the tracking ran and stayed.
+  - **Follow-up:** a bridge read that runs the commit checks for a ref as if tracked (or a dry run over a transaction with the track applied), then drop the shortcut.
+- **A row untracked-equal or local-ahead on one chosen remote and new on another is tickable, but after the track the push refuses the new remote ref there.** Medium.
+  - Before tracking, `allow_new = !has_tracked_remote` (`crates/zanshin-jj/src/push.rs` `explicit_refusal`) is true, so `--bookmark` shows no refusal on the second remote; once the first is tracked jj refuses "Refusing to create new remote bookmark …@<second>".
+  - **Follow-up:** block such a row (or name it per remote) when a to-track row would be new on another chosen remote.
+- **The real-op witnesses (track then push as two operations, Undo takes back only the push, the real app with a bare remote and a second clone) are not exercised beyond fakes.** Medium (unverified).
+  - Model and widget tests check the order of `FakeRemoteSync.log` entries; `RepoRemoteSync.trackTags` / `rename` never run against a repository; the story's real-app witness was not run unattended.
+  - **Follow-up:** a console-session run on a throwaway repo with a bare remote: a new bookmark pushes without Track; a same-name bookmark pushed by another clone shows the diverged note; Undo after a track+push takes back the push.

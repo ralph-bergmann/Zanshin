@@ -14,7 +14,7 @@ use flatbuffers::{FlatBufferBuilder, ForwardsUOffset, Vector, VerifierOptions, W
 use tracing::debug;
 use zanshin_jj::{
     GitPushArgs, GitPushOutcome, PushFailureKind, PushPath, PushRef, PushRefKind, PushRefStatus, PushRefusal,
-    PushRefusalKind, PushRejectReason, PushSignPlan, UnsignedCommit,
+    PushRefusalKind, PushRejectReason, PushSignPlan, PushUntracked, UnsignedCommit,
 };
 
 use crate::envelope::{
@@ -115,6 +115,16 @@ fn refusal_kind_of(kind: PushRefusalKind) -> fbs::PushRefusalKind {
     }
 }
 
+fn untracked_of(untracked: Option<PushUntracked>) -> fbs::PushUntracked {
+    match untracked {
+        None => fbs::PushUntracked::None,
+        Some(PushUntracked::Equal) => fbs::PushUntracked::Equal,
+        Some(PushUntracked::LocalAhead) => fbs::PushUntracked::LocalAhead,
+        Some(PushUntracked::RemoteAhead) => fbs::PushUntracked::RemoteAhead,
+        Some(PushUntracked::Diverged) => fbs::PushUntracked::Diverged,
+    }
+}
+
 fn reject_reason_of(reason: PushRejectReason) -> fbs::PushRejectReason {
     match reason {
         PushRejectReason::NoDescription => fbs::PushRejectReason::NoDescription,
@@ -197,6 +207,7 @@ fn build_ref<'b>(b: &mut FlatBufferBuilder<'b>, row: &PushRef) -> WIPOffset<fbs:
             before_change_prefix_len: row.before_change_prefix_len,
             after_change_id,
             after_change_prefix_len: row.after_change_prefix_len,
+            untracked: untracked_of(row.untracked),
         },
     )
 }
@@ -455,6 +466,7 @@ mod tests {
                         message: "Won't push tag v1: commit abababababab is private".to_owned(),
                         hints: vec!["Configured git.private-commits: 'all()'".to_owned()],
                     }),
+                    untracked: Some(PushUntracked::LocalAhead),
                     status: Some(PushRefStatus::RemoteRejected),
                     status_reason: Some("why".to_owned()),
                 }],
@@ -544,6 +556,7 @@ mod tests {
             Some("Run `jj tag track v1@origin` and try again.")
         );
         assert_eq!(row.refusal().expect("refusal").kind(), fbs::PushRefusalKind::NewRemote);
+        assert_eq!(row.untracked(), fbs::PushUntracked::LocalAhead);
         let rejection = row.rejection().expect("rejection");
         assert_eq!(rejection.reasons().expect("reasons").get(0), "is private");
         assert_eq!(
@@ -616,6 +629,15 @@ mod tests {
             (PushRejectReason::Private, fbs::PushRejectReason::Private),
         ] {
             assert_eq!(reject_reason_of(reason), wire);
+        }
+        for (untracked, wire) in [
+            (None, fbs::PushUntracked::None),
+            (Some(PushUntracked::Equal), fbs::PushUntracked::Equal),
+            (Some(PushUntracked::LocalAhead), fbs::PushUntracked::LocalAhead),
+            (Some(PushUntracked::RemoteAhead), fbs::PushUntracked::RemoteAhead),
+            (Some(PushUntracked::Diverged), fbs::PushUntracked::Diverged),
+        ] {
+            assert_eq!(untracked_of(untracked), wire);
         }
         assert_eq!(saturate(usize::MAX), u32::MAX);
     }

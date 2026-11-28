@@ -3752,23 +3752,132 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushSheetBare => 'As jj git push';
 
   @override
-  String pushSheetBareTooltip(String revset, String remotes) {
-    return 'Tracked bookmarks and tags in $revset, to $remotes';
+  String pushSheetBareTooltip(String kinds, String remotes) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmarks and tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'What jj git push sends without options: the $_temp0 you track, on the commits between $remotes and @.';
   }
 
   @override
-  String pushSheetBareTooltipNoRevset(String remotes) {
-    return 'Tracked bookmarks and tags in revsets.git-push, to $remotes';
+  String pushSheetBareTooltipRevset(String kinds, String revset) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmarks and tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'What jj git push sends without options: the $_temp0 you track, on the commits in $revset.';
   }
 
   @override
   String get pushSheetTracked => 'Tracked';
 
   @override
+  String pushSheetTrackedTooltip(String kinds) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmark or tag',
+        'other': 'bookmark',
+      },
+    );
+    return 'Every $_temp0 you track that has something to send — on any branch, not only up to @.';
+  }
+
+  @override
   String get pushSheetAll => 'All';
 
   @override
+  String pushSheetAllTooltip(String kinds) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmark or tag',
+        'other': 'bookmark',
+      },
+    );
+    return 'Every $_temp0 that has something to send, new ones too — jj tracks them.';
+  }
+
+  @override
   String get pushSheetDeleted => 'Deleted';
+
+  @override
+  String pushSheetDeletedTooltip(String kinds, String remotes) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmarks and tags',
+        'other': 'bookmarks',
+      },
+    );
+    return 'Deletes on $remotes the $_temp0 you deleted here (only the ones you track).';
+  }
+
+  @override
+  String pushSheetNothingToPush(String kinds) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmark or tag',
+        'other': 'bookmark',
+      },
+    );
+    return 'Nothing to push. Tick a $_temp0.';
+  }
+
+  @override
+  String pushSheetNothingToPushOrChange(String kinds, String rev) {
+    String _temp0 = intl.Intl.selectLogic(
+      kinds,
+      {
+        'tag': 'bookmark or tag',
+        'other': 'bookmark',
+      },
+    );
+    return 'Nothing to push. Tick a $_temp0, or push $rev as a new one.';
+  }
+
+  @override
+  String get pushSheetBehind => 'behind';
+
+  @override
+  String get pushSheetDiverged => 'diverged';
+
+  @override
+  String pushUntrackedRemoteAhead(String remote, String name) {
+    return '$remote’s $name is ahead of yours — there is nothing to push.';
+  }
+
+  @override
+  String pushUntrackedDiverged(String remote, String name) {
+    return '$remote already has a different $name.';
+  }
+
+  @override
+  String get pushFixBringIn => 'Bring it in';
+
+  @override
+  String pushFixBringInAheadTooltip(String name, String remote) {
+    return 'Moves your $name forward to $remote’s.';
+  }
+
+  @override
+  String pushFixBringInDivergedTooltip(String name) {
+    return 'Your $name then holds both, as a conflict you resolve in the graph.';
+  }
+
+  @override
+  String get pushFixRename => 'Rename mine…';
+
+  @override
+  String get pushFixRenameTooltip => 'Pushes yours under another name.';
 
   @override
   String get pushSheetTag => 'TAG';

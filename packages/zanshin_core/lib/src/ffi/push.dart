@@ -173,6 +173,25 @@ enum PushRejectReason {
   private,
 }
 
+/// How an untracked remote ref relates to the local ref of the same name, by
+/// ancestry: the case tracking takes when it merges the two.
+enum PushUntracked {
+  /// Both point to the same commit.
+  equal,
+
+  /// The local ref descends from the remote one: after tracking, the push
+  /// moves it forward.
+  localAhead,
+
+  /// The remote ref descends from the local one: tracking leaves nothing to
+  /// push.
+  remoteAhead,
+
+  /// Neither is an ancestor of the other: tracking leaves the local ref
+  /// conflicted.
+  diverged,
+}
+
 /// A refusal of a ref, verbatim from the CLI.
 final class PushRefusal {
   const PushRefusal({required this.kind, required this.message, this.hint});
@@ -235,6 +254,7 @@ final class PushRef {
     this.refusal,
     this.explicitRefusal,
     this.rejection,
+    this.untracked,
     this.statusReason,
   });
 
@@ -245,11 +265,13 @@ final class PushRef {
   final String name;
 
   /// The remote's target, full hex; `null` when absent there, or for a ref
-  /// refused as conflicted or untracked.
+  /// refused as conflicted or untracked — except an untracked one whose local
+  /// ref is ahead ([PushUntracked.localAhead]).
   final String? before;
 
   /// The pushed target, full hex; `null` for a deletion, or for a ref refused
-  /// as conflicted or untracked.
+  /// as conflicted or untracked — except an untracked one whose local ref is
+  /// ahead.
   final String? after;
 
   /// The change id of [before] (reverse hex); `null` with it.
@@ -280,6 +302,10 @@ final class PushRef {
 
   /// The commit check's rejection; `null` when the commit is ready.
   final PushCommitRejection? rejection;
+
+  /// For a ref refused as [PushRefusalKind.remoteUntracked] whose two targets
+  /// are single commits: how they relate; `null` otherwise.
+  final PushUntracked? untracked;
 
   /// Where the row ended.
   final PushRefStatus status;
@@ -550,10 +576,19 @@ PushRef _ref(fbs.PushRef row) {
             message: rejection.message ?? _missing('rejection.message'),
             hints: rejection.hints ?? const [],
           ),
+    untracked: _untracked(row.untracked),
     status: _status(row.status),
     statusReason: row.statusReason,
   );
 }
+
+PushUntracked? _untracked(fbs.PushUntracked untracked) => switch (untracked) {
+  fbs.PushUntracked.None => null,
+  fbs.PushUntracked.Equal => PushUntracked.equal,
+  fbs.PushUntracked.LocalAhead => PushUntracked.localAhead,
+  fbs.PushUntracked.RemoteAhead => PushUntracked.remoteAhead,
+  fbs.PushUntracked.Diverged => PushUntracked.diverged,
+};
 
 PushRefusal? _refusal(fbs.PushRefusal? refusal) => refusal == null
     ? null

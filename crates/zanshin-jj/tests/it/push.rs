@@ -14,7 +14,8 @@ use std::process::Command;
 use tempfile::TempDir;
 use zanshin_jj::{
     ChangeId, CloneOptions, GitPushArgs, GitPushOutcome, MutateError, ProgressEvent, PushFailureKind, PushPath,
-    PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason, Repo, WarningKind,
+    PushRef, PushRefKind, PushRefName, PushRefStatus, PushRefusalKind, PushRejectReason, PushUntracked, Repo,
+    WarningKind,
 };
 
 /// Runs `git` in `dir`; panics on a non-zero exit. Fixture setup only.
@@ -470,6 +471,109 @@ fn refused_refs_carry_the_cli_message_and_hint() {
         .count();
     assert_eq!(refused, 3, "main, side and fresh are warned");
     let _ = side;
+}
+
+/// An untracked same-name remote bookmark is classified by ancestry against the local one: equal,
+/// local ahead (reported as the forward move the push makes once tracked), remote ahead, diverged.
+#[test]
+fn an_untracked_remote_ref_is_classified_by_ancestry() {
+    let mut w = world();
+    let remote = w.hex("side@origin");
+    let ahead = w.commit(&[&remote], "ahead.txt", "ahead");
+    let cases = [
+        (remote.clone(), PushUntracked::Equal),
+        (ahead.clone(), PushUntracked::LocalAhead),
+        (w.hex("side@origin-"), PushUntracked::RemoteAhead),
+        (w.hex("main"), PushUntracked::Diverged),
+    ];
+    for (local, expected) in cases {
+        test_helpers::set_local_bookmark(&w.root, "side", &[&local]);
+        w.reopen();
+        let row = side_row_of_all(&mut w);
+        assert_eq!(row.path, PushPath::Skip, "{expected:?}");
+        assert_eq!(row.untracked, Some(expected));
+        // Named explicitly, the dry run's aborted row carries the same class.
+        let named = w
+            .push(&GitPushArgs {
+                bookmarks: vec!["side".to_owned()],
+                dry_run: true,
+                ..Default::default()
+            })
+            .expect("--bookmark plans");
+        let named = &named.remotes[0].refs[0];
+        assert_eq!(
+            (named.name.as_str(), named.path, named.untracked),
+            ("side", PushPath::Abort, Some(expected))
+        );
+        if expected == PushUntracked::LocalAhead {
+            assert_eq!(row.before.as_deref(), Some(remote.as_str()));
+            assert_eq!(row.after.as_deref(), Some(ahead.as_str()));
+            assert_eq!(
+                row.action,
+                Some(format!("move forward from {} to {}", short(&remote), short(&ahead)))
+            );
+        } else {
+            assert!(
+                row.before.is_none() && row.after.is_none() && row.action.is_none(),
+                "{row:?}"
+            );
+        }
+    }
+}
+
+/// The `side` row of an `--all` dry run, refused as an untracked remote bookmark.
+fn side_row_of_all(w: &mut World) -> PushRef {
+    let plan = w
+        .push(&GitPushArgs {
+            all: true,
+            dry_run: true,
+            ..Default::default()
+        })
+        .expect("--all plans");
+    let row = plan.remotes[0]
+        .refs
+        .iter()
+        .find(|r| r.name == "side")
+        .expect("side is a candidate of --all")
+        .clone();
+    assert_eq!(
+        row.refusal.as_ref().map(|r| r.kind),
+        Some(PushRefusalKind::RemoteUntracked)
+    );
+    row
+}
+
+/// A conflicted untracked remote ref has no single commit to compare: no ancestry class.
+#[test]
+fn a_conflicted_untracked_remote_ref_has_no_class() {
+    let mut w = world();
+    let remote = w.hex("side@origin");
+    let ahead = w.commit(&[&remote], "ahead.txt", "ahead");
+    let main = w.hex("main");
+    test_helpers::set_local_bookmark(&w.root, "side", &[&ahead]);
+    let workspace = test_helpers::load_workspace(
+        &test_helpers::test_settings(),
+        &w.root,
+        &jj_lib::default_backend_factories::default_backend_factories(),
+        &jj_lib::default_backend_factories::default_working_copy_factories(),
+    )
+    .expect("load the workspace");
+    let base = pollster::block_on(workspace.load_at_head()).expect("head");
+    let id = |hex: &str| jj_lib::backend::CommitId::try_from_hex(hex).expect("hex");
+    let mut tx = base.start_transaction();
+    tx.repo_mut().set_remote_bookmark(
+        jj_lib::ref_name::RemoteRefSymbol {
+            name: "side".as_ref(),
+            remote: "origin".as_ref(),
+        },
+        jj_lib::op_store::RemoteRef {
+            target: jj_lib::op_store::RefTarget::from_legacy_form([id(&remote)], [id(&ahead), id(&main)]),
+            state: jj_lib::op_store::RemoteRefState::New,
+        },
+    );
+    pollster::block_on(tx.commit("test: conflicted untracked remote")).expect("commit");
+    w.reopen();
+    assert_eq!(side_row_of_all(&mut w).untracked, None);
 }
 
 /// `--tracked` without `--deleted` refuses a deleted bookmark; `--deleted` deletes it on the

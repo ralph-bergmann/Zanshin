@@ -103,6 +103,7 @@ export 'src/ffi/push.dart'
         PushRemote,
         PushSignPlan,
         PushSigning,
+        PushUntracked,
         UnsignedCommit;
 export 'src/ffi/rebase.dart'
     show AbandonAction, ArrangeAction, KeepAction, SimplifyParentsResult, SwapDownAction, SwapUpAction;

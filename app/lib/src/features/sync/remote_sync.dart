@@ -34,6 +34,12 @@ abstract interface class RemoteSync {
   /// `jj bookmark track` of the `NAME@REMOTE` [symbols] (`RepoHandle.bookmarkTrack`; the Push sheet's Track fix-it,
   /// Story 11.22).
   Future<void> track(List<String> symbols);
+
+  /// `jj tag track` of the `NAME@REMOTE` [symbols] (`RepoHandle.tagTrack`).
+  Future<void> trackTags(List<String> symbols);
+
+  /// `jj bookmark rename` of [oldName] to [newName] (`RepoHandle.bookmarkRename`; the Push sheet's "Rename mine…").
+  Future<void> rename(String oldName, String newName);
 }
 
 /// The config the Push sheet names (Story 11.8 item 7).
@@ -218,6 +224,12 @@ class RepoRemoteSync implements RemoteSync {
 
   @override
   Future<void> track(List<String> symbols) async => await _handle.bookmarkTrack(symbols);
+
+  @override
+  Future<void> trackTags(List<String> symbols) async => await _handle.tagTrack(symbols);
+
+  @override
+  Future<void> rename(String oldName, String newName) async => await _handle.bookmarkRename(oldName, newName);
 
   @override
   Future<PushConfig> pushConfig() async {

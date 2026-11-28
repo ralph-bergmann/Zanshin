@@ -1898,6 +1898,55 @@ class _PushRejectReasonReader extends fb.Reader<PushRejectReason> {
       PushRejectReason.fromValue(const fb.Uint8Reader().read(bc, offset));
 }
 
+///  How an untracked remote ref relates to the local ref of the same name, by ancestry: `Equal`,
+///  `LocalAhead` (the local ref descends from it), `RemoteAhead` (it descends from the local ref),
+///  `Diverged`. `None = 0` (the absent-field default) = not an untracked ref, or one of its two
+///  targets is not a single commit. Member order IS the wire value — APPEND only.
+enum PushUntracked {
+  None(0),
+  Equal(1),
+  LocalAhead(2),
+  RemoteAhead(3),
+  Diverged(4);
+
+  final int value;
+  const PushUntracked(this.value);
+
+  factory PushUntracked.fromValue(int value) {
+    switch (value) {
+      case 0:
+        return PushUntracked.None;
+      case 1:
+        return PushUntracked.Equal;
+      case 2:
+        return PushUntracked.LocalAhead;
+      case 3:
+        return PushUntracked.RemoteAhead;
+      case 4:
+        return PushUntracked.Diverged;
+      default:
+        throw StateError('Invalid value $value for bit flag enum');
+    }
+  }
+
+  static PushUntracked? _createOrNull(int? value) => value == null ? null : PushUntracked.fromValue(value);
+
+  static const int minValue = 0;
+  static const int maxValue = 4;
+  static const fb.Reader<PushUntracked> reader = _PushUntrackedReader();
+}
+
+class _PushUntrackedReader extends fb.Reader<PushUntracked> {
+  const _PushUntrackedReader();
+
+  @override
+  int get size => 1;
+
+  @override
+  PushUntracked read(fb.BufferContext bc, int offset) =>
+      PushUntracked.fromValue(const fb.Uint8Reader().read(bc, offset));
+}
+
 ///  What a tree entry IS (Story 9.4) — the CLI's `TreeEntry.file_type` keyword
 ///  (`cli/src/commit_templater.rs::describe_file_type` @ v0.46.0).
 ///  `Tree` is UNREACHABLE through `zanshin_file_list` (jj-lib's `entries_matching` recurses
@@ -18996,9 +19045,10 @@ class PushCommitRejectionObjectBuilder extends fb.ObjectBuilder {
 }
 
 ///  One ref of a remote's plan. `before` / `after` are full commit hex ids — ABSENT when the ref
-///  is absent on that side, or the ref is refused as conflicted or untracked; `action` is the move
-///  in jj's words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT
-///  for such a refused ref.
+///  is absent on that side, or the ref is refused as conflicted or untracked (except an untracked
+///  one whose local ref is ahead: the remote's and the local commit); `action` is the move in jj's
+///  words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT for
+///  such a refused ref. `untracked` = the ancestry class of a ref refused as `RemoteUntracked`.
 ///  `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
 ///  named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
 ///  `status` / `status_reason` after a real push.
@@ -19032,10 +19082,11 @@ class PushRef {
   int get beforeChangePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 28, 0);
   String? get afterChangeId => const fb.StringReader().vTableGetNullable(_bc, _bcOffset, 30);
   int get afterChangePrefixLen => const fb.Uint32Reader().vTableGet(_bc, _bcOffset, 32, 0);
+  PushUntracked get untracked => PushUntracked.fromValue(const fb.Uint8Reader().vTableGet(_bc, _bcOffset, 34, 0));
 
   @override
   String toString() {
-    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}}';
+    return 'PushRef{kind: ${kind}, name: ${name}, before: ${before}, after: ${after}, action: ${action}, path: ${path}, refusal: ${refusal}, explicitRefusal: ${explicitRefusal}, rejection: ${rejection}, status: ${status}, statusReason: ${statusReason}, beforeChangeId: ${beforeChangeId}, beforeChangePrefixLen: ${beforeChangePrefixLen}, afterChangeId: ${afterChangeId}, afterChangePrefixLen: ${afterChangePrefixLen}, untracked: ${untracked}}';
   }
 }
 
@@ -19052,7 +19103,7 @@ class PushRefBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(15);
+    fbBuilder.startTable(16);
   }
 
   int addKind(PushRefKind? kind) {
@@ -19130,6 +19181,11 @@ class PushRefBuilder {
     return fbBuilder.offset;
   }
 
+  int addUntracked(PushUntracked? untracked) {
+    fbBuilder.addUint8(15, untracked?.value);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -19151,6 +19207,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
   final int? _beforeChangePrefixLen;
   final String? _afterChangeId;
   final int? _afterChangePrefixLen;
+  final PushUntracked? _untracked;
 
   PushRefObjectBuilder({
     PushRefKind? kind,
@@ -19168,6 +19225,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     int? beforeChangePrefixLen,
     String? afterChangeId,
     int? afterChangePrefixLen,
+    PushUntracked? untracked,
   }) : _kind = kind,
        _name = name,
        _before = before,
@@ -19182,7 +19240,8 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
        _beforeChangeId = beforeChangeId,
        _beforeChangePrefixLen = beforeChangePrefixLen,
        _afterChangeId = afterChangeId,
-       _afterChangePrefixLen = afterChangePrefixLen;
+       _afterChangePrefixLen = afterChangePrefixLen,
+       _untracked = untracked;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -19197,7 +19256,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     final int? statusReasonOffset = _statusReason == null ? null : fbBuilder.writeString(_statusReason!);
     final int? beforeChangeIdOffset = _beforeChangeId == null ? null : fbBuilder.writeString(_beforeChangeId!);
     final int? afterChangeIdOffset = _afterChangeId == null ? null : fbBuilder.writeString(_afterChangeId!);
-    fbBuilder.startTable(15);
+    fbBuilder.startTable(16);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, nameOffset);
     fbBuilder.addOffset(2, beforeOffset);
@@ -19213,6 +19272,7 @@ class PushRefObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addUint32(12, _beforeChangePrefixLen);
     fbBuilder.addOffset(13, afterChangeIdOffset);
     fbBuilder.addUint32(14, _afterChangePrefixLen);
+    fbBuilder.addUint8(15, _untracked?.value);
     return fbBuilder.endTable();
   }
 

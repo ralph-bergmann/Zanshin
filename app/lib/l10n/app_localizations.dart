@@ -5636,17 +5636,17 @@ abstract class AppLocalizations {
   /// **'As jj git push'**
   String get pushSheetBare;
 
-  /// Tooltip of the As-jj-git-push choice; revset is the evaluated revsets.git-push.
+  /// Tooltip of the As-jj-git-push choice with the default revsets.git-push; kinds is 'tag' while the sheet lists tags; remotes are the chosen remotes joined by ' / '.
   ///
   /// In en, this message translates to:
-  /// **'Tracked bookmarks and tags in {revset}, to {remotes}'**
-  String pushSheetBareTooltip(String revset, String remotes);
+  /// **'What jj git push sends without options: the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you track, on the commits between {remotes} and @.'**
+  String pushSheetBareTooltip(String kinds, String remotes);
 
-  /// Tooltip of the As-jj-git-push choice while the revset is unknown.
+  /// Tooltip of the As-jj-git-push choice with a configured revsets.git-push; kinds is 'tag' while the sheet lists tags.
   ///
   /// In en, this message translates to:
-  /// **'Tracked bookmarks and tags in revsets.git-push, to {remotes}'**
-  String pushSheetBareTooltipNoRevset(String remotes);
+  /// **'What jj git push sends without options: the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you track, on the commits in {revset}.'**
+  String pushSheetBareTooltipRevset(String kinds, String revset);
 
   /// Bulk choice: --tracked.
   ///
@@ -5654,17 +5654,101 @@ abstract class AppLocalizations {
   /// **'Tracked'**
   String get pushSheetTracked;
 
+  /// Tooltip of the Tracked choice (--tracked); kinds is 'tag' while the sheet lists tags.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} you track that has something to send — on any branch, not only up to @.'**
+  String pushSheetTrackedTooltip(String kinds);
+
   /// Bulk choice: --all.
   ///
   /// In en, this message translates to:
   /// **'All'**
   String get pushSheetAll;
 
+  /// Tooltip of the All choice (--all); kinds is 'tag' while the sheet lists tags.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {kinds, select, tag{bookmark or tag} other{bookmark}} that has something to send, new ones too — jj tracks them.'**
+  String pushSheetAllTooltip(String kinds);
+
   /// Bulk choice: --deleted.
   ///
   /// In en, this message translates to:
   /// **'Deleted'**
   String get pushSheetDeleted;
+
+  /// Tooltip of the Deleted choice (--deleted); kinds is 'tag' while the sheet lists tags; remotes are the chosen remotes joined by ' / '.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes on {remotes} the {kinds, select, tag{bookmarks and tags} other{bookmarks}} you deleted here (only the ones you track).'**
+  String pushSheetDeletedTooltip(String kinds, String remotes);
+
+  /// The Push sheet with nothing to send and no change row; kinds is 'tag' while the sheet lists tags.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}.'**
+  String pushSheetNothingToPush(String kinds);
+
+  /// The Push sheet with nothing to send and a change row; kinds is 'tag' while the sheet lists tags; rev is @ or a change id.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to push. Tick a {kinds, select, tag{bookmark or tag} other{bookmark}}, or push {rev} as a new one.'**
+  String pushSheetNothingToPushOrChange(String kinds, String rev);
+
+  /// A remote's line for a ref whose untracked remote counterpart is ahead of it.
+  ///
+  /// In en, this message translates to:
+  /// **'behind'**
+  String get pushSheetBehind;
+
+  /// A remote's line for a ref whose untracked remote counterpart diverged from it.
+  ///
+  /// In en, this message translates to:
+  /// **'diverged'**
+  String get pushSheetDiverged;
+
+  /// Note under a row whose untracked remote counterpart descends from the local one.
+  ///
+  /// In en, this message translates to:
+  /// **'{remote}’s {name} is ahead of yours — there is nothing to push.'**
+  String pushUntrackedRemoteAhead(String remote, String name);
+
+  /// Note under a row whose untracked remote counterpart diverged from the local one.
+  ///
+  /// In en, this message translates to:
+  /// **'{remote} already has a different {name}.'**
+  String pushUntrackedDiverged(String remote, String name);
+
+  /// Action chip that tracks the untracked remote bookmark or tag of the row's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring it in'**
+  String get pushFixBringIn;
+
+  /// Tooltip of Bring it in when the remote's ref is ahead of the local one.
+  ///
+  /// In en, this message translates to:
+  /// **'Moves your {name} forward to {remote}’s.'**
+  String pushFixBringInAheadTooltip(String name, String remote);
+
+  /// Tooltip of Bring it in when the remote's ref diverged from the local one.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {name} then holds both, as a conflict you resolve in the graph.'**
+  String pushFixBringInDivergedTooltip(String name);
+
+  /// Action chip that opens the name popover to rename the local bookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename mine…'**
+  String get pushFixRename;
+
+  /// Tooltip of Rename mine….
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes yours under another name.'**
+  String get pushFixRenameTooltip;
 
   /// Marks a tag row in the Push sheet.
   ///

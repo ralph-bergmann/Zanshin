@@ -2486,6 +2486,12 @@ enum PushRefusalKind : ubyte { LocalConflicted, RemoteConflicted, RemoteUntracke
 /// APPEND only.
 enum PushRejectReason : ubyte { NoDescription, NoAuthor, Conflicts, Private }
 
+/// How an untracked remote ref relates to the local ref of the same name, by ancestry: `Equal`,
+/// `LocalAhead` (the local ref descends from it), `RemoteAhead` (it descends from the local ref),
+/// `Diverged`. `None = 0` (the absent-field default) = not an untracked ref, or one of its two
+/// targets is not a single commit. Member order IS the wire value — APPEND only.
+enum PushUntracked : ubyte { None, Equal, LocalAhead, RemoteAhead, Diverged }
+
 /// The CLI's message and hint for a refused ref, verbatim. `hint` ABSENT where the CLI gives
 /// none. `kind` (Story 11.22) names the refusal.
 table PushRefusal {
@@ -2508,9 +2514,10 @@ table PushCommitRejection {
 }
 
 /// One ref of a remote's plan. `before` / `after` are full commit hex ids — ABSENT when the ref
-/// is absent on that side, or the ref is refused as conflicted or untracked; `action` is the move
-/// in jj's words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT
-/// for such a refused ref.
+/// is absent on that side, or the ref is refused as conflicted or untracked (except an untracked
+/// one whose local ref is ahead: the remote's and the local commit); `action` is the move in jj's
+/// words ("move forward from <old> to <new>", "add to <new>", "delete from <old>"), ABSENT for
+/// such a refused ref. `untracked` = the ancestry class of a ref refused as `RemoteUntracked`.
 /// `refusal` is the mode's refusal (Skip / Abort), `explicit_refusal` the one the ref would get if
 /// named explicitly (ABSENT = it could be), `rejection` the commit the push refuses to send.
 /// `status` / `status_reason` after a real push.
@@ -2533,6 +2540,7 @@ table PushRef {
   before_change_prefix_len: uint;
   after_change_id: string;
   after_change_prefix_len: uint;
+  untracked: PushUntracked;
 }
 
 /// A ref and its kind — an explicitly named ref that already matches (the CLI's "Bookmark

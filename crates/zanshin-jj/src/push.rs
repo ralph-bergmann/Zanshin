@@ -147,6 +147,22 @@ pub enum PushRefusalKind {
     Deleted,
 }
 
+/// How a remote ref the user does not track relates to the local ref of the same name: the case
+/// jj-core's ref merge takes when `jj bookmark track` / `jj tag track` merges the two (equal, one
+/// target an ancestor of the other, or diverged), by the index's ancestry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PushUntracked {
+    /// Both point to the same commit: tracking changes nothing, the push then sends nothing.
+    Equal,
+    /// The local ref descends from the remote one: after tracking, the push moves it forward.
+    LocalAhead,
+    /// The remote ref descends from the local one: tracking moves the local ref forward and
+    /// leaves nothing to push.
+    RemoteAhead,
+    /// Neither is an ancestor of the other: tracking leaves the local ref conflicted.
+    Diverged,
+}
+
 /// The CLI's message and hint for a refused ref (`push.rs:1157-1254` @ v0.46.0), verbatim.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PushRefusal {
@@ -232,10 +248,13 @@ pub struct PushRef {
     /// The name (unquoted).
     pub name: String,
     /// Where the remote has it now (full commit hex); `None` = absent there, or not reported for
-    /// a ref refused as conflicted (locally or on the remote) or as an untracked remote ref.
+    /// a ref refused as conflicted (locally or on the remote) or as an untracked remote ref —
+    /// except one whose local ref is ahead ([`PushUntracked::LocalAhead`]): there it is the
+    /// remote ref's commit.
     pub before: Option<String>,
     /// Where the push moves it (full commit hex; after sign-on-push, the signed commit);
-    /// `None` = deleted there, or not reported for a ref refused as conflicted or untracked.
+    /// `None` = deleted there, or not reported for a ref refused as conflicted or untracked —
+    /// except an untracked one whose local ref is ahead: there it is the local ref's commit.
     pub after: Option<String>,
     /// The change id of `before` (reverse hex); `None` with `before`.
     pub before_change_id: Option<String>,
@@ -258,6 +277,9 @@ pub struct PushRef {
     pub explicit_refusal: Option<PushRefusal>,
     /// The commit the push refuses to send for this ref.
     pub rejection: Option<PushCommitRejection>,
+    /// For a ref refused as [`PushRefusalKind::RemoteUntracked`] whose local and remote targets
+    /// are both single commits: how they relate; `None` otherwise.
+    pub untracked: Option<PushUntracked>,
     /// After a real push: what happened to it; `None` in a plan, or when the remote was not
     /// reached.
     pub status: Option<PushRefStatus>,
@@ -524,6 +546,42 @@ fn explicit_refusal(
     classify(kind, symbol, targets, params).err()
 }
 
+/// A refused row's update and, for an untracked remote ref, its ancestry class.
+type RefusedUpdate = (Option<Diff<Option<JjCommitId>>>, Option<PushUntracked>);
+
+/// The update a refused row reports, and for an untracked remote ref its ancestry class.
+/// jj reports no update for an untracked ref (`classify_ref_push_action`); one whose local ref is
+/// ahead reports the forward move the push makes once the ref is tracked.
+fn refused_update(
+    repo: &dyn jj_lib::repo::Repo,
+    refusal: &PushRefusal,
+    targets: LocalAndRemoteRef<'_>,
+) -> Result<RefusedUpdate, MutateError> {
+    if refusal.kind != PushRefusalKind::RemoteUntracked {
+        let update = match classify_ref_push_action(targets) {
+            RefPushAction::Update(update) => Some(update),
+            _ => None,
+        };
+        return Ok((update, None));
+    }
+    let (Some(local), Some(remote)) = (targets.local_target.as_normal(), targets.remote_ref.target.as_normal()) else {
+        return Ok((None, None));
+    };
+    let is_ancestor =
+        |ancestor, descendant| pollster::block_on(repo.index().is_ancestor(ancestor, descendant)).map_err(be);
+    let class = if local == remote {
+        PushUntracked::Equal
+    } else if is_ancestor(remote, local)? {
+        let update = Diff::new(Some(remote.clone()), Some(local.clone()));
+        return Ok((Some(update), Some(PushUntracked::LocalAhead)));
+    } else if is_ancestor(local, remote)? {
+        PushUntracked::RemoteAhead
+    } else {
+        PushUntracked::Diverged
+    };
+    Ok((None, Some(class)))
+}
+
 // ── Commit checks ────────────────────────────────────────────────────────────────
 
 /// A commit the checks reject, before it is worded for a path.
@@ -709,6 +767,7 @@ struct Row {
     refusal: Option<PushRefusal>,
     explicit_refusal: Option<PushRefusal>,
     rejection: Option<PushCommitRejection>,
+    untracked: Option<PushUntracked>,
 }
 
 /// One remote's plan: what is pushed (the CLI's `GitPushRefTargets`) and every row.
@@ -740,6 +799,7 @@ impl RemotePlan {
             refusal: None,
             explicit_refusal: explicit,
             rejection: None,
+            untracked: None,
         });
     }
 
@@ -1347,10 +1407,6 @@ fn classify_skipping(
 ) -> Result<(), MutateError> {
     let symbol = name.to_remote_symbol(&plan.remote);
     let explicit = explicit_refusal(validator.repo, kind, symbol, targets);
-    let update_of = |targets| match classify_ref_push_action(targets) {
-        RefPushAction::Update(update) => Some(update),
-        _ => None,
-    };
     match classify(kind, symbol, targets, params) {
         Ok(None) => {}
         Ok(Some(update)) => match validator.validate(update.after.as_slice())? {
@@ -1366,19 +1422,22 @@ fn classify_skipping(
                     refusal: None,
                     explicit_refusal: explicit,
                     rejection: Some(rejection),
+                    untracked: None,
                 });
             }
         },
         Err(refusal) => {
             planner.warn(WarningKind::PushRefSkipped, refusal.message.clone());
+            let (update, untracked) = refused_update(validator.repo, &refusal, targets)?;
             plan.rows.push(Row {
                 kind,
                 name: name.to_owned(),
-                update: update_of(targets),
+                update,
                 path: PushPath::Skip,
                 refusal: Some(refusal),
                 explicit_refusal: explicit,
                 rejection: None,
+                untracked,
             });
         }
     }
@@ -1389,6 +1448,7 @@ fn classify_skipping(
 /// with `params`; a refusal aborts (recorded as a row and the plan's failure in a dry run).
 fn classify_explicit(
     planner: &mut Planner<'_>,
+    repo: &dyn jj_lib::repo::Repo,
     plan: &mut RemotePlan,
     abort: &mut Option<PushFailure>,
     (kind, name, targets): (PushRefKind, &RefName, LocalAndRemoteRef<'_>),
@@ -1413,10 +1473,7 @@ fn classify_explicit(
                 message: refusal.message.clone(),
                 hint: refusal.hint.clone(),
             });
-            let update = match classify_ref_push_action(targets) {
-                RefPushAction::Update(update) => Some(update),
-                _ => None,
-            };
+            let (update, untracked) = refused_update(repo, &refusal, targets)?;
             plan.rows.push(Row {
                 kind,
                 name: name.to_owned(),
@@ -1425,6 +1482,7 @@ fn classify_explicit(
                 explicit_refusal: Some(refusal.clone()),
                 refusal: Some(refusal),
                 rejection: None,
+                untracked,
             });
         }
     }
@@ -1667,6 +1725,7 @@ fn plan_default_remote(
         };
         classify_explicit(
             planner,
+            inputs.mutated,
             &mut plan,
             abort,
             (PushRefKind::Bookmark, name, targets),
@@ -1690,7 +1749,7 @@ fn plan_default_remote(
                 allow_new: !has_tracked_remote(inputs.mutated, kind, name),
                 allow_delete: true,
             };
-            classify_explicit(planner, &mut plan, abort, (kind, name, targets), params)?;
+            classify_explicit(planner, inputs.mutated, &mut plan, abort, (kind, name, targets), params)?;
         }
     }
     let mut validator = CommitsValidator::new(inputs.base, remote, planner)?;
@@ -2034,6 +2093,7 @@ fn render_row(repo: &dyn jj_lib::repo::Repo, prefixes: &IdPrefixIndex<'_>, row: 
         refusal: row.refusal,
         explicit_refusal: row.explicit_refusal,
         rejection: row.rejection,
+        untracked: row.untracked,
         status: None,
         status_reason: None,
     })

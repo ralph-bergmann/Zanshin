@@ -2872,6 +2872,24 @@ fn story_11_22_push_kinds_resolve() {
     }
 }
 
+/// The untracked ancestry class of a push row: every variant named by its public path.
+#[test]
+fn push_untracked_resolves() {
+    for untracked in [
+        zanshin_jj::PushUntracked::Equal,
+        zanshin_jj::PushUntracked::LocalAhead,
+        zanshin_jj::PushUntracked::RemoteAhead,
+        zanshin_jj::PushUntracked::Diverged,
+    ] {
+        match untracked {
+            zanshin_jj::PushUntracked::Equal
+            | zanshin_jj::PushUntracked::LocalAhead
+            | zanshin_jj::PushUntracked::RemoteAhead
+            | zanshin_jj::PushUntracked::Diverged => {}
+        }
+    }
+}
+
 /// Story 9.20: the push outcome's types — every public type, field and variant named by its
 /// public path.
 #[test]
@@ -2902,6 +2920,7 @@ fn story_9_20_push_outcome_resolves() {
             message: String::new(),
             hints: Vec::new(),
         }),
+        untracked: Some(zanshin_jj::PushUntracked::Diverged),
         status: Some(zanshin_jj::PushRefStatus::RemoteRejected),
         status_reason: None,
     };

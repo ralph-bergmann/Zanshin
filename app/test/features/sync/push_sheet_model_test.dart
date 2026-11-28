@@ -148,7 +148,7 @@ void main() {
     expect(model.canPush, isTrue);
   });
 
-  test('two remotes: one line each; a skip on one remote marks only its line', () async {
+  test('two remotes: one line each; a new remote ref the bare plan leaves out is no skip', () async {
     final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
       configure: (sync) => sync.names = <String>['origin', 'upstream'],
     );
@@ -159,7 +159,7 @@ void main() {
     expect(model.request.command, 'jj git push --remote origin --remote upstream');
     expect(model.refOn(_main, 'origin'), isNotNull);
     expect(model.refOn(_main, 'upstream'), isNotNull);
-    expect(model.skippedOn(_feature, 'upstream'), isNotNull);
+    expect(model.skippedOn(_feature, 'upstream'), isNull, reason: 'naming a new remote ref pushes it');
     expect(model.skippedOn(_feature, 'origin'), isNull);
     expect(sync.log, contains('jj git push --remote origin --remote upstream --dry-run'));
   });
@@ -500,5 +500,232 @@ void main() {
     await pumpEventQueue();
     expect(model.checkError, 'check refused\ncheck h1\ncheck h2');
     expect(sync.pushes, isEmpty);
+  });
+
+  group('untracked same-name refs', () {
+    const ({PushRefKind kind, String name}) side = (kind: PushRefKind.bookmark, name: 'side');
+    const ({PushRefKind kind, String name}) docs = (kind: PushRefKind.bookmark, name: 'docs');
+    const ({PushRefKind kind, String name}) tag = (kind: PushRefKind.tag, name: 'v2');
+    PushRef untracked(String name, PushUntracked kind, {PushRefKind refKind = PushRefKind.bookmark}) {
+      final refusal = PushRefusal(kind: PushRefusalKind.remoteUntracked, message: 'Non-tracking remote $name@origin');
+      return pushRef(
+        name,
+        kind: refKind,
+        action: null,
+        path: PushPath.skip,
+        untracked: kind,
+        refusal: refusal,
+        explicitRefusal: refusal,
+      );
+    }
+
+    /// `side` equal to origin's untracked `side`, `docs` behind origin's, the tag `v2` ahead of origin's; nothing else
+    /// to push.
+    GitPushResult plan(PushRequest request) => pushResult(<String, List<PushRef>>{
+      'origin': <PushRef>[
+        if (request.mode == PushMode.bare) ...<PushRef>[
+          untracked('side', PushUntracked.equal),
+          untracked('docs', PushUntracked.remoteAhead),
+          untracked('v2', PushUntracked.localAhead, refKind: PushRefKind.tag),
+        ],
+        if (request.mode == PushMode.custom)
+          for (final String name in request.bookmarks) pushRef(name),
+      ],
+    });
+
+    test('equal or behind ticks and is tracked first; remote ahead blocks the row', () async {
+      final (PushSheetModel model, _, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
+      expect(model.untrackedOf(side), <String, PushUntracked>{'origin': PushUntracked.equal});
+      expect(model.explicitRefusalOf(side), isNull, reason: 'a classified untracked ref is no refusal');
+      expect(model.skippedOn(side, 'origin'), isNull);
+      expect(model.tickable(side), isTrue);
+      expect(model.blockedOf(docs), (untracked: PushUntracked.remoteAhead, remote: 'origin'));
+      expect(model.tickable(docs), isFalse);
+      expect(model.tracks, isEmpty, reason: 'nothing ticked yet');
+
+      model
+        ..toggle(side)
+        ..toggle(tag);
+      expect(model.tracks.map((track) => track.command), <String>[
+        'jj bookmark track side@origin',
+        'jj tag track v2@origin',
+      ]);
+      expect(model.request.command, 'jj git push --bookmark side --tag v2');
+    });
+
+    test(
+      'a new ref that naming still refuses (tracked on another remote) keeps its refusal and stays unticked',
+      () async {
+        const newRemote = PushRefusal(
+          kind: PushRefusalKind.newRemote,
+          message: 'Refusing to create new remote bookmark side@origin',
+          hint: 'Run `jj bookmark track side@origin` and try again.',
+        );
+        final (PushSheetModel model, _, _) = await _sheet(
+          configure: (sync) => sync.pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+            'origin': <PushRef>[
+              pushRef('side', path: PushPath.skip, refusal: newRemote, explicitRefusal: newRemote),
+            ],
+          }),
+        );
+        expect(model.skippedOn(side, 'origin'), isNull, reason: "the mode's new-remote skip is no line of its own");
+        expect(model.explicitRefusalOf(side), (refusal: newRemote, remote: 'origin'));
+        expect(model.tickable(side), isFalse);
+      },
+    );
+
+    test('only to-track rows: no dry run, Push enabled; Push tracks each, then pushes', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet(
+        configure: (sync) => sync.pushAnswer = plan,
+      );
+      final int before = sync.log.length;
+      model
+        ..toggle(side)
+        ..toggle(tag);
+      await pumpEventQueue();
+      expect(sync.log.length, before, reason: 'nothing left to check');
+      expect(model.checking, isFalse);
+      expect(model.checkError, isNull);
+      expect(model.canPush, isTrue);
+
+      await model.push();
+      expect(sync.log.skip(before), <String>[
+        'track side@origin',
+        'track tags v2@origin',
+        'jj git push --bookmark side --tag v2',
+      ]);
+      expect(pushed, hasLength(1));
+    });
+
+    test('a to-track row beside another: the check dry-runs the other alone', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
+      const check = 'jj git push --change @ --dry-run';
+      final int planned = sync.log.where((entry) => entry == check).length;
+      model
+        ..toggle(side)
+        ..setChange(true);
+      await pumpEventQueue();
+      expect(model.request.command, 'jj git push --bookmark side --change @');
+      expect(sync.log.where((entry) => entry == check), hasLength(planned + 1), reason: 'side left out of the check');
+      expect(sync.log.where((entry) => entry.contains('--bookmark side')), isEmpty);
+      expect(model.canPush, isTrue);
+    });
+
+    test('a failed track stops before the push and keeps the sheet ready with jj\'s text', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, List<GitPushResult> pushed) = await _sheet(
+        configure: (sync) => sync
+          ..pushAnswer = plan
+          ..trackError = const ZanshinFfiException('jj.invalid_input', 'No such remote bookmark'),
+      );
+      model.toggle(side);
+      await model.push();
+      expect(sync.pushes, isEmpty, reason: 'the push did not run');
+      expect(model.phase, PushSheetPhase.ready);
+      expect(model.pushError?.context, 'No such remote bookmark');
+      expect(pushed, isEmpty);
+    });
+
+    test('a push that fails after the track keeps the tracking, shows the error and re-plans', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+        configure: (sync) => sync.pushAnswer = (request) =>
+            request.dryRun ? plan(request) : throw const ZanshinFfiException('jj.git_push_failed', 'remote hung up'),
+      );
+      model.toggle(side);
+      await model.push();
+      final int tracked = sync.log.indexOf('track side@origin');
+      expect(tracked, isNonNegative);
+      expect(sync.log.skip(tracked), contains('jj git push --dry-run'), reason: 'the plans changed with the track');
+      expect(model.pushError?.context, 'remote hung up', reason: 'the re-plan keeps the error');
+      expect(model.phase, PushSheetPhase.ready);
+    });
+
+    group('two remotes', () {
+      /// [request]'s plan: `main` pushed to origin; `side` on each remote of [sideOn]: pushed (null) or untracked with
+      /// that class.
+      GitPushResult twoRemotes(Map<String, PushUntracked?> sideOn, PushRequest request) =>
+          pushResult(<String, List<PushRef>>{
+            for (final String remote in request.remotes ?? const <String>['origin'])
+              remote: <PushRef>[
+                if (request.mode == PushMode.bare) ...<PushRef>[
+                  if (remote == 'origin') pushRef('main'),
+                  if (sideOn.containsKey(remote))
+                    switch (sideOn[remote]) {
+                      null => pushRef('side'),
+                      final PushUntracked kind => untracked('side', kind),
+                    },
+                ],
+                if (request.mode == PushMode.custom)
+                  for (final String name in request.bookmarks)
+                    if (name != 'main' || remote == 'origin') pushRef(name),
+              ],
+          });
+      Future<(PushSheetModel, FakeRemoteSync)> sheet(Map<String, PushUntracked?> sideOn) async {
+        final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushAnswer = ((request) => twoRemotes(sideOn, request)),
+        );
+        model.toggleRemote('upstream');
+        await pumpEventQueue();
+        return (model, sync);
+      }
+
+      test('a bulk mode tracks nothing, even for a row untracked on the other remote', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{
+          'origin': null,
+          'upstream': PushUntracked.equal,
+        });
+        expect(model.mode, PushMode.bare);
+        expect(model.sent(side), isTrue);
+        expect(model.tracks, isEmpty);
+        expect(model.request.command, 'jj git push --remote origin --remote upstream');
+      });
+
+      test('equal on both: ticked, it is tracked on each remote', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{
+          'origin': PushUntracked.equal,
+          'upstream': PushUntracked.equal,
+        });
+        model.toggle(side);
+        expect(model.tracks.map((track) => track.command), <String>[
+          'jj bookmark track side@origin',
+          'jj bookmark track side@upstream',
+        ]);
+      });
+
+      test('equal on origin, diverged on upstream: the row cannot be ticked and tracks nothing', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{
+          'origin': PushUntracked.equal,
+          'upstream': PushUntracked.diverged,
+        });
+        expect(model.tickable(side), isFalse);
+        model
+          ..toggle(_main)
+          ..toggle(side);
+        expect(model.sent(side), isFalse);
+        expect(model.tracks, isEmpty);
+      });
+
+      test('a remote whose only row is a to-track row is not named as getting nothing', () async {
+        final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{'upstream': PushUntracked.equal});
+        model.toggle(side);
+        await pumpEventQueue();
+        expect(model.tracks.map((track) => track.remote), <String>['upstream']);
+        expect(model.request.command, 'jj git push --remote origin --remote upstream --bookmark main --bookmark side');
+        expect(model.emptyRemotes, isEmpty);
+      });
+    });
+
+    test('Rename mine… renames the bookmark, then re-plans; a failure lands on the row', () async {
+      final (PushSheetModel model, FakeRemoteSync sync, _) = await _sheet(configure: (sync) => sync.pushAnswer = plan);
+      final int before = sync.log.length;
+      await model.rename(docs, 'docs-mine');
+      expect(sync.log[before], 'rename docs docs-mine');
+      expect(sync.log.skip(before + 1), contains(endsWith('--dry-run')));
+
+      sync.renameError = const ZanshinFfiException('jj.invalid_input', 'Bookmark already exists: docs-mine');
+      await model.rename(docs, 'docs-mine');
+      expect(model.fixErrorOf(docs), 'Bookmark already exists: docs-mine');
+    });
   });
 }

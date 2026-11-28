@@ -124,6 +124,27 @@ class FakeRemoteSync implements RemoteSync {
   }
 
   @override
+  Future<void> trackTags(List<String> symbols) async {
+    log.add('track tags ${symbols.join(' ')}');
+    final ZanshinFfiException? error = trackError;
+    if (error != null) {
+      throw error;
+    }
+  }
+
+  /// While set, a rename fails with it.
+  ZanshinFfiException? renameError;
+
+  @override
+  Future<void> rename(String oldName, String newName) async {
+    log.add('rename $oldName $newName');
+    final ZanshinFfiException? error = renameError;
+    if (error != null) {
+      throw error;
+    }
+  }
+
+  @override
   NetworkOperation<GitPushResult> push(PushRequest request) {
     log.add(request.toString());
     return _operation(() async {
@@ -204,6 +225,7 @@ PushRef pushRef(
   PushRefusal? refusal,
   PushRefusal? explicitRefusal,
   PushCommitRejection? rejection,
+  PushUntracked? untracked,
   PushRefStatus status = PushRefStatus.notReached,
   String? statusReason,
   String? before,
@@ -212,6 +234,7 @@ PushRef pushRef(
   String? afterChangeId,
   int changePrefixLen = 0,
 }) => PushRef(
+  untracked: untracked,
   kind: kind,
   name: name,
   path: path,

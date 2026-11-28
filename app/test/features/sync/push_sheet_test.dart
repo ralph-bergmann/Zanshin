@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/shell/floating_shell.dart';
 import 'package:zanshin/src/features/shell/shell_controller.dart';
@@ -110,6 +111,10 @@ GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{
 });
 
 Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
+
+/// The footer's command, every line of it.
+String? _command(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data;
 
 void main() {
   setUpIconRegistry();
@@ -484,7 +489,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('as jj git push: the refusal shows at once, and ticking the new bookmark leaves it as it was', (
+    testWidgets('as jj git push: the refusal shows at once; the new bookmark has none and ticks with --bookmark', (
       tester,
     ) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
@@ -492,18 +497,18 @@ void main() {
       expect(rig.model.pushSheet!.mode, PushMode.bare);
       final String refused = text(tester, 'push-row-bookmark-main-refused');
       expect(refused, startsWith('Non-tracking remote bookmark main@origin exists'));
-      expect(
-        text(tester, 'push-row-bookmark-fresh-skipped'),
-        'Refusing to create new remote bookmark fresh@origin — tick it to push it anyway\n'
-        'Run `jj bookmark track fresh@origin` and try again.',
-      );
-      expect(_id('push-fix-bookmark-fresh'), findsOneWidget, reason: 'Track for a new remote bookmark');
+      expect(_id('push-row-bookmark-fresh-skipped'), findsNothing, reason: 'a new bookmark is no refusal');
+      expect(_id('push-row-bookmark-fresh-refused'), findsNothing);
+      expect(_id('push-fix-bookmark-fresh'), findsNothing, reason: 'no Track for a new remote bookmark');
+      expect(find.textContaining('Like a Git branch without an upstream'), findsNothing);
 
       await tester.tap(_id('push-row-bookmark-fresh-check'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       final PushSheetModel? sheetAfterTick = rig.model.pushSheet;
       expect(sheetAfterTick?.mode, PushMode.custom);
+      expect(_command(tester), 'jj git push --bookmark fresh');
+      expect(sheetAfterTick?.canPush, isTrue, reason: 'the check passed');
       expect(text(tester, 'push-row-bookmark-main-refused'), refused);
       rig.dispose();
       semantics.dispose();
@@ -688,7 +693,11 @@ void main() {
         pushRef('main', action: null, path: PushPath.skip, refusal: untracked),
         'In Git, main would follow origin/main.',
       ),
-      ('new remote', pushRef('fresh', path: PushPath.skip, refusal: fresh), 'Like a Git branch without an upstream'),
+      (
+        'new remote, tracked on another remote',
+        pushRef('fresh', path: PushPath.skip, refusal: fresh, explicitRefusal: fresh),
+        'Like a Git branch without an upstream',
+      ),
       (
         'deleted',
         pushRef(
@@ -782,6 +791,243 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(rig.model.pushSheet!.mode, PushMode.deleted);
+      rig.dispose();
+      semantics.dispose();
+    });
+  });
+
+  group('push without thinking about tracking', () {
+    PushRefusal untrackedRefusal(String name, {bool tag = false}) => PushRefusal(
+      kind: PushRefusalKind.remoteUntracked,
+      message: 'Non-tracking remote ${tag ? 'tag' : 'bookmark'} $name@origin exists',
+    );
+    PushRef untracked(String name, PushUntracked kind, {PushRefKind refKind = PushRefKind.bookmark}) => pushRef(
+      name,
+      kind: refKind,
+      action: kind == PushUntracked.localAhead ? 'move forward from aaaaaaaaaaaa to bbbbbbbbbbbb' : null,
+      path: PushPath.skip,
+      untracked: kind,
+      refusal: untrackedRefusal(name, tag: refKind == PushRefKind.tag),
+      explicitRefusal: untrackedRefusal(name, tag: refKind == PushRefKind.tag),
+    );
+
+    /// `main` to push; `fresh` new; untracked same-name refs on origin: `side` equal, `ahead` behind the local one,
+    /// `docs` ahead of it, `fix` and the tag `v1` diverged.
+    GitPushResult plan(PushRequest request) => pushResult(<String, List<PushRef>>{
+      'origin': <PushRef>[
+        if (request.mode == PushMode.bare) ...<PushRef>[
+          pushRef('main'),
+          pushRef(
+            'fresh',
+            action: 'add to 2d0dbb65bad8',
+            path: PushPath.skip,
+            refusal: const PushRefusal(
+              kind: PushRefusalKind.newRemote,
+              message: 'Refusing to create new remote bookmark fresh@origin',
+            ),
+          ),
+          untracked('side', PushUntracked.equal),
+          untracked('ahead', PushUntracked.localAhead),
+          untracked('docs', PushUntracked.remoteAhead),
+          untracked('fix', PushUntracked.diverged),
+          untracked('v1', PushUntracked.diverged, refKind: PushRefKind.tag),
+        ],
+        if (request.mode == PushMode.custom) ...<PushRef>[
+          for (final String name in request.bookmarks) pushRef(name),
+          for (final String name in request.tags) pushRef(name, kind: PushRefKind.tag),
+        ],
+      ],
+    });
+    String text(WidgetTester tester, String id) =>
+        tester.widget<Text>(find.descendant(of: _id(id), matching: find.byType(Text)).first).data!;
+
+    /// The message and the command of [child]'s tooltip.
+    (String, String?) tipOf(WidgetTester tester, Finder child) {
+      final ZsTooltip tooltip = tester.widget<ZsTooltip>(
+        find.ancestor(of: child, matching: find.byType(ZsTooltip)).first,
+      );
+      return (tooltip.message, tooltip.cmd);
+    }
+
+    /// [row]'s checkbox: ticked, enabled, and why not.
+    ({bool? value, bool enabled, String? reason}) checkbox(WidgetTester tester, String row) {
+      final ZsCheckbox box = tester.widget<ZsCheckbox>(
+        find.ancestor(of: _id('push-row-$row-check'), matching: find.byType(ZsCheckbox)),
+      );
+      return (value: box.value, enabled: box.onChanged != null, reason: box.disabledReason);
+    }
+
+    testWidgets('as jj git push ticks only the bare plan\'s pushed rows and stays bare', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);
+      expect(_command(tester), 'jj git push');
+      expect(checkbox(tester, 'bookmark-main').value, isTrue);
+      for (final row in <String>['fresh', 'side', 'ahead', 'docs', 'fix']) {
+        expect(checkbox(tester, 'bookmark-$row').value, isFalse, reason: row);
+      }
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('an untracked bookmark that is equal or behind ticks; the footer and Push track it first', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      late FakeRemoteSync fake;
+      final _Rig rig = await open(tester, configure: (sync) => (fake = sync).pushAnswer = plan);
+      expect(_id('push-row-bookmark-side-refused'), findsNothing, reason: 'no refusal for a row that ticks');
+      expect(_id('push-row-bookmark-side-skipped'), findsNothing);
+      await tester.tap(_id('push-row-bookmark-side-check'));
+      await tester.pump();
+      await tester.tap(_id('push-row-bookmark-ahead-check'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        _command(tester),
+        'jj bookmark track side@origin\n'
+        'jj bookmark track ahead@origin\n'
+        'jj git push --bookmark main --bookmark side --bookmark ahead',
+      );
+      expect(fake.log.last, 'jj git push --bookmark main --dry-run', reason: 'the check leaves the tracked rows out');
+
+      await tester.tap(_id('push-submit'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final List<String> ran = fake.log.where((entry) => !entry.endsWith('--dry-run')).toList();
+      expect(ran, <String>[
+        'track side@origin',
+        'track ahead@origin',
+        'jj git push --bookmark main --bookmark side --bookmark ahead',
+      ]);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('an untracked ref the remote is ahead of, or diverged from, cannot be ticked and offers its actions', (
+      tester,
+    ) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      late FakeRemoteSync fake;
+      final _Rig rig = await open(tester, configure: (sync) => (fake = sync).pushAnswer = plan);
+      const behind = 'origin’s docs is ahead of yours — there is nothing to push.';
+      expect(text(tester, 'push-row-bookmark-docs-untracked'), behind);
+      expect(checkbox(tester, 'bookmark-docs'), (value: false, enabled: false, reason: behind));
+      expect(find.text('behind'), findsOneWidget);
+      expect(_id('push-rename-docs'), findsNothing, reason: 'only a diverged bookmark renames');
+      expect(tipOf(tester, _id('push-bring-bookmark-docs')).$2, 'jj bookmark track docs@origin');
+
+      expect(text(tester, 'push-row-bookmark-fix-untracked'), 'origin already has a different fix.');
+      expect(checkbox(tester, 'bookmark-fix').enabled, isFalse);
+      expect(find.text('diverged'), findsNWidgets(2), reason: 'fix and the tag v1');
+      expect(tipOf(tester, _id('push-rename-fix')), ('Pushes yours under another name.', 'jj bookmark rename fix …'));
+      expect(_id('push-rename-v1'), findsNothing, reason: 'a tag has no rename');
+      expect(tipOf(tester, _id('push-bring-tag-v1')).$2, 'jj tag track v1@origin');
+
+      rig.model.pushSheet!.toggle((kind: PushRefKind.bookmark, name: 'docs'));
+      expect(rig.model.pushSheet!.mode, PushMode.bare, reason: 'the blocked row does not tick');
+
+      final int before = fake.log.length;
+      await tester.tap(_id('push-bring-bookmark-docs'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(fake.log[before], 'track docs@origin');
+      expect(fake.log.skip(before + 1), contains('jj git push --dry-run'), reason: 'the sheet re-plans');
+      await tester.ensureVisible(_id('push-bring-tag-v1'));
+      await tester.pump();
+      await tester.tap(_id('push-bring-tag-v1'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(fake.log, contains('track tags v1@origin'));
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('Rename mine… opens the name popover; its confirm renames the bookmark and re-plans', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      late FakeRemoteSync fake;
+      final _Rig rig = await open(tester, configure: (sync) => (fake = sync).pushAnswer = plan);
+      await tester.tap(_id('push-rename-fix'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final Finder sheet = find.byType(GraphNameSheet);
+      expect(sheet, findsOneWidget);
+      await tester.enterText(find.descendant(of: sheet, matching: find.byType(EditableText)), 'fix-mine');
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark rename fix fix-mine',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(fake.log, contains('rename fix fix-mine'));
+      expect(find.byType(GraphNameSheet), findsNothing);
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('each bulk chip\'s tooltip says what it picks, then its command', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(tester, configure: (sync) => sync.pushAnswer = plan);
+      (String, String?) tip(PushMode mode) => tipOf(tester, _id('push-mode-${mode.name}'));
+
+      expect(tip(PushMode.bare), (
+        'What jj git push sends without options: the bookmarks and tags you track, on the commits between origin '
+            'and @.',
+        'jj git push',
+      ));
+      expect(tip(PushMode.tracked), (
+        'Every bookmark or tag you track that has something to send — on any branch, not only up to @.',
+        'jj git push --tracked',
+      ));
+      expect(tip(PushMode.all), (
+        'Every bookmark or tag that has something to send, new ones too — jj tracks them.',
+        'jj git push --all',
+      ));
+      expect(tip(PushMode.deleted), (
+        'Deletes on origin the bookmarks and tags you deleted here (only the ones you track).',
+        'jj git push --deleted',
+      ));
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('jj\'s default revsets.git-push reads as "between origin and @"', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.config = const PushConfig(gitPushRevset: 'remote_bookmarks(remote=exact:remote)..@'),
+      );
+      expect(
+        tipOf(tester, _id('push-mode-bare')).$1,
+        'What jj git push sends without options: the bookmarks you track, on the commits between origin and @.',
+      );
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('a configured revsets.git-push is named in the bare chip\'s tooltip', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.config = const PushConfig(gitPushRevset: 'trunk()..@'),
+      );
+      expect(
+        tipOf(tester, _id('push-mode-bare')).$1,
+        'What jj git push sends without options: the bookmarks you track, on the commits in trunk()..@.',
+      );
+      rig.dispose();
+      semantics.dispose();
+    });
+
+    testWidgets('nothing to push says so, never jj\'s "Nothing changed."', (tester) async {
+      final SemanticsHandle semantics = tester.ensureSemantics();
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.pushAnswer = (_) => pushResult(const <String, List<PushRef>>{}),
+      );
+      expect(text(tester, 'push-nothing'), 'Nothing to push. Tick a bookmark, or push @ as a new one.');
+      expect(find.text('Nothing changed.'), findsNothing);
       rig.dispose();
       semantics.dispose();
     });
