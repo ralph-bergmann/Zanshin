@@ -16,7 +16,9 @@ import 'zs_tooltip.dart';
 /// lines Material's `WidgetStateMixin` would be, but in the widgets layer.
 ///
 /// **States** (DS readme.md:116-145):
-/// - hovered from the detector's hover highlight, dropped in an inactive window and while busy;
+/// - hovered while the pointer is over the control, dropped in an inactive window and while busy — from the core's own
+///   `MouseRegion`: the detector's hover highlight is off in Flutter's touch highlight mode, which
+///   [zsRingFollowsInput] sets on every press to hide focus rings;
 /// - pressed from the pointer's down to its up or cancel, and from ↩ / Space down to up — set at once (the press is
 ///   instant, DS components/base.css:43);
 /// - focused only when focus is visible. macOS's highlight mode is always "traditional", so the core never takes
@@ -468,18 +470,21 @@ class _CoreBody extends StatelessWidget {
         shortcuts: widget.shortcuts,
         actions: widget.actions,
         mouseCursor: widget.busy ? SystemMouseCursors.progress : widget.cursor,
-        onShowHoverHighlight: core._handleHover,
         onShowFocusHighlight: core._handleFocusHighlight,
         onFocusChange: core._handleFocusChange,
-        child: Listener(
-          onPointerDown: core._pointerDown,
-          onPointerUp: core._pointerUp,
-          onPointerCancel: core._pointerUp,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: onActivate == null || !widget.activateOnTap ? null : () => core._activate(onActivate),
-            child: visual,
+        child: MouseRegion(
+          onEnter: (_) => core._handleHover(true),
+          onExit: (_) => core._handleHover(false),
+          child: Listener(
+            onPointerDown: core._pointerDown,
+            onPointerUp: core._pointerUp,
+            onPointerCancel: core._pointerUp,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: onActivate == null || !widget.activateOnTap ? null : () => core._activate(onActivate),
+              child: visual,
+            ),
           ),
         ),
       ),

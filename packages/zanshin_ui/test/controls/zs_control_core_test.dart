@@ -202,6 +202,18 @@ void main() {
     expect(status.inactive, isTrue);
   });
 
+  testWidgets('hover shows after a click too, while focus rings are hidden (alwaysTouch, as zsRingFollowsInput sets)', (
+    tester,
+  ) async {
+    FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
+    await tester.pumpWidget(zsHost(_Probe(onStatus: record, onActivate: () {})));
+    final TestGesture mouse = await hover(tester, find.byType(_Probe));
+    expect(status.hovered, isTrue);
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    expect(status.hovered, isFalse);
+  });
+
   testWidgets('disabled with a reason: no Tab stop, no keys, no click, the reason in a tooltip and the hint', (
     tester,
   ) async {
