@@ -70,7 +70,12 @@ var _atRefs = const <GraphRef>[];
 
 /// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
 /// content.
-RecordedGraphLayout _layout(String op, {List<String>? changeIds, Set<String> unloaded = const <String>{}}) {
+RecordedGraphLayout _layout(
+  String op, {
+  List<String>? changeIds,
+  Set<String> unloaded = const <String>{},
+  Map<String, String> descriptions = const <String, String>{},
+}) {
   const int imm = RecordedGraphLayout.flagImmutable;
   return handLayout(
     <(String, int, int)>[(_at, 5, 0), (_mutable, 4, 0), (_merge, 3, 0), (_left, 2, 0), (_right, 1, 1), (_root, 0, 0)],
@@ -104,7 +109,12 @@ RecordedGraphLayout _layout(String op, {List<String>? changeIds, Set<String> unl
         if (unloaded.contains(key))
           null
         else
-          GraphCommitContent(subject: 'about $key', authorName: 'Ada', empty: key == _at),
+          GraphCommitContent(
+            subject: 'about $key',
+            description: descriptions[key] ?? '',
+            authorName: 'Ada',
+            empty: key == _at,
+          ),
     ],
     operationId: op,
   );
@@ -2148,6 +2158,25 @@ void main() {
     await tester.pump();
     expect(tester.widget<InspectorLoadingCode>(find.byType(InspectorLoadingCode)).sideBySide, isTrue);
     expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets("while show loads, the title already shows the graph's description body", (tester) async {
+    const description = 'about $_mutable\n\nWhy it changed.\n';
+    source.respond = (_) => _layout('op', descriptions: <String, String>{_mutable: description});
+    details
+      ..descriptions[_mutable] = description
+      ..hold = true;
+    // Wide enough that the meta line keeps one line when show's author name ("Ada Lovelace") replaces the graph's.
+    await pump(tester, width: 900);
+    expect(find.text('Why it changed.'), findsOneWidget, reason: 'before show answers');
+    final Offset heading = tester.getTopLeft(find.text('Changes'));
+    details.held.single.$2.complete(details.entryOf(_mutable));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Why it changed.'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('inspector-loading')), findsNothing);
+    expect(tester.getTopLeft(find.text('Changes')), heading, reason: 'the files start where the skeleton did');
     await unmount(tester);
   });
 

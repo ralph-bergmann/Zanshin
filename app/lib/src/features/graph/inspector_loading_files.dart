@@ -4,16 +4,23 @@ import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
+import 'inspector_check_gutter.dart';
 
 /// The files pane while `jj show` reads the change (DS components/controls/Skeleton.prompt.md, design sync #38):
 /// the "Changes" heading with a bar in the file count's place, then `row` skeletons — flat, or as a [tree] with
 /// folder rows (no stat) and files indented like the real rows.
 class InspectorLoadingFiles extends StatelessWidget {
   /// The files pane of the loading inspector.
-  const InspectorLoadingFiles({required this.tree, super.key});
+  const InspectorLoadingFiles({required this.tree, required this.checks, super.key});
+
+  /// The height of the heading row once loaded: its file masks button.
+  static const _headingHeight = 24.0;
 
   /// Whether the file list shows folders.
   final bool tree;
+
+  /// Whether the loaded heading will start with the select-all column (a mutable change).
+  final bool checks;
 
   @override
   Widget build(BuildContext context) {
@@ -21,11 +28,14 @@ class InspectorLoadingFiles extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+        // The loaded row's height and its first column, so the heading does not move when the files arrive.
+        Container(
+          height: _headingHeight,
+          margin: const EdgeInsets.only(bottom: 8),
           child: Row(
             spacing: 10,
             children: <Widget>[
+              if (checks) const SizedBox(width: inspectorCheckGutter),
               Text(
                 context.l10n.inspectorChanges,
                 style: ZsType.secondary.copyWith(

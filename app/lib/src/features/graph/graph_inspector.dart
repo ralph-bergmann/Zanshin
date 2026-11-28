@@ -374,6 +374,9 @@ class InspectorViewModel extends ChangeNotifier {
     return (layout: layout, node: node);
   }
 
+  /// Whether the selection is a mutable, non-root change in the shown layout; known before its files are read.
+  bool get mutable => _mutableNode != null;
+
   /// Whether the selection's files take checkboxes: a read, mutable, non-root change with files.
   bool get selectable => _mutableNode != null && _listed.isNotEmpty;
 
@@ -2399,14 +2402,20 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The description split for the title: the subject and the rest; null while unknown.
+/// The description split for the title: the subject and the rest; null while unknown. Before `show` answers, the
+/// graph's copy of the description, so the title does not grow when the entry arrives.
 ({String subject, String body})? _texts(GraphCardData data, ShowEntry? entry) {
-  if (entry != null) {
-    final InspectorDraft parts = InspectorViewModel.draftFrom(entry.change.description);
-    return (subject: parts.summary, body: parts.details);
-  }
   final GraphCommitContent? content = data.content;
-  return content == null ? null : (subject: content.subject, body: '');
+  final String? description = entry?.change.description ?? content?.description;
+  if (description == null) {
+    return null;
+  }
+  if (entry == null && description.isEmpty) {
+    // A graph that carries only subjects.
+    return (subject: content!.subject, body: '');
+  }
+  final InspectorDraft parts = InspectorViewModel.draftFrom(description);
+  return (subject: parts.summary, body: parts.details);
 }
 
 /// The title (DS kit.css:98-105): margin 8 12 0, padding 4 8 6, radius 10; on a mutable change a control whose hover
@@ -4409,7 +4418,10 @@ class _ChangesBody extends StatelessWidget {
                   model: model,
                   wide: wide,
                   constraints: constraints,
-                  filesPane: InspectorLoadingFiles(tree: model.fileList == DiffFileListSetting.tree),
+                  filesPane: InspectorLoadingFiles(
+                    tree: model.fileList == DiffFileListSetting.tree,
+                    checks: model.mutable,
+                  ),
                   diffPane: InspectorLoadingDiff(sideBySide: model.layout == DiffLayoutSetting.sideBySide),
                 ),
               ),
