@@ -75,13 +75,14 @@ enum WindowChromeKind {
   secondary,
 }
 
-/// What the runner remembers of a window's frame (Story 11.12 item 3).
+/// What the runner reads back of a window's saved frame. The runner saves every window's frame;
+/// a dialog window never gets its position back and always opens centred over the visible project window.
 enum WindowFrameMode {
-  /// Size and position.
+  /// Size and position for the project window; the size only for a dialog window.
   full,
 
-  /// The position only, for a window sized to its content: its top edge stays where it was, also when the content
-  /// height changes (Settings).
+  /// Nothing, for a dialog window sized to its content: the content decides the size, and its top edge then stays
+  /// where it is, also when the content height changes (Settings).
   position,
 }
 

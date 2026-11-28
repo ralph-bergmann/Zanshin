@@ -10,8 +10,9 @@ import 'package:flutter/widgets.dart';
 
 import 'remembered_window_controller.dart';
 
-/// A parentless dialog window — Settings, Projects, jj log Configurations (decisions 16.13, 16.19; Story 11.12
-/// item 1) — that remembers its frame under [key] like [RememberedWindowController].
+/// A parentless dialog window — Settings, Projects, jj log Configurations, Push — whose frame the runner saves under
+/// [key] like [RememberedWindowController]'s, but which gets back only its size: it always opens centred over the
+/// visible project window, on that window's display.
 ///
 /// The engine makes a parentless dialog Titled | Closable, plus Resizable where it asks for it, never Miniaturizable,
 /// FullScreenAuxiliary, and key on its first frame (`FlutterWindowController.mm`). The owner's factories drop the
@@ -54,4 +55,9 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS {
 
   /// Identifies the remembered frame, e.g. `projects`.
   final String key;
+
+  /// Asks the runner to move this open window over the visible project window when it sits on another display; on
+  /// the project window's display it stays where it is.
+  Future<void> follow() =>
+      windowFramesChannel.invokeMethod<void>('follow', <String, Object>{'window': windowHandle.address});
 }

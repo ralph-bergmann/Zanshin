@@ -150,6 +150,11 @@ void main() {
       same(placeRememberedWindowButtons),
       reason: "the real placer tells the runner a zoom change's line",
     );
+    expect(
+      AppWindows().followDialog,
+      same(followRememberedDialog),
+      reason: 'the real follower asks the runner to move a dialog called again',
+    );
     expect(plans, hasLength(4));
     final [NativeWindowPlan project, NativeWindowPlan projects, NativeWindowPlan settings, NativeWindowPlan configs] =
         plans;
@@ -301,6 +306,84 @@ void main() {
 
     expect(registry.windows, hasLength(2));
     expect(projects.isActivated, isTrue);
+  });
+
+  group('an open dialog called again', () {
+    /// Windows whose follower runs [follow], over a registry torn down with the test.
+    AppWindows followingWindows(DialogFollower follow) {
+      final registry = WindowRegistry();
+      final windows = AppWindows(
+        createController: FakeWindowFactory().call,
+        exitProcess: () async {},
+        followDialog: follow,
+      )..attach(registry);
+      addTearDown(() {
+        for (final WindowEntry entry in registry.windows) {
+          entry.controller.destroy();
+        }
+      });
+      return windows;
+    }
+
+    /// Opens the project window, Projects and Settings (the active one).
+    Future<void> openThree(AppWindows windows) async {
+      await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+      await windows.openOrActivate(
+        key: projectsWindowKey,
+        title: 'Projects',
+        builder: _nothing,
+        dialog: projectsWindowSpec,
+      );
+      await windows.openOrActivate(key: settingsWindowKey, title: 'General', builder: _nothing, dialog: _settings);
+    }
+
+    Future<void> openProjects(AppWindows windows) => windows.openOrActivate(
+      key: projectsWindowKey,
+      title: 'Projects',
+      builder: _nothing,
+      dialog: projectsWindowSpec,
+    );
+
+    testWidgets('follows the project window before it comes to the front; the project window is not followed', (
+      tester,
+    ) async {
+      final followed = <(DialogWindowController, bool)>[];
+      final AppWindows windows = followingWindows((dialog) async => followed.add((dialog, dialog.isActivated)));
+      await openThree(windows);
+      expect(followed, isEmpty, reason: 'a first open places the window natively');
+      final projects = windows.controllerOf(projectsWindowKey)! as DialogWindowController;
+
+      await openProjects(windows);
+
+      expect(followed, <(DialogWindowController, bool)>[(projects, false)], reason: 'followed while still behind');
+      expect(projects.isActivated, isTrue);
+
+      await windows.openOrActivate(key: mainWindowKey, title: 'Zanshin', builder: _nothing);
+      expect(followed, hasLength(1), reason: 'the project window is never followed');
+      expect((windows.controllerOf(mainWindowKey)! as WindowController).isActivated, isTrue);
+    });
+
+    testWidgets('a dialog closed during the follow is not activated', (tester) async {
+      late AppWindows windows;
+      windows = followingWindows((dialog) async => windows.close(projectsWindowKey));
+      await openThree(windows);
+      final settings = windows.controllerOf(settingsWindowKey)! as DialogWindowController;
+
+      await openProjects(windows);
+
+      expect(windows.isOpen(projectsWindowKey), isFalse);
+      expect(settings.isActivated, isTrue, reason: 'nothing else came to the front');
+    });
+
+    testWidgets('a failing follow is logged and the dialog still comes to the front', (tester) async {
+      final AppWindows windows = followingWindows((dialog) async => throw StateError('no runner'));
+      await openThree(windows);
+      final projects = windows.controllerOf(projectsWindowKey)! as DialogWindowController;
+
+      await openProjects(windows);
+
+      expect(projects.isActivated, isTrue);
+    });
   });
 
   testWidgets('two opens of one key at once make one window', (tester) async {

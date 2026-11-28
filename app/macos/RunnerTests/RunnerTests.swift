@@ -326,6 +326,198 @@ class RunnerTests: XCTestCase {
     withExtendedLifetime(store) { window.close() }
     other.close()
   }
+
+  // MARK: - Dialogs open on the project window's display
+
+  private let frames = UserDefaults(suiteName: "\(Bundle.main.bundleIdentifier!).window_frames")!
+
+  private func primaryScreen() throws -> NSScreen {
+    try XCTUnwrap(NSScreen.screens.first, "a screen")
+  }
+
+  /// Saves `frame` under `key` as the store does: on the primary screen, or on a display that is not connected.
+  private func saveFrame(_ frame: NSRect, key: String, connected: Bool = true) throws {
+    let screen = try primaryScreen()
+    let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
+    let saved = WindowFrameStore.Frame(
+      position: frame.origin, size: frame.size, displayId: connected ? id : 0,
+      displayOffset: connected ? screen.frame.origin : CGPoint(x: -50000, y: 0), displaySize: screen.frame.size)
+    frames.set(try JSONEncoder().encode(saved), forKey: key)
+  }
+
+  private func restore(
+    _ messenger: FakeMessenger, _ window: NSWindow, key: String, chrome: String, frame: String
+  ) -> Any? {
+    var arguments: [String: Any] = [
+      "window": handle(of: window), "key": key, "chrome": chrome, "frame": frame, "level": "normal",
+    ]
+    if chrome == "main" {
+      arguments["buttonMidY"] = 34.0
+    }
+    return call(messenger, "restore", arguments)
+  }
+
+  /// A project window restored by the store behind `messenger`, shown centred in the primary screen's visible frame.
+  private func visibleProjectWindow(_ messenger: FakeMessenger, key: String) throws -> NSWindow {
+    let window = plainWindow()
+    XCTAssertNil(restore(messenger, window, key: key, chrome: "main", frame: "full"))
+    let visible = try primaryScreen().visibleFrame
+    window.setFrame(NSRect(x: visible.midX - 500, y: visible.midY - 350, width: 1000, height: 700), display: false)
+    window.orderFront(nil)
+    return window
+  }
+
+  private func assertCentred(_ window: NSWindow, over project: NSWindow, _ message: String, line: UInt = #line) {
+    XCTAssertEqual(window.frame.midX, project.frame.midX, accuracy: 1, message, line: line)
+    XCTAssertEqual(window.frame.midY, project.frame.midY, accuracy: 1, message, line: line)
+  }
+
+  func testTheProjectWindowRestoresItsSavedSizeAndOrigin() throws {
+    let key = "xctest-story-11-33-project"
+    defer { frames.removeObject(forKey: key) }
+    let visible = try primaryScreen().visibleFrame
+    let saved = NSRect(x: visible.minX + 40, y: visible.minY + 30, width: 1000, height: 700)
+    try saveFrame(saved, key: key)
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let window = plainWindow()
+
+    XCTAssertNil(restore(messenger, window, key: key, chrome: "main", frame: "full"))
+
+    XCTAssertEqual(window.frame, saved)
+    withExtendedLifetime(store) { window.close() }
+  }
+
+  func testAFullDialogOpensCentredOverTheProjectWindowAtItsSavedSize() throws {
+    let projectKey = "xctest-story-11-33-full-project"
+    let key = "xctest-story-11-33-full"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    // Saved far away on a display that is gone: the size still comes back.
+    try saveFrame(NSRect(x: 50000, y: 40, width: 700, height: 500), key: key, connected: false)
+    let dialog = plainWindow()
+
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "full"))
+
+    XCTAssertEqual(dialog.frame.size, NSSize(width: 700, height: 500), "the saved size")
+    assertCentred(dialog, over: project, "centred over the project window, never at the saved origin")
+    withExtendedLifetime(store) {
+      dialog.close()
+      project.close()
+    }
+  }
+
+  func testAFullDialogSavedLargerThanTheScreenOpensInsideItsVisibleFrame() throws {
+    let projectKey = "xctest-story-11-33-large-project"
+    let key = "xctest-story-11-33-large"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let visible = try primaryScreen().visibleFrame
+    try saveFrame(
+      NSRect(x: 0, y: 0, width: visible.width + 400, height: visible.height + 300), key: key, connected: false)
+    let dialog = plainWindow()
+
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "full"))
+
+    XCTAssertEqual(dialog.frame.size, visible.size, "shrunk to the visible frame")
+    XCTAssertTrue(visible.contains(dialog.frame), "\(dialog.frame) inside \(visible)")
+    withExtendedLifetime(store) {
+      dialog.close()
+      project.close()
+    }
+  }
+
+  func testAPositionDialogOpensCentredAtItsContentSizeAndAgainOnAResizeBeforeItShows() throws {
+    let projectKey = "xctest-story-11-33-position-project"
+    let key = "xctest-story-11-33-position"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let visible = try primaryScreen().visibleFrame
+    try saveFrame(NSRect(x: visible.minX, y: visible.minY, width: 300, height: 200), key: key)
+    let dialog = plainWindow()
+    dialog.setContentSize(NSSize(width: 620, height: 400))
+
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "position"))
+
+    XCTAssertEqual(dialog.contentRect(forFrameRect: dialog.frame).size, NSSize(width: 620, height: 400), "content size")
+    assertCentred(dialog, over: project, "centred, never at the saved origin")
+    dialog.setContentSize(NSSize(width: 620, height: 560))
+    assertCentred(dialog, over: project, "centred again on a resize before it shows")
+    withExtendedLifetime(store) {
+      dialog.close()
+      project.close()
+    }
+  }
+
+  func testADialogWithoutAVisibleProjectWindowOpensCentredOnItsScreen() throws {
+    let key = "xctest-story-11-33-alone"
+    defer { frames.removeObject(forKey: key) }
+    let visible = try primaryScreen().visibleFrame
+    try saveFrame(NSRect(x: visible.minX, y: visible.minY, width: 700, height: 500), key: key)
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let dialog = plainWindow()
+
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "full"))
+
+    let screen = try XCTUnwrap(dialog.screen).visibleFrame
+    XCTAssertEqual(dialog.frame.size, NSSize(width: 700, height: 500), "the saved size")
+    XCTAssertEqual(dialog.frame.midX, screen.midX, accuracy: 1, "centred in the visible frame")
+    XCTAssertEqual(dialog.frame.midY, screen.midY, accuracy: 1, "centred in the visible frame")
+    withExtendedLifetime(store) { dialog.close() }
+  }
+
+  func testFollowMovesADialogOnAnotherDisplayOverTheProjectWindowOnly() throws {
+    let projectKey = "xctest-story-11-33-follow-project"
+    let key = "xctest-story-11-33-follow"
+    defer { [projectKey, key].forEach(frames.removeObject(forKey:)) }
+    frames.removeObject(forKey: key)
+    let messenger = FakeMessenger()
+    let store = WindowFrameStore(messenger: messenger)
+    let project = try visibleProjectWindow(messenger, key: projectKey)
+    let visible = try primaryScreen().visibleFrame
+    let dialog = plainWindow()
+    dialog.setContentSize(NSSize(width: 700, height: 500))
+    XCTAssertNil(restore(messenger, dialog, key: key, chrome: "secondary", frame: "full"))
+
+    // On no screen counts as another display. Kept hidden: the window server keeps part of a shown window on a screen.
+    dialog.setFrameOrigin(NSPoint(x: -100000, y: -100000))
+    XCTAssertNil(dialog.screen)
+    XCTAssertNil(call(messenger, "follow", ["window": handle(of: dialog)]))
+    assertCentred(dialog, over: project, "moved over the project window")
+
+    let corner = NSPoint(x: visible.minX + 10, y: visible.minY + 10)
+    dialog.setFrameOrigin(corner)
+    XCTAssertNil(call(messenger, "follow", ["window": handle(of: dialog)]))
+    XCTAssertEqual(dialog.frame.origin, corner, "on the project window's display it stays")
+
+    // A window the store does not hold (one closed meanwhile) is skipped, never dereferenced.
+    let other = plainWindow()
+    let away = NSPoint(x: -100000, y: -100000)
+    other.setFrameOrigin(away)
+    XCTAssertNil(call(messenger, "follow", ["window": handle(of: other)]))
+    XCTAssertEqual(other.frame.origin, away)
+
+    // Without a visible project window the dialog stays where it is.
+    project.orderOut(nil)
+    dialog.setFrameOrigin(away)
+    XCTAssertNil(call(messenger, "follow", ["window": handle(of: dialog)]))
+    XCTAssertEqual(dialog.frame.origin, away, "no visible project window to follow")
+
+    XCTAssertEqual((call(messenger, "follow", [:]) as? FlutterError)?.code, "bad-args")
+    XCTAssertEqual((call(messenger, "follow", ["window": "1"]) as? FlutterError)?.code, "bad-args")
+    withExtendedLifetime(store) {
+      dialog.close()
+      project.close()
+    }
+    other.close()
+  }
 }
 
 /// Stands in for the engine's messenger: keeps each channel's handler so a test can call it.

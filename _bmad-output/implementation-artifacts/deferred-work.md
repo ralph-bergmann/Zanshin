@@ -3580,3 +3580,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **The real-app witness (moving down the inspector file list shows no tooltip on every row) and a look at the two Settings rows in Paper and Night were not run.** Medium (unverified).
   - Unattended run without a Marionette session; widget tests cover the timing, the cut rule and the Settings rows.
   - **Follow-up:** a console-session Marionette run of the inspector file list and Settings › General in Paper and Night.
+
+## Surfaced in Story 11.33 (bmad-build-auto, 2026-11-28)
+
+- **The Dart half of the `follow` channel call (method name `follow`, key `window`, the `RememberedDialogWindowController` check) has no test, so a rename on either side passes every test and the dialog silently stops moving.** Medium.
+  - `app/lib/src/features/window/remembered_dialog_window_controller.dart` (`follow()`) and `followRememberedDialog` in `app/lib/src/features/window/app_windows.dart` never run in a test; `app_windows_test.dart` swaps in a fake follower and the XCTest builds the call itself. `placeButtons` has the same untested shape.
+  - **Follow-up:** pull the payload into a pure helper (like `placeButtonsArguments`) and pin it, or a channel-mock test of `followRememberedDialog`.
+- **The two-display witness was not run: the real app with the project window on another display, and an open Settings called again from display A.** Medium (unverified).
+  - Unattended run on one display; the XCTests stand in for another display with a dialog on no screen, so the branch where both windows are on different real screens never ran.
+  - **Follow-up:** a console-session check on two displays (Settings, Projects, jj log Configurations, Push).

@@ -72,6 +72,7 @@ class AppWindows {
     this.createController = createRememberedWindow,
     this.exitProcess = _exitProcess,
     this.placeButtons = placeRememberedWindowButtons,
+    this.followDialog = followRememberedDialog,
   });
 
   static void _activate(BaseWindowController controller) {
@@ -95,6 +96,9 @@ class AppWindows {
 
   /// Moves a project window's traffic lights to the zoomed line; a test records the calls instead.
   final WindowButtonPlacer placeButtons;
+
+  /// Moves an open dialog window called again to the project window's display; a test records the calls instead.
+  final DialogFollower followDialog;
 
   /// The open windows by key.
   final _open = <String, _OpenWindow>{};
@@ -292,7 +296,8 @@ class AppWindows {
   }
 
   /// Opens the window for [key], or brings it to the front when it is already open; [size], [constraints] and
-  /// [dialog] as for [create].
+  /// [dialog] as for [create]. An open dialog window first moves to the project window's display ([followDialog]),
+  /// and comes to the front only if it is still open then; a failed move is logged and it still comes to the front.
   Future<void> openOrActivate({
     required String key,
     required String title,
@@ -308,6 +313,16 @@ class AppWindows {
       return;
     }
     if (_open[key]?.entry.controller case final BaseWindowController open) {
+      if (open is DialogWindowController) {
+        try {
+          await followDialog(open);
+        } catch (error, stackTrace) {
+          _log.warning('Moving the window $key to the project window failed', error, stackTrace);
+        }
+        if (!identical(controllerOf(key), open)) {
+          return;
+        }
+      }
       _activate(open);
       return;
     }
@@ -453,16 +468,17 @@ class DialogWindowSpec {
 /// The Projects window's title, for the Window menu and Mission Control (Story 11.6), in the platform's strings.
 String get projectsWindowTitle => platformStrings().projectsTitle;
 
-/// The Projects window (Story 11.6 item 1; DS readme.md:191): 900 × 640, resizable down to 680 × 440, the full frame
-/// remembered, the normal level, and it keeps the app alive.
+/// The Projects window (DS readme.md:191): 900 × 640, resizable down to 680 × 440, its size
+/// remembered (it opens centred over the project window), the normal level, and it keeps the app alive.
 const projectsWindowSpec = DialogWindowSpec(
   size: Size(900, 640),
   constraints: BoxConstraints(minWidth: 680, minHeight: 440),
   keepsAppAlive: true,
 );
 
-/// The Settings window (Stories 11.7, 11.19; DS readme.md:189, Window.prompt.md): sized to its content at 620 wide
-/// and at most 740 high, resizable (and zoomable), only its position remembered, and it does not keep the app alive.
+/// The Settings window (DS readme.md:189, Window.prompt.md): sized to its content at 620 wide
+/// and at most 740 high, resizable (and zoomable), opening centred over the project window (nothing of its frame
+/// remembered), and it does not keep the app alive.
 /// No minimum at creation: a window sized to its content takes none (see [DialogWindowSpec.size]); the content sets
 /// [settingsWindowMinimum] once its first frame is up and keeps its height following the shown tab until the user
 /// resizes it (`SettingsHeightFollower`).
@@ -474,20 +490,20 @@ const settingsWindowSpec = DialogWindowSpec(
 /// The Settings window's smallest content size (Story 11.19), set after its first frame.
 const settingsWindowMinimum = Size(620, 420);
 
-/// The jj log Configurations window (Story 10.22; DS RevsetDialog.prompt.md, the story's 820 px minimum): 880 × 580,
-/// resizable down to 820 × 460, the full frame remembered, floating above the project window while Zanshin is active,
-/// and it does not keep the app alive.
+/// The jj log Configurations window (DS RevsetDialog.prompt.md, its 820 px minimum): 880 × 580,
+/// resizable down to 820 × 460, its size remembered (it opens centred over the project window), floating above the
+/// project window while Zanshin is active, and it does not keep the app alive.
 const revsetConfigsWindowSpec = DialogWindowSpec(
   size: Size(880, 580),
   constraints: BoxConstraints(minWidth: 820, minHeight: 460),
   level: WindowLevel.floatingWhileActive,
 );
 
-/// The Push window (Story 11.31; DS readme.md, Feedback Study 4c): not modal, sized to its content at 560 wide and at
-/// most 740 high, resizable (and zoomable) like Settings, only its position remembered, floating above the project
-/// window while Zanshin is active like jj log Configurations, and it does not keep the app alive. No minimum at
-/// creation (see [DialogWindowSpec.size]); the content sets [pushWindowMinimum] after its first frame and keeps its
-/// height following the list until the user resizes it.
+/// The Push window (DS readme.md, Feedback Study 4c): not modal, sized to its content at 560 wide and at
+/// most 740 high, resizable (and zoomable) like Settings, opening centred over the project window, floating above
+/// the project window while Zanshin is active like jj log Configurations, and it does not keep the app alive. No
+/// minimum at creation (see [DialogWindowSpec.size]); the content sets [pushWindowMinimum] after its first frame and
+/// keeps its height following the list until the user resizes it.
 const pushWindowSpec = DialogWindowSpec(
   constraints: BoxConstraints(maxWidth: 560, maxHeight: 740),
   frame: WindowFrameMode.position,
@@ -595,6 +611,19 @@ typedef WindowButtonPlacer = Future<void> Function(WindowController window, doub
 Future<void> placeRememberedWindowButtons(WindowController window, double buttonMidY) async {
   if (window is RememberedWindowController) {
     await window.placeButtons(buttonMidY);
+  }
+}
+
+/// Moves the open [dialog], called again, over the visible project window when it sits on another display.
+///
+/// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
+typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
+
+/// The real [DialogFollower]: tells the runner through a [RememberedDialogWindowController]; any other controller has
+/// no runner frame to move.
+Future<void> followRememberedDialog(DialogWindowController dialog) async {
+  if (dialog is RememberedDialogWindowController) {
+    await dialog.follow();
   }
 }
 

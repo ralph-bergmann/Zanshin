@@ -10,8 +10,9 @@ enum WindowChromeKind: String {
     case secondary
 }
 
-/// What the store remembers of a window's frame (Story 11.12 item 3): size and
-/// position, or only the position of a window sized to its content.
+/// What the store reads back of a window's saved frame: the
+/// project window's size and position; a dialog's size (`full`), or nothing for a
+/// dialog sized to its content (`position`).
 enum WindowFrameMode: String {
     case full
     case position
@@ -26,10 +27,12 @@ enum WindowLevelMode: String {
 
 /// Remembers the frame of every Dart-created window that asks for it, keyed by
 /// a stable name (`main` for the one project window, whichever project it
-/// shows — decision 16.42 j; `projects`, `settings`, `revset-configs` for the
-/// dialog windows), and puts a window back where it was when the same key comes
-/// around again. It is also where a window asks for its chrome and its level,
-/// because the chrome has to be in place before the frame is applied.
+/// shows; `projects`, `settings`, `revset-configs`, `push`
+/// for the dialog windows), and puts the project window back where it was when
+/// the same key comes around again. A dialog window gets back only its size: it
+/// always opens centred over the visible project window, so it shows on the
+/// display the user works on. It is also where a window asks for its chrome and
+/// its level, because the chrome has to be in place before the frame is applied.
 ///
 /// Native half of the `zanshin/window_frames` channel. Persists the way the
 /// pre-windowing runner did: in UserDefaults, with the display the window was
@@ -47,20 +50,29 @@ enum WindowLevelMode: String {
 /// `placeButtons {window, buttonMidY}` moves an open window's traffic lights to
 /// a new line (a zoom change); a window that has closed in the meantime is
 /// skipped.
-/// - **Frame `full`** restores the saved size and origin.
-/// - **Frame `position`** saves the frame the same way but restores only the
-///   origin, by the saved top edge (`origin.y + height`), and keeps that top
+///
+/// `follow {window}` moves an open dialog to centre over the visible project
+/// window when it sits on another display (or on none), and does nothing
+/// otherwise; Dart sends it when the user calls an open dialog again. A window
+/// that has closed in the meantime is skipped.
+///
+/// Every window's frame is saved on each move and resize; `restore` reads back:
+/// - **The project window** (`main` chrome): the saved size and origin, or the
+///   first placement (`placeForFirstLaunch`) without a saved frame on a
+///   connected display.
+/// - **A dialog** (`secondary` chrome), frame `full`: only the saved size, at
+///   least the content minimum, also when the display it was saved on is gone.
+///   Frame `position`: nothing; the content decides the size.
+/// - **Dialog placement**, always: centred over the visible project window, else
+///   the screen's visible frame, clamped into it — a sized dialog at once, a
+///   content-sized one again on each resize before it shows (its frame means
+///   nothing before its first frame), and once more when it first becomes key as
+///   the fallback (Claude's proposal). A position-only dialog then keeps its top
 ///   edge on every later resize (re-anchored on `didResize`, the top updated on
 ///   `didMove`): `setContentSize`, which the engine calls for a window sized to
 ///   its content, keeps the bottom-left origin instead (Claude's proposal; I1).
 ///   Once the user resized (a live resize) or zoomed the window, it keeps the
-///   frame they gave it (Story 11.19, the resizable Settings window).
-/// - **First placement** without a saved frame: the project window as for a
-///   first launch (`placeForFirstLaunch`); a dialog centred over the visible
-///   project window, else the screen's visible frame, clamped into it — a sized
-///   dialog at once, a content-sized one again on each resize before it shows
-///   (its frame means nothing before its first frame), and once more when it
-///   first becomes key as the fallback (Claude's proposal).
+///   frame they gave it (the resizable Settings window).
 /// - **Level `floating`**: `.floating` while `NSApp.isActive`, `.normal` once it
 ///   resigns, as the splash does (decisions 16.19, 16.42 b).
 /// In debug builds each restore and each level change logs
@@ -68,7 +80,8 @@ enum WindowLevelMode: String {
 /// readout of what CGWindowList cannot see.
 final class WindowFrameStore {
     /// One window's frame on disk; the pre-windowing `WindowState`, per key.
-    private struct Frame: Codable {
+    /// Internal so a test can write a saved frame.
+    struct Frame: Codable {
         let position: CGPoint
         let size: CGSize
         let displayId: CGDirectDisplayID
@@ -80,20 +93,23 @@ final class WindowFrameStore {
     private final class Placement {
         let key: String
         let mode: WindowFrameMode
+        /// The window, for `follow`, which finds it by address only.
+        weak var window: NSWindow?
 
         /// The top edge a position-only window keeps, once known.
         var top: CGFloat?
 
-        /// A dialog without a saved frame is centred until it first becomes key.
+        /// A dialog is centred until it first becomes key.
         var centring = false
 
         /// The user resized or zoomed the window (Story 11.19): a position-only
         /// window then keeps the frame they gave it instead of its top edge.
         var userSized = false
 
-        init(key: String, mode: WindowFrameMode) {
+        init(key: String, mode: WindowFrameMode, window: NSWindow) {
             self.key = key
             self.mode = mode
+            self.window = window
         }
     }
 
@@ -126,6 +142,8 @@ final class WindowFrameStore {
             handleRestore(call.arguments, result: result)
         case "placeButtons":
             handlePlaceButtons(call.arguments, result: result)
+        case "follow":
+            handleFollow(call.arguments, result: result)
         default:
             result(FlutterMethodNotImplemented)
         }
@@ -177,11 +195,28 @@ final class WindowFrameStore {
         result(nil)
     }
 
+    /// Moves the open dialog over the visible project window when it sits on
+    /// another display; a dialog on no screen counts as another display. Found
+    /// among the open placements by its address, as in `handlePlaceButtons`.
+    private func handleFollow(_ arguments: Any?, result: @escaping FlutterResult) {
+        guard let args = arguments as? [String: Any], let handle = args["window"] as? Int else {
+            result(FlutterError(code: "bad-args", message: "expected a window handle", details: nil))
+            return
+        }
+        if let placement = placements.first(where: { UInt(bitPattern: $0.key) == UInt(bitPattern: handle) })?.value,
+            let window = placement.window,
+            let project = projectWindow, project.isVisible, window.screen != project.screen
+        {
+            centre(window, placement)
+        }
+        result(nil)
+    }
+
     /// Applies the chrome of `kind` (its traffic lights on `buttonMidY`, nil for
     /// the system's position), takes the geometry away from AppKit's state
-    /// restoration, applies the frame saved under `key` in `mode` (or the first
-    /// placement), sets the `level`, and keeps saving this window's frame under
-    /// that key from now on.
+    /// restoration, applies what `mode` reads back of the frame saved under `key`
+    /// (see the class) and the placement, sets the `level`, and keeps saving this
+    /// window's frame under that key from now on.
     ///
     /// Chrome first, always: `.fullSizeContentView` redefines what a frame
     /// means, so a saved frame applied under the old style mask would lose the
@@ -199,32 +234,28 @@ final class WindowFrameStore {
         // first placement.
         window.isRestorable = false
 
-        let placement = Placement(key: key, mode: mode)
+        let placement = Placement(key: key, mode: mode, window: window)
         placements[id] = placement
-        if let saved = load(key) {
-            switch mode {
-            case .full:
-                // At least the window's content minimum, which Dart scales with the zoom (Story 11.20): a frame saved
-                // at a smaller zoom grows, its top edge kept.
-                let minimum = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
-                let size = NSSize(
-                    width: max(saved.size.width, minimum.width), height: max(saved.size.height, minimum.height))
+        if kind == .main {
+            if let saved = load(key) {
+                // A frame saved at a smaller zoom grows, its top edge kept.
+                let size = Self.atLeastMinimum(saved.size, of: window)
                 let top = saved.position.y + saved.size.height
-                window.setFrame(NSRect(origin: NSPoint(x: saved.position.x, y: top - size.height), size: size), display: true)
-            case .position:
-                // The content decides the height; the saved top edge stays.
-                let top = saved.position.y + saved.size.height
-                placement.top = top
-                window.setFrameOrigin(NSPoint(x: saved.position.x, y: top - window.frame.height))
+                window.setFrame(
+                    NSRect(origin: NSPoint(x: saved.position.x, y: top - size.height), size: size), display: true)
+            } else {
+                placeForFirstLaunch(window)
             }
-        } else if kind == .main {
-            placeForFirstLaunch(window)
+            projectWindow = window
         } else {
+            // A dialog never gets its saved origin back, so it opens on the project window's display; the size does
+            // not depend on the display it was saved on.
+            if mode == .full, let saved = decode(key) {
+                window.setFrame(
+                    NSRect(origin: window.frame.origin, size: Self.atLeastMinimum(saved.size, of: window)), display: true)
+            }
             placement.centring = true
             centre(window, placement)
-        }
-        if kind == .main {
-            projectWindow = window
         }
 
         var tokens = observe(window, placement)
@@ -343,7 +374,8 @@ final class WindowFrameStore {
     /// Centres a dialog over the visible project window, else in its screen's
     /// visible frame, and keeps it inside that visible frame — its title bar
     /// first when it is taller (Claude's proposal). The size stays the
-    /// dialog's own.
+    /// dialog's own; a frame-`full` dialog shrinks to the visible frame, never
+    /// below its content minimum.
     private func centre(_ window: NSWindow, _ placement: Placement) {
         let over = projectWindow.flatMap { $0.isVisible ? $0 : nil }
         guard let screen = over?.screen ?? window.screen ?? NSScreen.main ?? NSScreen.screens.first else {
@@ -352,10 +384,20 @@ final class WindowFrameStore {
         }
         let visible = screen.visibleFrame
         let anchor = over?.frame ?? visible
-        let size = window.frame.size
+        var size = window.frame.size
+        if placement.mode == .full {
+            // A size saved on a larger display, or brought from one by `follow`, shrinks to this visible frame. Never a
+            // content-sized window: its Flutter content would fight the shrink.
+            size = Self.atLeastMinimum(
+                NSSize(width: min(size.width, visible.width), height: min(size.height, visible.height)), of: window)
+        }
         let x = max(visible.minX, min(anchor.midX - size.width / 2, visible.maxX - size.width))
         let y = min(visible.maxY - size.height, max(anchor.midY - size.height / 2, visible.minY))
-        window.setFrameOrigin(NSPoint(x: x, y: y))
+        if size == window.frame.size {
+            window.setFrameOrigin(NSPoint(x: x, y: y))
+        } else {
+            window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
+        }
         if placement.mode == .position {
             placement.top = window.frame.maxY
         }
@@ -387,9 +429,7 @@ final class WindowFrameStore {
     /// match first, then the same display id at the same x offset (display
     /// moved up or down). The pre-windowing runner's two strategies.
     private func load(_ key: String) -> Frame? {
-        guard let data = defaults.data(forKey: key),
-            let frame = try? JSONDecoder().decode(Frame.self, from: data)
-        else {
+        guard let frame = decode(key) else {
             return nil
         }
         let screens = NSScreen.screens
@@ -402,6 +442,17 @@ final class WindowFrameStore {
             return frame
         }
         return nil
+    }
+
+    /// The saved frame, wherever its display is.
+    private func decode(_ key: String) -> Frame? {
+        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(Frame.self, from: $0) }
+    }
+
+    /// `size`, at least the window's content minimum, which Dart scales with the zoom.
+    private static func atLeastMinimum(_ size: NSSize, of window: NSWindow) -> NSSize {
+        let minimum = window.frameRect(forContentRect: NSRect(origin: .zero, size: window.contentMinSize)).size
+        return NSSize(width: max(size.width, minimum.width), height: max(size.height, minimum.height))
     }
 
     private static func displayId(of screen: NSScreen) -> CGDirectDisplayID {
