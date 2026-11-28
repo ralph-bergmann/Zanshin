@@ -14,6 +14,8 @@ import 'package:zanshin/src/features/projects/worker_project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import '../../helpers/pinned_jj_config.dart';
+
 TopologyRef _ref(String name, {String? remote, TopologyRefKind kind = TopologyRefKind.bookmark}) => TopologyRef(
   node: 0,
   kind: kind,
@@ -613,7 +615,7 @@ void main() {
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main~1'));
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.diverged, bookmark: 'main'));
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     test('a local main moved to a child of the tracked commit reads ahead', () async {
       final (ProjectRepo repo, Future<String> Function(List<String>) git) = await trackedMain('ahead');
@@ -621,7 +623,7 @@ void main() {
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main'));
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.ahead, bookmark: 'main'));
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     test('a local main moved back to the parent of the tracked commit reads behind', () async {
       final (ProjectRepo repo, Future<String> Function(List<String>) git) = await trackedMain('behind');
@@ -629,7 +631,7 @@ void main() {
       await moveLocalMain(repo, git, 'refs/remotes/origin/main~1');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.behind, bookmark: 'main'));
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     /// Story 9.54's closing run: a Git-backed workspace with remotes `origin` and `upstream` (so `origin` is the default
     /// push target, `RepoHandle.gitPushRemotes`), repo-scope `remotes.<[autoTrackOn]>.auto-track-created-bookmarks`, and
@@ -674,13 +676,13 @@ void main() {
       final ProjectRepo repo = await autoTrackedFeature('auto-track-origin', 'origin');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.ahead, bookmark: 'feature'));
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     test('a bookmark auto-tracked only on a remote that is not a push target reads clean', () async {
       final ProjectRepo repo = await autoTrackedFeature('auto-track-upstream', 'upstream');
 
       expect(await repo.read(), const ProjectReading(status: ProjectStatus.clean, bookmark: 'feature'));
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     test('init creates a Git-backed workspace whose Git store stays inside .jj', () async {
       final path = '${temp.resolveSymbolicLinksSync()}/plain';

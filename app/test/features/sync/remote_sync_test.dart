@@ -12,6 +12,8 @@ import 'package:zanshin/src/features/settings/immutable_heads.dart' show effecti
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../helpers/pinned_jj_config.dart';
+
 void main() {
   late ZanshinWorker worker;
   late Directory temp;
@@ -102,5 +104,5 @@ void main() {
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.sign-on-push', 'true', workspaceRoot: path);
     final PushConfig configAfter = await sync.pushConfig();
     expect(configAfter.signOnPush, isTrue);
-  });
+  }, skip: unpinnedJjConfigSkip);
 }

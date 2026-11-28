@@ -28,6 +28,7 @@ import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 
 import '../../helpers/fake_projects_environment.dart';
+import '../../helpers/pinned_jj_config.dart';
 
 /// [RepoGraphSource] recording every layout request.
 class _Counting implements GraphSource {
@@ -744,7 +745,7 @@ void main() {
         (await repo.handle.fileShow(paths: const <String>['x.txt'], revision: at)).files.single.content,
       );
       expect(committed, _textFieldNew(), reason: 'no field twice, balanced brackets');
-    });
+    }, skip: unpinnedJjConfigSkip);
 
     test('Story 10.41: under -w a section no row touches joins the pick; committing the hunk commits the new file '
         'whole', () async {
