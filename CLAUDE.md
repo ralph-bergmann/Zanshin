@@ -132,10 +132,11 @@ Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, sim
 When editing existing code:
 - Don't "improve" adjacent code, comments, or formatting.
 - Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently. Exception: story,
-  epic and item references in comments (`Story 11.32`) are not a style to
-  match — write none, and drop them from comments you rewrite
-  (project-context.md § Code Quality & Style Rules).
+- Match existing style, even if you'd do it differently. Where older code
+  breaks a lint or a rule in project-context.md, follow the lint or rule, not
+  the code — in the lines you write or rewrite; don't sweep untouched code
+  (example: story and epic references in comments, `Story 11.32`;
+  project-context.md § Code Quality & Style Rules).
 - If you notice unrelated dead code, mention it - don't delete it.
 
 When your changes create orphans:
