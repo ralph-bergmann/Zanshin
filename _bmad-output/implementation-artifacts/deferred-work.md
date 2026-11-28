@@ -3571,3 +3571,12 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **`epic-11-context.md` still lists Story 11.31 as open and says Push "becomes" a window.** Low.
   - `_bmad-output/implementation-artifacts/epic-11-context.md:7,64,84,86` say "Stories 11.0–11.30 are done", "11.31–11.36 are open", "Push becomes a non-modal dialog window" and "11.34 and 11.31 pair in either order"; the next story run reads this file as its planning context.
   - **Follow-up:** update the epic context for 11.31 (done; Push is a window; names open in a popover) when the story's bookkeeping is closed.
+
+## Surfaced in Story 11.32 (bmad-build-auto, 2026-11-28)
+
+- **A pickable file row's checkbox keeps the file path as its own tooltip, so moving down the check column still shows a path tooltip on every row.** Low.
+  - `app/lib/src/features/graph/inspector_check_gutter.dart:41-47` passes `label: file.path` to `ZsCheckbox`, which wraps itself in `ZsTooltip(message: label)` (`packages/zanshin_ui/lib/src/controls/zs_checkbox.dart:214`); pre-existing, outside the row tooltip the story changed.
+  - **Follow-up:** decide whether the inspector's checkbox needs a tooltip at all (its label stays the VoiceOver name), or give it the same cut rule.
+- **The real-app witness (moving down the inspector file list shows no tooltip on every row) and a look at the two Settings rows in Paper and Night were not run.** Medium (unverified).
+  - Unattended run without a Marionette session; widget tests cover the timing, the cut rule and the Settings rows.
+  - **Follow-up:** a console-session Marionette run of the inspector file list and Settings › General in Paper and Night.

@@ -49,7 +49,14 @@ void main() {
   test('toJson nests the sub-model as a map and encodes the enum by name', () {
     const settings = AppSettings(appearance: AppearanceSettings(themeMode: ThemeMode.dark));
     expect(settings.toJson(), {
-      'appearance': {'themeMode': 'dark', 'accentSource': 'followMacOS', 'density': 'compact', 'zoom': 100},
+      'appearance': {
+        'themeMode': 'dark',
+        'accentSource': 'followMacOS',
+        'density': 'compact',
+        'zoom': 100,
+        'tooltipShowMs': 700,
+        'tooltipHideMs': 5000,
+      },
       'layout': {
         'inspectorWidth': 460.0,
         'panelWidth': 300.0,
@@ -104,10 +111,27 @@ void main() {
     expect(AppearanceSettings.fromJson(<String, Object?>{'zoom': 95}).zoom, 95);
   });
 
+  test('the tooltip timing defaults to 700 / 5000, survives a JSON round trip and keeps Never and off-list values', () {
+    const fromOldFile = AppearanceSettings();
+    expect(AppearanceSettings.fromJson(<String, Object?>{}), fromOldFile);
+    expect((fromOldFile.tooltipShowMs, fromOldFile.tooltipHideMs), (700, 5000));
+    const never = AppearanceSettings(tooltipShowMs: 1500, tooltipHideMs: 0);
+    expect(AppearanceSettings.fromJson(never.toJson()), never);
+    final offList = AppearanceSettings.fromJson(<String, Object?>{'tooltipShowMs': 800, 'tooltipHideMs': -1});
+    expect((offList.tooltipShowMs, offList.tooltipHideMs), (800, -1));
+  });
+
   test('the Zanshin accent source survives a JSON round trip', () {
     const settings = AppSettings(appearance: AppearanceSettings(accentSource: AccentSource.zanshin));
     expect(settings.toJson(), {
-      'appearance': {'themeMode': 'system', 'accentSource': 'zanshin', 'density': 'compact', 'zoom': 100},
+      'appearance': {
+        'themeMode': 'system',
+        'accentSource': 'zanshin',
+        'density': 'compact',
+        'zoom': 100,
+        'tooltipShowMs': 700,
+        'tooltipHideMs': 5000,
+      },
       'layout': {
         'inspectorWidth': 460.0,
         'panelWidth': 300.0,

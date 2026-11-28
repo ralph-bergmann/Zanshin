@@ -8,6 +8,7 @@ import '../../l10n/strings.dart';
 import 'graph_drag.dart' show GraphLiftedPainter, graphLiftedOpacity;
 import 'inspector_check.dart';
 import 'inspector_check_gutter.dart';
+import 'inspector_cut_tooltip.dart';
 import 'inspector_path_label.dart';
 
 /// The space between a row's glyph, name and quiet word (design calm-study.css `.cs-ind`).
@@ -21,7 +22,8 @@ const double inspectorRowGap = 6;
 /// `--text-faint` — the folder's head gives way first, then its last folder, then the name with its word
 /// ([InspectorPathLabel]) — then ✓ when viewed (the label's colours at .55; the conflict glyph after the name stays
 /// whole, Story 10.51). A rename or copy shows its new path; the
-/// tooltip is the full path, `old → new` for a rename or copy. The focused row (its diff shows) is on `--fl-on` (in the
+/// tooltip is the full path, `old → new` for a rename or copy, and shows only while the label is cut or the row is
+/// masked or conflicted (Story 11.32; [InspectorCutTooltip]). The focused row (its diff shows) is on `--fl-on` (in the
 /// inspector with the current row's [ring] while the list has focus), a highlight on `--fl-hover`. In the [tree] it
 /// shows the name only, indented 14 × [depth] + 20 after the check column (else after 8 px). Story 10.29's operation
 /// view reuses it flat, without Viewed and checkboxes.
@@ -163,52 +165,6 @@ class InspectorFileRow extends StatelessWidget {
             folderStyle: mono.copyWith(color: faint),
             note: note,
           );
-    final Widget row = Container(
-      // 28 high, plus the density's step (DS density.css .zs-file).
-      constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
-      padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
-      decoration: BoxDecoration(
-        color: focused
-            ? colors.flOn
-            : highlighted
-            ? colors.flHover
-            : colors.flOn.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      // Always a decoration, so the ring coming and going keeps the row's checkbox (and its focus) in place.
-      foregroundDecoration: BoxDecoration(
-        border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (pickable)
-            InspectorCheckGutter(value: picked, onPick: onPick, label: file.path, identifier: 'inspector-file-check'),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(left: tree ? 14.0 * depth + 14 + inspectorRowGap : 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: label,
-              ),
-            ),
-          ),
-          if (viewed)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: Semantics(
-                label: strings.inspectorViewed,
-                child: ZanshinIcon(
-                  ZI.check,
-                  size: ZsIconSize.xs,
-                  color: colors.add,
-                  key: const ValueKey<String>('inspector-file-viewed'),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
     final String tip = from == null ? file.path : '$from → ${file.path}'; // l10n-ignore: paths and an arrow
     final ZsMotion motion = ZsMotion.of(context);
     final String shown = conflict ? strings.inspectorFileConflictTooltip(tip) : tip;
@@ -217,23 +173,78 @@ class InspectorFileRow extends StatelessWidget {
       if (conflict) strings.inspectorConflict,
       if (masked) strings.fileMasksMaskedLabel,
     ].join(', ');
-    return ZsTooltip(
+    return InspectorCutTooltip(
       message: masked ? strings.fileMasksMaskedTooltip(shown) : shown,
-      child: Semantics(
-        selected: focused,
-        label: spoken,
-        // Always the same tree: a drag starting must not remount the row it starts from.
-        // `.zs-file`'s opacity transition (content.css:2).
-        child: AnimatedOpacity(
-          opacity: lifted ? graphLiftedOpacity : 1,
-          duration: motion.durHover,
-          curve: motion.easeState,
-          child: CustomPaint(
-            foregroundPainter: lifted ? GraphLiftedPainter(color: colors.accentLine, radius: metrics.radiusMd) : null,
-            child: masked ? Opacity(opacity: .55, child: row) : row,
+      // A note explains its glyph at any width; otherwise the tooltip only shows what the ellipsis hides.
+      always: masked || conflict,
+      builder: (context, probe) {
+        final Widget row = Container(
+          // 28 high, plus the density's step (DS density.css .zs-file).
+          constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
+          padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
+          decoration: BoxDecoration(
+            color: focused
+                ? colors.flOn
+                : highlighted
+                ? colors.flHover
+                : colors.flOn.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(metrics.radiusMd),
           ),
-        ),
-      ),
+          // Always a decoration, so the ring coming and going keeps the row's checkbox (and its focus) in place.
+          foregroundDecoration: BoxDecoration(
+            border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
+            borderRadius: BorderRadius.circular(metrics.radiusMd),
+          ),
+          child: Row(
+            children: <Widget>[
+              if (pickable)
+                InspectorCheckGutter(
+                  value: picked,
+                  onPick: onPick,
+                  label: file.path,
+                  identifier: 'inspector-file-check',
+                ),
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: tree ? 14.0 * depth + 14 + inspectorRowGap : 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: probe(label),
+                  ),
+                ),
+              ),
+              if (viewed)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Semantics(
+                    label: strings.inspectorViewed,
+                    child: ZanshinIcon(
+                      ZI.check,
+                      size: ZsIconSize.xs,
+                      color: colors.add,
+                      key: const ValueKey<String>('inspector-file-viewed'),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+        return Semantics(
+          selected: focused,
+          label: spoken,
+          // Always the same tree: a drag starting must not remount the row it starts from.
+          // `.zs-file`'s opacity transition (content.css:2).
+          child: AnimatedOpacity(
+            opacity: lifted ? graphLiftedOpacity : 1,
+            duration: motion.durHover,
+            curve: motion.easeState,
+            child: CustomPaint(
+              foregroundPainter: lifted ? GraphLiftedPainter(color: colors.accentLine, radius: metrics.radiusMd) : null,
+              child: masked ? Opacity(opacity: .55, child: row) : row,
+            ),
+          ),
+        );
+      },
     );
   }
 }

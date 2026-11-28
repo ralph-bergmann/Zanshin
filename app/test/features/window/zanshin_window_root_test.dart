@@ -288,6 +288,16 @@ void main() {
     expect(ZsMetrics.of(content(tester)), ZsMetrics.standard);
   });
 
+  testWidgets('the Settings tooltip timing reaches the window\'s appearance; a hide of 0 is Never (Story 11.32)', (
+    tester,
+  ) async {
+    await pumpContentSized(tester, '{"appearance": {"tooltipShowMs": 1500, "tooltipHideMs": 0}}');
+    expect(
+      ZsAppearance.of(content(tester)).tooltips,
+      const ZsTooltipTiming(delay: Duration(milliseconds: 1500), hide: null),
+    );
+  });
+
   testWidgets('the root provides the saved code style and follows the store', (tester) async {
     final SettingsStore store = await pumpContentSized(tester, '{"general": {"codeSize": 14}}');
     final TextStyle savedStyle = CodeStyleScope.of(content(tester));

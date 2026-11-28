@@ -24,6 +24,16 @@ abstract class AppearanceSettings with _$AppearanceSettings {
     /// The app-wide zoom in percent (90 · 100 · 110 · 125 · 150); 100 by default. The app snaps a value off
     /// those steps to the nearest one where it uses it.
     @Default(100) int zoom,
+
+    /// How long the pointer (or keyboard focus) rests on a control before its tooltip shows, in milliseconds
+    /// (0.3 · 0.5 · 0.7 · 1 · 1.5 · 2 s in Settings); 700 by default, `--delay-tooltip`. An off-list value is used
+    /// as is.
+    @Default(700) int tooltipShowMs,
+
+    /// How long a shown tooltip stays before it hides by itself, in milliseconds (3 · 5 · 10 · 30 s in Settings);
+    /// 5000 by default. 0 or less is Never: the tooltip stays until the pointer leaves.
+    // WHY: Never is 0, not null: a nullable `@Default` field reads an explicit null back as the default.
+    @Default(5000) int tooltipHideMs,
   }) = _AppearanceSettings;
 
   /// Decodes from JSON; throws [CheckedFromJsonException] on a malformed document.

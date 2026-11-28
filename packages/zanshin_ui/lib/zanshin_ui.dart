@@ -54,7 +54,7 @@ export 'src/controls/zs_tooltip.dart' show ZsTooltip, ZsTooltipPlacement;
 export 'src/controls/zs_tooltip_bubble.dart' show ZsTooltipBubble;
 export 'src/design/graph_theme.dart' show GraphTheme;
 export 'src/design/zs_app_theme.dart' show ZsAppTheme;
-export 'src/design/zs_appearance.dart' show ZsAccentFamily, ZsAppearance, ZsDensity, ZsTheme;
+export 'src/design/zs_appearance.dart' show ZsAccentFamily, ZsAppearance, ZsDensity, ZsTheme, ZsTooltipTiming;
 export 'src/design/zs_appearance_override.dart' show ZsAppearanceOverride;
 export 'src/design/zs_colors.dart' show ZsColors;
 export 'src/design/zs_elevation.dart' show ZsElevation;

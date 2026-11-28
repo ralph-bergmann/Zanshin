@@ -80,16 +80,25 @@ class ZanshinAppViewModel extends ChangeNotifier {
 
   /// What the app's windows show: the theme from [effectiveMode] (night until the shell resolves `system`; the window
   /// root follows the `MaterialApp`'s resolved brightness either way), the accent family from the Settings choice
-  /// and the shell's report (decision 16.2; [ZsAccentFamily.resolve]), the shell's accessibility flags and the
-  /// Settings density.
+  /// and the shell's report (decision 16.2; [ZsAccentFamily.resolve]), the shell's accessibility flags, the
+  /// Settings density and the Settings tooltip timing (a hide time of 0 or less is Never).
   ///
   /// Full screen, the traffic-light block and the key status are per window: the window root (`ZanshinWindowRoot`)
   /// copies them in from its chrome report (Story 11.4) and from the active-window tracker (Story 11.12).
-  ZsAppearance get appearance => ZsAppearance.fromShell(
-    theme: effectiveMode == ThemeMode.light ? ZsTheme.paper : ZsTheme.night,
-    accentSource: _settings.value.appearance.accentSource,
-    shell: _shellTheme,
-  ).copyWith(density: zsDensityOf(density));
+  ZsAppearance get appearance {
+    final AppearanceSettings settings = _settings.value.appearance;
+    return ZsAppearance.fromShell(
+      theme: effectiveMode == ThemeMode.light ? ZsTheme.paper : ZsTheme.night,
+      accentSource: settings.accentSource,
+      shell: _shellTheme,
+    ).copyWith(
+      density: zsDensityOf(density),
+      tooltips: ZsTooltipTiming(
+        delay: Duration(milliseconds: settings.tooltipShowMs),
+        hide: settings.tooltipHideMs <= 0 ? null : Duration(milliseconds: settings.tooltipHideMs),
+      ),
+    );
+  }
 
   /// Persists the zoom [percent]; every window follows through the store.
   Future<void> setZoom(int percent) => _settings.update((s) => s.copyWith.appearance(zoom: zoomStepOf(percent)));

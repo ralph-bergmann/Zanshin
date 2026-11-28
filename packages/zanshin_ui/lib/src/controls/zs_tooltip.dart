@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../design/zs_appearance.dart';
 import '../design/zs_motion.dart';
 import 'zs_control.dart';
 import 'zs_tooltip_bubble.dart';
@@ -12,9 +13,12 @@ import 'zs_tooltip_bubble.dart';
 /// The Zs tooltip, "verbs first, jj underneath": [message] (with [shortcut] beside it) over the exact jj [cmd]
 /// (DS components/controls/Tooltip.{d.ts,jsx,prompt.md}; controls.css:36-50), on `RawTooltip`.
 ///
-/// **Timing.** It shows after `--delay-tooltip` of rest over [child], and at once within `--dur-tooltip-warm` of any
-/// Zs tooltip closing (one shared warm window) or while another is still open. Keyboard focus inside [child] shows it
-/// after the same delay and leaving it hides it; pressing the control hides it; Esc hides it. It fades in with a 2 px
+/// **Timing.** It shows after the delay of [ZsAppearance.tooltips] (Settings' "Show tooltips after", default
+/// `--delay-tooltip`) of rest over [child], and at once within `--dur-tooltip-warm` of any Zs tooltip closing (one
+/// shared warm window) or while another is still open. Keyboard focus inside [child] shows it after the same delay and
+/// leaving it hides it; pressing the control hides it; Esc hides it. Once shown it hides by itself after the hide time
+/// of [ZsAppearance.tooltips] (Settings' "Hide tooltips after", default 5 s, null for Never), even while the pointer
+/// stays, and shows again only after the pointer or focus left and came back (Story 11.32). It fades in with a 2 px
 /// drift × `--motion` on `--dur-hover` / `--ease-glide` and fades out on `--dur-exit` / `--ease-exit`.
 ///
 /// **Placement.** 8 px from the control on the [placement] side; if that side would leave the window it flips to
@@ -131,13 +135,14 @@ class _ZsTooltipState extends State<ZsTooltip> {
   @override
   Widget build(BuildContext context) {
     final ZsMotion motion = ZsMotion.of(context);
+    final ZsTooltipTiming timing = ZsAppearance.of(context).tooltips;
     final String description = <String>[widget.message, ?widget.cmd].join('\n');
     return ValueListenableBuilder<bool>(
       valueListenable: ZsTooltip._warm,
       builder: (context, warm, child) => RawTooltip(
         key: _focus.tooltip,
         semanticsTooltip: null,
-        hoverDelay: warm ? Duration.zero : motion.delayTooltip,
+        hoverDelay: warm ? Duration.zero : timing.delay,
         dismissDelay: Duration.zero,
         triggerMode: TooltipTriggerMode.manual,
         enableFeedback: false,
@@ -150,7 +155,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
         ),
         positionDelegate: (layout) => _position(layout, widget.placement),
         tooltipBuilder: (context, animation) => ZsTooltipBubble(
-          animation: _focus.watch(animation, motion.durTooltipWarm),
+          animation: _focus.watch(animation, motion.durTooltipWarm, timing.hide),
           message: widget.message,
           cmd: widget.cmd,
           shortcut: widget.shortcut,
@@ -165,7 +170,7 @@ class _ZsTooltipState extends State<ZsTooltip> {
         skipTraversal: true,
         includeSemantics: false,
         onFocusChange: (focused) =>
-            _focus.handleFocusChange(focused, ZsTooltip._warm.value ? Duration.zero : motion.delayTooltip),
+            _focus.handleFocusChange(focused, ZsTooltip._warm.value ? Duration.zero : timing.delay),
         child: _ZsTooltipScope(description: description, child: widget.child),
       ),
     );
@@ -199,20 +204,24 @@ Offset _position(TooltipPositionContext layout, ZsTooltipPlacement placement) {
 }
 
 /// What the tooltip owns beside its widget: the key of its `RawTooltip`, the timer that shows it after keyboard focus
-/// arrives, whether focus showed it, and the listener that reports the bubble's closing to the warm window.
+/// arrives, whether focus showed it, the timer that hides a shown bubble by itself, and the listener that starts that
+/// timer and reports the bubble's closing to the warm window.
 class _TooltipFocus {
   /// The key of the tooltip's `RawTooltip`.
   final tooltip = GlobalKey<RawTooltipState>();
 
   Timer? _focusTimer;
   var _shownByFocus = false;
+  Timer? _hideTimer;
 
-  /// The bubble's animation the closing listener is on, and the warm window it starts, as last handed in.
+  /// The bubble's animation the status listener is on, the warm window it starts and the hide time, as last handed in.
   Animation<double>? _watched;
   Duration _warmFor = Duration.zero;
+  Duration? _hideAfter;
 
   void dispose() {
     _focusTimer?.cancel();
+    _hideTimer?.cancel();
     _watched?.removeStatusListener(_onStatus);
   }
 
@@ -231,20 +240,48 @@ class _TooltipFocus {
     }
   }
 
-  /// Listens to the bubble's [animation], so its reverse starts the warm window of [warmFor]; returns [animation].
-  Animation<double> watch(Animation<double> animation, Duration warmFor) {
+  /// Listens to the bubble's [animation], so showing starts the timer that hides it after [hide] (null: never) and
+  /// its reverse starts the warm window of [warmFor]; returns [animation].
+  Animation<double> watch(Animation<double> animation, Duration warmFor, Duration? hide) {
     _warmFor = warmFor;
+    _hideAfter = hide;
     if (animation != _watched) {
       _watched?.removeStatusListener(_onStatus);
       _watched = animation..addStatusListener(_onStatus);
+      // The overlay builds the bubble only after the first `forward`, so this listener missed it.
+      if (animation.isForwardOrCompleted) {
+        _startHideTimer();
+      }
     }
     return animation;
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.reverse) {
-      ZsTooltip.markClosed(_warmFor);
+    switch (status) {
+      case AnimationStatus.forward:
+        _startHideTimer();
+      case AnimationStatus.reverse:
+        _hideTimer?.cancel();
+        ZsTooltip.markClosed(_warmFor);
+      case AnimationStatus.dismissed:
+        _hideTimer?.cancel();
+      case AnimationStatus.completed:
+        break;
     }
+  }
+
+  void _startHideTimer() {
+    _hideTimer?.cancel();
+    final Duration? hide = _hideAfter;
+    _hideTimer = hide == null
+        ? null
+        : Timer(hide, () {
+            _hideTimer = null;
+            _shownByFocus = false;
+            // RawTooltip has no per-tooltip dismiss; only one hovered tooltip shows at a time. It shows again only on
+            // a new mouse enter or a new focus, so the pointer resting on the control keeps it hidden.
+            RawTooltip.dismissAllToolTips();
+          });
   }
 }
 

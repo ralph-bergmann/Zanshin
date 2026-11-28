@@ -3107,6 +3107,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAccentZanshin => 'Zanshin';
 
   @override
+  String get settingsTooltipShow => 'Show tooltips after';
+
+  @override
+  String get settingsTooltipShowHint => 'How long the pointer rests on a control before its tooltip shows.';
+
+  @override
+  String get settingsTooltipHide => 'Hide tooltips after';
+
+  @override
+  String get settingsTooltipHideHint =>
+      'Even while the pointer stays. Leave the control and come back to see it again.';
+
+  @override
+  String get settingsTooltipHideNever => 'Never';
+
+  @override
+  String settingsSeconds(double seconds) {
+    final intl.NumberFormat secondsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String secondsString = secondsNumberFormat.format(seconds);
+
+    return '$secondsString s';
+  }
+
+  @override
+  String settingsSecondsDefault(double seconds) {
+    final intl.NumberFormat secondsNumberFormat = intl.NumberFormat.decimalPattern(localeName);
+    final String secondsString = secondsNumberFormat.format(seconds);
+
+    return '$secondsString s · default';
+  }
+
+  @override
   String get settingsWhileScrolling => 'While you scroll';
 
   @override

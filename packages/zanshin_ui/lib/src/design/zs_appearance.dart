@@ -8,6 +8,7 @@ import 'package:zanshin_shell/zanshin_shell.dart' show ShellTheme;
 
 import 'zs_accents.dart';
 import 'zs_appearance_override.dart';
+import 'zs_motion.dart';
 
 /// Everything the token layer resolves over: the two axes (theme × accent family) and the deltas on top of them
 /// (DS readme.md:183; tokens/contrast.css, inactive.css, transparency.css, motion.css, spacing.css:52).
@@ -26,6 +27,7 @@ class ZsAppearance {
     this.fullScreen = false,
     this.trafficLights,
     this.density = ZsDensity.compact,
+    this.tooltips = const ZsTooltipTiming(),
   });
 
   /// The nearest installed appearance, or the default one (night, Multicolor, no delta) outside any window root.
@@ -87,6 +89,9 @@ class ZsAppearance {
   /// The Settings density (DS tokens/spacing.css, `data-density`): the row step, card heights and graph gaps.
   final ZsDensity density;
 
+  /// When every Zs tooltip shows and hides by itself: the Settings choices the app carries in (Story 11.32).
+  final ZsTooltipTiming tooltips;
+
   @override
   int get hashCode => Object.hash(
     theme,
@@ -98,6 +103,7 @@ class ZsAppearance {
     fullScreen,
     trafficLights,
     density,
+    tooltips,
   );
 
   /// Returns a copy with the given values replaced.
@@ -111,6 +117,7 @@ class ZsAppearance {
     bool? fullScreen,
     Rect? trafficLights,
     ZsDensity? density,
+    ZsTooltipTiming? tooltips,
   }) => ZsAppearance(
     theme: theme ?? this.theme,
     family: family ?? this.family,
@@ -121,6 +128,7 @@ class ZsAppearance {
     fullScreen: fullScreen ?? this.fullScreen,
     trafficLights: trafficLights ?? this.trafficLights,
     density: density ?? this.density,
+    tooltips: tooltips ?? this.tooltips,
   );
 
   /// This appearance with every value [override] sets replaced; this appearance itself without an override.
@@ -148,13 +156,44 @@ class ZsAppearance {
           other.inactive == inactive &&
           other.fullScreen == fullScreen &&
           other.trafficLights == trafficLights &&
-          other.density == density;
+          other.density == density &&
+          other.tooltips == tooltips;
 
   @override
   String toString() =>
       'ZsAppearance(${theme.name}, ${family.name}, increasedContrast: $increasedContrast, reduceMotion: '
       '$reduceMotion, reduceTransparency: $reduceTransparency, inactive: $inactive, fullScreen: $fullScreen, '
-      'trafficLights: $trafficLights, density: ${density.name})';
+      'trafficLights: $trafficLights, density: ${density.name}, tooltips: $tooltips)';
+}
+
+/// When a Zs tooltip shows and when it hides by itself: Settings › General's "Show tooltips after" and "Hide
+/// tooltips after" (Story 11.32).
+///
+/// A user value, so it lives in the appearance the app builds, not in the DS token [ZsMotion]; the defaults are the
+/// DS's `--delay-tooltip` and the Settings card's 5 s.
+@immutable
+class ZsTooltipTiming {
+  /// Creates a timing; the defaults apply outside any window root.
+  const ZsTooltipTiming({this.delay = _defaultDelay, this.hide = const Duration(seconds: 5)});
+
+  // `ZsMotion.full.delayTooltip`, which is no const expression; a test keeps the two equal.
+  static const _defaultDelay = Duration(milliseconds: 700);
+
+  /// How long the pointer or keyboard focus rests on a control before its tooltip shows.
+  final Duration delay;
+
+  /// How long a shown tooltip stays before it hides by itself; null is Never.
+  final Duration? hide;
+
+  @override
+  int get hashCode => Object.hash(delay, hide);
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is ZsTooltipTiming && other.delay == delay && other.hide == hide;
+
+  @override
+  String toString() => 'ZsTooltipTiming(delay: $delay, hide: ${hide ?? 'never'})';
 }
 
 /// The design-system sync the token layer mirrors: the DS downloaded 2026-10-29 is "synced through #15"

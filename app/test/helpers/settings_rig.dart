@@ -85,7 +85,7 @@ class SettingsRig {
 
   Future<void> pump({bool project = true, SettingsTarget? target}) async {
     // Taller than the window's 740, so every row is on screen without scrolling.
-    useShellWindow(tester, const Size(620, 1600));
+    useShellWindow(tester, const Size(620, 1800));
     ZanshinShellPlatform.instance = RecordingShell();
     final Directory dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('settings_window_test')))!;
     addTearDown(() => dir.deleteSync(recursive: true));

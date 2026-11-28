@@ -161,6 +161,22 @@ void main() {
     vm.dispose();
   });
 
+  test('the appearance carries the Settings tooltip timing; a hide of 0 or less is Never', () async {
+    await file.writeAsString('{"appearance": {"tooltipShowMs": 1500, "tooltipHideMs": 3000}}');
+    store = await SettingsStore.load(file);
+    final vm = ZanshinAppViewModel(store, _noFonts());
+    expect(
+      vm.appearance.tooltips,
+      const ZsTooltipTiming(delay: Duration(milliseconds: 1500), hide: Duration(seconds: 3)),
+    );
+
+    await store.update((s) => s.copyWith.appearance(tooltipHideMs: 0));
+    expect(vm.appearance.tooltips.hide, isNull);
+    await store.update((s) => s.copyWith.appearance(tooltipHideMs: -5));
+    expect(vm.appearance.tooltips.hide, isNull);
+    vm.dispose();
+  });
+
   test('the code style follows the saved font and size and the installed list', () async {
     await file.writeAsString('{"general": {"codeFont": "Menlo", "codeSize": 14}}');
     final fonts = InstalledCodeFonts.withReader(() async => const ['Monaco']);

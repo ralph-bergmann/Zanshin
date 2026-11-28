@@ -225,6 +225,7 @@ class _GraphCanvasState extends State<GraphCanvas> with TickerProviderStateMixin
     super.didChangeDependencies();
     _canvas.dependenciesChanged(
       motion: ZsMotion.of(context),
+      tooltips: ZsAppearance.of(context).tooltips,
       tokens: ZsMetrics.of(context),
       view: View.of(context),
       backwardsWarning: context.l10n.dragBackwardsWarning,
@@ -390,10 +391,13 @@ class _CanvasController extends ChangeNotifier {
   Timer? _peekTimer;
   String? _peekTimerKey;
 
-  // An affordance's tooltip: the open one and the pending one.
+  // An affordance's tooltip: the open one, the pending one, the timer that hides the open one by itself, and the one
+  // it hid, which shows again only after the hovered area changed (Story 11.32).
   ({String key, GraphCardHoverArea area})? _tip;
   Timer? _tipTimer;
   ({String key, GraphCardHoverArea area})? _tipPending;
+  Timer? _tipHideTimer;
+  ({String key, GraphCardHoverArea area})? _tipSpent;
 
   GraphDirection? _direction;
   var _directionReported = false;
@@ -424,6 +428,7 @@ class _CanvasController extends ChangeNotifier {
 
   // The canvas's lookups as last handed in: the timers, the drag listener and the backwards announcement read them.
   ZsMotion _motion = ZsMotion.full;
+  var _tooltips = const ZsTooltipTiming();
   ZsMetrics? _tokens;
   late FlutterView _view;
   late String _backwardsWarning;
@@ -461,9 +466,11 @@ class _CanvasController extends ChangeNotifier {
     _scheduleContent();
   }
 
-  /// Takes the motion tokens' durations and keeps the lookups the drag reads; a density change reloads the content.
+  /// Takes the motion tokens' durations and the tooltip timing, and keeps the lookups the drag reads; a density
+  /// change reloads the content.
   void dependenciesChanged({
     required ZsMotion motion,
+    required ZsTooltipTiming tooltips,
     required ZsMetrics tokens,
     required FlutterView view,
     required String backwardsWarning,
@@ -473,6 +480,7 @@ class _CanvasController extends ChangeNotifier {
     _backwardsWarning = backwardsWarning;
     _textDirection = textDirection;
     _motion = motion;
+    _tooltips = tooltips;
     _dim.duration = motion.durHover;
     _enter.duration = motion.durSlide;
     _flash.duration = motion.durFlash;
@@ -587,6 +595,7 @@ class _CanvasController extends ChangeNotifier {
     _inputs.flash?.removeListener(_flashChanged);
     _peekTimer?.cancel();
     _tipTimer?.cancel();
+    _tipHideTimer?.cancel();
     _gapTimer?.cancel();
     _gapCloseTimer?.cancel();
     _settle?.cancel();
@@ -885,11 +894,14 @@ class _CanvasController extends ChangeNotifier {
       _tip = null;
       notifyListeners();
     }
-    if (_tip == null && wanted != null) {
+    if (_tipSpent != wanted) {
+      _tipSpent = null;
+    }
+    if (_tip == null && wanted != null && wanted != _tipSpent) {
       if (_tipPending != wanted) {
         _tipTimer?.cancel();
         _tipPending = wanted;
-        _tipTimer = Timer(_motion.delayTooltip, _openTip);
+        _tipTimer = Timer(_tooltips.delay, _openTip);
       }
     } else {
       _tipTimer?.cancel();
@@ -921,6 +933,21 @@ class _CanvasController extends ChangeNotifier {
       return;
     }
     _tip = tip;
+    _tipHideTimer?.cancel();
+    final Duration? hide = _tooltips.hide;
+    _tipHideTimer = hide == null ? null : Timer(hide, _hideTip);
+    notifyListeners();
+  }
+
+  /// The hide time is over: the open tip goes, and stays gone while the pointer rests on its area.
+  void _hideTip() {
+    _tipHideTimer = null;
+    final ({String key, GraphCardHoverArea area})? tip = _tip;
+    if (_disposed || tip == null) {
+      return;
+    }
+    _tipSpent = tip;
+    _tip = null;
     notifyListeners();
   }
 

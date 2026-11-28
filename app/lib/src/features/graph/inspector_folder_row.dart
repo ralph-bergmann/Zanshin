@@ -5,13 +5,15 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'inspector_check_gutter.dart';
+import 'inspector_cut_tooltip.dart';
 import 'inspector_file_row.dart';
 import 'inspector_list_row.dart';
 
 /// A folder in the tree (Story 10.39; Story 10.42, design calm-study.jsx:224-231): when pickable the 22 px check column
 /// (mutable: picks or unpicks every file below; mixed when some), then indented 14 × depth the folder glyph — open
 /// while expanded, closed while collapsed, no chevron — and its name, 6 apart; the conflict glyph after it when a file
-/// below is conflicted. Current like a file row.
+/// below is conflicted. Current like a file row. Its tooltip, the folder's path, shows only while the name is cut or
+/// the folder holds a conflict (Story 11.32).
 class InspectorFolderRow extends StatelessWidget {
   /// The row of [folder].
   const InspectorFolderRow({
@@ -50,71 +52,73 @@ class InspectorFolderRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final Widget row = Container(
-      constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
-      padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
-      decoration: BoxDecoration(
-        color: current ? colors.flOn : colors.flOn.withValues(alpha: 0),
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      foregroundDecoration: BoxDecoration(
-        border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
-        borderRadius: BorderRadius.circular(metrics.radiusMd),
-      ),
-      child: Row(
-        children: <Widget>[
-          if (pickable)
-            InspectorCheckGutter(
-              value: picked,
-              onPick: onPick,
-              label: folder.path,
-              identifier: 'inspector-folder-check',
-            ),
-          SizedBox(width: 14.0 * folder.depth),
-          ZanshinIcon(
-            folder.open ? ZI.folderOpen : ZI.folder,
-            // 14 px, so a file's name below lines up at 14 + 6 (design calm-study.jsx:230).
-            size: ZsIconSize.md,
-            color: colors.textFaint,
-            key: const ValueKey<String>('inspector-folder-glyph'),
-          ),
-          const SizedBox(width: inspectorRowGap),
-          Expanded(
-            child: Row(
-              children: <Widget>[
-                Flexible(
-                  child: Text(
-                    folder.name,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: ZsType.id.copyWith(color: colors.text),
-                  ),
-                ),
-                if (conflict)
-                  Padding(
-                    padding: const EdgeInsets.only(left: inspectorRowGap),
-                    child: ZanshinIcon(
-                      ZI.conflict,
-                      size: ZsIconSize.sm,
-                      color: colors.warn,
-                      key: const ValueKey<String>('inspector-folder-conflict'),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
     final AppLocalizations strings = context.l10n;
-    return ZsTooltip(
+    return InspectorCutTooltip(
       message: conflict ? strings.inspectorFolderConflictTooltip(folder.path) : folder.path,
-      child: Semantics(
+      always: conflict,
+      builder: (context, probe) => Semantics(
         selected: current,
         expanded: folder.open,
         label: conflict ? '${folder.path}, ${strings.inspectorConflict}' : folder.path, // l10n-ignore: joins a path
-        child: row,
+        child: Container(
+          constraints: BoxConstraints(minHeight: 28 + metrics.rowStep),
+          padding: EdgeInsets.only(left: pickable ? 0 : 8, right: 8),
+          decoration: BoxDecoration(
+            color: current ? colors.flOn : colors.flOn.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(metrics.radiusMd),
+          ),
+          foregroundDecoration: BoxDecoration(
+            border: ring ? Border.all(color: colors.accent, width: 1.5) : null,
+            borderRadius: BorderRadius.circular(metrics.radiusMd),
+          ),
+          child: Row(
+            children: <Widget>[
+              if (pickable)
+                InspectorCheckGutter(
+                  value: picked,
+                  onPick: onPick,
+                  label: folder.path,
+                  identifier: 'inspector-folder-check',
+                ),
+              SizedBox(width: 14.0 * folder.depth),
+              ZanshinIcon(
+                folder.open ? ZI.folderOpen : ZI.folder,
+                // 14 px, so a file's name below lines up at 14 + 6 (design calm-study.jsx:230).
+                size: ZsIconSize.md,
+                color: colors.textFaint,
+                key: const ValueKey<String>('inspector-folder-glyph'),
+              ),
+              const SizedBox(width: inspectorRowGap),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: probe(
+                        Text(
+                          folder.name,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: ZsType.id.copyWith(color: colors.text),
+                        ),
+                      ),
+                    ),
+                    if (conflict)
+                      Padding(
+                        padding: const EdgeInsets.only(left: inspectorRowGap),
+                        child: ZanshinIcon(
+                          ZI.conflict,
+                          size: ZsIconSize.sm,
+                          color: colors.warn,
+                          key: const ValueKey<String>('inspector-folder-conflict'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -27,6 +27,7 @@ import 'package:zanshin/src/features/graph/hatch_swatch.dart';
 import 'package:zanshin/src/features/graph/immutable_reasons.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
 import 'package:zanshin/src/features/graph/inspector_checks_shown.dart';
+import 'package:zanshin/src/features/graph/inspector_cut_tooltip.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart' show InspectorDiffView, diffNewLineAt;
 import 'package:zanshin/src/features/graph/inspector_file_row.dart';
@@ -1800,8 +1801,18 @@ void main() {
     expect(nameText.textSpan!.toPlainText(), endsWith('from old.dart'));
     expect(folder, findsOneWidget);
     expect(
-      tester.widget<ZsTooltip>(find.descendant(of: newRow, matching: find.byType(ZsTooltip)).first).message,
+      tester
+          .widget<InspectorCutTooltip>(find.descendant(of: newRow, matching: find.byType(InspectorCutTooltip)))
+          .message,
       'src/old.dart → src/new.dart',
+    );
+    expect(
+      find.descendant(
+        of: newRow,
+        matching: find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'src/old.dart → src/new.dart'),
+      ),
+      findsNothing,
+      reason: 'Story 11.32: the whole name shows, so no tooltip',
     );
     final ZsColors colors = ZsColors.of(tester.element(aRow));
     expect(
@@ -5011,6 +5022,43 @@ void main() {
       );
       expect(glyphIn(_fileRow('a/b.txt'), 'inspector-file-conflict'), findsOneWidget);
       expect(glyphIn(_fileRow('c.txt'), 'inspector-file-conflict'), findsNothing);
+      await unmount(tester);
+    });
+
+    testWidgets('Story 11.32: a file or folder row has a tooltip only while its name or folder is cut', (tester) async {
+      const longFolder = 'a_folder_whose_name_is_far_too_long_for_the_file_list';
+      const longFile = '$longFolder/and_a_file_name_that_is_far_too_long_as_well.txt';
+      // The name fits; only its folder is cut.
+      const shortName = '$longFolder/c2.txt';
+      details.files[_mutable] = const <FileChange>[
+        FileChange(path: longFile, kind: FileChangeKind.modified),
+        FileChange(path: 'c.txt', kind: FileChangeKind.modified),
+        FileChange(path: shortName, kind: FileChangeKind.modified),
+      ];
+      details.fileDiffs[_mutable] = <FileDiff>[fileDiff(longFile), fileDiff('c.txt'), fileDiff(shortName)];
+      await pump(tester);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+      // The row's tooltip wraps its name; the checkbox's own tooltip (its label, the path) sits inside the checkbox.
+      Finder tipIn(Finder row, String name, String message) => find.ancestor(
+        of: find.descendant(of: row, matching: find.textContaining(name, findRichText: true)).first,
+        matching: find.byWidgetPredicate((w) => w is ZsTooltip && w.message == message),
+      );
+      const fileName = 'and_a_file_name';
+      expect(tipIn(_fileRow('c.txt'), 'c.txt', 'c.txt'), findsNothing, reason: 'the whole name shows');
+      expect(tipIn(_fileRow(longFile), fileName, longFile), findsOneWidget, reason: 'cut: the full path');
+      expect(tipIn(_fileRow(shortName), 'c2.txt', shortName), findsOneWidget, reason: 'a cut folder: the full path');
+
+      inspector.setFileList(DiffFileListSetting.tree);
+      for (var i = 0; i < 3; i++) {
+        await tester.pump();
+      }
+      final Finder folder = find.byKey(const ValueKey<String>('inspector-folder $longFolder'));
+      expect(tipIn(folder, longFolder, longFolder), findsOneWidget, reason: 'a cut folder name: the folder path');
+      expect(tipIn(_fileRow(longFile), fileName, longFile), findsOneWidget, reason: 'a cut name in the tree');
+      expect(tipIn(_fileRow('c.txt'), 'c.txt', 'c.txt'), findsNothing);
+      expect(tipIn(_fileRow(shortName), 'c2.txt', shortName), findsNothing, reason: 'the tree shows the folders');
       await unmount(tester);
     });
 

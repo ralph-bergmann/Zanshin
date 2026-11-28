@@ -121,6 +121,65 @@ void main() {
       },
     );
 
+    testWidgets('Appearance ends with Show and Hide tooltips after; a choice writes the timing (Story 11.32)', (
+      tester,
+    ) async {
+      final rig = _Rig(tester);
+      await rig.pump(project: false);
+      double top(String identifier) => tester.getRect(rig.id(identifier)).top;
+      expect(top('settings-accent'), lessThan(top('settings-tooltip-show')));
+      expect(top('settings-tooltip-show'), lessThan(top('settings-tooltip-hide')));
+      expect(top('settings-tooltip-hide'), lessThan(top('settings-hide-controls')), reason: 'the last rows');
+      expect(find.text('How long the pointer rests on a control before its tooltip shows.'), findsOneWidget);
+      expect(
+        find.text('Even while the pointer stays. Leave the control and come back to see it again.'),
+        findsOneWidget,
+      );
+      expect(find.text('0.7 s · default'), findsOneWidget);
+      expect(find.text('5 s · default'), findsOneWidget);
+
+      Future<void> pick(String identifier, String label, {List<String> offered = const <String>[]}) async {
+        await rig.tap(identifier);
+        await rig.settle();
+        for (final shown in offered) {
+          expect(find.text(shown), findsOneWidget, reason: shown);
+        }
+        await tester.tap(find.text(label).last);
+        // The picked row blinks before it applies.
+        await tester.pump(const Duration(seconds: 1));
+        await rig.settle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        // The list fades out.
+        await tester.pump(const Duration(seconds: 1));
+        await rig.settle();
+      }
+
+      await pick('settings-tooltip-show', '1.5 s', offered: <String>['0.3 s', '0.5 s', '1 s', '1.5 s', '2 s']);
+      expect(rig.store.value.appearance.tooltipShowMs, 1500);
+      await pick('settings-tooltip-hide', 'Never');
+      expect(rig.store.value.appearance.tooltipHideMs, 0);
+      await pick('settings-tooltip-hide', '30 s');
+      expect(rig.store.value.appearance.tooltipHideMs, 30000);
+      expect(rig.calls, isEmpty, reason: 'an app preference, not jj config');
+
+      // Hand-edited values: off the list shows "—", a hide of 0 or less shows Never.
+      Future<void> store({int show = 700, int hide = 5000}) async {
+        unawaited(rig.store.update((s) => s.copyWith.appearance(tooltipShowMs: show, tooltipHideMs: hide)));
+        await rig.settle();
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await rig.settle();
+      }
+
+      Finder shows(String identifier, String text) =>
+          find.descendant(of: rig.id(identifier), matching: find.text(text));
+      await store(show: 800);
+      expect(shows('settings-tooltip-show', '—'), findsOneWidget, reason: 'a hand-edited off-list value');
+      await store(hide: -1);
+      expect(shows('settings-tooltip-hide', 'Never'), findsOneWidget, reason: 'a hide below 0 is Never');
+      await store(hide: 4000);
+      expect(shows('settings-tooltip-hide', '—'), findsOneWidget, reason: 'a hand-edited off-list hide');
+    });
+
     testWidgets('a zoom change reaches the open window: its minimum becomes 620 × 420 × the zoom', (tester) async {
       final bool windowingWasEnabled = isWindowingEnabled;
       isWindowingEnabled = true;

@@ -14,7 +14,8 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 const _dark = AppSettings(appearance: AppearanceSettings(themeMode: ThemeMode.dark));
 const _light = AppSettings(appearance: AppearanceSettings(themeMode: ThemeMode.light));
 const _darkJson =
-    '{\n  "appearance": {\n    "themeMode": "dark",\n    "accentSource": "followMacOS",\n    "density": "compact",\n    "zoom": 100\n  },\n'
+    '{\n  "appearance": {\n    "themeMode": "dark",\n    "accentSource": "followMacOS",\n    "density": "compact",\n'
+    '    "zoom": 100,\n    "tooltipShowMs": 700,\n    "tooltipHideMs": 5000\n  },\n'
     '  "layout": {\n    "inspectorWidth": 460.0,\n    "panelWidth": 300.0,\n'
     '    "inspectorFilesWidth": 250.0,\n    "inspectorFilesHeight": 160.0\n  },\n'
     '  "general": {\n    "hideControls": true,\n    "diffLayout": "unified",\n    "diffWordMarks": true,\n'

@@ -8,6 +8,7 @@ import 'package:zanshin_ui/src/controls/zs_control_core.dart';
 import 'package:zanshin_ui/src/controls/zs_control_text.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip_bubble.dart';
+import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
 import 'package:zanshin_ui/src/design/zs_type.dart';
 
@@ -24,7 +25,9 @@ Widget _window({
   String cmd = 'jj new',
   FocusNode? focusNode,
   VoidCallback? onActivate,
+  ZsTooltipTiming tooltips = const ZsTooltipTiming(),
 }) => zsHost(
+  appearance: ZsAppearance(tooltips: tooltips),
   SizedBox.expand(
     child: Stack(
       children: <Widget>[
@@ -229,6 +232,110 @@ void main() {
     await tester.pump();
     await _fade(tester, _m.durExit);
     expect(label, findsNothing);
+    await tester.pump(_m.durTooltipWarm);
+  });
+
+  test('the default timing is --delay-tooltip and a 5 s hide', () {
+    expect(const ZsTooltipTiming().delay, ZsMotion.full.delayTooltip);
+    expect(const ZsTooltipTiming().delay, ZsMotion.reduced.delayTooltip);
+    expect(const ZsTooltipTiming().hide, const Duration(seconds: 5));
+    expect(const ZsAppearance().withOverride(null).tooltips, const ZsTooltipTiming());
+  });
+
+  testWidgets('it shows after the appearance delay, hides after the hide time while the pointer stays, and shows '
+      'again only after the pointer left and came back', (tester) async {
+    ZsTooltip.resetWarmWindow();
+    addTearDown(ZsTooltip.resetWarmWindow);
+    const show = Duration(milliseconds: 1500);
+    const hide = Duration(seconds: 3);
+    await tester.pumpWidget(
+      _window(
+        at: const Offset(300, 200),
+        tooltips: const ZsTooltipTiming(delay: show, hide: hide),
+      ),
+    );
+    final Finder control = find.byType(ZsControlCore);
+    final Finder label = find.text('New change');
+    final TestGesture mouse = await hover(tester, control);
+    await tester.pump(show - const Duration(milliseconds: 10));
+    expect(label, findsNothing, reason: 'not before 1.5 s');
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(_m.durHover);
+    expect(label, findsOneWidget, reason: 'shown at 1.5 s');
+
+    await tester.pump(hide - _m.durHover - const Duration(milliseconds: 10));
+    expect(label, findsOneWidget, reason: 'still shown just before 4.5 s');
+    await tester.pump(const Duration(milliseconds: 10));
+    await _fade(tester, _m.durExit);
+    expect(label, findsNothing, reason: 'hidden at 4.5 s though the pointer stays');
+    await tester.pump(const Duration(seconds: 10));
+    expect(label, findsNothing, reason: 'stays hidden while the pointer stays');
+
+    await mouse.moveTo(Offset.zero);
+    await tester.pump();
+    await mouse.moveTo(tester.getCenter(control));
+    await tester.pump(show);
+    await tester.pump(_m.durHover);
+    expect(label, findsOneWidget, reason: 'leave and return shows it again');
+    await mouse.moveTo(Offset.zero);
+    await _fade(tester, _m.durExit);
+    await tester.pump(_m.durTooltipWarm);
+  });
+
+  testWidgets('with hide Never it stays while the pointer stays', (tester) async {
+    await tester.pumpWidget(
+      _window(
+        at: const Offset(300, 200),
+        tooltips: const ZsTooltipTiming(hide: null),
+      ),
+    );
+    final TestGesture mouse = await hover(tester, find.byType(ZsControlCore));
+    await tester.pump(_m.delayTooltip);
+    await tester.pump(_m.durHover);
+    await tester.pump(const Duration(seconds: 60));
+    expect(find.text('New change'), findsOneWidget);
+    await mouse.moveTo(Offset.zero);
+    await _fade(tester, _m.durExit);
+    await tester.pump(_m.durTooltipWarm);
+  });
+
+  testWidgets('a tooltip keyboard focus showed hides after the hide time and shows again only when focus returns', (
+    tester,
+  ) async {
+    ZsTooltip.resetWarmWindow();
+    addTearDown(ZsTooltip.resetWarmWindow);
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    const hide = Duration(seconds: 3);
+    await tester.pumpWidget(
+      _window(
+        at: const Offset(300, 200),
+        focusNode: node,
+        tooltips: const ZsTooltipTiming(hide: hide),
+      ),
+    );
+    final Finder label = find.text('New change');
+    node.requestFocus();
+    await tester.pump();
+    await tester.pump(_m.delayTooltip);
+    await tester.pump(_m.durHover);
+    expect(label, findsOneWidget);
+    await tester.pump(hide);
+    await _fade(tester, _m.durExit);
+    expect(label, findsNothing, reason: 'hidden after 3 s though focus stays');
+    await tester.pump(const Duration(seconds: 10));
+    expect(label, findsNothing);
+
+    node.unfocus();
+    await tester.pump(_m.durTooltipWarm);
+    node.requestFocus();
+    await tester.pump();
+    await tester.pump(_m.delayTooltip);
+    await tester.pump(_m.durHover);
+    expect(label, findsOneWidget, reason: 'focus left and came back');
+    node.unfocus();
+    await tester.pump();
+    await _fade(tester, _m.durExit);
     await tester.pump(_m.durTooltipWarm);
   });
 

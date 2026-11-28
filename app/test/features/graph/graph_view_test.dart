@@ -1305,6 +1305,44 @@ void main() {
         await leaveAll(tester, mouse);
         await finish(tester);
       }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+      testWidgets("the add circle's tooltip takes the Settings delay, hides after the hide time while the pointer "
+          'stays, and shows again only after the pointer left the circle', (tester) async {
+        const show = Duration(milliseconds: 1500);
+        const hide = Duration(seconds: 3);
+        create();
+        host.appearance = const ZsAppearance(
+          tooltips: ZsTooltipTiming(delay: show, hide: hide),
+        );
+        await pump(tester);
+        final Finder card = cardOf('mzvqrstklnwp');
+        final TestGesture mouse = await hover(tester, tester.getCenter(card));
+        await tester.pump(const Duration(milliseconds: 200));
+        final Rect box = tester.getRect(card);
+        final addCircle = Offset(box.right - graphCardOverhang - 20, box.top + graphCardOverhang - 1);
+        final Finder addBookmark = find.text('Add bookmark');
+        await mouse.moveTo(addCircle);
+        await tester.pump(show - const Duration(milliseconds: 10));
+        expect(addBookmark, findsNothing, reason: 'not before 1.5 s');
+        await tester.pump(const Duration(milliseconds: 10));
+        await tester.pump();
+        expect(addBookmark, findsOneWidget);
+
+        await tester.pump(hide);
+        await tester.pump();
+        expect(addBookmark, findsNothing, reason: 'hidden after 3 s though the pointer stays');
+        await tester.pump(const Duration(seconds: 5));
+        expect(addBookmark, findsNothing, reason: 'stays hidden while the pointer stays');
+
+        await mouse.moveTo(tester.getCenter(card));
+        await tester.pump(const Duration(milliseconds: 50));
+        await mouse.moveTo(addCircle);
+        await tester.pump(show);
+        await tester.pump();
+        expect(addBookmark, findsOneWidget, reason: 'left the circle and came back');
+        await leaveAll(tester, mouse);
+        await finish(tester);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
     });
 
     group('goTo', () {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
@@ -37,7 +38,19 @@ String? settingsSourceHint(AppLocalizations s, ConfigEntry? entry, ConfigValueSo
   });
 }
 
-/// Settings › General (Story 11.7): Appearance (Theme, Density, Accent colour), While you scroll (Hide controls),
+/// The "Show tooltips after" choices in milliseconds (DS Settings card, Story 11.32).
+const _tooltipShowChoices = <int>[300, 500, 700, 1000, 1500, 2000];
+
+/// The "Hide tooltips after" choices in milliseconds, the last one Never.
+const _tooltipHideNever = 0;
+const _tooltipHideChoices = <int>[3000, 5000, 10000, 30000, _tooltipHideNever];
+
+/// "0.7 s", or "0.7 s · default" for the default choice.
+String _secondsLabel(AppLocalizations s, int ms, {required bool isDefault}) =>
+    isDefault ? s.settingsSecondsDefault(ms / 1000) : s.settingsSeconds(ms / 1000);
+
+/// Settings › General (Story 11.7): Appearance (Theme, Density, Zoom, Accent colour, and since Story 11.32 Show
+/// tooltips after and Hide tooltips after), While you scroll (Hide controls),
 /// Diffs (Layout, the Changed words switch, jj's `diff.color-words.max-inline-alternation` and `.context` at user
 /// scope, and the inspector's File list, Story 10.39), Editor (Story 10.39) and Identity (`user.name`, `user.email` at
 /// user scope).
@@ -60,6 +73,7 @@ class SettingsGeneralTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final AppSettings prefs = vm.preferences;
+    final AppearanceSettings appearance = prefs.appearance;
     ConfigEntry? entry(String key) => vm.effective(key, project: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,6 +145,43 @@ class SettingsGeneralTab extends StatelessWidget {
                 value: prefs.appearance.accentSource,
                 onChanged: (source) =>
                     vm.updatePreferences((settings) => settings.copyWith.appearance(accentSource: source)),
+              ),
+            ),
+            SettingsRow(
+              label: s.settingsTooltipShow,
+              hint: s.settingsTooltipShowHint,
+              child: ZsSelect<int>(
+                label: s.settingsTooltipShow,
+                identifier: 'settings-tooltip-show',
+                options: <ZsSelectEntry<int>>[
+                  for (final int ms in _tooltipShowChoices)
+                    ZsSelectOption<int>(
+                      value: ms,
+                      label: _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipShowMs),
+                    ),
+                ],
+                value: appearance.tooltipShowMs,
+                onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipShowMs: ms)),
+              ),
+            ),
+            SettingsRow(
+              label: s.settingsTooltipHide,
+              hint: s.settingsTooltipHideHint,
+              child: ZsSelect<int>(
+                label: s.settingsTooltipHide,
+                identifier: 'settings-tooltip-hide',
+                options: <ZsSelectEntry<int>>[
+                  for (final int ms in _tooltipHideChoices)
+                    ZsSelectOption<int>(
+                      value: ms,
+                      label: ms == _tooltipHideNever
+                          ? s.settingsTooltipHideNever
+                          : _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipHideMs),
+                    ),
+                ],
+                // Any value of 0 or less is Never (0).
+                value: math.max(_tooltipHideNever, appearance.tooltipHideMs),
+                onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipHideMs: ms)),
               ),
             ),
           ],

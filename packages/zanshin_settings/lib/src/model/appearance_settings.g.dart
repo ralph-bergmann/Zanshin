@@ -31,6 +31,14 @@ _AppearanceSettings _$AppearanceSettingsFromJson(Map<String, dynamic> json) =>
               DensitySetting.compact,
         ),
         zoom: $checkedConvert('zoom', (v) => (v as num?)?.toInt() ?? 100),
+        tooltipShowMs: $checkedConvert(
+          'tooltipShowMs',
+          (v) => (v as num?)?.toInt() ?? 700,
+        ),
+        tooltipHideMs: $checkedConvert(
+          'tooltipHideMs',
+          (v) => (v as num?)?.toInt() ?? 5000,
+        ),
       );
       return val;
     });
@@ -41,6 +49,8 @@ Map<String, dynamic> _$AppearanceSettingsToJson(_AppearanceSettings instance) =>
       'accentSource': _$AccentSourceEnumMap[instance.accentSource]!,
       'density': _$DensitySettingEnumMap[instance.density]!,
       'zoom': instance.zoom,
+      'tooltipShowMs': instance.tooltipShowMs,
+      'tooltipHideMs': instance.tooltipHideMs,
     };
 
 const _$ThemeModeEnumMap = {

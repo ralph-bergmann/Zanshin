@@ -4544,6 +4544,48 @@ abstract class AppLocalizations {
   /// **'Zanshin'**
   String get settingsAccentZanshin;
 
+  /// Settings › General › Appearance row: the delay before a tooltip shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show tooltips after'**
+  String get settingsTooltipShow;
+
+  /// The Show tooltips after row's hint.
+  ///
+  /// In en, this message translates to:
+  /// **'How long the pointer rests on a control before its tooltip shows.'**
+  String get settingsTooltipShowHint;
+
+  /// Settings › General › Appearance row: the time after which a shown tooltip hides by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide tooltips after'**
+  String get settingsTooltipHide;
+
+  /// The Hide tooltips after row's hint.
+  ///
+  /// In en, this message translates to:
+  /// **'Even while the pointer stays. Leave the control and come back to see it again.'**
+  String get settingsTooltipHideHint;
+
+  /// Hide tooltips after choice: the tooltip stays until the pointer leaves.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get settingsTooltipHideNever;
+
+  /// A tooltip timing choice in seconds, such as 0.3 s.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String settingsSeconds(double seconds);
+
+  /// The default tooltip timing choice in seconds, such as 0.7 s · default.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s · default'**
+  String settingsSecondsDefault(double seconds);
+
   /// Settings › General group heading.
   ///
   /// In en, this message translates to:
