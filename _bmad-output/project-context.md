@@ -577,6 +577,11 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - Code comments explain WHY, not WHAT. The default is to write no comment;
   add one only when the rationale is non-obvious (hidden constraint, subtle
   invariant, workaround for a specific upstream bug — include the issue link).
+- Code comments and doc comments must not name stories, epics, items or ledger
+  entries (`Story 11.32`, `Epic 9`, `item 3`). Say what the code does and why
+  in its own words; a pointer to the DS, an ADR or a doc is fine. Older code
+  is full of such references: that is no pattern to follow. When you rewrite a
+  comment that has one, drop it; don't sweep untouched comments for them.
 - `docs/` holds architecture-level docs (`architecture.md`, `rust-error-codes.md`,
   `ffi-abi.md`, `release-process.md`, `watchman-setup.md`). ADRs go in `docs/adr/`.
 
