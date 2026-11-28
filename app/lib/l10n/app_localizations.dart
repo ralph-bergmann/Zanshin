@@ -5510,6 +5510,24 @@ abstract class AppLocalizations {
   /// **'The graph is at a new operation and the remotes changed'**
   String get syncReloadBoth;
 
+  /// Warning toast after Reload when reading the project's state (its status line, bookmark) failed; the last state stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload could not read the project\'s state'**
+  String get syncReloadReadFailedProject;
+
+  /// Warning toast after Reload when reading the remotes (names or default fetch/push remotes) failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload could not read the remotes'**
+  String get syncReloadReadFailedRemotes;
+
+  /// Warning toast after Reload when both the project read and the remote reads failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload could not read the project\'s state or the remotes'**
+  String get syncReloadReadFailedBoth;
+
   /// Toast after a fetch; count is the number of remote bookmarks it changed.
   ///
   /// In en, this message translates to:

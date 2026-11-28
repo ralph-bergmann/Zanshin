@@ -3663,6 +3663,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncReloadBoth => 'The graph is at a new operation and the remotes changed';
 
   @override
+  String get syncReloadReadFailedProject => 'Reload could not read the project\'s state';
+
+  @override
+  String get syncReloadReadFailedRemotes => 'Reload could not read the remotes';
+
+  @override
+  String get syncReloadReadFailedBoth => 'Reload could not read the project\'s state or the remotes';
+
+  @override
   String toastFetched(int count, String remotes) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

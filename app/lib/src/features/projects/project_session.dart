@@ -62,6 +62,9 @@ class ProjectSession extends ChangeNotifier {
   StreamSubscription<void>? _incoming;
   ProjectOpenFailed? _lastFailure;
   var _refreshQueued = false;
+
+  /// Whether the last [refresh] reading failed (its state stayed).
+  var _refreshFailed = false;
   var _queue = Future<void>.value();
   var _disposed = false;
 
@@ -475,6 +478,7 @@ class ProjectSession extends ChangeNotifier {
           return;
         }
         final ProjectReading? reading = await _read(repo);
+        _refreshFailed = reading == null;
         if (reading == null || !identical(repo, _repo)) {
           return;
         }
@@ -483,10 +487,12 @@ class ProjectSession extends ChangeNotifier {
     );
   }
 
-  /// [refresh], completing once the reads queued so far have run (Story 10.51: Reload waits for them).
-  Future<void> refreshed() {
+  /// [refresh], completing once the reads queued so far have run (Story 10.51: Reload waits for them) with whether
+  /// the last of them succeeded.
+  Future<bool> refreshed() async {
     refresh();
-    return _queue;
+    await _queue;
+    return !_refreshFailed;
   }
 
   Future<T> _serial<T>(Future<T> Function() task) {

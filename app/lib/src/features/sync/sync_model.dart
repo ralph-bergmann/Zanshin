@@ -19,8 +19,8 @@ import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
 
-/// The project's read that Reload awaits (`ProjectSession.refreshed`).
-typedef ProjectRefresh = Future<void> Function();
+/// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
+typedef ProjectRefresh = Future<bool> Function();
 
 /// The poll's interval for [setting]; null for Off.
 Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
@@ -47,7 +47,8 @@ Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
 ///   [GraphViewModel.undoOperation] (the undo's own toast carries jj's warning and Redo).
 /// - **Reload** (Story 10.51): [reload] awaits the project read (`refresh`), the graph's layout and the remotes, one run
 ///   at a time ([reloading]), then toasts "Up to date" or what changed: the graph's operation, the remotes, or both. A
-///   graph that ends in an error shows that error and no toast. It fetches nothing.
+///   graph that ends in an error shows that error and no toast; a failed project or remote read shows a warning that
+///   names it instead. It fetches nothing.
 class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The sync of [_sync] beside [_graph]'s view model, toasting into [_toasts]; `pollSetting` reads the project's
   /// interval and `pollChanged` says when it may have changed; `changeTarget` is the Push sheet's change row; `refresh`
@@ -83,6 +84,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   var _fetchRemotes = const <String>[];
   var _pushRemotes = const <String>[];
   var _remoteNames = const <String>[];
+
+  /// Whether a read of the last [_loadRemotes] failed (its list reads empty).
+  var _remotesFailed = false;
   var _fetching = false;
   var _pushing = false;
   double? _fetchProgress;
@@ -161,6 +165,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   Future<void> _loadRemotes() async {
+    _remotesFailed = false;
     _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
     _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
     _remoteNames = await _read('remotes', _sync.remoteNames);
@@ -191,13 +196,21 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _notify();
     final String? op = _layoutOp;
     final (List<String> fetch, List<String> push, List<String> names) = (_fetchRemotes, _pushRemotes, _remoteNames);
+    var projectFailed = false;
     try {
-      await Future.wait(<Future<void>>[?_refresh?.call(), _graph.reloaded(), reloadRemotes()]);
+      final Future<bool>? project = _refresh?.call();
+      await Future.wait(<Future<void>>[?project, _graph.reloaded(), reloadRemotes()]);
+      projectFailed = project != null && !await project;
     } finally {
       _reloading = false;
       _notify();
     }
     if (_disposed || _graph.error != null) {
+      return;
+    }
+    if (projectFailed || _remotesFailed) {
+      // A failed read leaves its state as it was (the project) or empty (the remotes): no comparison holds.
+      _show(_reloadReadFailedEntry(project: projectFailed, remotes: _remotesFailed));
       return;
     }
     // Before the first layout there is no operation to compare with.
@@ -226,12 +239,34 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     );
   }
 
+  /// Reload's warning that the [project] read or the [remotes] read failed.
+  ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
+    tone: ZsToastTone.warn,
+    stays: true,
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      return ZsToast(
+        tone: ZsToastTone.warn,
+        message: TextSpan(
+          text: switch ((project, remotes)) {
+            (true, true) => strings.syncReloadReadFailedBoth,
+            (true, false) => strings.syncReloadReadFailedProject,
+            _ => strings.syncReloadReadFailedRemotes,
+          },
+        ),
+        onDismiss: dismiss,
+        identifier: 'sync-toast',
+      );
+    },
+  );
+
   /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
   Future<List<String>> _read(String what, Future<List<String>> Function() read) async {
     try {
       return await read();
     } on ZanshinFfiException catch (error) {
       _log.fine('reading the $what failed: ${error.code}');
+      _remotesFailed = true;
       return const <String>[];
     }
   }

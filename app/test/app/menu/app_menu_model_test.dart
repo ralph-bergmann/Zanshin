@@ -530,7 +530,7 @@ void main() {
     await rig.setUp(tester);
     final remotes = FakeRemoteSync();
     final toasts = ShellToasts();
-    final read = Completer<void>();
+    final read = Completer<bool>();
     var reads = 0;
     late final SyncModel sync;
     await rig.bindGraph(
@@ -558,7 +558,7 @@ void main() {
     await tester.pump();
     expect((reads, rig.source!.requests.length), (1, requests + 1), reason: 'one run at a time');
     expect(rig.session.refreshes, 0, reason: "the sync's refresh replaces the session refresh");
-    read.complete();
+    read.complete(true);
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump();
     expect(sync.reloading, isFalse);

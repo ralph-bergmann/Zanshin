@@ -2559,6 +2559,12 @@
   "@syncReloadRemotesChanged": {"description": "Toast after Reload when the remotes (names or default fetch/push remotes) changed and the graph's operation did not."},
   "syncReloadBoth": "The graph is at a new operation and the remotes changed",
   "@syncReloadBoth": {"description": "Toast after Reload when both the graph's operation and the remotes changed."},
+  "syncReloadReadFailedProject": "Reload could not read the project's state",
+  "@syncReloadReadFailedProject": {"description": "Warning toast after Reload when reading the project's state (its status line, bookmark) failed; the last state stays."},
+  "syncReloadReadFailedRemotes": "Reload could not read the remotes",
+  "@syncReloadReadFailedRemotes": {"description": "Warning toast after Reload when reading the remotes (names or default fetch/push remotes) failed."},
+  "syncReloadReadFailedBoth": "Reload could not read the project's state or the remotes",
+  "@syncReloadReadFailedBoth": {"description": "Warning toast after Reload when both the project read and the remote reads failed."},
   "toastFetched": "{count, plural, =0{Fetched from {remotes}} =1{Fetched from {remotes} · 1 bookmark changed} other{Fetched from {remotes} · {count} bookmarks changed}}",
   "@toastFetched": {
     "description": "Toast after a fetch; count is the number of remote bookmarks it changed.",

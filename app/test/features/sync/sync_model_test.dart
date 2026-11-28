@@ -247,10 +247,10 @@ void main() {
   group('reload (Story 10.51)', () {
     _rigTest('busy until the project read, the graph and the remotes land; a second press starts nothing; then '
         '"Up to date"', (tester) async {
-      final reads = <Completer<void>>[];
+      final reads = <Completer<bool>>[];
       final rig = _Rig(
         refresh: () {
-          final read = Completer<void>();
+          final read = Completer<bool>();
           reads.add(read);
           return read.future;
         },
@@ -272,7 +272,7 @@ void main() {
       source.held.single.complete(GraphLoad(bookmarkLayout(source.requests.last)));
       await tester.pump();
       expect(rig.model.reloading, isTrue, reason: 'the project read is still out');
-      reads.single.complete();
+      reads.single.complete(true);
       await reload;
       expect(rig.model.reloading, isFalse);
       expect(rig.sync.log.where((call) => call == 'fetch'), isEmpty, reason: 'Reload fetches nothing');
@@ -298,6 +298,39 @@ void main() {
       rig.sync.pushRemoteNames = <String>['fork'];
       await rig.model.reload();
       expect(await _toastText(tester, rig.toasts), 'The graph is at a new operation and the remotes changed');
+    });
+
+    _rigTest('a failed project or remote read warns and names it instead of comparing', (tester) async {
+      var projectOk = false;
+      final rig = _Rig(refresh: () async => projectOk);
+      final source = ScriptedGraphSource(respond: bookmarkLayout);
+      rig.graph.init(source);
+      await tester.pump();
+      await tester.pump();
+
+      await rig.model.reload();
+      expect(rig.toasts.current?.tone, ZsToastTone.warn);
+      expect(await _toastText(tester, rig.toasts), "Reload could not read the project's state");
+
+      projectOk = true;
+      rig.sync.namesError = const ZanshinFfiException('jj.demo');
+      await rig.model.reload();
+      expect(
+        await _toastText(tester, rig.toasts),
+        'Reload could not read the remotes',
+        reason: 'an empty remote list after a failed read is not "The remotes changed"',
+      );
+
+      projectOk = false;
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), "Reload could not read the project's state or the remotes");
+
+      projectOk = true;
+      rig.sync.namesError = null;
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'The remotes changed', reason: 'the read works again');
+      await rig.model.reload();
+      expect(await _toastText(tester, rig.toasts), 'Up to date');
     });
 
     _rigTest('a graph that ends in an error shows no toast', (tester) async {

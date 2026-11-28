@@ -68,8 +68,17 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<List<String>> pushRemotes() async => pushRemoteNames;
 
+  /// While set, reading every remote fails with it.
+  ZanshinFfiException? namesError;
+
   @override
-  Future<List<String>> remoteNames() async => names;
+  Future<List<String>> remoteNames() async {
+    final ZanshinFfiException? error = namesError;
+    if (error != null) {
+      throw error;
+    }
+    return names;
+  }
 
   @override
   Future<PushConfig> pushConfig() async => config;

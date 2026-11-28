@@ -476,6 +476,16 @@ void main() {
       expect(session.current!.status, ProjectStatus.dirty, reason: 'recorded before it completed');
     });
 
+    test('refreshed answers whether its reading succeeded', () async {
+      await register(<String>['/r/a']);
+      await session.open('/r/a');
+      expect(await session.refreshed(), isTrue);
+      repos.readFailures['/r/a'] = const ZanshinFfiException('jj.demo');
+      expect(await session.refreshed(), isFalse);
+      repos.readFailures.remove('/r/a');
+      expect(await session.refreshed(), isTrue);
+    });
+
     test("the old project's operations no longer read once it was switched away from", () async {
       await register(<String>['/r/a', '/r/b']);
       await session.open('/r/a');
