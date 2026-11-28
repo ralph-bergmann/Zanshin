@@ -242,6 +242,9 @@ pub struct Repo {
     /// The CLI command the current (or last) call plays, recorded at its start (Story 9.41);
     /// [`crate::config::load`] resolves the stack for it.
     command: crate::cli_command::CliCommand,
+    /// The copy records of the last commit pairs `show` and `diff` read: commit-intrinsic, so they
+    /// never go stale (see [`crate::copy_cache`]).
+    copy_records: crate::copy_cache::CopyRecordCache,
 }
 
 /// What jj-lib's `GitBackend::load` read and keeps for the handle's lifetime: the raw bytes of
@@ -349,6 +352,7 @@ impl Repo {
             pending_warnings: crate::warning::Warnings::default(),
             trunk_fallback: false,
             command,
+            copy_records: crate::copy_cache::CopyRecordCache::default(),
         })
     }
 
@@ -2651,7 +2655,9 @@ impl Repo {
     ) -> Result<Vec<crate::ShowEntry>, crate::CommitViewError> {
         self.with_verb(cli_command::SHOW, |repo, ctx| {
             let prefixes = ctx.template_startup.id_prefix_context();
-            crate::commit_views::show(repo, &mut ctx.warnings, revset, limit, &prefixes)
+            repo.with_copy_records(|repo, copies| {
+                crate::commit_views::show(repo, &mut ctx.warnings, revset, limit, &prefixes, copies)
+            })
         })
     }
 
@@ -4768,11 +4774,33 @@ impl Repo {
             ));
         }
         self.with_verb(cli_command::DIFF, |repo, ctx| {
-            // Built from the fields, not `ctx.templates`, so `ctx.warnings` stays borrowable meanwhile.
-            let templates =
-                crate::template::Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, repo.workspace());
-            crate::hunks::diff(repo.workspace(), &ctx.config, &mut ctx.warnings, &templates, options)
+            repo.with_copy_records(|repo, copies| {
+                // Built from the fields, not `ctx.templates`, so `ctx.warnings` stays borrowable meanwhile.
+                let templates = crate::template::Templates::new(
+                    &ctx.config,
+                    &ctx.immutable,
+                    &ctx.template_startup,
+                    repo.workspace(),
+                );
+                crate::hunks::diff(
+                    repo.workspace(),
+                    &ctx.config,
+                    &mut ctx.warnings,
+                    &templates,
+                    options,
+                    copies,
+                )
+            })
         })
+    }
+
+    /// Runs `read` with the handle's copy-record cache taken out for the call, so `read` can
+    /// borrow the handle beside it.
+    fn with_copy_records<T>(&mut self, read: impl FnOnce(&Self, &mut crate::copy_cache::CopyRecordCache) -> T) -> T {
+        let mut copies = std::mem::take(&mut self.copy_records);
+        let result = read(self, &mut copies);
+        self.copy_records = copies;
+        result
     }
 
     /// One file's unchanged lines in a left range (Story 10.43): the context lines `jj diff`
@@ -4804,9 +4832,22 @@ impl Repo {
             ));
         }
         self.with_verb(cli_command::DIFF, |repo, ctx| {
-            let templates =
-                crate::template::Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, repo.workspace());
-            crate::hunks::diff_lines(repo.workspace(), &ctx.config, &mut ctx.warnings, &templates, options)
+            repo.with_copy_records(|repo, copies| {
+                let templates = crate::template::Templates::new(
+                    &ctx.config,
+                    &ctx.immutable,
+                    &ctx.template_startup,
+                    repo.workspace(),
+                );
+                crate::hunks::diff_lines(
+                    repo.workspace(),
+                    &ctx.config,
+                    &mut ctx.warnings,
+                    &templates,
+                    options,
+                    copies,
+                )
+            })
         })
     }
 

@@ -222,6 +222,36 @@ fn a_merge_lists_only_its_own_change() {
     assert!(run(&mut fx, &revision(&root)).files.is_empty());
 }
 
+/// The handle reads a commit pair's copy records once and keeps them: show, the whole diff, a
+/// diff filtered to the target and one filtered to the source, in any order, each answer as on
+/// its own.
+#[test]
+fn show_and_diff_answer_the_same_from_kept_copy_records() {
+    let mut fx = init();
+    let lines = "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\n";
+    write(&fx.root, "old.txt", lines);
+    let a = commit(&mut fx, "A\n");
+    fx.repo.new_change(std::slice::from_ref(&a.0), &[], &[]).expect("new");
+    fs::remove_file(fx.root.join("old.txt")).expect("rm");
+    write(&fx.root, "new.txt", lines);
+    let c = commit(&mut fx, "C\n");
+    let renamed = ChangeKind::Renamed {
+        from: PathBuf::from("old.txt"),
+    };
+    let only = |path: &str| DiffOptions {
+        paths: vec![path.to_owned()],
+        ..revision(&c.0)
+    };
+    for _ in 0..2 {
+        let shown = fx.repo.show(Some(&c.1 .0), None).expect("show");
+        assert_eq!(shown[0].file_changes.len(), 1);
+        assert_eq!(shown[0].file_changes[0].kind, renamed);
+        assert_eq!(run(&mut fx, &revision(&c.0)).files[0].kind, renamed);
+        assert_eq!(run(&mut fx, &only("new.txt")).files[0].kind, renamed);
+        assert_eq!(run(&mut fx, &only("old.txt")).files[0].kind, ChangeKind::Removed);
+    }
+}
+
 /// A rename on the git backend is one file: kind `Renamed`, hunks old → new content, no sections.
 #[test]
 fn a_rename_is_one_file_with_its_source() {

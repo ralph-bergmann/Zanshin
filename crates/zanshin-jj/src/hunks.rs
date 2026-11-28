@@ -40,7 +40,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use futures::{StreamExt as _, TryStreamExt as _};
+use futures::StreamExt as _;
 use jj_lib::backend::MergedTreeValue;
 use jj_lib::commit::Commit;
 use jj_lib::config::StackedConfig;
@@ -66,6 +66,7 @@ use jj_lib::store::Store;
 use jj_lib::workspace::Workspace;
 
 use crate::config::{ColorWordsOptions, ConflictDiffMethod};
+use crate::copy_cache::CopyRecordCache;
 use crate::mutate::{be, cfg, res, MutateError};
 use crate::op_support::SelectedTree;
 use crate::select_tree::{is_text, sections, HunkKey, Piece, SelectedTreeId};
@@ -385,6 +386,7 @@ pub(crate) fn diff(
     sink: &mut Warnings,
     templates: &Templates<'_>,
     options: &DiffOptions,
+    copies: &mut CopyRecordCache,
 ) -> Result<RevisionDiff, MutateError> {
     let matcher = crate::mutate::build_matcher(&options.paths)?;
     let store = workspace.repo_loader().store();
@@ -434,14 +436,14 @@ pub(crate) fn diff(
             (DiffRevisions::Revision(Some(text)), Some(parse_config)) => {
                 let expression = parse(text, parse_config, sink)?;
                 let (from_tree, to_tree, heads) =
-                    range_trees(&readonly, &expression, prefixes, matcher.as_ref(), &mut records).await?;
+                    range_trees(&readonly, &expression, prefixes, matcher.as_ref(), &mut records, copies).await?;
                 (from_tree, to_tree, heads, None)
             }
             (DiffRevisions::Revision(_), _) => {
                 let commit = resolve(None, sink)?;
                 let parents = commit.parents().await.map_err(be)?;
                 for parent in &parents {
-                    add_copy_records(repo.store(), parent, &commit, matcher.as_ref(), &mut records).await?;
+                    add_copy_records(repo.store(), parent, &commit, matcher.as_ref(), &mut records, copies).await?;
                 }
                 let from_tree = merge_commit_trees(repo, &parents).await.map_err(be)?;
                 (from_tree, commit.tree(), vec![commit_id(&commit)], None)
@@ -449,7 +451,7 @@ pub(crate) fn diff(
             (DiffRevisions::FromTo { from, to }, _) => {
                 let from = resolve(from.as_ref(), sink)?;
                 let to = resolve(to.as_ref(), sink)?;
-                add_copy_records(repo.store(), &from, &to, matcher.as_ref(), &mut records).await?;
+                add_copy_records(repo.store(), &from, &to, matcher.as_ref(), &mut records, copies).await?;
                 (from.tree(), to.tree(), vec![commit_id(&to)], Some(commit_id(&from)))
             }
             (DiffRevisions::Interdiff { from, to }, _) => {
@@ -506,6 +508,7 @@ pub(crate) fn diff_lines(
     sink: &mut Warnings,
     templates: &Templates<'_>,
     options: &DiffLinesOptions,
+    copies: &mut CopyRecordCache,
 ) -> Result<Vec<HunkLine>, MutateError> {
     // Unlimited context makes the file one hunk; not `usize::MAX`, as the context walk adds 1.
     let diff = diff(
@@ -520,6 +523,7 @@ pub(crate) fn diff_lines(
             whitespace: options.whitespace,
             summary: false,
         },
+        copies,
     )?;
     // The paths are prefixes, so other files can come back.
     let Some(file) = diff.files.into_iter().find(|file| file.path == options.path) else {
@@ -552,11 +556,12 @@ async fn range_trees(
     prefixes: &IdPrefixContext,
     matcher: &dyn Matcher,
     records: &mut CopyRecords,
+    copies: &mut CopyRecordCache,
 ) -> Result<(MergedTree, MergedTree, Vec<CommitId>), MutateError> {
     let (parents, heads) = range_commits(repo, expression, prefixes).await?;
     for parent in &parents {
         for head in &heads {
-            add_copy_records(repo.store(), parent, head, matcher, records).await?;
+            add_copy_records(repo.store(), parent, head, matcher, records, copies).await?;
         }
     }
     let from_tree = merge_commit_trees(repo, &parents).await.map_err(be)?;
@@ -599,22 +604,18 @@ async fn range_commits(
 }
 
 /// The CLI's `get_copy_records` (`cli/src/diff_util.rs:676-689` @ v0.46.0): the records from
-/// `root` to `head` whose TARGET `matcher` matches, added to `records`.
+/// `root` to `head` whose TARGET `matcher` matches, added to `records`; the pair's records are
+/// read once per handle through `copies`.
 async fn add_copy_records(
     store: &Store,
     root: &Commit,
     head: &Commit,
     matcher: &dyn Matcher,
     records: &mut CopyRecords,
+    copies: &mut CopyRecordCache,
 ) -> Result<(), MutateError> {
-    let found: Vec<_> = store
-        .get_copy_records(None, root.id(), head.id())
-        .map_err(be)?
-        .try_filter(|record| std::future::ready(matcher.matches(&record.target)))
-        .try_collect()
-        .await
-        .map_err(be)?;
-    records.add_records(found);
+    let found = copies.records(store, root.id(), head.id()).await.map_err(be)?;
+    records.add_records(found.iter().filter(|record| matcher.matches(&record.target)).cloned());
     Ok(())
 }
 

@@ -62,6 +62,7 @@ use jj_lib::store::Store;
 use jj_lib::workspace::Workspace;
 
 use crate::change::change_from_commit;
+use crate::copy_cache::CopyRecordCache;
 use crate::op_support::{
     build_matcher, resolve_commit, resolve_commit_id_prefix, resolve_or_wc, PrefixError, ResolveError,
 };
@@ -427,17 +428,26 @@ async fn tree_file_changes(
     Ok(out)
 }
 
-/// Accumulates copy records over EVERY parent of `commit`, as the CLI's `show_patch` does.
+/// Accumulates copy records over EVERY parent of `commit`, as the CLI's `show_patch` does, each
+/// pair read once per handle through `copies`.
 ///
 /// On the native (`SimpleBackend`) store the stream is empty, so renames degrade gracefully to
 /// an `Added`+`Removed` pair — the same degradation `status.rs` documents.
-async fn copy_records_over_all_parents(store: &Arc<Store>, commit: &Commit) -> Result<CopyRecords, CommitViewError> {
+async fn copy_records_over_all_parents(
+    store: &Arc<Store>,
+    commit: &Commit,
+    copies: &mut CopyRecordCache,
+) -> Result<CopyRecords, CommitViewError> {
     let mut records = CopyRecords::default();
     for parent_id in commit.parent_ids() {
-        let mut stream = store.get_copy_records(None, parent_id, commit.id()).map_err(be)?;
-        while let Some(record) = stream.next().await {
-            records.add_records([record.map_err(be)?]);
-        }
+        records.add_records(
+            copies
+                .records(store, parent_id, commit.id())
+                .await
+                .map_err(be)?
+                .iter()
+                .cloned(),
+        );
     }
     Ok(records)
 }
@@ -476,6 +486,7 @@ pub(crate) fn show(
     revset: Option<&str>,
     limit: Option<usize>,
     prefixes: &IdPrefixContext,
+    copies: &mut CopyRecordCache,
 ) -> Result<Vec<ShowEntry>, CommitViewError> {
     // Parse first: a syntax error costs no head-load I/O (the `eval_revset` ordering).
     let parsed = crate::revset::parse_revset(repo, revset.unwrap_or("@"), sink).map_err(rev)?;
@@ -509,7 +520,7 @@ pub(crate) fn show(
                 tree_ids,
                 labels: tree_labels,
             } = crate::SelectedTreeId::of(&after);
-            let records = copy_records_over_all_parents(store, &commit).await?;
+            let records = copy_records_over_all_parents(store, &commit, copies).await?;
             // `EverythingMatcher`: `jj show` has NO path argument (`show.rs:110`).
             let file_changes = tree_file_changes(&before, &after, &EverythingMatcher, &records).await?;
             out.push(ShowEntry {

@@ -41,6 +41,7 @@ pub(crate) mod commit_views;
 pub(crate) mod config;
 pub(crate) mod config_cmd;
 pub(crate) mod convert;
+pub(crate) mod copy_cache;
 pub(crate) mod creation;
 pub(crate) mod detect;
 pub(crate) mod diffedit;
