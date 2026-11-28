@@ -5050,6 +5050,12 @@ class _ComposerState extends State<_Composer> {
       if (widget.closing && _shown != null) {
         return _shown!;
       }
+      if (widget.model.discardCommand == null) {
+        // Discard went with the picks; its region sends no exit, so a button that comes back must not start hot.
+        _composer.discardStates
+          ..update(WidgetState.hovered, false)
+          ..update(WidgetState.focused, false);
+      }
       return _shown = _ComposerBody(
         composer: _composer,
         model: widget.model,

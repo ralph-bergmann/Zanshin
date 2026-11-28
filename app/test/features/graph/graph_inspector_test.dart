@@ -3348,6 +3348,32 @@ void main() {
         await unmount(tester);
       });
 
+      testWidgets('Discard that goes with the picks under the pointer comes back not hot once the pointer left', (
+        tester,
+      ) async {
+        FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+        addTearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
+        await pump(tester, select: _at, width: 1000);
+        await tap(tester, box('b.txt'));
+        final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        addTearDown(mouse.removePointer);
+        await mouse.addPointer(location: tester.getCenter(_button('inspector-composer-discard')));
+        await tester.pump();
+        final Finder discarded = find.descendant(of: composer, matching: find.text('Discarded'));
+        expect(discarded, findsOneWidget);
+        inspector.clearPicks();
+        await tester.pump();
+        expect(_button('inspector-composer-discard'), findsNothing);
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        inspector.togglePick('b.txt');
+        await tester.pump();
+        await tester.pump();
+        expect(_button('inspector-composer-discard'), findsOneWidget);
+        expect(discarded, findsNothing, reason: 'the pointer is not on Discard any more');
+        await unmount(tester);
+      });
+
       testWidgets('Story 10.53: the pointer on Discard puts the chip on the Keeps row; leaving puts it back', (
         tester,
       ) async {
