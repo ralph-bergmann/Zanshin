@@ -60,12 +60,13 @@
 @keyframes zs-ind{0%{transform:translateX(calc(-100% * var(--motion)));opacity:1}50%{opacity:calc(1 - .55 * (1 - var(--motion)))}100%{transform:translateX(calc(320% * var(--motion)));opacity:1}}
 
 /* Skeleton — shows only after --delay-skeleton (150ms); a load that finishes sooner never flashes it */
-.zs-skel{display:block;flex-shrink:0;border-radius:var(--radius-xs);background:linear-gradient(90deg,transparent 0,var(--skeleton-hi) 50%,transparent 100%) var(--skeleton);background-size:200% 100%;background-repeat:no-repeat;background-position:150% 0;animation:zs-shimmer var(--dur-shimmer) var(--ease-linear) infinite}
+.zs-skel{display:block;flex-shrink:0;border-radius:var(--radius-xs);background:linear-gradient(90deg,transparent 0,var(--skeleton-hi) 50%,transparent 100%) var(--skeleton);background-size:200% 100%;background-repeat:no-repeat;background-position:200% 0;animation:zs-shimmer var(--dur-shimmer) var(--ease-linear) infinite}
 .zs-skel-card{display:flex;flex-direction:column;justify-content:center;gap:9px;width:240px;height:62px;padding:0 12px;border-radius:var(--radius-card);background:var(--card-solid);border:1px solid var(--border-strong)}
 .zs-skel-line{display:flex;gap:8px;align-items:center}
 .zs-skel-row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px}
-/* the sweep moves the highlight across; with --motion 0 the highlight stays off the bar and the bar pulses instead */
-@keyframes zs-shimmer{0%{background-position:150% 0;opacity:1}50%{opacity:calc(1 - .45 * (1 - var(--motion)))}100%{background-position:calc(150% - 200% * var(--motion)) 0;opacity:1}}
+/* the sweep moves the highlight across, entering and leaving the bar whole (200% → −100%), so a new loop never jumps;
+   with --motion 0 the highlight stays off the bar and the bar pulses instead */
+@keyframes zs-shimmer{0%{background-position:200% 0;opacity:1}50%{opacity:calc(1 - .45 * (1 - var(--motion)))}100%{background-position:calc(200% - 300% * var(--motion)) 0;opacity:1}}
 
 /* Chip — neutral: rest --fl-hover → hover --fl-on → pressed --fl-press. Toggle on (data selection): --accent-soft + accent text → hover
    --accent-soft-hi → pressed --accent-ring, the label turns --text on both. Not on: --rem-bg + rem → --rem-bg-hover → --rem-bg-press, label --text. */

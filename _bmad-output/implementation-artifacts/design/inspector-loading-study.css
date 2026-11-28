@@ -1,0 +1,73 @@
+/* ============================================================
+   INSPECTOR LOADING STUDY — what the inspector shows while `jj show` reads a big change (2026-11-28)
+   Skeleton values from the DS: tokens/states.css (--skeleton, --skeleton-hi), tokens/motion.css
+   (--dur-shimmer 1600ms, --delay-skeleton 150ms), components/controls/controls.css (.zs-skel, .zs-skel-row).
+   ============================================================ */
+:root{--skeleton:rgba(255,255,255,.06);--skeleton-hi:rgba(255,255,255,.11);--radius-xs:4px;--motion:1}
+[data-theme="light"]{--skeleton:rgba(58,46,34,.07);--skeleton-hi:rgba(58,46,34,.12)}
+html.reduce{--motion:0}
+
+.ild-bar{position:fixed;top:12px;left:12px;right:12px;height:44px;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:14px;font-size:12px;color:var(--text-dim);background:var(--fl-sheen),var(--fl-bg);border:1px solid var(--fl-border);box-shadow:var(--fl-shadow);z-index:30}
+.ild-bar b{color:var(--text);font-weight:600}
+.ild-sp{flex:1}
+.ild-bar select{font:inherit;color:var(--text);background:var(--fl-hover);border:1px solid var(--fl-border);border-radius:7px;padding:3px 6px;margin-left:6px}
+.ild-btn{height:26px;padding:0 10px;border-radius:7px;background:var(--fl-hover);color:var(--text);font-size:12px;font-weight:500}
+.ild-btn:hover{background:var(--fl-on)}
+.ild-btn[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+
+.ild-boards{position:fixed;top:68px;left:12px;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ild-board{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ild-cap{flex-shrink:0;padding:4px 4px 10px;font-size:12px;color:var(--text-dim);line-height:1.45}
+.ild-cap b{display:block;color:var(--text);font-size:13px;font-weight:600;margin-bottom:2px}
+.ild-board .isd-ins{flex:1;min-height:0}
+
+/* the inspector's top: subject, ids, actions — as in the app, already there while the files load */
+.ild-head{flex-shrink:0;padding:14px 16px 12px;border-bottom:1px solid var(--fl-border)}
+.ild-subj{font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px}
+.ild-ids{display:flex;gap:10px;font:11.5px var(--font-mono);color:var(--text-faint)}
+.ild-ids b{color:var(--text);font-weight:600}
+.ild-acts{display:flex;gap:6px;margin-top:12px}
+.ild-acts span{height:24px;padding:0 10px;display:inline-flex;align-items:center;border-radius:7px;background:var(--fl-hover);font-size:12px;color:var(--text-muted)}
+
+/* the split, as .isd-split, wide */
+.ild-split{flex:1;min-height:0;display:flex;padding:12px 16px 14px}
+.ild-files{flex:0 0 38%;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.ild-divider{flex:0 0 12px;position:relative}
+.ild-divider::after{content:"";position:absolute;left:5px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--fl-border)}
+.ild-diff{flex:1;min-width:0;display:flex;flex-direction:column;border:1px solid var(--fl-border);border-radius:10px;background:var(--isd-code);overflow:hidden}
+.ild-fhead{display:flex;align-items:baseline;gap:10px;padding-bottom:8px;font-size:12px}
+.ild-fhead b{color:var(--text);font-weight:600}
+.ild-fhead span{color:var(--text-dim)}
+.ild-dhead{flex-shrink:0;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:1px solid var(--fl-border);font:12px var(--font-mono);color:var(--text)}
+.ild-code{flex:1;min-height:0;overflow:hidden;padding:6px 0}
+
+/* loaded content */
+.ild-row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:7px;font:12px var(--font-mono);color:var(--text-muted);white-space:nowrap;overflow:hidden}
+.ild-row.on{background:var(--fl-on);color:var(--text)}
+.ild-row i{width:14px;height:14px;flex-shrink:0;border-radius:3px;border:1.5px solid var(--text-faint);box-sizing:border-box}
+.ild-ln{display:flex;height:20px;align-items:center;font:12px var(--font-mono);color:var(--text-muted);white-space:pre}
+.ild-ln em{font-style:normal;width:40px;flex-shrink:0;text-align:right;padding-right:12px;color:var(--text-faint)}
+.ild-ln.add{background:color-mix(in oklab,var(--add) 12%,transparent);color:var(--text)}
+.ild-ln.rem{background:color-mix(in oklab,var(--rem) 12%,transparent);color:var(--text)}
+
+/* skeleton — DS .zs-skel, shown only after --delay-skeleton */
+.ild-skel{display:block;flex-shrink:0;height:8px;border-radius:var(--radius-xs);background:linear-gradient(90deg,transparent 0,var(--skeleton-hi) 50%,transparent 100%) var(--skeleton);background-size:200% 100%;background-repeat:no-repeat;background-position:200% 0;animation:ild-shimmer 1600ms linear infinite}
+/* the band enters and leaves the bar whole (200% → −100%), as the app's zsSkeletonBand: no jump when the loop restarts */
+@keyframes ild-shimmer{0%{background-position:200% 0;opacity:1}50%{opacity:calc(1 - .45 * (1 - var(--motion)))}100%{background-position:calc(200% - 300% * var(--motion)) 0;opacity:1}}
+.ild-wait .ild-skel{visibility:hidden}
+.ild-srow{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px}
+.ild-srow .ild-skel:first-child{width:14px;height:14px;border-radius:3px}
+.ild-srow .ild-mid{flex:1;min-width:0}
+.ild-sln{display:flex;align-items:center;height:20px;padding-right:12px;overflow:hidden}
+.ild-sln .ild-skel:last-child{flex-shrink:1;min-width:0}
+.ild-row svg{flex-shrink:0;color:var(--text-faint)}
+
+/* side by side: two halves per row, a line between them */
+.ild-pair{display:grid;grid-template-columns:1fr 1fr}
+.ild-pair>*{min-width:0;overflow:hidden}
+.ild-pair>:first-child{border-right:1px solid var(--fl-border)}
+
+/* narrow: the files above the diff */
+.is-narrow .ild-split{flex-direction:column}
+.is-narrow .ild-files{flex:0 0 36%}
+.is-narrow .ild-divider::after{left:0;right:0;top:5px;bottom:auto;width:auto;height:2px}

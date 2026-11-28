@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Inspector Loading Study</title>
+<link rel="stylesheet" href="fonts.css?v=1"/>
+<link rel="stylesheet" href="app.css?v=34"/>
+<link rel="stylesheet" href="float.css?v=17"/>
+<link rel="stylesheet" href="inspector-study.css?v=5"/>
+<link rel="stylesheet" href="inspector-loading-study.css?v=4"/>
+</head>
+<body>
+<div class="isd-win"></div>
+<div class="ild-bar">
+  <b>Inspector loading</b>
+  <span>Merged PR 11274: Main · 1460 files</span>
+  <span class="ild-sp"></span>
+  <label>Load takes
+    <select id="ild-dur">
+      <option value="120">0.12 s (no flash)</option>
+      <option value="1200">1.2 s</option>
+      <option value="8000" selected>8 s (the video)</option>
+    </select>
+  </label>
+  <button id="ild-tree" class="ild-btn" aria-pressed="false">Tree</button>
+  <button id="ild-sbs" class="ild-btn" aria-pressed="false">Side by side</button>
+  <button id="ild-replay" class="ild-btn">Replay</button>
+  <button id="ild-theme" class="ild-btn">Paper</button>
+  <button id="ild-motion" class="ild-btn" aria-pressed="false">Reduce motion</button>
+</div>
+<div class="ild-boards" id="ild-boards"></div>
+<script src="inspector-loading-study.js?v=2"></script>
+</body>
+</html>
