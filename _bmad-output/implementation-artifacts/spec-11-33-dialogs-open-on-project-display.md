@@ -18,6 +18,8 @@ deferred:
     location: >-
       app/lib/src/features/window/remembered_dialog_window_controller.dart; app/lib/src/features/window/app_windows.dart (followRememberedDialog)
     severity: medium
+    resolved: >-
+      2026-11-28 — fixed (spec-11-33-closing-follow-channel-test, commit 5ddb730c): the channel sends moved into `sendFollow` / `sendPlaceButtons`, whose method names and argument maps mock-channel tests pin, with a source check on the Swift side.
   - summary: >-
       The two-display witness was not run: the real app with the project window on another display, and an open Settings called again from display A.
     evidence: |-

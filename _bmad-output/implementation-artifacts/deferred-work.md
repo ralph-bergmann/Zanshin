@@ -3583,7 +3583,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 11.33 (bmad-build-auto, 2026-11-28)
 
-- **The Dart half of the `follow` channel call (method name `follow`, key `window`, the `RememberedDialogWindowController` check) has no test, so a rename on either side passes every test and the dialog silently stops moving.** Medium.
+- ~~**The Dart half of the `follow` channel call (method name `follow`, key `window`, the `RememberedDialogWindowController` check) has no test, so a rename on either side passes every test and the dialog silently stops moving.**~~ — RESOLVED 2026-11-28 (spec-11-33-closing-follow-channel-test, commit 5ddb730c): the channel sends moved into `sendFollow` / `sendPlaceButtons`, pinned by mock-channel tests and a source check on the Swift side. Medium.
   - `app/lib/src/features/window/remembered_dialog_window_controller.dart` (`follow()`) and `followRememberedDialog` in `app/lib/src/features/window/app_windows.dart` never run in a test; `app_windows_test.dart` swaps in a fake follower and the XCTest builds the call itself. `placeButtons` has the same untested shape.
   - **Follow-up:** pull the payload into a pure helper (like `placeButtonsArguments`) and pin it, or a channel-mock test of `followRememberedDialog`.
 - **The two-display witness was not run: the real app with the project window on another display, and an open Settings called again from display A.** Medium (unverified).
