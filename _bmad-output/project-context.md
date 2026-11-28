@@ -305,7 +305,12 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   not a state cache — reads re-resolve to head (ADR-0002). *(2026-09-30, Story 4.10: one
   read is pinned instead — `Repo::commit_contents` / `zanshin_commit_contents` answers at
   the caller-supplied operation with commit-intrinsic values only and retains nothing; see
-  the ADR-0002 Addendum 2026-09-30.)*
+  the ADR-0002 Addendum 2026-09-30.)* *(2026-11-28, Ralph: one value IS kept across calls —
+  the copy records of commit pairs, `copy_cache::CopyRecordCache`, because jj's git backend
+  pays seconds per read on large commits. A value may be kept only when its key is commit or
+  tree ids alone and its computation reads neither the operation nor any config; anything
+  that depends on the operation (`@`, heads, bookmarks, visibility) stays re-resolved per
+  call. See the ADR-0002 Addendum 2026-11-28.)*
 - Async Rust→Dart signals: `NativeCallable.listener` ONLY. Same mechanism for
   watcher events AND progress notifications — no special-case channels.
 
