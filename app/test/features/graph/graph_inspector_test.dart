@@ -3731,6 +3731,25 @@ void main() {
         )
         .opacity;
 
+    testWidgets('the composer keeps what it showed while it fades out after the last pick goes', (tester) async {
+      final Finder aBox = box('src/a.dart');
+      await pump(tester);
+      await tester.tap(aBox);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final bool summaryOpen = field('inspector-composer-summary').evaluate().isNotEmpty;
+      expect(_button('inspector-composer-discard'), findsOneWidget);
+      await tester.tap(aBox);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(opacity(tester), lessThan(1), reason: 'still leaving');
+      expect(_button('inspector-composer-discard'), findsOneWidget, reason: 'no empty-pick form while it leaves');
+      expect(field('inspector-composer-summary').evaluate().isNotEmpty, summaryOpen);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey<String>('inspector-composer-motion')), findsNothing);
+      await unmount(tester);
+    });
+
     testWidgets('the composer rises 12 px and fades in; under reduce motion it only fades', (tester) async {
       final Finder aBox = box('src/a.dart');
       final Matcher raised = greaterThan(0);

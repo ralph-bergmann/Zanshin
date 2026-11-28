@@ -1933,6 +1933,7 @@ class _Panel extends StatelessWidget {
                             data: data,
                             shortId: graphShortId(layout, node),
                             blocked: graphBlockedReason(strings, graph),
+                            closing: closing,
                           ),
                         ),
                       ),
@@ -5007,7 +5008,13 @@ class _SheenPainter extends CustomPainter {
 // WHY: Flutter needs a State for the Summary and Details text controllers.
 // ignore: extra_lints/avoid_stateful_widget
 class _Composer extends StatefulWidget {
-  const _Composer({required this.model, required this.data, required this.shortId, required this.blocked});
+  const _Composer({
+    required this.model,
+    required this.data,
+    required this.shortId,
+    required this.blocked,
+    required this.closing,
+  });
 
   final InspectorViewModel model;
   final GraphCardData data;
@@ -5016,12 +5023,19 @@ class _Composer extends StatefulWidget {
   /// Why the run is disabled.
   final String? blocked;
 
+  /// Whether the composer is leaving: it then keeps showing what it showed last while open.
+  final bool closing;
+
   @override
   State<_Composer> createState() => _ComposerState();
 }
 
 class _ComposerState extends State<_Composer> {
   late final _composer = _ComposerController(widget.model.composerFields);
+
+  // The body as last built while open: while the composer leaves the model has no picks any more, and a body built from
+  // it would flash the empty-pick form during the exit fade.
+  Widget? _shown;
 
   @override
   void dispose() {
@@ -5032,13 +5046,18 @@ class _ComposerState extends State<_Composer> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _composer,
-    builder: (context, _) => _ComposerBody(
-      composer: _composer,
-      model: widget.model,
-      data: widget.data,
-      shortId: widget.shortId,
-      blocked: widget.blocked,
-    ),
+    builder: (context, _) {
+      if (widget.closing && _shown != null) {
+        return _shown!;
+      }
+      return _shown = _ComposerBody(
+        composer: _composer,
+        model: widget.model,
+        data: widget.data,
+        shortId: widget.shortId,
+        blocked: widget.blocked,
+      );
+    },
   );
 }
 
