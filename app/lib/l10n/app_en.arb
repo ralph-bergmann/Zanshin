@@ -763,6 +763,8 @@
   "@inspectorBusy": {"description": "Why the inspector's actions are disabled while another jj action runs."},
   "inspectorChanges": "Changes",
   "@inspectorChanges": {"description": "Heading of the inspector's file list."},
+  "inspectorLoadingChanges": "Loading changes",
+  "@inspectorLoadingChanges": {"description": "VoiceOver label of the inspector's file list and diff while the change's files load."},
   "inspectorFileCount": "{count, plural, =1{1 file} other{{count} files}}",
   "@inspectorFileCount": {
     "description": "The number of changed files beside the Changes heading.",

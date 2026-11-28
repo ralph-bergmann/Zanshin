@@ -192,9 +192,9 @@ class _SkeletonBar extends StatelessWidget {
 /// centre running from one bar width left of the bar to one bar width right of it, so the band enters and leaves
 /// the bar whole; under reduce motion ([motion] 0) it stays off the bar.
 ///
-/// The DS's `background-position:150%` → `-50%` (components/controls/controls.css:62, :67) runs the centre only from
-/// −50 % to 150 % of the bar, so half the band still lies on the bar at both ends and every loop jumps from the right
-/// edge to the left one (Ralph, 2026-10-18, in the catalogue).
+/// The DS's `background-position:200%` → `-100%` (components/controls/controls.css:63, :69) draws the same sweep;
+/// its earlier 150 % → −50 % left half the band on the bar at both ends, so every loop jumped from the right edge to
+/// the left one (Ralph, 2026-10-18, in the catalogue; the DS followed with design sync #38).
 @visibleForTesting
 Rect zsSkeletonBand(Size size, double t, double motion) {
   final double band = size.width * 2;

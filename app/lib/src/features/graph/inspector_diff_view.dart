@@ -19,6 +19,7 @@ import 'diff_selection_scope.dart';
 import 'inspector_check.dart';
 import 'inspector_diff_hunk.dart';
 import 'inspector_flat_button.dart';
+import 'inspector_loading_code.dart';
 import 'inspector_path_label.dart';
 import 'project_files.dart' show announceCopied;
 
@@ -1142,7 +1143,8 @@ class _DiffViewFrame extends StatelessWidget {
               lifted: view.lifted,
             );
     } else {
-      body = const SizedBox.shrink();
+      // The file's diff is still being read: the code lines' skeleton (design sync #38).
+      body = InspectorLoadingCode(sideBySide: layout == DiffLayoutSetting.sideBySide);
     }
     // The notes and the folded row sit at the top of a bounded body; the lines scroll there themselves.
     final scrolls = body is _DiffBody;

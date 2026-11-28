@@ -49,6 +49,8 @@ import 'inspector_diff_view.dart';
 import 'inspector_file_row.dart';
 import 'inspector_folder_row.dart';
 import 'inspector_list_row.dart';
+import 'inspector_loading_diff.dart';
+import 'inspector_loading_files.dart';
 import 'inspector_text_button.dart';
 import 'inspector_viewed_store.dart';
 import 'project_files.dart';
@@ -4392,6 +4394,29 @@ class _ChangesBody extends StatelessWidget {
     } else if (error != null) {
       body = text(error.context ?? error.code);
     } else if (entry == null) {
+      if (model.loading) {
+        // The real frame with skeletons in it (design sync #38): a fast load only fills it in.
+        return Padding(
+          key: const ValueKey<String>('inspector-loading'),
+          padding: padding,
+          child: Semantics(
+            container: true,
+            label: strings.inspectorLoadingChanges,
+            child: ExcludeSemantics(
+              child: LayoutBuilder(
+                builder: (context, constraints) => _ChangesSplit(
+                  changes: changes,
+                  model: model,
+                  wide: wide,
+                  constraints: constraints,
+                  filesPane: InspectorLoadingFiles(tree: model.fileList == DiffFileListSetting.tree),
+                  diffPane: InspectorLoadingDiff(sideBySide: model.layout == DiffLayoutSetting.sideBySide),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
       body = const SizedBox.shrink();
     } else if (entry.fileChanges.isEmpty) {
       body = text(

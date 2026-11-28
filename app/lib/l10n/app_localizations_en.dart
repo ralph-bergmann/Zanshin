@@ -1273,6 +1273,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inspectorChanges => 'Changes';
 
   @override
+  String get inspectorLoadingChanges => 'Loading changes';
+
+  @override
   String inspectorFileCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

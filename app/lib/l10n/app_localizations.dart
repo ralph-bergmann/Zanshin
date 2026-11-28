@@ -1880,6 +1880,12 @@ abstract class AppLocalizations {
   /// **'Changes'**
   String get inspectorChanges;
 
+  /// VoiceOver label of the inspector's file list and diff while the change's files load.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading changes'**
+  String get inspectorLoadingChanges;
+
   /// The number of changed files beside the Changes heading.
   ///
   /// In en, this message translates to:

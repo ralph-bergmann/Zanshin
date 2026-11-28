@@ -31,6 +31,9 @@ import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart';
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart' show InspectorDiffView, diffNewLineAt;
 import 'package:zanshin/src/features/graph/inspector_file_row.dart';
 import 'package:zanshin/src/features/graph/inspector_folder_row.dart';
+import 'package:zanshin/src/features/graph/inspector_loading_code.dart';
+import 'package:zanshin/src/features/graph/inspector_loading_diff.dart';
+import 'package:zanshin/src/features/graph/inspector_loading_files.dart';
 import 'package:zanshin/src/features/graph/inspector_viewed_store.dart';
 import 'package:zanshin/src/features/graph/project_files.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
@@ -2096,6 +2099,62 @@ void main() {
     details.held.first.$2.complete(details.entryOf(_mutable));
     await tester.pump();
     expect(inspector.entry?.change.id, _at);
+    await unmount(tester);
+  });
+
+  testWidgets('while the change loads, the files and the diff show skeletons in the real frame', (tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    details.hold = true;
+    await pump(tester);
+    expect(find.byKey(const ValueKey<String>('inspector-loading')), findsOneWidget);
+    expect(find.text('Changes'), findsOneWidget);
+    expect(tester.widget<InspectorLoadingFiles>(find.byType(InspectorLoadingFiles)).tree, isFalse);
+    expect(tester.widget<InspectorLoadingDiff>(find.byType(InspectorLoadingDiff)).sideBySide, isFalse);
+    expect(find.byType(ZsSkeleton), findsWidgets);
+    expect(find.bySemanticsLabel('Loading changes'), findsOneWidget);
+    // The bars paint after --delay-skeleton; the sweep runs until the files arrive.
+    await tester.pump(const Duration(milliseconds: 200));
+    details.held.single.$2.complete(details.entryOf(_mutable));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey<String>('inspector-loading')), findsNothing);
+    expect(find.byType(ZsSkeleton), findsNothing);
+    semantics.dispose();
+    await unmount(tester);
+  });
+
+  testWidgets('the loading skeleton follows the file list and the diff layout', (tester) async {
+    details.hold = true;
+    await pump(tester);
+    inspector
+      ..setFileList(DiffFileListSetting.tree)
+      ..setLayout(DiffLayoutSetting.sideBySide);
+    await tester.pump();
+    expect(tester.widget<InspectorLoadingFiles>(find.byType(InspectorLoadingFiles)).tree, isTrue);
+    expect(tester.widget<InspectorLoadingDiff>(find.byType(InspectorLoadingDiff)).sideBySide, isTrue);
+    expect(tester.takeException(), isNull);
+    details.held.single.$2.complete(details.entryOf(_mutable));
+    await tester.pump();
+    await unmount(tester);
+  });
+
+  testWidgets("while the focused file's diff loads, its box shows the code lines' skeleton", (tester) async {
+    details.holdDiff = true;
+    await pump(tester);
+    expect(find.byKey(const ValueKey<String>('inspector-loading')), findsNothing);
+    final Finder box = find.byKey(const ValueKey<String>('inspector-diff'));
+    expect(find.descendant(of: box, matching: find.byType(InspectorLoadingCode)), findsOneWidget);
+    inspector.setLayout(DiffLayoutSetting.sideBySide);
+    await tester.pump();
+    expect(tester.widget<InspectorLoadingCode>(find.byType(InspectorLoadingCode)).sideBySide, isTrue);
+    expect(tester.takeException(), isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('a change that loads at once shows no skeleton', (tester) async {
+    await pump(tester);
+    expect(find.byKey(const ValueKey<String>('inspector-loading')), findsNothing);
+    expect(find.byType(ZsSkeleton), findsNothing);
     await unmount(tester);
   });
 
