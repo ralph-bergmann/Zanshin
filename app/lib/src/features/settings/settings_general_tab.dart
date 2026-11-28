@@ -41,8 +41,10 @@ String? settingsSourceHint(AppLocalizations s, ConfigEntry? entry, ConfigValueSo
 /// The "Show tooltips after" choices in milliseconds (DS Settings card, Story 11.32).
 const _tooltipShowChoices = <int>[300, 500, 700, 1000, 1500, 2000];
 
-/// The "Hide tooltips after" choices in milliseconds, the last one Never.
+/// The stored "Hide tooltips after" value for Never.
 const _tooltipHideNever = 0;
+
+/// The "Hide tooltips after" choices in milliseconds, the last one Never.
 const _tooltipHideChoices = <int>[3000, 5000, 10000, 30000, _tooltipHideNever];
 
 /// "0.7 s", or "0.7 s · default" for the default choice.

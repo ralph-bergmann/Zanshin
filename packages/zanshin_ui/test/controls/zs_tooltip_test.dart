@@ -277,8 +277,10 @@ void main() {
     await tester.pump(show);
     await tester.pump(_m.durHover);
     expect(label, findsOneWidget, reason: 'leave and return shows it again');
-    await mouse.moveTo(Offset.zero);
+    await tester.pump(hide - _m.durHover);
     await _fade(tester, _m.durExit);
+    expect(label, findsNothing, reason: 'the second showing hides after the hide time too');
+    await mouse.moveTo(Offset.zero);
     await tester.pump(_m.durTooltipWarm);
   });
 

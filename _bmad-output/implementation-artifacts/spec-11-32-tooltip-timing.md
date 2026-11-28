@@ -5,7 +5,7 @@ created: '2026-11-28'
 status: 'done'
 baseline_revision: '6d8b615f25c41910251a16ec0bfc9aed113de7b7'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-11-context.md'
@@ -129,6 +129,37 @@ deferred:
   - `[false]` `[reject]` (intent) The operation view's rows become cut-only too — it reuses `InspectorFileRow`, a file row, which is the story's subject.
   - `[false]` `[reject]` (intent) The real-app witness is not evidenced — not a code defect; recorded as not run under Verification and in the residual risks.
 
+### 2026-11-28 — Review pass (follow-up)
+- verdicts: 27 findings — high 0, medium 1, low 20, false 6, maybe-false 0
+- findings:
+  - `[false]` `[reject]` (intent) No test asserts a masked row's tooltip after the change — carried: `graph_inspector_test.dart` asserts `b.g.dart · hidden by a file mask` and the conflict notes on short paths that fit.
+  - `[low]` `[reject]` (intent) No test pins whether a hide by itself starts the warm window — the spec boundary keeps the warm window unchanged; the self-hide goes through the existing reverse → `markClosed` path; a test adds nothing a user meets.
+  - `[low]` `[defer]` (intent) The check gutter's `ZsCheckbox` still shows the path tooltip on a row whose name fits — carried: already in `deferred:` (the checkbox's own path tooltip); not deferred again.
+  - `[false]` `[reject]` (intent) `ZsTooltip` counts the hide from the fade-in, the canvas from open — carried: both satisfy "hides at 3 s" from when the tip starts to show.
+  - `[low]` `[reject]` (intent) The global `dismissAllToolTips` would close another open tooltip — carried: rare, RawTooltip has no per-tooltip dismiss.
+  - `[medium]` `[patch]` (verification-gap) No test that a `ZsTooltip` shown a second time hides again — RawTooltip reuses one animation, so the second hide relies on the `forward` status case alone; patched: `zs_tooltip_test.dart` asserts the leave-and-return showing hides after the hide time.
+  - `[low]` `[reject]` (verification-gap) The graph canvas's Never branch has no test — carried: one null check next to the tested sibling path.
+  - `[low]` `[reject]` (edge) A hide timer closes an unrelated open tooltip — carried: same root cause as the global `dismissAllToolTips` row.
+  - `[low]` `[reject]` (edge) Changing the hide time while a `ZsTooltip` shows keeps the old timer — carried: the setting changes in the Settings window; the next showing uses the new time.
+  - `[low]` `[reject]` (edge) The same for the graph card tip in `dependenciesChanged` — carried: same claim as the row above.
+  - `[low]` `[reject]` (edge) `_tipSpent` compares the whole record including `rect` — carried: a card relayout under a resting pointer is rare.
+  - `[low]` `[reject]` (edge) Opening the card menu over a spent tip clears `_tipSpent`, so the tip shows again after the menu closes — real (`graph_canvas.dart:897-899`), but it needs a menu opened and closed while the pointer rests on an affordance, and the user did interact meanwhile; a fix adds a branch.
+  - `[low]` `[reject]` (blind) `dismissAllToolTips` reaches past its own tooltip — carried.
+  - `[low]` `[reject]` (blind) A self-hide starts the warm window — carried: spec boundary.
+  - `[low]` `[reject]` (blind) Hand-edited timing values reach `Duration`/`Timer` unchecked — carried: hand-edited files only, no crash.
+  - `[low]` `[reject]` (blind) The Never rule and the 700/5000 defaults live in several places, with no test tying `AppearanceSettings()` to `const ZsTooltipTiming()` — the Never decoders are carried; a drift would only change the default outside a window root, which the app never shows; a shared mapping adds surface.
+  - `[low]` `[patch]` (blind) The "Hide tooltips after" doc comment sits on `_tooltipHideNever` — patched: `settings_general_tab.dart` gives the sentinel its own doc and moves the choices doc onto `_tooltipHideChoices`.
+  - `[false]` `[reject]` (blind) The canvas hide timer keeps running after the tip closes another way — `_hideTip` returns when `_tip` is null and `_openTip` cancels the old timer before starting one, so a stale timer never hides or spends a tip.
+  - `[low]` `[reject]` (blind) A timing change does not reach a pending or open tip — carried: same as the edge rows.
+  - `[low]` `[reject]` (blind) A row becoming cut under a resting pointer shows no tooltip until leave/return, and one losing its cut mid-show skips `markClosed` — needs a resize while hovering a row; a fix adds state.
+  - `[false]` `[reject]` (blind) `always: true` rows have no test — carried: the masked and conflict tooltips are asserted in `graph_inspector_test.dart`.
+  - `[low]` `[reject]` (blind) The graph canvas has no Never test — carried.
+  - `[low]` `[patch]` (blind) The graph test never asserts the tip still shows just before the hide time — patched: `graph_view_test.dart` asserts the tip at 3 s − 10 ms.
+  - `[low]` `[reject]` (blind) No test of what follows a self-hide (neighbour control, warm window) — same as the intent row on the warm window.
+  - `[false]` `[reject]` (blind) A paragraph laid out at its own max intrinsic width may report `didExceedMaxLines` and show a tooltip on a fitting name — the ellipsis is drawn from the same paragraph layout, so whenever the probe reports a cut the name visibly ends in "…"; the tooltip then follows the story's rule.
+  - `[false]` `[reject]` (blind) The hint copy reads as fragments and omits keyboard focus — carried: the DS Settings card's text verbatim.
+  - `[low]` `[reject]` (blind) The new Settings test repeats the `pick`/`top` helpers of another group — those helpers are local to the Story 5.12 group; hoisting them refactors existing tests for no user-facing gain.
+
 ## Design Notes
 
 - **Timing in `ZsAppearance`, not `ZsMotion`.** `ZsMotion` is a const enum of DS tokens checked by the parity test; it cannot carry a user value. `ZsAppearance` is what the app builds and `ZsRoot` installs per window, so it is "the theme the app builds" for this purpose; `--delay-tooltip` stays the default.
@@ -184,3 +215,28 @@ Status: done
 - An automatic hide starts the warm window, so a neighbour's tooltip may show without delay within 600 ms.
 - The inspector checkbox keeps the file path as its own tooltip (deferred).
 - Hand-edited timing values are used as they are (a negative delay shows at once).
+
+### Follow-up review pass (2026-11-28)
+
+Status: done
+
+**Summary.** A fresh review of the finished change (diff since `6d8b615f`, generated files left out) by four layers. Two test gaps and a misplaced doc comment were patched; no code behaviour changed.
+
+**Files changed.**
+- `packages/zanshin_ui/test/controls/zs_tooltip_test.dart` -- the leave-and-return showing also hides after the hide time.
+- `app/test/features/graph/graph_view_test.dart` -- the card tip still shows just before the hide time.
+- `app/lib/src/features/settings/settings_general_tab.dart` -- doc comments on `_tooltipHideNever` and `_tooltipHideChoices`.
+
+**Review findings.** 27 findings (high 0, medium 1, low 20, false 6). Patched: 1 medium (second showing of a `ZsTooltip` hides again) and 2 low (canvas tip shown just before the hide time; the doc comment). Deferred: none new (the checkbox's own path tooltip is carried, already deferred). Rejected, with reasons in the triage log: the carried rows of the first pass (global `dismissAllToolTips`, warm window after a self-hide, unchecked hand-edited values, the Never decoders, a timing change while shown, `_tipSpent` comparing the rect, the canvas Never test, the DS hint copy, masked/conflict coverage, hide measured from the fade-in); new low rejects (the card menu clearing `_tipSpent`, the defaults in several places, the cut changing under a resting pointer, no test after a self-hide, repeated Settings test helpers); new false (a stale canvas hide timer, a false cut from intrinsic-width rounding).
+
+**Follow-up review recommendation:** false. A follow-up pass recommends another only when it patched a high; this pass patched medium 1, low 2.
+
+**Verification performed (gate rule: targeted checks only, no `cargo make test` / `test-full` / `coverage`).**
+- `cd packages/zanshin_ui && flutter test` -- 517 passed.
+- `cd app && flutter test` -- 2876 passed, 7 skipped (the existing skips).
+- `cargo make --allow-private test-ui-analyze`, `test-dart-analyze` -- 0 findings in changed code each.
+- `dart format --set-exit-if-changed lib test` in `app` and `packages/zanshin_ui` -- no changes.
+- `packages/zanshin_settings` untouched in this pass: not re-run. No Rust, FFI or schema change: no cargo, codegen or parity run.
+- Not run: the Marionette real-app check (still deferred).
+
+**Residual risks.** Unchanged from the first pass.

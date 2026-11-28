@@ -1328,7 +1328,9 @@ void main() {
         await tester.pump();
         expect(addBookmark, findsOneWidget);
 
-        await tester.pump(hide);
+        await tester.pump(hide - const Duration(milliseconds: 10));
+        expect(addBookmark, findsOneWidget, reason: 'still shown just before 3 s');
+        await tester.pump(const Duration(milliseconds: 10));
         await tester.pump();
         expect(addBookmark, findsNothing, reason: 'hidden after 3 s though the pointer stays');
         await tester.pump(const Duration(seconds: 5));
