@@ -3526,21 +3526,23 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 10.51 (bmad-build-auto, 2026-11-27)
 
-- **Reload uses the `revert` glyph mirrored because the design system has no `reload` glyph.** Low.
+- ~~**Reload uses the `revert` glyph mirrored because the design system has no `reload` glyph.**~~ — RESOLVED 2026-11-28 (console session, commit 8199e1cd): the DS gains the glyph `reload` (66 glyphs, published as DS version 59, copied to the canvas); Reload uses `ZI.reload`, the flip is gone. Low.
   - `app/lib/src/features/sync/sync_island.dart` `_ReloadButton` carries a `shortcut:` comment; the Feedback Study draws its own local `reload` path, and `packages/zanshin_ui/test/design/ds_parity_test.dart` pins the app's icons to the DS `glyphs.json` (65 names, no reload).
   - **Follow-up:** add a `reload` glyph to the DS through the design-artifacts skill in a console session, then use `ZI.reload` and drop the flip.
-- **Reload's busy state is the DS IconButton spinner, not the turning glyph (dimmed under reduce motion) the story names.** Low.
+- ~~**Reload's busy state is the DS IconButton spinner, not the turning glyph (dimmed under reduce motion) the story names.**~~ — RESOLVED 2026-11-28 (Ralph's decision): the DS spinner stays; no turning glyph. Low.
   - epics.md Story 10.51 item 5 asks for a turning glyph; `ZsIconButton` has only `busy` (a `ZsSpinner` in the glyph's place, as Fetch shows it) — `app/lib/src/features/sync/sync_island.dart`.
   - **Follow-up:** a DS IconButton variant with a turning glyph and a reduce-motion dim, if Ralph wants it; else none.
 - **The real-app witness (inspector open, narrow graph, the @ card stays clickable) and the Paper/Night check of the new DS states were not run.** Medium (unverified).
   - Unattended run, no Marionette session; `graphPeekPosition` / `graphTooltipPosition` are unit-tested with synthetic rects (`app/test/features/graph/graph_peek_test.dart`), the tag circle and conflict rows in widget tests; the canvas's unobscured area with the inspector open (`app/lib/src/features/graph/graph_canvas.dart`) is only settled in the running app.
   - **Follow-up:** a console-session Marionette run of Ralph's screenshot case, plus the tag circle and the conflict rows against the DS `ChangeCard` / `FileRow` cards in Paper and Night.
+  - **2026-11-28, console session:** checked in the running app on Ralph's repo — with the inspector open the @ peek opens beside the card and @ stays clickable; the tag circle and the card peek in Night and Paper; Reload with the new glyph toasts "Up to date". Left: the conflict rows (the repo has no conflicted change).
 
 ## Surfaced in Story 10.52 (bmad-build-auto, 2026-11-27)
 
 - **The real-app witness (Ralph's recording repeated at 110 % zoom) and a look at both diff layouts in Paper and Night were not run.** Medium (unverified).
   - Unattended run, no Marionette session; the cause is confirmed from the Flutter SDK (`scrollable.dart` `_ScrollableSelectionContainerDelegate`) and Ralph's `settings.json` (`appearance.zoom: 110`), and the widget test copies lines 41–49 instead of 38–46 at 110 % without the fix — `app/lib/src/features/graph/diff_selection_scope.dart`.
   - **Follow-up:** a console-session Marionette run of Ralph's recording at 110 %, plus side-by-side sideways scrolling and the file list resize in the running inspector.
+  - **2026-11-28, console session:** checked in the running app at 110 % zoom (Night) — a drag over lines 24–30 selects exactly 24–30; side by side scrolls sideways with the line numbers fixed; the files/diff divider resizes. Left: the diff layouts in Paper, and whether a double-click on the divider resets it (it did not visibly change the width).
 - ~~**No test triggers the side-by-side edge replay after a sideways scroll during a selection.**~~ — RESOLVED 2026-11-27 (spec-10-52-closing-edge-replay-test, commit 999b5969): a widget test scrolls sideways during a held side-by-side drag and copies a cell the drag reaches later from its start; it fails with `textScroll: null`. Low.
   - The `textScroll` shift in `app/lib/src/features/graph/diff_selection_scope.dart` matters only when `StaticSelectionContainerDelegate` replays stored edges (`ensureChildUpdated` / `didChangeSelectables`) after a mid-selection scroll; the copy test at a horizontal offset passes with or without it.
   - **Follow-up:** a widget test that scrolls sideways while a side-by-side drag is held and extends into an unselected cell, or none.
@@ -3550,15 +3552,16 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**A partial Discard is written by `diffedit`, so its op-log entry reads diffedit's description instead of `restore into commit …`, and its selection resolves config for `diffedit`.**~~ — RESOLVED 2026-11-27 (spec-10-53-closing-restore-tree-arm, commit 664312ce): a restore tree arm through the bridge (`Repo::restore_tree`, `RestoreRequest.tree`/`right`, `SelectTreeVerb.restore`); the op-log entry now reads `restore into commit …`, pinned by the parity oracle. Medium.
   - The command line, toast and Undo menu show `jj restore -i`, but `RepoGraphActions._restoreTree` (`app/lib/src/features/graph/graph_actions.dart`) runs `handle.diffedit` with `SelectTreeVerb.diffedit`; the bridge has no restore tree arm. The written tree equals the CLI's.
   - **Follow-up:** a `tree` arm on `RepoHandle.restore` (Rust → FFI → codegen → `zanshin_core`) and a `SelectTreeVerb.restore`, then switch `_restoreTree` to it.
-- **The design system has no Discard button or hot preview in the composer yet.** Medium.
+- ~~**The design system has no Discard button or hot preview in the composer yet.**~~ — RESOLVED 2026-11-28 (console session, commit 8199e1cd): the UI kit composer has Discard and its hot preview (Keeps / Discarded, `jj restore` in `--rem`), published as DS version 59. Medium.
   - epics.md Story 10.53 scope 1 says the DS follows in this story (design-artifacts skill); no `design_system/` path changed in the unattended run.
   - **Follow-up:** a console-session DS sync through the design-artifacts skill (Feedback Study section 3).
 - **The real-app witness (discard a hunk on @ and below @, descendants keep their changes) and a Paper/Night look at Discard were not run.** Medium (unverified).
   - Unattended run, no Marionette session; real-repo tests in `app/test/features/graph/graph_actions_test.dart` and widget tests in `graph_inspector_test.dart` cover the behavior.
   - **Follow-up:** a console-session Marionette run of the witness and the composer against the Feedback Study in Paper and Night.
+  - **2026-11-28, console session:** the look checked in the running app (Night) — with a whole file picked on a change below @ the hint row shows Discard and Cancel; on Discard the command line reads `jj restore -c kntpzpor root:analysis_options.yaml` in `--rem`; Cancel lets the composer leave without the commit form flashing. Left: a real Discard (not run on Ralph's client repo; the real-repo tests cover it) and the look in Paper.
 
 ## Surfaced in Story 10.54 (bmad-build-auto, 2026-11-27)
 
-- **The real-app witness (a parent far down the graph, the peek opening left of the id inside the window) and the Paper/Night comparison with `Parent Peek Study.html` and the DS *Overlays* card were not run.** Medium (unverified).
+- ~~**The real-app witness (a parent far down the graph, the peek opening left of the id inside the window) and the Paper/Night comparison with `Parent Peek Study.html` and the DS *Overlays* card were not run.**~~ — RESOLVED 2026-11-28 (console session): in the running app the peek never opened, because after any click no Zs control got hover (fixed in commit de0fef52: `ZsControlCore` tracks the pointer itself); after the fix it opens leftwards inside the window, right-aligned to the id, in Night and Paper, with the distance line and both buttons. Medium (unverified).
   - Unattended run, no Marionette session on the app; widget tests in `app/test/features/graph/graph_inspector_test.dart` (Story 10.54 group) cover placement, timing and buttons, and the catalogue's "Peek / Open" was looked at in Night only.
   - **Follow-up:** a console-session Marionette run of the inspector on a far-down parent, in Paper and Night, against the study and the DS card.
