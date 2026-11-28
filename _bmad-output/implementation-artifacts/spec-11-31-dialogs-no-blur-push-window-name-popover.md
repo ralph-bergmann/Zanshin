@@ -5,12 +5,19 @@ created: '2026-11-28'
 status: 'done'
 baseline_revision: '24309432eb53abceb04e43df9f2f398d6313870e'
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - '{project-root}/_bmad-output/project-context.md'
   - '{project-root}/_bmad-output/implementation-artifacts/epic-11-context.md'
 warnings: ['multiple-goals', 'oversized']
-deferred: []
+deferred:
+  - summary: >-
+      epic-11-context.md still lists Story 11.31 as open and says Push "becomes" a window.
+    evidence: |-
+      Lines 7, 64, 84 and 86 say "Stories 11.0–11.30 are done", "11.31–11.36 are open", "Push becomes a non-modal dialog window" and "11.34 and 11.31 pair in either order"; the next story run loads this file as its primary planning context. The fix edits an agent-context file, so it is deferred.
+    location: >-
+      _bmad-output/implementation-artifacts/epic-11-context.md:7,64,84,86
+    severity: low
 ---
 
 <intent-contract>
@@ -156,6 +163,50 @@ deferred: []
   - `[low]` `[reject]` (intent) The snapshot anchor is accepted in Design Notes but not deferred — same as the blind snapshot row.
   - `[low]` `[reject]` (intent) No test runs the full chain island/menu → SyncModel → host → coordinator — each link is tested (sync model request count, the host's opener incl. the new project-switch test, coordinator activation); an end-to-end rig adds little.
 
+### 2026-11-28 — Review pass (follow-up)
+- verdicts: 40 findings — high 0, medium 5, low 27, false 8, maybe-false 0 (10 carried rows keep their earlier verdicts and routes)
+- findings:
+  - `[false]` `[reject]` (blind) sprint-status says done while the spec is in review and two manual checks did not run — the spec was `done` when committed; `in-review` is this follow-up pass's own state, and the manual witnesses are the carried reject below.
+  - `[low]` `[defer]` (blind) `epic-11-context.md` still calls 11.31 open and says Push "becomes" a window — real (lines 7, 64, 84, 86); the fix edits an agent-context file, so it is deferred.
+  - `[low]` `[patch]` (blind) DESIGN-SYSTEM-SYNC #39 does not say whether the DS was published — patched in a new entry #40 (old entries stay untouched): #39 and #40 are not published, they wait for a console session.
+  - `[low]` `[reject]` (blind) `ZsSheet` keeps an unreachable blur branch and its formula test was deleted — dead path no theme reaches; already a recorded residual risk; restoring a test that injects a non-null blur adds code for a path nobody meets.
+  - `[low]` `[patch]` (blind) The `ZsElevation.scrimBlur` doc credits only sync #35 — patched: "decided in sync #35, built in sync #39".
+  - `[medium]` `[patch]` (blind) carried — focus give-back fails when the opener is a menu row disposed by then; the code still reads as the earlier patch left it (opener captured at open, given back on every exit while still mounted), and `ZsSheet` captured the opener the same way.
+  - `[low]` `[reject]` (blind) The footer hint shows "↩ ‹Verb›" while ↩ is disabled, and "Esc cancels" in the move picker whose first Esc detaches — the DS `.zs-namepop` hint is static; the disabled button shows the state; swapping texts adds branches.
+  - `[medium]` `[patch]` (blind) No test reads the popover head "on ‹id› ‹subject›" — same root as the verification-gap row; patched there.
+  - `[low]` `[patch]` (blind) AC 5's placement (Move existing here… at the chip) is not tested end to end — patched: the tag popover's Move existing here… test now checks the picker is 360 wide at `graphRefPopoverOffset(card, chip)`.
+  - `[low]` `[reject]` (blind) The Bookmarks list repeats the short-id rule inline with a magic 8 — same claim family as the earlier "on ‹id›" formatting reject; a shared helper is plumbing for a cosmetic gain.
+  - `[low]` `[reject]` (blind) `replan()` after an operation that removes a chosen remote plans against it and shows an error — real but rare (a remote removed while Push is open); before this story the stale sheet would also fail at push; pruning chosen remotes adds branches.
+  - `[low]` `[reject]` (blind) `push_sheet_test` uses a stand-in for the window — `push_window_test` drives the real `PushWindowController`; the stand-in keeps the host tests small.
+  - `[low]` `[reject]` (blind) Fetch and the delete sheet's push-now are refused while the Push window is open, with no visible reason — the Push window floats above the project window while Zanshin is active, so the reason is in view; Fetch-off was the earlier patch, runNow the earlier reject.
+  - `[low]` `[reject]` (blind) Push… cannot bring the window forward while it pushes — the floating window is in view; unlikely to matter during a push of a few seconds.
+  - `[low]` `[reject]` (blind) The Push window imports its height follower from `features/settings` — the spec's Code Map chose that reuse ("sync may import settings"); a rename is a refactor with no named harm.
+  - `[false]` `[reject]` (blind) 11.33's backlog entry does not name `pushWindowSpec` — 11.33's scope covers every secondary-chrome window with frame `position` generically and already says "Push follows once 11.31 makes it a window".
+  - `[low]` `[patch]` (blind) The test "the content going drops the sheet once" counts nothing — patched: renamed to what it checks ("drops the sheet and its close handler"); `pushSheetClosed` is idempotent.
+  - `[low]` `[reject]` (blind) The window may resize to its minimum for a frame before it closes — clamped to the minimum and gone the next frame; not visible in use.
+  - `[low]` `[reject]` (edge) carried — the popover keeps the anchor taken at open on pan/zoom/relayout.
+  - `[low]` `[reject]` (edge) carried — `?? Rect.zero` anchor fallback.
+  - `[medium]` `[patch]` (edge) Minimize and Enter Full Screen stay enabled in the menu bar while the Push window is key (`windowItemsEnabled` did not know `pushWindowKey`) — patched: Push is Zoom only like Configurations (DS: "zoom active"); test added; DS readme Window line and sync #40.
+  - `[false]` `[reject]` (edge) carried — `replan` skipped while loading or fixing leaves a stale plan.
+  - `[low]` `[reject]` (edge) carried — a Push… while the dying window's sheet is closing.
+  - `[false]` `[reject]` (edge) carried — the host loses a request when `actions` is null (the throw variant: `openPush` on the coordinator does not throw for an open project window).
+  - `[false]` `[reject]` (edge) carried — `_bindWindow` before the controller exists.
+  - `[medium]` `[patch]` (edge) carried — opener captured as a menu row already unmounted (same as the blind focus row).
+  - `[false]` `[reject]` (edge, claim) The spec's task line says Fetch is no longer off while a sheet exists, the code keeps it off — the fix is editing this spec; the narrowing is recorded under Auto Run Result.
+  - `[false]` `[reject]` (edge, claim) carried — re-plan while busy (same as the replan row).
+  - `[low]` `[reject]` (edge, deletion) The removed blur-group test — same as the blind `ZsSheet` row.
+  - `[low]` `[patch]` (edge, deletion) `project_graph_host.dart` still says the Push sheet "holds calm" — patched: the comment names the Push opener and the delete sheet, no calm hold.
+  - `[medium]` `[patch]` (verification-gap) The head line "on ‹id› ‹subject›" is unchecked at the Bookmarks-row rename and the chip popovers — patched: `list_rail_item_test` asserts "on k1 about ck1", `graph_card_menu_test` asserts the card's short id and subject.
+  - `[low]` `[reject]` (intent) The Push window's width is fixed (Settings reading) while a test controller accepts 600 × 500 — the spec says "560 wide … like Settings"; the test controller ignores constraints by design and checks the follower, not the native limits.
+  - `[low]` `[reject]` (intent) carried — no end-to-end chain test.
+  - `[low]` `[reject]` (intent) The lifecycle tests close fake windows — fakes are the house pattern (`revset_configs_window_test`); the coordinator test closes the key with the project.
+  - `[low]` `[reject]` (intent) Focus give-back is checked only on a standalone popover — the carried focus rows cover the claim; `ZsSheet` behaved the same.
+  - `[low]` `[reject]` (intent) The integrated placement tests compare against `graphRefPopoverOffset` itself — the function is pinned with fixed numbers in `graph_ref_popover_test`; the integrated tests check the anchor wiring, which is what can break there.
+  - `[low]` `[reject]` (intent) No test opens a real delete confirmation to see the unblurred scrim — `ZsSheet` is tested in each theme and the delete flow uses it unchanged.
+  - `[low]` `[reject]` (intent) Fetch stays off while the Push window is open — same as the blind Fetch row.
+  - `[low]` `[reject]` (intent) The wider busy skips of `replan` are untested — carried false replan claim; `load()` and the fix-its re-plan when they finish.
+  - `[false]` `[reject]` (intent) The DS parity result is not visible — `ds_parity_test.dart` runs in the zanshin_ui suite (513 passed in this pass).
+
 ## Design Notes
 
 - Why the opener stays in the project window: `SyncModel` is project-scoped and cannot reach `AppWindowActions`; the island and the menu bar keep calling `sync.openPush()`, the host widget (which has `AppWindowActionsScope`) turns each request into `openPush()`, and `openOrActivate` makes the second request an activation. A request counter on `SyncModel` lets the host tell a repeat from a rebuild.
@@ -214,3 +265,33 @@ Status: done
 - Fetch is off while a Push window is open; this narrows the spec's task line for Fetch.
 - `ZsSheet` keeps its blur code path, unreachable with the current tokens.
 - `ZsButtonSize.sm` is 30 pt where the DS small button is 26 pt.
+
+### Follow-up review pass (2026-11-28)
+
+Status: done
+
+**Summary.** A fresh four-layer review of the shipped diff (40 findings, 10 carried from the first pass). The one product fix: Window › Minimize and View › Enter Full Screen were enabled while the floating Push window was key; Push is now Zoom only, like jj log Configurations. The rest closes test gaps (the popover head "on ‹id› ‹subject›" at the Bookmarks-row rename and a chip popover; AC 5's move picker at the chip) and corrects docs.
+
+**Files changed.**
+- `app/lib/src/app/menu/app_menu_model.dart`, `app/test/app/menu/app_menu_model_test.dart` -- `windowItemsEnabled` treats `pushWindowKey` like Configurations; test.
+- `app/test/features/bookmarks/list_rail_item_test.dart`, `app/test/features/graph/graph_card_menu_test.dart` -- head-line assertions; Move existing here… placed 360 wide at the chip.
+- `app/test/features/sync/push_window_test.dart` -- test name matches what it checks.
+- `app/lib/src/features/home/project_graph_host.dart` -- stale "holds calm" comment.
+- `packages/zanshin_ui/lib/src/design/zs_elevation.dart` -- `scrimBlur` doc names #35 and #39.
+- `_bmad-output/implementation-artifacts/design_system/readme.md`, `design/DESIGN-SYSTEM-SYNC.md` -- Window menu line greys Minimize for Push; entry #40 (also records that #39 and #40 are not published); Synced through #40.
+- `_bmad-output/implementation-artifacts/deferred-work.md` -- the deferred epic-context item.
+
+**Review findings.** Patched: 2 medium (menu items for Push; the head-line test gap, two rows) and 6 low (sync publication note, `scrimBlur` doc, AC 5 placement test, test name, stale comment, plus the DS readme line with the menu fix). Carried: 10 rows keep their earlier verdicts. Deferred: 1 low (`epic-11-context.md` still lists 11.31 as open; an agent-context file). Rejected, reasons in the triage log: dead `ZsSheet` blur branch, static footer hint, inline short-id rule, replan after a removed remote, the stand-in in `push_sheet_test`, Fetch/push-now off and Push… disabled while pushing (the floating window is in view), the height follower's home, the minimum-size frame before close, the fixed-width test controller, fake windows in lifecycle tests, standalone focus test, placement tests against the function, no real delete-dialog scrim test, the untested busy skips; false: sprint-status vs spec status, 11.33's backlog entry, the spec's Fetch wording, the DS parity visibility.
+
+**Follow-up review recommendation:** false. Follow-up pass; no `high` was patched (patched: high 0, medium 2, low 6).
+
+**Verification performed (gate rule: targeted checks only, no `cargo make test` / `coverage`).**
+- `cd app && flutter test` -- 2870 passed, 7 skipped (the existing skips).
+- `cd packages/zanshin_ui && flutter test` -- 513 passed (includes the DS parity test).
+- `cargo make --allow-private test-dart-analyze` -- 0 findings in changed code.
+- `cargo make --allow-private test-ui-analyze` -- 0 findings in changed code.
+- `dart format --set-exit-if-changed` on `app` (lib, test, widgetbook) and `packages/zanshin_ui` (lib, test) -- no changes.
+- No Rust, FFI or schema change: no cargo test, clippy, codegen or parity run.
+- Not run: the Marionette real-app check and the DS catalogue comparison (manual witnesses).
+
+**Residual risks.** Unchanged from the first pass, plus: the DS changes of #39 and #40 are not published to claude.ai yet.

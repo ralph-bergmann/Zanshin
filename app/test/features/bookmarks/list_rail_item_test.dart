@@ -634,6 +634,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Rename main'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-on'))).textSpan!.toPlainText(),
+        'on k1 about ck1',
+        reason: 'the head names the change the bookmark sits on and its subject',
+      );
       // Story 11.31: a popover beside the row, nothing dimmed; measured once its entrance ended.
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(ZsSheet), findsNothing);

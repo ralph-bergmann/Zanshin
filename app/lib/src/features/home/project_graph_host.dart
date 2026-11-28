@@ -131,7 +131,7 @@ class _Slots extends StatelessWidget {
           ProjectGraphSlots._(
             scope: scope,
             // Keyed by the scope, so a project switch mounts fresh states (no old search text, selection or scroll).
-            // The Push sheet mounts from the graph slot: inside the shell's scope (it holds calm), outside any glass.
+            // The Push opener and the delete sheet mount from the graph slot, inside the shell's scope, outside any glass.
             graph: RefDeleteHost(
               flow: scope.refDelete,
               child: PushSheetHost(

@@ -238,7 +238,7 @@ class ZsElevation extends ThemeExtension<ZsElevation> {
   final ZsGlassFilter? glassBlurStrong;
 
   /// `--scrim-blur`; null for `none` (DS tokens/effects.css:38), which it is in every appearance since sheets stopped
-  /// hiding the graph (sync #35).
+  /// hiding the graph (decided in sync #35, built in sync #39).
   final ZsGlassFilter? scrimBlur;
 
   /// `--shadow-island` = `--fl-shadow` (DS tokens/effects.css:26; paper :52).

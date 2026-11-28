@@ -1152,6 +1152,11 @@ void main() {
       final Rect popover = namePopover(tester);
       expect(popover.width, 320);
       expect(popover.topLeft, placed(tester, popover.size, cardRect, pill));
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-on'))).textSpan!.toPlainText(),
+        'on kmnvxoqp about kmnvxoqpzzzzzzzzzzzzzzzzzzzzzzzz',
+        reason: 'the head names the card the verb acts on and its subject',
+      );
       expect(find.text('↩ Create · Esc cancels'), findsOneWidget);
       expect(find.text('Cancel'), findsNothing, reason: 'a popover has no Cancel button');
       await tester.enterText(find.byType(EditableText), 'fix/a');
@@ -1425,12 +1430,17 @@ void main() {
       expect(deleted.single.$2, rows);
       expect(actions.ran, isEmpty, reason: 'the flow decides what runs');
 
-      c.openTags(_b, Rect.fromCenter(center: tester.getCenter(bCard), width: 40, height: 16));
+      final chip = Rect.fromCenter(center: tester.getCenter(bCard), width: 40, height: 16);
+      c.openTags(_b, chip);
       await settle(tester);
       await tapRow(tester, 'Move existing here…');
       // Story 10.46: the tag picker; v1 is on origin, so it warns before it moves.
       final Finder moveSheet = find.byType(GraphMoveSheet);
       expect(moveSheet, findsOneWidget);
+      // Story 11.31: a 360-wide popover beside the card at the chip it came from.
+      final Rect picker = tester.getRect(find.descendant(of: moveSheet, matching: find.byType(ZsMenuMaterial)));
+      expect(picker.width, 360);
+      expect(picker.topLeft, placed(tester, picker.size, c.cardRect!(_b)!, chip));
       await tester.enterText(find.byType(EditableText), 'v1');
       await tester.pump();
       expect(find.byKey(const ValueKey<String>('move-sheet-published')), findsOneWidget);

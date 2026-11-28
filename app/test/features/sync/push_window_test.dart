@@ -260,7 +260,7 @@ void main() {
     expect(window.contentSize, pushWindowMinimum * 1.25);
   }, bound: true);
 
-  _testWindow('the content going drops the sheet once', (tester, rig) async {
+  _testWindow('the content going drops the sheet and its close handler', (tester, rig) async {
     await tester.pumpWidget(const SizedBox());
     expect(rig.model.pushSheet, isNull);
     expect(rig.windows.redButton, isNull, reason: 'the close handler went with it');

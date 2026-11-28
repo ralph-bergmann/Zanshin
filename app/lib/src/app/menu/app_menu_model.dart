@@ -212,11 +212,12 @@ class AppMenuModel extends ChangeNotifier {
   );
 
   /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
-  /// grey with no key window and for Settings, Zoom only for Projects and Configurations, all for the project window.
-  /// While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story 11.28).
+  /// grey with no key window and for Settings, Zoom only for Projects, Configurations and Push, all for the project
+  /// window. While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story
+  /// 11.28).
   static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
     final bool all = key != null && key != settingsWindowKey;
-    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey;
+    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey || key == pushWindowKey;
     return <String, bool>{
       _minimize: all && !resizableDialog && !fullScreen,
       _zoom: all && !fullScreen,

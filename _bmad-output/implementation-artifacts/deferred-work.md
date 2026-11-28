@@ -3565,3 +3565,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**The real-app witness (a parent far down the graph, the peek opening left of the id inside the window) and the Paper/Night comparison with `Parent Peek Study.html` and the DS *Overlays* card were not run.**~~ — RESOLVED 2026-11-28 (console session): in the running app the peek never opened, because after any click no Zs control got hover (fixed in commit de0fef52: `ZsControlCore` tracks the pointer itself); after the fix it opens leftwards inside the window, right-aligned to the id, in Night and Paper, with the distance line and both buttons. Medium (unverified).
   - Unattended run, no Marionette session on the app; widget tests in `app/test/features/graph/graph_inspector_test.dart` (Story 10.54 group) cover placement, timing and buttons, and the catalogue's "Peek / Open" was looked at in Night only.
   - **Follow-up:** a console-session Marionette run of the inspector on a far-down parent, in Paper and Night, against the study and the DS card.
+
+## Surfaced in the follow-up review of Story 11.31 (bmad-build-auto, 2026-11-28)
+
+- **`epic-11-context.md` still lists Story 11.31 as open and says Push "becomes" a window.** Low.
+  - `_bmad-output/implementation-artifacts/epic-11-context.md:7,64,84,86` say "Stories 11.0–11.30 are done", "11.31–11.36 are open", "Push becomes a non-modal dialog window" and "11.34 and 11.31 pair in either order"; the next story run reads this file as its planning context.
+  - **Follow-up:** update the epic context for 11.31 (done; Push is a window; names open in a popover) when the story's bookkeeping is closed.

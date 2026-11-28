@@ -1097,6 +1097,8 @@ void main() {
       AppMenuModel.windowItemsEnabled(revsetConfigsWindowKey),
       zoomOnly,
     );
+    // Story 11.31: the Push window floats like Configurations; it neither minimises nor goes full screen.
+    expect(AppMenuModel.windowItemsEnabled(pushWindowKey), zoomOnly);
 
     // Story 11.28: in full screen Minimize and Zoom are grey; the full-screen item keeps its rule.
     expect(
