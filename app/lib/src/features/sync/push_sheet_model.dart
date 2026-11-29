@@ -208,57 +208,32 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
-  /// The dry run that checks the current command: the request without the rows [tracks] covers; null when nothing
-  /// is left to check.
-  // shortcut: a dry run cannot simulate `jj bookmark track` (the bridge has no such flag), so a to-track row is
-  // covered by its ancestry class alone; a commit the real push refuses comes back as the push's error.
-  PushRequest? get _dryRun {
-    final PushRequest full = request.asDryRun;
-    final tracked = <PushRowKey>{for (final PushTrack track in tracks) track.key};
-    if (tracked.isEmpty) {
-      return full;
-    }
-    final dry = PushRequest(
-      remotes: full.remotes,
-      mode: full.mode,
+  /// The dry run that checks the current command: the request after the [tracks] — the bridge tracks their symbols in
+  /// the dry run's planning transaction, so the check is the push the tracking leads to.
+  PushRequest get _dryRun {
+    final List<PushTrack> tracks = this.tracks;
+    return request.dryRunTracking(
       bookmarks: <String>[
-        for (final String name in full.bookmarks)
-          if (!tracked.contains((kind: PushRefKind.bookmark, name: name))) name,
+        for (final PushTrack track in tracks)
+          if (track.key.kind == PushRefKind.bookmark) track.symbol,
       ],
       tags: <String>[
-        for (final String name in full.tags)
-          if (!tracked.contains((kind: PushRefKind.tag, name: name))) name,
+        for (final PushTrack track in tracks)
+          if (track.key.kind == PushRefKind.tag) track.symbol,
       ],
-      changes: full.changes,
-      named: full.named,
-      allowEmptyDescription: full.allowEmptyDescription,
-      allowPrivate: full.allowPrivate,
-      allowConflicts: full.allowConflicts,
-      dryRun: true,
     );
-    final bool nothing = dry.bookmarks.isEmpty && dry.tags.isEmpty && dry.changes.isEmpty && dry.named.isEmpty;
-    return nothing ? null : dry;
   }
 
   /// Whether nothing would be sent.
   bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
 
   /// Whether the current command's dry run is still out.
-  bool get checking {
-    final PushRequest? dry = _dryRun;
-    return _phase == PushSheetPhase.ready && !empty && dry != null && _checked != dry;
-  }
+  bool get checking => _phase == PushSheetPhase.ready && !empty && _checked != _dryRun;
 
-  /// The current command's dry-run failure, jj's text; null when it passed, still runs or has nothing to check.
-  String? get checkError {
-    final PushRequest? dry = _dryRun;
-    return dry != null && _checked == dry ? _checkError : null;
-  }
+  /// The current command's dry-run failure, jj's text; null when it passed or still runs.
+  String? get checkError => _checked == _dryRun ? _checkError : null;
 
-  GitPushResult? get _currentCheck {
-    final PushRequest? dry = _dryRun;
-    return dry != null && _checked == dry ? _checkResult : null;
-  }
+  GitPushResult? get _currentCheck => _checked == _dryRun ? _checkResult : null;
 
   /// The chosen remotes the current command sends nothing to, from its dry run (I4); empty with one remote.
   List<String> get emptyRemotes {
@@ -266,14 +241,9 @@ class PushSheetModel extends ChangeNotifier {
     if (result == null || _chosen.length < 2) {
       return const <String>[];
     }
-    // The dry run leaves the to-track rows out; a remote gets a local-ahead one, but an equal one sends nothing.
-    final tracked = <String>{
-      for (final PushTrack track in tracks)
-        if (untrackedOf(track.key)[track.remote] == PushUntracked.localAhead) track.remote,
-    };
     final empty = <String>[
       for (final PushRemote remote in result.remotes)
-        if (!tracked.contains(remote.name) && !remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
+        if (!remote.refs.any((ref) => ref.path == PushPath.push)) remote.name,
     ];
     // With nothing to push anywhere jj pushes nothing and fails nowhere.
     return empty.length == result.remotes.length ? const <String>[] : empty;
@@ -283,14 +253,8 @@ class PushSheetModel extends ChangeNotifier {
   /// still out, or when sign-on-push is off.
   PushSignPlan? get signPlan => _currentCheck?.signPlan;
 
-  /// Whether Push may run: ready, something to send, and the command's dry run passed (or nothing is left to check).
-  bool get canPush {
-    if (_busy || empty) {
-      return false;
-    }
-    final PushRequest? dry = _dryRun;
-    return dry == null || (_checked == dry && _checkError == null);
-  }
+  /// Whether Push may run: ready, something to send, and the command's dry run passed.
+  bool get canPush => !_busy && !empty && _checked == _dryRun && _checkError == null;
 
   /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
@@ -607,11 +571,8 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   void _recheck() {
-    final PushRequest? dry = _dryRun;
-    if (_phase != PushSheetPhase.ready || empty || dry == null) {
-      return;
-    }
-    if (dry == _checked) {
+    final PushRequest dry = _dryRun;
+    if (_phase != PushSheetPhase.ready || empty || dry == _checked) {
       return;
     }
     final int serial = ++_checkSerial;

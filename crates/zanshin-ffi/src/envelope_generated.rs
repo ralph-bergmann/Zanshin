@@ -11897,6 +11897,12 @@ pub mod zanshin {
         ///   cancel_token       Story 9.52: a token from `zanshin_network_token` that
         ///                      `zanshin_network_cancel` cancels (the push stops before the next remote,
         ///                      `GitPushResult.failure.kind = Cancelled`); 0 = not cancellable
+        ///   track_bookmarks / track_tags   not CLI flags: `NAME@REMOTE` symbols a dry run tracks in its
+        ///                      planning transaction first, nothing written; the refs named in
+        ///                      `bookmarks` / `tags` are then planned as after `jj bookmark track` /
+        ///                      `jj tag track`. Refused (`jj.invalid_input`) without `dry_run`, with
+        ///                      `all` / `tracked` / `deleted`, naming a pattern or with a symbol that
+        ///                      does not parse; absent or empty = no preview
         pub struct GitPushRequest<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }
@@ -11928,6 +11934,8 @@ pub mod zanshin {
             pub const VT_DRY_RUN: ::flatbuffers::VOffsetT = 30;
             pub const VT_OPTIONS: ::flatbuffers::VOffsetT = 32;
             pub const VT_CANCEL_TOKEN: ::flatbuffers::VOffsetT = 34;
+            pub const VT_TRACK_BOOKMARKS: ::flatbuffers::VOffsetT = 36;
+            pub const VT_TRACK_TAGS: ::flatbuffers::VOffsetT = 38;
 
             #[inline]
             pub unsafe fn init_from_table(table: ::flatbuffers::Table<'a>) -> Self {
@@ -11940,6 +11948,12 @@ pub mod zanshin {
             ) -> ::flatbuffers::WIPOffset<GitPushRequest<'bldr>> {
                 let mut builder = GitPushRequestBuilder::new(_fbb);
                 builder.add_cancel_token(args.cancel_token);
+                if let Some(x) = args.track_tags {
+                    builder.add_track_tags(x);
+                }
+                if let Some(x) = args.track_bookmarks {
+                    builder.add_track_bookmarks(x);
+                }
                 if let Some(x) = args.options {
                     builder.add_options(x);
                 }
@@ -12128,6 +12142,30 @@ pub mod zanshin {
                 // which contains a valid value in this slot
                 unsafe { self._tab.get::<u64>(GitPushRequest::VT_CANCEL_TOKEN, Some(0)).unwrap() }
             }
+            #[inline]
+            pub fn track_bookmarks(
+                &self,
+            ) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(GitPushRequest::VT_TRACK_BOOKMARKS, None)
+                }
+            }
+            #[inline]
+            pub fn track_tags(&self) -> Option<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>> {
+                // Safety:
+                // Created from valid Table for this object
+                // which contains a valid value in this slot
+                unsafe {
+                    self._tab.get::<::flatbuffers::ForwardsUOffset<
+                        ::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>,
+                    >>(GitPushRequest::VT_TRACK_TAGS, None)
+                }
+            }
         }
 
         impl ::flatbuffers::Verifiable for GitPushRequest<'_> {
@@ -12153,6 +12191,8 @@ pub mod zanshin {
      .visit_field::<bool>("dry_run", Self::VT_DRY_RUN, false)?
      .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("options", Self::VT_OPTIONS, false)?
      .visit_field::<u64>("cancel_token", Self::VT_CANCEL_TOKEN, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("track_bookmarks", Self::VT_TRACK_BOOKMARKS, false)?
+     .visit_field::<::flatbuffers::ForwardsUOffset<::flatbuffers::Vector<'_, ::flatbuffers::ForwardsUOffset<&'_ str>>>>("track_tags", Self::VT_TRACK_TAGS, false)?
      .finish();
                 Ok(())
             }
@@ -12181,6 +12221,10 @@ pub mod zanshin {
             pub options:
                 Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
             pub cancel_token: u64,
+            pub track_bookmarks:
+                Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
+            pub track_tags:
+                Option<::flatbuffers::WIPOffset<::flatbuffers::Vector<'a, ::flatbuffers::ForwardsUOffset<&'a str>>>>,
         }
         impl<'a> Default for GitPushRequestArgs<'a> {
             #[inline]
@@ -12202,6 +12246,8 @@ pub mod zanshin {
                     dry_run: false,
                     options: None,
                     cancel_token: 0,
+                    track_bookmarks: None,
+                    track_tags: None,
                 }
             }
         }
@@ -12312,6 +12358,28 @@ pub mod zanshin {
                     .push_slot::<u64>(GitPushRequest::VT_CANCEL_TOKEN, cancel_token, 0);
             }
             #[inline]
+            pub fn add_track_bookmarks(
+                &mut self,
+                track_bookmarks: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_.push_slot_always::<::flatbuffers::WIPOffset<_>>(
+                    GitPushRequest::VT_TRACK_BOOKMARKS,
+                    track_bookmarks,
+                );
+            }
+            #[inline]
+            pub fn add_track_tags(
+                &mut self,
+                track_tags: ::flatbuffers::WIPOffset<
+                    ::flatbuffers::Vector<'b, ::flatbuffers::ForwardsUOffset<&'b str>>,
+                >,
+            ) {
+                self.fbb_
+                    .push_slot_always::<::flatbuffers::WIPOffset<_>>(GitPushRequest::VT_TRACK_TAGS, track_tags);
+            }
+            #[inline]
             pub fn new(_fbb: &'b mut ::flatbuffers::FlatBufferBuilder<'a, A>) -> GitPushRequestBuilder<'a, 'b, A> {
                 let start = _fbb.start_table();
                 GitPushRequestBuilder {
@@ -12345,6 +12413,8 @@ pub mod zanshin {
                 ds.field("dry_run", &self.dry_run());
                 ds.field("options", &self.options());
                 ds.field("cancel_token", &self.cancel_token());
+                ds.field("track_bookmarks", &self.track_bookmarks());
+                ds.field("track_tags", &self.track_tags());
                 ds.finish()
             }
         }

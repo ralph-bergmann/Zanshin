@@ -89,6 +89,8 @@ class PushRequest {
     this.allowPrivate = false,
     this.allowConflicts = false,
     this.dryRun = false,
+    this.trackBookmarks = const <String>[],
+    this.trackTags = const <String>[],
   });
 
   /// `--remote` each; null for the default remotes.
@@ -121,6 +123,13 @@ class PushRequest {
   /// `--dry-run`: the plan only. The footer never shows it.
   final bool dryRun;
 
+  /// No jj flag: the `NAME@REMOTE` bookmark symbols a dry run tracks before it plans, so it checks the push the
+  /// tracking leads to. Kept by dry runs only; the footer never shows it.
+  final List<String> trackBookmarks;
+
+  /// No jj flag: the `NAME@REMOTE` tag symbols a dry run tracks before it plans, as [trackBookmarks].
+  final List<String> trackTags;
+
   /// The patterns `--bookmark` passes.
   List<String> get bookmarkPatterns => bookmarks.map(exactNamePattern).toList();
 
@@ -130,7 +139,7 @@ class PushRequest {
   /// This request as a dry run.
   PushRequest get asDryRun => _copy(dryRun: true);
 
-  /// This request run for real.
+  /// This request run for real, without tracking.
   PushRequest get asPush => _copy(dryRun: false);
 
   /// The command, shell-quoted, without `--dry-run`.
@@ -153,12 +162,37 @@ class PushRequest {
   ]);
 
   @override
-  int get hashCode => Object.hash(command, dryRun);
+  int get hashCode => Object.hash(command, dryRun, Object.hashAll(trackBookmarks), Object.hashAll(trackTags));
+
+  @override
+  bool operator ==(Object other) =>
+      other is PushRequest &&
+      other.dryRun == dryRun &&
+      other.command == command &&
+      listEquals(other.trackBookmarks, trackBookmarks) &&
+      listEquals(other.trackTags, trackTags);
+
+  /// This request as a dry run that tracks the bookmark symbols [bookmarks] and the tag symbols [tags] first.
+  PushRequest dryRunTracking({required List<String> bookmarks, required List<String> tags}) =>
+      _copy(dryRun: true, trackBookmarks: bookmarks, trackTags: tags);
 
   /// This request in [mode] with nothing named (a mode's plan).
   PushRequest inMode(PushMode mode) => PushRequest(remotes: remotes, mode: mode, dryRun: true);
 
-  PushRequest _copy({required bool dryRun}) => PushRequest(
+  @override
+  String toString() {
+    final tracking = <String>[
+      if (trackBookmarks.isNotEmpty) 'track ${trackBookmarks.join(' ')}', // l10n-ignore: jj command
+      if (trackTags.isNotEmpty) 'track tags ${trackTags.join(' ')}', // l10n-ignore: jj command
+    ];
+    return <String>[
+      command,
+      if (tracking.isNotEmpty) '(${tracking.join('; ')})',
+      if (dryRun) '--dry-run', // l10n-ignore: jj flag
+    ].join(' ');
+  }
+
+  PushRequest _copy({required bool dryRun, List<String>? trackBookmarks, List<String>? trackTags}) => PushRequest(
     remotes: remotes,
     mode: mode,
     bookmarks: bookmarks,
@@ -169,13 +203,9 @@ class PushRequest {
     allowPrivate: allowPrivate,
     allowConflicts: allowConflicts,
     dryRun: dryRun,
+    trackBookmarks: dryRun ? trackBookmarks ?? this.trackBookmarks : const <String>[],
+    trackTags: dryRun ? trackTags ?? this.trackTags : const <String>[],
   );
-
-  @override
-  bool operator ==(Object other) => other is PushRequest && other.dryRun == dryRun && other.command == command;
-
-  @override
-  String toString() => dryRun ? '$command --dry-run' : command; // l10n-ignore: jj flag
 }
 
 /// [RemoteSync] over the open repository's handle; `config` reads one config name's effective value as TOML (the
@@ -220,6 +250,8 @@ class RepoRemoteSync implements RemoteSync {
     changes: request.changes,
     named: request.named,
     dryRun: request.dryRun,
+    trackBookmarks: request.trackBookmarks,
+    trackTags: request.trackTags,
   );
 
   @override

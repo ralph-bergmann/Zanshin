@@ -1412,6 +1412,8 @@ class ZanshinWorker {
     List<String> named = const [],
     bool dryRun = false,
     List<String> options = const [],
+    List<String> trackBookmarks = const [],
+    List<String> trackTags = const [],
   }) {
     // See [bookmarkCreate] for why this guard is on the calling side.
     rejectInteriorNuls(remotes ?? const [], 'remotes');
@@ -1421,6 +1423,8 @@ class ZanshinWorker {
     rejectInteriorNuls(changes, 'changes');
     rejectInteriorNuls(named, 'named');
     rejectInteriorNuls(options, 'options');
+    rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
+    rejectInteriorNuls(trackTags, 'trackTags');
     final int commandId = _correlator.allocateId();
     return _networkOperation(
       commandId: commandId,
@@ -1444,6 +1448,8 @@ class ZanshinWorker {
           named: named,
           dryRun: dryRun,
           options: options,
+          trackBookmarks: trackBookmarks,
+          trackTags: trackTags,
         ),
       ).then(repo_ffi_push.decodeGitPushResultEnvelopeInternal),
     );
@@ -5925,6 +5931,8 @@ Future<Uint8List> _pushOnHelper(int raw, GitPushCommand c, int token) => Isolate
     dryRun: c.dryRun,
     options: c.options,
     cancelToken: token,
+    trackBookmarks: c.trackBookmarks,
+    trackTags: c.trackTags,
   ),
   debugName: 'ZanshinNetwork',
 );

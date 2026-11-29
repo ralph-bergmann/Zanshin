@@ -65,6 +65,26 @@ void main() {
       );
     });
 
+    test('a track preview outside a dry run is refused', () async {
+      // Refused before the remotes resolve: this repo has none, which would refuse with another text.
+      await expectLater(
+        repo.gitPush(bookmarks: const ['side'], trackBookmarks: const ['side@origin']).result,
+        throwsA(
+          isA<ZanshinFfiException>()
+              .having((e) => e.code, 'code', 'jj.invalid_input')
+              .having((e) => e.context, 'context', "the argument 'track_bookmarks' requires '--dry-run'"),
+        ),
+      );
+      await expectLater(
+        repo.gitPush(tags: const ['v2'], trackTags: const ['v2@origin']).result,
+        throwsA(
+          isA<ZanshinFfiException>()
+              .having((e) => e.code, 'code', 'jj.invalid_input')
+              .having((e) => e.context, 'context', "the argument 'track_tags' requires '--dry-run'"),
+        ),
+      );
+    });
+
     /// A remote written straight into the internal git store's config: no `git`
     /// runs, and a dry run never reaches the URL. The handle is reopened because
     /// the git backend reads that config once, when the repo loads.

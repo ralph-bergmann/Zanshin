@@ -888,7 +888,7 @@ void main() {
           matching: find.text('move forward from aaaaaaaaaaaa to bbbbbbbbbbbb'),
         ),
         findsWidgets,
-        reason: 'the local-ahead row\'s remote line, from the bare plan the check leaves it out of',
+        reason: 'the local-ahead row\'s remote line, from the bare plan',
       );
       expect(
         _command(tester),
@@ -896,7 +896,11 @@ void main() {
         'jj bookmark track ahead@origin\n'
         'jj git push --bookmark main --bookmark side --bookmark ahead',
       );
-      expect(fake.log.last, 'jj git push --bookmark main --dry-run', reason: 'the check leaves the tracked rows out');
+      expect(
+        fake.log.last,
+        'jj git push --bookmark main --bookmark side --bookmark ahead (track side@origin ahead@origin) --dry-run',
+        reason: 'the check dry-runs the push after the tracking',
+      );
 
       await tester.tap(_id('push-submit'));
       await tester.pump();

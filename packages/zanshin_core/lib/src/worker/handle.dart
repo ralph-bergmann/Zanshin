@@ -893,6 +893,14 @@ final class RepoHandle {
   /// network is involved is DATA (`GitPushResult.failure`); a refusal before
   /// the network throws.
   ///
+  /// [trackBookmarks] / [trackTags] are no CLI flags: `NAME@REMOTE` symbols a
+  /// [dryRun] tracks before it plans, nothing written: the refs named in
+  /// [bookmarks] / [tags] are planned as after `jj bookmark track` / `jj tag
+  /// track`. A symbol whose remote ref is absent or already tracked is left
+  /// alone. Refused (`jj.invalid_input`) without [dryRun], with [all] /
+  /// [tracked] / [deleted], naming a pattern or with a symbol that does not
+  /// parse.
+  ///
   /// Throws [StateError] synchronously if the handle is already [_closed].
   /// Throws [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `ffi.null_pointer`, `ffi.invalid_argument`, `jj.invalid_input`,
@@ -921,6 +929,8 @@ final class RepoHandle {
     List<String> named = const [],
     bool dryRun = false,
     List<String> options = const [],
+    List<String> trackBookmarks = const [],
+    List<String> trackTags = const [],
   }) {
     if (_closed) {
       throw StateError('RepoHandle is already closed');
@@ -941,6 +951,8 @@ final class RepoHandle {
       named: named,
       dryRun: dryRun,
       options: options,
+      trackBookmarks: trackBookmarks,
+      trackTags: trackTags,
     );
   }
 

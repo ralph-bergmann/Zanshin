@@ -30,7 +30,12 @@ import 'warning.dart';
 /// event sink as `operation: "push"`. [cancelToken] (Story 9.52) is `0` (not
 /// cancellable) or a token from `zanshinNetworkToken`; a cancel stops the push
 /// before the next remote and is reported as data
-/// ([PushFailureKind.cancelled]).
+/// ([PushFailureKind.cancelled]). [trackBookmarks] / [trackTags] are no CLI
+/// flags: `NAME@REMOTE` symbols a dry run tracks before it plans, nothing
+/// written; the refs named in [bookmarks] / [tags] are then planned as after
+/// `jj bookmark track` / `jj tag track`. Refused (`jj.invalid_input`) without
+/// [dryRun], with [all] / [tracked] / [deleted], naming a pattern or with a
+/// symbol that does not parse.
 Uint8List zanshinGitPush(
   int rawHandle, {
   List<String>? remotes,
@@ -48,6 +53,8 @@ Uint8List zanshinGitPush(
   bool dryRun = false,
   List<String> options = const [],
   int cancelToken = 0,
+  List<String> trackBookmarks = const [],
+  List<String> trackTags = const [],
 }) {
   rejectInteriorNuls(remotes ?? const [], 'remotes');
   rejectInteriorNuls(bookmarks, 'bookmarks');
@@ -56,6 +63,8 @@ Uint8List zanshinGitPush(
   rejectInteriorNuls(changes, 'changes');
   rejectInteriorNuls(named, 'named');
   rejectInteriorNuls(options, 'options');
+  rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
+  rejectInteriorNuls(trackTags, 'trackTags');
   final Uint8List request = fbs.GitPushRequestObjectBuilder(
     kind: fbs.RequestKind.GitPush,
     remotes: remotes,
@@ -73,6 +82,8 @@ Uint8List zanshinGitPush(
     dryRun: dryRun,
     options: options,
     cancelToken: cancelToken,
+    trackBookmarks: trackBookmarks,
+    trackTags: trackTags,
   ).toBytes();
   return callWithRequest(request, (ptr, len) => zanshin_git_push(rawHandle, ptr, len));
 }

@@ -765,6 +765,12 @@ table CommitRequest {
 ///   cancel_token       Story 9.52: a token from `zanshin_network_token` that
 ///                      `zanshin_network_cancel` cancels (the push stops before the next remote,
 ///                      `GitPushResult.failure.kind = Cancelled`); 0 = not cancellable
+///   track_bookmarks / track_tags   not CLI flags: `NAME@REMOTE` symbols a dry run tracks in its
+///                      planning transaction first, nothing written; the refs named in
+///                      `bookmarks` / `tags` are then planned as after `jj bookmark track` /
+///                      `jj tag track`. Refused (`jj.invalid_input`) without `dry_run`, with
+///                      `all` / `tracked` / `deleted`, naming a pattern or with a symbol that
+///                      does not parse; absent or empty = no preview
 table GitPushRequest {
   kind: RequestKind;
   remotes: [string];
@@ -782,6 +788,8 @@ table GitPushRequest {
   dry_run: bool;
   options: [string];
   cancel_token: uint64;
+  track_bookmarks: [string];
+  track_tags: [string];
 }
 
 /// The remotes of `zanshin_git_fetch` (Story 9.30) — the CLI's either/or of `--remote` and

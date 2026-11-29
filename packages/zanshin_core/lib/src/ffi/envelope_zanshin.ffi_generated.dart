@@ -6361,6 +6361,12 @@ class CommitRequestObjectBuilder extends fb.ObjectBuilder {
 ///    cancel_token       Story 9.52: a token from `zanshin_network_token` that
 ///                       `zanshin_network_cancel` cancels (the push stops before the next remote,
 ///                       `GitPushResult.failure.kind = Cancelled`); 0 = not cancellable
+///    track_bookmarks / track_tags   not CLI flags: `NAME@REMOTE` symbols a dry run tracks in its
+///                       planning transaction first, nothing written; the refs named in
+///                       `bookmarks` / `tags` are then planned as after `jj bookmark track` /
+///                       `jj tag track`. Refused (`jj.invalid_input`) without `dry_run`, with
+///                       `all` / `tracked` / `deleted`, naming a pattern or with a symbol that
+///                       does not parse; absent or empty = no preview
 class GitPushRequest {
   GitPushRequest._(this._bc, this._bcOffset);
   factory GitPushRequest(List<int> bytes) {
@@ -6389,10 +6395,13 @@ class GitPushRequest {
   bool get dryRun => const fb.BoolReader().vTableGet(_bc, _bcOffset, 30, false);
   List<String>? get options => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 32);
   int get cancelToken => const fb.Uint64Reader().vTableGet(_bc, _bcOffset, 34, 0);
+  List<String>? get trackBookmarks =>
+      const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 36);
+  List<String>? get trackTags => const fb.ListReader<String>(fb.StringReader()).vTableGetNullable(_bc, _bcOffset, 38);
 
   @override
   String toString() {
-    return 'GitPushRequest{kind: ${kind}, remotes: ${remotes}, bookmarks: ${bookmarks}, tags: ${tags}, all: ${all}, tracked: ${tracked}, deleted: ${deleted}, allowEmptyDescription: ${allowEmptyDescription}, allowPrivate: ${allowPrivate}, allowConflicts: ${allowConflicts}, revisions: ${revisions}, changes: ${changes}, named: ${named}, dryRun: ${dryRun}, options: ${options}, cancelToken: ${cancelToken}}';
+    return 'GitPushRequest{kind: ${kind}, remotes: ${remotes}, bookmarks: ${bookmarks}, tags: ${tags}, all: ${all}, tracked: ${tracked}, deleted: ${deleted}, allowEmptyDescription: ${allowEmptyDescription}, allowPrivate: ${allowPrivate}, allowConflicts: ${allowConflicts}, revisions: ${revisions}, changes: ${changes}, named: ${named}, dryRun: ${dryRun}, options: ${options}, cancelToken: ${cancelToken}, trackBookmarks: ${trackBookmarks}, trackTags: ${trackTags}}';
   }
 }
 
@@ -6409,7 +6418,7 @@ class GitPushRequestBuilder {
   final fb.Builder fbBuilder;
 
   void begin() {
-    fbBuilder.startTable(16);
+    fbBuilder.startTable(18);
   }
 
   int addKind(RequestKind? kind) {
@@ -6492,6 +6501,16 @@ class GitPushRequestBuilder {
     return fbBuilder.offset;
   }
 
+  int addTrackBookmarksOffset(int? offset) {
+    fbBuilder.addOffset(16, offset);
+    return fbBuilder.offset;
+  }
+
+  int addTrackTagsOffset(int? offset) {
+    fbBuilder.addOffset(17, offset);
+    return fbBuilder.offset;
+  }
+
   int finish() {
     return fbBuilder.endTable();
   }
@@ -6514,6 +6533,8 @@ class GitPushRequestObjectBuilder extends fb.ObjectBuilder {
   final bool? _dryRun;
   final List<String>? _options;
   final int? _cancelToken;
+  final List<String>? _trackBookmarks;
+  final List<String>? _trackTags;
 
   GitPushRequestObjectBuilder({
     RequestKind? kind,
@@ -6532,6 +6553,8 @@ class GitPushRequestObjectBuilder extends fb.ObjectBuilder {
     bool? dryRun,
     List<String>? options,
     int? cancelToken,
+    List<String>? trackBookmarks,
+    List<String>? trackTags,
   }) : _kind = kind,
        _remotes = remotes,
        _bookmarks = bookmarks,
@@ -6547,7 +6570,9 @@ class GitPushRequestObjectBuilder extends fb.ObjectBuilder {
        _named = named,
        _dryRun = dryRun,
        _options = options,
-       _cancelToken = cancelToken;
+       _cancelToken = cancelToken,
+       _trackBookmarks = trackBookmarks,
+       _trackTags = trackTags;
 
   /// Finish building, and store into the [fbBuilder].
   @override
@@ -6569,7 +6594,13 @@ class GitPushRequestObjectBuilder extends fb.ObjectBuilder {
     final int? optionsOffset = _options == null
         ? null
         : fbBuilder.writeList(_options!.map(fbBuilder.writeString).toList());
-    fbBuilder.startTable(16);
+    final int? trackBookmarksOffset = _trackBookmarks == null
+        ? null
+        : fbBuilder.writeList(_trackBookmarks!.map(fbBuilder.writeString).toList());
+    final int? trackTagsOffset = _trackTags == null
+        ? null
+        : fbBuilder.writeList(_trackTags!.map(fbBuilder.writeString).toList());
+    fbBuilder.startTable(18);
     fbBuilder.addUint8(0, _kind?.value);
     fbBuilder.addOffset(1, remotesOffset);
     fbBuilder.addOffset(2, bookmarksOffset);
@@ -6586,6 +6617,8 @@ class GitPushRequestObjectBuilder extends fb.ObjectBuilder {
     fbBuilder.addBool(13, _dryRun);
     fbBuilder.addOffset(14, optionsOffset);
     fbBuilder.addUint64(15, _cancelToken);
+    fbBuilder.addOffset(16, trackBookmarksOffset);
+    fbBuilder.addOffset(17, trackTagsOffset);
     return fbBuilder.endTable();
   }
 

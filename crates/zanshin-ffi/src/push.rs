@@ -65,6 +65,8 @@ fn read_push_request(data: *const u8, len: usize) -> Result<(GitPushArgs, u64), 
         named: strings(req.named()).unwrap_or_default(),
         dry_run: req.dry_run(),
         options: strings(req.options()).unwrap_or_default(),
+        track_bookmarks: strings(req.track_bookmarks()).unwrap_or_default(),
+        track_tags: strings(req.track_tags()).unwrap_or_default(),
     };
     Ok((args, req.cancel_token()))
 }
@@ -654,6 +656,7 @@ mod tests {
             };
             let (remotes, bookmarks, tags) = (list("r"), list("b"), list("t"));
             let (revisions, changes, named, options) = (list("rev"), list("c"), list("n=@"), list("o"));
+            let (track_bookmarks, track_tags) = (list("b@o"), list("t@o"));
             let on = |name: &str| flag == Some(name);
             let req = fbs::GitPushRequest::create(
                 &mut b,
@@ -674,6 +677,8 @@ mod tests {
                     dry_run: on("dry_run"),
                     options: Some(options),
                     cancel_token: 42,
+                    track_bookmarks: Some(track_bookmarks),
+                    track_tags: Some(track_tags),
                 },
             );
             b.finish(req, None);
@@ -693,6 +698,8 @@ mod tests {
             changes: vec!["c".to_owned()],
             named: vec!["n=@".to_owned()],
             options: vec!["o".to_owned()],
+            track_bookmarks: vec!["b@o".to_owned()],
+            track_tags: vec!["t@o".to_owned()],
             ..GitPushArgs::default()
         };
         assert_eq!(read(None), lists);

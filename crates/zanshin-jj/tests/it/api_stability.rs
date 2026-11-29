@@ -2847,6 +2847,8 @@ fn story_9_20_push_clone_init_resolves() {
         named: Vec::new(),
         dry_run: true,
         options: Vec::new(),
+        track_bookmarks: Vec::new(),
+        track_tags: Vec::new(),
     };
 }
 

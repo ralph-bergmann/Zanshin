@@ -93,6 +93,55 @@ void main() {
     expect(pushed(plan), <String>['bookmark f*']);
   });
 
+  test('the track lists reach gitPush: outside a dry run the bridge refuses them', () async {
+    final (_, _, RemoteSync sync) = await repo();
+    Matcher refused(String field) => throwsA(
+      isA<ZanshinFfiException>()
+          .having((e) => e.code, 'code', 'jj.invalid_input')
+          .having((e) => e.context, 'context', "the argument '$field' requires '--dry-run'"),
+    );
+    await expectLater(
+      sync
+          .push(
+            const PushRequest(
+              mode: PushMode.custom,
+              bookmarks: <String>['x'],
+              trackBookmarks: <String>['x@origin'],
+            ),
+          )
+          .result,
+      refused('track_bookmarks'),
+    );
+    await expectLater(
+      sync.push(const PushRequest(mode: PushMode.custom, tags: <String>['v'], trackTags: <String>['v@origin'])).result,
+      refused('track_tags'),
+    );
+  });
+
+  test('requests that differ only in their track lists are not equal', () {
+    const base = PushRequest(mode: PushMode.custom, bookmarks: <String>['x'], tags: <String>['v'], dryRun: true);
+    const bookmarks = PushRequest(
+      mode: PushMode.custom,
+      bookmarks: <String>['x'],
+      tags: <String>['v'],
+      dryRun: true,
+      trackBookmarks: <String>['x@origin'],
+    );
+    const tags = PushRequest(
+      mode: PushMode.custom,
+      bookmarks: <String>['x'],
+      tags: <String>['v'],
+      dryRun: true,
+      trackTags: <String>['v@origin'],
+    );
+    expect(bookmarks, isNot(base));
+    expect(tags, isNot(base));
+    expect(tags, isNot(bookmarks));
+    final PushRequest same = base.dryRunTracking(bookmarks: <String>['x@origin'], tags: const <String>[]);
+    expect(same, bookmarks);
+    expect(same.hashCode, bookmarks.hashCode);
+  });
+
   test('pushConfig reads git.sign-on-push', () async {
     final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
     if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {

@@ -50,7 +50,7 @@ use jj_lib::id_prefix::{IdPrefixContext, IdPrefixIndex};
 use jj_lib::merge::Diff;
 use jj_lib::object_id::ObjectId as _;
 use jj_lib::op_store::RefTarget;
-use jj_lib::ref_name::{RefName, RefNameBuf, RemoteName, RemoteNameBuf, RemoteRefSymbol};
+use jj_lib::ref_name::{RefName, RefNameBuf, RemoteName, RemoteNameBuf, RemoteRefSymbol, RemoteRefSymbolBuf};
 use jj_lib::refs::{classify_ref_push_action, LocalAndRemoteRef, RefPushAction};
 use jj_lib::repo::{ReadonlyRepo, Repo as _};
 use jj_lib::revset::{
@@ -107,6 +107,17 @@ pub struct GitPushArgs {
     pub dry_run: bool,
     /// `-o/--option` (repeatable): git push options.
     pub options: Vec<String>,
+    /// Not a CLI flag: `BOOKMARK@REMOTE` symbols a dry run tracks in its planning transaction
+    /// before it plans, nothing written. The refs named with `--bookmark` / `--tag` (and the
+    /// `--change` / `--named` ones) are then planned as after `jj bookmark track …`; `-r` targets
+    /// and the default revset's refs are planned on the operation before the tracking. The Push
+    /// sheet sends the rows it will track first. A symbol whose remote bookmark is absent or
+    /// already tracked is left alone. Refused (`jj.invalid_input`) without `--dry-run`, with
+    /// `--all` / `--tracked` / `--deleted`, naming a pattern or with a symbol that does not parse.
+    pub track_bookmarks: Vec<String>,
+    /// Not a CLI flag: `TAG@REMOTE` symbols, as [`GitPushArgs::track_bookmarks`] for
+    /// `jj tag track`.
+    pub track_tags: Vec<String>,
 }
 
 /// Whether a ref is a bookmark or a tag.
@@ -968,6 +979,61 @@ pub(crate) fn check_flags(args: &GitPushArgs) -> Result<(), MutateError> {
             return conflict(flag, specific);
         }
     }
+    let tracks = [
+        ("track_bookmarks", &args.track_bookmarks),
+        ("track_tags", &args.track_tags),
+    ];
+    for (flag, texts) in tracks {
+        if texts.is_empty() {
+            continue;
+        }
+        if !args.dry_run {
+            return Err(MutateError::invalid(format!(
+                "the argument '{flag}' requires '--dry-run'"
+            )));
+        }
+        for (bulk, given) in [
+            ("--all", args.all),
+            ("--tracked", args.tracked),
+            ("--deleted", args.deleted),
+        ] {
+            if given {
+                return conflict(flag, bulk);
+            }
+        }
+        track_symbols(texts)?;
+    }
+    Ok(())
+}
+
+/// The `NAME@REMOTE` symbols of a dry run's track preview ([`GitPushArgs::track_bookmarks`]),
+/// parsed as `jj bookmark track` / `jj tag track` parse them. A bare name or a pattern is refused:
+/// the preview tracks exactly the rows the caller names.
+fn track_symbols(texts: &[String]) -> Result<Vec<RemoteRefSymbolBuf>, MutateError> {
+    let (patterns, symbols) = crate::bookmark_ops::parse_names_or_symbols(texts)?;
+    if !patterns.is_empty() {
+        return Err(MutateError::invalid(
+            "A track preview takes <name>@<remote> symbols".to_owned(),
+        ));
+    }
+    Ok(symbols)
+}
+
+/// Tracks the dry run's preview symbols in `tx`, as `jj bookmark track` / `jj tag track` would
+/// (their warnings left out): a remote ref that is absent or already tracked is skipped.
+fn track_preview(tx: &mut Transaction, args: &GitPushArgs) -> Result<(), MutateError> {
+    for symbol in track_symbols(&args.track_bookmarks)? {
+        let remote_ref = tx.repo().view().get_remote_bookmark(symbol.as_ref());
+        if remote_ref.is_present() && !remote_ref.is_tracked() {
+            pollster::block_on(tx.repo_mut().track_remote_bookmark(symbol.as_ref())).map_err(be)?;
+        }
+    }
+    for symbol in track_symbols(&args.track_tags)? {
+        let remote_ref = tx.repo().view().get_remote_tag(symbol.as_ref());
+        if remote_ref.is_present() && !remote_ref.is_tracked() {
+            pollster::block_on(tx.repo_mut().track_remote_tag(symbol.as_ref())).map_err(be)?;
+        }
+    }
     Ok(())
 }
 
@@ -1609,6 +1675,7 @@ pub(crate) fn plan_push(
             .map(|remote| plan_bulk_remote(&mut planner, &base, remote, params))
             .collect::<Result<_, _>>()?
     } else {
+        track_preview(tx, args)?;
         let created_names = create_bookmarks(&mut planner, tx, &mut created)?;
         let use_default = args.bookmarks.is_empty()
             && args.tags.is_empty()

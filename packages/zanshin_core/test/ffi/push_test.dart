@@ -391,6 +391,8 @@ void main() {
       expect(() => zanshinGitPush(0, changes: const [nul]), throwsArgumentError);
       expect(() => zanshinGitPush(0, named: const [nul]), throwsArgumentError);
       expect(() => zanshinGitPush(0, options: const [nul]), throwsArgumentError);
+      expect(() => zanshinGitPush(0, trackBookmarks: const [nul]), throwsArgumentError);
+      expect(() => zanshinGitPush(0, trackTags: const [nul]), throwsArgumentError);
     });
 
     test('init and clone check their arguments before the FFI call', () {

@@ -543,6 +543,192 @@ fn side_row_of_all(w: &mut World) -> PushRef {
     row
 }
 
+/// `-b side --dry-run` that tracks `side@origin` first.
+fn side_preview() -> GitPushArgs {
+    GitPushArgs {
+        bookmarks: vec!["side".to_owned()],
+        dry_run: true,
+        track_bookmarks: vec!["side@origin".to_owned()],
+        ..Default::default()
+    }
+}
+
+/// The track preview: a dry run tracks its `track_bookmarks` symbols in the planning transaction,
+/// so the plan is that of `jj bookmark track` followed by the push — classification, commit checks
+/// and sign plan included — and writes nothing.
+#[test]
+fn a_dry_run_plans_the_push_after_its_track_preview() {
+    let mut w = world();
+    let remote = w.hex("side@origin");
+    let ahead = w.commit(&[&remote], "ahead.txt", "ahead");
+    let bad = test_helpers::add_commit_with_files(&w.root, &[&remote], &[("bad.txt", "x")], "");
+    let preview = side_preview();
+    let untracked_side = |w: &mut World| {
+        let plan = w
+            .push(&GitPushArgs {
+                bookmarks: vec!["side".to_owned()],
+                dry_run: true,
+                ..Default::default()
+            })
+            .expect("--bookmark plans");
+        let row = plan.remotes[0].refs[0].clone();
+        row.refusal.map(|r| r.kind)
+    };
+
+    // Local ahead: the row is the forward move, and nothing is written or tracked.
+    test_helpers::set_local_bookmark(&w.root, "side", &[&ahead]);
+    w.reopen();
+    let (before_op, before_refs) = (w.head_op(), w.remote_refs());
+    let plan = w.push(&preview).expect("the preview plans");
+    assert!(plan.failure.is_none(), "{:?}", plan.failure);
+    let row = &plan.remotes[0].refs[0];
+    assert_eq!((row.name.as_str(), row.path), ("side", PushPath::Push));
+    assert_eq!(row.before.as_deref(), Some(remote.as_str()));
+    assert_eq!(row.after.as_deref(), Some(ahead.as_str()));
+    assert_eq!(w.head_op(), before_op, "the preview writes no operation");
+    assert_eq!(w.remote_refs(), before_refs, "nothing was sent");
+    assert_eq!(
+        untracked_side(&mut w),
+        Some(PushRefusalKind::RemoteUntracked),
+        "side@origin is still untracked"
+    );
+
+    // Equal: tracking leaves nothing to push.
+    test_helpers::set_local_bookmark(&w.root, "side", &[&remote]);
+    w.reopen();
+    let plan = w.push(&preview).expect("the preview plans");
+    assert!(plan.nothing_changed, "{plan:?}");
+    assert_eq!(
+        plan.remotes[0].already_matches,
+        [PushRefName {
+            kind: PushRefKind::Bookmark,
+            name: "side".to_owned()
+        }]
+    );
+
+    // An undescribed commit on the to-track row fails the check, as the real push would.
+    test_helpers::set_local_bookmark(&w.root, "side", &[&bad]);
+    w.reopen();
+    let plan = w.push(&preview).expect("the preview plans");
+    let failure = plan.failure.expect("the commit is rejected");
+    assert_eq!(failure.kind, PushFailureKind::CommitRejected);
+    assert_eq!(
+        failure.message,
+        format!("Won't push commit {} since it has no description", short(&bad))
+    );
+
+    // Sign-on-push: the to-track row's commit is in the sign plan.
+    w.add_repo_config(SIGN_ON_PUSH);
+    test_helpers::set_local_bookmark(&w.root, "side", &[&ahead]);
+    w.reopen();
+    let plan = w.push(&preview).expect("the preview plans");
+    let sign_plan = plan.sign_plan.expect("planned");
+    let signed: Vec<&str> = sign_plan.to_sign.iter().map(|c| c.commit_id.as_str()).collect();
+    assert_eq!(signed, [ahead.as_str()]);
+}
+
+/// The preview plans what a real track followed by a plain dry run plans, and leaves an already
+/// tracked or absent remote ref alone: such a preview plans exactly like no preview.
+#[test]
+fn a_track_preview_plans_like_a_real_track_first() {
+    let mut w = world();
+    advance_main(&mut w);
+    let main_args = GitPushArgs {
+        bookmarks: vec!["main".to_owned()],
+        dry_run: true,
+        ..Default::default()
+    };
+    let without = w.push(&main_args).expect("the dry run plans");
+    let with = w
+        .push(&GitPushArgs {
+            track_bookmarks: vec!["main@origin".to_owned(), "nope@origin".to_owned()],
+            ..main_args.clone()
+        })
+        .expect("the preview plans");
+    assert_eq!(with, without);
+
+    let remote = w.hex("side@origin");
+    let ahead = w.commit(&[&remote], "ahead.txt", "ahead");
+    test_helpers::set_local_bookmark(&w.root, "side", &[&ahead]);
+    w.reopen();
+    let row_of = |outcome: &GitPushOutcome| {
+        let row = &outcome.remotes[0].refs[0];
+        (row.name.clone(), row.path, row.before.clone(), row.after.clone())
+    };
+    let preview = row_of(&w.push(&side_preview()).expect("the preview plans"));
+    w.repo
+        .bookmark_track(&["side@origin".to_owned()], &[])
+        .expect("track side@origin");
+    let tracked = row_of(
+        &w.push(&GitPushArgs {
+            track_bookmarks: Vec::new(),
+            ..side_preview()
+        })
+        .expect("the dry run plans"),
+    );
+    assert_eq!(preview, tracked);
+    assert_eq!(preview, ("side".to_owned(), PushPath::Push, Some(remote), Some(ahead)));
+}
+
+/// The track preview of a tag: an untracked equal remote tag already matches once tracked.
+#[test]
+fn a_tag_track_preview_tracks_the_remote_tag_first() {
+    let mut w = world();
+    let remote = w.hex("side@origin");
+    test_helpers::set_tag(&w.root, "v2", &[&remote]);
+    test_helpers::set_remote_tag(&w.root, "v2", "origin", &remote, false);
+    w.reopen();
+    let plan = w
+        .push(&GitPushArgs {
+            tags: vec!["v2".to_owned()],
+            dry_run: true,
+            track_tags: vec!["v2@origin".to_owned()],
+            ..Default::default()
+        })
+        .expect("the preview plans");
+    assert_eq!(
+        plan.remotes[0].already_matches,
+        [PushRefName {
+            kind: PushRefKind::Tag,
+            name: "v2".to_owned()
+        }]
+    );
+}
+
+/// The track preview without `--dry-run`, with a bulk flag, naming a pattern or a malformed symbol
+/// is refused before the snapshot.
+#[test]
+fn a_track_preview_outside_a_named_dry_run_is_refused() {
+    let mut w = world();
+    let preview = side_preview();
+    for args in [
+        GitPushArgs {
+            dry_run: false,
+            ..preview.clone()
+        },
+        GitPushArgs {
+            bookmarks: Vec::new(),
+            all: true,
+            ..preview.clone()
+        },
+        GitPushArgs {
+            track_bookmarks: vec!["glob:side*".to_owned()],
+            ..preview.clone()
+        },
+        GitPushArgs {
+            track_bookmarks: vec!["side".to_owned()],
+            ..preview.clone()
+        },
+        GitPushArgs {
+            track_tags: vec!["v2@".to_owned()],
+            ..preview.clone()
+        },
+    ] {
+        let err = w.push(&args).expect_err("refused");
+        assert!(matches!(err, MutateError::InvalidInput { .. }), "{args:?}: {err:?}");
+    }
+}
+
 /// A conflicted untracked remote ref has no single commit to compare: no ancestry class.
 #[test]
 fn a_conflicted_untracked_remote_ref_has_no_class() {

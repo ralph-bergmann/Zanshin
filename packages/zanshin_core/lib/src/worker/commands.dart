@@ -779,6 +779,8 @@ final class GitPushCommand extends WorkerCommand implements HandleScopedCommand 
     required this.named,
     required this.dryRun,
     required this.options,
+    this.trackBookmarks = const [],
+    this.trackTags = const [],
   });
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -826,6 +828,12 @@ final class GitPushCommand extends WorkerCommand implements HandleScopedCommand 
 
   /// `--option` push options.
   final List<String> options;
+
+  /// Not a CLI flag: `NAME@REMOTE` symbols a dry run tracks before it plans.
+  final List<String> trackBookmarks;
+
+  /// Not a CLI flag: `TAG@REMOTE` symbols a dry run tracks before it plans.
+  final List<String> trackTags;
 }
 
 /// Give the paths selected here the content they have in another commit, in the

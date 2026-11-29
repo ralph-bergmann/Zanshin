@@ -2017,7 +2017,11 @@ impl Repo {
     ///
     /// Every refusal before the network:
     /// - [`crate::MutateError::InvalidInput`] — conflicting flags (before the snapshot, as clap
-    ///   refuses them, so nothing is written), a pattern that does not parse,
+    ///   refuses them, so nothing is written), a track preview
+    ///   ([`crate::GitPushArgs::track_bookmarks`], applied to the refs named with `--bookmark` /
+    ///   `--tag`) without `--dry-run`, with `--all` / `--tracked` / `--deleted`, naming a pattern
+    ///   or with a symbol that does not parse (also before the snapshot), a pattern that does not
+    ///   parse,
     ///   "No git remotes to push to", a `--named` argument without `=` or with an empty side or an
     ///   unparsable name, an empty `--change` set.
     /// - [`crate::MutateError::BookmarkExists`] / [`crate::MutateError::BookmarkTrackedRemoteExists`]
