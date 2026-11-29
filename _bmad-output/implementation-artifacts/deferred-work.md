@@ -3568,13 +3568,13 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in the follow-up review of Story 11.31 (bmad-build-auto, 2026-11-28)
 
-- **`epic-11-context.md` still lists Story 11.31 as open and says Push "becomes" a window.** Low.
+- ~~**`epic-11-context.md` still lists Story 11.31 as open and says Push "becomes" a window.**~~ — RESOLVED 2026-11-29 (console session): the epic context names 11.0–11.36 done, Push a window whose height follows its list, and the toast stack as built. Low.
   - `_bmad-output/implementation-artifacts/epic-11-context.md:7,64,84,86` say "Stories 11.0–11.30 are done", "11.31–11.36 are open", "Push becomes a non-modal dialog window" and "11.34 and 11.31 pair in either order"; the next story run reads this file as its planning context.
   - **Follow-up:** update the epic context for 11.31 (done; Push is a window; names open in a popover) when the story's bookkeeping is closed.
 
 ## Surfaced in Story 11.32 (bmad-build-auto, 2026-11-28)
 
-- **A pickable file row's checkbox keeps the file path as its own tooltip, so moving down the check column still shows a path tooltip on every row.** Low.
+- ~~**A pickable file row's checkbox keeps the file path as its own tooltip, so moving down the check column still shows a path tooltip on every row.**~~ — RESOLVED 2026-11-29 (console session; Ralph chose the cut rule): `ZsCheckbox(tooltip: false)` in the check gutter, so the row's `InspectorCutTooltip` alone shows the path, only while the row cuts it; the path stays the box's VoiceOver name. Low.
   - `app/lib/src/features/graph/inspector_check_gutter.dart:41-47` passes `label: file.path` to `ZsCheckbox`, which wraps itself in `ZsTooltip(message: label)` (`packages/zanshin_ui/lib/src/controls/zs_checkbox.dart:214`); pre-existing, outside the row tooltip the story changed.
   - **Follow-up:** decide whether the inspector's checkbox needs a tooltip at all (its label stays the VoiceOver name), or give it the same cut rule.
 - **The real-app witness (moving down the inspector file list shows no tooltip on every row) and a look at the two Settings rows in Paper and Night were not run.** Medium (unverified).
@@ -3595,9 +3595,28 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**Push tracks the to-track rows before a commit check the real push may refuse, and the sign-on-push preview leaves their commits out.**~~ — RESOLVED 2026-11-29 (spec-11-34-closing-track-preview-dry-run, commit 2dea1257): the sheet's check is one full dry run that tracks the to-track symbols in the planning transaction first, so commit checks and the sign plan cover those rows before any tracking. Medium.
   - The sheet's check dry-runs the request without the to-track names (`_dryRun`, `app/lib/src/features/sync/push_sheet_model.dart`): a dry run cannot simulate `jj bookmark track` without a non-CLI `GitPushArgs` flag, so a private, undescribed or conflicted commit on such a row fails only at the real push, after the tracking ran and stayed.
   - **Follow-up:** a bridge read that runs the commit checks for a ref as if tracked (or a dry run over a transaction with the track applied), then drop the shortcut.
-- **A row untracked-equal or local-ahead on one chosen remote and new on another is tickable, but after the track the push refuses the new remote ref there.** Medium.
+- ~~**A row untracked-equal or local-ahead on one chosen remote and new on another is tickable, but after the track the push refuses the new remote ref there.**~~ — RESOLVED 2026-11-29 (console session; Ralph chose to block it): `PushSheetModel.splitOf` finds such a row; it cannot be ticked, and its note says it is new on the other remote and to push to one remote at a time. Medium.
   - Before tracking, `allow_new = !has_tracked_remote` (`crates/zanshin-jj/src/push.rs` `explicit_refusal`) is true, so `--bookmark` shows no refusal on the second remote; once the first is tracked jj refuses "Refusing to create new remote bookmark …@<second>".
   - **Follow-up:** block such a row (or name it per remote) when a to-track row would be new on another chosen remote.
 - **The real-op witnesses (track then push as two operations, Undo takes back only the push, the real app with a bare remote and a second clone) are not exercised beyond fakes.** Medium (unverified).
   - Model and widget tests check the order of `FakeRemoteSync.log` entries; `RepoRemoteSync.trackTags` / `rename` never run against a repository; the story's real-app witness was not run unattended.
   - **Follow-up:** a console-session run on a throwaway repo with a bare remote: a new bookmark pushes without Track; a same-name bookmark pushed by another clone shows the diverged note; Undo after a track+push takes back the push.
+  - **2026-11-29, console session:** run on a throwaway repo with a bare remote: a new bookmark pushes without Track; an untracked same-name bookmark is tickable, the footer shows its `jj bookmark track` line, and track and push are two operations in that order; the push toast's Undo goes back to the track operation, so the tracking stays. Left: the diverged note with a second clone.
+
+## Recorded in the console session of 2026-11-29 (Ralph accepted these limits)
+
+- **The tooltip hide time closes every open tooltip, not only its own, and starts the warm window.** Record.
+  - `ZsTooltip`'s hide timer calls `RawTooltip.dismissAllToolTips()`: `RawTooltip` has no dismiss for one tooltip, and only one hovered tooltip shows at a time.
+  - **Follow-up:** none.
+- **Opening the card menu forgets which tooltips the hide time already hid.** Record.
+  - The pointer-down that opens the menu reaches `RawTooltip`'s global pointer route, which clears its hover state; a tooltip hidden by its hide time can show again on the next enter.
+  - **Follow-up:** none.
+- **A row that becomes cut under a resting pointer shows no tooltip until the pointer enters again.** Record.
+  - `InspectorCutTooltip` adds the tooltip after layout; `RawTooltip` shows only on a mouse enter, so a pointer already resting on the row gets none.
+  - **Follow-up:** none.
+- **A dialog opened again while its project window is minimised stays on its own display.** Record.
+  - The follow rule (`WindowFrameStore.swift`) moves a dialog to the visible project window's display; a minimised project window is not visible, so the dialog stays.
+  - **Follow-up:** none.
+- **`ZsButtonSize.sm` stays 30 pt.** Record.
+  - The proposal to make it 26 pt rested on a wrong reading: the DS Button's `sm` is 30 (`--control-md`; `components/actions/actions.css:1`, `Button.jsx` adds no class for `sm`), and the name popover uses `<Button size="sm">` (`components/menus/ref-sheets.card.html:60`). Only the icon-only menu button uses `--control-sm`.
+  - **Follow-up:** none.
