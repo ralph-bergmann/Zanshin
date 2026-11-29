@@ -91,15 +91,16 @@ class AppWindows {
   /// passes a factory over the generic controllers instead.
   final AppWindowFactory createController;
 
-  /// Injected for tests as well: the test binding refuses a required
-  /// application exit outright.
-  final AppExit exitProcess;
+  /// Ends the process once no window keeps it alive. Injected for tests as
+  /// well: the test binding refuses a required application exit outright.
+  final AsyncCallback exitProcess;
 
   /// Moves a project window's traffic lights to the zoomed line; a test records the calls instead.
   final WindowButtonPlacer placeButtons;
 
-  /// Moves an open dialog window called again to the project window's display; a test records the calls instead.
-  final DialogFollower followDialog;
+  /// Moves the open dialog, called again, over the visible project window when it sits on another display; a test
+  /// records the calls instead (the real follower, [followRememberedDialog], needs the runner).
+  final AsyncValueSetter<DialogWindowController> followDialog;
 
   /// The open windows by key.
   final _open = <String, _OpenWindow>{};
@@ -109,7 +110,7 @@ class AppWindows {
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
   final _closeHandlers = <String, AsyncCallback>{};
-  final _guards = <ValueGetter<Future<bool>>>[];
+  final _guards = <AsyncValueGetter<bool>>[];
   final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
@@ -341,14 +342,14 @@ class AppWindows {
   }
 
   /// Adds [guard] to what [mayClose] asks; the returned callback removes it again.
-  VoidCallback addCloseGuard(ValueGetter<Future<bool>> guard) {
+  VoidCallback addCloseGuard(AsyncValueGetter<bool> guard) {
     _guards.add(guard);
     return () => _guards.remove(guard);
   }
 
   /// Asks every close guard in the order they were added and answers false at the first that refuses.
   Future<bool> mayClose() async {
-    for (final guard in List<ValueGetter<Future<bool>>>.of(_guards)) {
+    for (final guard in List<AsyncValueGetter<bool>>.of(_guards)) {
       if (!await guard()) {
         return false;
       }
@@ -404,7 +405,7 @@ class AppWindows {
   }
 
   void _closeRequested(String key, BaseWindowController controller) {
-    final Future<void> Function()? handler = _closeHandlers[key];
+    final AsyncCallback? handler = _closeHandlers[key];
     if (handler == null) {
       controller.destroy();
       return;
@@ -597,9 +598,6 @@ Future<BaseWindowController> createRememberedWindow(AppWindowRequest request) =>
   final DialogWindowPlan plan => RememberedDialogWindowController.create(plan, delegate: request.delegate),
 };
 
-/// Ends the process once no window keeps it alive.
-typedef AppExit = Future<void> Function();
-
 /// The real [WindowButtonPlacer]: tells the runner through a [RememberedWindowController]; any other controller has
 /// no runner chrome to move.
 Future<void> placeRememberedWindowButtons(WindowController window, double buttonMidY) async {
@@ -613,18 +611,13 @@ Future<void> placeRememberedWindowButtons(WindowController window, double button
 /// The seam exists for tests: the real placer ([placeRememberedWindowButtons]) needs the runner.
 typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
 
-/// The real [DialogFollower]: tells the runner through a [FollowsProjectWindow] (a [RememberedDialogWindowController]);
-/// any other controller has no runner frame to move.
+/// The real [AppWindows.followDialog]: tells the runner through a [FollowsProjectWindow] (a
+/// [RememberedDialogWindowController]); any other controller has no runner frame to move.
 Future<void> followRememberedDialog(DialogWindowController dialog) async {
   if (dialog case final FollowsProjectWindow following) {
     await following.follow();
   }
 }
-
-/// Moves the open [dialog], called again, over the visible project window when it sits on another display.
-///
-/// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
-typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
 
 Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
 

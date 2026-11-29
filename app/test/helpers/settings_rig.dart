@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,7 +72,7 @@ class SettingsRig {
   List<String>? codeFamilies = const ['Monaco', 'Menlo'];
 
   /// Reads the families instead of [codeFamilies] when set; set before [pump].
-  ValueGetter<Future<List<String>?>>? codeFontReader;
+  AsyncValueGetter<List<String>?>? codeFontReader;
 
   /// The code style a window root would provide (null: none, so `ZsType.code`); set before [pump].
   TextStyle? codeStyle;

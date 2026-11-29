@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
-import 'package:flutter/foundation.dart' show ValueGetter;
+import 'package:flutter/foundation.dart' show AsyncValueGetter, ValueGetter;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
@@ -1029,7 +1029,7 @@ void main() {
         source.respond = (_) => throw staleError('stale');
         final GraphViewModel model = start(async, actions: actions);
         expect(model.actionsEnabled, isFalse);
-        for (final trigger in <ValueGetter<Future<GraphActionResult>>>[
+        for (final trigger in <AsyncValueGetter<GraphActionResult>>[
           () => model.run(const GraphEdit('b')),
           model.undoLast,
           model.redoLast,

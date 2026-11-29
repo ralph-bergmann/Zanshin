@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -26,9 +27,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
-/// A test body on a started [rig].
-typedef _RigBody = Future<void> Function(BookmarkRig rig);
-
 /// A test body on a started [rig] in a floating [shell].
 typedef _ShellBody = Future<void> Function(BookmarkRig rig, ShellController shell);
 
@@ -41,7 +39,7 @@ void main() {
   Future<void> withPanel(
     WidgetTester tester,
     List<Bookmark> rows,
-    _RigBody body, {
+    AsyncValueSetter<BookmarkRig> body, {
     ZsAppearance appearance = const ZsAppearance(),
     RefKind kind = RefKind.bookmark,
   }) async {

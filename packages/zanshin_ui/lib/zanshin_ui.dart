@@ -19,7 +19,7 @@ export 'src/controls/zs_control.dart' show ZsControl;
 export 'src/controls/zs_control_core.dart' show ZsControlCore, ZsControlStatus;
 export 'src/controls/zs_disclosure.dart' show ZsDisclosure;
 export 'src/controls/zs_drag_ghost.dart' show ZsDragGhost, ZsDragGhostKind;
-export 'src/controls/zs_field_list_row.dart' show ZsFieldListController, ZsFieldListRow;
+export 'src/controls/zs_field_list_row.dart' show ZsFieldListController, ZsFieldListRow, ZsRowEnabled;
 export 'src/controls/zs_focus_ring.dart' show ZsFocusRing, ZsRingPlacement, zsRingFollowsInput;
 export 'src/controls/zs_hover_press_builder.dart' show ZsHoverPressBuilder;
 export 'src/controls/zs_icon_button.dart' show ZsIconButton, ZsIconButtonSize;

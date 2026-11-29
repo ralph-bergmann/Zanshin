@@ -413,7 +413,7 @@ class RepoGraphSearchSource implements GraphSearchSource {
   RepoGraphSearchSource(this._repo, {required this._userEmail, required this._content});
 
   final ProjectRepo _repo;
-  final ValueGetter<Future<String?>> _userEmail;
+  final AsyncValueGetter<String?> _userEmail;
   final GraphContentFetch _content;
 
   @override

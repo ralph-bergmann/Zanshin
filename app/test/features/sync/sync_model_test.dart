@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -21,12 +22,13 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
-typedef _Configure = void Function(FakeRemoteSync sync);
-
 /// A sync model over a fake port, a graph view model and a toast queue; [setting] is the project's poll interval.
 class _Rig {
-  _Rig({RemotePollSetting setting = RemotePollSetting.fiveMinutes, _Configure? configure, ProjectRefresh? refresh})
-    : setting = ValueNotifier(setting) {
+  _Rig({
+    RemotePollSetting setting = RemotePollSetting.fiveMinutes,
+    ValueSetter<FakeRemoteSync>? configure,
+    AsyncValueGetter<bool>? refresh,
+  }) : setting = ValueNotifier(setting) {
     configure?.call(sync);
     _rigs.add(this);
     model = SyncModel(

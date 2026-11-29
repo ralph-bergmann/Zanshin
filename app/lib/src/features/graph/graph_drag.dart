@@ -463,9 +463,6 @@ class GraphDrag extends ChangeNotifier {
 /// Runs a combine row's [squash], the squash form showing [command] (Story 10.27).
 typedef GraphDropCombine = Future<void> Function(GraphSquash squash, String command);
 
-/// What a drag source carries, asked when the drag begins; null starts none (Story 10.27).
-typedef GraphDragPayloadOf = GraphDragPayload? Function();
-
 /// A drag starts after this much travel from a press (Story 10.10); the 4 px tap slop has swallowed the click by then.
 const double graphDropDragThreshold = 5;
 
@@ -1045,8 +1042,8 @@ class GraphDragSource extends StatelessWidget {
   /// What a drag carries.
   final GraphDragPayload? payload;
 
-  /// What a drag carries, asked when it begins: a selection that changes with every pick.
-  final GraphDragPayloadOf? payloadOf;
+  /// What a drag carries, asked when it begins: a selection that changes with every pick; a null payload starts none.
+  final ValueGetter<GraphDragPayload?>? payloadOf;
 
   /// Whether it drags.
   final bool enabled;

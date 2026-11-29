@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart' show RevsetCounts, ZanshinFfiException;
 
@@ -72,7 +73,7 @@ class ImmutableReasons {
   ImmutableReasons({required this.readAlias, required this.counts});
 
   /// The effective `revset-aliases."immutable_heads()"` text, or null when it is unset.
-  final ValueGetter<Future<String?>> readAlias;
+  final AsyncValueGetter<String?> readAlias;
 
   /// `revsetCounts` at an operation.
   final ImmutableReasonCounts counts;

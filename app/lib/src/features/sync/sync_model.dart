@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show AsyncValueGetter, listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -18,9 +18,6 @@ import 'push_sheet_model.dart';
 import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
-
-/// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
-typedef ProjectRefresh = Future<bool> Function();
 
 /// The poll's interval for [setting]; null for Off.
 Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
@@ -78,7 +75,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final Listenable? _pollChanged;
   final ValueGetter<PushChangeTarget?>? _changeTarget;
   final SyncRun? _syncing;
-  final ProjectRefresh? _refresh;
+
+  /// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
+  final AsyncValueGetter<bool>? _refresh;
+
   // Its toasts that may still show: several can, in the stack.
   final _shown = <ShellToastEntry>[];
 
@@ -451,7 +451,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   );
 
   /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
-  Future<List<String>> _read(String what, ValueGetter<Future<List<String>>> read) async {
+  Future<List<String>> _read(String what, AsyncValueGetter<List<String>> read) async {
     try {
       return await read();
     } on ZanshinFfiException catch (error) {

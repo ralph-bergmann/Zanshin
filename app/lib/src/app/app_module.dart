@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 
 import '../features/graph/graph_source.dart' show RepoGraphSource;
@@ -71,9 +72,10 @@ class AppModule {
   @provides
   AppWindowActions windowActions(AppWindowCoordinator coordinator) => coordinator;
 
-  /// Provides the browser opener (Help › jj Documentation, the Configurations window's Revset reference).
+  /// Provides the browser opener (Help › jj Documentation, the Configurations window's Revset reference):
+  /// [openInBrowser] in the app, a recording stand-in in tests.
   @provides
-  OpenUrl openUrl() => openInBrowser;
+  AsyncValueSetter<Uri> openUrl() => openInBrowser;
 
   /// Provides what an open repository's graph reads from.
   @provides

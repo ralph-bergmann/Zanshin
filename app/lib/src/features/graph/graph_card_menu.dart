@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
@@ -64,13 +65,13 @@ class GraphCardMenu extends StatelessWidget {
   final InspectorViewModel? inspector;
 
   /// `jj bookmark list --all-remotes` for the bookmark popover.
-  final ValueGetter<Future<List<Bookmark>>>? bookmarks;
+  final AsyncValueGetter<List<Bookmark>>? bookmarks;
 
   /// The project's delete flow for a bookmark.
   final GraphDeleteBookmark? deleteBookmark;
 
   /// `jj tag list --all-remotes` for the tag popover, as bookmark-shaped rows.
-  final ValueGetter<Future<List<Bookmark>>>? tags;
+  final AsyncValueGetter<List<Bookmark>>? tags;
 
   /// The project's delete flow for a tag.
   final GraphDeleteBookmark? deleteTag;
@@ -868,7 +869,7 @@ class _NameSheetHost extends StatelessWidget {
 
   final _PopoverController popover;
   final GraphViewModel model;
-  final ValueGetter<Future<List<Bookmark>>>? read;
+  final AsyncValueGetter<List<Bookmark>>? read;
   final GraphTagUnsigned? tagUnsigned;
   final Widget child;
 
@@ -1044,14 +1045,14 @@ class _PopoverController extends ChangeNotifier {
   }
 
   /// The popover opened on a card: [read] reads the refs again; [kind] names them in the log.
-  void load(ValueGetter<Future<List<Bookmark>>>? read, String kind) => unawaited(_load(read, kind));
+  void load(AsyncValueGetter<List<Bookmark>>? read, String kind) => unawaited(_load(read, kind));
 
   /// Delete… on [name] through [delete], with the read's rows (read first through [read] when the read has not landed
   /// yet); [kind] names the refs in the log.
   void delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required ValueGetter<Future<List<Bookmark>>>? read,
+    required AsyncValueGetter<List<Bookmark>>? read,
     required String kind,
   }) => unawaited(_delete(name, delete: delete, read: read, kind: kind));
 
@@ -1082,7 +1083,7 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  Future<void> _load(ValueGetter<Future<List<Bookmark>>>? read, String kind) async {
+  Future<void> _load(AsyncValueGetter<List<Bookmark>>? read, String kind) async {
     final int serial = ++_serial;
     rows = null;
     readFailed = false;
@@ -1109,7 +1110,7 @@ class _PopoverController extends ChangeNotifier {
   Future<void> _delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required ValueGetter<Future<List<Bookmark>>>? read,
+    required AsyncValueGetter<List<Bookmark>>? read,
     required String kind,
   }) async {
     if (delete == null) {
@@ -1357,7 +1358,7 @@ class _BookmarkMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj bookmark list --all-remotes`; without it remote rows stay "Reading bookmarks…".
-  final ValueGetter<Future<List<Bookmark>>>? bookmarks;
+  final AsyncValueGetter<List<Bookmark>>? bookmarks;
 
   /// The project's delete flow (Story 10.44) for a bookmark name and the `--all-remotes` rows; without it Delete runs
   /// `jj bookmark delete` at once.
@@ -1408,7 +1409,7 @@ class _TagMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj tag list --all-remotes` as bookmark-shaped rows; without it the rows stay "Reading tags…".
-  final ValueGetter<Future<List<Bookmark>>>? tags;
+  final AsyncValueGetter<List<Bookmark>>? tags;
 
   /// The project's delete flow (Story 10.44) for a tag name and the `--all-remotes` rows; without it Delete… runs
   /// `jj tag delete` at once.
@@ -1493,7 +1494,7 @@ class _RefMenuHost extends StatefulWidget {
   final String identifier;
   final String semanticLabel;
   final String kind;
-  final ValueGetter<Future<List<Bookmark>>>? read;
+  final AsyncValueGetter<List<Bookmark>>? read;
   final GraphDeleteBookmark? delete;
   final GraphTagUnsigned? tagUnsigned;
   final _RefMenuEntries entries;

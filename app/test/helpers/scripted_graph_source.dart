@@ -70,7 +70,7 @@ class ScriptedGraphSource implements GraphSource {
   ValueChanged<GraphRequest>? onLayout;
 
   /// The `updateStale()` answer.
-  ValueGetter<Future<StaleRecovery>> update = () async => const StaleRecovery(
+  AsyncValueGetter<StaleRecovery> update = () async => const StaleRecovery(
     outcome: StaleRecoveryOutcome.updated,
     commitId: null,
     checkout: null,

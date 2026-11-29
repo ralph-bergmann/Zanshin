@@ -28,7 +28,7 @@ class SettingsWindowState extends ChangeNotifier {
 
   /// Asks whether the shown config page's edits may go (the window's Discard sheet); true lets them go. Null while no
   /// window shows the state.
-  ValueGetter<Future<bool>>? confirmDiscard;
+  AsyncValueGetter<bool>? confirmDiscard;
 
   /// The tab shown.
   SettingsTab get tab => _tab;
@@ -60,7 +60,7 @@ class SettingsWindowState extends ChangeNotifier {
 
   /// Whether the shown page may be left: true at once without edits, else [confirmDiscard]'s answer.
   Future<bool> mayLeave() async {
-    final Future<bool> Function()? confirm = confirmDiscard;
+    final AsyncValueGetter<bool>? confirm = confirmDiscard;
     if (!asksBeforeLeaving || confirm == null) {
       return true;
     }

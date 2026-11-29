@@ -674,7 +674,7 @@ class _MinimapController extends ChangeNotifier {
   MinimapLabels _labels = MinimapLabels.empty;
 
   // The raster: the wanted key and its input, the last one rastered, one in flight, the images shown.
-  ({_RasterKey key, MinimapRasterInput Function() input})? _wanted;
+  ({_RasterKey key, ValueGetter<MinimapRasterInput> input})? _wanted;
   _RasterKey? _done;
   var _running = false;
   ui.Image? _out;
@@ -890,7 +890,7 @@ class _MinimapController extends ChangeNotifier {
   }
 
   void _pump() {
-    final ({_RasterKey key, MinimapRasterInput Function() input})? wanted = _wanted;
+    final ({_RasterKey key, ValueGetter<MinimapRasterInput> input})? wanted = _wanted;
     if (_running || wanted == null || wanted.key == _done) {
       return;
     }

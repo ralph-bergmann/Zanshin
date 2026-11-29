@@ -75,7 +75,7 @@ class GraphSearchController extends ChangeNotifier {
     };
   }
 
-  static Future<T> _read<T>(ValueGetter<Future<T>> call, T fallback) async {
+  static Future<T> _read<T>(AsyncValueGetter<T> call, T fallback) async {
     try {
       return await call();
     } on ZanshinFfiException catch (error) {

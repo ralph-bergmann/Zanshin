@@ -1068,7 +1068,7 @@ void main() {
     tearDown(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.automatic);
 
     /// Answers the clipboard write with [onCopy] (which may throw); null restores the platform channel.
-    void clipboard(WidgetTester tester, _OnCopy? onCopy) =>
+    void clipboard(WidgetTester tester, ValueSetter<String>? onCopy) =>
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
           onCopy == null
@@ -6949,9 +6949,6 @@ class _Actions implements GraphActions {
     skippedPaths: const <SkippedPath>[],
   );
 }
-
-/// What a test does with the text a clipboard write carries.
-typedef _OnCopy = void Function(String text);
 
 /// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
 /// content.

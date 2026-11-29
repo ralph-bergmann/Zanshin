@@ -423,7 +423,7 @@ class _SearchFieldController extends ChangeNotifier {
     final int keep = _list.active;
     var start = -1;
     var count = 0;
-    bool Function(int)? enabled;
+    ZsRowEnabled? enabled;
     switch (_popup) {
       case _Popup.none:
         _menu = const <_MenuRow>[];

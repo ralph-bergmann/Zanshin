@@ -12,7 +12,7 @@ part of 'settings_general_tab.dart';
 abstract class SettingsGeneralTabFactory {
   SettingsGeneralTab create({
     required SettingsViewModel vm,
-    List<String> Function() editors,
+    ValueGetter<List<String>> editors,
     Key? key,
   });
 }

@@ -8,7 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry, ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -275,7 +275,7 @@ typedef _CanvasInputs = ({
   ValueChanged<String>? onExpandStack,
   ValueChanged<String>? onCollapseStack,
   ValueListenable<GraphFlash?>? flash,
-  Future<ShowEntry> Function(String commitId)? showChange,
+  GraphShowChange? showChange,
   GraphTransition? transition,
   GraphDrag? drag,
 });
@@ -1131,7 +1131,7 @@ class _CanvasController extends ChangeNotifier {
     // A mark's point is its centre; a band's where the pointer rests.
     final Offset? at = _gapPendingPoint;
     _gapPoint = at == null || g.box.contains(at) ? g.point : at;
-    final Future<ShowEntry> Function(String commitId)? show = _inputs.showChange;
+    final GraphShowChange? show = _inputs.showChange;
     _gapHidden = g.isStub && show != null ? graphGapHiddenParents(_inputs.layout, g, show) : null;
     notifyListeners();
   }

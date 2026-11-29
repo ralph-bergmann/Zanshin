@@ -151,7 +151,7 @@ class FakeRemoteSync implements RemoteSync {
     });
   }
 
-  NetworkOperation<T> _operation<T>(ValueGetter<Future<T>> run) {
+  NetworkOperation<T> _operation<T>(AsyncValueGetter<T> run) {
     final controller = StreamController<ProgressEvent>();
     _emit = controller.add;
     // Not awaited: a progress stream nobody listens to never finishes closing.

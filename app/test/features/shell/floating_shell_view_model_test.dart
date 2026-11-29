@@ -82,7 +82,7 @@ void main() {
 
   test('a live drag writes nothing; commits write once, after the debounce, with both widths', () async {
     final SettingsStore settings = await store('{}');
-    final int Function() writes = countWrites(settings);
+    final ValueGetter<int> writes = countWrites(settings);
     final vm = FloatingShellViewModel(settings);
     addTearDown(vm.dispose);
     vm.shell
@@ -104,7 +104,7 @@ void main() {
 
   test('an out-of-range stored width is used clamped and stays stored as it is until the user resizes', () async {
     final SettingsStore settings = await store('{"layout": {"panelWidth": 900}}');
-    final int Function() writes = countWrites(settings);
+    final ValueGetter<int> writes = countWrites(settings);
     final vm = FloatingShellViewModel(settings);
     addTearDown(vm.dispose);
     expect(vm.shell.panelWidth, 900, reason: 'the shell clamps it to the window where it lays out');

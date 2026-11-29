@@ -6,7 +6,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show AsyncValueSetter, ValueListenable;
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
 
@@ -71,9 +71,6 @@ class _Actions implements AppWindowActions {
 /// Wraps the [home] page in what a test needs above it.
 typedef _HomeWrap = Widget Function(Widget home);
 
-/// Runs on the [session] before the home page is pumped.
-typedef _BeforeHome = Future<void> Function(ProjectSession session);
-
 void main() {
   setUpIconRegistry();
   setUpTestWorker();
@@ -92,7 +89,7 @@ void main() {
     ZsAppearance appearance = const ZsAppearance(),
     _HomeWrap? wrap,
     FakeProjectRepos? repos,
-    _BeforeHome? before,
+    AsyncValueSetter<ProjectSession>? before,
     GraphSourceOf? graphSources,
     RefListSourceOf? refListSources,
   }) async {
@@ -694,7 +691,7 @@ void main() {
   });
 
   final TypeMatcher<ProjectNotARepo> notARepo = isA<ProjectNotARepo>();
-  for (final (recent, arrange, reported) in <(String, void Function(FakeProjectRepos), Matcher)>[
+  for (final (recent, arrange, reported) in <(String, ValueSetter<FakeProjectRepos>, Matcher)>[
     (
       'whose open fails shows Projects with the failure',
       (repos) => repos.openFailures['/r/zanshin'] = const ZanshinFfiException('jj.jj_lib_error', 'the store is broken'),

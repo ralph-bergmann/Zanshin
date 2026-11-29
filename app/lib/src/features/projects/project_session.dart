@@ -55,7 +55,7 @@ class ProjectSession extends ChangeNotifier {
 
   /// Asked before an open or a creation would switch away from an open project (the window close guards, Story
   /// 10.22): false cancels it with [ProjectSwitchCancelled]. Null asks nothing.
-  final ValueGetter<Future<bool>>? mayLeave;
+  final AsyncValueGetter<bool>? mayLeave;
 
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
 
@@ -184,7 +184,7 @@ class ProjectSession extends ChangeNotifier {
   /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
   /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project
   /// switched away from meanwhile gets its last state back.
-  Future<T> syncing<T>(ValueGetter<Future<T>> run) async {
+  Future<T> syncing<T>(AsyncValueGetter<T> run) async {
     final String? path = _path;
     if (path == null) {
       return run();
@@ -257,7 +257,7 @@ class ProjectSession extends ChangeNotifier {
 
   /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
   Future<bool> _mayLeaveFor(String? target) async {
-    final Future<bool> Function()? ask = mayLeave;
+    final AsyncValueGetter<bool>? ask = mayLeave;
     return _repo == null || (target != null && target == _path) || ask == null || await ask();
   }
 
@@ -513,7 +513,7 @@ class ProjectSession extends ChangeNotifier {
     }
   }
 
-  Future<T> _serial<T>(ValueGetter<Future<T>> task) {
+  Future<T> _serial<T>(AsyncValueGetter<T> task) {
     final Future<T> result = _queue.then((_) => task());
     // WHY: keep the chain alive after a failure — the error reaches this task's caller through `result`.
     _queue = result.then<void>((_) {}, onError: (Object _) {});

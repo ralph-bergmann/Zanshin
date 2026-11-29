@@ -23,7 +23,7 @@ class InstalledCodeFonts extends ChangeNotifier {
 
   static Future<List<String>?> _readFromRunner() => _channel.invokeListMethod<String>('monospacedFamilies');
 
-  final ValueGetter<Future<List<String>?>> _read;
+  final AsyncValueGetter<List<String>?> _read;
   List<String>? _families;
 
   /// The families sorted case-insensitively; null while they are unknown (not read yet, or the runner failed).

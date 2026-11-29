@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
@@ -26,9 +27,6 @@ import '../../helpers/shell_host.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
 
-/// A test body on a started timeline [model].
-typedef _ModelBody = Future<void> Function(UndoTimelineModel model);
-
 void main() {
   setUpIconRegistry();
   final AppLocalizations strings = platformStrings();
@@ -47,7 +45,7 @@ void main() {
   Future<void> withTimeline(
     WidgetTester tester,
     FakeTimelineSource source,
-    _ModelBody body, {
+    AsyncValueSetter<UndoTimelineModel> body, {
     UndoTimelineActions? actions,
     OperationChangesSource? changes,
     bool preview = false,

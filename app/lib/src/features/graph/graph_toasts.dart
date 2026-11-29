@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
@@ -250,7 +251,7 @@ InlineSpan _refusal(BuildContext context, ZanshinFfiException error) {
 /// Undo or redo through [run]; when another operation came after Zanshin's, the warn toast says nothing happened
 /// ([message]).
 Future<void> _guarded(
-  ValueGetter<Future<GraphActionResult>> run,
+  AsyncValueGetter<GraphActionResult> run,
   ShellToasts toasts,
   LocalizedText message,
 ) async {

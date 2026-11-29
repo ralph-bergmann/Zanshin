@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
@@ -187,7 +188,7 @@ class AppMenuModel extends ChangeNotifier {
     return focus == null ? null : () => Actions.maybeInvoke(focus, intent);
   }
 
-  static VoidCallback _run(ValueGetter<Future<Object?>> action) =>
+  static VoidCallback _run(AsyncValueGetter<Object?> action) =>
       () => unawaited(
         action().catchError((Object error, StackTrace stackTrace) {
           _log.severe('A menu command failed', error, stackTrace);
@@ -245,7 +246,7 @@ class AppMenuModel extends ChangeNotifier {
   final AppWindowActions _actions;
 
   /// Opens a URL in the browser.
-  final OpenUrl _openUrl;
+  final AsyncValueSetter<Uri> _openUrl;
 
   /// The project window's graph, once it publishes one; the model reads it and never disposes it.
   final ActiveGraph graph;

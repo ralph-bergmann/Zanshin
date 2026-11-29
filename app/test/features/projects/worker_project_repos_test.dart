@@ -481,7 +481,7 @@ void main() {
       final path = '${temp.resolveSymbolicLinksSync()}/remotes';
       await Directory(path).create();
       await gitWithCommit(path);
-      final Future<String> Function(List<String>) git = gitAt(path);
+      final _Git git = gitAt(path);
 
       await git(<String>['update-ref', 'refs/remotes/origin/main', 'HEAD']);
       File('$path/second.txt').writeAsStringSync('second');
@@ -508,7 +508,7 @@ void main() {
     /// Story 9.29's tracked start: a Git repository with A0 → A on `main`, converted, and `main@origin` at A tracked
     /// through repo-scope `remotes.origin.auto-track-bookmarks` (zanshin_core's test/worker/bookmarks_test.dart recipe);
     /// the git remote-tracking ref is imported by the next verb's precondition.
-    Future<(ProjectRepo, Future<String> Function(List<String>))> trackedMain(String name) async {
+    Future<(ProjectRepo, _Git)> trackedMain(String name) async {
       // The repo-scope write lands in jj's secure store under XDG_CONFIG_HOME, so it must be the gate's throwaway dir
       // (Makefile.toml test-flutter), never the developer's own config.
       final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
@@ -518,7 +518,7 @@ void main() {
       final path = '${temp.resolveSymbolicLinksSync()}/$name';
       await Directory(path).create();
       await gitWithCommit(path);
-      final Future<String> Function(List<String>) git = gitAt(path);
+      final _Git git = gitAt(path);
       File('$path/second.txt').writeAsStringSync('second');
       await git(<String>['add', '.']);
       await git(<String>['commit', '-m', 'second', '--no-gpg-sign']);
@@ -571,7 +571,7 @@ void main() {
     // Not a `describe` of A: jj's default `trunk()` is `main@origin`, so A is immutable and the rewrite is refused
     // (jj.immutable), as by the CLI. A sibling of A gives the same two-sided distance.
     test('a local main moved to a sibling of the tracked commit reads diverged', () async {
-      final (ProjectRepo repo, Future<String> Function(List<String>) git) = await trackedMain('diverged');
+      final (ProjectRepo repo, _Git git) = await trackedMain('diverged');
 
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main~1'));
 
@@ -579,7 +579,7 @@ void main() {
     }, skip: unpinnedJjConfigSkip);
 
     test('a local main moved to a child of the tracked commit reads ahead', () async {
-      final (ProjectRepo repo, Future<String> Function(List<String>) git) = await trackedMain('ahead');
+      final (ProjectRepo repo, _Git git) = await trackedMain('ahead');
 
       await moveLocalMain(repo, git, await commitOn(git, 'refs/remotes/origin/main'));
 
@@ -587,7 +587,7 @@ void main() {
     }, skip: unpinnedJjConfigSkip);
 
     test('a local main moved back to the parent of the tracked commit reads behind', () async {
-      final (ProjectRepo repo, Future<String> Function(List<String>) git) = await trackedMain('behind');
+      final (ProjectRepo repo, _Git git) = await trackedMain('behind');
 
       await moveLocalMain(repo, git, 'refs/remotes/origin/main~1');
 

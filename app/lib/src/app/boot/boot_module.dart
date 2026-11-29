@@ -26,10 +26,10 @@ typedef BootValues = ({SettingsStore settings, IconRegistry icons, ZanshinWorker
 /// Claude's proposal (Story 11.1).
 Future<BootValues> loadBootValues(
   BootProgress progress, {
-  ValueGetter<Future<SettingsStore>> openSettings = SettingsStore.open,
+  AsyncValueGetter<SettingsStore> openSettings = SettingsStore.open,
   AsyncCallback adoptShellEnvironment = _adoptShellEnvironment,
-  ValueGetter<Future<IconRegistry>> loadIcons = IconRegistry.load,
-  ValueGetter<Future<ZanshinWorker>> startWorker = ZanshinWorker.start,
+  AsyncValueGetter<IconRegistry> loadIcons = IconRegistry.load,
+  AsyncValueGetter<ZanshinWorker> startWorker = ZanshinWorker.start,
 }) async {
   final AppLocalizations strings = platformStrings();
   progress.log(strings.bootLoadingSettings);

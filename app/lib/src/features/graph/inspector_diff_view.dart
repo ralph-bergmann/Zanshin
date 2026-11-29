@@ -1631,7 +1631,7 @@ class _DiffBodyLines extends StatelessWidget {
     final _DiffBody widget = body;
     final ZsColors colors = ZsColors.of(context);
     final unified = widget.layout == DiffLayoutSetting.unified;
-    final bool Function(HunkKey part)? partPicked = widget.partPicked;
+    final HunkPartPicked? partPicked = widget.partPicked;
     final hunks = <Hunk>[];
     final base = <List<DiffRow>>[];
     final parts = <List<List<HunkKey>>?>[];
@@ -1658,8 +1658,8 @@ class _DiffBodyLines extends StatelessWidget {
       leftLineCount: widget.ignoring?.hunks.isEmpty ?? false ? 0 : widget.diff.leftLineCount,
       open: controller.gaps,
     );
-    final Future<List<HunkLine>> Function(int start, int end)? readLines = widget.readLines;
-    final List<ZsMenuEntry> Function(BuildContext context, int line)? lineMenu = widget.lineMenu;
+    final HunkLinesRead? readLines = widget.readLines;
+    final DiffLineMenu? lineMenu = widget.lineMenu;
     if (hunks.isEmpty) {
       return Align(
         alignment: Alignment.topLeft,

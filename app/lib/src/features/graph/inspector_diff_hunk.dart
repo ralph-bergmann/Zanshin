@@ -402,7 +402,7 @@ class _MenuOn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final void Function(int line, Offset global)? onLineMenu = view.onLineMenu;
+    final DiffLineMenuRequest? onLineMenu = view.onLineMenu;
     return onLineMenu == null
         ? child
         : GestureDetector(
@@ -602,7 +602,7 @@ class _GapArrows extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = view.onExpand;
+    final DiffGapExpandCallback? onExpand = view.onExpand;
     if (onExpand == null) {
       return const SizedBox.shrink();
     }
@@ -678,7 +678,7 @@ class _UnchangedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand = view.onExpand;
+    final DiffGapExpandCallback? onExpand = view.onExpand;
     final bool busy = view.reading.contains(gap.key);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5);
     return SelectionContainer.disabled(

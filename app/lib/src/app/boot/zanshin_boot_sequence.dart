@@ -176,7 +176,7 @@ class ZanshinBootSequence implements BootProgress {
         // motion too (decision 16.4).
         await host.dismissSplash(splashFadeOut);
       }
-      final Future<void> Function()? onShown = first.onShown;
+      final AsyncCallback? onShown = first.onShown;
       if (onShown != null) {
         unawaited(_runOnShown(onShown));
       }

@@ -10,7 +10,7 @@ import 'graph_metrics.dart';
 import 'render_graph_viewport.dart';
 import 'vertical_layout.dart';
 
-export 'graph_child_delegate.dart' show GraphCardBuilder, GraphChildDelegate;
+export 'graph_child_delegate.dart' show GraphChildDelegate;
 export 'render_graph_viewport.dart'
     show
         GraphNodeOpacity,
@@ -75,7 +75,7 @@ class GraphViewport extends TwoDimensionalScrollView {
   final GraphMetrics metrics;
 
   /// Builds a node's card; must be stable across builds.
-  final GraphCardBuilder cardBuilder;
+  final IndexedWidgetBuilder cardBuilder;
 
   /// The pixels in y; null maps the rows with [UniformRows].
   final VerticalLayout? verticalLayout;

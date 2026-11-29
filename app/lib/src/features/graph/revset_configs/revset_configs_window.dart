@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
@@ -12,7 +13,7 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../l10n/strings.dart';
-import '../../../links.dart' show OpenUrl, jjDocumentationUrl;
+import '../../../links.dart' show jjDocumentationUrl;
 import '../../window/app_windows.dart';
 import '../active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import '../graph_actions.dart' show jjLogCommand;
@@ -84,7 +85,7 @@ class RevsetConfigsWindow extends StatefulWidget {
   final String windowKey;
 
   /// Opens the revset reference in the browser.
-  final OpenUrl openUrl;
+  final AsyncValueSetter<Uri> openUrl;
 
   @override
   State<RevsetConfigsWindow> createState() => RevsetConfigsWindowState();
@@ -437,7 +438,7 @@ class _Window extends StatelessWidget {
   const _Window({required this.controller, required this.openUrl});
 
   final RevsetConfigsWindowController controller;
-  final OpenUrl openUrl;
+  final AsyncValueSetter<Uri> openUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -1303,7 +1304,7 @@ class _Footer extends StatelessWidget {
   const _Footer({required this.controller, required this.openUrl});
 
   final RevsetConfigsWindowController controller;
-  final OpenUrl openUrl;
+  final AsyncValueSetter<Uri> openUrl;
 
   @override
   Widget build(BuildContext context) {

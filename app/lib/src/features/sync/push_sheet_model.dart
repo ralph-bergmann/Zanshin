@@ -12,7 +12,7 @@ import 'remote_sync.dart';
 final _log = Logger('zanshin.sync');
 
 /// Runs a fetch or push with the project's dot on syncing (`ProjectSession.syncing`).
-typedef SyncRun = Future<T> Function<T>(Future<T> Function() run);
+typedef SyncRun = Future<T> Function<T>(AsyncValueGetter<T> run);
 
 /// The Push sheet's state (Story 11.8 item 7; DS components/push/PushDialog.prompt.md): exactly the parameters of
 /// `jj git push`, from 9.20's dry-run plans — nothing is derived app-side and nothing pushes before [push].

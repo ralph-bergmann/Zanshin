@@ -157,8 +157,8 @@ Future<ProjectStatus> statusFrom({
   required ConflictState conflict,
   required bool hasFileChanges,
   required Iterable<TopologyRef> headRefs,
-  required ValueGetter<Future<Iterable<Bookmark>>> bookmarks,
-  required ValueGetter<Future<Iterable<String>>> pushRemotes,
+  required AsyncValueGetter<Iterable<Bookmark>> bookmarks,
+  required AsyncValueGetter<Iterable<String>> pushRemotes,
 }) async {
   final ProjectStatus local = statusOf(conflict: conflict, hasFileChanges: hasFileChanges);
   if (local != ProjectStatus.clean) {
