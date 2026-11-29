@@ -33,7 +33,7 @@ const ZS_UNTRACKED = {
     acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Moves your " + b.name + " forward to " + r + "’s."]] },
   diverged: { kind: ["diverged", "warn"], note: (n, r) => <>{r} already has a different <code>{n}</code>.</>,
     acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Your " + b.name + " then holds both, as a conflict you resolve in the graph."],
-      ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " …", "Pushes yours under another name."]])] },
+      ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " " + b.name + "-2", "Pushes yours under another name."]])] },
 };
 const zsTracksFirst = (t) => t.untracked === "equal" || t.untracked === "ahead";
 const zsList = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);

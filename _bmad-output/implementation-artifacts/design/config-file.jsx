@@ -21,8 +21,8 @@ default-command = "log"
 diff-editor = ":builtin"
 pager = "less -FRX"
 
-[git]
-sign-on-push = true
+[revsets]
+git-sign-on-push = "~signed() & mine()"
 
 [signing]
 behavior = "drop"

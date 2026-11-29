@@ -53,7 +53,7 @@
     <SettingsRow label="Fetch from" configKey="git.fetch"><Select label="Fetch from" value="origin" options={["origin", "upstream", "mirror"]}/></SettingsRow>
     <SettingsRow label="Push to" configKey="git.push"><Select label="Push to" value="origin" options={["origin", "upstream", "mirror"]}/></SettingsRow>
   </>;
-  const FILE = '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\npager = "less -FRX"\n\n[git]\nsign-on-push = true\n\n[aliases]\ntug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]\n\n[revset-aliases]\n"closest_bookmark(to)" = "heads(::to & bookmarks())"\n';
+  const FILE = '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\npager = "less -FRX"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n\n[aliases]\ntug = ["bookmark", "move", "--from", "closest_bookmark(@-)", "--to", "@-"]\n\n[revset-aliases]\n"closest_bookmark(to)" = "heads(::to & bookmarks())"\n';
   const BAD = FILE.replace('pager = "less -FRX"', 'pager = "less -FRX"\nconflict-marker-style = git');
   const at = BAD.indexOf("git", BAD.indexOf("conflict-marker-style"));
   function Demo() {

@@ -209,7 +209,7 @@ const ZK_REMOTES = [
   { name: "upstream", url: "https://github.com/acme-platform/myapp.git", pushUrl: "git@github.com:ralph/myapp.git" },
 ];
 const ZK_FILES = {
-  user: '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\n\n[git]\nsign-on-push = true\n',
+  user: '[user]\nname = "Ralph Stein"\nemail = "ralph@dasralph.de"\n\n[ui]\ndefault-command = "log"\ndiff-editor = ":builtin"\n\n[revsets]\ngit-sign-on-push = "~signed() & mine()"\n',
   repo: '[revset-aliases]\n"trunk()" = "main@origin"\n\n[git]\nfetch = ["origin", "upstream"]\npush = "origin"\n',
 };
 // what jj answers — jj-lib's messages, verbatim (a mock; the app runs the verbs)

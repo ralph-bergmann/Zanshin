@@ -5956,7 +5956,7 @@ const ZS_UNTRACKED = {
   diverged: {
     kind: ["diverged", "warn"],
     note: (n, r) => /*#__PURE__*/React.createElement(React.Fragment, null, r, " already has a different ", /*#__PURE__*/React.createElement("code", null, n), "."),
-    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Your " + b.name + " then holds both, as a conflict you resolve in the graph."], ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " …", "Pushes yours under another name."]])]
+    acts: (b, r) => [["Bring it in", "track", zsTrack(b, r), "Your " + b.name + " then holds both, as a conflict you resolve in the graph."], ...(b.type === "tag" ? [] : [["Rename mine…", "rename", "jj bookmark rename " + b.name + " " + b.name + "-2", "Pushes yours under another name."]])]
   }
 };
 const zsTracksFirst = t => t.untracked === "equal" || t.untracked === "ahead";
