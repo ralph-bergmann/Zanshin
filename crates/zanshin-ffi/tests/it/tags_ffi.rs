@@ -220,9 +220,9 @@ fn unsigned_rows(bytes: &[u8]) -> Vec<(String, String, u32)> {
         .collect()
 }
 
-/// Story 11.30: the tag read over the wire — empty without sign-on-push; with it, the own unsigned
-/// commit the tag would make immutable, its ids and prefix length decoded; no operation written;
-/// an absent name refused.
+/// The tag read over the wire — empty for the default `revsets.git-sign-on-push` (`none()`); with
+/// `~signed() & mine()`, the own unsigned commit the tag would make immutable, its ids and prefix
+/// length decoded; no operation written; an absent name refused.
 #[test]
 fn unsigned_round_trips_the_commits_a_tag_would_make_immutable() {
     test_helpers::pin_test_env();
@@ -241,8 +241,8 @@ fn unsigned_round_trips_the_commits_a_tag_would_make_immutable() {
     zanshin_jj::config_set(
         Some(&root),
         &zanshin_jj::ConfigTarget::Scope(zanshin_jj::ConfigScope::Repo),
-        "git.sign-on-push",
-        "true",
+        "revsets.git-sign-on-push",
+        "~signed() & mine()",
     )
     .result
     .expect("config set --repo");

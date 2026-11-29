@@ -332,8 +332,8 @@ pub struct PushSigning {
     pub rebased_descendants: usize,
 }
 
-/// A commit that needs a signature and is, or would stay, unsigned (Story 11.30): one of
-/// sign-on-push's sets, or a commit a tag would make immutable.
+/// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned: one of a push's
+/// signing sets, or a commit a tag would make immutable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsignedCommit {
     /// The full commit id (hex).
@@ -344,13 +344,12 @@ pub struct UnsignedCommit {
     pub change_prefix_len: u32,
 }
 
-/// What sign-on-push would do to a push (Story 11.30), computed by the same function the real
-/// push signs from.
+/// What a real push would sign, computed by the same function the real push signs from: the commits to push that `revsets.git-sign-on-push` names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PushSignPlan {
-    /// The mutable commits to push that the push would sign.
+    /// The mutable commits to push that the revset names: the push signs them.
     pub to_sign: Vec<UnsignedCommit>,
-    /// The immutable commits to push that need a signature: the push skips them ("Skipped signing
+    /// The immutable commits to push that the revset names: the push skips them ("Skipped signing
     /// N immutable commits"), complete rather than the warning's first 11.
     pub skipped: Vec<UnsignedCommit>,
 }
@@ -399,12 +398,13 @@ pub struct GitPushOutcome {
     /// Hints the UI shows verbatim: "Pushing to the only existing remote: <name>", and after a
     /// push the CLI's push-stats hints.
     pub hints: Vec<String>,
-    /// What sign-on-push did, in an operation of its own (`sign commits before push`) written
-    /// before the push; `None` when it did not run (`git.sign-on-push` off, a dry run, or nothing
-    /// needed signing).
+    /// What signing did, in an operation of its own (`sign commits before push`) written before
+    /// the push; `None` when it signed nothing (`revsets.git-sign-on-push` names no mutable commit
+    /// to push, or a dry run).
     pub signing: Option<PushSigning>,
-    /// What sign-on-push would sign and skip (Story 11.30): only on a dry run with
-    /// `git.sign-on-push` on, an update to push and no abort; `None` otherwise.
+    /// What the real push would sign and skip: only on a dry run with an update to push, no abort
+    /// and a `revsets.git-sign-on-push` that reads, parses and evaluates (empty for the default
+    /// `none()`); `None` otherwise.
     pub sign_plan: Option<PushSignPlan>,
     /// Every remote's plan was empty — the CLI's "Nothing changed.": nothing pushed, nothing
     /// created, no operation.
@@ -1875,20 +1875,37 @@ fn ready_to_push(base: &ReadonlyRepo, plan: &RemotePlan) -> Arc<UserRevsetExpres
     RevsetExpression::commits(old_heads).range(&RevsetExpression::commits(new_heads))
 }
 
-/// The two sets of the CLI's `sign_commits_before_push` (`push.rs:927-966` @ v0.47.0).
+/// The two sets of the CLI's `sign_commits_before_push` (`push.rs:954-993` @ v0.47.1).
 struct SignSets {
-    /// The mutable commits to push that need a signature, deduplicated, in revset order.
+    /// The mutable commits to push that `revsets.git-sign-on-push` names, in revset order.
     to_sign: Vec<Commit>,
-    /// The immutable commits to push that need a signature, in revset order — all of them.
+    /// The immutable commits to push that `revsets.git-sign-on-push` names, in revset order — all
+    /// of them.
     skipped: Vec<Commit>,
 }
 
-/// Whether sign-on-push signs `commit`: unsigned, and `should_sign` under `SignBehavior::Own`
-/// (`push.rs:922-926` @ v0.47.0).
-pub(crate) fn needs_signing(repo: &dyn jj_lib::repo::Repo) -> impl Fn(&Commit) -> bool {
-    let mut sign_settings = repo.base_repo().settings().sign_settings();
-    sign_settings.behavior = SignBehavior::Own;
-    move |commit: &Commit| !commit.is_signed() && sign_settings.should_sign(commit.store_commit())
+/// `revsets.git-sign-on-push` parsed in `workspace`'s revset context, as the CLI's
+/// `sign_commits_before_push` does (`push.rs:955-959` @ v0.47.1): its diagnostics land in `sink`
+/// under "In revset expression".
+///
+/// # Errors
+///
+/// - [`MutateError::Config`] — the value is not a string, or the revset aliases do not load.
+/// - [`MutateError::RevsetParseError`] — the revset does not parse.
+pub(crate) fn sign_on_push_revset(
+    workspace: &jj_lib::workspace::Workspace,
+    config: &StackedConfig,
+    sink: &mut Warnings,
+) -> Result<Arc<UserRevsetExpression>, MutateError> {
+    let text = crate::config::git_sign_on_push(config).map_err(cfg)?;
+    let parse_config = crate::revset::revset_config(config, sink).map_err(cfg)?;
+    crate::revset::parse_diagnosed(
+        workspace,
+        &parse_config,
+        (&text, crate::revset::IN_REVSET_EXPRESSION),
+        sink,
+    )
+    .map_err(rev)
 }
 
 /// The commits of `expression` against `repo`, through `prefixes`, in revset order.
@@ -1903,29 +1920,22 @@ pub(crate) fn commits_of(
         .collect()
 }
 
-/// What sign-on-push signs and skips for `plans` (the one computation the dry run's
-/// [`PushSignPlan`] and the real push share): the commits to push (`ready_to_push`, unioned)
-/// that need a signature, split by `immutable`. The sets resolve through `prefixes`, as the CLI's
-/// `attach_revset_evaluator` (`push.rs:934`, `:959`).
+/// What a push signs and skips for `plans` (the one computation the dry run's [`PushSignPlan`]
+/// and the real push share): the commits to push (`ready_to_push`, unioned) that `sign_on_push`
+/// names, split by `immutable`. The sets resolve through `prefixes`, as the CLI's
+/// `attach_revset_evaluator` (`push.rs:963`, `:987` @ v0.47.1).
 fn sign_sets(
     base: &ReadonlyRepo,
-    immutable: &Arc<UserRevsetExpression>,
+    (immutable, sign_on_push): (&Arc<UserRevsetExpression>, &Arc<UserRevsetExpression>),
     prefixes: &IdPrefixContext,
     plans: &[RemotePlan],
 ) -> Result<SignSets, MutateError> {
     let to_push = RevsetExpression::union_all(&plans.iter().map(|plan| ready_to_push(base, plan)).collect::<Vec<_>>());
-    let needs_signing = needs_signing(base);
-    let skipped = commits_of(base, &to_push.intersection(immutable), prefixes)?
-        .into_iter()
-        .filter(|commit| needs_signing(commit))
-        .collect();
-    let mut to_sign: Vec<Commit> = Vec::new();
-    for commit in commits_of(base, &to_push.minus(immutable), prefixes)? {
-        if needs_signing(&commit) && !to_sign.iter().any(|signed| signed.id() == commit.id()) {
-            to_sign.push(commit);
-        }
-    }
-    Ok(SignSets { to_sign, skipped })
+    let needs_signing = to_push.intersection(sign_on_push);
+    Ok(SignSets {
+        skipped: commits_of(base, &needs_signing.intersection(immutable), prefixes)?,
+        to_sign: commits_of(base, &needs_signing.minus(immutable), prefixes)?,
+    })
 }
 
 /// `commits` as [`UnsignedCommit`]s, their change-id prefixes against `prefixes` over `repo`.
@@ -1951,32 +1961,34 @@ pub(crate) fn unsigned_commits(
 }
 
 /// The dry run's [`PushSignPlan`] for `plans` (Story 11.30): what the real push would sign and
-/// skip, without signing.
+/// skip, without signing. `revsets.git-sign-on-push` is read and parsed here, into a throwaway
+/// sink.
 fn sign_plan(
-    base: &ReadonlyRepo,
-    immutable: &Arc<UserRevsetExpression>,
+    repo: &Repo,
+    (base, config, immutable): (&ReadonlyRepo, &StackedConfig, &Arc<UserRevsetExpression>),
     prefixes: &IdPrefixContext,
     plans: &[RemotePlan],
 ) -> Result<PushSignPlan, MutateError> {
-    let sets = sign_sets(base, immutable, prefixes, plans)?;
+    let sign_on_push = sign_on_push_revset(repo.workspace(), config, &mut Warnings::default())?;
+    let sets = sign_sets(base, (immutable, &sign_on_push), prefixes, plans)?;
     Ok(PushSignPlan {
         to_sign: unsigned_commits(base, prefixes, &sets.to_sign)?,
         skipped: unsigned_commits(base, prefixes, &sets.skipped)?,
     })
 }
 
-/// The CLI's `sign_commits_before_push` (`push.rs:912-1038`): the commits [`sign_sets`] finds to
-/// sign signed (`SignBehavior::Own`) and their descendants rebased, in `tx`; the skipped ones
-/// warned about (the first 11 listed through `templates.commit_summary` over the base repo);
-/// every remote's new targets remapped.
+/// The CLI's `sign_commits_before_push` (`push.rs:948-1066` @ v0.47.1): the commits [`sign_sets`]
+/// finds to sign signed (`SignBehavior::Force`) and their descendants rebased, in `tx`; the skipped
+/// ones warned about (the first 11 listed through `templates.commit_summary` over the base repo);
+/// every remote's new targets remapped. `sign_on_push` is the parsed `revsets.git-sign-on-push`.
 fn sign_before_push(
     tx: &mut Transaction,
-    (templates, prefixes): (&Templates<'_>, &IdPrefixContext),
+    (templates, prefixes, sign_on_push): (&Templates<'_>, &IdPrefixContext, &Arc<UserRevsetExpression>),
     plans: &mut [RemotePlan],
     sink: &mut Warnings,
 ) -> Result<Option<PushSigning>, MutateError> {
     let base = Arc::clone(tx.base_repo());
-    let sets = sign_sets(&base, templates.immutable(), prefixes, plans)?;
+    let sets = sign_sets(&base, (templates.immutable(), sign_on_push), prefixes, plans)?;
     let skipped: Vec<String> = sets
         .skipped
         .iter()
@@ -1996,7 +2008,7 @@ fn sign_before_push(
 
     let mut rewritten: HashMap<JjCommitId, JjCommitId> = HashMap::new();
     let mut rebased_descendants = 0;
-    let behavior = SignBehavior::Own;
+    let behavior = SignBehavior::Force;
     pollster::block_on(tx.repo_mut().transform_descendants(
         to_sign.clone(),
         async |rewriter: jj_lib::rewrite::CommitRewriter<'_>| {
@@ -2247,24 +2259,29 @@ pub(crate) fn git_push(
     // A dry run whose every explicit ref aborts has no update to describe.
     outcome.description = (!plan.nothing_changed()).then(|| description.clone());
     if args.dry_run {
-        // WHY `unwrap_or(false)`: the CLI's dry run never reads `git.sign-on-push`
-        // (`push.rs:567` @ v0.47.0), so a malformed value must not refuse the preview.
-        if plan.abort.is_none() && crate::config::git_sign_on_push(&ctx.config).unwrap_or(false) {
-            outcome.sign_plan = Some(sign_plan(tx.base_repo(), &ctx.immutable, &prefixes, &plan.remotes)?);
+        // WHY `.ok()`: the CLI's dry run never reads `revsets.git-sign-on-push` (`push.rs:566` @
+        // v0.47.1), so a value that does not read, parse or evaluate must not refuse the preview.
+        if plan.abort.is_none() {
+            let inputs = (tx.base_repo().as_ref(), &ctx.config, &ctx.immutable);
+            outcome.sign_plan = sign_plan(repo, inputs, &prefixes, &plan.remotes).ok();
         }
         outcome.failure = plan.abort.take();
         outcome.remotes = render(tx.repo(), &prefixes, plan.remotes, &HashMap::new())?;
         return Ok(outcome);
     }
 
-    if crate::config::git_sign_on_push(&ctx.config).map_err(cfg)? {
-        let templates = Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, repo.workspace());
-        outcome.signing = sign_before_push(&mut tx, (&templates, &prefixes), &mut plan.remotes, &mut ctx.warnings)?;
-        if outcome.signing.is_some() {
-            let (signed_op, push_tx) = finish_signing(repo, ctx, tx)?;
-            outcome.new_op_id = signed_op;
-            tx = push_tx;
-        }
+    let sign_on_push = sign_on_push_revset(repo.workspace(), &ctx.config, &mut ctx.warnings)?;
+    let templates = Templates::new(&ctx.config, &ctx.immutable, &ctx.template_startup, repo.workspace());
+    outcome.signing = sign_before_push(
+        &mut tx,
+        (&templates, &prefixes, &sign_on_push),
+        &mut plan.remotes,
+        &mut ctx.warnings,
+    )?;
+    if outcome.signing.is_some() {
+        let (signed_op, push_tx) = finish_signing(repo, ctx, tx)?;
+        outcome.new_op_id = signed_op;
+        tx = push_tx;
     }
     let pushed = push_remotes(&mut tx, &readonly, &plan.remotes, (args, progress, cancel), ctx)?;
     outcome.hints.extend(pushed.hints);

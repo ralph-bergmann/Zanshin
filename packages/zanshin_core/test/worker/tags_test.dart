@@ -94,8 +94,9 @@ void main() {
       Platform.environment['XDG_CONFIG_HOME'] ?? fail('XDG_CONFIG_HOME is not pinned — run via cargo make');
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
       final String at = (await handle.status()).workingCopyChangeId!;
-      expect(await handle.tagUnsigned('v1'), isEmpty, reason: 'sign-on-push is off');
+      expect(await handle.tagUnsigned('v1'), isEmpty, reason: 'revsets.git-sign-on-push is none()');
 
+      // The deprecated boolean, which jj migrates to `revsets.git-sign-on-push = "~signed() & mine()"`.
       await worker.configSet(
         const ConfigScopeTarget(ConfigScope.repo),
         'git.sign-on-push',

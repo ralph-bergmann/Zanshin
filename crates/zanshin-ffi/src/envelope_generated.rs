@@ -17528,8 +17528,8 @@ pub mod zanshin {
         pub enum TagUnsignedRequestOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// Arguments of `zanshin_tag_unsigned` (Story 11.30) — the unsigned commits `jj tag set NAME -r
-        /// REVISION` would make immutable, so `git.sign-on-push` would skip them.
+        /// Arguments of `zanshin_tag_unsigned` — the commits `jj tag set NAME -r REVISION` would make
+        /// immutable that `revsets.git-sign-on-push` names, so a later push would skip signing them.
         ///
         /// `name` is a DECODED name (ABSENT/EMPTY is refused with `jj.invalid_input`). `revision` ABSENT is
         /// `tag set`'s `-r` default `@`; present it is a jj reverse-hex CHANGE ID.
@@ -34182,7 +34182,7 @@ pub mod zanshin {
         pub enum PushSigningOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// What sign-on-push did: "Updated signatures of N commits." / "Rebased N descendant commits."
+        /// What signing before the push did: "Updated signatures of N commits." / "Rebased N descendant commits."
         /// Counts saturate at 4294967295.
         pub struct PushSigning<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
@@ -34461,7 +34461,7 @@ pub mod zanshin {
 
         /// Outcome of `zanshin_git_push` (Story 9.20): the plan per remote and ref, and after a real push
         /// what happened. `hints` are the hints a UI shows verbatim ("Pushing to the only existing remote:
-        /// …", the push-stats hints). `signing` ABSENT when sign-on-push did not run. `nothing_changed` =
+        /// …", the push-stats hints). `signing` ABSENT when the push signed nothing. `nothing_changed` =
         /// the CLI's "Nothing changed.". `recorded` = the push's operation was written; `description` is
         /// that operation's description (a dry run's: the one the real push would write; ABSENT when
         /// nothing changed); `new_op_id` the head after the call. `failure` ABSENT on full success.
@@ -34633,8 +34633,9 @@ pub mod zanshin {
                         .get::<::flatbuffers::ForwardsUOffset<PushFailure>>(GitPushResult::VT_FAILURE, None)
                 }
             }
-            /// What sign-on-push would sign and skip (Story 11.30): only on a dry run with
-            /// `git.sign-on-push` on, an update to push and no abort; ABSENT otherwise.
+            /// What the real push would sign and skip: only on a dry run with an update to push, no abort
+            /// and a `revsets.git-sign-on-push` that reads, parses and evaluates (EMPTY lists for the
+            /// default `none()`); ABSENT otherwise.
             #[inline]
             pub fn sign_plan(&self) -> Option<PushSignPlan<'a>> {
                 // Safety:
@@ -34816,7 +34817,7 @@ pub mod zanshin {
         pub enum UnsignedCommitOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// A commit that needs a signature and is, or would stay, unsigned (Story 11.30). `commit_id` is
+        /// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned. `commit_id` is
         /// the full hex, `change_id` reverse hex, `change_prefix_len` its shortest unique prefix's length.
         pub struct UnsignedCommit<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
@@ -34967,8 +34968,8 @@ pub mod zanshin {
         pub enum PushSignPlanOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// What sign-on-push would do to a push (Story 11.30): `to_sign` the mutable commits it signs,
-        /// `skipped` every immutable one that needs a signature (the "Skipped signing N immutable
+        /// What a push would sign: of the commits to push that `revsets.git-sign-on-push` names, `to_sign`
+        /// the mutable ones it signs, `skipped` every immutable one (the "Skipped signing N immutable
         /// commits" warning's, complete).
         pub struct PushSignPlan<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
@@ -35121,8 +35122,8 @@ pub mod zanshin {
         pub enum UnsignedCommitsOffset {}
         #[derive(Copy, Clone, PartialEq)]
 
-        /// Payload of `zanshin_tag_unsigned` (Story 11.30): the unsigned commits a tag would make
-        /// immutable, in revset order; EMPTY when `git.sign-on-push` is off.
+        /// Payload of `zanshin_tag_unsigned`: the commits `revsets.git-sign-on-push` names that a tag
+        /// would make immutable, in revset order; EMPTY for the default `none()`.
         pub struct UnsignedCommits<'a> {
             pub _tab: ::flatbuffers::Table<'a>,
         }

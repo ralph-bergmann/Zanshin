@@ -888,7 +888,7 @@ final class RepoHandle {
   /// [dryRun] answers the plan — the same planning the real push does: every
   /// matched remote's rows with their action, path (push / skip / abort),
   /// refusals and commit rejections — and writes nothing. The real push signs
-  /// with `git.sign-on-push`, pushes per remote and records an operation when
+  /// what `revsets.git-sign-on-push` names, pushes per remote and records an operation when
   /// every ref succeeded or one was exported. A push that fails once the
   /// network is involved is DATA (`GitPushResult.failure`); a refusal before
   /// the network throws.
@@ -2821,21 +2821,22 @@ final class RepoHandle {
     return _worker.tagSet(_handleId, names, revision: revision, allowMove: allowMove);
   }
 
-  /// The unsigned commits [tagSet] of [name] on [revision] (`null` = `@`)
-  /// would make immutable, so `git.sign-on-push` would skip them (Story 11.30).
+  /// The commits [tagSet] of [name] on [revision] (`null` = `@`) would make
+  /// immutable that `revsets.git-sign-on-push` names, so a later push would
+  /// skip signing them.
   ///
   /// The commits that become immutable with the tag set — jj-lib's immutable
   /// set with the tag in an uncommitted transaction, minus the one at head —
-  /// that are on no remote bookmark, unsigned and own, in revset order. Empty
-  /// when `git.sign-on-push` is off. Runs the pre-verb snapshot and writes
-  /// nothing else.
+  /// that are on no remote bookmark and that the revset names, in revset
+  /// order. Empty for the default `none()`. Runs the pre-verb snapshot and
+  /// writes nothing else.
   ///
   /// Throws [StateError] synchronously if the handle is already [_closed];
   /// throws [ArgumentError] on an interior NUL (U+0000); throws
   /// [ZanshinFfiException] on FFI errors (`ffi.invalid_handle`,
   /// `jj.invalid_input` — an empty name — `jj.change_not_found`,
-  /// `jj.revset_resolution_error`, `jj.config_error`, `jj.stale_working_copy`,
-  /// `jj.jj_lib_error`).
+  /// `jj.revset_parse_error`, `jj.revset_resolution_error`, `jj.config_error`,
+  /// `jj.stale_working_copy`, `jj.jj_lib_error`).
   Future<WarnedList<UnsignedCommit>> tagUnsigned(String name, {String? revision}) {
     if (_closed) {
       throw StateError('RepoHandle is already closed');

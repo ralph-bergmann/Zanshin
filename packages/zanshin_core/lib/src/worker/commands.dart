@@ -1797,9 +1797,9 @@ final class TagSetCommand extends WorkerCommand implements HandleScopedCommand {
   final bool allowMove;
 }
 
-/// Read the unsigned commits setting tag [name] on [revision] would make
-/// immutable, so `git.sign-on-push` would skip them, in the repo identified by
-/// [handleId] (Story 11.30).
+/// Read the commits `revsets.git-sign-on-push` names that setting tag [name] on
+/// [revision] would make immutable, so a push would skip signing them, in the
+/// repo identified by [handleId].
 ///
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTagUnsigned(raw, …)`, and replies with a `BufferResult` carrying

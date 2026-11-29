@@ -142,16 +142,18 @@ void main() {
     expect(same.hashCode, bookmarks.hashCode);
   });
 
-  test('pushConfig reads git.sign-on-push', () async {
+  test('pushConfig reads revsets.git-sign-on-push, a deprecated git.sign-on-push migrated', () async {
     final String? xdg = Platform.environment['XDG_CONFIG_HOME'];
     if (xdg == null || !xdg.endsWith('/target/test-xdg-config')) {
       fail('XDG_CONFIG_HOME is not pinned to target/test-xdg-config — run via `cargo make test-app`');
     }
     final (String path, _, RemoteSync sync) = await repo();
     final PushConfig configBefore = await sync.pushConfig();
+    expect(configBefore.signOnPushRevset, isNull, reason: "unset: jj's default none()");
     expect(configBefore.signOnPush, isFalse);
     await worker.configSet(const ConfigScopeTarget(ConfigScope.repo), 'git.sign-on-push', 'true', workspaceRoot: path);
     final PushConfig configAfter = await sync.pushConfig();
+    expect(configAfter.signOnPushRevset, '~signed() & mine()');
     expect(configAfter.signOnPush, isTrue);
   }, skip: unpinnedJjConfigSkip);
 }

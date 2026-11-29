@@ -267,7 +267,7 @@ abstract final class ZanshinWarningCode {
   /// `gitPush`: the remote rejected updates, e.g. in a hook (Story 9.20).
   static const pushRemoteRejected = 'jj.push_remote_rejected';
 
-  /// `git.sign-on-push` left immutable commits unsigned (Story 9.20).
+  /// `revsets.git-sign-on-push` named immutable commits, which the push left unsigned.
   static const pushSigningSkippedImmutable = 'jj.push_signing_skipped_immutable';
 
   /// `cloneRepo`'s exact `branches` names match no branch on the remote (Story 9.20).

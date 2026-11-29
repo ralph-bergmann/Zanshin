@@ -1985,9 +1985,11 @@ impl Repo {
     /// `--deleted` and the bare push (`revsets.git-push` with `remote` bound) / `-r` skip a refused
     /// ref or a rejected commit with a warning, explicitly named refs refuse the whole push — and
     /// the operation description is built. A dry run returns that plan and writes nothing beyond the
-    /// pre-verb snapshot's operation. A real push then signs (`git.sign-on-push`) — when it signed
-    /// anything, in an operation of its own, `sign commits before push`, which a failed push keeps
-    /// (`push.rs:583-608` @ v0.47.0; the `--change` / `--named` bookmarks move on to the push's
+    /// pre-verb snapshot's operation. A real push then signs the mutable commits to push that
+    /// `revsets.git-sign-on-push` names (default `none()`; `jj.push_signing_skipped_immutable` for
+    /// the immutable ones) — when it signed anything, in an operation of its own, `sign commits
+    /// before push`, which a failed push keeps (`push.rs:566-608` @ v0.47.1; the `--change` /
+    /// `--named` bookmarks move on to the push's
     /// transaction, so a failed push still drops them) — pushes remote by
     /// remote (progress as `"push"` [`crate::ProgressEvent`]s on `progress`; push progress arrives
     /// mostly as sideband text, so there are few or none), and records the operation when every
@@ -2030,7 +2032,8 @@ impl Repo {
     ///   explicitly named ref is refused, or would push a commit that is not ready (a real push).
     /// - [`crate::MutateError::RevsetParseError`] / [`crate::MutateError::RevsetResolutionError`] — a
     ///   revision does not parse or resolve (a `--named` one to exactly one commit), or
-    ///   `immutable_heads()` does not resolve at the commit check (with the CLI's hints).
+    ///   `immutable_heads()` does not resolve at the commit check (with the CLI's hints), or (a
+    ///   real push) `revsets.git-sign-on-push` does not parse or resolve.
     /// - [`crate::MutateError::Config`] — a key the push reads is malformed; or (`--change`, Story
     ///   9.51) `templates.git_push_bookmark` does not parse
     ///   (`Failed to parse template: …`) or renders a name that is not UTF-8 (`Invalid character in
@@ -3532,27 +3535,29 @@ impl Repo {
         )
     }
 
-    /// The unsigned commits [`Repo::tag_set`] of `name` on `revision` would make immutable, so
-    /// `git.sign-on-push` would skip them (Story 11.30). `revision` is `tag set`'s `-r` (`None` =
-    /// `@`).
+    /// The commits [`Repo::tag_set`] of `name` on `revision` would make immutable that
+    /// `revsets.git-sign-on-push` names, so a later push would skip signing them.
+    /// `revision` is `tag set`'s `-r` (`None` = `@`).
     ///
     /// The commits that become immutable when `name` points at `revision` — jj-lib's immutable set
     /// on an uncommitted transaction with the tag set, minus the immutable set at head — that are
-    /// on no remote bookmark (jj's `git` pseudo-remote counts as none), unsigned, and that
-    /// sign-on-push would sign (`SignBehavior::Own`), in revset order.
+    /// on no remote bookmark (jj's `git` pseudo-remote counts as none) and that the revset names,
+    /// in revset order.
     ///
-    /// The name check and the effective `git.sign-on-push` come BEFORE the snapshot: an empty name
-    /// refuses as [`Repo::tag_set`] does, and with sign-on-push off the read returns an empty list
-    /// without snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot (as
-    /// `tag set` would) and writes nothing else.
+    /// The name check and the effective `revsets.git-sign-on-push` come BEFORE the snapshot: an
+    /// empty name refuses as [`Repo::tag_set`] does, and with the revset `none()` (the default) the
+    /// read returns an empty list without snapshotting or resolving `revision`. Otherwise it runs
+    /// the pre-verb snapshot (as `tag set` would) and writes nothing else.
     ///
     /// # Errors
     ///
     /// - [`crate::MutateError::InvalidInput`] — `name` is empty (before the snapshot).
-    /// - [`crate::MutateError::Config`] — the config does not read, or `git.sign-on-push` is not a
-    ///   boolean.
+    /// - [`crate::MutateError::Config`] — the config does not read, or `revsets.git-sign-on-push`
+    ///   is not a string.
+    /// - [`crate::MutateError::RevsetParseError`] — `revsets.git-sign-on-push` does not parse.
     /// - [`crate::MutateError::ChangeNotFound`] / [`crate::MutateError::RevsetResolutionError`] —
-    ///   with sign-on-push on, `revision` does not resolve, or there is no `@` for its default.
+    ///   with a revset other than `none()`, `revision` does not resolve, or there is no `@` for its
+    ///   default, or the revset does not resolve.
     /// - [`crate::MutateError::Precondition`] — the pre-verb snapshot failed.
     /// - [`crate::MutateError::Backend`] — an underlying jj-lib failure.
     #[must_use = "the Result must be used; drop it explicitly if intentional"]
@@ -3566,7 +3571,9 @@ impl Repo {
             // Leaves the fix-up's warnings and no precondition report, as a refusal does.
             self.refuse_before_snapshot(cli_command::TAG_SET)?;
             let config = crate::config::load(self).map_err(crate::mutate::cfg)?;
-            if !crate::config::git_sign_on_push(&config).map_err(crate::mutate::cfg)? {
+            let sink = &mut crate::warning::Warnings::default();
+            let sign_on_push = crate::push::sign_on_push_revset(self.workspace(), &config, sink)?;
+            if matches!(sign_on_push.as_ref(), jj_lib::revset::RevsetExpression::None) {
                 return Ok(Vec::new());
             }
         }

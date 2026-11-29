@@ -236,15 +236,16 @@ fn is_signed(fx: &Fx, id: &ChangeId) -> bool {
     repo.store().get_commit(&commit_id).expect("commit").is_signed()
 }
 
-/// The tag read returns only the unsigned own commits the tag makes immutable: a commit on a
-/// remote bookmark, a signed one and one by another author stay out; it writes no operation.
+/// The tag read returns only the commits the tag makes immutable that `revsets.git-sign-on-push`
+/// names — here `~signed() & mine()`: a commit on a remote bookmark, a signed one and one by
+/// another author stay out; it writes no operation.
 #[test]
-fn unsigned_lists_the_own_unsigned_commits_a_tag_makes_immutable() {
+fn unsigned_lists_the_commits_the_revset_names_that_a_tag_makes_immutable() {
     let mut fx = base();
     let (on_remote, other_author, signed) = (fx.a.clone(), fx.b.clone(), fx.c.clone());
     // `behavior = "own"` signs the descendants the author change below rebases (C and D).
     for (name, value) in [
-        ("git.sign-on-push", "true"),
+        ("revsets.git-sign-on-push", "~signed() & mine()"),
         ("signing.backend", "test"),
         ("signing.behavior", "own"),
     ] {
@@ -283,7 +284,8 @@ fn unsigned_lists_the_own_unsigned_commits_a_tag_makes_immutable() {
     assert!(local_tag(&fx.root, "v1").is_absent(), "the tag is not set");
 }
 
-/// Without `git.sign-on-push` the tag read is empty; an empty name refuses.
+/// With the default `revsets.git-sign-on-push` (`none()`) the tag read is empty; an empty name
+/// refuses.
 #[test]
 fn unsigned_is_empty_without_sign_on_push() {
     let mut fx = base();
@@ -293,18 +295,32 @@ fn unsigned_is_empty_without_sign_on_push() {
     assert_eq!(invalid_reason(&err).0, "tag name must not be empty");
 }
 
-/// A `git.sign-on-push` that is not a boolean is a config error.
+/// A `revsets.git-sign-on-push` that is not a string is a config error, one that does not parse a
+/// revset parse error; a deprecated `git.sign-on-push` that is not a boolean fails its migration,
+/// so the repo does not even open (the CLI's "Migration failed" for every command).
 #[test]
 fn unsigned_with_a_malformed_sign_on_push_is_a_config_error() {
-    let mut fx = base();
+    for (value, config_error) in [("1", true), ("(", false)] {
+        let mut fx = base();
+        set_repo_config(&fx.root, "revsets.git-sign-on-push", value);
+        fx.reopen();
+        let c = fx.c.clone();
+        let err = fx.repo.tag_unsigned("v1", Some(&c)).expect_err("malformed");
+        if config_error {
+            assert!(matches!(err, MutateError::Config { .. }), "{value}: {err:?}");
+        } else {
+            assert!(matches!(err, MutateError::RevsetParseError { .. }), "{value}: {err:?}");
+        }
+    }
+    let fx = base();
     set_repo_config(&fx.root, "git.sign-on-push", "\"maybe\"");
-    fx.reopen();
-    let c = fx.c.clone();
-    let err = fx.repo.tag_unsigned("v1", Some(&c)).expect_err("malformed");
-    assert!(matches!(err, MutateError::Config { .. }), "{err:?}");
+    let Err(err) = zanshin_jj::Repo::open(&fx.root) else {
+        panic!("a failed migration refuses the open");
+    };
+    assert!(err.to_string().contains("Migration failed"), "{err}");
 }
 
-/// Sign-on-push off: the read neither snapshots a dirty working copy nor resolves `revision`.
+/// The default `none()`: the read neither snapshots a dirty working copy nor resolves `revision`.
 #[test]
 fn unsigned_without_sign_on_push_writes_no_snapshot() {
     let mut fx = base();
@@ -379,9 +395,10 @@ fn unsigned_counts_no_git_ref_as_a_remote_in_a_colocated_repo() {
     assert_eq!(unsigned, [at.0]);
 }
 
-/// Turns on `git.sign-on-push` with the `test` backend in the repo config.
+/// Sets `revsets.git-sign-on-push` to `~signed() & mine()` with the `test` backend in the repo
+/// config.
 fn enable_sign_on_push(root: &Path) {
-    set_repo_config(root, "git.sign-on-push", "true");
+    set_repo_config(root, "revsets.git-sign-on-push", "~signed() & mine()");
     set_repo_config(root, "signing.backend", "test");
 }
 

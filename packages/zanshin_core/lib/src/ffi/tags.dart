@@ -49,8 +49,8 @@ Uint8List zanshinTagSet(int rawHandle, List<String> names, {String? revision, bo
 
 /// Call `zanshin_tag_unsigned` with the raw `u64` handle and a
 /// `TagUnsignedRequest` request buffer, and return the FlatBuffers `Envelope`
-/// bytes (Story 11.30): the unsigned commits setting tag [name] on [revision]
-/// (`null` = `@`) would make immutable, so sign-on-push would skip them.
+/// bytes: the commits `revsets.git-sign-on-push` names that setting tag [name]
+/// on [revision] (`null` = `@`) would make immutable, so a push skips them.
 Uint8List zanshinTagUnsigned(int rawHandle, String name, {String? revision}) {
   rejectInteriorNul(name, 'name');
   rejectInteriorNul(revision, 'revision');

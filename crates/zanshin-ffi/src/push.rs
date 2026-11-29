@@ -365,7 +365,7 @@ pub(crate) fn unsigned_commits_vector<'b>(
 /// transaction: the remotes resolve, `--change` / `--named` bookmarks are created, each remote's
 /// refs are classified — the bare push / `-r` / `--all` / `--tracked` / `--deleted` skip a refused
 /// ref or a rejected commit with a warning, explicitly named refs refuse the whole push — and a
-/// real push signs (`git.sign-on-push`), pushes remote by remote and records the operation when
+/// real push signs the commits to push that `revsets.git-sign-on-push` names, pushes remote by remote and records the operation when
 /// every ref succeeded or at least one was exported. A dry run returns the plan and writes nothing
 /// beyond the snapshot's operation.
 ///
@@ -395,7 +395,8 @@ pub(crate) fn unsigned_commits_vector<'b>(
 /// - `jj.push_ref_refused` / `jj.push_commit_rejected` — an explicitly named ref is refused, or
 ///   would push a commit that is not ready (a real push); the CLI's text in `context`.
 /// - `jj.revset_parse_error` / `jj.revset_resolution_error` — a revision does not parse or resolve,
-///   or `immutable_heads()` does not resolve at the commit check (with the CLI's hints).
+///   or `immutable_heads()` does not resolve at the commit check (with the CLI's hints), or (a
+///   real push) `revsets.git-sign-on-push` does not parse or resolve.
 /// - `jj.config_error` — a key the push reads is malformed; or (`--change`, Story 9.51)
 ///   `templates.git_push_bookmark` does not parse or renders a name that is not UTF-8 or is empty —
 ///   the CLI's text ("Failed to parse template: …", "Invalid character in bookmark name", "Empty
@@ -573,7 +574,8 @@ mod tests {
         assert_eq!(row.after_change_prefix_len(), 3);
     }
 
-    /// No sign plan (sign-on-push off, a real push) is an ABSENT field on the wire.
+    /// No sign plan (a real push, or a sign-on-push revset that does not read) is an ABSENT field
+    /// on the wire.
     #[test]
     fn an_absent_sign_plan_stays_absent() {
         let bytes = ok_git_push_result(

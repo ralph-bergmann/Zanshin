@@ -1173,7 +1173,9 @@ fn an_empty_push_bookmark_name_refuses() {
     assert_eq!(w.head_op(), before);
 }
 
-const SIGN_ON_PUSH: &str = "[git]\nsign-on-push = true\n\n[signing]\nbackend = \"test\"\n";
+/// The `test` signing backend and a sign-on-push revset — what the deprecated
+/// `git.sign-on-push = true` migrates to.
+const SIGN_ON_PUSH: &str = "[revsets]\ngit-sign-on-push = \"~signed() & mine()\"\n\n[signing]\nbackend = \"test\"\n";
 
 impl World {
     /// Whether the one commit `revset` names is signed.
@@ -1222,6 +1224,85 @@ fn sign_on_push_signs_the_commits_to_push() {
     assert_eq!(outcome.new_op_id, w.head_op());
 }
 
+/// The default `revsets.git-sign-on-push` is `none()`: with a signing backend configured, the
+/// real push still signs nothing and writes only the push's operation.
+#[test]
+fn the_default_sign_on_push_revset_signs_nothing() {
+    let mut w = world();
+    w.add_repo_config("[signing]\nbackend = \"test\"\n");
+    let third = advance_main(&mut w);
+    let outcome = w.push(&GitPushArgs::default()).expect("push");
+    assert_eq!(outcome.signing, None);
+    assert_eq!(w.remote_refs()["refs/heads/main"], third, "pushed as it was");
+    assert!(!w.is_signed(&third));
+    assert_eq!(w.op_descriptions(1), ["push bookmark main to git remote origin"]);
+}
+
+/// The push signs exactly the commits to push that `revsets.git-sign-on-push` names — here by
+/// bookmark — and re-signs them (`SignBehavior::Force`, `push.rs:1016` @ v0.47.1).
+#[test]
+fn a_sign_on_push_revset_signs_the_commits_it_names() {
+    let mut w = world();
+    w.add_repo_config("[revsets]\ngit-sign-on-push = \"main\"\n\n[signing]\nbackend = \"test\"\n");
+    let main = w.hex("main");
+    let third = w.commit(&[&main], "third.txt", "third");
+    let fourth = w.commit(&[&third], "fourth.txt", "fourth");
+    test_helpers::set_local_bookmark(&w.root, "main", &[&fourth]);
+    w.reopen();
+    w.new_wc_on(&[&fourth]);
+    let outcome = w.push(&GitPushArgs::default()).expect("push");
+    let signing = outcome.signing.expect("signed");
+    assert_eq!(signing.updated_signatures, 1, "only the commit main names");
+    assert_eq!(signing.rebased_descendants, 1, "@ is rebased onto it");
+    let pushed = w.remote_refs()["refs/heads/main"].clone();
+    assert!(w.is_signed(&pushed));
+    assert!(!w.is_signed(&format!("{pushed}-")), "its parent is not named");
+}
+
+/// A deprecated `git.sign-on-push` is migrated as the CLI migrates it: `true` becomes
+/// `revsets.git-sign-on-push = "~signed() & mine()"` (and warns), `false` becomes `none()`.
+#[test]
+fn a_deprecated_git_sign_on_push_is_migrated() {
+    for (value, signs) in [(true, true), (false, false)] {
+        let mut w = world();
+        w.add_repo_config(&format!(
+            "[git]\nsign-on-push = {value}\n\n[signing]\nbackend = \"test\"\n"
+        ));
+        advance_main(&mut w);
+        let outcome = w.push(&GitPushArgs::default()).expect("push");
+        assert_eq!(outcome.signing.is_some(), signs, "sign-on-push = {value}");
+        let target = if value { "\"~signed() & mine()\"" } else { "\"none()\"" };
+        let deprecated = w
+            .warnings()
+            .into_iter()
+            .find(|(kind, _)| *kind == WarningKind::ConfigDeprecated)
+            .map(|(_, message)| message)
+            .expect("warned");
+        assert!(
+            deprecated.contains("git.sign-on-push") && deprecated.contains(target),
+            "{deprecated}"
+        );
+    }
+}
+
+/// A `revsets.git-sign-on-push` that does not parse refuses the real push before the network,
+/// as the CLI's `parse_revset` does; one that is not a string is a config error.
+#[test]
+fn a_malformed_sign_on_push_revset_refuses_the_push() {
+    for (toml, parse_error) in [("git-sign-on-push = \"(\"", true), ("git-sign-on-push = 1", false)] {
+        let mut w = world();
+        w.add_repo_config(&format!("[revsets]\n{toml}\n"));
+        let third = advance_main(&mut w);
+        let err = w.push(&GitPushArgs::default()).expect_err("refused");
+        if parse_error {
+            assert!(matches!(err, MutateError::RevsetParseError { .. }), "{err:?}");
+        } else {
+            assert!(matches!(err, MutateError::Config { .. }), "{err:?}");
+        }
+        assert_ne!(w.remote_refs()["refs/heads/main"], third, "nothing pushed");
+    }
+}
+
 /// Story 11.30: the dry run names the commit sign-on-push would sign — through the one function
 /// the real push signs from — and the real push afterwards signs exactly it.
 #[test]
@@ -1253,7 +1334,8 @@ fn the_dry_run_plans_what_sign_on_push_signs() {
 }
 
 /// Story 11.30: a tag on the head makes every commit to push immutable — the dry run plans them as
-/// skipped and nothing to sign; without sign-on-push, and when nothing changed, there is no plan.
+/// skipped and nothing to sign; the default `none()` plans nothing, and when nothing changed there
+/// is no plan.
 #[test]
 fn the_dry_run_plans_the_skipped_immutable_commits() {
     let dry = GitPushArgs {
@@ -1262,7 +1344,11 @@ fn the_dry_run_plans_the_skipped_immutable_commits() {
     };
     let mut off = world();
     advance_main(&mut off);
-    assert_eq!(off.push(&dry).expect("dry run").sign_plan, None, "sign-on-push off");
+    assert_eq!(
+        off.push(&dry).expect("dry run").sign_plan,
+        Some(zanshin_jj::PushSignPlan::default()),
+        "none() signs nothing"
+    );
 
     let mut w = world();
     w.add_repo_config(SIGN_ON_PUSH);
@@ -1286,20 +1372,22 @@ fn the_dry_run_plans_the_skipped_immutable_commits() {
     assert_eq!(aborted.sign_plan, None, "an abort has no plan");
 }
 
-/// Story 11.30: a `git.sign-on-push` that is not a boolean does not refuse the dry run; it only
-/// has no plan.
+/// A `revsets.git-sign-on-push` that is not a string, does not parse or does not
+/// resolve does not refuse the dry run (the CLI's dry run never reads it); it only has no plan.
 #[test]
 fn the_dry_run_has_no_plan_for_a_malformed_sign_on_push() {
-    let mut w = world();
-    w.add_repo_config("[git]\nsign-on-push = \"maybe\"\n");
-    advance_main(&mut w);
-    let dry = w
-        .push(&GitPushArgs {
-            dry_run: true,
-            ..Default::default()
-        })
-        .expect("dry run");
-    assert_eq!(dry.sign_plan, None);
+    for value in ["1", "\"(\"", "\"nowhere\""] {
+        let mut w = world();
+        w.add_repo_config(&format!("[revsets]\ngit-sign-on-push = {value}\n"));
+        advance_main(&mut w);
+        let dry = w
+            .push(&GitPushArgs {
+                dry_run: true,
+                ..Default::default()
+            })
+            .expect("dry run");
+        assert_eq!(dry.sign_plan, None, "{value}");
+    }
 }
 
 /// A push that fails after signing keeps the signatures — the `sign commits before push`
@@ -1688,9 +1776,7 @@ fn a_partial_success_with_an_export_records() {
 fn sign_on_push_lists_the_immutable_commits_it_skips() {
     for summary in ["", "[templates]\ncommit_summary = 'commit_id.short() ++ \" custom\"'\n"] {
         let mut w = world();
-        w.add_repo_config(&format!(
-            "[git]\nsign-on-push = true\n\n[signing]\nbackend = \"test\"\n\n{summary}"
-        ));
+        w.add_repo_config(&format!("{SIGN_ON_PUSH}\n{summary}"));
         let third = advance_main(&mut w);
         // A tag makes `third` immutable (`builtin_immutable_heads()` holds `tags()`).
         test_helpers::set_tag(&w.root, "v2", &[&third]);

@@ -117,9 +117,10 @@
 //!
 //! Still absent: the `--config`/`--config-file` command-line layer (Zanshin has no CLI args).
 //! Every resolved stack goes through `jj_lib::config::migrate` with the CLI's
-//! `default_config_migrations()` (`cli/src/config.rs:972-1052` @ v0.46.0; Story 9.9), as the CLI's
-//! `run_internal` migrates after every resolution: one rule, `fix.tools.<name>.line-range-arg` →
-//! `line-range-args` (to be removed in jj 0.51), its descriptions the start of a call's
+//! `default_config_migrations()` (`cli/src/config.rs:980-1074` @ v0.47.1), as the CLI's
+//! `run_internal` migrates after every resolution: two rules, `fix.tools.<name>.line-range-arg` →
+//! `line-range-args` (to be removed in jj 0.51) and `git.sign-on-push` →
+//! `revsets.git-sign-on-push` (to be removed in jj 0.52), their descriptions the start of a call's
 //! `jj.config_deprecated` warnings. Re-check it at every pin bump, together with
 //! `maybe_migrate_legacy_config`'s TODO (jj 0.49 is to stop
 //! migrating the legacy files automatically and only warn). `resolve` runs with the CLI command
@@ -170,11 +171,12 @@ use crate::Repo;
 /// (`enabled-branches = []`, `disabled-branches = []`) is verbatim from
 /// `cli/src/config/misc.toml:20-22` (Story 9.49 — the bookmarks `commit` advances; an empty
 /// `enabled-branches` is the feature off, and jj-lib has no default for either key). Story 9.20
-/// adds the rest of the CLI's `[git]` table — `object-hash`, `private-commits`, `sign-on-push`
-/// and `track-default-bookmark-on-clone`, verbatim from `cli/src/config/misc.toml:29-32` (init
-/// and clone's object hash, push's commit checks and signing, clone's tracked default bookmark)
-/// — and `revsets.git-push` from `cli/src/config/revsets.toml:8` (push's default targets); jj-lib
-/// has a default for none of them. The template defaults are NOT here: they are taken from jj-cli
+/// adds the rest of the CLI's `[git]` table — `object-hash`, `private-commits` and
+/// `track-default-bookmark-on-clone`, verbatim from `cli/src/config/misc.toml:29-31` @ v0.47.1
+/// (init and clone's object hash, push's commit checks, clone's tracked default bookmark) — and
+/// `revsets.git-push` and `revsets.git-sign-on-push` from `cli/src/config/revsets.toml:8-9` @
+/// v0.47.1 (push's default targets and the commits a push signs); jj-lib has a default for none of
+/// them. The template defaults are NOT here: they are taken from jj-cli
 /// itself ([`CLI_DEFAULTS`], Stories 9.51 and 9.54).
 ///
 /// Since Story 9.54 every jj-cli default layer sits BELOW this one, so each key here repeats a
@@ -199,6 +201,7 @@ use crate::Repo;
 const BUILTIN_CONFIG_TOML: &str = r#"
 [revsets]
 git-push = "remote_bookmarks(remote=exact:remote)..@"
+git-sign-on-push = "none()"
 log = "present(@) | ancestors(immutable_heads().., 2) | trunk()"
 log-graph-prioritize = "present(@)"
 
@@ -215,7 +218,6 @@ auto-update-stale = false
 colocate = true
 object-hash = "sha1"
 private-commits = "none()"
-sign-on-push = false
 track-default-bookmark-on-clone = true
 
 [experimental-advance-branches]
@@ -1098,18 +1100,19 @@ pub(crate) fn same_resolution(a: &StackedConfig, b: &StackedConfig) -> bool {
 /// migration's description, in layer order — `jj_lib::config::migrate`'s result.
 pub(crate) type Deprecations = Vec<(ConfigSource, String)>;
 
-/// Applies the CLI's `default_config_migrations()` to `config` (`cli/src/config.rs:972-1052` @
-/// v0.46.0, applied by `CliRunner::run_internal` after every resolution, `cli_util.rs:4646-4740`;
-/// Story 9.9): today one rule, `fix.tools.<name>.line-range-arg` → `line-range-args` (the CLI
-/// drops it in jj 0.51 — re-check at every pin bump).
+/// Applies the CLI's `default_config_migrations()` to `config` (`cli/src/config.rs:980-1074` @
+/// v0.47.1, applied by `CliRunner::run_internal` after every resolution, `cli_util.rs:4646-4740`):
+/// today two rules, `fix.tools.<name>.line-range-arg` → `line-range-args` (the CLI
+/// drops it in jj 0.51) and `git.sign-on-push` → `revsets.git-sign-on-push` (dropped in jj 0.52)
+/// — re-check at every pin bump.
 ///
 /// # Errors
 ///
-/// - [`ConfigError::Load`] — a layer could not be rewritten, or a `line-range-arg` is not a
-///   string: the CLI's config error "Migration failed" with its cause, and its hint naming the
-///   file it is in.
+/// - [`ConfigError::Load`] — a layer could not be rewritten, a `line-range-arg` is not a string
+///   or a `git.sign-on-push` is not a boolean: the CLI's config error "Migration failed" with its
+///   cause, and its hint naming the file it is in.
 fn migrate(config: &mut StackedConfig) -> Result<Deprecations, ConfigError> {
-    jj_lib::config::migrate(config, &[line_range_arg_rule()]).map_err(|e| ConfigError::Load {
+    jj_lib::config::migrate(config, &[line_range_arg_rule(), sign_on_push_rule()]).map_err(|e| ConfigError::Load {
         reason: error_text(&e),
         hints: check_file_hint(e.source_path.as_deref()),
     })
@@ -1131,6 +1134,16 @@ fn line_range_arg_rule() -> ConfigMigrationRule {
         },
         line_range_arg_apply,
     )
+}
+
+/// The CLI's rule for the deprecated boolean `git.sign-on-push` (`cli/src/config.rs:1059-1072` @
+/// v0.47.1), verbatim: `true` becomes `revsets.git-sign-on-push = "~signed() & mine()"`, `false`
+/// becomes `"none()"`.
+fn sign_on_push_rule() -> ConfigMigrationRule {
+    ConfigMigrationRule::rename_update_value("git.sign-on-push", "revsets.git-sign-on-push", |old_value| {
+        let value = old_value.as_bool().ok_or("expected a boolean")?;
+        Ok(if value { "~signed() & mine()" } else { "none()" }.into())
+    })
 }
 
 /// The apply half of [`line_range_arg_rule`], a named fn so a test can run it on a layer `matches`
@@ -1879,15 +1892,16 @@ pub(crate) fn git_track_default_bookmark_on_clone(config: &StackedConfig) -> Res
         .map_err(|e| value_error(&e))
 }
 
-/// Reads the effective `git.sign-on-push` (Story 9.20) — the CLI's `get_bool` in `jj git push`
-/// (`cli/src/commands/git/push.rs:566` @ v0.46.0). Its default `false` is
-/// [`BUILTIN_CONFIG_TOML`]'s (the CLI's `config/misc.toml:31`).
+/// Reads the effective `revsets.git-sign-on-push` revset TEXT — the commits a push signs, the
+/// CLI's `get_string` in `jj git push`'s `sign_commits_before_push` (`push.rs:956-959` @ v0.47.1).
+/// Its default `"none()"` is [`BUILTIN_CONFIG_TOML`]'s (the CLI's `config/revsets.toml:9`); a
+/// deprecated `git.sign-on-push` reaches it through [`migrate`].
 ///
 /// # Errors
 ///
-/// - [`ConfigError::Load`] — the value is not a boolean (the key is named).
-pub(crate) fn git_sign_on_push(config: &StackedConfig) -> Result<bool, ConfigError> {
-    config.get("git.sign-on-push").map_err(|e| value_error(&e))
+/// - [`ConfigError::Load`] — the value is not a string (the key is named).
+pub(crate) fn git_sign_on_push(config: &StackedConfig) -> Result<String, ConfigError> {
+    config.get("revsets.git-sign-on-push").map_err(|e| value_error(&e))
 }
 
 /// Reads the effective `git.private-commits` revset TEXT (Story 9.20) — the CLI's `get_string` in

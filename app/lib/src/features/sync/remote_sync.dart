@@ -28,7 +28,7 @@ abstract interface class RemoteSync {
   /// `jj git push` as [request] says (a dry run while [PushRequest.dryRun]).
   NetworkOperation<GitPushResult> push(PushRequest request);
 
-  /// What the Push sheet says about the config: `git.sign-on-push` and the effective `revsets.git-push`.
+  /// What the Push sheet says about the config: the effective `revsets.git-sign-on-push` and `revsets.git-push`.
   Future<PushConfig> pushConfig();
 
   /// `jj bookmark track` of the `NAME@REMOTE` [symbols] (`RepoHandle.bookmarkTrack`; the Push sheet's Track fix-it,
@@ -45,11 +45,20 @@ abstract interface class RemoteSync {
 /// The config the Push sheet names (Story 11.8 item 7).
 @immutable
 class PushConfig {
-  /// [signOnPush] and the [gitPushRevset].
-  const PushConfig({this.signOnPush = false, this.gitPushRevset});
+  /// The [signOnPushRevset] and the [gitPushRevset].
+  const PushConfig({this.signOnPushRevset, this.gitPushRevset});
 
-  /// `git.sign-on-push`: the push signs commits and rebases their descendants.
-  final bool signOnPush;
+  /// `revsets.git-sign-on-push`, the commits the push signs (it rebases their descendants); null when unset (jj's
+  /// default `none()`) or unread. A deprecated `git.sign-on-push` arrives here migrated, as jj migrates it.
+  final String? signOnPushRevset;
+
+  /// Whether the push can sign anything: [signOnPushRevset] is read and not jj's default `none()`.
+  // shortcut: a text compare, so a revset that only evaluates to nothing still counts; a dry run's sign plan says
+  // what it signs.
+  bool get signOnPush => switch (signOnPushRevset?.trim()) {
+    null || 'none()' => false, // l10n-ignore: jj's default revset
+    _ => true,
+  };
 
   /// `revsets.git-push`, the bare push's revset; null when unread.
   final String? gitPushRevset;
@@ -265,9 +274,8 @@ class RepoRemoteSync implements RemoteSync {
 
   @override
   Future<PushConfig> pushConfig() async {
-    final String? sign = await _config('git.sign-on-push'); // l10n-ignore: jj config name
     return PushConfig(
-      signOnPush: sign == 'true',
+      signOnPushRevset: tomlStringValue(await _config('revsets.git-sign-on-push')), // l10n-ignore: jj config name
       gitPushRevset: tomlStringValue(await _config('revsets.git-push')), // l10n-ignore: jj config name
     );
   }

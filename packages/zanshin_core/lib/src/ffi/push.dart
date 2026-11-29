@@ -374,7 +374,7 @@ final class PushCreatedBookmark {
   final String changeId;
 }
 
-/// What `git.sign-on-push` did.
+/// What signing before the push did (`revsets.git-sign-on-push`).
 final class PushSigning {
   const PushSigning({required this.updatedSignatures, required this.rebasedDescendants});
 
@@ -385,8 +385,8 @@ final class PushSigning {
   final int rebasedDescendants;
 }
 
-/// A commit that needs a signature and is, or would stay, unsigned (Story
-/// 11.30): one of sign-on-push's sets, or a commit a tag would make immutable.
+/// A commit `revsets.git-sign-on-push` names that is, or would stay, unsigned:
+/// one of a push's signing sets, or a commit a tag would make immutable.
 final class UnsignedCommit {
   const UnsignedCommit({required this.commitId, required this.changeId, required this.changePrefixLen});
 
@@ -400,15 +400,16 @@ final class UnsignedCommit {
   final int changePrefixLen;
 }
 
-/// What `git.sign-on-push` would do to a push (Story 11.30), from a dry run.
+/// What the real push would sign, from a dry run: the commits to push that
+/// `revsets.git-sign-on-push` names.
 final class PushSignPlan {
   const PushSignPlan({required this.toSign, required this.skipped});
 
-  /// The mutable commits to push the push would sign.
+  /// The mutable commits to push the revset names: the push signs them.
   final List<UnsignedCommit> toSign;
 
-  /// The immutable commits to push that need a signature: the push skips them
-  /// and they go out unsigned. Complete.
+  /// The immutable commits to push the revset names: the push skips them and
+  /// they go out unsigned. Complete.
   final List<UnsignedCommit> skipped;
 }
 
@@ -453,11 +454,12 @@ final class GitPushResult {
   /// Hints to show verbatim.
   final List<String> hints;
 
-  /// What sign-on-push did; `null` when it signed nothing.
+  /// What signing before the push did; `null` when it signed nothing.
   final PushSigning? signing;
 
-  /// What sign-on-push would sign and skip; only on a dry run with
-  /// `git.sign-on-push` on, an update to push and no abort, else `null`.
+  /// What the real push would sign and skip; only on a dry run with an update
+  /// to push, no abort and a `revsets.git-sign-on-push` that reads, parses and
+  /// evaluates (empty lists for the default `none()`), else `null`.
   final PushSignPlan? signPlan;
 
   /// The CLI's "Nothing changed."

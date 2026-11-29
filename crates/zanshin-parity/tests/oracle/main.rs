@@ -242,6 +242,9 @@ parity!(
     push_all_one_remote_left_empty,
     push_all_with_bookmark_refused,
     push_all_with_bookmark_refused_dirty_wc,
+    push_sign_on_push_revset,
+    push_sign_on_push_malformed,
+    push_sign_on_push_deprecated,
     describe_empty_trailers,
     describe_broken_template,
     new_description,
@@ -584,7 +587,7 @@ fn defined_ids() -> BTreeSet<&'static str> {
 #[test]
 fn every_scenario_has_a_test() {
     assert_eq!(SCENARIO_IDS.iter().copied().collect::<BTreeSet<_>>(), defined_ids());
-    assert_eq!(SCENARIO_IDS.len(), 508);
+    assert_eq!(SCENARIO_IDS.len(), 511);
 }
 
 #[test]

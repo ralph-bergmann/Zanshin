@@ -2696,7 +2696,7 @@ ZanshinBuf *zanshin_op_integrate(uint64_t handle,
  * transaction: the remotes resolve, `--change` / `--named` bookmarks are created, each remote's
  * refs are classified — the bare push / `-r` / `--all` / `--tracked` / `--deleted` skip a refused
  * ref or a rejected commit with a warning, explicitly named refs refuse the whole push — and a
- * real push signs (`git.sign-on-push`), pushes remote by remote and records the operation when
+ * real push signs the commits to push that `revsets.git-sign-on-push` names, pushes remote by remote and records the operation when
  * every ref succeeded or at least one was exported. A dry run returns the plan and writes nothing
  * beyond the snapshot's operation.
  *
@@ -2726,7 +2726,8 @@ ZanshinBuf *zanshin_op_integrate(uint64_t handle,
  * - `jj.push_ref_refused` / `jj.push_commit_rejected` — an explicitly named ref is refused, or
  *   would push a commit that is not ready (a real push); the CLI's text in `context`.
  * - `jj.revset_parse_error` / `jj.revset_resolution_error` — a revision does not parse or resolve,
- *   or `immutable_heads()` does not resolve at the commit check (with the CLI's hints).
+ *   or `immutable_heads()` does not resolve at the commit check (with the CLI's hints), or (a
+ *   real push) `revsets.git-sign-on-push` does not parse or resolve.
  * - `jj.config_error` — a key the push reads is malformed; or (`--change`, Story 9.51)
  *   `templates.git_push_bookmark` does not parse or renders a name that is not UTF-8 or is empty —
  *   the CLI's text ("Failed to parse template: …", "Invalid character in bookmark name", "Empty
@@ -4474,17 +4475,18 @@ ZanshinBuf *zanshin_status(uint64_t handle);
 ZanshinBuf *zanshin_tags(uint64_t handle);
 
 /**
- * The unsigned commits `jj tag set NAME -r REVISION` would make immutable, in the repo identified
- * by `handle` — so `git.sign-on-push` would skip them (Story 11.30).
+ * The commits `jj tag set NAME -r REVISION` would make immutable that `revsets.git-sign-on-push`
+ * names, in the repo identified by `handle` — so a later push would skip signing them.
  *
  * The arguments cross as a `TagUnsignedRequest` `FlatBuffers` request buffer: `name` is a DECODED
  * tag name; `revision` ABSENT is `tag set`'s `-r` default `@`, present a jj reverse-hex CHANGE ID.
  * The commits that become immutable with the tag set (jj-lib's immutable set on an uncommitted
  * transaction, minus the one at head), on no remote bookmark (jj's `git` pseudo-remote counts as
- * none), unsigned and own (`SignBehavior::Own`), in revset order. The name check and the effective
- * `git.sign-on-push` come before the snapshot: with sign-on-push off the call returns EMPTY without
- * snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and writes nothing
- * else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on success.
+ * none), that the revset names, in revset order. The name check and the effective
+ * `revsets.git-sign-on-push` come before the snapshot: with the default `none()` the call returns
+ * EMPTY without snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and
+ * writes nothing else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on
+ * success.
  *
  * # Errors
  * - `ffi.null_pointer` — `data` is a null pointer.
@@ -4492,12 +4494,14 @@ ZanshinBuf *zanshin_tags(uint64_t handle);
  *   `kind` is not `TagUnsigned`.
  * - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
  * - `jj.invalid_input` — `name` is empty or absent (before the snapshot).
- * - `jj.change_not_found` — with sign-on-push on, `revision` is malformed, unknown or hidden; the
- *   id in `context`.
- * - `jj.revset_resolution_error` — with sign-on-push on, no `@` for `revision`'s default, or
- *   `revision` is ambiguous.
- * - `jj.config_error` — `git.sign-on-push` is not a boolean, or the refresh or pre-verb snapshot
- *   faults as for `zanshin_bookmark_move`.
+ * - `jj.change_not_found` — with a revset other than `none()`, `revision` is malformed, unknown or
+ *   hidden; the id in `context`.
+ * - `jj.revset_parse_error` — `revsets.git-sign-on-push` does not parse.
+ * - `jj.revset_resolution_error` — with a revset other than `none()`, no `@` for `revision`'s
+ *   default, `revision` is ambiguous, or the revset does not resolve.
+ * - `jj.config_error` — `revsets.git-sign-on-push` is not a string (or a deprecated
+ *   `git.sign-on-push` not a boolean), or the refresh or pre-verb snapshot faults as for
+ *   `zanshin_bookmark_move`.
  * - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
  * - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
  *
@@ -4508,7 +4512,9 @@ ZanshinBuf *zanshin_tags(uint64_t handle);
  * duration of the call.
  * The returned token must be freed exactly once via `zanshin_buffer_free_token`.
  */
-ZanshinBuf *zanshin_tag_unsigned(uint64_t handle, const uint8_t *data, uintptr_t len);
+ZanshinBuf *zanshin_tag_unsigned(uint64_t handle,
+                                 const uint8_t *data,
+                                 uintptr_t len);
 
 /**
  * Create or move local tags, in the repo referenced by `handle` — the CLI's `jj tag set` (Story

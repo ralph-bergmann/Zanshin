@@ -890,7 +890,53 @@ pub fn push_scenarios() -> Vec<Scenario> {
             |repo, _, _| push_change_at(repo),
             |_| strings(&["git", "push", "-c", "@"]),
         ),
+        // The commits to push that `revsets.git-sign-on-push` names are rewritten before the push
+        // (`sign commits before push`), the immutable ones warned about; with no signing backend
+        // the rewrite adds no signature.
+        push(
+            "push_sign_on_push_revset",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&["config", "set", "--repo", "revsets.git-sign-on-push", "all()"]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
+        // A `revsets.git-sign-on-push` that does not parse refuses the real push.
+        push(
+            "push_sign_on_push_malformed",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&["config", "set", "--repo", "revsets.git-sign-on-push", "("]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
+        // The deprecated `git.sign-on-push = true` migrates to `~signed() & mine()`, with a warning.
+        push(
+            "push_sign_on_push_deprecated",
+            &[
+                Step::Git(&["init", "-q", "--bare", "../remote.git"]),
+                Step::Jj(&["git", "remote", "add", "origin", "../remote.git"]),
+                Step::Jj(&["config", "set", "--repo", "git.sign-on-push", "true"]),
+            ],
+            |repo, _, _| push_bookmark(repo),
+            |_| strings(&["git", "push", "-b", "b-mark"]),
+        ),
     ]
+}
+
+/// `jj git push -b b-mark`.
+fn push_bookmark(repo: &mut zanshin_jj::Repo) -> Outcome {
+    push_outcome(
+        repo,
+        &GitPushArgs {
+            bookmarks: strings(&["b-mark"]),
+            ..GitPushArgs::default()
+        },
+    )
 }
 
 /// `git push -c @` through Zanshin.

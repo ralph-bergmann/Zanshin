@@ -205,17 +205,18 @@ fn unsigned_to_envelope(commits: &[UnsignedCommit], report: &crate::envelope::Ca
     finish_envelope(b, fbs::Payload::UnsignedCommits, Some(payload.as_union_value()), report)
 }
 
-/// The unsigned commits `jj tag set NAME -r REVISION` would make immutable, in the repo identified
-/// by `handle` — so `git.sign-on-push` would skip them (Story 11.30).
+/// The commits `jj tag set NAME -r REVISION` would make immutable that `revsets.git-sign-on-push`
+/// names, in the repo identified by `handle` — so a later push would skip signing them.
 ///
 /// The arguments cross as a `TagUnsignedRequest` `FlatBuffers` request buffer: `name` is a DECODED
 /// tag name; `revision` ABSENT is `tag set`'s `-r` default `@`, present a jj reverse-hex CHANGE ID.
 /// The commits that become immutable with the tag set (jj-lib's immutable set on an uncommitted
 /// transaction, minus the one at head), on no remote bookmark (jj's `git` pseudo-remote counts as
-/// none), unsigned and own (`SignBehavior::Own`), in revset order. The name check and the effective
-/// `git.sign-on-push` come before the snapshot: with sign-on-push off the call returns EMPTY without
-/// snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and writes nothing
-/// else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on success.
+/// none), that the revset names, in revset order. The name check and the effective
+/// `revsets.git-sign-on-push` come before the snapshot: with the default `none()` the call returns
+/// EMPTY without snapshotting or resolving `revision`. Otherwise it runs the pre-verb snapshot and
+/// writes nothing else. Returns a `FlatBuffers` `Envelope` carrying an `UnsignedCommits` payload on
+/// success.
 ///
 /// # Errors
 /// - `ffi.null_pointer` — `data` is a null pointer.
@@ -223,12 +224,14 @@ fn unsigned_to_envelope(commits: &[UnsignedCommit], report: &crate::envelope::Ca
 ///   `kind` is not `TagUnsigned`.
 /// - `ffi.invalid_handle` — `handle` is `0` (null) or the borrow yields `None`.
 /// - `jj.invalid_input` — `name` is empty or absent (before the snapshot).
-/// - `jj.change_not_found` — with sign-on-push on, `revision` is malformed, unknown or hidden; the
-///   id in `context`.
-/// - `jj.revset_resolution_error` — with sign-on-push on, no `@` for `revision`'s default, or
-///   `revision` is ambiguous.
-/// - `jj.config_error` — `git.sign-on-push` is not a boolean, or the refresh or pre-verb snapshot
-///   faults as for `zanshin_bookmark_move`.
+/// - `jj.change_not_found` — with a revset other than `none()`, `revision` is malformed, unknown or
+///   hidden; the id in `context`.
+/// - `jj.revset_parse_error` — `revsets.git-sign-on-push` does not parse.
+/// - `jj.revset_resolution_error` — with a revset other than `none()`, no `@` for `revision`'s
+///   default, `revision` is ambiguous, or the revset does not resolve.
+/// - `jj.config_error` — `revsets.git-sign-on-push` is not a string (or a deprecated
+///   `git.sign-on-push` not a boolean), or the refresh or pre-verb snapshot faults as for
+///   `zanshin_bookmark_move`.
 /// - `jj.stale_working_copy` — the pre-verb snapshot found the working copy stale.
 /// - `jj.jj_lib_error` — an underlying jj-lib failure; detail in `context`.
 ///

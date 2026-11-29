@@ -298,8 +298,10 @@ class _DemoSync implements RemoteSync {
   Future<List<String>> remoteNames() async => names;
 
   @override
-  Future<PushConfig> pushConfig() async =>
-      PushConfig(gitPushRevset: 'remote_bookmarks(remote=origin)..@', signOnPush: signSkips);
+  Future<PushConfig> pushConfig() async => PushConfig(
+    gitPushRevset: 'remote_bookmarks(remote=origin)..@',
+    signOnPushRevset: signSkips ? '~signed() & mine()' : null,
+  );
 
   @override
   NetworkOperation<GitFetchResult> fetch() => NetworkOperation<GitFetchResult>(
