@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:zanshin_core/src/ffi/graph.dart';
 import 'package:zanshin_core/src/ffi/log_defaults.dart';
 import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 
@@ -131,7 +132,7 @@ Future<void> _bench(String path, String label) async {
 }
 
 /// `(min, median)` ms of [measured], from issuing it to its reply.
-Future<(double, double)> _measure(Future<Object?> Function() measured) async {
+Future<(double, double)> _measure(AsyncValueGetter<Object?> measured) async {
   final samples = <int>[];
   for (var r = 0; r < _warmup + _runs; r++) {
     final sw = Stopwatch()..start();

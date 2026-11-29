@@ -25,6 +25,7 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/git.dart';
 import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
 import 'package:zanshin_core/src/ffi/remotes.dart' show Remote;
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
@@ -341,7 +342,7 @@ void main() {
     test('gitColocation_on_a_native_workspace_surfaces_jj_not_a_git_repo', () async {
       final RepoHandle handle = await worker.initRepo(tempDir.path, backend: 0);
 
-      for (final Future<Object> Function() call in [
+      for (final AsyncValueGetter<Object> call in [
         handle.gitColocationStatus,
         handle.gitColocationEnable,
         handle.gitColocationDisable,

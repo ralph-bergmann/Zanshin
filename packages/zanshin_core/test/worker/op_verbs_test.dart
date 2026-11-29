@@ -16,6 +16,7 @@ import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
 import 'package:zanshin_core/src/ffi/op_log.dart';
 import 'package:zanshin_core/src/ffi/status.dart' show WorkingCopyStatus;
 import 'package:zanshin_core/src/ffi/warning.dart' show ZanshinWarningCode;
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
@@ -238,7 +239,7 @@ void main() {
       final int id = other.handleId;
       await other.close();
 
-      for (final Future<Object?> Function() call in [
+      for (final AsyncValueGetter<Object?> call in [
         () => worker.redo(id),
         () => worker.opShow(id),
         () => worker.opDiff(id),

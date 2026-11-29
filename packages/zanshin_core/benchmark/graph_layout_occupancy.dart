@@ -19,6 +19,7 @@
 import 'dart:io';
 
 import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 
@@ -97,7 +98,7 @@ Future<void> _bench(String path, String store) async {
 
 /// `(min, median)` µs from issuing [measured] — right after issuing [ahead], when given — to its
 /// reply; [ahead] is awaited after each run.
-Future<(int, int)> _measure(Future<void> Function() measured, Future<Object?> Function()? ahead) async {
+Future<(int, int)> _measure(AsyncCallback measured, AsyncValueGetter<Object?>? ahead) async {
   final samples = <int>[];
   for (var r = 0; r < _warmup + _runs; r++) {
     final Future<Object?>? blocker = ahead?.call();

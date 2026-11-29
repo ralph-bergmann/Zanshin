@@ -2,6 +2,7 @@
 
 import 'dart:typed_data';
 
+import '../void_callback.dart';
 import 'graph_grid_view.dart';
 import 'layout_input.dart';
 import 'layout_request.dart';
@@ -66,9 +67,6 @@ int freeStep(int tPrev, int t, int utcOffsetMin) {
   return pitch;
 }
 
-/// Runs when a timed phase of the layout has ended, so a caller can time each phase.
-typedef LayoutPhaseEnd = void Function();
-
 /// Lays out [input] (docs/graph-layout.md §4) in [mode] and returns the grid buffer [GraphGridView]
 /// reads.
 ///
@@ -88,7 +86,7 @@ Uint8List computeGraphGrid(
   LayoutInput input, {
   required LayoutMode mode,
   StackInput? stacks,
-  LayoutPhaseEnd? onPhaseEnd,
+  VoidCallback? onPhaseEnd,
 }) {
   validateLayoutInput(input);
   if (stacks != null) {

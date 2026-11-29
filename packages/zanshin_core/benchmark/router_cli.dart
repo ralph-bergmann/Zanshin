@@ -29,6 +29,7 @@ import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
 import 'package:zanshin_core/src/graph_layout/layout_request.dart';
 import 'package:zanshin_core/src/graph_layout/router.dart';
+import 'package:zanshin_core/src/void_callback.dart';
 
 import '../test/graph_layout/support/router_scan.dart';
 import '../test/graph_layout/support/spec_json.dart';
@@ -50,7 +51,7 @@ void main(List<String> args) {
     if (args.isEmpty) {
       throw _Exit2('missing command');
     }
-    final void Function(List<String>) run = switch (args.first) {
+    final ValueSetter<List<String>> run = switch (args.first) {
       'check' => _check,
       'bench' => _bench,
       _ => throw _Exit2('unknown command "${args.first}"'),

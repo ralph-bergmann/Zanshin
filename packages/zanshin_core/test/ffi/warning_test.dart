@@ -50,6 +50,7 @@ import 'package:zanshin_core/src/ffi/workspace.dart'
         decodeWorkspaceAddEnvelope,
         decodeWorkspaceListEnvelope,
         decodeWorkspaceRootEnvelope;
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/responses.dart' show ZanshinFfiException;
 
 /// The two warnings every "carries them" case puts on the wire, in this order.
@@ -465,7 +466,7 @@ final Matcher _throwsBare = throwsA(
 typedef _Case = ({
   String name,
   fbs.PayloadTypeId type,
-  Object? Function() data,
+  ValueGetter<Object?> data,
   List<ZanshinWarning> Function(Uint8List) read,
 });
 

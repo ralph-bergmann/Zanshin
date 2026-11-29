@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:meta/meta.dart';
 
+import '../void_callback.dart';
 import '../worker/responses.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
@@ -34,7 +35,10 @@ final class Diagnostics {
 }
 
 /// Typedef for the DI-provided factory that calls the Rust diagnostics FFI.
-typedef GetDiagnostics = Diagnostics Function();
+///
+/// The name must stay: it is the inject.dart binding key the app names, so it must not be unwrapped to
+/// `ValueGetter<Diagnostics>`.
+typedef GetDiagnostics = ValueGetter<Diagnostics>;
 
 /// DI module that provides the [GetDiagnostics] factory as a singleton.
 ///

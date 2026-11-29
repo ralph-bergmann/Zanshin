@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 
+import '../void_callback.dart';
 import '../worker/responses.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
@@ -102,9 +103,6 @@ ZanshinRawEvent decodeEventEnvelope(Uint8List bytes) {
 // notifications, per project-context's "no special-case channels" rule.
 ffi.NativeCallable<NativeTokenCallback>? _callable;
 
-/// Receives each event Rust sends to the worker isolate.
-typedef ZanshinEventSink = void Function(ZanshinRawEvent event);
-
 /// Create the `NativeCallable.listener`, register its native function pointer
 /// as the process-global event sink, and forward every decoded event to
 /// [onEvent].
@@ -118,7 +116,7 @@ typedef ZanshinEventSink = void Function(ZanshinRawEvent event);
 /// replacing `_callable` would orphan the previous `NativeCallable`, and an
 /// unclosed listener keeps its isolate alive forever. Production registers
 /// exactly once per worker; a second call is a programming error.
-void registerEventSink(ZanshinEventSink onEvent) {
+void registerEventSink(ValueSetter<ZanshinRawEvent> onEvent) {
   if (_callable != null) {
     throw StateError('registerEventSink: a sink is already registered in this isolate — closeEventSink() first');
   }
@@ -151,7 +149,7 @@ void closeEventSink() {
   _callable = null;
 }
 
-void _handleNativeEvent(ZanshinEventSink onEvent, ffi.Pointer<ZanshinBuf> token) {
+void _handleNativeEvent(ValueSetter<ZanshinRawEvent> onEvent, ffi.Pointer<ZanshinBuf> token) {
   try {
     final Uint8List bytes = readToken(token);
     onEvent(decodeEventEnvelope(bytes));

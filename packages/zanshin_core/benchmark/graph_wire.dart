@@ -31,6 +31,7 @@ import 'dart:typed_data';
 
 import 'package:flat_buffers/flat_buffers.dart' as fb;
 import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/void_callback.dart';
 import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 
@@ -59,10 +60,10 @@ Future<void> main(List<String> args) async {
 // ── Timing ───────────────────────────────────────────────────────────────────
 
 /// `(min, median)` in microseconds over [_runs] timed runs after [_warmup].
-(int, int) _measure(void Function() f) => _measureWith(() {}, (_) => f());
+(int, int) _measure(VoidCallback f) => _measureWith(() {}, (_) => f());
 
 /// [_measure] with an untimed per-run [setup] whose result [f] receives.
-(int, int) _measureWith<S>(S Function() setup, void Function(S) f) {
+(int, int) _measureWith<S>(ValueGetter<S> setup, ValueSetter<S> f) {
   for (var i = 0; i < _warmup; i++) {
     f(setup());
   }
@@ -78,7 +79,7 @@ Future<void> main(List<String> args) async {
 }
 
 /// [_measure] for an asynchronous [f].
-Future<(int, int)> _measureAsync(Future<void> Function() f) async {
+Future<(int, int)> _measureAsync(AsyncCallback f) async {
   for (var i = 0; i < _warmup; i++) {
     await f();
   }

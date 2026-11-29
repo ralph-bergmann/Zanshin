@@ -28,6 +28,7 @@ import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
 import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/void_callback.dart';
 
 import '../test/graph_layout/support/spec_json.dart';
 
@@ -49,7 +50,7 @@ void main(List<String> args) {
       throw _Exit2('missing command');
     }
     // The command first: an unknown one is named as such, not as a flag error.
-    final void Function(_Cli) run = switch (args.first) {
+    final ValueSetter<_Cli> run = switch (args.first) {
       'layout' => _layout,
       'bench' => _bench,
       _ => throw _Exit2('unknown command "${args.first}"'),

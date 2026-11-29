@@ -63,6 +63,7 @@ import '../graph_layout/graph_grid_view.dart' show GraphGridView;
 import '../graph_layout/layout_input.dart' show maxUtcOffsetMin;
 import '../graph_layout/layout_reply.dart' show decodeGraphLayoutReplyInternal, layOutTopology;
 import '../graph_layout/layout_request.dart' show LayoutContractException, LayoutMode;
+import '../void_callback.dart';
 
 import 'commands.dart';
 import 'correlation.dart';
@@ -81,12 +82,6 @@ typedef _WorkerInit = (SendPort, SendPort, SendPort, bool, bool);
 
 /// Builds a command that carries [commandId], the id its reply answers to.
 typedef WorkerCommandBuild = WorkerCommand Function(int commandId);
-
-/// The handle id a network call's progress events carry; null until the handle is known.
-typedef _HandleIdRead = int? Function();
-
-/// Sends a network call's command and completes with its result.
-typedef _NetworkStart<T> = Future<T> Function();
 
 /// The main-isolate interface to the single long-running worker isolate
 /// (AR-AD-4, Story 3.9).
@@ -3673,14 +3668,15 @@ class ZanshinWorker {
 
   /// Sends a network call's command through [start] and wraps it as a
   /// [NetworkOperation] (Story 9.52): its `progress` is [events] filtered by
-  /// [operation] and the handle id [handleId] answers, subscribed BEFORE the
-  /// command goes out so no event is missed. A closed worker fails the result
-  /// with a [StateError], as every command's future does.
+  /// [operation] and the handle id [handleId] answers (null until the handle is
+  /// known), subscribed BEFORE the command goes out so no event is missed. A
+  /// closed worker fails the result with a [StateError], as every command's
+  /// future does.
   NetworkOperation<T> _networkOperation<T>({
     required int commandId,
     required String operation,
-    required _HandleIdRead handleId,
-    required _NetworkStart<T> start,
+    required ValueGetter<int?> handleId,
+    required AsyncValueGetter<T> start,
   }) {
     final progress = StreamController<ProgressEvent>();
     final StreamSubscription<RepoEvent> subscription = _eventsController.stream.listen((event) {
@@ -5751,14 +5747,8 @@ final class _NetworkHandleAnnouncement {
   final int handleId;
 }
 
-/// Runs a command on the worker.
-typedef _CommandDispatch = void Function(WorkerCommand command);
-
 /// Answers the command [commandId] with [error].
 typedef _CommandError = void Function(int commandId, Object error);
-
-/// Frees the worker's sessions; runs once no network call is in flight.
-typedef _Shutdown = void Function();
 
 /// Runs a network call with the cancel [token] on a helper isolate and completes with its reply bytes.
 typedef _NetworkCall = Future<Uint8List> Function(int token);
@@ -5768,9 +5758,6 @@ typedef _NetworkReply = void Function(Uint8List bytes, int token);
 
 /// Answers a network call that threw [error]; [token] is the call's cancel token.
 typedef _NetworkFailure = void Function(Object error, int token);
-
-/// One step of answering a network call; a throw in it still answers the command.
-typedef _AnswerStep = void Function();
 
 /// The worker's serialization of network calls (Story 9.52).
 ///
@@ -5790,7 +5777,9 @@ typedef _AnswerStep = void Function();
 final class _NetworkScheduler {
   _NetworkScheduler(this._dispatch, this._answerError);
 
-  final _CommandDispatch _dispatch;
+  /// Runs a command on the worker.
+  final ValueSetter<WorkerCommand> _dispatch;
+
   final _CommandError _answerError;
   final Set<int> _busy = {};
   final Map<int, Queue<WorkerCommand>> _waiting = {};
@@ -5798,7 +5787,9 @@ final class _NetworkScheduler {
   final Set<int> _cancelledWhileQueued = {};
   var _inFlight = 0;
   var _shuttingDown = false;
-  _Shutdown? _whenIdle;
+
+  /// Frees the worker's sessions; runs once no network call is in flight.
+  VoidCallback? _whenIdle;
 
   /// Runs [command] now, or queues it behind its handle's network call.
   void accept(WorkerCommand command) {
@@ -5837,7 +5828,7 @@ final class _NetworkScheduler {
     }
     // A throw while answering (a decode, say) still answers — `internal.dispatch_error` — and the
     // handle is released below either way.
-    void answer(_AnswerStep step) {
+    void answer(VoidCallback step) {
       try {
         step();
       } catch (e) {
@@ -5855,7 +5846,7 @@ final class _NetworkScheduler {
             _drain(handleId);
           }
           if (_inFlight == 0) {
-            final void Function()? idle = _whenIdle;
+            final VoidCallback? idle = _whenIdle;
             _whenIdle = null;
             idle?.call();
           }
@@ -5887,7 +5878,7 @@ final class _NetworkScheduler {
   /// Cancels every network call — running or still to start — and runs
   /// [shutdown] once none is in flight, so no session is freed while a helper
   /// still uses it.
-  void shutDown(_Shutdown shutdown) {
+  void shutDown(VoidCallback shutdown) {
     _shuttingDown = true;
     _tokens.values.forEach(repo_ffi.zanshinNetworkCancel);
     if (_inFlight == 0) {
@@ -5994,13 +5985,10 @@ Uint8List _invalidHandleEnvelope(int handleId) => fbs.EnvelopeObjectBuilder(
   ),
 ).toBytes();
 
-/// Hands out the next free handle id.
-typedef _IdAllocator = int Function();
-
 /// Handle open/init/clone/convert FFI bytes: store the raw handle plus the
 /// session-id event-demux mapping and reply with [HandleResult] — carrying the ok
 /// envelope, whose report main decodes (Story 9.33) — on success, or forward the
-/// error envelope as [BufferResult].
+/// error envelope as [BufferResult]. [nextId] hands out the next free handle id.
 void _replyRepoOp(
   Uint8List bytes,
   int commandId,
@@ -6008,7 +5996,7 @@ void _replyRepoOp(
   Map<int, int> sessionToId,
   SendPort responseSP,
   Logger log,
-  _IdAllocator nextId,
+  ValueGetter<int> nextId,
 ) {
   final env = fbs.Envelope(bytes);
   if (env.ok && env.dataType == fbs.PayloadTypeId.RepoHandle) {
