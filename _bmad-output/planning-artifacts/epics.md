@@ -16176,3 +16176,273 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 **Related:** 12.9a, 12.9b.
 
 ---
+
+## Epic 13: All code follows the lint rules
+
+> **Granularity:** backlog-level, like Epics 9–12. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
+>
+> **Tags:** as in Epic 12. `[lint]`: code that changes only to satisfy a lint rule. `[UI]`: the change touches widgets, so the story checks the touched windows in the running catalogue.
+>
+> **Added 2026-11-29 (Ralph, console session).** Since 2026-11-26 the gate failed only on findings in code changed after the commit `ZANSHIN_LINT_SINCE`; older code kept its findings. Ralph wants all code to follow the rules, with an `ignore` or `exclude` only as an exception.
+
+**Decisions (Ralph, 2026-11-29):**
+- **13.a No exemption for older code.** `ZANSHIN_LINT_SINCE` and the `git blame` step of `cargo xtask dart-analyze` are gone; the `*-analyze` steps fail on every finding. The gate is red until this epic is done.
+- **13.b Every `extra_lints` rule reports a warning** (`../lints`, every `LintCode` has `severity: DiagnosticSeverity.WARNING`, checked by its `test/severity_test.dart`). An agent that skips infos sees a warning.
+- **13.c Sharper rule options** (root `analysis_options.yaml`): `avoid_returning_widgets` skips `test/` and `integration_test/` (a test builds its tree in helper functions); `prefer_moving_to_variable` skips `app/widgetbook/` (a use case reads each knob where it uses it) and the target `ZsType` (only static constants). `avoid_undisposed_instances` still applies to tests: `addTearDown(x.dispose)` fixes a finding and the rule finds real leaks.
+
+**Findings 2026-11-29** (`dart analyze --plugins` from the repo root, after the options of 13.c): 1,893.
+
+| Rule | Findings | Where |
+|---|---|---|
+| `prefer_moving_to_variable` | 478 | `app/lib` 410, `zanshin_ui` 49, `zanshin_core` 14, `zanshin_settings` 5 |
+| `prefer_typedefs_for_callbacks` | 300 | `app/lib` 151, `app/test` 81, `zanshin_core` 28, `app/widgetbook` 18, `zanshin_ui` 17, others 5 |
+| `member_ordering` | 292 | `app/lib` 85, `app/test` 80, `zanshin_core` 62, `zanshin_ui` 56, others 9 |
+| `avoid_long_functions` | 264 | the three size rules together: 398 functions |
+| `avoid_high_cognitive_complexity` | 226 | (`app/lib` 180, graph 115 of them; `zanshin_ui` 68; `zanshin_core` 62; |
+| `avoid_high_cyclomatic_complexity` | 106 | the app's tests and catalogue 34); one function can break all three |
+| `avoid_undisposed_instances` | 77 | `app/test` 66, `app/widgetbook` 6, `zanshin_ui` 3, `app/lib` 2 |
+| `avoid_returning_widgets` | 50 | `app/lib` 36, `app/widgetbook` 10, `zanshin_ui` 4 |
+| `prefer_match_file_name` | 43 | `zanshin_core` 42 (31 in `lib/src/ffi`), `app/lib/main.dart` |
+| `prefer_widget_private_members` | 38 | `app/lib` 22, `zanshin_ui` 14, `app/widgetbook` 2 |
+| `avoid_constructing_injected_class` | 9 | `app/lib` (settings 7, the menu bar, `OperationChangesView`) |
+| the rest | 10 | `avoid_single_child_column_or_row` 4, `prefer_extracting_callbacks` 3, `comment_references`, `unnecessary_ignore`, `prefer_expression_function_bodies` |
+
+**House rules for this epic.**
+- **No change of behaviour**, as in Epic 12: these stories move code. They change nothing a user sees and nothing a test asserts. Existing tests change only where a symbol is renamed or a file moves, or where 13.4 adds a `dispose`. A `[UI]` story checks the windows it touches in the running catalogue with Marionette.
+- **Who owns which finding.** 13.1–13.5 own their rules in every file. 13.6–13.11 own the three size rules (`avoid_long_functions`, `avoid_high_cognitive_complexity`, `avoid_high_cyclomatic_complexity`) in their files. A story leaves no finding it owns and adds no finding of any rule, since the gate counts them all.
+- **How to shrink a function.** In a widget, extract widgets, not methods (`avoid_returning_widgets`, project-context.md). Elsewhere, extract private functions or methods with names that say what they do. A controller or view model stays decoupled from its view (decision 12.i). A typedef that Flutter already declares (`VoidCallback`, `AsyncCallback`, `ValueChanged<T>`, `ValueGetter<T>`) is used where it matches; `zanshin_core` has no Flutter and declares its own.
+- **Ignores.** Every `// ignore:` names the rule (`extra_lints/<rule>`) and gives the reason in the same comment. Epic 12's accepted reasons hold. Any other ignore is a question for Ralph, asked with a proposal; the story lists every ignore it adds.
+- **The gate between stories.** The gate stays red until 13.11 is done. Inside a `/story-loop`, the stories check with targeted runs and the full gate runs once at the end, so a loop that should end green runs the whole epic. Outside a loop, a story checks this: `cargo make --allow-private test-<pkg>-analyze` of the packages it touches lists none of the findings it owns, and `flutter test` (or `dart test`) of those packages is green. 13.11 ends with a green `cargo make test-full`.
+
+**Sequencing.** 13.1 → 13.2 → 13.3 → 13.4 → 13.5 → 13.6–13.10 in any order → 13.11. The mechanical stories come first and one after another, because each touches many files. The refactors follow on the sorted code; 13.11 comes last because the app's tests and the catalogue use the refactored code.
+
+---
+
+### Story 13.1: Members sorted; the small rules [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** `member_ordering` has 292 findings, 114 of them a test's `main` below its private helpers. The plugin sorts like its quick fix with a tool. Five small rules have ten findings between them.
+
+**Scope.**
+1. `member_ordering` in all seven packages: `dart run /Users/ralph.bergmann/development/projects/privat/lints/bin/sort_members.dart app packages` from the repo root, then `dart format` on the same folders. Review the diff for comments that described a neighbour and for field initializers that depend on each other's order (lints README, `member_ordering`).
+2. `avoid_single_child_column_or_row` (4), `prefer_extracting_callbacks` (3), `comment_references` (`app/lib/src/features/graph/graph_actions.dart`), `unnecessary_ignore` (`app/lib/src/features/settings/settings_window.dart`), `prefer_expression_function_bodies` (`app/lib/src/features/sync/remote_sync.dart`).
+
+**Non-goals.** The other rules (13.2–13.11).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- `dart analyze` lists none of these six rules in the seven packages.
+- `flutter test` / `dart test` is green in the seven packages, with the same number of tests as before.
+
+**Related:** Story 12.1 (the first sort).
+
+---
+
+### Story 13.2: Typedefs for callbacks [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** `prefer_typedefs_for_callbacks` reports 300 inline function types in fields, parameters, type arguments and return types. Many match a typedef Flutter already declares (`Future<void> Function()` → `AsyncCallback`, `bool Function()` → `ValueGetter<bool>`).
+
+**Scope.**
+1. Every finding in the seven packages. Use the Flutter typedef that the message names; it needs `package:flutter/foundation.dart`. Otherwise add a typedef named for what the callback does, next to the type that uses it, or reuse one the package already has. A function type that repeats across files gets one typedef.
+2. `zanshin_core` has no Flutter: it declares its own typedefs.
+
+**Non-goals.** Other rules. Renaming callbacks.
+
+**Depends on.** 13.1.
+
+**Witnesses.**
+- `dart analyze` lists no `prefer_typedefs_for_callbacks` in the seven packages.
+- `flutter test` / `dart test` is green in the seven packages.
+
+**Related:** 13.1.
+
+---
+
+### Story 13.3: Repeated expressions in a variable — `prefer_moving_to_variable` [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 478 findings outside tests and the catalogue: `app/lib` 410, `zanshin_ui` 49, `zanshin_core` 14, `zanshin_settings` 5. They read the same value several times in one function: `context.l10n` (31 times), a model's or controller's field, `ZsColors.of(context)`.
+
+**Scope.**
+1. Move a repeated expression into a local variable.
+2. A value that a callback reads later (a controller's text, a notifier's value) or that changes between two reads stays a new read: take a second variable named for the new state, or an ignore with its reason (lints README, `prefer_moving_to_variable`, Tips).
+
+**Non-goals.** Other rules. Tests and the catalogue (excluded, decision 13.c).
+
+**Depends on.** 13.2.
+
+**Witnesses.**
+- `dart analyze` lists no `prefer_moving_to_variable` in the seven packages.
+- `flutter test` / `dart test` is green in the seven packages.
+
+**Related:** Story 12.2.
+
+---
+
+### Story 13.4: Widgets — disposed instances, private members, no widget helpers, injected classes [UI]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** Four widget rules with 174 findings. `avoid_undisposed_instances` (77) found leaks in `app/lib` and `zanshin_ui` (a `FocusNode` in `zs_segmented.dart` and `zs_toast.dart`, a `CurvedAnimation` in `graph_stack_popover.dart`, the `GraphChildDelegate` in `graph_viewport.dart`); in `app/test` (66) the tests create `GraphCardController`s, `_Rig`s and view models nobody disposes. `prefer_widget_private_members` (38) reports public members of widgets and `State`s, `avoid_returning_widgets` (50, outside tests) helpers that return a widget, and `avoid_constructing_injected_class` (9) injected classes built by hand.
+
+**Scope.**
+1. `avoid_undisposed_instances`: keep the instance and dispose it where its owner is disposed; in a test, `addTearDown(x.dispose)`.
+2. `prefer_widget_private_members`: make the member private, or move it to the controller that owns it.
+3. `avoid_returning_widgets` in `app/lib`, `app/widgetbook` and `zanshin_ui`: a helper becomes a widget of its own.
+4. `avoid_constructing_injected_class`: `SettingsWindow` builds its tabs and pages by hand (`settings_window.dart`, `settings_general_tab.dart`, `settings_project_tab.dart`), as do `zanshin_window_host.dart` (`AppMenuBar`) and `undo_timeline_rail_item.dart` (`OperationChangesView`). Each gets the class from the graph, as Story 12.3 did with `@assistedInject`.
+
+**Non-goals.** Other rules. The size rules (13.6–13.11).
+
+**Depends on.** 13.3.
+
+**Witnesses.**
+- `dart analyze` lists none of these four rules in the seven packages.
+- `flutter test` is green in `app` and `zanshin_ui`.
+- Marionette: the segmented control, a toast, the stack popover, the menu bar, every Settings tab and the undo timeline's operation changes look and behave as before.
+
+**Related:** Story 12.3.
+
+---
+
+### Story 13.5: Files named after their first type — `prefer_match_file_name` [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 43 findings: 42 in `zanshin_core` (31 in `lib/src/ffi`, where a file such as `bookmarks.dart` starts with a small enum like `BookmarkSortKey` before the type it is named for), and `app/lib/main.dart` (`MainComponent`).
+
+**Scope.**
+1. In `zanshin_core`, move the type the file is named for to the top, or rename the file, whichever keeps the folder easier to read. Imports, exports, tests and docs that name a moved file follow it.
+2. `app/lib/main.dart`: exclude it in the rule's `exclude` list (the lints README names this case), with a WHY comment.
+
+**Non-goals.** Other rules. Splitting files.
+
+**Depends on.** 13.4.
+
+**Witnesses.**
+- `dart analyze` lists no `prefer_match_file_name` in the seven packages.
+- `dart test` in `zanshin_core` and `flutter test` in `app` are green.
+
+**Related:** Story 12.9.
+
+---
+
+### Story 13.6: Smaller functions in `zanshin_core` [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 62 functions break a size rule: 39 in `lib` (`graph_layout` 33, `worker` 3, `ffi` 3; for example `GraphGridView.fromBytes` with a cognitive complexity of 40) and 23 in `test` (the layout invariants and spec helpers).
+
+**Scope.** The three size rules in `packages/zanshin_core`, as the house rule "How to shrink a function" says. The layout code keeps its output: the layout tests and the recorded layouts stay as they are.
+
+**Non-goals.** A change to the layout algorithm or its performance.
+
+**Depends on.** 13.5.
+
+**Witnesses.**
+- `dart analyze` lists none of the size rules in `zanshin_core`.
+- `dart test` in `zanshin_core` is green, with the same number of tests as before.
+
+**Related:** 13.7–13.11.
+
+---
+
+### Story 13.7: Smaller functions in `zanshin_ui` [UI]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 68 functions break a size rule: 60 in `lib` (`controls` 40, `design` 15, `materials` 4, `icons` 1; for example `ZsColors.resolve` with 108 lines) and 8 in `test`.
+
+**Scope.** The three size rules in `packages/zanshin_ui`, as the house rule "How to shrink a function" says. A token table that cannot shrink without losing its overview is a question for Ralph, asked with a proposal.
+
+**Non-goals.** A change to a control's API, look, keys or keyboard behaviour.
+
+**Depends on.** 13.5.
+
+**Witnesses.**
+- `dart analyze` lists none of the size rules in `zanshin_ui`.
+- `flutter test` in `zanshin_ui` and `app` is green.
+- Marionette: the catalogue's control and material pages look and behave as before, in Paper and Night.
+
+**Related:** 13.6, 13.8–13.11.
+
+---
+
+### Story 13.8: Smaller functions in the graph, part 1 — inspector, search, jj log Configurations, card menu, sheets [UI]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 62 functions in `app/lib/src/features/graph/`: `graph_inspector.dart` 15 (its `build` has a cyclomatic complexity of 73), `graph_search_field.dart` 8, `revset_configs/revset_configs_window.dart` 7, `inspector_diff_view.dart` 7, `graph_card_menu.dart` 6, `inspector_diff_hunk.dart` 5, `graph_search_index.dart` 3 (`_suggest`: cognitive complexity 123), `graph_move_sheet.dart` 3, `graph_toasts.dart` 2, `file_masks_anchor.dart` 2, and one each in `inspector_folder_row.dart`, `inspector_file_row.dart`, `graph_search_controller.dart`, `file_masks_hint.dart`.
+
+**Scope.** The three size rules in these files, as the house rule "How to shrink a function" says.
+
+**Non-goals.** As in 13.7.
+
+**Depends on.** 13.5.
+
+**Witnesses.**
+- `dart analyze` lists none of the size rules in these files.
+- `flutter test` in `app` is green.
+- Marionette: the inspector (files, diff, split layout), the graph search with its menu, the jj log Configurations window, the card menu, the move sheet and the file masks look and behave as before.
+
+**Related:** 13.9.
+
+---
+
+### Story 13.9: Smaller functions in the graph, part 2 — canvas, cards, edges, gaps, minimap [UI]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 53 functions in the rest of `app/lib/src/features/graph/`: `graph_gaps.dart` 5, `graph_view_model.dart` 4, `graph_edge_painter.dart` 4, `graph_canvas.dart` 4, `render_graph_card.dart` 3, `graph_view.dart` 3, `graph_minimap.dart` 3, two each in `render_graph_viewport.dart`, `recorded_graph_layout.dart`, `layout_invariant.dart`, `graph_stack_popover.dart`, `graph_stack_card.dart`, `graph_gap_legend.dart` and `graph_drag.dart` (`graphDropRows`), and one each in 13 more files.
+
+**Scope.** The three size rules in every file under `app/lib/src/features/graph/` that 13.8 does not name, as the house rule "How to shrink a function" says.
+
+**Non-goals.** As in 13.7. No change to the layout, the painting or the scroll performance.
+
+**Depends on.** 13.5.
+
+**Witnesses.**
+- `dart analyze` lists none of the size rules under `app/lib/src/features/graph/`.
+- `flutter test` in `app` is green.
+- Marionette: the graph scrolls, zooms, selects, drags and shows its stacks, gaps and minimap as before.
+
+**Related:** 13.8.
+
+---
+
+### Story 13.10: Smaller functions in the other app features [UI]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 65 functions in `app/lib` outside the graph: settings 18, projects 12, sync 10 (`push_sheet.dart` 6), undo timeline 7, bookmarks 7, shell 6, home 3, the app menu 2.
+
+**Scope.** The three size rules in `app/lib` outside `features/graph/`, as the house rule "How to shrink a function" says.
+
+**Non-goals.** As in 13.7.
+
+**Depends on.** 13.5.
+
+**Witnesses.**
+- `dart analyze` lists none of the size rules in `app/lib`.
+- `flutter test` in `app` is green.
+- Marionette: every Settings tab, the Projects window, the push sheet, the undo timeline, the bookmarks panel and the floating shell look and behave as before.
+
+**Related:** 13.8, 13.9.
+
+---
+
+### Story 13.11: Smaller functions in the app's tests and the catalogue; the gate green [lint]
+*(Added 2026-11-29, Ralph — console session.)*
+
+**Motivation.** 34 functions in `app/test`, `app/integration_test` and `app/widgetbook` (for example `syntheticLayout` with 178 lines and a cognitive complexity of 107, `demoProjectsSettings`, the graph harness). This story comes last and ends the epic with a green gate.
+
+**Scope.**
+1. The three size rules in `app/test`, `app/integration_test` and `app/widgetbook`.
+2. Any finding the earlier stories left, so that `dart analyze` is clean in every package.
+
+**Non-goals.** New tests, new catalogue pages.
+
+**Depends on.** 13.6–13.10.
+
+**Witnesses.**
+- `dart analyze --plugins` reports no issues in any of the seven packages.
+- `cargo make test-full` is green.
+- Marionette: every catalogue folder opens, and the demos touched here behave as before.
+
+**Related:** 13.6–13.10.
+
+---
