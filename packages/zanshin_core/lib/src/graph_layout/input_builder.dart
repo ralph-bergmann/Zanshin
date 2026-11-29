@@ -89,40 +89,6 @@ LayoutInput buildLayoutInput(GraphTopologyView topology, {required int utcOffset
   );
 }
 
-/// docs/graph-layout.md §11.2: with A anchors every node starts in class A; for k = 0 … A − 1,
-/// each node of anchor k (ascending) and its first-parent chain take class k, up to the first
-/// node already in a class ≤ k. The first parent is the first non-missing parent after the
-/// repeated-target rule (it may be indirect); a chain stops at a target outside the node range.
-/// Each node changes class at most once, so this is O(n + E).
-Int32List _priorities(GraphTopologyView topology, Int32List parStart, Int32List parIdx, Uint8List parKind) {
-  final int n = topology.nodeCount;
-  final int anchorCount = topology.anchorCount;
-  final Uint32List anchorStarts = topology.anchorStarts;
-  final Uint32List anchorNodes = topology.anchorNodesFlat;
-  final priority = Int32List(n)..fillRange(0, n, anchorCount);
-  for (var a = 0; a < anchorCount; a++) {
-    for (int s = anchorStarts[a]; s < anchorStarts[a + 1]; s++) {
-      final int node = anchorNodes[s];
-      if (node >= n) {
-        throw ZanshinFfiException('ffi.unknown', 'GraphTopology.anchor_node[$s] is $node, beyond $n nodes');
-      }
-      var cur = node;
-      while (cur >= 0 && cur < n && priority[cur] > a) {
-        priority[cur] = a;
-        var next = -1;
-        for (int p = parStart[cur]; p < parStart[cur + 1]; p++) {
-          if (parKind[p] != parentMissing) {
-            next = parIdx[p];
-            break;
-          }
-        }
-        cur = next;
-      }
-    }
-  }
-  return priority;
-}
-
 /// The stack request of docs/graph-layout.md §4.8 (Story 4.13) for the engine input
 /// [buildLayoutInput] builds from [topology], in O(n + refs + working copies + keys):
 /// - `immutable` from the topology's immutable flag, `parentCount` from its `parent_count`;
@@ -187,6 +153,40 @@ StackInput buildStackInput(
     collapsedNodes: _resolveKeys(topology, collapsedKeys),
     keepOpenNodes: _resolveKeys(topology, keepOpenKeys),
   );
+}
+
+/// docs/graph-layout.md §11.2: with A anchors every node starts in class A; for k = 0 … A − 1,
+/// each node of anchor k (ascending) and its first-parent chain take class k, up to the first
+/// node already in a class ≤ k. The first parent is the first non-missing parent after the
+/// repeated-target rule (it may be indirect); a chain stops at a target outside the node range.
+/// Each node changes class at most once, so this is O(n + E).
+Int32List _priorities(GraphTopologyView topology, Int32List parStart, Int32List parIdx, Uint8List parKind) {
+  final int n = topology.nodeCount;
+  final int anchorCount = topology.anchorCount;
+  final Uint32List anchorStarts = topology.anchorStarts;
+  final Uint32List anchorNodes = topology.anchorNodesFlat;
+  final priority = Int32List(n)..fillRange(0, n, anchorCount);
+  for (var a = 0; a < anchorCount; a++) {
+    for (int s = anchorStarts[a]; s < anchorStarts[a + 1]; s++) {
+      final int node = anchorNodes[s];
+      if (node >= n) {
+        throw ZanshinFfiException('ffi.unknown', 'GraphTopology.anchor_node[$s] is $node, beyond $n nodes');
+      }
+      var cur = node;
+      while (cur >= 0 && cur < n && priority[cur] > a) {
+        priority[cur] = a;
+        var next = -1;
+        for (int p = parStart[cur]; p < parStart[cur + 1]; p++) {
+          if (parKind[p] != parentMissing) {
+            next = parIdx[p];
+            break;
+          }
+        }
+        cur = next;
+      }
+    }
+  }
+  return priority;
 }
 
 /// The nodes [keys] name by Story 10.1's key rule (see [buildStackInput]); unresolved keys dropped.

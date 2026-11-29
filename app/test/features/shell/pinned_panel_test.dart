@@ -16,73 +16,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 
-Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-Finder _button(String id) =>
-    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
-
-Finder get _edge => find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == 'panel-edge');
-
-Finder get _motion =>
-    find.byWidgetPredicate((widget) => widget is ShellPanelMotion && widget.drift == ShellPanelMotion.panelDrift);
-
-double _opacity(WidgetTester tester) =>
-    tester.widget<ZsFade>(find.descendant(of: _motion, matching: find.byType(ZsFade)).first).opacity;
-
-double _dx(WidgetTester tester) => tester
-    .widget<Transform>(find.descendant(of: _motion, matching: find.byType(Transform)).first)
-    .transform
-    .getTranslation()
-    .x;
-
-/// The panel island's rect.
-Rect _panel(WidgetTester tester, {String identifier = 'panel'}) => tester.getRect(
-  find.descendant(
-    of: find.byWidgetPredicate((widget) => widget is PinnedPanel && widget.identifier == identifier),
-    matching: find.byType(ZsIsland),
-  ),
-);
-
-/// The shell's test rig: the demo rail items, a graph slot that records the insets it reads, an inspector slot on
-/// request, the committed panel widths in [commits].
-class _Rig {
-  _Rig() {
-    controller = ShellController(onPanelWidthCommitted: commits.add);
-  }
-
-  late final ShellController controller;
-  final commits = <double>[];
-  final insets = <GraphInsets>[];
-
-  Widget shell({bool inspector = false, ZsAppearance appearance = const ZsAppearance()}) => shellHost(
-    FloatingShell(
-      controller: controller,
-      railItems: demoRailItems,
-      graph: Builder(
-        builder: (context) {
-          insets.add(ShellScope.insetsOf(context));
-          return const SizedBox.expand();
-        },
-      ),
-      inspector: inspector ? const SizedBox.expand(key: Key('inspector')) : null,
-    ),
-    appearance: appearance,
-  );
-}
-
-Future<_Rig> _pump(
-  WidgetTester tester, {
-  Size window = shellWindow,
-  bool inspector = false,
-  ZsAppearance appearance = const ZsAppearance(),
-}) async {
-  useShellWindow(tester, window);
-  final rig = _Rig();
-  addTearDown(rig.controller.dispose);
-  await tester.pumpWidget(rig.shell(inspector: inspector, appearance: appearance));
-  return rig;
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -393,6 +326,73 @@ void main() {
     await _pump(tester);
     expect(await tester.sendKeyEvent(LogicalKeyboardKey.escape), isFalse);
   });
+}
+
+Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+Finder _button(String id) =>
+    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
+
+Finder get _edge => find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == 'panel-edge');
+
+Finder get _motion =>
+    find.byWidgetPredicate((widget) => widget is ShellPanelMotion && widget.drift == ShellPanelMotion.panelDrift);
+
+double _opacity(WidgetTester tester) =>
+    tester.widget<ZsFade>(find.descendant(of: _motion, matching: find.byType(ZsFade)).first).opacity;
+
+double _dx(WidgetTester tester) => tester
+    .widget<Transform>(find.descendant(of: _motion, matching: find.byType(Transform)).first)
+    .transform
+    .getTranslation()
+    .x;
+
+/// The shell's test rig: the demo rail items, a graph slot that records the insets it reads, an inspector slot on
+/// request, the committed panel widths in [commits].
+class _Rig {
+  _Rig() {
+    controller = ShellController(onPanelWidthCommitted: commits.add);
+  }
+
+  late final ShellController controller;
+  final commits = <double>[];
+  final insets = <GraphInsets>[];
+
+  Widget shell({bool inspector = false, ZsAppearance appearance = const ZsAppearance()}) => shellHost(
+    FloatingShell(
+      controller: controller,
+      railItems: demoRailItems,
+      graph: Builder(
+        builder: (context) {
+          insets.add(ShellScope.insetsOf(context));
+          return const SizedBox.expand();
+        },
+      ),
+      inspector: inspector ? const SizedBox.expand(key: Key('inspector')) : null,
+    ),
+    appearance: appearance,
+  );
+}
+
+/// The panel island's rect.
+Rect _panel(WidgetTester tester, {String identifier = 'panel'}) => tester.getRect(
+  find.descendant(
+    of: find.byWidgetPredicate((widget) => widget is PinnedPanel && widget.identifier == identifier),
+    matching: find.byType(ZsIsland),
+  ),
+);
+
+Future<_Rig> _pump(
+  WidgetTester tester, {
+  Size window = shellWindow,
+  bool inspector = false,
+  ZsAppearance appearance = const ZsAppearance(),
+}) async {
+  useShellWindow(tester, window);
+  final rig = _Rig();
+  addTearDown(rig.controller.dispose);
+  await tester.pumpWidget(rig.shell(inspector: inspector, appearance: appearance));
+  return rig;
 }
 
 class _PrimaryList extends StatelessWidget {

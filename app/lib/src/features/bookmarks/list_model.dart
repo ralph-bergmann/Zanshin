@@ -175,6 +175,13 @@ class ListModel extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    graph.removeListener(_graphChanged);
+    super.dispose();
+  }
+
   void _graphChanged() {
     final GraphLayout? layout = graph.layout;
     final String? op = layout?.operationId;
@@ -314,13 +321,6 @@ class ListModel extends ChangeNotifier {
       count: count,
       other: other,
     );
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    graph.removeListener(_graphChanged);
-    super.dispose();
   }
 }
 

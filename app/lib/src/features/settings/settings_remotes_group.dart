@@ -78,6 +78,12 @@ class _SettingsRemotesGroupState extends State<SettingsRemotesGroup> {
 class _RemotesController extends ChangeNotifier {
   _RemotesController(this.vm);
 
+  final _more = <String, FocusNode>{};
+  final _menus = <String, ZsMenuController>{};
+
+  /// Add remote…'s focus.
+  final add = FocusNode(debugLabel: 'add remote');
+
   /// The view model; the group's State swaps it when it gets another one.
   SettingsViewModel vm;
 
@@ -86,12 +92,6 @@ class _RemotesController extends ChangeNotifier {
 
   /// The remote whose ••• menu is open.
   String? menuOpen;
-
-  final _more = <String, FocusNode>{};
-  final _menus = <String, ZsMenuController>{};
-
-  /// Add remote…'s focus.
-  final add = FocusNode(debugLabel: 'add remote');
 
   /// The ••• button's focus of the remote [name].
   FocusNode moreOf(String name) => _more.putIfAbsent(name, () => FocusNode(debugLabel: 'remote $name more'));

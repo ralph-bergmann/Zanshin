@@ -110,20 +110,6 @@ const _textFieldOld =
     '  }\n'
     '}\n';
 
-/// [_textFieldOld] after the edit: old lines 6-32 moved right by two spaces inside `Semantics(child: …)`.
-String _textFieldNew() {
-  final List<String> lines = _textFieldOld.split('\n');
-  return <String>[
-    ...lines.take(4),
-    '    return Semantics(',
-    '      identifier: identifier,',
-    '      child: TextField(',
-    for (final String line in lines.sublist(5, 32)) '  $line',
-    '      ),',
-    ...lines.skip(32),
-  ].join('\n');
-}
-
 /// Lets the watcher's debounced events of what just ran arrive.
 Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 600));
 
@@ -1857,4 +1843,18 @@ void main() {
       expect(const GraphUndo(GraphEdit('a')).pendingKeys, isEmpty);
     });
   });
+}
+
+/// [_textFieldOld] after the edit: old lines 6-32 moved right by two spaces inside `Semantics(child: …)`.
+String _textFieldNew() {
+  final List<String> lines = _textFieldOld.split('\n');
+  return <String>[
+    ...lines.take(4),
+    '    return Semantics(',
+    '      identifier: identifier,',
+    '      child: TextField(',
+    for (final String line in lines.sublist(5, 32)) '  $line',
+    '      ),',
+    ...lines.skip(32),
+  ].join('\n');
 }

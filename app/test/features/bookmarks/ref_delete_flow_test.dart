@@ -16,16 +16,6 @@ import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 
-List<String> _commands(RefDeleteRequest request, RefDeleteChoice choice) =>
-    refDeleteCommands(refDeleteSteps(request, choice));
-
-/// A sheet's chosen option at the default, disposed after the test.
-ValueNotifier<RefDeleteChoice> _defaultChoice() {
-  final choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
-  addTearDown(choice.dispose);
-  return choice;
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -344,4 +334,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(tester.takeException(), isNull);
   });
+}
+
+List<String> _commands(RefDeleteRequest request, RefDeleteChoice choice) =>
+    refDeleteCommands(refDeleteSteps(request, choice));
+
+/// A sheet's chosen option at the default, disposed after the test.
+ValueNotifier<RefDeleteChoice> _defaultChoice() {
+  final choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
+  addTearDown(choice.dispose);
+  return choice;
 }

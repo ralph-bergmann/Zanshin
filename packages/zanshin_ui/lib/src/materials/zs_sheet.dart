@@ -55,15 +55,15 @@ class ZsSheet extends StatefulWidget {
   /// The sheet's distance from the edges of its parent, both sides together: `max-width:calc(100% - 48px)` and
   /// `max-height:calc(100% - 48px)` (DS components/surfaces/surfaces.css:30).
   static const _margin = 48.0;
+  static final _openViews = ValueNotifier<Set<int>>(const <int>{});
+
+  // Sheets never stack, but two in one view must not let the first dispose drop the view.
+  static final _sheetsPerView = <int, int>{};
 
   /// The ids of the Flutter views a sheet shows in, from its mount to its dispose — the menu bar greys what such a
   /// window must not do while it waits for an answer (Story 11.13). It changes during build and tree finalisation, so a
   /// listener must not rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
   static ValueListenable<Set<int>> get openViews => _openViews;
-  static final _openViews = ValueNotifier<Set<int>>(const <int>{});
-
-  // Sheets never stack, but two in one view must not let the first dispose drop the view.
-  static final _sheetsPerView = <int, int>{};
 
   static void _opened(int viewId) {
     _sheetsPerView[viewId] = (_sheetsPerView[viewId] ?? 0) + 1;
@@ -285,6 +285,14 @@ class _SheetController extends ChangeNotifier {
     super.dispose();
   }
 
+  /// Esc: runs [onCancel] unless the sheet is [busy] or [closing].
+  Object? cancel({required bool busy, required bool closing, required VoidCallback onCancel}) {
+    if (!busy && !closing) {
+      onCancel();
+    }
+    return null;
+  }
+
   void _run(ZsMotion motion) {
     if (_closing) {
       _reported = false;
@@ -297,14 +305,6 @@ class _SheetController extends ChangeNotifier {
         ..duration = motion.durPop
         ..forward(from: 0);
     }
-  }
-
-  /// Esc: runs [onCancel] unless the sheet is [busy] or [closing].
-  Object? cancel({required bool busy, required bool closing, required VoidCallback onCancel}) {
-    if (!busy && !closing) {
-      onCancel();
-    }
-    return null;
   }
 
   // On the frame the exit reaches its end, rather than on the next one, where the controller reports dismissed.

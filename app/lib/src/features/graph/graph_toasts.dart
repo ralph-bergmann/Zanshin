@@ -35,6 +35,13 @@ class GraphToasts {
   StaleRecovery? _recovery;
   ZanshinFfiException? _failure;
 
+  /// Stops listening and hides its toasts that still show: their Undo, Redo or Retry would run on a disposed model.
+  void dispose() {
+    model.outcome.removeListener(_outcome);
+    model.removeListener(_changed);
+    _shown.forEach(toasts.dismiss);
+  }
+
   void _show(ShellToastEntry entry) {
     _shown
       ..retainWhere(toasts.shows)
@@ -126,13 +133,6 @@ class GraphToasts {
       );
     },
   );
-
-  /// Stops listening and hides its toasts that still show: their Undo, Redo or Retry would run on a disposed model.
-  void dispose() {
-    model.outcome.removeListener(_outcome);
-    model.removeListener(_changed);
-    _shown.forEach(toasts.dismiss);
-  }
 }
 
 /// The toast for [outcome], or null when it shows none (Story 10.23 item 2; the I/O matrix): a success says what it did

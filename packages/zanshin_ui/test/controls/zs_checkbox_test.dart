@@ -13,34 +13,6 @@ import 'package:zanshin_ui/src/design/zs_motion.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _box({
-  required bool? value,
-  ValueChanged<bool>? onChanged,
-  ZsCheckboxSize size = ZsCheckboxSize.md,
-  ZsCheckboxTone tone = ZsCheckboxTone.accent,
-  ZsAppearance appearance = const ZsAppearance(),
-  Set<WidgetState> states = const <WidgetState>{},
-  FocusNode? focusNode,
-}) {
-  final controller = WidgetStatesController(states);
-  addTearDown(controller.dispose);
-  return zsHost(
-    ZsCheckbox(
-      value: value,
-      tristate: true,
-      onChanged: onChanged ?? (_) {},
-      label: 'Select hunk',
-      size: size,
-      tone: tone,
-      statesController: controller,
-      focusNode: focusNode,
-      identifier: 'box',
-    ),
-    appearance: appearance,
-    overlay: true,
-  );
-}
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -163,4 +135,32 @@ void main() {
     expect(activeCursor(), SystemMouseCursors.basic);
     handle.dispose();
   });
+}
+
+Widget _box({
+  required bool? value,
+  ValueChanged<bool>? onChanged,
+  ZsCheckboxSize size = ZsCheckboxSize.md,
+  ZsCheckboxTone tone = ZsCheckboxTone.accent,
+  ZsAppearance appearance = const ZsAppearance(),
+  Set<WidgetState> states = const <WidgetState>{},
+  FocusNode? focusNode,
+}) {
+  final controller = WidgetStatesController(states);
+  addTearDown(controller.dispose);
+  return zsHost(
+    ZsCheckbox(
+      value: value,
+      tristate: true,
+      onChanged: onChanged ?? (_) {},
+      label: 'Select hunk',
+      size: size,
+      tone: tone,
+      statesController: controller,
+      focusNode: focusNode,
+      identifier: 'box',
+    ),
+    appearance: appearance,
+    overlay: true,
+  );
 }

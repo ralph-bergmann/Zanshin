@@ -351,97 +351,6 @@ int splitRuns(LayoutInput g, StackInput s, GraphGridView off) => naiveRuns(g, s)
   return run.members.any((m) => off.nodeCols[m] != col);
 }).length;
 
-/// The branch checks of §7.3 (restated 2026-11-10) over the grouped rows [y] of [r]: the main branch
-/// alone in column 0, one column per branch, and two branches of one column keeping one pitch between
-/// their reserved rows, which [live] nodes and the grouped [edges] (with fp′ [fp]) give.
-List<String> _groupedBranchFailures(
-  LayoutInput g,
-  GraphGridView off,
-  GraphGridView r,
-  Int32List y,
-  Iterable<int> live,
-  List<(int, int, int, int)> edges,
-  List<int> fp,
-  Map<int, NaiveRun> stackOf,
-) {
-  final int u = r.unit;
-  final int n = g.n;
-  final (:List<int> branchOf, :List<int> bottom, lo: _, hi: _, :int main) = naiveBranches(
-    g,
-    off.nodeRows,
-    u,
-    naiveContinuations(g, layoutParents(g)),
-  );
-  int branchAt(int v) => branchOf[v < n ? v : stackOf[v]!.members.last];
-  final int count = bottom.length;
-  final List<int> columnOf = List.filled(count, -1);
-  final List<int> lowest = List.filled(count, -1);
-  final List<int> hi = List.filled(count, -(1 << 60));
-  final fails = <String>[];
-  for (final v in live) {
-    final int b = branchAt(v);
-    if (columnOf[b] >= 0 && columnOf[b] != r.nodeCols[v] && fails.length < 8) {
-      fails.add('branch $b has columns ${columnOf[b]} and ${r.nodeCols[v]}');
-    }
-    columnOf[b] = r.nodeCols[v];
-    hi[b] = max(hi[b], y[v]);
-    if (lowest[b] < 0 || y[v] < y[lowest[b]]) {
-      lowest[b] = v;
-    }
-  }
-  for (final (int p, int c, _, int pos) in edges) {
-    if (pos >= 1) {
-      hi[branchAt(p)] = max(hi[branchAt(p)], y[c] - u);
-    }
-  }
-  final List<int> lo = [
-    for (final int h in lowest)
-      if (fp[h] >= 0) y[fp[h]] + u else y[h],
-  ];
-  for (var b = 0; b < count && fails.length < 8; b++) {
-    if ((columnOf[b] == 0) != (b == main)) {
-      fails.add('branch $b ${b == main ? 'is the main branch but not in' : 'shares'} column 0');
-    }
-    for (var o = 0; o < b; o++) {
-      if (columnOf[o] == columnOf[b] && !(lo[o] >= hi[b] + u || lo[b] >= hi[o] + u)) {
-        fails.add('branches $o and $b of column ${columnOf[b]} keep no pitch on the grouped rows');
-      }
-    }
-  }
-  return fails;
-}
-
-/// W′ (§4.8 step 6): §4.2's walk by (T ascending, i descending), hidden nodes dropped and each
-/// newest member replaced by its stack node.
-List<int> _freeWalk(LayoutInput g, List<int> image, Map<int, NaiveRun> stackOf, int n, int total) {
-  final List<int> tt = clampedT(g, layoutParents(g));
-  final List<int> order = List.generate(n, (i) => i)..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
-  return [
-    for (final int w in order)
-      if (image[w] == w) w else if (stackOf[image[w]]!.members.last == w) image[w],
-  ];
-}
-
-/// X along the ungrouped walk: the steps summed (§4.8 step 6, (F)); a step across a day change is
-/// at least one pitch (§4.2 free.3, amended 2026-10-31, Story 4.16).
-List<int> _walkX(LayoutInput g) {
-  final int n = g.n;
-  final List<int> tt = clampedT(g, layoutParents(g));
-  final List<int> order = List.generate(n, (i) => i)..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
-  final List<int> x = List.filled(n, 0);
-  for (var k = 1; k < n; k++) {
-    final int a = tt[order[k - 1]];
-    final int b = tt[order[k]];
-    final int gap = freeGap(b - a);
-    final newDay = dayKey(a, g.utcOffsetMin) != dayKey(b, g.utcOffsetMin);
-    x[order[k]] = x[order[k - 1]] + (newDay ? max(gap, modelUnits[1]) : gap);
-  }
-  return x;
-}
-
-bool _same(List<int> a, List<int> b) =>
-    a.length == b.length && Iterable<int>.generate(a.length).every((k) => a[k] == b[k]);
-
 /// A random stack-shaped graph (the last node the root): mostly chains, broken by refs, working
 /// copies, the immutable boundary, merges, forks and Indirect child edges, with Indirect,
 /// multi-Indirect and Missing parent gaps, non-monotonic timestamps now and then, and, with
@@ -538,5 +447,96 @@ bool _same(List<int> a, List<int> b) =>
     offset: const [0, 120, -300, 330, 1440][rnd.nextInt(5)],
   );
 }
+
+/// The branch checks of §7.3 (restated 2026-11-10) over the grouped rows [y] of [r]: the main branch
+/// alone in column 0, one column per branch, and two branches of one column keeping one pitch between
+/// their reserved rows, which [live] nodes and the grouped [edges] (with fp′ [fp]) give.
+List<String> _groupedBranchFailures(
+  LayoutInput g,
+  GraphGridView off,
+  GraphGridView r,
+  Int32List y,
+  Iterable<int> live,
+  List<(int, int, int, int)> edges,
+  List<int> fp,
+  Map<int, NaiveRun> stackOf,
+) {
+  final int u = r.unit;
+  final int n = g.n;
+  final (:List<int> branchOf, :List<int> bottom, lo: _, hi: _, :int main) = naiveBranches(
+    g,
+    off.nodeRows,
+    u,
+    naiveContinuations(g, layoutParents(g)),
+  );
+  int branchAt(int v) => branchOf[v < n ? v : stackOf[v]!.members.last];
+  final int count = bottom.length;
+  final List<int> columnOf = List.filled(count, -1);
+  final List<int> lowest = List.filled(count, -1);
+  final List<int> hi = List.filled(count, -(1 << 60));
+  final fails = <String>[];
+  for (final v in live) {
+    final int b = branchAt(v);
+    if (columnOf[b] >= 0 && columnOf[b] != r.nodeCols[v] && fails.length < 8) {
+      fails.add('branch $b has columns ${columnOf[b]} and ${r.nodeCols[v]}');
+    }
+    columnOf[b] = r.nodeCols[v];
+    hi[b] = max(hi[b], y[v]);
+    if (lowest[b] < 0 || y[v] < y[lowest[b]]) {
+      lowest[b] = v;
+    }
+  }
+  for (final (int p, int c, _, int pos) in edges) {
+    if (pos >= 1) {
+      hi[branchAt(p)] = max(hi[branchAt(p)], y[c] - u);
+    }
+  }
+  final List<int> lo = [
+    for (final int h in lowest)
+      if (fp[h] >= 0) y[fp[h]] + u else y[h],
+  ];
+  for (var b = 0; b < count && fails.length < 8; b++) {
+    if ((columnOf[b] == 0) != (b == main)) {
+      fails.add('branch $b ${b == main ? 'is the main branch but not in' : 'shares'} column 0');
+    }
+    for (var o = 0; o < b; o++) {
+      if (columnOf[o] == columnOf[b] && !(lo[o] >= hi[b] + u || lo[b] >= hi[o] + u)) {
+        fails.add('branches $o and $b of column ${columnOf[b]} keep no pitch on the grouped rows');
+      }
+    }
+  }
+  return fails;
+}
+
+/// W′ (§4.8 step 6): §4.2's walk by (T ascending, i descending), hidden nodes dropped and each
+/// newest member replaced by its stack node.
+List<int> _freeWalk(LayoutInput g, List<int> image, Map<int, NaiveRun> stackOf, int n, int total) {
+  final List<int> tt = clampedT(g, layoutParents(g));
+  final List<int> order = List.generate(n, (i) => i)..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
+  return [
+    for (final int w in order)
+      if (image[w] == w) w else if (stackOf[image[w]]!.members.last == w) image[w],
+  ];
+}
+
+/// X along the ungrouped walk: the steps summed (§4.8 step 6, (F)); a step across a day change is
+/// at least one pitch (§4.2 free.3, amended 2026-10-31, Story 4.16).
+List<int> _walkX(LayoutInput g) {
+  final int n = g.n;
+  final List<int> tt = clampedT(g, layoutParents(g));
+  final List<int> order = List.generate(n, (i) => i)..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
+  final List<int> x = List.filled(n, 0);
+  for (var k = 1; k < n; k++) {
+    final int a = tt[order[k - 1]];
+    final int b = tt[order[k]];
+    final int gap = freeGap(b - a);
+    final newDay = dayKey(a, g.utcOffsetMin) != dayKey(b, g.utcOffsetMin);
+    x[order[k]] = x[order[k - 1]] + (newDay ? max(gap, modelUnits[1]) : gap);
+  }
+  return x;
+}
+
+bool _same(List<int> a, List<int> b) =>
+    a.length == b.length && Iterable<int>.generate(a.length).every((k) => a[k] == b[k]);
 
 int _idx(Object p) => p is Ind ? p.idx : p as int;

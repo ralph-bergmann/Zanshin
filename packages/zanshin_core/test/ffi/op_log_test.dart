@@ -13,43 +13,6 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/ffi/op_log.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-fbs.OperationObjectBuilder _makeRootOp({
-  String id = 'aabbcc001122',
-  int timestampMillis = 0,
-  int tzOffsetMinutes = 0,
-}) => fbs.OperationObjectBuilder(
-  id: id,
-  parentIds: const [],
-  timestampMillis: timestampMillis,
-  tzOffsetMinutes: tzOffsetMinutes,
-  user: '',
-  host: '',
-  description: '',
-  rootOp: true,
-  isSnapshot: false,
-);
-
-fbs.OperationObjectBuilder _makeNonRootOp({
-  String id = 'ddeeff334455',
-  List<String> parentIds = const ['aabbcc001122'],
-  int timestampMillis = 1_700_000_000_000,
-  int tzOffsetMinutes = 60,
-  String user = 'alice',
-  String host = 'host.local',
-  String description = 'new empty commit',
-  bool isSnapshot = false,
-}) => fbs.OperationObjectBuilder(
-  id: id,
-  parentIds: parentIds,
-  timestampMillis: timestampMillis,
-  tzOffsetMinutes: tzOffsetMinutes,
-  user: user,
-  host: host,
-  description: description,
-  rootOp: false,
-  isSnapshot: isSnapshot,
-);
-
 void main() {
   group('decodeOpLogEnvelope decode contract', () {
     // ── Error envelope ────────────────────────────────────────────────────────
@@ -486,3 +449,40 @@ void main() {
     });
   });
 }
+
+fbs.OperationObjectBuilder _makeRootOp({
+  String id = 'aabbcc001122',
+  int timestampMillis = 0,
+  int tzOffsetMinutes = 0,
+}) => fbs.OperationObjectBuilder(
+  id: id,
+  parentIds: const [],
+  timestampMillis: timestampMillis,
+  tzOffsetMinutes: tzOffsetMinutes,
+  user: '',
+  host: '',
+  description: '',
+  rootOp: true,
+  isSnapshot: false,
+);
+
+fbs.OperationObjectBuilder _makeNonRootOp({
+  String id = 'ddeeff334455',
+  List<String> parentIds = const ['aabbcc001122'],
+  int timestampMillis = 1_700_000_000_000,
+  int tzOffsetMinutes = 60,
+  String user = 'alice',
+  String host = 'host.local',
+  String description = 'new empty commit',
+  bool isSnapshot = false,
+}) => fbs.OperationObjectBuilder(
+  id: id,
+  parentIds: parentIds,
+  timestampMillis: timestampMillis,
+  tzOffsetMinutes: tzOffsetMinutes,
+  user: user,
+  host: host,
+  description: description,
+  rootOp: false,
+  isSnapshot: isSnapshot,
+);

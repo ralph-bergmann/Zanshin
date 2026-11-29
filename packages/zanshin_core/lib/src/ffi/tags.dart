@@ -90,19 +90,6 @@ Uint8List zanshinTagTrack(int rawHandle, List<String> names, {List<String> remot
 Uint8List zanshinTagUntrack(int rawHandle, List<String> names, {List<String> remotes = const []}) =>
     _trackRequest(rawHandle, names, remotes, fbs.RequestKind.TagUntrack, zanshin_tag_untrack);
 
-Uint8List _trackRequest(
-  int rawHandle,
-  List<String> names,
-  List<String> remotes,
-  fbs.RequestKind kind,
-  ffi.Pointer<ZanshinBuf> Function(int, ffi.Pointer<ffi.Uint8>, int) wrapper,
-) {
-  rejectInteriorNuls(names, 'names');
-  rejectInteriorNuls(remotes, 'remotes');
-  final Uint8List request = fbs.TagTrackRequestObjectBuilder(kind: kind, names: names, remotes: remotes).toBytes();
-  return withRequestBytes(request, (ptr, len) => readToken(wrapper(rawHandle, ptr, len)));
-}
-
 // ── Dart models ───────────────────────────────────────────────────────────────
 
 /// Whether a tag row is the local tag or a remote one (tracked or not).
@@ -172,18 +159,6 @@ WarnedList<Tag> decodeTagsEnvelope(Uint8List bytes) => _decodeTagsEnvelope(bytes
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<Tag> decodeTagsEnvelopeInternal(Uint8List bytes) => _decodeTagsEnvelope(bytes);
 
-WarnedList<Tag> _decodeTagsEnvelope(Uint8List bytes) {
-  final env = fbs.Envelope(bytes);
-  if (!env.ok) {
-    throw decodeEnvelopeErrorInternal(env);
-  }
-  final Object? payload = env.data;
-  if (payload is! fbs.Tags) {
-    throw ZanshinFfiException('ffi.unknown', 'expected Tags payload, got ${env.dataType}');
-  }
-  return WarnedList(payload.tags?.map(_mapTag).toList() ?? const [], decodeEnvelopeWarningsInternal(env));
-}
-
 /// Decode an `UnsignedCommits` `Envelope` buffer (Story 11.30) into its
 /// commits, carrying the call's warnings. Exposed for decode-contract tests.
 @visibleForTesting
@@ -202,6 +177,18 @@ WarnedList<UnsignedCommit> decodeTagUnsignedEnvelopeInternal(Uint8List bytes) {
   return WarnedList(decodeUnsignedCommitsInternal(payload.commits), decodeEnvelopeWarningsInternal(env));
 }
 
+WarnedList<Tag> _decodeTagsEnvelope(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.Tags) {
+    throw ZanshinFfiException('ffi.unknown', 'expected Tags payload, got ${env.dataType}');
+  }
+  return WarnedList(payload.tags?.map(_mapTag).toList() ?? const [], decodeEnvelopeWarningsInternal(env));
+}
+
 Tag _mapTag(fbs.Tag t) => Tag(
   // The name is the row's identity: an absent field is corruption, never ''.
   name: t.name ?? (throw const ZanshinFfiException('ffi.unknown', 'Tag missing name')),
@@ -217,3 +204,18 @@ Tag _mapTag(fbs.Tag t) => Tag(
     },
   },
 );
+
+// ── Request-buffer helpers ───────────────────────────────────────────────────
+
+Uint8List _trackRequest(
+  int rawHandle,
+  List<String> names,
+  List<String> remotes,
+  fbs.RequestKind kind,
+  ffi.Pointer<ZanshinBuf> Function(int, ffi.Pointer<ffi.Uint8>, int) wrapper,
+) {
+  rejectInteriorNuls(names, 'names');
+  rejectInteriorNuls(remotes, 'remotes');
+  final Uint8List request = fbs.TagTrackRequestObjectBuilder(kind: kind, names: names, remotes: remotes).toBytes();
+  return withRequestBytes(request, (ptr, len) => readToken(wrapper(rawHandle, ptr, len)));
+}

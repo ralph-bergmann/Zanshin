@@ -38,256 +38,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/word_marks.dart';
 
-/// A line in `hunks.rs`' test notation of the color-words lines: a kind (` ` context, `-` removed, `+` added, `~`
-/// changed, `#` conflict header), the left and the right number right-aligned in four columns (blank for none), `|`,
-/// then the text with `[-…-]` around a removed run and `{+…+}` around an added one. The line's `\n` is an equal run
-/// (it joins a last equal run) unless the text spells its `\n` out; [newline] false leaves it out.
-HunkLine _line(String spec, {bool newline = true}) {
-  final HunkLineKind kind = switch (spec[0]) {
-    '-' => HunkLineKind.removed,
-    '+' => HunkLineKind.added,
-    '~' => HunkLineKind.changed,
-    '#' => HunkLineKind.conflictHeader,
-    _ => HunkLineKind.context,
-  };
-  int? number(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
-  final String body = spec.substring(spec.indexOf('|') + 1);
-  final segments = <Segment>[];
-  for (final RegExpMatch match in RegExp(r'\[-([\s\S]*?)-\]|\{\+([\s\S]*?)\+\}|([^\[{]+|[\[{])').allMatches(body)) {
-    final (SegmentKind segmentKind, String text) = match[1] != null
-        ? (SegmentKind.removed, match[1]!)
-        : match[2] != null
-        ? (SegmentKind.added, match[2]!)
-        : (SegmentKind.equal, match[3]!);
-    if (segments.isNotEmpty && segments.last.kind == segmentKind) {
-      segments.last = Segment(kind: segmentKind, text: segments.last.text + text);
-    } else {
-      segments.add(Segment(kind: segmentKind, text: text));
-    }
-  }
-  if (newline && !body.contains('\n')) {
-    segments.isEmpty || segments.last.kind != SegmentKind.equal
-        ? segments.add(const Segment(kind: SegmentKind.equal, text: '\n'))
-        : segments.last = Segment(kind: SegmentKind.equal, text: '${segments.last.text}\n');
-  }
-  return HunkLine(
-    kind: kind,
-    text: segments.map((s) => s.text).join(),
-    segments: segments,
-    left: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(1, 5)),
-    right: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(6, 10)),
-  );
-}
-
-// Ralph's jj example (commit 671e4eaca, lib/src/git.rs) as the pinned CLI prints it (`hunks.rs`' witness).
-const _jj = <String>[
-  ' 2453 2453|        .into_inner()',
-  '~2454 2454|        .map_err(|err| {+{\n+}',
-  '+     2455|{+            let (source, out) = err.into_parts();+}',
-  '+     2456|{+            let path = out.get_ref().lock_path().to_owned();+}',
-  '+     2457|{+            PathError { path, source }+}',
-  '+     2458|{+        })+}',
-  '~2454 2459|{+        .map_err(+}GitResetHeadError::from_git[-(err.into_error())-])?;',
-  ' 2455 2460|    lock.commit()',
-];
-
-// The stepper.dart edits (10.32's demo data) and Ralph's widget-test block over the inline limit.
-const _stepper = <String>[
-  '~  12   12|    child: Text(isLastStep ? [-s.functionWizard_save-]{+saveLabel+} : s.functionWizard_next),',
-  '~  42   44|  {+// Small side padding.+}',
-  '~  42   45|{+  +}padding: Spacing.[-spacing8-]{+spacing2+},',
-];
-const _block = <String>[
-  '-   9     |  [-// The-] phone [-layout-] on a [-device.-]',
-  '-  10     |[-  testWidgets(\'shows Funktion speichern-]\', (tester) async {',
-  '+        8|  // {+The+} {+tablet shows the long label.+}',
-  '+        9|{+    await fillGeneralStep(tester);+}',
-];
-
-Hunk _hunk(List<HunkLine> lines, {({int start, int end}) before = (start: 4, end: 7), String? symbol}) => Hunk(
-  before: before,
-  after: (start: 4, end: 6),
-  symbol: symbol,
-  sections: const [],
-  removed: lines.where((l) => l.kind == HunkLineKind.removed).length,
-  added: lines.where((l) => l.kind == HunkLineKind.added).length,
-  lines: lines,
-);
-
-FileDiff _file({
-  List<Hunk> hunks = const <Hunk>[],
-  bool binary = false,
-  bool modeChange = false,
-  String fingerprint = 'f',
-}) => FileDiff(
-  path: 'src/main.rs',
-  kind: FileChangeKind.modified,
-  fromPath: null,
-  binary: binary,
-  modeChange: modeChange,
-  sections: const [],
-  hunks: hunks,
-  removed: 0,
-  added: 0,
-  fingerprint: fingerprint,
-);
-
-// Ralph's `text_field.dart` (Story 10.41): a `TextField` wrapped in `Semantics(`, as the pinned CLI prints it — old
-// lines 6-32 without their six spaces of indentation.
-const _textFieldFields = <String>[
-  'controller: controller,',
-  'enabled: enabled,',
-  'style: textStyle,',
-  'keyboardType: keyboardType,',
-  'textInputAction: textInputAction,',
-  'textCapitalization: textCapitalization,',
-  'autocorrect: autocorrect,',
-  'enableSuggestions: enableSuggestions,',
-  'focusNode: focusNode,',
-  'obscureText: obscureText,',
-  'decoration: InputDecoration(',
-  '  label: label,',
-  '  hintText: hintText,',
-  '  helperText: helperText,',
-  '  error: error,',
-  '  prefixIcon: prefixIcon != null ? Opacity(opacity: opacity, child: prefixIcon) : null,',
-  '  suffixIcon: _buildTrailing(),',
-  '  counterText: counterText,',
-  '  alignLabelWithHint: alignLabelWithHint,',
-  '),',
-  'onChanged: onChanged,',
-  'onSubmitted: onSubmitted,',
-  'autofocus: autofocus,',
-  'maxLength: maxLength,',
-  'minLines: minLines,',
-  'maxLines: maxLines,',
-  'buildCounter: buildCounter,',
-];
-
-String _num(int? number) => '${number ?? ''}'.padLeft(4);
-
-/// Field [i] moved right by two spaces: old 6 + [i] against new 8 + [i], the added spaces marked as jj marks them.
-HunkLine _textFieldMoved(String kind, int i) {
-  final String field = _textFieldFields[i];
-  final String rest = field.trimLeft();
-  return _line('$kind${_num(6 + i)} ${_num(8 + i)}|${' ' * (6 + field.length - rest.length)}{+  +}$rest');
-}
-
-const _textFieldSections = <HunkKey>[
-  HunkKey(oldStart: 4, oldCount: 20, newStart: 4, newCount: 30),
-  HunkKey(oldStart: 25, oldCount: 7, newStart: 35, newCount: 0),
-];
-
-List<HunkLine> _textFieldHead() => <HunkLine>[
-  _line('    1    1|  Widget build(BuildContext context) {'),
-  _line('    2    2|    final prefixIcon = this.prefixIcon;'),
-  _line('    3    3|    final opacity = enabled ? 1.0 : 0.38;'),
-  _line('    4    4|'),
-  _line('~   5    5|    return {+Semantics(+}'),
-  _line('+        6|{+      identifier: identifier,+}'),
-  _line('~   5    7|{+      child: +}TextField('),
-];
-
-List<HunkLine> _textFieldTail() => <HunkLine>[
-  _line('   33   36|    );'),
-  _line('   34   37|  }'),
-  _line('   35   38|}'),
-];
-
-/// The exact read: one hunk of two parts.
-FileDiff _textFieldFile() => FileDiff(
-  path: 'src/main.rs',
-  kind: FileChangeKind.modified,
-  fromPath: null,
-  binary: false,
-  modeChange: false,
-  sections: _textFieldSections,
-  hunks: <Hunk>[
-    Hunk(
-      before: (start: 0, end: 35),
-      after: (start: 0, end: 38),
-      symbol: null,
-      sections: _textFieldSections,
-      removed: 27,
-      added: 30,
-      lines: <HunkLine>[
-        ..._textFieldHead(),
-        for (var i = 0; i < 19; i++) _textFieldMoved('~', i),
-        for (var i = 19; i < 27; i++) _line('+     ${_num(8 + i)}|{+        ${_textFieldFields[i]}+}'),
-        _line('   25   35|      ),'),
-        for (var i = 20; i < 27; i++) _line('-${_num(6 + i)}     |[-      ${_textFieldFields[i]}-]'),
-        ..._textFieldTail(),
-      ],
-    ),
-  ],
-  removed: 27,
-  added: 30,
-  fingerprint: 'f',
-);
-
-/// The read at `-w`: its two hunks and the 27 lines that changed only in whitespace.
-FileDiff _textFieldIgnoring() => FileDiff(
-  path: 'src/main.rs',
-  kind: FileChangeKind.modified,
-  fromPath: null,
-  binary: false,
-  modeChange: false,
-  sections: _textFieldSections,
-  hunks: <Hunk>[
-    Hunk(
-      before: (start: 0, end: 8),
-      after: (start: 0, end: 10),
-      symbol: null,
-      sections: const <HunkKey>[],
-      removed: 1,
-      added: 3,
-      lines: <HunkLine>[..._textFieldHead(), for (var i = 0; i < 3; i++) _textFieldMoved(' ', i)],
-    ),
-    Hunk(
-      before: (start: 29, end: 35),
-      after: (start: 31, end: 38),
-      symbol: null,
-      sections: const <HunkKey>[],
-      removed: 0,
-      added: 1,
-      lines: <HunkLine>[
-        for (var i = 24; i < 27; i++) _textFieldMoved(' ', i),
-        _line('+       35|{+      ),+}'),
-        ..._textFieldTail(),
-      ],
-    ),
-  ],
-  removed: 1,
-  added: 4,
-  fingerprint: 'w',
-  whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _textFieldMoved(' ', i)],
-);
-
-/// The row showing [text]: unified the row's stack, side by side the row.
-Finder _rowOf(String text, DiffLayoutSetting layout) => find
-    .ancestor(
-      of: find.text(text),
-      matching: find.byType(layout == DiffLayoutSetting.unified ? Stack : IntrinsicHeight),
-    )
-    .first;
-
-/// The pick column of the grip strip on [row] (Hunk Grip Study), and its grip column's fill; null for a row of no part.
-({Color pick, Color grip})? _stripOf(WidgetTester tester, Finder row) {
-  final Finder pick = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
-  if (pick.evaluate().isEmpty) {
-    return null;
-  }
-  final Finder grip = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-handle')));
-  return (
-    pick: tester.widget<ColoredBox>(pick.first).color,
-    grip: (tester.widget<DecoratedBox>(grip.first).decoration as BoxDecoration).color!,
-  );
-}
-
-/// Whether [text]'s row shows its strip's pick column: picked, or the pointer on the part.
-bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayoutSetting.unified]) =>
-    (_stripOf(tester, _rowOf(text, layout))?.pick.a ?? 0) > 0;
-
 void main() {
   setUpIconRegistry();
 
@@ -3284,6 +3034,256 @@ void main() {
     });
   });
 }
+
+// Ralph's jj example (commit 671e4eaca, lib/src/git.rs) as the pinned CLI prints it (`hunks.rs`' witness).
+const _jj = <String>[
+  ' 2453 2453|        .into_inner()',
+  '~2454 2454|        .map_err(|err| {+{\n+}',
+  '+     2455|{+            let (source, out) = err.into_parts();+}',
+  '+     2456|{+            let path = out.get_ref().lock_path().to_owned();+}',
+  '+     2457|{+            PathError { path, source }+}',
+  '+     2458|{+        })+}',
+  '~2454 2459|{+        .map_err(+}GitResetHeadError::from_git[-(err.into_error())-])?;',
+  ' 2455 2460|    lock.commit()',
+];
+
+// The stepper.dart edits (10.32's demo data) and Ralph's widget-test block over the inline limit.
+const _stepper = <String>[
+  '~  12   12|    child: Text(isLastStep ? [-s.functionWizard_save-]{+saveLabel+} : s.functionWizard_next),',
+  '~  42   44|  {+// Small side padding.+}',
+  '~  42   45|{+  +}padding: Spacing.[-spacing8-]{+spacing2+},',
+];
+const _block = <String>[
+  '-   9     |  [-// The-] phone [-layout-] on a [-device.-]',
+  '-  10     |[-  testWidgets(\'shows Funktion speichern-]\', (tester) async {',
+  '+        8|  // {+The+} {+tablet shows the long label.+}',
+  '+        9|{+    await fillGeneralStep(tester);+}',
+];
+
+/// A line in `hunks.rs`' test notation of the color-words lines: a kind (` ` context, `-` removed, `+` added, `~`
+/// changed, `#` conflict header), the left and the right number right-aligned in four columns (blank for none), `|`,
+/// then the text with `[-…-]` around a removed run and `{+…+}` around an added one. The line's `\n` is an equal run
+/// (it joins a last equal run) unless the text spells its `\n` out; [newline] false leaves it out.
+HunkLine _line(String spec, {bool newline = true}) {
+  final HunkLineKind kind = switch (spec[0]) {
+    '-' => HunkLineKind.removed,
+    '+' => HunkLineKind.added,
+    '~' => HunkLineKind.changed,
+    '#' => HunkLineKind.conflictHeader,
+    _ => HunkLineKind.context,
+  };
+  int? number(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
+  final String body = spec.substring(spec.indexOf('|') + 1);
+  final segments = <Segment>[];
+  for (final RegExpMatch match in RegExp(r'\[-([\s\S]*?)-\]|\{\+([\s\S]*?)\+\}|([^\[{]+|[\[{])').allMatches(body)) {
+    final (SegmentKind segmentKind, String text) = match[1] != null
+        ? (SegmentKind.removed, match[1]!)
+        : match[2] != null
+        ? (SegmentKind.added, match[2]!)
+        : (SegmentKind.equal, match[3]!);
+    if (segments.isNotEmpty && segments.last.kind == segmentKind) {
+      segments.last = Segment(kind: segmentKind, text: segments.last.text + text);
+    } else {
+      segments.add(Segment(kind: segmentKind, text: text));
+    }
+  }
+  if (newline && !body.contains('\n')) {
+    segments.isEmpty || segments.last.kind != SegmentKind.equal
+        ? segments.add(const Segment(kind: SegmentKind.equal, text: '\n'))
+        : segments.last = Segment(kind: SegmentKind.equal, text: '${segments.last.text}\n');
+  }
+  return HunkLine(
+    kind: kind,
+    text: segments.map((s) => s.text).join(),
+    segments: segments,
+    left: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(1, 5)),
+    right: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(6, 10)),
+  );
+}
+
+Hunk _hunk(List<HunkLine> lines, {({int start, int end}) before = (start: 4, end: 7), String? symbol}) => Hunk(
+  before: before,
+  after: (start: 4, end: 6),
+  symbol: symbol,
+  sections: const [],
+  removed: lines.where((l) => l.kind == HunkLineKind.removed).length,
+  added: lines.where((l) => l.kind == HunkLineKind.added).length,
+  lines: lines,
+);
+
+// Ralph's `text_field.dart` (Story 10.41): a `TextField` wrapped in `Semantics(`, as the pinned CLI prints it — old
+// lines 6-32 without their six spaces of indentation.
+const _textFieldFields = <String>[
+  'controller: controller,',
+  'enabled: enabled,',
+  'style: textStyle,',
+  'keyboardType: keyboardType,',
+  'textInputAction: textInputAction,',
+  'textCapitalization: textCapitalization,',
+  'autocorrect: autocorrect,',
+  'enableSuggestions: enableSuggestions,',
+  'focusNode: focusNode,',
+  'obscureText: obscureText,',
+  'decoration: InputDecoration(',
+  '  label: label,',
+  '  hintText: hintText,',
+  '  helperText: helperText,',
+  '  error: error,',
+  '  prefixIcon: prefixIcon != null ? Opacity(opacity: opacity, child: prefixIcon) : null,',
+  '  suffixIcon: _buildTrailing(),',
+  '  counterText: counterText,',
+  '  alignLabelWithHint: alignLabelWithHint,',
+  '),',
+  'onChanged: onChanged,',
+  'onSubmitted: onSubmitted,',
+  'autofocus: autofocus,',
+  'maxLength: maxLength,',
+  'minLines: minLines,',
+  'maxLines: maxLines,',
+  'buildCounter: buildCounter,',
+];
+
+FileDiff _file({
+  List<Hunk> hunks = const <Hunk>[],
+  bool binary = false,
+  bool modeChange = false,
+  String fingerprint = 'f',
+}) => FileDiff(
+  path: 'src/main.rs',
+  kind: FileChangeKind.modified,
+  fromPath: null,
+  binary: binary,
+  modeChange: modeChange,
+  sections: const [],
+  hunks: hunks,
+  removed: 0,
+  added: 0,
+  fingerprint: fingerprint,
+);
+
+String _num(int? number) => '${number ?? ''}'.padLeft(4);
+
+const _textFieldSections = <HunkKey>[
+  HunkKey(oldStart: 4, oldCount: 20, newStart: 4, newCount: 30),
+  HunkKey(oldStart: 25, oldCount: 7, newStart: 35, newCount: 0),
+];
+
+/// Field [i] moved right by two spaces: old 6 + [i] against new 8 + [i], the added spaces marked as jj marks them.
+HunkLine _textFieldMoved(String kind, int i) {
+  final String field = _textFieldFields[i];
+  final String rest = field.trimLeft();
+  return _line('$kind${_num(6 + i)} ${_num(8 + i)}|${' ' * (6 + field.length - rest.length)}{+  +}$rest');
+}
+
+List<HunkLine> _textFieldHead() => <HunkLine>[
+  _line('    1    1|  Widget build(BuildContext context) {'),
+  _line('    2    2|    final prefixIcon = this.prefixIcon;'),
+  _line('    3    3|    final opacity = enabled ? 1.0 : 0.38;'),
+  _line('    4    4|'),
+  _line('~   5    5|    return {+Semantics(+}'),
+  _line('+        6|{+      identifier: identifier,+}'),
+  _line('~   5    7|{+      child: +}TextField('),
+];
+
+List<HunkLine> _textFieldTail() => <HunkLine>[
+  _line('   33   36|    );'),
+  _line('   34   37|  }'),
+  _line('   35   38|}'),
+];
+
+/// The exact read: one hunk of two parts.
+FileDiff _textFieldFile() => FileDiff(
+  path: 'src/main.rs',
+  kind: FileChangeKind.modified,
+  fromPath: null,
+  binary: false,
+  modeChange: false,
+  sections: _textFieldSections,
+  hunks: <Hunk>[
+    Hunk(
+      before: (start: 0, end: 35),
+      after: (start: 0, end: 38),
+      symbol: null,
+      sections: _textFieldSections,
+      removed: 27,
+      added: 30,
+      lines: <HunkLine>[
+        ..._textFieldHead(),
+        for (var i = 0; i < 19; i++) _textFieldMoved('~', i),
+        for (var i = 19; i < 27; i++) _line('+     ${_num(8 + i)}|{+        ${_textFieldFields[i]}+}'),
+        _line('   25   35|      ),'),
+        for (var i = 20; i < 27; i++) _line('-${_num(6 + i)}     |[-      ${_textFieldFields[i]}-]'),
+        ..._textFieldTail(),
+      ],
+    ),
+  ],
+  removed: 27,
+  added: 30,
+  fingerprint: 'f',
+);
+
+/// The read at `-w`: its two hunks and the 27 lines that changed only in whitespace.
+FileDiff _textFieldIgnoring() => FileDiff(
+  path: 'src/main.rs',
+  kind: FileChangeKind.modified,
+  fromPath: null,
+  binary: false,
+  modeChange: false,
+  sections: _textFieldSections,
+  hunks: <Hunk>[
+    Hunk(
+      before: (start: 0, end: 8),
+      after: (start: 0, end: 10),
+      symbol: null,
+      sections: const <HunkKey>[],
+      removed: 1,
+      added: 3,
+      lines: <HunkLine>[..._textFieldHead(), for (var i = 0; i < 3; i++) _textFieldMoved(' ', i)],
+    ),
+    Hunk(
+      before: (start: 29, end: 35),
+      after: (start: 31, end: 38),
+      symbol: null,
+      sections: const <HunkKey>[],
+      removed: 0,
+      added: 1,
+      lines: <HunkLine>[
+        for (var i = 24; i < 27; i++) _textFieldMoved(' ', i),
+        _line('+       35|{+      ),+}'),
+        ..._textFieldTail(),
+      ],
+    ),
+  ],
+  removed: 1,
+  added: 4,
+  fingerprint: 'w',
+  whitespaceLines: <HunkLine>[for (var i = 0; i < 27; i++) _textFieldMoved(' ', i)],
+);
+
+/// The row showing [text]: unified the row's stack, side by side the row.
+Finder _rowOf(String text, DiffLayoutSetting layout) => find
+    .ancestor(
+      of: find.text(text),
+      matching: find.byType(layout == DiffLayoutSetting.unified ? Stack : IntrinsicHeight),
+    )
+    .first;
+
+/// The pick column of the grip strip on [row] (Hunk Grip Study), and its grip column's fill; null for a row of no part.
+({Color pick, Color grip})? _stripOf(WidgetTester tester, Finder row) {
+  final Finder pick = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
+  if (pick.evaluate().isEmpty) {
+    return null;
+  }
+  final Finder grip = find.descendant(of: row, matching: find.byKey(const ValueKey<String>('inspector-grip-handle')));
+  return (
+    pick: tester.widget<ColoredBox>(pick.first).color,
+    grip: (tester.widget<DecoratedBox>(grip.first).decoration as BoxDecoration).color!,
+  );
+}
+
+/// Whether [text]'s row shows its strip's pick column: picked, or the pointer on the part.
+bool _lit(WidgetTester tester, String text, [DiffLayoutSetting layout = DiffLayoutSetting.unified]) =>
+    (_stripOf(tester, _rowOf(text, layout))?.pick.a ?? 0) > 0;
 
 /// [diff] in a 420 wide view, 300 high when [bounded] (else in a vertical scroll, as the operation view), in a window
 /// zoomed by [zoom] (Story 10.52).

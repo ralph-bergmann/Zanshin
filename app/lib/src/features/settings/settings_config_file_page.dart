@@ -76,6 +76,8 @@ final class ConfigParseFailure {
   /// A refusal reading [message], at [range] when known.
   const ConfigParseFailure({required this.message, this.range, this.line, this.column});
 
+  static final _span = RegExp(r'^(\d+)\.\.(\d+)\n');
+
   /// The failure [error] means for [draft], or null when [error] is no parse error. The bridge's context is
   /// `"<start>..<end>\n<message>"` (a UTF-8 byte span) or just the message (docs/rust-error-codes.md); jj's message
   /// itself is never read.
@@ -99,8 +101,6 @@ final class ConfigParseFailure {
       column: before.substring(lineStart).runes.length + 1,
     );
   }
-
-  static final _span = RegExp(r'^(\d+)\.\.(\d+)\n');
 
   /// The UTF-16 offset of the UTF-8 byte offset [byte] in [text], clamped to its end.
   static int _utf16At(String text, int byte) {

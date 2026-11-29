@@ -101,19 +101,6 @@ ZanshinRawEvent decodeEventEnvelope(Uint8List bytes) {
 // notifications, per project-context's "no special-case channels" rule.
 ffi.NativeCallable<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>? _callable;
 
-void _handleNativeEvent(void Function(ZanshinRawEvent event) onEvent, ffi.Pointer<ZanshinBuf> token) {
-  try {
-    final Uint8List bytes = readToken(token);
-    onEvent(decodeEventEnvelope(bytes));
-  } catch (e, st) {
-    // A malformed buffer or decode failure must NOT become an uncaught async
-    // error — that would kill the worker isolate (that failure mode is
-    // reserved for the deliberate fault-injection test, AC 15b). Production
-    // decode is always try/caught here.
-    _log.warning('dropping malformed event: $e', e, st);
-  }
-}
-
 /// Create the `NativeCallable.listener`, register its native function pointer
 /// as the process-global event sink, and forward every decoded event to
 /// [onEvent].
@@ -158,4 +145,17 @@ void closeEventSink() {
   zanshin_events_unregister();
   _callable?.close();
   _callable = null;
+}
+
+void _handleNativeEvent(void Function(ZanshinRawEvent event) onEvent, ffi.Pointer<ZanshinBuf> token) {
+  try {
+    final Uint8List bytes = readToken(token);
+    onEvent(decodeEventEnvelope(bytes));
+  } catch (e, st) {
+    // A malformed buffer or decode failure must NOT become an uncaught async
+    // error — that would kill the worker isolate (that failure mode is
+    // reserved for the deliberate fault-injection test, AC 15b). Production
+    // decode is always try/caught here.
+    _log.warning('dropping malformed event: $e', e, st);
+  }
 }

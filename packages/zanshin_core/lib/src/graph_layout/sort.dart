@@ -67,16 +67,6 @@ void sortIndicesStable(Int32List items, Int64List key, {Int32List? second}) {
   }
 }
 
-/// Whether [a] sorts strictly after [b] by (`key`, `second`).
-bool _after(int a, int b, Int64List key, Int32List? second) {
-  final int ka = key[a];
-  final int kb = key[b];
-  if (ka != kb) {
-    return ka > kb;
-  }
-  return second != null && second[a] > second[b];
-}
-
 /// Sorts the index array [items] stably, ascending by `key[item]` and then — when [second] is
 /// given — by `second[item]` (Story 4.15's router: pixel keys). Same rules as [sortIndicesStable];
 /// the keys must not be NaN.
@@ -130,6 +120,16 @@ void sortIndicesStableByDouble(Int32List items, Float64List key, {Float64List? s
   if (!identical(src, items)) {
     items.setAll(0, src);
   }
+}
+
+/// Whether [a] sorts strictly after [b] by (`key`, `second`).
+bool _after(int a, int b, Int64List key, Int32List? second) {
+  final int ka = key[a];
+  final int kb = key[b];
+  if (ka != kb) {
+    return ka > kb;
+  }
+  return second != null && second[a] > second[b];
 }
 
 /// Whether [a] sorts strictly after [b] by (`key`, `second`).

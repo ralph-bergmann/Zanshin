@@ -16,36 +16,6 @@ import '../helpers/zs_host.dart';
 /// The calls the dialog made, in order.
 final _calls = <String>[];
 
-Widget _dialog({ZsConfirmTone tone = ZsConfirmTone.destructive, bool busy = false}) => zsHost(
-  SizedBox.expand(
-    child: Stack(
-      children: <Widget>[
-        ZsConfirmDialog(
-          title: 'Clear the operation history?',
-          body: const Text('Undo can no longer reach the operations before now.'),
-          cmd: 'jj op abandon ..@-',
-          confirmLabel: 'Clear history',
-          tone: tone,
-          busy: busy,
-          onConfirm: () => _calls.add('confirm'),
-          onCancel: () => _calls.add('cancel'),
-          identifier: 'confirm',
-        ),
-      ],
-    ),
-  ),
-  icons: true,
-);
-
-FocusNode _buttonFocus(WidgetTester tester, String label) =>
-    Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));
-
-Future<void> _cmdEnter(WidgetTester tester) async {
-  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-}
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -111,4 +81,34 @@ void main() {
     );
     handle.dispose();
   });
+}
+
+Widget _dialog({ZsConfirmTone tone = ZsConfirmTone.destructive, bool busy = false}) => zsHost(
+  SizedBox.expand(
+    child: Stack(
+      children: <Widget>[
+        ZsConfirmDialog(
+          title: 'Clear the operation history?',
+          body: const Text('Undo can no longer reach the operations before now.'),
+          cmd: 'jj op abandon ..@-',
+          confirmLabel: 'Clear history',
+          tone: tone,
+          busy: busy,
+          onConfirm: () => _calls.add('confirm'),
+          onCancel: () => _calls.add('cancel'),
+          identifier: 'confirm',
+        ),
+      ],
+    ),
+  ),
+  icons: true,
+);
+
+FocusNode _buttonFocus(WidgetTester tester, String label) =>
+    Focus.of(tester.element(find.descendant(of: find.widgetWithText(ZsButton, label), matching: find.text(label))));
+
+Future<void> _cmdEnter(WidgetTester tester) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
 }

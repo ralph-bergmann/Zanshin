@@ -241,6 +241,23 @@ TrackResult decodeTrackResultEnvelope(Uint8List bytes) => _decodeTrackResultEnve
 /// Internal decoder used by production code in `isolate.dart`.
 TrackResult decodeTrackResultEnvelopeInternal(Uint8List bytes) => _decodeTrackResultEnvelope(bytes);
 
+/// Decode an `UntrackResult` `Envelope` buffer into an [UntrackResult].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.fileUntrack`.
+@visibleForTesting
+UntrackResult decodeUntrackResultEnvelope(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+UntrackResult decodeUntrackResultEnvelopeInternal(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
+
+/// Rebuild a [SnapshotStats]; an absent table is empty stats, not a crash.
+/// Shared by the track verbs and the Story 9.26 precondition report.
+SnapshotStats decodeSnapshotStatsInternal(fbs.SnapshotStats? s) => SnapshotStats(
+  untracked: s?.untracked?.map((u) => UntrackedPath(path: u.path ?? '', reason: _reason(u))).toList() ?? const [],
+  invalidUtf8Paths: s?.invalidUtf8Paths?.toList() ?? const [],
+);
+
 TrackResult _decodeTrackResultEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -254,16 +271,6 @@ TrackResult _decodeTrackResultEnvelope(Uint8List bytes) {
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
-
-/// Decode an `UntrackResult` `Envelope` buffer into an [UntrackResult].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.fileUntrack`.
-@visibleForTesting
-UntrackResult decodeUntrackResultEnvelope(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-UntrackResult decodeUntrackResultEnvelopeInternal(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
 
 UntrackResult _decodeUntrackResultEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
@@ -290,13 +297,6 @@ fbs.Envelope _okEnvelope(Uint8List bytes) {
   }
   return env;
 }
-
-/// Rebuild a [SnapshotStats]; an absent table is empty stats, not a crash.
-/// Shared by the track verbs and the Story 9.26 precondition report.
-SnapshotStats decodeSnapshotStatsInternal(fbs.SnapshotStats? s) => SnapshotStats(
-  untracked: s?.untracked?.map((u) => UntrackedPath(path: u.path ?? '', reason: _reason(u))).toList() ?? const [],
-  invalidUtf8Paths: s?.invalidUtf8Paths?.toList() ?? const [],
-);
 
 /// The union arm of one `UntrackedPath`. Rust always writes one, so a missing arm
 /// is a corrupt buffer and refused rather than guessed.

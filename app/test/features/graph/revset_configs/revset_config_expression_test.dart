@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_config_expression.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
-RevsetConfiguration _config(List<RevsetRule> rules, {RevsetCombine op = RevsetCombine.and}) =>
-    RevsetConfiguration(id: 'c', op: op, rules: rules);
-
 void main() {
   test('every text function × mode × -i × not builds its golden term', () {
     const kinds = <RevsetRuleMode, String>{
@@ -140,3 +137,6 @@ void main() {
     });
   });
 }
+
+RevsetConfiguration _config(List<RevsetRule> rules, {RevsetCombine op = RevsetCombine.and}) =>
+    RevsetConfiguration(id: 'c', op: op, rules: rules);

@@ -10,12 +10,6 @@ import 'package:zanshin_ui/src/icons/zs_nami_mark.dart';
 
 import '../helpers/zs_host.dart';
 
-/// The three waves' strokes in the 256-unit view box, at [heavy] (≤ 48 px) or the icon's.
-PaintPattern _waves(PaintPattern pattern, {required bool heavy}) => pattern
-  ..path(color: ZsColors.night.gold200, strokeWidth: heavy ? 13 : 9, style: PaintingStyle.stroke)
-  ..path(color: ZsColors.night.gold400, strokeWidth: heavy ? 15 : 11, style: PaintingStyle.stroke)
-  ..path(color: ZsColors.night.gold600, strokeWidth: heavy ? 17 : 13, style: PaintingStyle.stroke);
-
 void main() {
   testWidgets('at 28 px: the tile with radius size × .2266, then the heavy waves 13 / 15 / 17', (tester) async {
     await tester.pumpWidget(zsHost(const ZsNamiMark()));
@@ -100,3 +94,9 @@ void main() {
     handle.dispose();
   });
 }
+
+/// The three waves' strokes in the 256-unit view box, at [heavy] (≤ 48 px) or the icon's.
+PaintPattern _waves(PaintPattern pattern, {required bool heavy}) => pattern
+  ..path(color: ZsColors.night.gold200, strokeWidth: heavy ? 13 : 9, style: PaintingStyle.stroke)
+  ..path(color: ZsColors.night.gold400, strokeWidth: heavy ? 15 : 11, style: PaintingStyle.stroke)
+  ..path(color: ZsColors.night.gold600, strokeWidth: heavy ? 17 : 13, style: PaintingStyle.stroke);

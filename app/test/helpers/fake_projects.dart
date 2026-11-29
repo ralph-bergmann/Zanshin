@@ -36,6 +36,12 @@ class FakeProjectRepos implements ProjectRepos {
   /// Paths (a clone: destinations) whose creation throws.
   final creationFailures = <String, ZanshinFfiException>{};
 
+  /// Every call in order.
+  final log = <String>[];
+
+  /// The repositories opened, in order.
+  final opened = <FakeProjectRepo>[];
+
   /// While set, a clone waits for it before it answers (a test sees the busy form).
   Completer<void>? cloneGate;
 
@@ -50,12 +56,6 @@ class FakeProjectRepos implements ProjectRepos {
 
   /// While set, a reading waits for it before it answers.
   Completer<void>? readGate;
-
-  /// Every call in order.
-  final log = <String>[];
-
-  /// The repositories opened, in order.
-  final opened = <FakeProjectRepo>[];
 
   /// A running clone's progress, which the test drives ([CloneTicket.attach] listens to it).
   StreamController<ProgressEvent>? cloneProgress;

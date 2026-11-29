@@ -14,37 +14,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 
-Finder _button(String id) =>
-    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
-
-ZsIconButton _buttonOf(WidgetTester tester, String id) => tester.widget<ZsIconButton>(_button(id));
-
-Finder get _preview => find.byType(RailPreview);
-
-Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-Future<ShellController> _pump(WidgetTester tester, {ZsAppearance appearance = const ZsAppearance()}) async {
-  useShellWindow(tester);
-  final controller = ShellController();
-  addTearDown(controller.dispose);
-  await tester.pumpWidget(
-    shellHost(
-      FloatingShell(controller: controller, railItems: demoRailItems),
-      appearance: appearance,
-    ),
-  );
-  return controller;
-}
-
-/// A mouse resting in the empty middle of the window.
-Future<TestGesture> _mouse(WidgetTester tester) async {
-  final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-  await mouse.addPointer(location: const Offset(700, 500));
-  addTearDown(mouse.removePointer);
-  await tester.pump();
-  return mouse;
-}
-
 void main() {
   setUpIconRegistry();
   setUp(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional);
@@ -238,4 +207,35 @@ void main() {
     expect(find.bySemanticsLabel('Panels'), findsNothing);
     expect(find.byWidgetPredicate((widget) => widget is ZsIsland && widget.shape == ZsIslandShape.rail), findsNothing);
   });
+}
+
+Finder _button(String id) =>
+    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
+
+ZsIconButton _buttonOf(WidgetTester tester, String id) => tester.widget<ZsIconButton>(_button(id));
+
+Finder get _preview => find.byType(RailPreview);
+
+Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+Future<ShellController> _pump(WidgetTester tester, {ZsAppearance appearance = const ZsAppearance()}) async {
+  useShellWindow(tester);
+  final controller = ShellController();
+  addTearDown(controller.dispose);
+  await tester.pumpWidget(
+    shellHost(
+      FloatingShell(controller: controller, railItems: demoRailItems),
+      appearance: appearance,
+    ),
+  );
+  return controller;
+}
+
+/// A mouse resting in the empty middle of the window.
+Future<TestGesture> _mouse(WidgetTester tester) async {
+  final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: const Offset(700, 500));
+  addTearDown(mouse.removePointer);
+  await tester.pump();
+  return mouse;
 }

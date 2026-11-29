@@ -25,6 +25,23 @@ class ScriptedGraphSource implements GraphSource {
   ScriptedGraphSource({GraphLayout Function(GraphRequest request)? respond})
     : respond = respond ?? ((_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
 
+  /// The held requests' completers, oldest first.
+  final held = <Completer<GraphLoad>>[];
+
+  /// Every layout request, oldest first.
+  final requests = <GraphRequest>[];
+
+  /// The held content pages' completers, oldest first.
+  final heldContent = <Completer<Map<String, GraphCommitContent>>>[];
+
+  /// Every content page, oldest first.
+  final contentRequests = <({String? operationId, List<String> commitIds})>[];
+
+  final _events = StreamController<RepoEvent>.broadcast(sync: true);
+
+  /// Every `show`, oldest first.
+  final shows = <String>[];
+
   /// The answer to a request.
   GraphLayout Function(GraphRequest request) respond;
 
@@ -41,12 +58,6 @@ class ScriptedGraphSource implements GraphSource {
 
   /// Holds every layout request on a completer in [held].
   var hold = false;
-
-  /// The held requests' completers, oldest first.
-  final held = <Completer<GraphLoad>>[];
-
-  /// Every layout request, oldest first.
-  final requests = <GraphRequest>[];
 
   /// How many times `logDefaults()` was read.
   var defaultsReads = 0;
@@ -74,19 +85,8 @@ class ScriptedGraphSource implements GraphSource {
   /// Holds every content page on a completer in [heldContent].
   var holdContent = false;
 
-  /// The held content pages' completers, oldest first.
-  final heldContent = <Completer<Map<String, GraphCommitContent>>>[];
-
-  /// Every content page, oldest first.
-  final contentRequests = <({String? operationId, List<String> commitIds})>[];
-
-  final _events = StreamController<RepoEvent>.broadcast(sync: true);
-
   /// The real parents (change ids) `show` answers per commit id; an id without an entry throws `jj.not_found`.
   var parentsOf = <String, List<String>>{};
-
-  /// Every `show`, oldest first.
-  final shows = <String>[];
 
   @override
   Stream<RepoEvent> get events => _events.stream;

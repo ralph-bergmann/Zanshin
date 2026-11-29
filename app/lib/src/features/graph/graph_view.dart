@@ -159,6 +159,13 @@ class _GraphViewState extends State<GraphView> {
     _view.follow(widget.model);
   }
 
+  // Debug only (hot reload): a changed layout or router shows without a jj operation.
+  @override
+  void reassemble() {
+    super.reassemble();
+    widget.model.reload();
+  }
+
   @override
   void dispose() {
     _view.dispose();
@@ -170,13 +177,6 @@ class _GraphViewState extends State<GraphView> {
     listenable: _view,
     builder: (context, _) => _GraphBody(graph: widget, view: _view),
   );
-
-  // Debug only (hot reload): a changed layout or router shows without a jj operation.
-  @override
-  void reassemble() {
-    super.reassemble();
-    widget.model.reload();
-  }
 }
 
 /// What the graph view owns beside its model: the cards, the graph's focus, the hover gate, the drag's calm hold and
@@ -389,6 +389,17 @@ class _GraphViewController extends ChangeNotifier {
     return KeyEventResult.ignored;
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    _calm?.removeListener(_hoverGate);
+    _detach(_model);
+    _dragTicks.dispose();
+    focus.dispose();
+    cards.dispose();
+    super.dispose();
+  }
+
   /// No hover while calm scrolling runs, the window is not key or a drag runs; turning it off clears the hover.
   void _hoverGate() =>
       cards.hoverEnabled = !(_inactive ?? false) && !(_calm?.value.calm ?? false) && _model.drag.payload == null;
@@ -457,17 +468,6 @@ class _GraphViewController extends ChangeNotifier {
   void _selectionChanged() {
     _model.select(cards.selected.value);
     _focusChanged();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _calm?.removeListener(_hoverGate);
-    _detach(_model);
-    _dragTicks.dispose();
-    focus.dispose();
-    cards.dispose();
-    super.dispose();
   }
 }
 

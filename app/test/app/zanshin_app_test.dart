@@ -22,15 +22,6 @@ import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
 import '../helpers/test_component.dart';
 
-/// A dark shell; by default macOS on Multicolor with Zanshin's app accent (`--accent-native`) as the reported colour.
-ShellTheme _shell({bool reduceMotion = false, int? appleAccentColor, Color accentColor = const Color(0xFF4757A1)}) =>
-    ShellTheme(
-      brightness: Brightness.dark,
-      accentColor: accentColor,
-      appleAccentColor: appleAccentColor,
-      reduceMotion: reduceMotion,
-    );
-
 void main() {
   setUpIconRegistry();
   setUpTestWorker();
@@ -433,3 +424,12 @@ void main() {
     });
   }
 }
+
+/// A dark shell; by default macOS on Multicolor with Zanshin's app accent (`--accent-native`) as the reported colour.
+ShellTheme _shell({bool reduceMotion = false, int? appleAccentColor, Color accentColor = const Color(0xFF4757A1)}) =>
+    ShellTheme(
+      brightness: Brightness.dark,
+      accentColor: accentColor,
+      appleAccentColor: appleAccentColor,
+      reduceMotion: reduceMotion,
+    );

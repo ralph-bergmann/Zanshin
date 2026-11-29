@@ -260,14 +260,14 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
 class _BookmarkListPanelController extends ChangeNotifier {
   _BookmarkListPanelController(this.model) : filter = ZsTextEditingController(text: model.filter);
 
-  /// The list's state; the panel's current one.
-  ListModel model;
-
   /// The filter field's text.
   final ZsTextEditingController filter;
 
   /// The overlay that shows the rename sheet.
   final portal = OverlayPortalController();
+
+  /// The list's state; the panel's current one.
+  ListModel model;
 
   /// The row whose bookmark the popover renames, or null.
   BookmarkRow? renaming;

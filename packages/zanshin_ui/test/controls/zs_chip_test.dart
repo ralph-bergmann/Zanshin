@@ -11,11 +11,6 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
-Widget _host(Widget chip, {ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(chip, appearance: appearance, icons: true);
-
-Color? _textColor(WidgetTester tester, String label) => tester.widget<Text>(find.text(label)).style?.color;
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -123,3 +118,8 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _host(Widget chip, {ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(chip, appearance: appearance, icons: true);
+
+Color? _textColor(WidgetTester tester, String label) => tester.widget<Text>(find.text(label)).style?.color;

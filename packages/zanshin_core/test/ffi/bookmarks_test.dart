@@ -15,26 +15,6 @@ import 'package:zanshin_core/src/ffi/bookmarks.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
 import 'package:zanshin_core/src/worker/responses.dart';
 
-fbs.BookmarkObjectBuilder _makeLocalBookmark({
-  String name = 'main',
-  String target = 'zxqpvutsrqponm',
-}) => fbs.BookmarkObjectBuilder(
-  name: name,
-  target: target,
-  kind: fbs.BookmarkKind.Local,
-);
-
-fbs.BookmarkObjectBuilder _makeRemoteBookmark({
-  String name = 'main',
-  String target = 'zxqpvutsrqponm',
-  String remoteName = 'origin',
-}) => fbs.BookmarkObjectBuilder(
-  name: name,
-  target: target,
-  kind: fbs.BookmarkKind.Remote,
-  remoteName: remoteName,
-);
-
 void main() {
   group('decodeBookmarksEnvelope decode contract', () {
     // ── Error envelope ────────────────────────────────────────────────────────
@@ -338,3 +318,23 @@ void main() {
     });
   });
 }
+
+fbs.BookmarkObjectBuilder _makeLocalBookmark({
+  String name = 'main',
+  String target = 'zxqpvutsrqponm',
+}) => fbs.BookmarkObjectBuilder(
+  name: name,
+  target: target,
+  kind: fbs.BookmarkKind.Local,
+);
+
+fbs.BookmarkObjectBuilder _makeRemoteBookmark({
+  String name = 'main',
+  String target = 'zxqpvutsrqponm',
+  String remoteName = 'origin',
+}) => fbs.BookmarkObjectBuilder(
+  name: name,
+  target: target,
+  kind: fbs.BookmarkKind.Remote,
+  remoteName: remoteName,
+);

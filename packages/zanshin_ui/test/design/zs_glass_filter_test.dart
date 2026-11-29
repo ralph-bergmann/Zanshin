@@ -5,13 +5,6 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/design/zs_glass_filter.dart';
 
-/// Matches a colour matrix entry by entry within 1e-9.
-Matcher _matrix(List<double> expected) => pairwiseCompare<double, double>(
-  expected,
-  (expected, actual) => (expected - actual).abs() < 1e-9,
-  'within 1e-9 of',
-);
-
 void main() {
   test('saturate 1.4 is the CSS Filter Effects matrix', () {
     expect(
@@ -55,3 +48,10 @@ void main() {
     );
   });
 }
+
+/// Matches a colour matrix entry by entry within 1e-9.
+Matcher _matrix(List<double> expected) => pairwiseCompare<double, double>(
+  expected,
+  (expected, actual) => (expected - actual).abs() < 1e-9,
+  'within 1e-9 of',
+);

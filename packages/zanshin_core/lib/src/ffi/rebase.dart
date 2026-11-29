@@ -133,13 +133,6 @@ Uint8List zanshinArrange(
   return callWithRequest(request, (ptr, len) => zanshin_arrange(rawHandle, ptr, len));
 }
 
-fbs.ArrangeActionKind _actionKind(ArrangeAction action) => switch (action) {
-  SwapDownAction() => fbs.ArrangeActionKind.SwapDown,
-  SwapUpAction() => fbs.ArrangeActionKind.SwapUp,
-  AbandonAction() => fbs.ArrangeActionKind.Abandon,
-  KeepAction() => fbs.ArrangeActionKind.Keep,
-};
-
 /// Call `zanshin_simplify_parents` with the raw `u64` handle and a
 /// `SimplifyParentsRequest` request buffer, and return the FlatBuffers
 /// `Envelope` bytes (Story 9.14) — the CLI's `jj simplify-parents`.
@@ -160,6 +153,15 @@ Uint8List zanshinSimplifyParents(
   ).toBytes();
   return callWithRequest(request, (ptr, len) => zanshin_simplify_parents(rawHandle, ptr, len));
 }
+
+/// Decode a `SimplifyParentsResult` `Envelope` buffer into a
+/// [SimplifyParentsResult].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls
+/// go through `ZanshinWorker.simplifyParents`.
+@visibleForTesting
+SimplifyParentsResult decodeSimplifyParentsResultEnvelope(Uint8List bytes) =>
+    decodeSimplifyParentsResultEnvelopeInternal(bytes);
 
 /// Outcome of a successful `simplifyParents` (mirrors
 /// `zanshin_jj::SimplifyParentsResult`) — the CLI's status lines as counts.
@@ -196,15 +198,6 @@ final class SimplifyParentsResult {
   final List<ZanshinWarning> warnings;
 }
 
-/// Decode a `SimplifyParentsResult` `Envelope` buffer into a
-/// [SimplifyParentsResult].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls
-/// go through `ZanshinWorker.simplifyParents`.
-@visibleForTesting
-SimplifyParentsResult decodeSimplifyParentsResultEnvelope(Uint8List bytes) =>
-    decodeSimplifyParentsResultEnvelopeInternal(bytes);
-
 /// Internal decoder used by production code in `isolate.dart`.
 SimplifyParentsResult decodeSimplifyParentsResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
@@ -224,3 +217,10 @@ SimplifyParentsResult decodeSimplifyParentsResultEnvelopeInternal(Uint8List byte
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
+
+fbs.ArrangeActionKind _actionKind(ArrangeAction action) => switch (action) {
+  SwapDownAction() => fbs.ArrangeActionKind.SwapDown,
+  SwapUpAction() => fbs.ArrangeActionKind.SwapUp,
+  AbandonAction() => fbs.ArrangeActionKind.Abandon,
+  KeepAction() => fbs.ArrangeActionKind.Keep,
+};

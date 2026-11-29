@@ -208,49 +208,6 @@ Future<GraphMoveCheck?> graphBookmarkMoveCheck(
   return null;
 }
 
-/// Whether [node] is an ancestor of [of] through the layout's edges (an indirect edge is ancestry through hidden
-/// commits).
-bool _isAncestor(GraphLayout layout, int node, {required int of}) {
-  final seen = <int>{of};
-  final pending = <int>[of];
-  while (pending.isNotEmpty) {
-    final ({int start, int end}) edges = layout.parentEdges(pending.removeLast());
-    for (int e = edges.start; e < edges.end; e++) {
-      final int parent = layout.parentOf(e);
-      if (parent == node) {
-        return true;
-      }
-      if (seen.add(parent)) {
-        pending.add(parent);
-      }
-    }
-  }
-  return false;
-}
-
-/// Whether one of [node]'s direct parents in the layout is immutable.
-bool _parentImmutable(GraphLayout layout, int node) {
-  final ({int start, int end}) edges = layout.parentEdges(node);
-  for (int e = edges.start; e < edges.end; e++) {
-    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.isImmutable(layout.parentOf(e))) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/// Whether one of [node]'s direct children in the layout is immutable.
-bool _childImmutable(GraphLayout layout, int node) {
-  final ({int start, int end}) slots = layout.childEdges(node);
-  for (int s = slots.start; s < slots.end; s++) {
-    final int e = layout.childEdgeAt(s);
-    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.isImmutable(layout.childOf(e))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 /// The card menu's rows for [node] (Story 10.15), a pure function of the layout: on a mutable change New change on
 /// top, Insert after, Insert before · Edit, Describe…, Squash into parent, Absorb into ancestors, Copy › · Revert,
 /// Abandon; on an immutable
@@ -431,24 +388,6 @@ List<ZsMenuEntry> graphCardMenuEntries(
     ...createGroup,
   ];
 }
-
-/// The name sheet's request for "Create bookmark here…" (the bookmark popover and the card menu):
-/// `jj bookmark create <name> -r <id>`.
-GraphNameRequest _createBookmarkRequest(AppLocalizations strings) => GraphNameRequest(
-  title: strings.nameSheetCreateTitle,
-  label: strings.nameSheetNameLabel,
-  confirm: strings.nameSheetCreate,
-  action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
-);
-
-/// The name sheet's request for "Create tag here…" (Story 10.45): `jj tag set <name> -r <id>`.
-GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest(
-  title: strings.nameSheetCreateTagTitle,
-  label: strings.nameSheetTagNameLabel,
-  confirm: strings.nameSheetCreate,
-  action: (text, id) => GraphTagSet(<String>[text], revision: id),
-  tag: true,
-);
 
 /// The thin bookmark popover's rows for [node] (Story 10.15): per local bookmark a submenu Rename…, Move to…,
 /// Delete; per remote bookmark (not `git`) a submenu with Track or Untrack as [bookmarks] (jj's live `bookmark list
@@ -759,6 +698,67 @@ List<ZsMenuEntry> graphTagMenuEntries(
     ),
   ];
 }
+
+/// Whether [node] is an ancestor of [of] through the layout's edges (an indirect edge is ancestry through hidden
+/// commits).
+bool _isAncestor(GraphLayout layout, int node, {required int of}) {
+  final seen = <int>{of};
+  final pending = <int>[of];
+  while (pending.isNotEmpty) {
+    final ({int start, int end}) edges = layout.parentEdges(pending.removeLast());
+    for (int e = edges.start; e < edges.end; e++) {
+      final int parent = layout.parentOf(e);
+      if (parent == node) {
+        return true;
+      }
+      if (seen.add(parent)) {
+        pending.add(parent);
+      }
+    }
+  }
+  return false;
+}
+
+/// Whether one of [node]'s direct parents in the layout is immutable.
+bool _parentImmutable(GraphLayout layout, int node) {
+  final ({int start, int end}) edges = layout.parentEdges(node);
+  for (int e = edges.start; e < edges.end; e++) {
+    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.isImmutable(layout.parentOf(e))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Whether one of [node]'s direct children in the layout is immutable.
+bool _childImmutable(GraphLayout layout, int node) {
+  final ({int start, int end}) slots = layout.childEdges(node);
+  for (int s = slots.start; s < slots.end; s++) {
+    final int e = layout.childEdgeAt(s);
+    if (layout.kindOf(e) == GraphEdgeKind.direct && layout.isImmutable(layout.childOf(e))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The name sheet's request for "Create bookmark here…" (the bookmark popover and the card menu):
+/// `jj bookmark create <name> -r <id>`.
+GraphNameRequest _createBookmarkRequest(AppLocalizations strings) => GraphNameRequest(
+  title: strings.nameSheetCreateTitle,
+  label: strings.nameSheetNameLabel,
+  confirm: strings.nameSheetCreate,
+  action: (text, id) => GraphBookmarkCreate(<String>[text], revision: id),
+);
+
+/// The name sheet's request for "Create tag here…" (Story 10.45): `jj tag set <name> -r <id>`.
+GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest(
+  title: strings.nameSheetCreateTagTitle,
+  label: strings.nameSheetTagNameLabel,
+  confirm: strings.nameSheetCreate,
+  action: (text, id) => GraphTagSet(<String>[text], revision: id),
+  tag: true,
+);
 
 /// Shows a [ZsMenuAnchor] at a card's anchor box while [popover] shows a card: the shared part of the card menu and the
 /// bookmark popover hosts. The box sits in the host's [stack], whose render box the host resolves the anchor against;

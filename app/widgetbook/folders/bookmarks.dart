@@ -240,12 +240,12 @@ class _DemoModel extends ChangeNotifier {
   late final FakeGraphSource _source;
   late final GraphSearchController _search;
   late final ListModel list;
-  var _op = 'op1';
 
   late final RefDeleteFlow deletes;
 
   /// The delete sheet demos' chosen option.
   final choice = ValueNotifier<RefDeleteChoice>(RefDeleteChoice.onPush);
+  var _op = 'op1';
 
   @override
   void dispose() {

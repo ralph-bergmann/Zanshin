@@ -100,6 +100,12 @@ class GraphPreferences extends ChangeNotifier {
   /// Sets the card width, clamped and snapped.
   void setCardWidth(double width) => _write((g) => g.copyWith(cardWidth: snapCardWidth(width)));
 
+  @override
+  void dispose() {
+    _store.removeListener(_changed);
+    super.dispose();
+  }
+
   void _write(GraphSettings Function(GraphSettings graph) change) => unawaited(
     _store.update((s) => s.copyWith(graph: change(s.graph))).onError<FileSystemException>((_, _) {}),
   );
@@ -114,11 +120,5 @@ class GraphPreferences extends ChangeNotifier {
       ?..setMode(layout)
       ..setStacks(groupStacks);
     notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _store.removeListener(_changed);
-    super.dispose();
   }
 }

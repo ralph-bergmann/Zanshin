@@ -602,17 +602,6 @@ class _RenderSegmentTrack extends RenderBox
     size = constraints.constrain(Size(width, height + _padding * 2));
   }
 
-  Rect? _segmentRect(int index) {
-    var i = 0;
-    for (RenderBox? child = firstChild; child != null; child = childAfter(child)) {
-      if (i == index) {
-        return (child.parentData! as _SegmentParentData).offset & child.size;
-      }
-      i++;
-    }
-    return null;
-  }
-
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas;
@@ -649,4 +638,15 @@ class _RenderSegmentTrack extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+
+  Rect? _segmentRect(int index) {
+    var i = 0;
+    for (RenderBox? child = firstChild; child != null; child = childAfter(child)) {
+      if (i == index) {
+        return (child.parentData! as _SegmentParentData).offset & child.size;
+      }
+      i++;
+    }
+    return null;
+  }
 }

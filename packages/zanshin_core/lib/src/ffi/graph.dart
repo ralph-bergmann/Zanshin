@@ -386,11 +386,6 @@ final class GraphTopologyView {
   /// The number of nodes, n.
   final int nodeCount;
 
-  /// How many scalar vectors were copied because they were not aligned for
-  /// their element size in [bytes]; 0 for a buffer that starts aligned.
-  @visibleForTesting
-  int get copiedVectorCount => _copiedVectorCount;
-
   /// One flags byte per node (see the `flag*` bit constants), unmodifiable.
   final Uint8List flags;
 
@@ -439,6 +434,29 @@ final class GraphTopologyView {
   final Uint32List _anchorNodes;
   final Uint8List _commitScratch;
   final Uint8List _changeScratch;
+
+  /// Every bookmark and tag entry, sorted by node; per node its bookmarks,
+  /// then its tags. Built on first access.
+  late final List<TopologyRef> refs = List.unmodifiable(_wireRefs.map(_mapRef));
+
+  /// Every workspace working copy, sorted by node. Built on first access.
+  late final List<TopologyWorkingCopy> workingCopies = List.unmodifiable(_wireWorkingCopies.map(_mapWorkingCopy));
+
+  late final Map<String, int> _commitIndex = {for (var i = 0; i < nodeCount; i++) commitId(i): i};
+
+  // An `int` for a change id one node carries, a `List<int>` for several.
+  late final Map<String, Object> _changeIndex = _buildChangeIndex();
+
+  /// How many scalar vectors were copied because they were not aligned for
+  /// their element size in [bytes]; 0 for a buffer that starts aligned.
+  @visibleForTesting
+  int get copiedVectorCount => _copiedVectorCount;
+
+  /// Whether the call requested the committer timestamps.
+  bool get hasTimestamps => _timestamps != null;
+
+  /// The number of anchors the call was given.
+  int get anchorCount => _anchorStarts.length - 1;
 
   /// Node [i]'s full commit id, lowercase hex.
   String commitId(int i) => _format(_commitIds, i, _commitIdStride, _hexDigits, _commitScratch);
@@ -493,9 +511,6 @@ final class GraphTopologyView {
     final int other => throw ZanshinFfiException('ffi.unknown', 'GraphTopology.edge_kind[$e] is $other'),
   };
 
-  /// Whether the call requested the committer timestamps.
-  bool get hasTimestamps => _timestamps != null;
-
   /// Node [i]'s committer timestamp (epoch ms), or `null` when none were
   /// requested — and always for the root, which carries none.
   int? timestamp(int i) {
@@ -503,10 +518,6 @@ final class GraphTopologyView {
     final Int64List? all = _timestamps;
     return all == null || root ? null : all[i];
   }
-
-  /// Every bookmark and tag entry, sorted by node; per node its bookmarks,
-  /// then its tags. Built on first access.
-  late final List<TopologyRef> refs = List.unmodifiable(_wireRefs.map(_mapRef));
 
   /// Node [i]'s bookmarks then tags.
   List<TopologyRef> refsOf(int i) {
@@ -518,9 +529,6 @@ final class GraphTopologyView {
     );
   }
 
-  /// Every workspace working copy, sorted by node. Built on first access.
-  late final List<TopologyWorkingCopy> workingCopies = List.unmodifiable(_wireWorkingCopies.map(_mapWorkingCopy));
-
   /// The workspaces whose working-copy commit node [i] is.
   List<TopologyWorkingCopy> workingCopiesOf(int i) {
     RangeError.checkValidIndex(i, this, 'i', nodeCount);
@@ -530,9 +538,6 @@ final class GraphTopologyView {
       _lowerBound(all.length, (k) => all[k].node, i + 1),
     );
   }
-
-  /// The number of anchors the call was given.
-  int get anchorCount => _anchorStarts.length - 1;
 
   /// Anchor [a]'s node indices, ascending (= `jj log` order), unmodifiable.
   Uint32List anchorNodes(int a) =>
@@ -551,11 +556,6 @@ final class GraphTopologyView {
     final List<int> indices => List.unmodifiable(indices),
     _ => throw StateError('unreachable change-index entry'),
   };
-
-  late final Map<String, int> _commitIndex = {for (var i = 0; i < nodeCount; i++) commitId(i): i};
-
-  // An `int` for a change id one node carries, a `List<int>` for several.
-  late final Map<String, Object> _changeIndex = _buildChangeIndex();
 
   Map<String, Object> _buildChangeIndex() {
     final index = <String, Object>{};
@@ -635,38 +635,6 @@ final class _Vectors {
   /// Vectors copied because they were misaligned.
   var copied = 0;
 
-  /// `(start, length)` of vector field [index], or `null` when it is absent.
-  (int, int)? _locate(int index, String name, int elementSize, int? expected) {
-    final int? pos = const _VectorPosition().vTableGetNullable(_bc, _table, 4 + 2 * index);
-    if (pos == null) {
-      return null;
-    }
-    final int length = _bc.buffer.getUint32(pos, Endian.little);
-    if (expected != null && length != expected) {
-      throw ZanshinFfiException('ffi.unknown', 'GraphTopology.$name has $length entries, expected $expected');
-    }
-    final int start = pos + 4;
-    if (start + length * elementSize > _bytes.lengthInBytes) {
-      throw ZanshinFfiException('ffi.unknown', 'GraphTopology.$name runs past the end of the buffer');
-    }
-    return (start, length);
-  }
-
-  (int, int) _required(int index, String name, int elementSize, int? expected) =>
-      _locate(index, name, elementSize, expected) ?? (throw _missing(name));
-
-  /// The buffer and absolute offset of a vector of [elementSize]-byte
-  /// elements: [_bytes]' own buffer when the vector is aligned there, else a
-  /// copy of that vector alone (offset 0).
-  (ByteBuffer, int) _aligned(int start, int length, int elementSize) {
-    final int absolute = _bytes.offsetInBytes + start;
-    if (absolute % elementSize == 0) {
-      return (_bytes.buffer, absolute);
-    }
-    copied++;
-    return (Uint8List.fromList(Uint8List.sublistView(_bytes, start, start + length * elementSize)).buffer, 0);
-  }
-
   Uint8List uint8(int index, String name, [int? expected]) {
     final (int start, int length) = _required(index, name, 1, expected);
     return Uint8List.sublistView(_bytes, start, start + length);
@@ -697,6 +665,38 @@ final class _Vectors {
     final (int start, int length) = location;
     final (ByteBuffer buffer, int offset) = _aligned(start, length, 8);
     return buffer.asInt64List(offset, length);
+  }
+
+  /// `(start, length)` of vector field [index], or `null` when it is absent.
+  (int, int)? _locate(int index, String name, int elementSize, int? expected) {
+    final int? pos = const _VectorPosition().vTableGetNullable(_bc, _table, 4 + 2 * index);
+    if (pos == null) {
+      return null;
+    }
+    final int length = _bc.buffer.getUint32(pos, Endian.little);
+    if (expected != null && length != expected) {
+      throw ZanshinFfiException('ffi.unknown', 'GraphTopology.$name has $length entries, expected $expected');
+    }
+    final int start = pos + 4;
+    if (start + length * elementSize > _bytes.lengthInBytes) {
+      throw ZanshinFfiException('ffi.unknown', 'GraphTopology.$name runs past the end of the buffer');
+    }
+    return (start, length);
+  }
+
+  (int, int) _required(int index, String name, int elementSize, int? expected) =>
+      _locate(index, name, elementSize, expected) ?? (throw _missing(name));
+
+  /// The buffer and absolute offset of a vector of [elementSize]-byte
+  /// elements: [_bytes]' own buffer when the vector is aligned there, else a
+  /// copy of that vector alone (offset 0).
+  (ByteBuffer, int) _aligned(int start, int length, int elementSize) {
+    final int absolute = _bytes.offsetInBytes + start;
+    if (absolute % elementSize == 0) {
+      return (_bytes.buffer, absolute);
+    }
+    copied++;
+    return (Uint8List.fromList(Uint8List.sublistView(_bytes, start, start + length * elementSize)).buffer, 0);
   }
 }
 

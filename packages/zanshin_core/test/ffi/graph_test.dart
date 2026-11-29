@@ -37,149 +37,6 @@ final List<int> _changeBytes = [
   ...List.filled(16, 0),
 ];
 
-/// `[@ = A, B, root]`: A is a merge with a Direct and an Indirect edge to B (a
-/// repeated target) and a Missing edge; B has a Missing edge and a Direct edge to
-/// the root. Every per-node value differs between nodes so a cross-wired slot shows.
-/// [omit] leaves the named fields absent; the other parameters replace a field.
-Uint8List _envelope({
-  Set<String> omit = const {},
-  List<int>? changeIds,
-  List<int>? commitIds,
-  int commitIdStride = 20,
-  List<int>? parentCount,
-  List<int>? edgeTarget,
-  List<int>? timestamps,
-  List<int>? anchorStart,
-  List<fbs.WarningObjectBuilder>? warnings,
-}) {
-  List<T>? field<T>(String name, List<T> value) => omit.contains(name) ? null : value;
-  return fbs.EnvelopeObjectBuilder(
-    ok: true,
-    dataType: fbs.PayloadTypeId.GraphTopology,
-    warnings: warnings,
-    data: fbs.GraphTopologyObjectBuilder(
-      operationId: omit.contains('operation_id') ? null : 'ab' * 64,
-      allCount: 9,
-      commitIds: field('commit_ids', commitIds ?? _commitBytes),
-      changeIds: field('change_ids', changeIds ?? _changeBytes),
-      commitIdStride: commitIdStride,
-      changeIdStride: 16,
-      // bit 0 working copy, 1 immutable, 2 hidden, 3 divergent, 4 root, 5 has change offset
-      flags: field('flags', [0x29, 0x06, 0x12]),
-      changeOffset: field('change_offset', [7, 0, 0]),
-      changeIdPrefixLen: field('change_id_prefix_len', [3, 5, 1]),
-      commitIdPrefixLen: field('commit_id_prefix_len', [4, 6, 2]),
-      parentCount: field('parent_count', parentCount ?? [3, 2, 0]),
-      edgeStart: field('edge_start', [0, 3, 5, 5]),
-      edgeTarget: field('edge_target', edgeTarget ?? [1, 1, -1, -1, 2]),
-      edgeKind: field('edge_kind', [
-        fbs.GraphEdgeKind.Direct,
-        fbs.GraphEdgeKind.Indirect,
-        fbs.GraphEdgeKind.Missing,
-        fbs.GraphEdgeKind.Missing,
-        fbs.GraphEdgeKind.Direct,
-      ]),
-      timestamps: timestamps,
-      refs: field('refs', [
-        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Bookmark, name: 'feature', synced: true),
-        fbs.TopologyRefObjectBuilder(
-          node: 0,
-          kind: fbs.TopologyRefKind.Bookmark,
-          name: 'feature',
-          remote: 'origin',
-          conflicted: true,
-          tracked: true,
-        ),
-        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Tag, name: 'v1', synced: true),
-        fbs.TopologyRefObjectBuilder(node: 1, kind: fbs.TopologyRefKind.Tag, name: 'v0', synced: true),
-      ]),
-      workingCopies: field('working_copies', [
-        fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'default'),
-        fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'second'),
-      ]),
-      anchorStart: field('anchor_start', anchorStart ?? [0, 1, 1, 3]),
-      anchorNode: field('anchor_node', [2, 0, 1]),
-      extraOperationIds: field('extra_operation_ids', ['12' * 64, '34' * 64]),
-    ),
-  ).toBytes();
-}
-
-/// An independent formatter: two digits per byte, high nibble first.
-String _format(List<int> bytes, String digits) => bytes.map((b) => '${digits[b >> 4]}${digits[b & 0x0f]}').join();
-
-const _hex = '0123456789abcdef';
-const _reverseHex = 'zyxwvutsrqponmlk';
-
-/// The single position of [pattern] in [bytes].
-int _onlyIndexOf(Uint8List bytes, List<int> pattern) {
-  final hits = <int>[
-    for (var i = 0; i + pattern.length <= bytes.length; i++)
-      if (Iterable<int>.generate(pattern.length).every((k) => bytes[i + k] == pattern[k])) i,
-  ];
-  expect(hits, hasLength(1), reason: 'the pattern must be unambiguous');
-  return hits.single;
-}
-
-/// Asserts every value [view] reads equals the generated accessors' value.
-void _expectMatchesAccessors(GraphTopologyView view, Uint8List bytes) {
-  final payload = fbs.Envelope(bytes).data as fbs.GraphTopology;
-  final int n = payload.flags!.length;
-  expect(view.nodeCount, n);
-  expect(view.operationId, payload.operationId);
-  expect(view.extraOperationIds, payload.extraOperationIds);
-  expect(view.allCount, payload.allCount);
-  final int cs = payload.commitIdStride;
-  final int hs = payload.changeIdStride;
-  for (var i = 0; i < n; i++) {
-    final int flags = payload.flags![i];
-    expect(view.commitId(i), _format(payload.commitIds!.sublist(i * cs, (i + 1) * cs), _hex));
-    expect(view.changeId(i), _format(payload.changeIds!.sublist(i * hs, (i + 1) * hs), _reverseHex));
-    expect(view.commitIdPrefixLength(i), payload.commitIdPrefixLen![i]);
-    expect(view.changeIdPrefixLength(i), payload.changeIdPrefixLen![i]);
-    expect(view.flags[i], flags);
-    expect(view.isWorkingCopy(i), flags & 1 != 0);
-    expect(view.isImmutable(i), flags & 2 != 0);
-    expect(view.isHidden(i), flags & 4 != 0);
-    expect(view.isDivergent(i), flags & 8 != 0);
-    expect(view.isRoot(i), flags & 16 != 0);
-    expect(view.changeOffset(i), flags & 32 != 0 ? payload.changeOffset![i] : null);
-    expect(view.parentCount(i), payload.parentCount![i]);
-    expect(view.parentCounts[i], payload.parentCount![i]);
-    expect(view.edgeStart(i), payload.edgeStart![i]);
-    expect(view.edgeEnd(i), payload.edgeStart![i + 1]);
-    final List<int>? timestamps = payload.timestamps;
-    expect(view.timestamp(i), timestamps == null || flags & 16 != 0 ? null : timestamps[i]);
-  }
-  final List<fbs.GraphEdgeKind> kinds = payload.edgeKind!;
-  for (var e = 0; e < kinds.length; e++) {
-    expect(view.edgeKind(e).index, kinds[e].value, reason: 'the Dart enum mirrors the wire values');
-    expect(view.edgeKinds[e], kinds[e].value);
-    expect(view.edgeTargets[e], payload.edgeTarget![e]);
-    expect(view.edgeTarget(e), kinds[e] == fbs.GraphEdgeKind.Missing ? null : payload.edgeTarget![e]);
-  }
-  expect(view.hasTimestamps, payload.timestamps != null);
-  expect(view.timestamps, payload.timestamps);
-  final List<fbs.TopologyRef> refs = payload.refs!;
-  expect(view.refs.map((r) => (r.node, r.kind.index, r.name, r.remote, r.synced, r.conflicted, r.tracked)), [
-    for (final r in refs) (r.node, r.kind.value, r.name, r.remote, r.synced, r.conflicted, r.tracked),
-  ]);
-  expect(view.workingCopies.map((w) => (w.node, w.workspace)), [
-    for (final w in payload.workingCopies!) (w.node, w.workspace),
-  ]);
-  final List<int> starts = payload.anchorStart!;
-  expect(view.anchorCount, starts.length - 1);
-  for (var a = 0; a + 1 < starts.length; a++) {
-    expect(view.anchorNodes(a), payload.anchorNode!.sublist(starts[a], starts[a + 1]));
-  }
-  expect(view.anchorStarts, starts);
-  expect(view.anchorNodesFlat, payload.anchorNode);
-  expect(view.edgeStarts, payload.edgeStart);
-}
-
-Matcher _throwsUnknown(String context) => throwsA(
-  isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown').having((e) => e.context, 'context', context),
-);
-
 void main() {
   group('graph pre-fills', () {
     test('defaultGraphAnchors is the trunk chain first, then @ (Story 4.10)', () {
@@ -529,3 +386,146 @@ void main() {
     });
   });
 }
+
+/// `[@ = A, B, root]`: A is a merge with a Direct and an Indirect edge to B (a
+/// repeated target) and a Missing edge; B has a Missing edge and a Direct edge to
+/// the root. Every per-node value differs between nodes so a cross-wired slot shows.
+/// [omit] leaves the named fields absent; the other parameters replace a field.
+Uint8List _envelope({
+  Set<String> omit = const {},
+  List<int>? changeIds,
+  List<int>? commitIds,
+  int commitIdStride = 20,
+  List<int>? parentCount,
+  List<int>? edgeTarget,
+  List<int>? timestamps,
+  List<int>? anchorStart,
+  List<fbs.WarningObjectBuilder>? warnings,
+}) {
+  List<T>? field<T>(String name, List<T> value) => omit.contains(name) ? null : value;
+  return fbs.EnvelopeObjectBuilder(
+    ok: true,
+    dataType: fbs.PayloadTypeId.GraphTopology,
+    warnings: warnings,
+    data: fbs.GraphTopologyObjectBuilder(
+      operationId: omit.contains('operation_id') ? null : 'ab' * 64,
+      allCount: 9,
+      commitIds: field('commit_ids', commitIds ?? _commitBytes),
+      changeIds: field('change_ids', changeIds ?? _changeBytes),
+      commitIdStride: commitIdStride,
+      changeIdStride: 16,
+      // bit 0 working copy, 1 immutable, 2 hidden, 3 divergent, 4 root, 5 has change offset
+      flags: field('flags', [0x29, 0x06, 0x12]),
+      changeOffset: field('change_offset', [7, 0, 0]),
+      changeIdPrefixLen: field('change_id_prefix_len', [3, 5, 1]),
+      commitIdPrefixLen: field('commit_id_prefix_len', [4, 6, 2]),
+      parentCount: field('parent_count', parentCount ?? [3, 2, 0]),
+      edgeStart: field('edge_start', [0, 3, 5, 5]),
+      edgeTarget: field('edge_target', edgeTarget ?? [1, 1, -1, -1, 2]),
+      edgeKind: field('edge_kind', [
+        fbs.GraphEdgeKind.Direct,
+        fbs.GraphEdgeKind.Indirect,
+        fbs.GraphEdgeKind.Missing,
+        fbs.GraphEdgeKind.Missing,
+        fbs.GraphEdgeKind.Direct,
+      ]),
+      timestamps: timestamps,
+      refs: field('refs', [
+        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Bookmark, name: 'feature', synced: true),
+        fbs.TopologyRefObjectBuilder(
+          node: 0,
+          kind: fbs.TopologyRefKind.Bookmark,
+          name: 'feature',
+          remote: 'origin',
+          conflicted: true,
+          tracked: true,
+        ),
+        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Tag, name: 'v1', synced: true),
+        fbs.TopologyRefObjectBuilder(node: 1, kind: fbs.TopologyRefKind.Tag, name: 'v0', synced: true),
+      ]),
+      workingCopies: field('working_copies', [
+        fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'default'),
+        fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'second'),
+      ]),
+      anchorStart: field('anchor_start', anchorStart ?? [0, 1, 1, 3]),
+      anchorNode: field('anchor_node', [2, 0, 1]),
+      extraOperationIds: field('extra_operation_ids', ['12' * 64, '34' * 64]),
+    ),
+  ).toBytes();
+}
+
+const _hex = '0123456789abcdef';
+const _reverseHex = 'zyxwvutsrqponmlk';
+
+/// An independent formatter: two digits per byte, high nibble first.
+String _format(List<int> bytes, String digits) => bytes.map((b) => '${digits[b >> 4]}${digits[b & 0x0f]}').join();
+
+/// The single position of [pattern] in [bytes].
+int _onlyIndexOf(Uint8List bytes, List<int> pattern) {
+  final hits = <int>[
+    for (var i = 0; i + pattern.length <= bytes.length; i++)
+      if (Iterable<int>.generate(pattern.length).every((k) => bytes[i + k] == pattern[k])) i,
+  ];
+  expect(hits, hasLength(1), reason: 'the pattern must be unambiguous');
+  return hits.single;
+}
+
+/// Asserts every value [view] reads equals the generated accessors' value.
+void _expectMatchesAccessors(GraphTopologyView view, Uint8List bytes) {
+  final payload = fbs.Envelope(bytes).data as fbs.GraphTopology;
+  final int n = payload.flags!.length;
+  expect(view.nodeCount, n);
+  expect(view.operationId, payload.operationId);
+  expect(view.extraOperationIds, payload.extraOperationIds);
+  expect(view.allCount, payload.allCount);
+  final int cs = payload.commitIdStride;
+  final int hs = payload.changeIdStride;
+  for (var i = 0; i < n; i++) {
+    final int flags = payload.flags![i];
+    expect(view.commitId(i), _format(payload.commitIds!.sublist(i * cs, (i + 1) * cs), _hex));
+    expect(view.changeId(i), _format(payload.changeIds!.sublist(i * hs, (i + 1) * hs), _reverseHex));
+    expect(view.commitIdPrefixLength(i), payload.commitIdPrefixLen![i]);
+    expect(view.changeIdPrefixLength(i), payload.changeIdPrefixLen![i]);
+    expect(view.flags[i], flags);
+    expect(view.isWorkingCopy(i), flags & 1 != 0);
+    expect(view.isImmutable(i), flags & 2 != 0);
+    expect(view.isHidden(i), flags & 4 != 0);
+    expect(view.isDivergent(i), flags & 8 != 0);
+    expect(view.isRoot(i), flags & 16 != 0);
+    expect(view.changeOffset(i), flags & 32 != 0 ? payload.changeOffset![i] : null);
+    expect(view.parentCount(i), payload.parentCount![i]);
+    expect(view.parentCounts[i], payload.parentCount![i]);
+    expect(view.edgeStart(i), payload.edgeStart![i]);
+    expect(view.edgeEnd(i), payload.edgeStart![i + 1]);
+    final List<int>? timestamps = payload.timestamps;
+    expect(view.timestamp(i), timestamps == null || flags & 16 != 0 ? null : timestamps[i]);
+  }
+  final List<fbs.GraphEdgeKind> kinds = payload.edgeKind!;
+  for (var e = 0; e < kinds.length; e++) {
+    expect(view.edgeKind(e).index, kinds[e].value, reason: 'the Dart enum mirrors the wire values');
+    expect(view.edgeKinds[e], kinds[e].value);
+    expect(view.edgeTargets[e], payload.edgeTarget![e]);
+    expect(view.edgeTarget(e), kinds[e] == fbs.GraphEdgeKind.Missing ? null : payload.edgeTarget![e]);
+  }
+  expect(view.hasTimestamps, payload.timestamps != null);
+  expect(view.timestamps, payload.timestamps);
+  final List<fbs.TopologyRef> refs = payload.refs!;
+  expect(view.refs.map((r) => (r.node, r.kind.index, r.name, r.remote, r.synced, r.conflicted, r.tracked)), [
+    for (final r in refs) (r.node, r.kind.value, r.name, r.remote, r.synced, r.conflicted, r.tracked),
+  ]);
+  expect(view.workingCopies.map((w) => (w.node, w.workspace)), [
+    for (final w in payload.workingCopies!) (w.node, w.workspace),
+  ]);
+  final List<int> starts = payload.anchorStart!;
+  expect(view.anchorCount, starts.length - 1);
+  for (var a = 0; a + 1 < starts.length; a++) {
+    expect(view.anchorNodes(a), payload.anchorNode!.sublist(starts[a], starts[a + 1]));
+  }
+  expect(view.anchorStarts, starts);
+  expect(view.anchorNodesFlat, payload.anchorNode);
+  expect(view.edgeStarts, payload.edgeStart);
+}
+
+Matcher _throwsUnknown(String context) => throwsA(
+  isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown').having((e) => e.context, 'context', context),
+);

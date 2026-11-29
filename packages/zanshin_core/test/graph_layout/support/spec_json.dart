@@ -212,16 +212,6 @@ final class SpecStackFacts {
   return (input: input, nowMs: nowMs, facts: facts);
 }
 
-int _topInt(Map<String, Object?> map, String key) {
-  final Object? value = map[key];
-  if (!_isSafeInt(value)) {
-    throw SpecInputError('top level: "$key" must be an integer within ±2^53');
-  }
-  return value! as int;
-}
-
-bool _isSafeInt(Object? value) => value is int && value <= maxSafeInt && value >= -maxSafeInt;
-
 /// Parses the stack request file [bytes] (§2, amended 2026-10-01: `{"expanded":[…],
 /// "collapsed":[…],"keep_open":[…]}`, three required arrays of strings) against the [facts] of
 /// its input: each key resolves to the node whose key equals it, an unknown key is dropped.
@@ -266,8 +256,6 @@ StackInput parseSpecStackRequest(Uint8List bytes, SpecStackFacts facts) {
   );
 }
 
-const _parentKinds = <String>['direct', 'indirect', 'missing'];
-
 /// The §2 canonical form of [input] (keys in the SPEC's order, no whitespace, one trailing
 /// newline), with [nowMs] and the node [ids] the engine input does not carry.
 String canonicalInput(LayoutInput input, {required int nowMs, required List<String> ids}) {
@@ -308,10 +296,6 @@ String canonicalInput(LayoutInput input, {required int nowMs, required List<Stri
   out.write(']}\n');
   return out.toString();
 }
-
-const _edgeKinds = <String>['direct', 'indirect'];
-const _routes = <String>['straight', 'merge', 'branch_off'];
-const _bucketKinds = <String>['root', 'age', 'day'];
 
 /// The §3 canonical output of [grid]: fixed key order, no whitespace, one trailing newline.
 String canonicalOutput(GraphGridView grid) {
@@ -408,6 +392,8 @@ String canonicalOutput(GraphGridView grid) {
   return out.toString();
 }
 
+const _parentKinds = <String>['direct', 'indirect', 'missing'];
+
 /// The bench digest of §8.4 over [grid].
 int specDigest(GraphGridView grid) {
   const p = 1000000007;
@@ -425,14 +411,9 @@ int specDigest(GraphGridView grid) {
   return d;
 }
 
-/// An `indirect` parent in [specGraph]'s parent lists (a plain int is `direct`, null `missing`).
-final class Ind {
-  /// An indirect parent with target [idx].
-  const Ind(this.idx);
-
-  /// The target node index.
-  final int idx;
-}
+const _edgeKinds = <String>['direct', 'indirect'];
+const _routes = <String>['straight', 'merge', 'branch_off'];
+const _bucketKinds = <String>['root', 'age', 'day'];
 
 /// A hand-built input, through the §2 JSON and [parseSpecInput]: [parents] lists every node's
 /// parents children-first (an int is `direct`, an [Ind] `indirect`, null `missing`); [priority]
@@ -512,6 +493,15 @@ LayoutInput specGraph(
   return (input: parsed.input, facts: parsed.facts!);
 }
 
+/// An `indirect` parent in [specGraph]'s parent lists (a plain int is `direct`, null `missing`).
+final class Ind {
+  /// An indirect parent with target [idx].
+  const Ind(this.idx);
+
+  /// The target node index.
+  final int idx;
+}
+
 /// The stack request over [facts] naming the keys `n<i>` of [expanded], [collapsed] and
 /// [keepOpen], plus the [unknown] keys in every list.
 StackInput specStackRequest(
@@ -541,3 +531,13 @@ String fnv1a64Hex(List<int> bytes) {
   }
   return (h >>> 32).toRadixString(16).padLeft(8, '0') + (h & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
 }
+
+int _topInt(Map<String, Object?> map, String key) {
+  final Object? value = map[key];
+  if (!_isSafeInt(value)) {
+    throw SpecInputError('top level: "$key" must be an integer within ±2^53');
+  }
+  return value! as int;
+}
+
+bool _isSafeInt(Object? value) => value is int && value <= maxSafeInt && value >= -maxSafeInt;

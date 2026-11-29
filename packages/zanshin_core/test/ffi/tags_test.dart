@@ -14,14 +14,6 @@ import 'package:zanshin_core/src/ffi/tags.dart';
 import 'package:zanshin_core/src/ffi/warning.dart' show WarnedList;
 import 'package:zanshin_core/src/worker/responses.dart';
 
-Uint8List _tagsEnvelope(List<fbs.TagObjectBuilder> tags, {List<fbs.WarningObjectBuilder>? warnings}) =>
-    fbs.EnvelopeObjectBuilder(
-      ok: true,
-      dataType: fbs.PayloadTypeId.Tags,
-      data: fbs.TagsObjectBuilder(tags: tags),
-      warnings: warnings,
-    ).toBytes();
-
 void main() {
   group('request wire shapes', () {
     test('TagSetRequest: absent revision is `@`, names keep argument order', () {
@@ -223,3 +215,11 @@ void main() {
     });
   });
 }
+
+Uint8List _tagsEnvelope(List<fbs.TagObjectBuilder> tags, {List<fbs.WarningObjectBuilder>? warnings}) =>
+    fbs.EnvelopeObjectBuilder(
+      ok: true,
+      dataType: fbs.PayloadTypeId.Tags,
+      data: fbs.TagsObjectBuilder(tags: tags),
+      warnings: warnings,
+    ).toBytes();

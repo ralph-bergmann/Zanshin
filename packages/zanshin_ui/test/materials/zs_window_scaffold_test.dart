@@ -18,20 +18,6 @@ const _control = SizedBox(
   child: ColoredBox(color: Color(0xFF808080)),
 );
 
-/// The scaffold filling an 800 × 600 window.
-Widget _window(ZsWindowScaffold scaffold, {ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(SizedBox(width: 800, height: 600, child: scaffold), appearance: appearance, group: false);
-
-/// The header's box: the one with the `--fl-border` hairline at its bottom.
-Finder _header(ZsColors colors) => find.byWidgetPredicate(
-  (widget) =>
-      widget is DecoratedBox &&
-      widget.decoration is BoxDecoration &&
-      (widget.decoration as BoxDecoration).border == Border(bottom: BorderSide(color: colors.flBorder)),
-);
-
-Color? _titleColor(WidgetTester tester, String title) => tester.widget<Text>(find.text(title)).style?.color;
-
 void main() {
   for (final ZsTheme theme in ZsTheme.values) {
     for (final (String label, Rect? block, double firstX, double midY) in const <(String, Rect?, double, double)>[
@@ -166,3 +152,17 @@ void main() {
     expect(drags(const Offset(400, 300)), isFalse, reason: 'the body');
   });
 }
+
+/// The scaffold filling an 800 × 600 window.
+Widget _window(ZsWindowScaffold scaffold, {ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(SizedBox(width: 800, height: 600, child: scaffold), appearance: appearance, group: false);
+
+/// The header's box: the one with the `--fl-border` hairline at its bottom.
+Finder _header(ZsColors colors) => find.byWidgetPredicate(
+  (widget) =>
+      widget is DecoratedBox &&
+      widget.decoration is BoxDecoration &&
+      (widget.decoration as BoxDecoration).border == Border(bottom: BorderSide(color: colors.flBorder)),
+);
+
+Color? _titleColor(WidgetTester tester, String title) => tester.widget<Text>(find.text(title)).style?.color;

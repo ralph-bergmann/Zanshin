@@ -9,27 +9,6 @@ import 'package:zanshin_ui/src/design/zs_colors.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _slider(
-  double value,
-  ValueChanged<double> onChanged, {
-  FocusNode? node,
-  Set<WidgetState> states = const <WidgetState>{},
-}) {
-  final controller = WidgetStatesController(states);
-  addTearDown(controller.dispose);
-  return zsHost(
-    ZsSlider(
-      value: value,
-      onChanged: onChanged,
-      label: 'Card width',
-      unit: 'px',
-      focusNode: node,
-      statesController: controller,
-      identifier: 'slider',
-    ),
-  );
-}
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -131,4 +110,25 @@ void main() {
     );
     handle.dispose();
   });
+}
+
+Widget _slider(
+  double value,
+  ValueChanged<double> onChanged, {
+  FocusNode? node,
+  Set<WidgetState> states = const <WidgetState>{},
+}) {
+  final controller = WidgetStatesController(states);
+  addTearDown(controller.dispose);
+  return zsHost(
+    ZsSlider(
+      value: value,
+      onChanged: onChanged,
+      label: 'Card width',
+      unit: 'px',
+      focusNode: node,
+      statesController: controller,
+      identifier: 'slider',
+    ),
+  );
 }

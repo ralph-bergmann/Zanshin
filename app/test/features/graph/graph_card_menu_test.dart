@@ -54,227 +54,6 @@ const _onImm = 'pppppppppppp';
 
 const _keys = <String>[_at, _b, _side, _empty, _merge, _imm, _immChild, _root, _immParent, _onImm];
 
-/// @ → B → A (empty) → the merge of I and J (both immutable); S beside B on A; I → root; J → K (immutable) → root;
-/// P on I.
-RecordedGraphLayout _layout() {
-  const int imm = RecordedGraphLayout.flagImmutable;
-  return handLayout(
-    <(String, int, int)>[
-      (_at, 6, 0),
-      (_b, 5, 0),
-      (_side, 5, 1),
-      (_empty, 4, 0),
-      (_merge, 3, 0),
-      (_imm, 2, 0),
-      (_immChild, 2, 1),
-      (_root, 0, 0),
-      (_immParent, 1, 1),
-      (_onImm, 3, 2),
-    ],
-    edges: <(int, int)>[(0, 1), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 7), (6, 8), (8, 7), (9, 5)],
-    workingCopy: 0,
-    root: 7,
-    parentCounts: const <int>[1, 1, 1, 1, 2, 1, 1, 0, 1, 1],
-    flags: const <int>[0, 0, 0, 0, 0, imm, imm, imm, imm, 0],
-    prefixLengths: const <int>[1, 2, 1, 1, 1, 1, 1, 1, 1, 1],
-    commitIds: <String>[for (final String key in _keys) 'c$key'],
-    refs: <List<GraphRef>>[
-      for (final String key in _keys)
-        if (key == _b)
-          const <GraphRef>[GraphRef('b-mark'), GraphRef('b-mark', remote: 'origin'), GraphRef('b-mark', remote: 'git')]
-        else
-          const <GraphRef>[],
-    ],
-    tags: <List<GraphRef>>[
-      for (final String key in _keys)
-        if (key == _b) const <GraphRef>[GraphRef('v1'), GraphRef('v2')] else const <GraphRef>[],
-    ],
-    contents: <GraphCommitContent?>[
-      for (final String key in _keys)
-        if (key == _root)
-          null
-        else
-          GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
-    ],
-    operationId: 'op0',
-  );
-}
-
-final GraphLayout _l = _layout();
-
-int _node(String key) => _l.indexOfKey(key)!;
-
-List<ZsMenuEntry> _menu(
-  String key, {
-  String? blocked,
-  ValueChanged<GraphAction>? run,
-  ValueChanged<String>? onDescribe,
-  ValueChanged<String>? onSquash,
-  VoidCallback? onImmutableCommits,
-  ValueChanged<GraphSheetRequest>? ask,
-}) => graphCardMenuEntries(
-  _en,
-  _l,
-  _node(key),
-  blocked: blocked,
-  run: run ?? (_) {},
-  onDescribe: onDescribe ?? (_) {},
-  onSquash: onSquash,
-  onImmutableCommits: onImmutableCommits,
-  ask: ask ?? (_) {},
-);
-
-List<ZsMenuItem> _items(List<ZsMenuEntry> entries) => entries.whereType<ZsMenuItem>().toList();
-
-ZsMenuItem _row(List<ZsMenuEntry> entries, String label) => _items(entries).singleWhere((i) => i.label == label);
-
-/// The label of each entry: a row's label, `—` for a separator, `note: …` for a note.
-List<String> _shape(List<ZsMenuEntry> entries) => <String>[
-  for (final ZsMenuEntry entry in entries)
-    switch (entry) {
-      ZsMenuItem(:final String label) => label,
-      ZsMenuSeparator() => '—',
-      ZsMenuNote(:final String label) => 'note: $label',
-      ZsMenuHeader(:final String label) => 'header: $label',
-    },
-];
-
-List<ZsMenuEntry> _popover({
-  List<Bookmark>? bookmarks,
-  String? blocked,
-  ValueChanged<GraphAction>? run,
-  ValueChanged<GraphSheetRequest>? ask,
-}) => graphBookmarkMenuEntries(
-  _en,
-  _l,
-  _node(_b),
-  blocked: blocked,
-  run: run ?? (_) {},
-  bookmarks: bookmarks,
-  ask: ask ?? (_) {},
-);
-
-List<Bookmark> _rows({required bool tracked}) => <Bookmark>[
-  localRow('b-mark', 'c$_b'),
-  remoteRow('b-mark', 'origin', 'c$_b', tracked: tracked),
-];
-
-/// The requests Create…, Move existing here… and the bookmark's Rename… and Move to… ask for, by label.
-Map<String, GraphSheetRequest> _requests() {
-  final asked = <GraphSheetRequest>[];
-  final List<ZsMenuEntry> entries = _popover(bookmarks: _rows(tracked: false), ask: asked.add);
-  final List<ZsMenuEntry> local = _row(entries, 'b-mark').submenu!;
-  for (final item in <ZsMenuItem>[
-    _row(local, 'Rename…'),
-    _row(local, 'Move to…'),
-    _row(entries, 'Create bookmark here…'),
-    _row(entries, 'Move existing here…'),
-  ]) {
-    item.onSelected!();
-  }
-  return <String, GraphSheetRequest>{
-    'rename': asked.first,
-    'moveTo': asked[1],
-    'create': asked[2],
-    'moveHere': asked[3],
-  };
-}
-
-GraphNameRequest _nameRequest(String label) => _requests()[label]! as GraphNameRequest;
-
-/// Previews every bookmark move as not a fast-forward.
-class _BackwardsDrops implements GraphDrops {
-  @override
-  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async => const DropActions(
-    actions: <DropAction>[
-      DropAction(
-        verb: DropVerb.bookmarkMove,
-        location: 0,
-        outcome: ActionOutcome(
-          status: ActionStatus.available,
-          refusal: null,
-          combinedDescriptionNeeded: false,
-          allowBackwardsNeeded: true,
-        ),
-      ),
-    ],
-  );
-}
-
-/// Runs every action and writes one operation each.
-class _Actions implements GraphActions {
-  final ran = <GraphAction>[];
-
-  @override
-  Future<String> headOpId() async => 'op${ran.length}';
-
-  @override
-  Future<MutationResult> run(GraphAction action) async {
-    ran.add(action);
-    return MutationResult(
-      newOpId: 'op${ran.length}',
-      committed: true,
-      newChangeIds: const <String>[],
-      abandonedChangeIds: const <String>[],
-      workingCopyChangeId: null,
-      finish: null,
-    );
-  }
-
-  @override
-  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
-    mutation: await run(GraphAbsorb(from)),
-    rewrittenChangeIds: const <String>[],
-    sourceChangeId: from,
-    numRebased: 0,
-    skippedPaths: const <SkippedPath>[],
-  );
-}
-
-/// Reads that never answer: the inspector's fetch stays pending.
-class _Details implements GraphDetails {
-  /// Every plan asked for, by change id; none combines a description, so the squash runs at once.
-  final plans = <String>[];
-
-  @override
-  Future<ShowEntry> show(String commitId) => Completer<ShowEntry>().future;
-
-  @override
-  Future<ChangeActions> changeActions(String changeId) => Completer<ChangeActions>().future;
-
-  @override
-  Future<Diff> diff(
-    String commitId, {
-    List<String> paths = const [],
-    bool summary = false,
-    DiffWhitespace whitespace = DiffWhitespace.exact,
-  }) => Completer<Diff>().future;
-
-  @override
-  Future<List<HunkLine>> diffLines(
-    String commitId, {
-    required String path,
-    required int start,
-    required int end,
-    DiffWhitespace whitespace = DiffWhitespace.exact,
-  }) => Completer<List<HunkLine>>().future;
-
-  @override
-  Future<DiffContext> diffContext() async => (lines: 3, fromRepo: false);
-
-  @override
-  Future<void> setDiffContext(int lines) async {}
-
-  @override
-  Future<bool?> splitLegacyBookmarks() async => true;
-
-  @override
-  Future<SquashPlan> squashPlan(GraphSquash squash) async {
-    plans.add(squash.revision!);
-    return const SquashPlan(combinedDescription: null);
-  }
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -1707,3 +1486,224 @@ void main() {
     expect(find.byType(ZsMenuMaterial), findsNothing);
   });
 }
+
+final GraphLayout _l = _layout();
+
+/// @ → B → A (empty) → the merge of I and J (both immutable); S beside B on A; I → root; J → K (immutable) → root;
+/// P on I.
+RecordedGraphLayout _layout() {
+  const int imm = RecordedGraphLayout.flagImmutable;
+  return handLayout(
+    <(String, int, int)>[
+      (_at, 6, 0),
+      (_b, 5, 0),
+      (_side, 5, 1),
+      (_empty, 4, 0),
+      (_merge, 3, 0),
+      (_imm, 2, 0),
+      (_immChild, 2, 1),
+      (_root, 0, 0),
+      (_immParent, 1, 1),
+      (_onImm, 3, 2),
+    ],
+    edges: <(int, int)>[(0, 1), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 7), (6, 8), (8, 7), (9, 5)],
+    workingCopy: 0,
+    root: 7,
+    parentCounts: const <int>[1, 1, 1, 1, 2, 1, 1, 0, 1, 1],
+    flags: const <int>[0, 0, 0, 0, 0, imm, imm, imm, imm, 0],
+    prefixLengths: const <int>[1, 2, 1, 1, 1, 1, 1, 1, 1, 1],
+    commitIds: <String>[for (final String key in _keys) 'c$key'],
+    refs: <List<GraphRef>>[
+      for (final String key in _keys)
+        if (key == _b)
+          const <GraphRef>[GraphRef('b-mark'), GraphRef('b-mark', remote: 'origin'), GraphRef('b-mark', remote: 'git')]
+        else
+          const <GraphRef>[],
+    ],
+    tags: <List<GraphRef>>[
+      for (final String key in _keys)
+        if (key == _b) const <GraphRef>[GraphRef('v1'), GraphRef('v2')] else const <GraphRef>[],
+    ],
+    contents: <GraphCommitContent?>[
+      for (final String key in _keys)
+        if (key == _root)
+          null
+        else
+          GraphCommitContent(subject: 'about $key', description: 'about $key\n', empty: key == _empty),
+    ],
+    operationId: 'op0',
+  );
+}
+
+int _node(String key) => _l.indexOfKey(key)!;
+
+List<ZsMenuEntry> _menu(
+  String key, {
+  String? blocked,
+  ValueChanged<GraphAction>? run,
+  ValueChanged<String>? onDescribe,
+  ValueChanged<String>? onSquash,
+  VoidCallback? onImmutableCommits,
+  ValueChanged<GraphSheetRequest>? ask,
+}) => graphCardMenuEntries(
+  _en,
+  _l,
+  _node(key),
+  blocked: blocked,
+  run: run ?? (_) {},
+  onDescribe: onDescribe ?? (_) {},
+  onSquash: onSquash,
+  onImmutableCommits: onImmutableCommits,
+  ask: ask ?? (_) {},
+);
+
+List<ZsMenuItem> _items(List<ZsMenuEntry> entries) => entries.whereType<ZsMenuItem>().toList();
+
+ZsMenuItem _row(List<ZsMenuEntry> entries, String label) => _items(entries).singleWhere((i) => i.label == label);
+
+/// The label of each entry: a row's label, `—` for a separator, `note: …` for a note.
+List<String> _shape(List<ZsMenuEntry> entries) => <String>[
+  for (final ZsMenuEntry entry in entries)
+    switch (entry) {
+      ZsMenuItem(:final String label) => label,
+      ZsMenuSeparator() => '—',
+      ZsMenuNote(:final String label) => 'note: $label',
+      ZsMenuHeader(:final String label) => 'header: $label',
+    },
+];
+
+List<ZsMenuEntry> _popover({
+  List<Bookmark>? bookmarks,
+  String? blocked,
+  ValueChanged<GraphAction>? run,
+  ValueChanged<GraphSheetRequest>? ask,
+}) => graphBookmarkMenuEntries(
+  _en,
+  _l,
+  _node(_b),
+  blocked: blocked,
+  run: run ?? (_) {},
+  bookmarks: bookmarks,
+  ask: ask ?? (_) {},
+);
+
+List<Bookmark> _rows({required bool tracked}) => <Bookmark>[
+  localRow('b-mark', 'c$_b'),
+  remoteRow('b-mark', 'origin', 'c$_b', tracked: tracked),
+];
+
+/// The requests Create…, Move existing here… and the bookmark's Rename… and Move to… ask for, by label.
+Map<String, GraphSheetRequest> _requests() {
+  final asked = <GraphSheetRequest>[];
+  final List<ZsMenuEntry> entries = _popover(bookmarks: _rows(tracked: false), ask: asked.add);
+  final List<ZsMenuEntry> local = _row(entries, 'b-mark').submenu!;
+  for (final item in <ZsMenuItem>[
+    _row(local, 'Rename…'),
+    _row(local, 'Move to…'),
+    _row(entries, 'Create bookmark here…'),
+    _row(entries, 'Move existing here…'),
+  ]) {
+    item.onSelected!();
+  }
+  return <String, GraphSheetRequest>{
+    'rename': asked.first,
+    'moveTo': asked[1],
+    'create': asked[2],
+    'moveHere': asked[3],
+  };
+}
+
+/// Previews every bookmark move as not a fast-forward.
+class _BackwardsDrops implements GraphDrops {
+  @override
+  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async => const DropActions(
+    actions: <DropAction>[
+      DropAction(
+        verb: DropVerb.bookmarkMove,
+        location: 0,
+        outcome: ActionOutcome(
+          status: ActionStatus.available,
+          refusal: null,
+          combinedDescriptionNeeded: false,
+          allowBackwardsNeeded: true,
+        ),
+      ),
+    ],
+  );
+}
+
+/// Runs every action and writes one operation each.
+class _Actions implements GraphActions {
+  final ran = <GraphAction>[];
+
+  @override
+  Future<String> headOpId() async => 'op${ran.length}';
+
+  @override
+  Future<MutationResult> run(GraphAction action) async {
+    ran.add(action);
+    return MutationResult(
+      newOpId: 'op${ran.length}',
+      committed: true,
+      newChangeIds: const <String>[],
+      abandonedChangeIds: const <String>[],
+      workingCopyChangeId: null,
+      finish: null,
+    );
+  }
+
+  @override
+  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
+    mutation: await run(GraphAbsorb(from)),
+    rewrittenChangeIds: const <String>[],
+    sourceChangeId: from,
+    numRebased: 0,
+    skippedPaths: const <SkippedPath>[],
+  );
+}
+
+/// Reads that never answer: the inspector's fetch stays pending.
+class _Details implements GraphDetails {
+  /// Every plan asked for, by change id; none combines a description, so the squash runs at once.
+  final plans = <String>[];
+
+  @override
+  Future<ShowEntry> show(String commitId) => Completer<ShowEntry>().future;
+
+  @override
+  Future<ChangeActions> changeActions(String changeId) => Completer<ChangeActions>().future;
+
+  @override
+  Future<Diff> diff(
+    String commitId, {
+    List<String> paths = const [],
+    bool summary = false,
+    DiffWhitespace whitespace = DiffWhitespace.exact,
+  }) => Completer<Diff>().future;
+
+  @override
+  Future<List<HunkLine>> diffLines(
+    String commitId, {
+    required String path,
+    required int start,
+    required int end,
+    DiffWhitespace whitespace = DiffWhitespace.exact,
+  }) => Completer<List<HunkLine>>().future;
+
+  @override
+  Future<DiffContext> diffContext() async => (lines: 3, fromRepo: false);
+
+  @override
+  Future<void> setDiffContext(int lines) async {}
+
+  @override
+  Future<bool?> splitLegacyBookmarks() async => true;
+
+  @override
+  Future<SquashPlan> squashPlan(GraphSquash squash) async {
+    plans.add(squash.revision!);
+    return const SquashPlan(combinedDescription: null);
+  }
+}
+
+GraphNameRequest _nameRequest(String label) => _requests()[label]! as GraphNameRequest;

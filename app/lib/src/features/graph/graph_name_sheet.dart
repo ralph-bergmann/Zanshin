@@ -180,17 +180,23 @@ class _NameSheetController extends ChangeNotifier {
 
   final String _selectedText;
 
-  /// Whether [text] is still the name the field started on: Rename… to the same name, which jj refuses.
-  bool unchanged(String text) => _selectedText.isNotEmpty && text == _selectedText;
-
   /// The field's focus.
   final focus = FocusNode(debugLabel: 'name sheet');
+
+  /// Typing and paste take the same path: every edit is cleaned before it lands.
+  late final clean = TextInputFormatter.withFunction(_clean);
+
+  /// The tag notice (Story 11.30), for the name typed.
+  final unsigned = GraphUnsignedNotice();
 
   /// Whether characters were replaced since the field was last empty (Story 10.46).
   var replaced = false;
 
-  /// Typing and paste take the same path: every edit is cleaned before it lands.
-  late final clean = TextInputFormatter.withFunction(_clean);
+  /// The field's trimmed text, read afresh on each call.
+  String get _typed => text.text.trim();
+
+  /// Whether [text] is still the name the field started on: Rename… to the same name, which jj refuses.
+  bool unchanged(String text) => _selectedText.isNotEmpty && text == _selectedText;
 
   /// The broken whole-name rule of [text], for a [refName].
   String? error(AppLocalizations strings, String text, {required bool refName}) =>
@@ -203,12 +209,6 @@ class _NameSheetController extends ChangeNotifier {
     }
     notifyListeners();
   }
-
-  /// The tag notice (Story 11.30), for the name typed.
-  final unsigned = GraphUnsignedNotice();
-
-  /// The field's trimmed text, read afresh on each call.
-  String get _typed => text.text.trim();
 
   /// Hands the trimmed text to [onConfirm] unless it is empty, [unchanged], broken (for a [refName]) or the sheet is
   /// [closing] —
@@ -236,6 +236,14 @@ class _NameSheetController extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    text.dispose();
+    focus.dispose();
+    unsigned.dispose();
+    super.dispose();
+  }
+
   TextEditingValue _clean(TextEditingValue oldValue, TextEditingValue newValue) {
     final String cleaned = graphCleanRefName(newValue.text);
     if (cleaned == newValue.text) {
@@ -247,13 +255,5 @@ class _NameSheetController extends ChangeNotifier {
       notifyListeners();
     }
     return newValue.copyWith(text: cleaned);
-  }
-
-  @override
-  void dispose() {
-    text.dispose();
-    focus.dispose();
-    unsigned.dispose();
-    super.dispose();
   }
 }

@@ -192,13 +192,6 @@ class _ViewOptions extends ChangeNotifier {
     return KeyEventResult.ignored;
   }
 
-  void _close({required bool refocus}) {
-    if (menu.isOpen) {
-      _refocus = refocus;
-      menu.close();
-    }
-  }
-
   @override
   void dispose() {
     _hold?.release();
@@ -206,6 +199,13 @@ class _ViewOptions extends ChangeNotifier {
     popover.dispose();
     _disposed = true;
     super.dispose();
+  }
+
+  void _close({required bool refocus}) {
+    if (menu.isOpen) {
+      _refocus = refocus;
+      menu.close();
+    }
   }
 }
 

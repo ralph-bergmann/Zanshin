@@ -28,133 +28,6 @@ const _toast = Key('toast');
 const _stale = Key('stale');
 const _graph = Key('graph');
 
-Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-Finder _button(String id) =>
-    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
-
-/// A glass bar island of [width] around nothing, keyed [key].
-Widget _island(Key key, double width) => ZsIsland(
-  child: SizedBox(key: key, width: width, height: 20),
-);
-
-/// The shell's test rig: every slot a demo, the graph a scrollable that records the insets it reads.
-class _Rig {
-  _Rig({this.minimap = true, this.toast = false, this.stale = false}) {
-    controller = ShellController(onPanelWidthCommitted: commits.add);
-  }
-
-  late final ShellController controller;
-  final scroll = ScrollController();
-  final minimapWidth = ValueNotifier<double>(134);
-  final commits = <double>[];
-  final insets = <GraphInsets>[];
-  var presses = 0;
-
-  var inspector = true;
-  bool minimap;
-  var atPill = true;
-  bool toast;
-  bool stale;
-
-  /// Put into the inspector slot when set (a focused text field there pins the inspector).
-  Widget? inspectorContent;
-
-  /// Put into the View slot when set.
-  Widget? viewContent;
-
-  void dispose() {
-    controller.dispose();
-    scroll.dispose();
-    minimapWidth.dispose();
-  }
-
-  Widget shell({ZsAppearance appearance = const ZsAppearance()}) => shellHost(
-    FloatingShell(
-      controller: controller,
-      railItems: demoRailItems,
-      graph: Builder(
-        builder: (context) {
-          insets.add(ShellScope.insetsOf(context));
-          return Listener(
-            key: _graph,
-            onPointerDown: (_) => presses++,
-            child: ListView.builder(
-              controller: scroll,
-              itemCount: 200,
-              itemExtent: 40,
-              itemBuilder: (context, i) => Text('row $i'),
-            ),
-          );
-        },
-      ),
-      projectCapsule: _island(_place, 160),
-      view: viewContent ?? const SizedBox(key: _view, width: 300, height: 20),
-      syncGroup: _island(_sync, 80),
-      newChange: _island(_newChange, 80),
-      inspector: inspector
-          ? ZsIsland(
-              shape: ZsIslandShape.panel,
-              child: SizedBox.expand(key: _inspector, child: inspectorContent),
-            )
-          : null,
-      minimap: minimap
-          ? const ZsGlass(
-              radius: 14,
-              fill: ZsGlassFill.strong,
-              blur: ZsGlassBlur.strong,
-              child: SizedBox.expand(key: _minimap),
-            )
-          : null,
-      minimapWidth: minimapWidth,
-      atPill: atPill ? _island(_pill, 60) : null,
-      toast: toast ? _island(_toast, 200) : null,
-      staleNotice: stale ? _island(_stale, 240) : null,
-    ),
-    appearance: appearance,
-  );
-}
-
-Future<_Rig> _pump(WidgetTester tester, _Rig rig, {ZsAppearance appearance = const ZsAppearance()}) async {
-  useShellWindow(tester);
-  addTearDown(rig.dispose);
-  await tester.pumpWidget(rig.shell(appearance: appearance));
-  return rig;
-}
-
-/// A mouse wheel over the graph's empty middle, then the frame that reacts to it (an animation it starts begins
-/// there).
-Future<void> _wheel(WidgetTester tester, double dy, {Offset at = const Offset(700, 500)}) async {
-  // A device of its own, so a wheel never collides with a test's drag gesture.
-  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
-  await tester.sendEventToBinding(pointer.addPointer(location: at));
-  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
-  await tester.sendEventToBinding(pointer.removePointer());
-  await tester.pump();
-}
-
-Finder _edge(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == identifier);
-
-/// The minimap card's width: the glass around the demo minimap.
-double _cardWidth(WidgetTester tester) =>
-    tester.getSize(find.ancestor(of: find.byKey(_minimap), matching: find.byType(ZsGlass))).width;
-
-double _fade(WidgetTester tester, Key key) => ZsFade.of(tester.element(find.byKey(key, skipOffstage: false)));
-
-bool _ignored(WidgetTester tester, Key key) => tester
-    .widgetList<IgnorePointer>(find.ancestor(of: find.byKey(key), matching: find.byType(IgnorePointer)))
-    .any((widget) => widget.ignoring);
-
-/// Every slot that steps aside, with the drift it takes.
-const _aside = <(Key, Offset)>[
-  (_place, Offset(0, -6)),
-  (_view, Offset(0, -6)),
-  (_sync, Offset(0, -6)),
-  (_newChange, Offset(0, -6)),
-  (_inspector, Offset(16, 0)),
-];
-
 void main() {
   setUpIconRegistry();
   setUp(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional);
@@ -943,3 +816,130 @@ void main() {
     expect(ShellScope.maybeOf(placeOutsideShell), isNull);
   });
 }
+
+Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+Finder _button(String id) =>
+    find.byWidgetPredicate((widget) => widget is ZsIconButton && widget.identifier == 'rail-$id');
+
+/// The shell's test rig: every slot a demo, the graph a scrollable that records the insets it reads.
+class _Rig {
+  _Rig({this.minimap = true, this.toast = false, this.stale = false}) {
+    controller = ShellController(onPanelWidthCommitted: commits.add);
+  }
+
+  late final ShellController controller;
+  final scroll = ScrollController();
+  final minimapWidth = ValueNotifier<double>(134);
+  final commits = <double>[];
+  final insets = <GraphInsets>[];
+  var presses = 0;
+
+  var inspector = true;
+  bool minimap;
+  var atPill = true;
+  bool toast;
+  bool stale;
+
+  /// Put into the inspector slot when set (a focused text field there pins the inspector).
+  Widget? inspectorContent;
+
+  /// Put into the View slot when set.
+  Widget? viewContent;
+
+  void dispose() {
+    controller.dispose();
+    scroll.dispose();
+    minimapWidth.dispose();
+  }
+
+  Widget shell({ZsAppearance appearance = const ZsAppearance()}) => shellHost(
+    FloatingShell(
+      controller: controller,
+      railItems: demoRailItems,
+      graph: Builder(
+        builder: (context) {
+          insets.add(ShellScope.insetsOf(context));
+          return Listener(
+            key: _graph,
+            onPointerDown: (_) => presses++,
+            child: ListView.builder(
+              controller: scroll,
+              itemCount: 200,
+              itemExtent: 40,
+              itemBuilder: (context, i) => Text('row $i'),
+            ),
+          );
+        },
+      ),
+      projectCapsule: _island(_place, 160),
+      view: viewContent ?? const SizedBox(key: _view, width: 300, height: 20),
+      syncGroup: _island(_sync, 80),
+      newChange: _island(_newChange, 80),
+      inspector: inspector
+          ? ZsIsland(
+              shape: ZsIslandShape.panel,
+              child: SizedBox.expand(key: _inspector, child: inspectorContent),
+            )
+          : null,
+      minimap: minimap
+          ? const ZsGlass(
+              radius: 14,
+              fill: ZsGlassFill.strong,
+              blur: ZsGlassBlur.strong,
+              child: SizedBox.expand(key: _minimap),
+            )
+          : null,
+      minimapWidth: minimapWidth,
+      atPill: atPill ? _island(_pill, 60) : null,
+      toast: toast ? _island(_toast, 200) : null,
+      staleNotice: stale ? _island(_stale, 240) : null,
+    ),
+    appearance: appearance,
+  );
+}
+
+/// A glass bar island of [width] around nothing, keyed [key].
+Widget _island(Key key, double width) => ZsIsland(
+  child: SizedBox(key: key, width: width, height: 20),
+);
+
+Future<_Rig> _pump(WidgetTester tester, _Rig rig, {ZsAppearance appearance = const ZsAppearance()}) async {
+  useShellWindow(tester);
+  addTearDown(rig.dispose);
+  await tester.pumpWidget(rig.shell(appearance: appearance));
+  return rig;
+}
+
+/// A mouse wheel over the graph's empty middle, then the frame that reacts to it (an animation it starts begins
+/// there).
+Future<void> _wheel(WidgetTester tester, double dy, {Offset at = const Offset(700, 500)}) async {
+  // A device of its own, so a wheel never collides with a test's drag gesture.
+  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
+  await tester.sendEventToBinding(pointer.addPointer(location: at));
+  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+  await tester.sendEventToBinding(pointer.removePointer());
+  await tester.pump();
+}
+
+Finder _edge(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsResizeEdge && widget.identifier == identifier);
+
+/// The minimap card's width: the glass around the demo minimap.
+double _cardWidth(WidgetTester tester) =>
+    tester.getSize(find.ancestor(of: find.byKey(_minimap), matching: find.byType(ZsGlass))).width;
+
+double _fade(WidgetTester tester, Key key) => ZsFade.of(tester.element(find.byKey(key, skipOffstage: false)));
+
+/// Every slot that steps aside, with the drift it takes.
+const _aside = <(Key, Offset)>[
+  (_place, Offset(0, -6)),
+  (_view, Offset(0, -6)),
+  (_sync, Offset(0, -6)),
+  (_newChange, Offset(0, -6)),
+  (_inspector, Offset(16, 0)),
+];
+
+bool _ignored(WidgetTester tester, Key key) => tester
+    .widgetList<IgnorePointer>(find.ancestor(of: find.byKey(key), matching: find.byType(IgnorePointer)))
+    .any((widget) => widget.ignoring);

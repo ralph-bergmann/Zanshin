@@ -349,15 +349,6 @@ GitImportResult decodeGitImportResultEnvelope(Uint8List bytes) => _decodeGitImpo
 /// Internal decoder used by production code in `isolate.dart`.
 GitImportResult decodeGitImportResultEnvelopeInternal(Uint8List bytes) => _decodeGitImportResultEnvelope(bytes);
 
-GitImportResult _decodeGitImportResultEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.GitImportResult) {
-    throw ZanshinFfiException('ffi.unknown', 'expected GitImportResult payload, got ${env.dataType}');
-  }
-  return decodeGitImportResultInternal(payload, warnings: decodeEnvelopeWarningsInternal(env));
-}
-
 /// Rebuild a [GitImportResult] from its table — shared by `gitImport` and the
 /// Story 9.26 precondition report's `gitRefs`. [warnings] are the enclosing
 /// envelope's — only `gitImport`'s top-level decode passes any.
@@ -384,20 +375,6 @@ GitExportResult decodeGitExportResultEnvelope(Uint8List bytes) => _decodeGitExpo
 /// Internal decoder used by production code in `isolate.dart`.
 GitExportResult decodeGitExportResultEnvelopeInternal(Uint8List bytes) => _decodeGitExportResultEnvelope(bytes);
 
-GitExportResult _decodeGitExportResultEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.GitExportResult) {
-    throw ZanshinFfiException('ffi.unknown', 'expected GitExportResult payload, got ${env.dataType}');
-  }
-  return GitExportResult(
-    mutation: decodeMutationResultInternal(payload.mutation),
-    failedBookmarks: decodeExportFailuresInternal(payload.failedBookmarks),
-    failedTags: decodeExportFailuresInternal(payload.failedTags),
-    warnings: decodeEnvelopeWarningsInternal(env),
-  );
-}
-
 /// Decode a `GitColocationStatus` `Envelope` buffer into a [GitColocationStatus].
 @visibleForTesting
 GitColocationStatus decodeGitColocationStatusEnvelope(Uint8List bytes) => _decodeGitColocationStatusEnvelope(bytes);
@@ -405,23 +382,6 @@ GitColocationStatus decodeGitColocationStatusEnvelope(Uint8List bytes) => _decod
 /// Internal decoder used by production code in `isolate.dart`.
 GitColocationStatus decodeGitColocationStatusEnvelopeInternal(Uint8List bytes) =>
     _decodeGitColocationStatusEnvelope(bytes);
-
-GitColocationStatus _decodeGitColocationStatusEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.GitColocationStatus) {
-    throw ZanshinFfiException('ffi.unknown', 'expected GitColocationStatus payload, got ${env.dataType}');
-  }
-  return GitColocationStatus(
-    colocated: payload.colocated,
-    workspaceName: payload.workspaceName ?? '',
-    gitHead: decodeOpRefTargetInternal(payload.gitHead),
-    gitRepoPath: payload.gitRepoPath ?? '',
-    externalGitRepo: payload.externalGitRepo,
-    hints: payload.hints?.toList() ?? const [],
-    warnings: decodeEnvelopeWarningsInternal(env),
-  );
-}
 
 /// Decode a `GitColocationResult` `Envelope` buffer into a [GitColocationResult].
 @visibleForTesting
@@ -431,35 +391,12 @@ GitColocationResult decodeGitColocationResultEnvelope(Uint8List bytes) => _decod
 GitColocationResult decodeGitColocationResultEnvelopeInternal(Uint8List bytes) =>
     _decodeGitColocationResultEnvelope(bytes);
 
-GitColocationResult _decodeGitColocationResultEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.GitColocationResult) {
-    throw ZanshinFfiException('ffi.unknown', 'expected GitColocationResult payload, got ${env.dataType}');
-  }
-  return GitColocationResult(
-    mutation: decodeMutationResultInternal(payload.mutation),
-    converted: payload.converted,
-    gitWorktreeRemoved: payload.gitWorktreeRemoved,
-    warnings: decodeEnvelopeWarningsInternal(env),
-  );
-}
-
 /// Decode a `MutationResult` `Envelope` buffer for the four remote verbs.
 ///
 /// Deliberately the SAME decoder the mutation surface already uses — the four
 /// verbs return exactly that payload, and a second decoder would be a second,
 /// desyncable spelling of one contract.
 MutationResult decodeGitRemoteEnvelopeInternal(Uint8List bytes) => decodeMutationResultEnvelopeInternal(bytes);
-
-/// Parse [bytes] as an `Envelope` and throw [ZanshinFfiException] when it is not ok.
-fbs.Envelope _okEnvelope(Uint8List bytes) {
-  final env = fbs.Envelope(bytes);
-  if (!env.ok) {
-    throw decodeEnvelopeErrorInternal(env);
-  }
-  return env;
-}
 
 /// Rebuild a [GitRefUpdate] list; an absent vector is empty. Shared with the
 /// fetch's `GitFetchResult` decoder, which refuses an absent vector first.
@@ -480,6 +417,69 @@ List<GitRefUpdate> decodeRefUpdatesInternal(List<fbs.GitRefUpdate>? raw) =>
 List<GitExportFailure> decodeExportFailuresInternal(List<fbs.GitExportFailure>? raw) =>
     raw?.map((f) => GitExportFailure(name: f.name ?? '', remote: f.remote ?? '', reason: f.reason ?? '')).toList() ??
     const [];
+
+GitImportResult _decodeGitImportResultEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.GitImportResult) {
+    throw ZanshinFfiException('ffi.unknown', 'expected GitImportResult payload, got ${env.dataType}');
+  }
+  return decodeGitImportResultInternal(payload, warnings: decodeEnvelopeWarningsInternal(env));
+}
+
+GitExportResult _decodeGitExportResultEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.GitExportResult) {
+    throw ZanshinFfiException('ffi.unknown', 'expected GitExportResult payload, got ${env.dataType}');
+  }
+  return GitExportResult(
+    mutation: decodeMutationResultInternal(payload.mutation),
+    failedBookmarks: decodeExportFailuresInternal(payload.failedBookmarks),
+    failedTags: decodeExportFailuresInternal(payload.failedTags),
+    warnings: decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+GitColocationStatus _decodeGitColocationStatusEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.GitColocationStatus) {
+    throw ZanshinFfiException('ffi.unknown', 'expected GitColocationStatus payload, got ${env.dataType}');
+  }
+  return GitColocationStatus(
+    colocated: payload.colocated,
+    workspaceName: payload.workspaceName ?? '',
+    gitHead: decodeOpRefTargetInternal(payload.gitHead),
+    gitRepoPath: payload.gitRepoPath ?? '',
+    externalGitRepo: payload.externalGitRepo,
+    hints: payload.hints?.toList() ?? const [],
+    warnings: decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+GitColocationResult _decodeGitColocationResultEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.GitColocationResult) {
+    throw ZanshinFfiException('ffi.unknown', 'expected GitColocationResult payload, got ${env.dataType}');
+  }
+  return GitColocationResult(
+    mutation: decodeMutationResultInternal(payload.mutation),
+    converted: payload.converted,
+    gitWorktreeRemoved: payload.gitWorktreeRemoved,
+    warnings: decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+/// Parse [bytes] as an `Envelope` and throw [ZanshinFfiException] when it is not ok.
+fbs.Envelope _okEnvelope(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  return env;
+}
 
 GitRefUpdateKind _mapRefUpdateKind(fbs.GitRefUpdateKind kind) => switch (kind) {
   fbs.GitRefUpdateKind.New => GitRefUpdateKind.created,

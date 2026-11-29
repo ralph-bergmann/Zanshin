@@ -25,54 +25,6 @@ import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 import 'graph_harness.dart';
 
-/// A chain of [rows] commits `r0` … `r<rows−1>` (column `row % 6`), @ at [at], commit ids `c-<key>`, computed at
-/// [operationId]; [contents] inline per node when given.
-RecordedGraphLayout _chain(
-  int rows, {
-  String at = 'r100',
-  String operationId = 'op-1',
-  String commitPrefix = 'c-',
-  int? root,
-  List<int?>? timestamps,
-  List<GraphCommitContent?>? contents,
-}) {
-  final nodes = <(String, int, int)>[for (int row = rows - 1; row >= 0; row--) ('r$row', row, row % 6)];
-  return handLayout(
-    nodes,
-    edges: <(int, int)>[for (var i = 0; i + 1 < nodes.length; i++) (i, i + 1)],
-    workingCopy: nodes.indexWhere((node) => node.$1 == at),
-    root: root,
-    commitIds: <String>[for (final (String key, _, _) in nodes) '$commitPrefix$key'],
-    operationId: operationId,
-    timestamps: timestamps,
-    contents: contents,
-  );
-}
-
-RenderGraphViewport _viewportOf(WidgetTester tester) => tester.allRenderObjects.whereType<RenderGraphViewport>().single;
-
-Set<RenderGraphCard> _cards(WidgetTester tester) => tester.allRenderObjects.whereType<RenderGraphCard>().toSet();
-
-Finder _cardOf(String key) =>
-    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
-
-/// The commit ids of the window + buffer: the plane window the viewport shows, one viewport height above and below,
-/// [graphContentBufferX] beside, every card counted as the viewport mounts it.
-Set<String> _windowIds(WidgetTester tester) {
-  final RenderGraphViewport render = _viewportOf(tester);
-  final Rect visible =
-      (Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels) - render.insets.topLeft) & render.size;
-  final window = Rect.fromLTRB(
-    visible.left - graphContentBufferX,
-    visible.top - visible.height,
-    visible.right + graphContentBufferX,
-    visible.bottom + visible.height,
-  );
-  return <String>{
-    for (final int node in render.vertical.visibleNodes(window, graphCardOverhang)) render.graphLayout.commitIdOf(node),
-  };
-}
-
 void main() {
   group('GraphContent', () {
     late List<({String? operationId, List<String> commitIds})> calls;
@@ -553,4 +505,52 @@ void main() {
       await finish(tester);
     });
   });
+}
+
+/// A chain of [rows] commits `r0` … `r<rows−1>` (column `row % 6`), @ at [at], commit ids `c-<key>`, computed at
+/// [operationId]; [contents] inline per node when given.
+RecordedGraphLayout _chain(
+  int rows, {
+  String at = 'r100',
+  String operationId = 'op-1',
+  String commitPrefix = 'c-',
+  int? root,
+  List<int?>? timestamps,
+  List<GraphCommitContent?>? contents,
+}) {
+  final nodes = <(String, int, int)>[for (int row = rows - 1; row >= 0; row--) ('r$row', row, row % 6)];
+  return handLayout(
+    nodes,
+    edges: <(int, int)>[for (var i = 0; i + 1 < nodes.length; i++) (i, i + 1)],
+    workingCopy: nodes.indexWhere((node) => node.$1 == at),
+    root: root,
+    commitIds: <String>[for (final (String key, _, _) in nodes) '$commitPrefix$key'],
+    operationId: operationId,
+    timestamps: timestamps,
+    contents: contents,
+  );
+}
+
+RenderGraphViewport _viewportOf(WidgetTester tester) => tester.allRenderObjects.whereType<RenderGraphViewport>().single;
+
+Set<RenderGraphCard> _cards(WidgetTester tester) => tester.allRenderObjects.whereType<RenderGraphCard>().toSet();
+
+Finder _cardOf(String key) =>
+    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
+
+/// The commit ids of the window + buffer: the plane window the viewport shows, one viewport height above and below,
+/// [graphContentBufferX] beside, every card counted as the viewport mounts it.
+Set<String> _windowIds(WidgetTester tester) {
+  final RenderGraphViewport render = _viewportOf(tester);
+  final Rect visible =
+      (Offset(render.horizontalOffset.pixels, render.verticalOffset.pixels) - render.insets.topLeft) & render.size;
+  final window = Rect.fromLTRB(
+    visible.left - graphContentBufferX,
+    visible.top - visible.height,
+    visible.right + graphContentBufferX,
+    visible.bottom + visible.height,
+  );
+  return <String>{
+    for (final int node in render.vertical.visibleNodes(window, graphCardOverhang)) render.graphLayout.commitIdOf(node),
+  };
 }

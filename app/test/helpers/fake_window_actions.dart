@@ -4,12 +4,12 @@ import 'package:zanshin/src/features/window/app_window_actions.dart';
 
 /// [AppWindowActions] that records what was asked: the windows opened and every Settings target.
 class FakeWindowActions implements AppWindowActions {
+  /// Every `openSettings` call's target, in order.
+  final settings = <SettingsTarget?>[];
+
   var projects = 0;
   var configurations = 0;
   var pushes = 0;
-
-  /// Every `openSettings` call's target, in order.
-  final settings = <SettingsTarget?>[];
 
   @override
   Future<void> openProjects() async => projects++;

@@ -12,17 +12,6 @@ import '../helpers/zs_host.dart';
 const _size = Size(80, 30);
 final _box = RRect.fromRectAndRadius(Offset.zero & _size, const Radius.circular(8));
 
-Widget _ring(ZsRingPlacement placement, {bool visible = true, ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(
-      ZsFocusRing(
-        visible: visible,
-        placement: placement,
-        radius: 8,
-        child: SizedBox.fromSize(size: _size),
-      ),
-      appearance: appearance,
-    );
-
 void main() {
   testWidgets('outside: 2 px of --focus-ring, 2 px out, the radius grown with it', (tester) async {
     await tester.pumpWidget(_ring(ZsRingPlacement.outside));
@@ -79,3 +68,14 @@ void main() {
     expect(find.byType(ZsFocusRing), paints..drrect(outer: _box.inflate(4), inner: _box.inflate(2)));
   });
 }
+
+Widget _ring(ZsRingPlacement placement, {bool visible = true, ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(
+      ZsFocusRing(
+        visible: visible,
+        placement: placement,
+        radius: 8,
+        child: SizedBox.fromSize(size: _size),
+      ),
+      appearance: appearance,
+    );

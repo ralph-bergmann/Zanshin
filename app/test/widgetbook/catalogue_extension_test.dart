@@ -17,8 +17,6 @@ import '../helpers/recording_shell.dart';
 
 const _switch = 'controls/switch/state-matrix';
 
-Map<String, String> _query(String route) => Uri.parse(route).queryParameters;
-
 void main() {
   setUpIconRegistry();
 
@@ -161,3 +159,5 @@ void main() {
     });
   });
 }
+
+Map<String, String> _query(String route) => Uri.parse(route).queryParameters;

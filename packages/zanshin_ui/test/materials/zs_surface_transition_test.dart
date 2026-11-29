@@ -9,81 +9,6 @@ import 'package:zanshin_ui/src/materials/zs_surface_transition.dart';
 
 import '../helpers/zs_host.dart';
 
-/// `translate(dx, dy) scale(scale)` as the transition writes it.
-Matrix4 _pose({double dx = 0, double dy = 0, double scale = 1}) =>
-    Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(dx, dy, 0);
-
-/// Matches a matrix entry by entry within 1e-9.
-Matcher _near(Matrix4 expected) => isA<Matrix4>().having(
-  (matrix) => matrix.storage.toList(),
-  'storage',
-  pairwiseCompare<double, double>(expected.storage, (e, a) => (e - a).abs() < 1e-9, 'within 1e-9 of'),
-);
-
-/// One row of the motion table: durations in milliseconds, the entrance's start and the exit's end pose (at full
-/// motion), and the transform origin.
-typedef _Row = ({ZsSurfaceMotion motion, int enter, int exit, Matrix4 from, Matrix4 to, Alignment origin});
-
-final _table = <_Row>[
-  (
-    motion: ZsSurfaceMotion.menu,
-    enter: 110,
-    exit: 120,
-    from: _pose(scale: .97),
-    to: _pose(),
-    origin: Alignment.topLeft,
-  ),
-  (
-    motion: ZsSurfaceMotion.popover,
-    enter: 160,
-    exit: 120,
-    from: _pose(dy: -4, scale: .98),
-    to: _pose(dy: -2, scale: .99),
-    origin: Alignment.topRight,
-  ),
-  (
-    motion: ZsSurfaceMotion.callout,
-    enter: 160,
-    exit: 120,
-    from: _pose(dx: -4),
-    to: _pose(),
-    origin: Alignment.center,
-  ),
-  (
-    motion: ZsSurfaceMotion.sheet,
-    enter: 220,
-    exit: 180,
-    from: _pose(dy: 8, scale: .985),
-    to: _pose(dy: 4, scale: .99),
-    origin: Alignment.center,
-  ),
-];
-
-Widget _surface(
-  ZsSurfaceMotion motion, {
-  bool closing = false,
-  VoidCallback? onClosed,
-  bool reduceMotion = false,
-  Alignment? origin,
-}) => zsHost(
-  ZsSurfaceTransition(
-    motion: motion,
-    closing: closing,
-    onClosed: onClosed,
-    origin: origin,
-    child: const ZsMenuMaterial(child: SizedBox(width: 200, height: 100)),
-  ),
-  appearance: ZsAppearance(reduceMotion: reduceMotion),
-);
-
-Finder _inside(Type type) => find.descendant(of: find.byType(ZsSurfaceTransition), matching: find.byType(type));
-
-double _opacity(WidgetTester tester) => tester.widget<FadeTransition>(_inside(FadeTransition)).opacity.value;
-
-Matrix4 _transform(WidgetTester tester) => tester.widget<Transform>(_inside(Transform)).transform;
-
-Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
 void main() {
   for (final _Row row in _table) {
     final String name = row.motion.name;
@@ -191,3 +116,78 @@ void main() {
     expect(tester.widget<Transform>(_inside(Transform)).alignment, Alignment.topRight);
   });
 }
+
+/// `translate(dx, dy) scale(scale)` as the transition writes it.
+Matrix4 _pose({double dx = 0, double dy = 0, double scale = 1}) =>
+    Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(dx, dy, 0);
+
+/// One row of the motion table: durations in milliseconds, the entrance's start and the exit's end pose (at full
+/// motion), and the transform origin.
+typedef _Row = ({ZsSurfaceMotion motion, int enter, int exit, Matrix4 from, Matrix4 to, Alignment origin});
+
+final _table = <_Row>[
+  (
+    motion: ZsSurfaceMotion.menu,
+    enter: 110,
+    exit: 120,
+    from: _pose(scale: .97),
+    to: _pose(),
+    origin: Alignment.topLeft,
+  ),
+  (
+    motion: ZsSurfaceMotion.popover,
+    enter: 160,
+    exit: 120,
+    from: _pose(dy: -4, scale: .98),
+    to: _pose(dy: -2, scale: .99),
+    origin: Alignment.topRight,
+  ),
+  (
+    motion: ZsSurfaceMotion.callout,
+    enter: 160,
+    exit: 120,
+    from: _pose(dx: -4),
+    to: _pose(),
+    origin: Alignment.center,
+  ),
+  (
+    motion: ZsSurfaceMotion.sheet,
+    enter: 220,
+    exit: 180,
+    from: _pose(dy: 8, scale: .985),
+    to: _pose(dy: 4, scale: .99),
+    origin: Alignment.center,
+  ),
+];
+
+/// Matches a matrix entry by entry within 1e-9.
+Matcher _near(Matrix4 expected) => isA<Matrix4>().having(
+  (matrix) => matrix.storage.toList(),
+  'storage',
+  pairwiseCompare<double, double>(expected.storage, (e, a) => (e - a).abs() < 1e-9, 'within 1e-9 of'),
+);
+
+Widget _surface(
+  ZsSurfaceMotion motion, {
+  bool closing = false,
+  VoidCallback? onClosed,
+  bool reduceMotion = false,
+  Alignment? origin,
+}) => zsHost(
+  ZsSurfaceTransition(
+    motion: motion,
+    closing: closing,
+    onClosed: onClosed,
+    origin: origin,
+    child: const ZsMenuMaterial(child: SizedBox(width: 200, height: 100)),
+  ),
+  appearance: ZsAppearance(reduceMotion: reduceMotion),
+);
+
+Finder _inside(Type type) => find.descendant(of: find.byType(ZsSurfaceTransition), matching: find.byType(type));
+
+double _opacity(WidgetTester tester) => tester.widget<FadeTransition>(_inside(FadeTransition)).opacity.value;
+
+Matrix4 _transform(WidgetTester tester) => tester.widget<Transform>(_inside(Transform)).transform;
+
+Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));

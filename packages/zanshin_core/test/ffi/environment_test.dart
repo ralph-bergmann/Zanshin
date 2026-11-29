@@ -17,13 +17,6 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/ffi/environment.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-/// Throws the `jj.invalid_input` refusal naming [context].
-Matcher _refusedWith(String context) => throwsA(
-  isA<ZanshinFfiException>()
-      .having((e) => e.code, 'code', 'jj.invalid_input')
-      .having((e) => e.context, 'context', context),
-);
-
 void main() {
   group('zanshin_environment_adopt (real cdylib, refusals only)', () {
     test('an absent or an empty environment is refused', () {
@@ -57,3 +50,10 @@ void main() {
     );
   });
 }
+
+/// Throws the `jj.invalid_input` refusal naming [context].
+Matcher _refusedWith(String context) => throwsA(
+  isA<ZanshinFfiException>()
+      .having((e) => e.code, 'code', 'jj.invalid_input')
+      .having((e) => e.context, 'context', context),
+);

@@ -107,9 +107,9 @@ class WindowZoomBox extends SingleChildRenderObjectWidget {
 class RenderWindowZoom extends RenderProxyBox {
   /// A box scaling its child by [scale].
   RenderWindowZoom({required this._scale});
-  double _scale;
 
   final _layer = LayerHandle<TransformLayer>();
+  double _scale;
 
   /// The zoom factor.
   double get scale => _scale;

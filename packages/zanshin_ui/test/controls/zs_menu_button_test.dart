@@ -17,36 +17,6 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-Widget _host({
-  required FocusNode focus,
-  required ZsMenuController menu,
-  String? disabledReason,
-  VoidCallback? onSquash,
-}) => zsHost(
-  ColoredBox(
-    color: const Color(0x00000000),
-    child: SizedBox.expand(
-      child: Align(
-        child: ZsMenuButton(
-          label: 'Squash',
-          controller: menu,
-          focusNode: focus,
-          disabledReason: disabledReason,
-          identifier: 'squash-menu',
-          entries: <ZsMenuEntry>[
-            ZsMenuItem(label: 'Squash into parent', cmd: 'jj squash -r abc', onSelected: onSquash),
-            const ZsMenuItem(label: 'Absorb into ancestors', cmd: 'jj absorb --from abc'),
-          ],
-        ),
-      ),
-    ),
-  ),
-  overlay: true,
-  icons: true,
-);
-
-Finder get _chevron => find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.chevronDown);
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -191,3 +161,33 @@ void main() {
     expect(find.byType(ZsMenuPanel), findsNothing);
   });
 }
+
+Widget _host({
+  required FocusNode focus,
+  required ZsMenuController menu,
+  String? disabledReason,
+  VoidCallback? onSquash,
+}) => zsHost(
+  ColoredBox(
+    color: const Color(0x00000000),
+    child: SizedBox.expand(
+      child: Align(
+        child: ZsMenuButton(
+          label: 'Squash',
+          controller: menu,
+          focusNode: focus,
+          disabledReason: disabledReason,
+          identifier: 'squash-menu',
+          entries: <ZsMenuEntry>[
+            ZsMenuItem(label: 'Squash into parent', cmd: 'jj squash -r abc', onSelected: onSquash),
+            const ZsMenuItem(label: 'Absorb into ancestors', cmd: 'jj absorb --from abc'),
+          ],
+        ),
+      ),
+    ),
+  ),
+  overlay: true,
+  icons: true,
+);
+
+Finder get _chevron => find.byWidgetPredicate((w) => w is ZanshinIcon && w.name == ZI.chevronDown);

@@ -18,33 +18,6 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
-WidgetStatesController _forced(Set<WidgetState> states) {
-  final controller = WidgetStatesController(states);
-  addTearDown(controller.dispose);
-  return controller;
-}
-
-Widget _button({
-  ZsButtonVariant variant = ZsButtonVariant.quiet,
-  Set<WidgetState> states = const <WidgetState>{},
-  ZsAppearance appearance = const ZsAppearance(),
-  ZsButtonSize size = ZsButtonSize.sm,
-  bool busy = false,
-}) => zsHost(
-  ZsButton(
-    label: 'Describe…',
-    icon: ZI.describe,
-    variant: variant,
-    size: size,
-    busy: busy,
-    onPressed: () {},
-    statesController: _forced(states),
-  ),
-  appearance: appearance,
-  icons: true,
-  overlay: true,
-);
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -336,3 +309,30 @@ void main() {
     });
   });
 }
+
+WidgetStatesController _forced(Set<WidgetState> states) {
+  final controller = WidgetStatesController(states);
+  addTearDown(controller.dispose);
+  return controller;
+}
+
+Widget _button({
+  ZsButtonVariant variant = ZsButtonVariant.quiet,
+  Set<WidgetState> states = const <WidgetState>{},
+  ZsAppearance appearance = const ZsAppearance(),
+  ZsButtonSize size = ZsButtonSize.sm,
+  bool busy = false,
+}) => zsHost(
+  ZsButton(
+    label: 'Describe…',
+    icon: ZI.describe,
+    variant: variant,
+    size: size,
+    busy: busy,
+    onPressed: () {},
+    statesController: _forced(states),
+  ),
+  appearance: appearance,
+  icons: true,
+  overlay: true,
+);

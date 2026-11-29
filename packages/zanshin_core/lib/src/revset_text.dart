@@ -61,9 +61,6 @@ enum RevsetPathPattern {
   glob,
 }
 
-String _textPattern(RevsetTextPattern pattern, String value, {required bool caseInsensitive}) =>
-    '${pattern.name}${caseInsensitive ? '-i' : ''}:${revsetStringLiteral(value)}';
-
 /// `author(<kind>[-i]:"<value>")`: commits whose author name or email matches [value].
 String authorRevset(
   String value, {
@@ -127,6 +124,9 @@ String mineRevset() => 'mine()';
   final int? length = span.length;
   return (start: start, end: length == null ? start : _utf16Offset(text, span.offset + length));
 }
+
+String _textPattern(RevsetTextPattern pattern, String value, {required bool caseInsensitive}) =>
+    '${pattern.name}${caseInsensitive ? '-i' : ''}:${revsetStringLiteral(value)}';
 
 int _utf16Offset(String text, int bytes) {
   var seen = 0;

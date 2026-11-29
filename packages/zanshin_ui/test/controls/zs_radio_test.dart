@@ -19,23 +19,6 @@ const _options = <ZsRadioOption<String>>[
   ZsRadioOption(value: 'ask', label: 'Ask every time', disabledReason: 'Needs Zanshin 0.25'),
 ];
 
-Widget _group(
-  String? value,
-  ValueChanged<String> onChanged, {
-  FocusNode? before,
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  appearance: appearance,
-  Column(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      if (before != null) Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
-      ZsRadioGroup<String>(options: _options, value: value, onChanged: onChanged, label: 'When @ has changes'),
-    ],
-  ),
-  overlay: true,
-);
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -134,3 +117,20 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _group(
+  String? value,
+  ValueChanged<String> onChanged, {
+  FocusNode? before,
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(
+  appearance: appearance,
+  Column(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      if (before != null) Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
+      ZsRadioGroup<String>(options: _options, value: value, onChanged: onChanged, label: 'When @ has changes'),
+    ],
+  ),
+  overlay: true,
+);

@@ -68,18 +68,14 @@ class InspectorDiffHunk extends StatelessWidget {
     super.key,
   });
 
-  /// Wraps a part's grip strip as a drag source of its sections (Story 10.27); null: the strip does not drag.
-  final InspectorPartSource? partSource;
-
-  /// Whether a diff drag carries the hunk's sections (Story 10.27): the hunk at .38 with a 1.5 px dashed
-  /// `--accent-line` outline 1.5 px inside (DS content.css:111); null: never.
-  final InspectorHunkLifted? lifted;
-
   /// The part gutter's width (design inspector-study.css:170).
   static const double _gutter = 22;
 
   /// The grip strip's width (DS content.css `.zs-diff-grip`): unified it fills the pinned group's 10 px padding.
   static const double _grip = 10;
+
+  /// The height of a gap row.
+  static const double _gapHeight = 26;
 
   /// The opaque base of every pinned backing: the well colour on the solid window fill, so no text scrolled beneath
   /// shows through in either theme.
@@ -107,11 +103,15 @@ class InspectorDiffHunk extends StatelessWidget {
     ),
   );
 
-  /// The height of a gap row.
-  static const double _gapHeight = 26;
-
   /// Whether [gap] shows as its part's hatched fold row: a closed whitespace-only part.
   static bool _folded(DiffGapRow gap) => gap.part != null && !gap.open;
+
+  /// Wraps a part's grip strip as a drag source of its sections (Story 10.27); null: the strip does not drag.
+  final InspectorPartSource? partSource;
+
+  /// Whether a diff drag carries the hunk's sections (Story 10.27): the hunk at .38 with a 1.5 px dashed
+  /// `--accent-line` outline 1.5 px inside (DS content.css:111); null: never.
+  final InspectorHunkLifted? lifted;
 
   /// Opens part of an unchanged gap; null: gap rows show their count only.
   final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand;

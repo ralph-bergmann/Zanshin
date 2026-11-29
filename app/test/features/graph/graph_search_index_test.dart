@@ -7,28 +7,6 @@ import 'package:zanshin_core/zanshin_core.dart';
 
 import '../../helpers/fake_graph_search_source.dart';
 
-/// [n] changes `kxa…`, each authored by "Author i" with the subject "fix cache i".
-List<GraphSearchChange> _changes(int n, {String subject = 'fix cache'}) => <GraphSearchChange>[
-  for (var i = 0; i < n; i++)
-    GraphSearchChange(
-      key: 'kx${String.fromCharCode(0x6b + i)}zzzzzz',
-      commitId: 'c$i${'0' * 39}',
-      prefixLength: 3,
-      subject: '$subject $i',
-      authorName: 'Author $i',
-      authorEmail: 'a$i@x.org',
-      timestampMs: i,
-    ),
-];
-
-GraphSearchIndex _index({int changes = 5, List<String> paths = const <String>[], String? email}) => GraphSearchIndex(
-  changes: _changes(changes),
-  bookmarks: <GraphSearchRef>[for (var i = 0; i < 4; i++) GraphSearchRef('feat/cache-$i', 'kxkzzzzzz')],
-  authors: <String, String>{for (var i = 0; i < 4; i++) 'Author $i': 'a$i@x.org', 'Lena König': 'lena@x.org'},
-  paths: paths,
-  userEmail: email,
-);
-
 void main() {
   group('prefixes', () {
     test('short and long forms switch the scope and strip the prefix', () {
@@ -281,3 +259,25 @@ void main() {
     });
   });
 }
+
+/// [n] changes `kxa…`, each authored by "Author i" with the subject "fix cache i".
+List<GraphSearchChange> _changes(int n, {String subject = 'fix cache'}) => <GraphSearchChange>[
+  for (var i = 0; i < n; i++)
+    GraphSearchChange(
+      key: 'kx${String.fromCharCode(0x6b + i)}zzzzzz',
+      commitId: 'c$i${'0' * 39}',
+      prefixLength: 3,
+      subject: '$subject $i',
+      authorName: 'Author $i',
+      authorEmail: 'a$i@x.org',
+      timestampMs: i,
+    ),
+];
+
+GraphSearchIndex _index({int changes = 5, List<String> paths = const <String>[], String? email}) => GraphSearchIndex(
+  changes: _changes(changes),
+  bookmarks: <GraphSearchRef>[for (var i = 0; i < 4; i++) GraphSearchRef('feat/cache-$i', 'kxkzzzzzz')],
+  authors: <String, String>{for (var i = 0; i < 4; i++) 'Author $i': 'a$i@x.org', 'Lena König': 'lena@x.org'},
+  paths: paths,
+  userEmail: email,
+);

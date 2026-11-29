@@ -72,9 +72,6 @@ class _Content extends StatelessWidget {
   );
 }
 
-ViewFocusEvent _focus(int viewId, ViewFocusState state) =>
-    ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined);
-
 void main() {
   setUpIconRegistry();
   setUpTestWorker();
@@ -349,6 +346,9 @@ void main() {
     expect(boxAfterSnap, const Size(270, 180));
   });
 }
+
+ViewFocusEvent _focus(int viewId, ViewFocusState state) =>
+    ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined);
 
 /// What `pumpTwoWindows` set up: the settings store, the content's statuses, the two text fields and the second
 /// window's view.

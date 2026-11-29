@@ -20,14 +20,6 @@ import 'warning.dart';
 // composite whose `revision` must be distinguishably ABSENT (null), which is what
 // applies the CLI's own `@` default instead of one this layer invented.
 
-// ── Argument guards ──────────────────────────────────────────────────────────
-
-/// Guard [revision] and every entry of [paths] against an interior NUL.
-void _rejectPathNuls(String? revision, List<String> paths) {
-  rejectInteriorNul(revision, 'revision');
-  rejectInteriorNuls(paths, 'paths');
-}
-
 // ── FFI adapters ─────────────────────────────────────────────────────────────
 
 /// Call `zanshin_file_list` with the raw `u64` handle and a `FileListRequest`
@@ -305,6 +297,38 @@ WarnedList<FileEntry> decodeFileListEnvelope(Uint8List bytes) => _decodeFileList
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<FileEntry> decodeFileListEnvelopeInternal(Uint8List bytes) => _decodeFileListEnvelope(bytes);
 
+/// Decode a `FileContents` `Envelope` buffer into a [FileContents].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.fileShow`.
+@visibleForTesting
+FileContents decodeFileContentsEnvelope(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+FileContents decodeFileContentsEnvelopeInternal(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
+
+/// Decode a `FileAnnotation` `Envelope` buffer into a `List<AnnotationLine>`
+/// that also carries the call's warnings.
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.fileAnnotate`.
+@visibleForTesting
+WarnedList<AnnotationLine> decodeFileAnnotationEnvelope(Uint8List bytes) => _decodeFileAnnotationEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+WarnedList<AnnotationLine> decodeFileAnnotationEnvelopeInternal(Uint8List bytes) =>
+    _decodeFileAnnotationEnvelope(bytes);
+
+/// Decode a `FileSearch` `Envelope` buffer into a [FileSearch].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.fileSearch`.
+@visibleForTesting
+FileSearch decodeFileSearchEnvelope(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+FileSearch decodeFileSearchEnvelopeInternal(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
+
 WarnedList<FileEntry> _decodeFileListEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -330,16 +354,6 @@ WarnedList<FileEntry> _decodeFileListEnvelope(Uint8List bytes) {
   );
 }
 
-/// Decode a `FileContents` `Envelope` buffer into a [FileContents].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.fileShow`.
-@visibleForTesting
-FileContents decodeFileContentsEnvelope(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-FileContents decodeFileContentsEnvelopeInternal(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
-
 FileContents _decodeFileContentsEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -356,18 +370,6 @@ FileContents _decodeFileContentsEnvelope(Uint8List bytes) {
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
-
-/// Decode a `FileAnnotation` `Envelope` buffer into a `List<AnnotationLine>`
-/// that also carries the call's warnings.
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.fileAnnotate`.
-@visibleForTesting
-WarnedList<AnnotationLine> decodeFileAnnotationEnvelope(Uint8List bytes) => _decodeFileAnnotationEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-WarnedList<AnnotationLine> decodeFileAnnotationEnvelopeInternal(Uint8List bytes) =>
-    _decodeFileAnnotationEnvelope(bytes);
 
 WarnedList<AnnotationLine> _decodeFileAnnotationEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
@@ -391,16 +393,6 @@ WarnedList<AnnotationLine> _decodeFileAnnotationEnvelope(Uint8List bytes) {
     decodeEnvelopeWarningsInternal(env),
   );
 }
-
-/// Decode a `FileSearch` `Envelope` buffer into a [FileSearch].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.fileSearch`.
-@visibleForTesting
-FileSearch decodeFileSearchEnvelope(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-FileSearch decodeFileSearchEnvelopeInternal(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
 
 FileSearch _decodeFileSearchEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
@@ -449,3 +441,11 @@ FileType _mapFileType(fbs.FileType kind) => switch (kind) {
   fbs.FileType.GitSubmodule => FileType.gitSubmodule,
   fbs.FileType.Conflict => FileType.conflict,
 };
+
+// ── Argument guards ──────────────────────────────────────────────────────────
+
+/// Guard [revision] and every entry of [paths] against an interior NUL.
+void _rejectPathNuls(String? revision, List<String> paths) {
+  rejectInteriorNul(revision, 'revision');
+  rejectInteriorNuls(paths, 'paths');
+}

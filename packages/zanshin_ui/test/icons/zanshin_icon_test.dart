@@ -9,19 +9,6 @@ import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 
 import '../helpers/icon_registry.dart';
 
-bool _isSaveLayer(Symbol method, List<dynamic> arguments) => method == #saveLayer;
-
-bool _isPicture(Symbol method, List<dynamic> arguments) => method == #drawPicture;
-
-/// [icon] under [registry], in the middle of the test surface.
-Widget _host(IconRegistry? registry, Widget icon) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: IconRegistryScope(
-    registry: registry,
-    child: Center(child: icon),
-  ),
-);
-
 void main() {
   setUpIconRegistry();
 
@@ -139,3 +126,16 @@ void main() {
     expect(find.byType(ZanshinIcon), paintsNothing);
   });
 }
+
+bool _isSaveLayer(Symbol method, List<dynamic> arguments) => method == #saveLayer;
+
+bool _isPicture(Symbol method, List<dynamic> arguments) => method == #drawPicture;
+
+/// [icon] under [registry], in the middle of the test surface.
+Widget _host(IconRegistry? registry, Widget icon) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: IconRegistryScope(
+    registry: registry,
+    child: Center(child: icon),
+  ),
+);

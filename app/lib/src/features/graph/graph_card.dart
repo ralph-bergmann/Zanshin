@@ -93,6 +93,34 @@ class GraphCardController {
   /// covered card; the model's own selection changes do not count.
   final userSelections = ValueNotifier<int>(0);
 
+  /// The key of the card that holds the keyboard focus (10.6's roving focus).
+  final focused = ValueNotifier<String?>(null);
+
+  /// The key of the card whose menu is open.
+  final menuOpen = ValueNotifier<String?>(null);
+
+  /// "Now" for the relative dates, in epoch ms.
+  final ValueNotifier<int> now;
+
+  /// Whether the card affordances act; false paints them at `--disabled-opacity` and ignores their taps.
+  final actionsEnabled = ValueNotifier<bool>(true);
+
+  /// The key of the card whose bookmark popover is open (Story 10.15).
+  final bookmarksOpen = ValueNotifier<String?>(null);
+
+  /// The key of the card whose tag popover is open (Story 10.45).
+  final tagsOpen = ValueNotifier<String?>(null);
+
+  /// Ticks when a wheel, trackpad pan or pinch moves the graph ([viewMoved]): a name popover beside a card closes.
+  final viewMoves = ValueNotifier<int>(0);
+
+  /// The highlighted drop target's key (Story 10.10): that card paints the drop look.
+  final dropTarget = ValueNotifier<String?>(null);
+
+  /// The key of the card dragged files or hunks come from (Story 10.27): that card draws its border dashed in
+  /// `--accent-line` (graph.css:87 `.is-drag-from`).
+  final dragFrom = ValueNotifier<String?>(null);
+
   /// Runs `jj edit` for a double-clicked editable card.
   ValueChanged<String>? onEdit;
 
@@ -107,33 +135,12 @@ class GraphCardController {
   Timer? _leave;
   var _hoverEnabled = true;
 
-  /// The key of the card that holds the keyboard focus (10.6's roving focus).
-  final focused = ValueNotifier<String?>(null);
-
-  /// The key of the card whose menu is open.
-  final menuOpen = ValueNotifier<String?>(null);
-
-  /// "Now" for the relative dates, in epoch ms.
-  final ValueNotifier<int> now;
-
-  /// Whether the card affordances act; false paints them at `--disabled-opacity` and ignores their taps.
-  final actionsEnabled = ValueNotifier<bool>(true);
-
   /// Where the open card menu hangs (global): the card rect (the keyboard, VoiceOver), or a zero-size box at the
   /// pointer for a right-click.
   Rect? menuAnchor;
 
-  /// The key of the card whose bookmark popover is open (Story 10.15).
-  final bookmarksOpen = ValueNotifier<String?>(null);
-
   /// Where the open bookmark popover hangs (global): the card's bookmark control.
   Rect? bookmarksAnchor;
-
-  /// The key of the card whose tag popover is open (Story 10.45).
-  final tagsOpen = ValueNotifier<String?>(null);
-
-  /// Ticks when a wheel, trackpad pan or pinch moves the graph ([viewMoved]): a name popover beside a card closes.
-  final viewMoves = ValueNotifier<int>(0);
 
   /// Where the open tag popover hangs (global): the card's tag pill.
   Rect? tagsAnchor;
@@ -145,13 +152,6 @@ class GraphCardController {
   /// The graph's drag (Story 10.10): a card body or its legend pill starts it past the drag threshold; null drags
   /// nothing.
   GraphDrag? drag;
-
-  /// The highlighted drop target's key (Story 10.10): that card paints the drop look.
-  final dropTarget = ValueNotifier<String?>(null);
-
-  /// The key of the card dragged files or hunks come from (Story 10.27): that card draws its border dashed in
-  /// `--accent-line` (graph.css:87 `.is-drag-from`).
-  final dragFrom = ValueNotifier<String?>(null);
 
   var _disposed = false;
 
@@ -523,29 +523,6 @@ String graphRelativeDate(AppLocalizations strings, int tsMs, {required int nowMs
   );
 }
 
-/// [graphRelativeDate] as VoiceOver speaks it: "now", "N minutes ago", "N hours ago", "N days ago", else the same
-/// day form.
-String _spokenRelativeDate(AppLocalizations strings, int tsMs, {required int nowMs, required int utcOffsetMinutes}) {
-  final int age = nowMs - tsMs;
-  if (age < _minuteMs) {
-    return strings.relativeNow;
-  }
-  final int days = _calendarDaysAgo(tsMs, nowMs, utcOffsetMinutes);
-  if (days == 0) {
-    return age < _hourMs ? strings.spokenMinutesAgo(age ~/ _minuteMs) : strings.spokenHoursAgo(age ~/ _hourMs);
-  }
-  if (days < 7) {
-    return strings.spokenDaysAgo(days);
-  }
-  return graphRelativeDate(strings, tsMs, nowMs: nowMs, utcOffsetMinutes: utcOffsetMinutes);
-}
-
-/// How many local calendar days [tsMs] lies before [nowMs] at the fixed offset: 0 today, 1 yesterday.
-int _calendarDaysAgo(int tsMs, int nowMs, int utcOffsetMinutes) =>
-    (graphLocalDay(nowMs, utcOffsetMinutes: utcOffsetMinutes) -
-        graphLocalDay(tsMs, utcOffsetMinutes: utcOffsetMinutes)) ~/
-    _dayMs;
-
 /// The local midnight (epoch ms) of the day [tsMs] falls in, at the fixed offset [utcOffsetMinutes].
 int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
   final int off = utcOffsetMinutes * _minuteMs;
@@ -628,6 +605,29 @@ String graphCardLabel(AppLocalizations strings, GraphCardData data, {required in
     if (data.hidden) strings.cardHidden else if (data.divergent) strings.cardDivergent,
   ].join(', ');
 }
+
+/// [graphRelativeDate] as VoiceOver speaks it: "now", "N minutes ago", "N hours ago", "N days ago", else the same
+/// day form.
+String _spokenRelativeDate(AppLocalizations strings, int tsMs, {required int nowMs, required int utcOffsetMinutes}) {
+  final int age = nowMs - tsMs;
+  if (age < _minuteMs) {
+    return strings.relativeNow;
+  }
+  final int days = _calendarDaysAgo(tsMs, nowMs, utcOffsetMinutes);
+  if (days == 0) {
+    return age < _hourMs ? strings.spokenMinutesAgo(age ~/ _minuteMs) : strings.spokenHoursAgo(age ~/ _hourMs);
+  }
+  if (days < 7) {
+    return strings.spokenDaysAgo(days);
+  }
+  return graphRelativeDate(strings, tsMs, nowMs: nowMs, utcOffsetMinutes: utcOffsetMinutes);
+}
+
+/// How many local calendar days [tsMs] lies before [nowMs] at the fixed offset: 0 today, 1 yesterday.
+int _calendarDaysAgo(int tsMs, int nowMs, int utcOffsetMinutes) =>
+    (graphLocalDay(nowMs, utcOffsetMinutes: utcOffsetMinutes) -
+        graphLocalDay(tsMs, utcOffsetMinutes: utcOffsetMinutes)) ~/
+    _dayMs;
 
 /// The glyphs a card paints, from the [IconRegistryScope] (null paints nothing).
 typedef GraphCardIcons = ({

@@ -173,15 +173,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
 
   GraphViewModel? get _model => _bound?.model;
 
-  void _attach() {
-    _bind();
-    draft = RevsetConfigsDraft(_settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
-    _initialFocus = draft.selected;
-    _syncFields();
-    _graph.addListener(_graphChanged);
-    _windows.setCloseHandler(_windowKey, () async => cancel());
-  }
-
   @override
   void dispose() {
     _disposed = true;
@@ -202,6 +193,48 @@ class RevsetConfigsWindowController extends ChangeNotifier {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// Apply: saves; the search redraws what it shows when its expression changed.
+  void apply() {
+    if (draft.dirty) {
+      _save();
+    }
+  }
+
+  /// OK: saves, shows the selected entry (the default as the default search) and closes.
+  void ok() {
+    final String? selected = draft.selected;
+    final GraphShownView view = selected == null || selected == draft.home
+        ? GraphShownView.defaultSearch
+        : switch (selected) {
+            revsetDefaultLog => const GraphLogView(),
+            revsetDefaultAll => const GraphAllView(),
+            _ => GraphConfigView(selected),
+          };
+    if (_search case final GraphSearchController search) {
+      search.showSaving(view, _save);
+    } else {
+      _save();
+    }
+    _windows.close(_windowKey);
+  }
+
+  /// Cancel (Esc, ⌘W, the red button): closes, asking first while the draft is dirty.
+  Future<void> cancel() async {
+    if (draft.dirty && !await _ask()) {
+      return;
+    }
+    _windows.close(_windowKey);
+  }
+
+  void _attach() {
+    _bind();
+    draft = RevsetConfigsDraft(_settings.value.graph, selected: _shownEntry())..addListener(_draftChanged);
+    _initialFocus = draft.selected;
+    _syncFields();
+    _graph.addListener(_graphChanged);
+    _windows.setCloseHandler(_windowKey, () async => cancel());
   }
 
   void _bind() {
@@ -312,39 +345,6 @@ class RevsetConfigsWindowController extends ChangeNotifier {
           ),
     );
     draft.saved(saved);
-  }
-
-  /// Apply: saves; the search redraws what it shows when its expression changed.
-  void apply() {
-    if (draft.dirty) {
-      _save();
-    }
-  }
-
-  /// OK: saves, shows the selected entry (the default as the default search) and closes.
-  void ok() {
-    final String? selected = draft.selected;
-    final GraphShownView view = selected == null || selected == draft.home
-        ? GraphShownView.defaultSearch
-        : switch (selected) {
-            revsetDefaultLog => const GraphLogView(),
-            revsetDefaultAll => const GraphAllView(),
-            _ => GraphConfigView(selected),
-          };
-    if (_search case final GraphSearchController search) {
-      search.showSaving(view, _save);
-    } else {
-      _save();
-    }
-    _windows.close(_windowKey);
-  }
-
-  /// Cancel (Esc, ⌘W, the red button): closes, asking first while the draft is dirty.
-  Future<void> cancel() async {
-    if (draft.dirty && !await _ask()) {
-      return;
-    }
-    _windows.close(_windowKey);
   }
 
   /// The close guard while dirty: the window comes forward and asks; Discard drops the edits and lets the close on.

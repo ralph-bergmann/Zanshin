@@ -17,53 +17,6 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-/// A 60 × 30 Zs control at [at] inside an 800 × 600 window.
-Widget _window({
-  required Offset at,
-  ZsTooltipPlacement placement = ZsTooltipPlacement.below,
-  String message = 'New change',
-  String cmd = 'jj new',
-  FocusNode? focusNode,
-  VoidCallback? onActivate,
-  ZsTooltipTiming tooltips = const ZsTooltipTiming(),
-}) => zsHost(
-  appearance: ZsAppearance(tooltips: tooltips),
-  SizedBox.expand(
-    child: Stack(
-      children: <Widget>[
-        Positioned(
-          left: at.dx,
-          top: at.dy,
-          child: ZsTooltip(
-            message: message,
-            shortcut: '⌘N',
-            cmd: cmd,
-            placement: placement,
-            child: ZsControlCore(
-              identifier: 'control',
-              focusNode: focusNode,
-              onActivate: onActivate ?? () {},
-              semantics: const SemanticsProperties(button: true, label: 'New'),
-              builder: (context, status) => const SizedBox(width: 60, height: 30),
-            ),
-          ),
-        ),
-      ],
-    ),
-  ),
-  overlay: true,
-);
-
-/// Lets a fade of [duration] finish: an animation is done only once more than its duration has passed.
-Future<void> _fade(WidgetTester tester, Duration duration) async {
-  await tester.pump();
-  await tester.pump(duration + const Duration(milliseconds: 1));
-  await tester.pump();
-}
-
-Rect _bubble(WidgetTester tester) =>
-    tester.getRect(find.ancestor(of: find.text('New change'), matching: find.byType(ConstrainedBox)).first);
-
 void main() {
   useMacFocus();
 
@@ -393,3 +346,50 @@ void main() {
     handle.dispose();
   });
 }
+
+/// A 60 × 30 Zs control at [at] inside an 800 × 600 window.
+Widget _window({
+  required Offset at,
+  ZsTooltipPlacement placement = ZsTooltipPlacement.below,
+  String message = 'New change',
+  String cmd = 'jj new',
+  FocusNode? focusNode,
+  VoidCallback? onActivate,
+  ZsTooltipTiming tooltips = const ZsTooltipTiming(),
+}) => zsHost(
+  appearance: ZsAppearance(tooltips: tooltips),
+  SizedBox.expand(
+    child: Stack(
+      children: <Widget>[
+        Positioned(
+          left: at.dx,
+          top: at.dy,
+          child: ZsTooltip(
+            message: message,
+            shortcut: '⌘N',
+            cmd: cmd,
+            placement: placement,
+            child: ZsControlCore(
+              identifier: 'control',
+              focusNode: focusNode,
+              onActivate: onActivate ?? () {},
+              semantics: const SemanticsProperties(button: true, label: 'New'),
+              builder: (context, status) => const SizedBox(width: 60, height: 30),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+  overlay: true,
+);
+
+/// Lets a fade of [duration] finish: an animation is done only once more than its duration has passed.
+Future<void> _fade(WidgetTester tester, Duration duration) async {
+  await tester.pump();
+  await tester.pump(duration + const Duration(milliseconds: 1));
+  await tester.pump();
+}
+
+Rect _bubble(WidgetTester tester) =>
+    tester.getRect(find.ancestor(of: find.text('New change'), matching: find.byType(ConstrainedBox)).first);

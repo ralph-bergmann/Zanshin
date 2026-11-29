@@ -142,13 +142,6 @@ class RevsetMember {
 /// jj's ignored remote, the colocated Git repository's refs (`parse_remote_refs_arguments`, jj-lib 0.46 `revset.rs`).
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
-/// A remote ref's display name, `name@remote`.
-String _remoteName(TopologyRef ref) => '${ref.name}@${ref.remote}';
-
-/// Whether [ref] is a remote ref of [kind] that jj counts as untracked.
-bool _untrackedRemote(TopologyRef ref, TopologyRefKind kind) =>
-    ref.kind == kind && ref.remote != null && ref.remote != _gitRemote && !ref.tracked;
-
 /// The names [term] (one of [immutableBuiltins] after `trunk()`) matches among its [members]: `tags()` the local tags,
 /// the untracked terms the untracked remote refs of their kind as `name@remote`; deduplicated, in [members]' order.
 List<String> matchNames(List<RevsetMember> members, String term) => <String>{
@@ -191,15 +184,6 @@ List<String> headLabels(List<RevsetMember> members) {
 List<String> nameList(List<String> names, int cap, String Function(int count) more) =>
     names.length <= cap ? names : <String>[...names.take(cap), more(names.length - cap)];
 
-/// "Other people's changes", jj's own example term.
-const othersImmutableTerm = '(trunk().. & ~mine())'; // l10n-ignore: jj's revset
-
-/// [othersImmutableTerm] without whitespace, for matching.
-const _othersCompact = '(trunk()..&~mine())';
-
-/// A bookmark name jj takes bare as a revset symbol.
-final _bareSymbol = RegExp(r'^[\w./@+-]+$');
-
 /// The text of a TOML string value ([toml] as `jj config list` reads it: a basic `"…"`, a literal `'…'` or a
 /// multi-line `"""…"""` / `'''…'''` string), or null when [toml] is not a string (a list, a table, a number).
 String? tomlStringValue(String? toml) {
@@ -227,6 +211,30 @@ String? tomlStringValue(String? toml) {
   }
   return _unescape(text.substring(1, text.length - 1));
 }
+
+/// [text] as a TOML string as the DS shows it: double quotes, single quotes when it holds a double quote, an escaped
+/// basic string when it holds both quotes.
+String tomlString(String text) => !text.contains('"')
+    ? '"$text"'
+    : !text.contains("'")
+    ? "'$text'"
+    : '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
+
+/// "Other people's changes", jj's own example term.
+const othersImmutableTerm = '(trunk().. & ~mine())'; // l10n-ignore: jj's revset
+
+/// [othersImmutableTerm] without whitespace, for matching.
+const _othersCompact = '(trunk()..&~mine())';
+
+/// A bookmark name jj takes bare as a revset symbol.
+final _bareSymbol = RegExp(r'^[\w./@+-]+$');
+
+/// A remote ref's display name, `name@remote`.
+String _remoteName(TopologyRef ref) => '${ref.name}@${ref.remote}';
+
+/// Whether [ref] is a remote ref of [kind] that jj counts as untracked.
+bool _untrackedRemote(TopologyRef ref, TopologyRefKind kind) =>
+    ref.kind == kind && ref.remote != null && ref.remote != _gitRemote && !ref.tracked;
 
 /// A basic string's [body] with its escapes resolved.
 String _unescape(String body) {
@@ -266,11 +274,3 @@ String _unescape(String body) {
   }
   return out.toString();
 }
-
-/// [text] as a TOML string as the DS shows it: double quotes, single quotes when it holds a double quote, an escaped
-/// basic string when it holds both quotes.
-String tomlString(String text) => !text.contains('"')
-    ? '"$text"'
-    : !text.contains("'")
-    ? "'$text'"
-    : '"${text.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';

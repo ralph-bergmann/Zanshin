@@ -32,8 +32,6 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 /// [configuration]'s revset ([revsetConfigExpression]'s text).
 String revsetConfigText(RevsetConfiguration configuration) => revsetConfigExpression(configuration).text;
 
-bool _kept(RevsetRule rule) => rule.fn == RevsetRuleFunction.mine || rule.value.trim().isNotEmpty;
-
 /// [rule]'s term, `~`-prefixed when negated; null when its value is blank (`mine()` has none). A `revset` rule's
 /// text is grouped unless it is the configuration's only kept term ([alone]) and not negated (Story 10.28).
 String? revsetRuleTerm(RevsetRule rule, {bool alone = false}) {
@@ -59,6 +57,8 @@ String? revsetRuleTerm(RevsetRule rule, {bool alone = false}) {
   };
   return rule.not ? revsetNot(term) : term;
 }
+
+bool _kept(RevsetRule rule) => rule.fn == RevsetRuleFunction.mine || rule.value.trim().isNotEmpty;
 
 // A mode of the other family (a hand-edited file) reads as that family's first kind.
 RevsetTextPattern _textPattern(RevsetRuleMode mode) => switch (mode) {

@@ -282,12 +282,6 @@ class _DemoSync implements RemoteSync {
   @override
   Future<void> rename(String oldName, String newName) async {}
 
-  NetworkOperation<T> _now<T>(T value) => NetworkOperation<T>(
-    result: Future<T>.value(value),
-    progress: const Stream<ProgressEvent>.empty(),
-    cancel: () async {},
-  );
-
   @override
   Future<List<String>> fetchRemotes() async => const <String>['origin'];
 
@@ -436,6 +430,12 @@ class _DemoSync implements RemoteSync {
       }, signPlan: signSkips ? _signPlan : null),
     );
   }
+
+  NetworkOperation<T> _now<T>(T value) => NetworkOperation<T>(
+    result: Future<T>.value(value),
+    progress: const Stream<ProgressEvent>.empty(),
+    cancel: () async {},
+  );
 }
 
 /// Story 11.30: what sign-on-push would do after `v1.5.0` was set on `main` — one commit signed, twelve tagged ones

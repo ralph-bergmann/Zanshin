@@ -49,21 +49,21 @@ class PushSheetModel extends ChangeNotifier {
 
   /// Hears a push that finished: at once after a full success, else at [done].
   final ValueChanged<GitPushResult> onPushed;
+  final _plans = <PushMode, GitPushResult>{};
+  final _custom = <PushRowKey>{};
+  final _allow = <PushAllow>{};
 
   var _remoteNames = const <String>[];
   var _defaults = const <String>[];
   var _chosen = const <String>[];
   var _config = const PushConfig();
-  final _plans = <PushMode, GitPushResult>{};
   var _rows = const <PushRowKey>[];
   ZanshinFfiException? _planError;
   GitPushResult? _changePlan;
   ZanshinFfiException? _changeError;
   PushMode _mode = PushMode.bare;
-  final _custom = <PushRowKey>{};
   var _changeOn = false;
   String? _name;
-  final _allow = <PushAllow>{};
   PushSheetPhase _phase = PushSheetPhase.loading;
   double? _progress;
   GitPushResult? _result;
@@ -77,6 +77,8 @@ class PushSheetModel extends ChangeNotifier {
   String? _checkError;
   PushRowKey? _fixing;
   ({PushRowKey key, String text})? _fixError;
+
+  var _fetching = false;
 
   /// Every remote's name.
   List<String> get remoteNames => _remoteNames;
@@ -135,16 +137,6 @@ class PushSheetModel extends ChangeNotifier {
   /// The row whose fix-it runs; null while none does.
   PushRowKey? get fixing => _fixing;
 
-  bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
-
-  List<String>? get _remotesArg => setEquals(_chosen.toSet(), _defaults.toSet()) ? null : _chosen;
-
-  Iterable<PushRef> get _changeRefs sync* {
-    for (final PushRemote remote in _changePlan?.remotes ?? const <PushRemote>[]) {
-      yield* remote.refs;
-    }
-  }
-
   /// The change's commit rejection.
   PushCommitRejection? get changeRejection => _changeRefs.map((ref) => ref.rejection).nonNulls.firstOrNull;
 
@@ -199,31 +191,6 @@ class PushSheetModel extends ChangeNotifier {
         if (sent(key)) ..._tracksOf(key),
   ];
 
-  /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
-  Iterable<PushTrack> _tracksOf(PushRowKey key) sync* {
-    for (final MapEntry<String, PushUntracked>(key: remote, value: untracked) in untrackedOf(key).entries) {
-      if (untracked == PushUntracked.equal || untracked == PushUntracked.localAhead) {
-        yield _track(key, remote);
-      }
-    }
-  }
-
-  /// The dry run that checks the current command: the request after the [tracks] — the bridge tracks their symbols in
-  /// the dry run's planning transaction, so the check is the push the tracking leads to.
-  PushRequest get _dryRun {
-    final List<PushTrack> tracks = this.tracks;
-    return request.dryRunTracking(
-      bookmarks: <String>[
-        for (final PushTrack track in tracks)
-          if (track.key.kind == PushRefKind.bookmark) track.symbol,
-      ],
-      tags: <String>[
-        for (final PushTrack track in tracks)
-          if (track.key.kind == PushRefKind.tag) track.symbol,
-      ],
-    );
-  }
-
   /// Whether nothing would be sent.
   bool get empty => _chosen.isEmpty || (!_rows.any(sent) && !_changeOn);
 
@@ -232,8 +199,6 @@ class PushSheetModel extends ChangeNotifier {
 
   /// The current command's dry-run failure, jj's text; null when it passed or still runs.
   String? get checkError => _checked == _dryRun ? _checkError : null;
-
-  GitPushResult? get _currentCheck => _checked == _dryRun ? _checkResult : null;
 
   /// The chosen remotes the current command sends nothing to, from its dry run (I4); empty with one remote.
   List<String> get emptyRemotes {
@@ -256,8 +221,6 @@ class PushSheetModel extends ChangeNotifier {
   /// Whether Push may run: ready, something to send, the command's dry run passed, and no fetch runs beside it.
   bool get canPush => !_busy && !_fetching && !empty && _checked == _dryRun && _checkError == null;
 
-  var _fetching = false;
-
   /// Whether the project window's fetch runs: Push waits for it, as the push would race the fetch.
   bool get fetching => _fetching;
   set fetching(bool value) {
@@ -266,6 +229,34 @@ class PushSheetModel extends ChangeNotifier {
       _notify();
     }
   }
+
+  bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
+
+  List<String>? get _remotesArg => setEquals(_chosen.toSet(), _defaults.toSet()) ? null : _chosen;
+
+  Iterable<PushRef> get _changeRefs sync* {
+    for (final PushRemote remote in _changePlan?.remotes ?? const <PushRemote>[]) {
+      yield* remote.refs;
+    }
+  }
+
+  /// The dry run that checks the current command: the request after the [tracks] — the bridge tracks their symbols in
+  /// the dry run's planning transaction, so the check is the push the tracking leads to.
+  PushRequest get _dryRun {
+    final List<PushTrack> tracks = this.tracks;
+    return request.dryRunTracking(
+      bookmarks: <String>[
+        for (final PushTrack track in tracks)
+          if (track.key.kind == PushRefKind.bookmark) track.symbol,
+      ],
+      tags: <String>[
+        for (final PushTrack track in tracks)
+          if (track.key.kind == PushRefKind.tag) track.symbol,
+      ],
+    );
+  }
+
+  GitPushResult? get _currentCheck => _checked == _dryRun ? _checkResult : null;
 
   /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
@@ -315,78 +306,6 @@ class PushSheetModel extends ChangeNotifier {
         if (name == remote ? !on : _chosen.contains(name)) name,
     ];
     unawaited(_replan());
-  }
-
-  Future<void> _replan() async {
-    final int serial = ++_planSerial;
-    _phase = PushSheetPhase.loading;
-    _fixError = null;
-    _notify();
-    final plans = <PushMode, GitPushResult>{};
-    ZanshinFfiException? planError;
-    GitPushResult? changePlan;
-    ZanshinFfiException? changeError;
-    // No chosen remote but the defaults: jj resolves them and refuses when none exists.
-    if (_chosen.isNotEmpty || _remotesArg == null) {
-      final base = PushRequest(remotes: _remotesArg, dryRun: true);
-      try {
-        final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-          for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
-        ]);
-        for (var i = 0; i < _modes.length; i++) {
-          plans[_modes[i]] = results[i];
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('planning the push failed: ${error.code}');
-        planError = error;
-      }
-      final PushChangeTarget? target = change;
-      if (target != null) {
-        try {
-          changePlan = await _sync
-              .push(
-                PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
-              )
-              .result;
-        } on ZanshinFfiException catch (error) {
-          changeError = error;
-        }
-      }
-    }
-    if (serial != _planSerial || _disposed) {
-      return;
-    }
-    _plans
-      ..clear()
-      ..addAll(plans);
-    _planError = planError;
-    _changePlan = changePlan;
-    _changeError = changeError;
-    final seen = <PushRowKey>{};
-    _rows = <PushRowKey>[
-      for (final PushMode mode in _modes)
-        for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
-          for (final PushRef ref in remote.refs)
-            if (seen.add((kind: ref.kind, name: ref.name))) (kind: ref.kind, name: ref.name),
-    ];
-    _custom.removeWhere((key) => !seen.contains(key));
-    _checked = null;
-    _phase = PushSheetPhase.ready;
-    _changed();
-  }
-
-  Iterable<PushRef> _refsIn(GitPushResult? plan, PushRowKey key, {String? remote}) sync* {
-    for (final PushRemote r in plan?.remotes ?? const <PushRemote>[]) {
-      if (remote == null || r.name == remote) {
-        yield* r.refs.where((ref) => ref.kind == key.kind && ref.name == key.name);
-      }
-    }
-  }
-
-  Iterable<PushRef> _allRefs(PushRowKey key) sync* {
-    for (final PushMode mode in _modes) {
-      yield* _refsIn(_plans[mode], key);
-    }
   }
 
   /// [key]'s row on [remote]: the current mode's plan first, else any plan's; null when no plan moves it there.
@@ -461,9 +380,6 @@ class PushSheetModel extends ChangeNotifier {
     return null;
   }
 
-  bool _allows(PushCommitRejection? rejection) =>
-      rejection == null || rejection.reasonKinds.every((reason) => _allow.contains(PushAllow.of(reason)));
-
   /// Whether [key] can be ticked by hand.
   bool tickable(PushRowKey key) =>
       explicitRefusalOf(key) == null && blockedOf(key) == null && splitOf(key) == null && _allows(rejectionOf(key));
@@ -489,20 +405,6 @@ class PushSheetModel extends ChangeNotifier {
       _custom.add(key);
     }
     _changed();
-  }
-
-  void _toCustom() {
-    if (_mode == PushMode.custom) {
-      return;
-    }
-    final ticked = <PushRowKey>[
-      for (final PushRowKey key in _rows)
-        if (sent(key) && tickable(key)) key,
-    ];
-    _mode = PushMode.custom;
-    _custom
-      ..clear()
-      ..addAll(ticked);
   }
 
   /// Chooses a bulk [mode] (or the bare push); the change row unticks, as the modes exclude it.
@@ -555,17 +457,192 @@ class PushSheetModel extends ChangeNotifier {
   /// [key]'s "Rename mine…": `jj bookmark rename <name> <newName>`, then the sheet re-plans.
   Future<void> rename(PushRowKey key, String newName) => _fix(key, () => _sync.rename(key.name, newName));
 
-  Future<void> _runTrack(PushRefKind kind, String symbol) => switch (kind) {
-    PushRefKind.bookmark => _sync.track(<String>[symbol]),
-    PushRefKind.tag => _sync.trackTags(<String>[symbol]),
-  };
-
   /// [key]'s Fetch fix-it: `jj git fetch` with the default remotes, then the sheet re-plans.
   Future<void> fetchAndReplan(PushRowKey key) => _fix(key, () async {
     final NetworkOperation<GitFetchResult> fetch = _sync.fetch();
     final SyncRun? syncing = _syncing;
     await (syncing == null ? fetch.result : syncing(() => fetch.result));
   });
+
+  /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
+  /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
+  /// ready with [pushError] — tracking that ran stays.
+  Future<void> push() async {
+    if (!canPush) {
+      return;
+    }
+    final PushRequest run = request.asPush;
+    final List<PushTrack> tracks = this.tracks;
+    _phase = PushSheetPhase.pushing;
+    _progress = null;
+    _pushError = null;
+    _notify();
+    final GitPushResult result;
+    StreamSubscription<ProgressEvent>? progress;
+    var tracked = 0;
+    try {
+      for (final track in tracks) {
+        await _runTrack(track.key.kind, track.symbol);
+        tracked++;
+      }
+      final NetworkOperation<GitPushResult> operation = _sync.push(run);
+      progress = operation.progress.listen((event) {
+        _progress = event.progress;
+        _notify();
+      });
+      final SyncRun? syncing = _syncing;
+      result = await (syncing == null ? operation.result : syncing(() => operation.result));
+    } on ZanshinFfiException catch (error) {
+      _log.warning('the push failed: ${error.code}');
+      _pushError = error;
+      _phase = PushSheetPhase.ready;
+      _notify();
+      // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
+      if (tracked > 0 && !_disposed) {
+        await _replan();
+      }
+      return;
+    } finally {
+      unawaited(progress?.cancel());
+    }
+    if (result.failure == null) {
+      _finish(result);
+      return;
+    }
+    _result = result;
+    _phase = PushSheetPhase.done;
+    _notify();
+  }
+
+  /// Done: closes the sheet after a partial push and reports it.
+  void done() {
+    final GitPushResult? result = _result;
+    if (_phase == PushSheetPhase.done && result != null) {
+      _finish(result);
+    }
+  }
+
+  /// Cancel and Esc: closes the sheet, except while the push runs.
+  void cancel() {
+    if (_phase == PushSheetPhase.pushing) {
+      return;
+    }
+    if (_phase == PushSheetPhase.done) {
+      done();
+      return;
+    }
+    _closing = true;
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// [key]'s tracking: each remote whose untracked same-name ref is equal to or behind the local ref.
+  Iterable<PushTrack> _tracksOf(PushRowKey key) sync* {
+    for (final MapEntry<String, PushUntracked>(key: remote, value: untracked) in untrackedOf(key).entries) {
+      if (untracked == PushUntracked.equal || untracked == PushUntracked.localAhead) {
+        yield _track(key, remote);
+      }
+    }
+  }
+
+  Future<void> _replan() async {
+    final int serial = ++_planSerial;
+    _phase = PushSheetPhase.loading;
+    _fixError = null;
+    _notify();
+    final plans = <PushMode, GitPushResult>{};
+    ZanshinFfiException? planError;
+    GitPushResult? changePlan;
+    ZanshinFfiException? changeError;
+    // No chosen remote but the defaults: jj resolves them and refuses when none exists.
+    if (_chosen.isNotEmpty || _remotesArg == null) {
+      final base = PushRequest(remotes: _remotesArg, dryRun: true);
+      try {
+        final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
+          for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
+        ]);
+        for (var i = 0; i < _modes.length; i++) {
+          plans[_modes[i]] = results[i];
+        }
+      } on ZanshinFfiException catch (error) {
+        _log.warning('planning the push failed: ${error.code}');
+        planError = error;
+      }
+      final PushChangeTarget? target = change;
+      if (target != null) {
+        try {
+          changePlan = await _sync
+              .push(
+                PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
+              )
+              .result;
+        } on ZanshinFfiException catch (error) {
+          changeError = error;
+        }
+      }
+    }
+    if (serial != _planSerial || _disposed) {
+      return;
+    }
+    _plans
+      ..clear()
+      ..addAll(plans);
+    _planError = planError;
+    _changePlan = changePlan;
+    _changeError = changeError;
+    final seen = <PushRowKey>{};
+    _rows = <PushRowKey>[
+      for (final PushMode mode in _modes)
+        for (final PushRemote remote in _plans[mode]?.remotes ?? const <PushRemote>[])
+          for (final PushRef ref in remote.refs)
+            if (seen.add((kind: ref.kind, name: ref.name))) (kind: ref.kind, name: ref.name),
+    ];
+    _custom.removeWhere((key) => !seen.contains(key));
+    _checked = null;
+    _phase = PushSheetPhase.ready;
+    _changed();
+  }
+
+  Iterable<PushRef> _refsIn(GitPushResult? plan, PushRowKey key, {String? remote}) sync* {
+    for (final PushRemote r in plan?.remotes ?? const <PushRemote>[]) {
+      if (remote == null || r.name == remote) {
+        yield* r.refs.where((ref) => ref.kind == key.kind && ref.name == key.name);
+      }
+    }
+  }
+
+  Iterable<PushRef> _allRefs(PushRowKey key) sync* {
+    for (final PushMode mode in _modes) {
+      yield* _refsIn(_plans[mode], key);
+    }
+  }
+
+  bool _allows(PushCommitRejection? rejection) =>
+      rejection == null || rejection.reasonKinds.every((reason) => _allow.contains(PushAllow.of(reason)));
+
+  void _toCustom() {
+    if (_mode == PushMode.custom) {
+      return;
+    }
+    final ticked = <PushRowKey>[
+      for (final PushRowKey key in _rows)
+        if (sent(key) && tickable(key)) key,
+    ];
+    _mode = PushMode.custom;
+    _custom
+      ..clear()
+      ..addAll(ticked);
+  }
+
+  Future<void> _runTrack(PushRefKind kind, String symbol) => switch (kind) {
+    PushRefKind.bookmark => _sync.track(<String>[symbol]),
+    PushRefKind.tag => _sync.trackTags(<String>[symbol]),
+  };
 
   Future<void> _fix(PushRowKey key, Future<void> Function() run) async {
     if (_busy) {
@@ -626,79 +703,8 @@ class PushSheetModel extends ChangeNotifier {
     }());
   }
 
-  /// Runs the [tracks], each its own operation, then the command. A full success finishes the sheet; a partial one
-  /// shows [PushSheetPhase.done]; a failed track (the push then does not run) or a refusal before the network keeps it
-  /// ready with [pushError] — tracking that ran stays.
-  Future<void> push() async {
-    if (!canPush) {
-      return;
-    }
-    final PushRequest run = request.asPush;
-    final List<PushTrack> tracks = this.tracks;
-    _phase = PushSheetPhase.pushing;
-    _progress = null;
-    _pushError = null;
-    _notify();
-    final GitPushResult result;
-    StreamSubscription<ProgressEvent>? progress;
-    var tracked = 0;
-    try {
-      for (final track in tracks) {
-        await _runTrack(track.key.kind, track.symbol);
-        tracked++;
-      }
-      final NetworkOperation<GitPushResult> operation = _sync.push(run);
-      progress = operation.progress.listen((event) {
-        _progress = event.progress;
-        _notify();
-      });
-      final SyncRun? syncing = _syncing;
-      result = await (syncing == null ? operation.result : syncing(() => operation.result));
-    } on ZanshinFfiException catch (error) {
-      _log.warning('the push failed: ${error.code}');
-      _pushError = error;
-      _phase = PushSheetPhase.ready;
-      _notify();
-      // Tracking that ran stays and changed the plans; the graph's re-plan was dropped while the push ran.
-      if (tracked > 0 && !_disposed) {
-        await _replan();
-      }
-      return;
-    } finally {
-      unawaited(progress?.cancel());
-    }
-    if (result.failure == null) {
-      _finish(result);
-      return;
-    }
-    _result = result;
-    _phase = PushSheetPhase.done;
-    _notify();
-  }
-
-  /// Done: closes the sheet after a partial push and reports it.
-  void done() {
-    final GitPushResult? result = _result;
-    if (_phase == PushSheetPhase.done && result != null) {
-      _finish(result);
-    }
-  }
-
   void _finish(GitPushResult result) {
     onPushed(result);
-    _closing = true;
-    _notify();
-  }
-
-  /// Cancel and Esc: closes the sheet, except while the push runs.
-  void cancel() {
-    if (_phase == PushSheetPhase.pushing) {
-      return;
-    }
-    if (_phase == PushSheetPhase.done) {
-      done();
-      return;
-    }
     _closing = true;
     _notify();
   }
@@ -707,12 +713,6 @@ class PushSheetModel extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
   }
 }
 
@@ -729,9 +729,6 @@ enum PushAllow {
 
   const PushAllow(this.flag);
 
-  /// The flag.
-  final String flag;
-
   /// The flag for [reason], or null when no flag overrides it (no author and/or committer).
   static PushAllow? of(PushRejectReason reason) => switch (reason) {
     PushRejectReason.noDescription => emptyDescription,
@@ -739,6 +736,9 @@ enum PushAllow {
     PushRejectReason.conflicts => conflicts,
     PushRejectReason.noAuthor => null,
   };
+
+  /// The flag.
+  final String flag;
 }
 
 /// A row of the Push sheet: a bookmark or tag by name.

@@ -158,6 +158,8 @@ enum ZsMotion {
   /// [reduced] when the nearest `MediaQuery` disables animations, else [full].
   static ZsMotion of(BuildContext context) => (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? reduced : full;
 
+  static Object _css(Curve curve) => curve is Cubic ? (curve.a, curve.b, curve.c, curve.d) : curve;
+
   /// `--ease-state` (DS tokens/motion.css:14).
   final Curve easeState;
 
@@ -341,6 +343,4 @@ enum ZsMotion {
     '--delay-calm-in': delayCalmIn,
     '--delay-calm-return': delayCalmReturn,
   };
-
-  static Object _css(Curve curve) => curve is Cubic ? (curve.a, curve.b, curve.c, curve.d) : curve;
 }

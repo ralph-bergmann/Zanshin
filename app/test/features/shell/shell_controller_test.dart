@@ -6,25 +6,6 @@ import 'package:zanshin/src/features/shell/shell_controller.dart';
 import 'package:zanshin/src/features/shell/shell_layout.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-ShellController _controller({List<double>? panels, List<double>? inspectors}) {
-  final controller = ShellController(
-    onPanelWidthCommitted: panels?.add,
-    onInspectorWidthCommitted: inspectors?.add,
-  );
-  addTearDown(controller.dispose);
-  return controller;
-}
-
-/// Lays [controller] out in a [width] wide window, the inspector open unless [inspector] is false.
-ShellLayout _lay(ShellController controller, double width, {bool inspector = true}) => controller.layoutFor(
-  windowWidth: width,
-  metrics: ZsMetrics.standard,
-  inspectorOpen: inspector,
-  minimapWidth: 0,
-);
-
 void main() {
   testWidgets('the preview opens 90 ms after entering (not at 89), switches at once and closes 200 ms after leaving', (
     tester,
@@ -257,3 +238,22 @@ void main() {
     expect(notified, 0);
   });
 }
+
+Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+ShellController _controller({List<double>? panels, List<double>? inspectors}) {
+  final controller = ShellController(
+    onPanelWidthCommitted: panels?.add,
+    onInspectorWidthCommitted: inspectors?.add,
+  );
+  addTearDown(controller.dispose);
+  return controller;
+}
+
+/// Lays [controller] out in a [width] wide window, the inspector open unless [inspector] is false.
+ShellLayout _lay(ShellController controller, double width, {bool inspector = true}) => controller.layoutFor(
+  windowWidth: width,
+  metrics: ZsMetrics.standard,
+  inspectorOpen: inspector,
+  minimapWidth: 0,
+);

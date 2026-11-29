@@ -475,6 +475,19 @@ class _MoveSheetController extends ChangeNotifier {
     return null;
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    list.removeListener(_listChanged);
+    list.dispose();
+    activations.dispose();
+    scroll.dispose();
+    text.dispose();
+    focus.dispose();
+    unsigned.dispose();
+    super.dispose();
+  }
+
   Future<void> _load(Future<List<Bookmark>> Function()? read) async {
     if (read == null) {
       return;
@@ -526,19 +539,6 @@ class _MoveSheetController extends ChangeNotifier {
   bool _needed(_CheckState? state) {
     final GraphMoveCheck? check = state?.check;
     return check != null && check.refusal == null && check.direction != GraphMoveDirection.forward;
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    list.removeListener(_listChanged);
-    list.dispose();
-    activations.dispose();
-    scroll.dispose();
-    text.dispose();
-    focus.dispose();
-    unsigned.dispose();
-    super.dispose();
   }
 }
 

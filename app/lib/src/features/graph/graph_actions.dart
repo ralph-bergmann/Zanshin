@@ -992,8 +992,8 @@ class RepoGraphActions implements GraphActions {
     right: right,
   );
 
-  /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with [hunks] the
-  /// selected tree goes as its tree arm.
+  /// `jj split`: the split's mutation, carrying the call's warnings (the nested result has none); with
+  /// [GraphSplit.hunks] the selected tree goes as its tree arm.
   static Future<MutationResult> _split(RepoHandle handle, GraphSplit action) async {
     final String id = action.id;
     final HunkChoice? hunks = action.hunks;

@@ -20,14 +20,6 @@ const _muted = 0xFFC0C0C0;
 const _w = 20;
 const _h = 40;
 
-/// A pixel of [layer] (0 out, 1 in) as (r, g, b, a).
-(int, int, int, int) _px(Uint8List bytes, int layer, int x, int y) {
-  final int o = layer * _w * _h * 4 + 4 * (y * _w + x);
-  return (bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
-}
-
-int _alpha(Uint8List bytes, int x, int y) => _px(bytes, 0, x, y).$4;
-
 void main() {
   test('a hand-made raster: discs and a hollow ring at the mapped centres, edge dots on one 3 px grid, two layers', () {
     final input = MinimapRasterInput(
@@ -277,3 +269,11 @@ void main() {
     },
   );
 }
+
+/// A pixel of [layer] (0 out, 1 in) as (r, g, b, a).
+(int, int, int, int) _px(Uint8List bytes, int layer, int x, int y) {
+  final int o = layer * _w * _h * 4 + 4 * (y * _w + x);
+  return (bytes[o], bytes[o + 1], bytes[o + 2], bytes[o + 3]);
+}
+
+int _alpha(Uint8List bytes, int x, int y) => _px(bytes, 0, x, y).$4;

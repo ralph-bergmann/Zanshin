@@ -76,10 +76,10 @@ class ImmutableReasons {
 
   /// `revsetCounts` at an operation.
   final ImmutableReasonCounts counts;
+  final _cache = <(String, String), Future<String?>>{};
 
   String? _termsOperation;
   late Future<List<String>> _terms;
-  final _cache = <(String, String), Future<String?>>{};
 
   /// The reason [commitId] is immutable at [operationId], or null when none is known.
   Future<String?> reasonOf(String operationId, String commitId) {

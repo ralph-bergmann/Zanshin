@@ -29,10 +29,6 @@ class _LinearOnly extends CustomPainter {
   bool shouldRepaint(_LinearOnly oldDelegate) => false;
 }
 
-/// Matches a rect filling [box] with a shader.
-PaintPatternPredicate _shaded(Rect box) =>
-    (method, arguments) => method == #drawRect && arguments.first == box && (arguments[1] as Paint).shader != null;
-
 void main() {
   void useCanvasWindow(WidgetTester tester) {
     tester.view
@@ -130,6 +126,10 @@ void main() {
     expect(canvas.gradient, ZsColors.paper.canvas);
   });
 }
+
+/// Matches a rect filling [box] with a shader.
+PaintPatternPredicate _shaded(Rect box) =>
+    (method, arguments) => method == #drawRect && arguments.first == box && (arguments[1] as Paint).shader != null;
 
 /// Matches an RGBA pixel within 1/255 per channel of [expected].
 Matcher _sameAs(List<int> expected) => pairwiseCompare<int, int>(expected, (e, a) => (e - a).abs() <= 1, 'within 1 of');

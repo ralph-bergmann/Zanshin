@@ -19,8 +19,8 @@ import '../window/app_window_actions.dart';
 @inject
 @singleton
 class SettingsWindowState extends ChangeNotifier {
-  SettingsTab _tab = SettingsTab.general;
   final _pages = <SettingsTab, SettingsPage>{};
+  SettingsTab _tab = SettingsTab.general;
   var _projectOpen = false;
 
   /// Whether the shown config page holds edits; the page reports it.

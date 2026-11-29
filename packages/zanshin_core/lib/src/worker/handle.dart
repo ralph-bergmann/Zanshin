@@ -77,6 +77,22 @@ final class RepoHandle {
     _finalizer.attach(this, (_worker, _handleId), detach: this);
   }
 
+  // GC backstop: a Dart Finalizer whose callback enqueues closeRepo on the
+  // worker. Best-effort: the callback fires on the event loop so the worker
+  // might be gone; all errors are swallowed (a GC-time throw is unacceptable).
+  //
+  // WHY Dart Finalizer, not NativeFinalizer: NativeFinalizer requires a C
+  // function pointer taking a single Pointer<Void>. Closing a repo requires
+  // a Dart async call across the isolate boundary — Dart Finalizer is the
+  // correct mechanism (R4, Story 3.9).
+  static final _finalizer = Finalizer<(ZanshinWorker, int)>((token) {
+    final (ZanshinWorker worker, int handleId) = token;
+    // WHY: Finalizer callbacks are synchronous; closeRepo is best-effort GC
+    // cleanup. .catchError swallows all failures; .ignore() discards the future
+    // intentionally (suppresses discarded_futures lint).
+    worker.closeRepo(handleId).catchError((_) {}).ignore();
+  });
+
   final ZanshinWorker _worker;
   final int _handleId;
   var _closed = false;
@@ -3053,22 +3069,6 @@ final class RepoHandle {
     }
     return _worker.snapshot(_handleId);
   }
-
-  // GC backstop: a Dart Finalizer whose callback enqueues closeRepo on the
-  // worker. Best-effort: the callback fires on the event loop so the worker
-  // might be gone; all errors are swallowed (a GC-time throw is unacceptable).
-  //
-  // WHY Dart Finalizer, not NativeFinalizer: NativeFinalizer requires a C
-  // function pointer taking a single Pointer<Void>. Closing a repo requires
-  // a Dart async call across the isolate boundary — Dart Finalizer is the
-  // correct mechanism (R4, Story 3.9).
-  static final _finalizer = Finalizer<(ZanshinWorker, int)>((token) {
-    final (ZanshinWorker worker, int handleId) = token;
-    // WHY: Finalizer callbacks are synchronous; closeRepo is best-effort GC
-    // cleanup. .catchError swallows all failures; .ignore() discards the future
-    // intentionally (suppresses discarded_futures lint).
-    worker.closeRepo(handleId).catchError((_) {}).ignore();
-  });
 }
 
 /// A [RepoHandle] fresh from a creation — [ZanshinWorker.initRepo],

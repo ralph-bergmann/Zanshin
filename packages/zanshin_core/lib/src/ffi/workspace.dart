@@ -349,26 +349,6 @@ WarnedList<WorkspaceEntry> decodeWorkspaceListEnvelope(Uint8List bytes) => _deco
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<WorkspaceEntry> decodeWorkspaceListEnvelopeInternal(Uint8List bytes) => _decodeWorkspaceListEnvelope(bytes);
 
-WarnedList<WorkspaceEntry> _decodeWorkspaceListEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.WorkspaceList) {
-    throw ZanshinFfiException('ffi.unknown', 'expected WorkspaceList payload, got ${env.dataType}');
-  }
-  return WarnedList(
-    payload.entries?.map(_mapWorkspaceEntry).toList() ?? const [],
-    decodeEnvelopeWarningsInternal(env),
-  );
-}
-
-WorkspaceEntry _mapWorkspaceEntry(fbs.WorkspaceEntry e) => WorkspaceEntry(
-  name: e.name ?? '',
-  wcCommitId: e.wcCommitId ?? '',
-  // Null-for-absence, not a sentinel: an absent root means the path cannot be
-  // reported, which is a modelled state rather than an error.
-  root: e.root,
-);
-
 /// Decode a `WorkspaceRoot` `Envelope` buffer into the absolute root path and
 /// the call's warnings.
 ///
@@ -379,22 +359,6 @@ WorkspaceRootResult decodeWorkspaceRootEnvelope(Uint8List bytes) => _decodeWorks
 
 /// Internal decoder used by production code in `isolate.dart`.
 WorkspaceRootResult decodeWorkspaceRootEnvelopeInternal(Uint8List bytes) => _decodeWorkspaceRootEnvelope(bytes);
-
-WorkspaceRootResult _decodeWorkspaceRootEnvelope(Uint8List bytes) {
-  final fbs.Envelope env = _okEnvelope(bytes);
-  final Object? payload = env.data;
-  if (payload is! fbs.WorkspaceRoot) {
-    throw ZanshinFfiException('ffi.unknown', 'expected WorkspaceRoot payload, got ${env.dataType}');
-  }
-  final String? root = payload.root;
-  if (root == null) {
-    // Unlike a list row's root, this field is ALWAYS written on success — the
-    // verb refuses rather than reporting an absent path. A missing one is a
-    // malformed buffer, not a modellable state.
-    throw const ZanshinFfiException('ffi.unknown', 'WorkspaceRoot payload is missing its root');
-  }
-  return WorkspaceRootResult(path: root, warnings: decodeEnvelopeWarningsInternal(env));
-}
 
 /// Decode a `WorkspaceAddResult` `Envelope` buffer into a [WorkspaceAddResult].
 ///
@@ -481,6 +445,42 @@ StaleRecovery? decodeStaleRecoveryInternal(fbs.StaleRecovery? r, {List<ZanshinWa
         opId: r.opId ?? _missing('StaleRecovery', 'op_id'),
         warnings: warnings,
       );
+
+WarnedList<WorkspaceEntry> _decodeWorkspaceListEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.WorkspaceList) {
+    throw ZanshinFfiException('ffi.unknown', 'expected WorkspaceList payload, got ${env.dataType}');
+  }
+  return WarnedList(
+    payload.entries?.map(_mapWorkspaceEntry).toList() ?? const [],
+    decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+WorkspaceEntry _mapWorkspaceEntry(fbs.WorkspaceEntry e) => WorkspaceEntry(
+  name: e.name ?? '',
+  wcCommitId: e.wcCommitId ?? '',
+  // Null-for-absence, not a sentinel: an absent root means the path cannot be
+  // reported, which is a modelled state rather than an error.
+  root: e.root,
+);
+
+WorkspaceRootResult _decodeWorkspaceRootEnvelope(Uint8List bytes) {
+  final fbs.Envelope env = _okEnvelope(bytes);
+  final Object? payload = env.data;
+  if (payload is! fbs.WorkspaceRoot) {
+    throw ZanshinFfiException('ffi.unknown', 'expected WorkspaceRoot payload, got ${env.dataType}');
+  }
+  final String? root = payload.root;
+  if (root == null) {
+    // Unlike a list row's root, this field is ALWAYS written on success — the
+    // verb refuses rather than reporting an absent path. A missing one is a
+    // malformed buffer, not a modellable state.
+    throw const ZanshinFfiException('ffi.unknown', 'WorkspaceRoot payload is missing its root');
+  }
+  return WorkspaceRootResult(path: root, warnings: decodeEnvelopeWarningsInternal(env));
+}
 
 /// Refuses a payload whose required field [field] of [table] is absent.
 Never _missing(String table, String field) =>

@@ -201,14 +201,6 @@ class _Rig {
   }
 }
 
-/// A widget test over a fresh [_Rig], which it tears down after [body].
-void _testWindow(String description, Future<void> Function(WidgetTester tester, _Rig rig) body) =>
-    testWidgets(description, (tester) async {
-      final rig = _Rig();
-      await body(tester, rig);
-      await rig.done(tester);
-    });
-
 void main() {
   setUpIconRegistry();
 
@@ -911,3 +903,11 @@ void main() {
     expect(draft.current!.name, 'Unnamed copy');
   });
 }
+
+/// A widget test over a fresh [_Rig], which it tears down after [body].
+void _testWindow(String description, Future<void> Function(WidgetTester tester, _Rig rig) body) =>
+    testWidgets(description, (tester) async {
+      final rig = _Rig();
+      await body(tester, rig);
+      await rig.done(tester);
+    });

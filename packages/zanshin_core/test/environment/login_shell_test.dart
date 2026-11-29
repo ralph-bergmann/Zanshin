@@ -23,30 +23,6 @@ const _missingShell = '/nonexistent/zanshin-shell';
 
 const _fiveSeconds = Duration(seconds: 5);
 
-/// The message of a read that failed for [reason] with [shell].
-String _expected(String shell, String reason) =>
-    'Could not read the login-shell environment from $shell: $reason. '
-    'Using the environment Zanshin was started with.';
-
-/// The variables of [variables] by name, values as raw bytes.
-Map<String, Uint8List> _byName(List<EnvironmentVariable> variables) => {
-  for (final EnvironmentVariable variable in variables) String.fromCharCodes(variable.name): variable.value,
-};
-
-/// The variables [read] carries; fails the test when it is a failure.
-List<EnvironmentVariable> _variables(LoginShellRead read) => switch (read) {
-  LoginShellVariables(:final List<EnvironmentVariable> variables) => variables,
-  LoginShellUnresolved(:final ZanshinWarning warning) => fail('expected an environment, got: $warning'),
-};
-
-/// The message of the one `env.login_shell_unresolved` warning [read] carries.
-String _message(LoginShellRead read) {
-  expect(read, isA<LoginShellUnresolved>());
-  final ZanshinWarning warning = (read as LoginShellUnresolved).warning;
-  expect(warning.code, ZanshinWarningCode.loginShellUnresolved);
-  return warning.message;
-}
-
 void main() {
   late Directory tempDir;
 
@@ -215,4 +191,28 @@ exec /bin/sh -c "$4"''');
     // This file never adopts for real (see the head): the mirror stays empty.
     expect(adoptedLoginShellEnvironment(), isNull);
   });
+}
+
+/// The message of a read that failed for [reason] with [shell].
+String _expected(String shell, String reason) =>
+    'Could not read the login-shell environment from $shell: $reason. '
+    'Using the environment Zanshin was started with.';
+
+/// The variables of [variables] by name, values as raw bytes.
+Map<String, Uint8List> _byName(List<EnvironmentVariable> variables) => {
+  for (final EnvironmentVariable variable in variables) String.fromCharCodes(variable.name): variable.value,
+};
+
+/// The variables [read] carries; fails the test when it is a failure.
+List<EnvironmentVariable> _variables(LoginShellRead read) => switch (read) {
+  LoginShellVariables(:final List<EnvironmentVariable> variables) => variables,
+  LoginShellUnresolved(:final ZanshinWarning warning) => fail('expected an environment, got: $warning'),
+};
+
+/// The message of the one `env.login_shell_unresolved` warning [read] carries.
+String _message(LoginShellRead read) {
+  expect(read, isA<LoginShellUnresolved>());
+  final ZanshinWarning warning = (read as LoginShellUnresolved).warning;
+  expect(warning.code, ZanshinWarningCode.loginShellUnresolved);
+  return warning.message;
 }

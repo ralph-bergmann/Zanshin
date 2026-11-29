@@ -43,15 +43,15 @@ final class HunkKey {
   final int newCount;
 
   @override
+  int get hashCode => Object.hash(oldStart, oldCount, newStart, newCount);
+
+  @override
   bool operator ==(Object other) =>
       other is HunkKey &&
       other.oldStart == oldStart &&
       other.oldCount == oldCount &&
       other.newStart == newStart &&
       other.newCount == newCount;
-
-  @override
-  int get hashCode => Object.hash(oldStart, oldCount, newStart, newCount);
 
   @override
   String toString() => 'HunkKey(-$oldStart,$oldCount +$newStart,$newCount)';

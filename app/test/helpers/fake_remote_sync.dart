@@ -9,6 +9,12 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// and each push's command, a dry run with ` --dry-run`), gates that hold a fetch, a poll or a real push, and
 /// controllable progress. Never a real jj call.
 class FakeRemoteSync implements RemoteSync {
+  /// Every call in order.
+  final log = <String>[];
+
+  /// What a remote-change poll answers per remote; a remote not listed has none.
+  final changes = <String, List<RemoteRefChange>>{};
+
   /// The default fetch remotes.
   var fetchRemoteNames = <String>['origin'];
 
@@ -21,17 +27,11 @@ class FakeRemoteSync implements RemoteSync {
   /// The config the sheet names.
   var config = const PushConfig();
 
-  /// Every call in order.
-  final log = <String>[];
-
   /// What a fetch answers.
   GitFetchResult Function() fetchAnswer = fetchResult;
 
   /// While set, a fetch waits for it.
   Completer<void>? fetchGate;
-
-  /// What a remote-change poll answers per remote; a remote not listed has none.
-  final changes = <String, List<RemoteRefChange>>{};
 
   /// While set, a poll fails with it.
   ZanshinFfiException? changesError;
@@ -53,6 +53,12 @@ class FakeRemoteSync implements RemoteSync {
   /// While set, a track waits for it.
   Completer<void>? trackGate;
 
+  /// While set, reading every remote fails with it.
+  ZanshinFfiException? namesError;
+
+  /// While set, a rename fails with it.
+  ZanshinFfiException? renameError;
+
   /// The real pushes, in order.
   List<String> get pushes => <String>[
     for (final String entry in log)
@@ -68,9 +74,6 @@ class FakeRemoteSync implements RemoteSync {
   @override
   Future<List<String>> pushRemotes() async => pushRemoteNames;
 
-  /// While set, reading every remote fails with it.
-  ZanshinFfiException? namesError;
-
   @override
   Future<List<String>> remoteNames() async {
     final ZanshinFfiException? error = namesError;
@@ -82,14 +85,6 @@ class FakeRemoteSync implements RemoteSync {
 
   @override
   Future<PushConfig> pushConfig() async => config;
-
-  NetworkOperation<T> _operation<T>(Future<T> Function() run) {
-    final controller = StreamController<ProgressEvent>();
-    _emit = controller.add;
-    // Not awaited: a progress stream nobody listens to never finishes closing.
-    final Future<T> result = run().whenComplete(() => unawaited(controller.close()));
-    return NetworkOperation<T>(result: result, progress: controller.stream, cancel: () async {});
-  }
 
   @override
   NetworkOperation<GitFetchResult> fetch() {
@@ -132,9 +127,6 @@ class FakeRemoteSync implements RemoteSync {
     }
   }
 
-  /// While set, a rename fails with it.
-  ZanshinFfiException? renameError;
-
   @override
   Future<void> rename(String oldName, String newName) async {
     log.add('rename $oldName $newName');
@@ -153,6 +145,14 @@ class FakeRemoteSync implements RemoteSync {
       }
       return pushAnswer(request);
     });
+  }
+
+  NetworkOperation<T> _operation<T>(Future<T> Function() run) {
+    final controller = StreamController<ProgressEvent>();
+    _emit = controller.add;
+    // Not awaited: a progress stream nobody listens to never finishes closing.
+    final Future<T> result = run().whenComplete(() => unawaited(controller.close()));
+    return NetworkOperation<T>(result: result, progress: controller.stream, cancel: () async {});
   }
 }
 

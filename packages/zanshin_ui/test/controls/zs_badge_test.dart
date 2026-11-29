@@ -10,12 +10,6 @@ import 'package:zanshin_ui/src/design/zs_motion.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _badge(Object? count, {ZsBadgeTone tone = ZsBadgeTone.accent, ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(
-      ZsBadge(count: count, tone: tone),
-      appearance: appearance,
-    );
-
 void main() {
   const ZsColors night = ZsColors.night;
 
@@ -87,3 +81,9 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _badge(Object? count, {ZsBadgeTone tone = ZsBadgeTone.accent, ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(
+      ZsBadge(count: count, tone: tone),
+      appearance: appearance,
+    );

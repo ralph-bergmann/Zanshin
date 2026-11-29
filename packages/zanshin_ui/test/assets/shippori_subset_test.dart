@@ -5,6 +5,15 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+void main() {
+  for (final weight in const <String>['Medium', 'SemiBold']) {
+    test('Shippori Mincho $weight maps exactly 残 and 心', () {
+      final Uint8List bytes = File('assets/fonts/Shippori_Mincho/ShipporiMincho-$weight.ttf').readAsBytesSync();
+      expect(_mappedCodePoints(bytes), <int>{0x6B8B, 0x5FC3});
+    });
+  }
+}
+
 /// Every code point the `cmap` table of the TrueType font [bytes] maps to a glyph, over its format 4 and format 12
 /// subtables.
 Set<int> _mappedCodePoints(Uint8List bytes) {
@@ -67,13 +76,4 @@ Set<int> _mappedCodePoints(Uint8List bytes) {
     }
   }
   return codePoints;
-}
-
-void main() {
-  for (final weight in const <String>['Medium', 'SemiBold']) {
-    test('Shippori Mincho $weight maps exactly 残 and 心', () {
-      final Uint8List bytes = File('assets/fonts/Shippori_Mincho/ShipporiMincho-$weight.ttf').readAsBytesSync();
-      expect(_mappedCodePoints(bytes), <int>{0x6B8B, 0x5FC3});
-    });
-  }
 }

@@ -16,27 +16,6 @@ import 'package:zanshin_ui/src/materials/zs_menu_material.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _popover({VoidCallback? onSettings, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
-  appearance: appearance,
-  ZsPopover(
-    label: 'View',
-    identifier: 'popover',
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const ZsPopoverHeader('View'),
-        ZsOptionRow(
-          label: 'Show elided',
-          child: ZsSwitch(value: true, onChanged: (_) {}, label: 'Show elided'),
-        ),
-        const ZsPopoverSeparator(),
-        ZsOptionLink(label: 'More options', action: 'Settings…', shortcut: '⌘,', onPressed: onSettings),
-      ],
-    ),
-  ),
-);
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -93,3 +72,24 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _popover({VoidCallback? onSettings, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
+  appearance: appearance,
+  ZsPopover(
+    label: 'View',
+    identifier: 'popover',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const ZsPopoverHeader('View'),
+        ZsOptionRow(
+          label: 'Show elided',
+          child: ZsSwitch(value: true, onChanged: (_) {}, label: 'Show elided'),
+        ),
+        const ZsPopoverSeparator(),
+        ZsOptionLink(label: 'More options', action: 'Settings…', shortcut: '⌘,', onPressed: onSettings),
+      ],
+    ),
+  ),
+);

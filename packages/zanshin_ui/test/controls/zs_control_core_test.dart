@@ -69,9 +69,6 @@ class _Probe extends StatelessWidget {
   );
 }
 
-/// A focusable neighbour, so Tab has somewhere to go.
-Widget _other(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 20, height: 20));
-
 void main() {
   useMacFocus();
 
@@ -389,3 +386,6 @@ void main() {
     });
   });
 }
+
+/// A focusable neighbour, so Tab has somewhere to go.
+Widget _other(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 20, height: 20));

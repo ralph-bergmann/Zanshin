@@ -21,22 +21,6 @@ const _shell = ShellTheme(
   unemphasizedSelectedTextBackgroundLight: Color(0xFFDCDCDC),
 );
 
-/// Pumps [root] (with whatever sits above it) and returns a context below the root.
-Future<BuildContext> _probe(WidgetTester tester, Widget Function(Widget probe) root) async {
-  late BuildContext probe;
-  await tester.pumpWidget(
-    root(
-      Builder(
-        builder: (context) {
-          probe = context;
-          return const SizedBox.shrink();
-        },
-      ),
-    ),
-  );
-  return probe;
-}
-
 void main() {
   testWidgets('an appearance override reaches the extensions and the reduce-motion flag without the native plugin', (
     tester,
@@ -128,4 +112,20 @@ void main() {
     expect(await selection(const ZsAppearance(inactive: true)), ZsColors.night.selectInactive);
     expect(await selection(const ZsAppearance(theme: ZsTheme.paper, inactive: true)), ZsColors.paper.selectInactive);
   });
+}
+
+/// Pumps [root] (with whatever sits above it) and returns a context below the root.
+Future<BuildContext> _probe(WidgetTester tester, Widget Function(Widget probe) root) async {
+  late BuildContext probe;
+  await tester.pumpWidget(
+    root(
+      Builder(
+        builder: (context) {
+          probe = context;
+          return const SizedBox.shrink();
+        },
+      ),
+    ),
+  );
+  return probe;
 }

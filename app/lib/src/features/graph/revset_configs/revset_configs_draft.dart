@@ -45,17 +45,6 @@ class RevsetConfigsDraft extends ChangeNotifier {
   /// Whether the selected entry's Default search switch is locked on: `jj log` while it is the default.
   bool get homeLocked => _selected == revsetDefaultLog && _home == revsetDefaultLog;
 
-  RevsetConfiguration? _find(String? id) {
-    for (final RevsetConfiguration c in _configs) {
-      if (c.id == id) {
-        return c;
-      }
-    }
-    return null;
-  }
-
-  bool _known(String? id) => id == revsetDefaultLog || id == revsetDefaultAll || _find(id) != null;
-
   /// [stored] with the draft's configurations and default.
   GraphSettings applyTo(GraphSettings stored) => stored.copyWith(revsetConfigs: _configs, revsetDefault: _home);
 
@@ -92,14 +81,6 @@ class RevsetConfigsDraft extends ChangeNotifier {
     }
     _home = on ? selected : revsetDefaultLog;
     notifyListeners();
-  }
-
-  String _newId() {
-    String id;
-    do {
-      id = 'c-${_random.nextInt(1 << 30).toRadixString(36)}';
-    } while (_find(id) != null);
-    return id;
   }
 
   /// Adds a configuration named [name] with one empty `files` path rule, last, and selects it; answers its id.
@@ -190,4 +171,23 @@ class RevsetConfigsDraft extends ChangeNotifier {
 
   /// Adds an empty rule of [fn] last.
   void addRule(RevsetRuleFunction fn) => edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules, RevsetRule.fresh(fn)]));
+
+  RevsetConfiguration? _find(String? id) {
+    for (final RevsetConfiguration c in _configs) {
+      if (c.id == id) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  bool _known(String? id) => id == revsetDefaultLog || id == revsetDefaultAll || _find(id) != null;
+
+  String _newId() {
+    String id;
+    do {
+      id = 'c-${_random.nextInt(1 << 30).toRadixString(36)}';
+    } while (_find(id) != null);
+    return id;
+  }
 }

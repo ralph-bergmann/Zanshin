@@ -79,10 +79,6 @@ class _ConfigWorker implements ZanshinWorker {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A diagnostics read answering jj-lib 0.46.0.
-Diagnostics _diagnostics() =>
-    const Diagnostics(appVersion: '0.1.0', gitSha: 'abc1234', logPath: '/logs', jjLibVersion: '0.46.0');
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -210,3 +206,7 @@ void main() {
     expect(warning.message, 'reading the jj-lib version failed: internal.panic');
   });
 }
+
+/// A diagnostics read answering jj-lib 0.46.0.
+Diagnostics _diagnostics() =>
+    const Diagnostics(appVersion: '0.1.0', gitSha: 'abc1234', logPath: '/logs', jjLibVersion: '0.46.0');

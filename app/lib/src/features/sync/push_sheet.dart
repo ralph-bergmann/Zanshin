@@ -641,21 +641,18 @@ class _Refused extends StatelessWidget {
         if (fix != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: <Widget>[
-                ZsTooltip(
-                  message: fix.tip,
-                  cmd: fix.command,
-                  child: ZsChip(
-                    label: fix.label,
-                    size: ZsChipSize.sm,
-                    onChanged: model.phase == PushSheetPhase.ready && model.fixing == null ? (_) => fix.run() : null,
-                    identifier: 'push-fix-${row.kind.name}-${row.name}',
-                  ),
+            child: Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ZsTooltip(
+                message: fix.tip,
+                cmd: fix.command,
+                child: ZsChip(
+                  label: fix.label,
+                  size: ZsChipSize.sm,
+                  onChanged: model.phase == PushSheetPhase.ready && model.fixing == null ? (_) => fix.run() : null,
+                  identifier: 'push-fix-${row.kind.name}-${row.name}',
                 ),
-              ],
+              ),
             ),
           ),
       ],

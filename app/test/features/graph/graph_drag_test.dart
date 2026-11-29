@@ -55,115 +55,6 @@ const _backwards = ActionOutcome(
   combinedDescriptionNeeded: false,
   allowBackwardsNeeded: true,
 );
-ActionOutcome _refused(String code, [String? context]) => ActionOutcome(
-  status: ActionStatus.refused,
-  refusal: ActionRefusal(code, context),
-  combinedDescriptionNeeded: false,
-  allowBackwardsNeeded: false,
-);
-
-/// Every verb Rust answers for a change at `-o` / `-A` / `-B`, in Rust's order, all [outcome].
-DropActions _changeRows(ActionOutcome outcome, {Map<(DropVerb, int), ActionOutcome> except = const {}}) {
-  ActionOutcome of(DropVerb verb, int location) => except[(verb, location)] ?? outcome;
-  return DropActions(
-    actions: <DropAction>[
-      for (final DropVerb verb in <DropVerb>[
-        DropVerb.rebaseSource,
-        DropVerb.rebaseRevisions,
-        DropVerb.squash,
-        DropVerb.newMerge,
-        DropVerb.duplicate,
-        DropVerb.rebaseBranch,
-        DropVerb.revert,
-        DropVerb.restore,
-        DropVerb.absorb,
-        DropVerb.interdiff,
-      ])
-        DropAction(verb: verb, location: 0, outcome: of(verb, 0)),
-      for (final int location in <int>[1, 2]) ...<DropAction>[
-        DropAction(verb: DropVerb.rebaseRevisions, location: location, outcome: of(DropVerb.rebaseRevisions, location)),
-        DropAction(verb: DropVerb.revert, location: location, outcome: of(DropVerb.revert, location)),
-      ],
-    ],
-  );
-}
-
-DropActions _bookmarkRows(ActionOutcome outcome) => DropActions(
-  actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
-);
-
-const _source = GraphChangeDrag(key: 'kmnvxoqpzz', changeId: 'kmnvxoqpzz', prefix: 2, short: 'kmnvxoqp');
-
-/// What Rust answers for a selection (Story 9.31): `squash` at `-o`, `split` at `-A` / `-B`.
-DropActions _selectionRows({
-  ActionOutcome squash = _available,
-  ActionOutcome after = _available,
-  ActionOutcome before = _available,
-}) => DropActions(
-  actions: <DropAction>[
-    DropAction(verb: DropVerb.squash, location: 0, outcome: squash),
-    DropAction(verb: DropVerb.split, location: 1, outcome: after),
-    DropAction(verb: DropVerb.split, location: 2, outcome: before),
-  ],
-);
-
-const _k2 = HunkKey(oldStart: 9, oldCount: 0, newStart: 10, newCount: 3);
-
-/// Story 10.27: `a.txt` whole (3 hunks, +5 −2) out of `kmnvxoqpzz`.
-GraphDiffDrag _wholeDiff({String key = 'kmnvxoqpzz'}) => GraphDiffDrag(
-  key: key,
-  short: key.substring(0, key.length.clamp(0, 8)),
-  files: const <FileSelection>[FileSelection.whole('a.txt')],
-  left: const <String>['p0'],
-  what: const GraphDiffWhat(files: 1, hunks: 3, whole: true, name: 'a.txt'),
-  status: 'M',
-  added: 5,
-  removed: 2,
-);
-
-/// Story 10.27: `a.txt` whole and part `_k2` of `b.txt`.
-const _partialDiff = GraphDiffDrag(
-  key: 'kmnvxoqpzz',
-  short: 'kmnvxoqp',
-  files: <FileSelection>[
-    FileSelection.whole('a.txt'),
-    FileSelection.hunks('b.txt', <HunkKey>[_k2]),
-  ],
-  left: <String>['p0'],
-  what: GraphDiffWhat(files: 2, hunks: 4, whole: false),
-  added: 8,
-  removed: 2,
-);
-
-/// A drop port whose answers a test scripts; each call waits on its own completer while [hold] is set.
-class _Drops implements GraphDrops {
-  final calls = <(DropSource, List<DropLocation>)>[];
-  var hold = false;
-  final held = <Completer<DropActions>>[];
-  DropActions Function(DropSource source, String target) answer = (_, _) => _changeRows(_available);
-
-  @override
-  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) {
-    calls.add((source, locations));
-    if (hold) {
-      final completer = Completer<DropActions>();
-      held.add(completer);
-      return completer.future;
-    }
-    return Future<DropActions>.value(answer(source, locations.first.onto.single));
-  }
-}
-
-class _Ran {
-  final ran = <(GraphAction, GraphDropOrigin?)>[];
-  Completer<GraphActionResult>? gate;
-
-  Future<GraphActionResult> call(GraphAction action, GraphDropOrigin? origin) {
-    ran.add((action, origin));
-    return gate?.future ?? Future<GraphActionResult>.value(const GraphActionDisabled(GraphDisabledReason.busy));
-  }
-}
-
 void main() {
   group('graphDropRows', () {
     test('only the eight rows, only Available, in the fixed order; commands with short ids, actions with keys', () {
@@ -1517,6 +1408,115 @@ void main() {
     }
   });
 }
+
+ActionOutcome _refused(String code, [String? context]) => ActionOutcome(
+  status: ActionStatus.refused,
+  refusal: ActionRefusal(code, context),
+  combinedDescriptionNeeded: false,
+  allowBackwardsNeeded: false,
+);
+
+/// Every verb Rust answers for a change at `-o` / `-A` / `-B`, in Rust's order, all [outcome].
+DropActions _changeRows(ActionOutcome outcome, {Map<(DropVerb, int), ActionOutcome> except = const {}}) {
+  ActionOutcome of(DropVerb verb, int location) => except[(verb, location)] ?? outcome;
+  return DropActions(
+    actions: <DropAction>[
+      for (final DropVerb verb in <DropVerb>[
+        DropVerb.rebaseSource,
+        DropVerb.rebaseRevisions,
+        DropVerb.squash,
+        DropVerb.newMerge,
+        DropVerb.duplicate,
+        DropVerb.rebaseBranch,
+        DropVerb.revert,
+        DropVerb.restore,
+        DropVerb.absorb,
+        DropVerb.interdiff,
+      ])
+        DropAction(verb: verb, location: 0, outcome: of(verb, 0)),
+      for (final int location in <int>[1, 2]) ...<DropAction>[
+        DropAction(verb: DropVerb.rebaseRevisions, location: location, outcome: of(DropVerb.rebaseRevisions, location)),
+        DropAction(verb: DropVerb.revert, location: location, outcome: of(DropVerb.revert, location)),
+      ],
+    ],
+  );
+}
+
+const _source = GraphChangeDrag(key: 'kmnvxoqpzz', changeId: 'kmnvxoqpzz', prefix: 2, short: 'kmnvxoqp');
+
+DropActions _bookmarkRows(ActionOutcome outcome) => DropActions(
+  actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
+);
+
+const _k2 = HunkKey(oldStart: 9, oldCount: 0, newStart: 10, newCount: 3);
+
+/// What Rust answers for a selection (Story 9.31): `squash` at `-o`, `split` at `-A` / `-B`.
+DropActions _selectionRows({
+  ActionOutcome squash = _available,
+  ActionOutcome after = _available,
+  ActionOutcome before = _available,
+}) => DropActions(
+  actions: <DropAction>[
+    DropAction(verb: DropVerb.squash, location: 0, outcome: squash),
+    DropAction(verb: DropVerb.split, location: 1, outcome: after),
+    DropAction(verb: DropVerb.split, location: 2, outcome: before),
+  ],
+);
+
+/// Story 10.27: `a.txt` whole and part `_k2` of `b.txt`.
+const _partialDiff = GraphDiffDrag(
+  key: 'kmnvxoqpzz',
+  short: 'kmnvxoqp',
+  files: <FileSelection>[
+    FileSelection.whole('a.txt'),
+    FileSelection.hunks('b.txt', <HunkKey>[_k2]),
+  ],
+  left: <String>['p0'],
+  what: GraphDiffWhat(files: 2, hunks: 4, whole: false),
+  added: 8,
+  removed: 2,
+);
+
+/// A drop port whose answers a test scripts; each call waits on its own completer while [hold] is set.
+class _Drops implements GraphDrops {
+  final calls = <(DropSource, List<DropLocation>)>[];
+  final held = <Completer<DropActions>>[];
+  var hold = false;
+  DropActions Function(DropSource source, String target) answer = (_, _) => _changeRows(_available);
+
+  @override
+  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) {
+    calls.add((source, locations));
+    if (hold) {
+      final completer = Completer<DropActions>();
+      held.add(completer);
+      return completer.future;
+    }
+    return Future<DropActions>.value(answer(source, locations.first.onto.single));
+  }
+}
+
+class _Ran {
+  final ran = <(GraphAction, GraphDropOrigin?)>[];
+  Completer<GraphActionResult>? gate;
+
+  Future<GraphActionResult> call(GraphAction action, GraphDropOrigin? origin) {
+    ran.add((action, origin));
+    return gate?.future ?? Future<GraphActionResult>.value(const GraphActionDisabled(GraphDisabledReason.busy));
+  }
+}
+
+/// Story 10.27: `a.txt` whole (3 hunks, +5 −2) out of `kmnvxoqpzz`.
+GraphDiffDrag _wholeDiff({String key = 'kmnvxoqpzz'}) => GraphDiffDrag(
+  key: key,
+  short: key.substring(0, key.length.clamp(0, 8)),
+  files: const <FileSelection>[FileSelection.whole('a.txt')],
+  left: const <String>['p0'],
+  what: const GraphDiffWhat(files: 1, hunks: 3, whole: true, name: 'a.txt'),
+  status: 'M',
+  added: 5,
+  removed: 2,
+);
 
 String? _dropTarget(WidgetTester tester) => _cards(tester).dropTarget.value;
 

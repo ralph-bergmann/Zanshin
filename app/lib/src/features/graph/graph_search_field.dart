@@ -176,6 +176,9 @@ class _SearchFieldController extends ChangeNotifier {
   final _scroll = ScrollController();
   final _tapGroup = Object();
   final GlobalKey<State<StatefulWidget>> _fieldKey = GlobalKey();
+
+  /// Counts the picks of Edit Configurations…; the field's State calls its callback on each.
+  final editRequests = ValueNotifier<int>(0);
   var _rowKeys = <GlobalKey>[];
 
   GraphSearchScope _scope = GraphSearchScope.any;
@@ -197,9 +200,6 @@ class _SearchFieldController extends ChangeNotifier {
 
   /// The suggestions the open list shows; null for Recent or no list.
   GraphSuggestions? suggestions;
-
-  /// Counts the picks of Edit Configurations…; the field's State calls its callback on each.
-  final editRequests = ValueNotifier<int>(0);
 
   late GraphSearchController _search;
 
@@ -1834,44 +1834,6 @@ class _ErrorFooter extends StatelessWidget {
   }
 }
 
-/// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
-/// recorded on.
-GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
-  GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
-    final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
-    final String key = ref?.key ?? changeId;
-    return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
-  }(),
-  GraphRecentGoTo(:final String changeId) => GraphChangeRow(
-    index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
-    GraphChangeMatch.recent,
-    score: 0,
-  ),
-  GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
-    filter,
-    GraphFilterRowKind.recent,
-    filter.value,
-    score: 0,
-  ),
-};
-
-String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
-
-String _scopeIcon(GraphSearchScope scope) => switch (scope) {
-  GraphSearchScope.any => ZI.search,
-  GraphSearchScope.change => ZI.change,
-  GraphSearchScope.bookmark => ZI.bookmark,
-  GraphSearchScope.tag => ZI.tag,
-  GraphSearchScope.author => ZI.user,
-  GraphSearchScope.file => ZI.file,
-  GraphSearchScope.description => ZI.description,
-};
-
-TextStyle _weight(TextStyle style, int weight) => style.copyWith(
-  fontWeight: FontWeight.values[(weight ~/ 100) - 1],
-  fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
-);
-
 /// [text] with the input's [match] underlined in the accent line and the text before [split] dimmed: the search's
 /// highlight, shared with the move picker (Story 10.46).
 Widget graphSearchHighlight(
@@ -1911,6 +1873,44 @@ Widget graphSearchHighlight(
   }
   return Text.rich(TextSpan(children: spans), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false);
 }
+
+/// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was
+/// recorded on.
+GraphSearchRow _recentRow(GraphSearchIndex index, GraphRecent recent) => switch (recent) {
+  GraphRecentGoTo(:final String changeId, :final String bookmark, :final bool tag) => () {
+    final GraphSearchRef? ref = (tag ? index.tags : index.bookmarks).where((r) => r.display == bookmark).firstOrNull;
+    final String key = ref?.key ?? changeId;
+    return GraphBookmarkRow(bookmark, key, ref: ref, tag: tag, change: index.change(key), score: 0);
+  }(),
+  GraphRecentGoTo(:final String changeId) => GraphChangeRow(
+    index.change(changeId) ?? GraphSearchChange(key: changeId, commitId: '', prefixLength: 2, inView: false),
+    GraphChangeMatch.recent,
+    score: 0,
+  ),
+  GraphRecentFilter(:final GraphFilter filter) => GraphFilterRow(
+    filter,
+    GraphFilterRowKind.recent,
+    filter.value,
+    score: 0,
+  ),
+};
+
+String _number(AppLocalizations s, int n) => NumberFormat.decimalPattern(s.localeName).format(n);
+
+String _scopeIcon(GraphSearchScope scope) => switch (scope) {
+  GraphSearchScope.any => ZI.search,
+  GraphSearchScope.change => ZI.change,
+  GraphSearchScope.bookmark => ZI.bookmark,
+  GraphSearchScope.tag => ZI.tag,
+  GraphSearchScope.author => ZI.user,
+  GraphSearchScope.file => ZI.file,
+  GraphSearchScope.description => ZI.description,
+};
+
+TextStyle _weight(TextStyle style, int weight) => style.copyWith(
+  fontWeight: FontWeight.values[(weight ~/ 100) - 1],
+  fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
+);
 
 /// One line of [text] in [style], cut with an ellipsis.
 class _PlainText extends StatelessWidget {

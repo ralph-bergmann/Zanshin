@@ -94,58 +94,6 @@ const double _dotY = 366;
 const _litDot = Color(0xFFF4CF80);
 const _divider = Color(0x14FFFFFF);
 
-/// Where a line carrying [span] has to start so that its alphabetic baseline
-/// lands on the footer baseline.
-double _topForBaseline(InlineSpan span) {
-  final TextPainter painter = _laidOut(span);
-  final double top = _footerBaseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-  painter.dispose();
-  return top;
-}
-
-/// How wide [span] comes out — the status box's width, and with it the dot.
-double _widthOf(InlineSpan span) {
-  final TextPainter painter = _laidOut(span);
-  final double width = painter.width;
-  painter.dispose();
-  return width;
-}
-
-TextPainter _laidOut(InlineSpan span) => TextPainter(text: span, textDirection: TextDirection.ltr)..layout();
-
-String _statusText(WidgetTester tester) =>
-    (tester.widget<RichText>(find.byKey(splashStatusKey)).text as TextSpan).text ?? '';
-
-/// Pumps a [SplashCard] on a surface the size of the card, so the assertions
-/// can be written in the design's own coordinates.
-Future<void> _pumpCard(
-  WidgetTester tester, {
-  required String status,
-  required SplashVersion? version,
-  bool reduceMotion = false,
-}) {
-  final statusNotifier = ValueNotifier<String>(status);
-  addTearDown(statusNotifier.dispose);
-  final versionNotifier = ValueNotifier<SplashVersion?>(version);
-  addTearDown(versionNotifier.dispose);
-  final reduceMotionNotifier = ValueNotifier<bool>(reduceMotion);
-  addTearDown(reduceMotionNotifier.dispose);
-  return _pumpCardWith(tester, status: statusNotifier, version: versionNotifier, reduceMotion: reduceMotionNotifier);
-}
-
-Future<void> _pumpCardWith(
-  WidgetTester tester, {
-  required ValueListenable<String> status,
-  required ValueListenable<SplashVersion?> version,
-  required ValueListenable<bool> reduceMotion,
-}) async {
-  tester.view
-    ..physicalSize = splashWindowSize
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  await tester.pumpWidget(SplashCard(status: status, version: version, reduceMotion: reduceMotion));
-}
-
 void main() {
   /// Starts a sequence whose boot function answers the first window once [app] completes, on an otherwise empty tree.
   Future<FakeBootWindowHost> startSequence(WidgetTester tester, {required Completer<Widget> app}) async {
@@ -665,4 +613,56 @@ void main() {
     expect(AppLocalizations.of(page), isNotNull);
     expect(ZsLocalizations.of(page), isNotNull);
   });
+}
+
+/// Where a line carrying [span] has to start so that its alphabetic baseline
+/// lands on the footer baseline.
+double _topForBaseline(InlineSpan span) {
+  final TextPainter painter = _laidOut(span);
+  final double top = _footerBaseline - painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+  painter.dispose();
+  return top;
+}
+
+/// How wide [span] comes out — the status box's width, and with it the dot.
+double _widthOf(InlineSpan span) {
+  final TextPainter painter = _laidOut(span);
+  final double width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+TextPainter _laidOut(InlineSpan span) => TextPainter(text: span, textDirection: TextDirection.ltr)..layout();
+
+String _statusText(WidgetTester tester) =>
+    (tester.widget<RichText>(find.byKey(splashStatusKey)).text as TextSpan).text ?? '';
+
+/// Pumps a [SplashCard] on a surface the size of the card, so the assertions
+/// can be written in the design's own coordinates.
+Future<void> _pumpCard(
+  WidgetTester tester, {
+  required String status,
+  required SplashVersion? version,
+  bool reduceMotion = false,
+}) {
+  final statusNotifier = ValueNotifier<String>(status);
+  addTearDown(statusNotifier.dispose);
+  final versionNotifier = ValueNotifier<SplashVersion?>(version);
+  addTearDown(versionNotifier.dispose);
+  final reduceMotionNotifier = ValueNotifier<bool>(reduceMotion);
+  addTearDown(reduceMotionNotifier.dispose);
+  return _pumpCardWith(tester, status: statusNotifier, version: versionNotifier, reduceMotion: reduceMotionNotifier);
+}
+
+Future<void> _pumpCardWith(
+  WidgetTester tester, {
+  required ValueListenable<String> status,
+  required ValueListenable<SplashVersion?> version,
+  required ValueListenable<bool> reduceMotion,
+}) async {
+  tester.view
+    ..physicalSize = splashWindowSize
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(SplashCard(status: status, version: version, reduceMotion: reduceMotion));
 }

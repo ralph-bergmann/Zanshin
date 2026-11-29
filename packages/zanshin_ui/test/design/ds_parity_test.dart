@@ -39,120 +39,6 @@ final _appearances = <ZsAppearance>[
                   ),
 ];
 
-/// The token layer's view of [appearance]: every group's `toCss()`.
-Map<String, Object?> _appTokens(ZsAppearance appearance) => <String, Object?>{
-  ...ZsColors.resolve(appearance).toCss(),
-  ...ZsElevation.resolve(appearance).toCss(),
-  ...ZsMetrics.resolve(appearance).toCss(),
-  ...(appearance.reduceMotion ? ZsMotion.reduced : ZsMotion.full).toCss(),
-  ...ZsType.toCss(),
-};
-
-/// Every mismatch between [sheet] and the token layer over [appearances].
-List<String> _mismatches(CssTokenSheet sheet, Iterable<ZsAppearance> appearances) => <String>[
-  for (final ZsAppearance appearance in appearances)
-    ...compareTokens(sheet.resolve(appearance), _appTokens(appearance), appearanceLabel(appearance)),
-];
-
-/// [files] with [from] replaced by [to] in [file]; the replacement must hit.
-Map<String, String> _edited(Map<String, String> files, String file, String from, String to) {
-  final String text = files[file]!;
-  expect(text, contains(from), reason: 'the fixture edit must find its text in $file');
-  return <String, String>{...files, file: text.replaceFirst(from, to)};
-}
-
-// ---- icons ----------------------------------------------------------------------------------------------------------
-
-const _dsIcons = '$dsRoot/assets/icons';
-const _appIcons = 'assets/icons/svg';
-
-/// The copy step of item 11: the C2PA download stamp removed, every other byte kept.
-List<int> _stripStamp(List<int> bytes) => latin1.encode(
-  latin1
-      .decode(bytes)
-      .replaceAll(RegExp('<metadata>.*?</metadata>', dotAll: true), '')
-      .replaceAll(' xmlns:c2pa="http://c2pa.org/manifest"', ''),
-);
-
-Map<String, List<int>> _svgFiles(String directory) => <String, List<int>>{
-  for (final FileSystemEntity entity in Directory(directory).listSync())
-    if (entity is File && entity.path.endsWith('.svg'))
-      entity.uri.pathSegments.last.replaceAll('.svg', ''): entity.readAsBytesSync(),
-};
-
-/// The icon set check (decision 16.33): the DS files, `glyphs.json`, the app files and the [ZI] values are one set
-/// with no leftover, every app file equals its DS file after the strip, and no [ZI] value is a retired alias.
-List<String> _iconMismatches({
-  required Map<String, List<int>> ds,
-  required Map<String, List<int>> app,
-  required List<String> glyphs,
-  required Map<String, String> aliases,
-  required List<String> zi,
-}) {
-  final Set<String> appNames = app.keys.toSet();
-  final Set<String> ziNames = zi.toSet();
-  final Set<String> glyphNames = glyphs.toSet();
-  return <String>[
-    for (final String name in <String>{...ds.keys, ...glyphNames, ...appNames, ...ziNames}) ...<String>[
-      if (!glyphNames.contains(name)) '$name: not in glyphs.json',
-      if (!ds.containsKey(name)) '$name: no DS file',
-      if (!appNames.contains(name)) '$name: no app file',
-      if (!ziNames.contains(name)) '$name: no ZI constant',
-      if (ds.containsKey(name) && appNames.contains(name) && !listEquals(_stripStamp(ds[name]!), app[name]))
-        '$name: the app file differs from the DS file after the strip',
-    ],
-    for (final String alias in aliases.keys)
-      if (zi.contains(alias)) 'ZI "$alias": a retired alias, use "${aliases[alias]}"',
-  ];
-}
-
-/// The file rules of DS readme.md:352 that `vector_graphics_compiler` cannot check itself: it parses the file with
-/// warnings as errors (asserts are on under `flutter test`, so an unsupported element throws), and the attributes it
-/// would drop silently are checked here.
-List<String> _lintSvg(String name, String xml) {
-  final problems = <String>[];
-  try {
-    vgc.parseWithoutOptimizers(xml, key: name, warningsAsErrors: true);
-  } on Object catch (error) {
-    problems.add('$name: vector_graphics_compiler rejects it ($error)');
-  }
-  for (final RegExpMatch element in RegExp(r'<(\w+)([^>]*)>').allMatches(xml)) {
-    final String tag = element.group(1)!;
-    if (tag == 'style') {
-      problems.add('$name: a <style> element');
-    }
-    final attributes = <String, String>{
-      for (final RegExpMatch a in RegExp(r'([\w:-]+)="([^"]*)"').allMatches(element.group(2)!))
-        a.group(1)!: a.group(2)!,
-    };
-    for (final MapEntry<String, String>(key: attribute, :value) in attributes.entries) {
-      if (const <String>{'class', 'style', 'id', 'transform', 'filter'}.contains(attribute)) {
-        problems.add('$name: <$tag $attribute>');
-      }
-      if (const <String>{'fill', 'stroke', 'color', 'stop-color'}.contains(attribute) &&
-          value != 'currentColor' &&
-          value != 'none') {
-        problems.add('$name: <$tag $attribute="$value">, only currentColor or none');
-      }
-      if (!attribute.startsWith('xmlns') && RegExp(r'\d*\.\d{3,}').hasMatch(value)) {
-        problems.add('$name: <$tag $attribute> has more than 2 decimals');
-      }
-    }
-    if (tag == 'rect') {
-      final double width = double.tryParse(attributes['width'] ?? '') ?? 0;
-      final double height = double.tryParse(attributes['height'] ?? '') ?? 0;
-      final double half = width < height ? width / 2 : height / 2;
-      for (final radius in const <String>['rx', 'ry']) {
-        final double? value = double.tryParse(attributes[radius] ?? '');
-        if (value != null && value > half) {
-          problems.add('$name: <rect $radius="$value"> is more than half the shorter side ($half)');
-        }
-      }
-    }
-  }
-  return problems;
-}
-
 void main() {
   late Map<String, String> files;
   late CssTokenSheet sheet;
@@ -360,4 +246,118 @@ void main() {
       expect(_lintSvg('move-only', latin1.decode(app['move-only']!)), isEmpty);
     });
   });
+}
+
+/// The token layer's view of [appearance]: every group's `toCss()`.
+Map<String, Object?> _appTokens(ZsAppearance appearance) => <String, Object?>{
+  ...ZsColors.resolve(appearance).toCss(),
+  ...ZsElevation.resolve(appearance).toCss(),
+  ...ZsMetrics.resolve(appearance).toCss(),
+  ...(appearance.reduceMotion ? ZsMotion.reduced : ZsMotion.full).toCss(),
+  ...ZsType.toCss(),
+};
+
+/// Every mismatch between [sheet] and the token layer over [appearances].
+List<String> _mismatches(CssTokenSheet sheet, Iterable<ZsAppearance> appearances) => <String>[
+  for (final ZsAppearance appearance in appearances)
+    ...compareTokens(sheet.resolve(appearance), _appTokens(appearance), appearanceLabel(appearance)),
+];
+
+/// [files] with [from] replaced by [to] in [file]; the replacement must hit.
+Map<String, String> _edited(Map<String, String> files, String file, String from, String to) {
+  final String text = files[file]!;
+  expect(text, contains(from), reason: 'the fixture edit must find its text in $file');
+  return <String, String>{...files, file: text.replaceFirst(from, to)};
+}
+
+// ---- icons ----------------------------------------------------------------------------------------------------------
+
+const _dsIcons = '$dsRoot/assets/icons';
+const _appIcons = 'assets/icons/svg';
+
+/// The copy step of item 11: the C2PA download stamp removed, every other byte kept.
+List<int> _stripStamp(List<int> bytes) => latin1.encode(
+  latin1
+      .decode(bytes)
+      .replaceAll(RegExp('<metadata>.*?</metadata>', dotAll: true), '')
+      .replaceAll(' xmlns:c2pa="http://c2pa.org/manifest"', ''),
+);
+
+Map<String, List<int>> _svgFiles(String directory) => <String, List<int>>{
+  for (final FileSystemEntity entity in Directory(directory).listSync())
+    if (entity is File && entity.path.endsWith('.svg'))
+      entity.uri.pathSegments.last.replaceAll('.svg', ''): entity.readAsBytesSync(),
+};
+
+/// The icon set check (decision 16.33): the DS files, `glyphs.json`, the app files and the [ZI] values are one set
+/// with no leftover, every app file equals its DS file after the strip, and no [ZI] value is a retired alias.
+List<String> _iconMismatches({
+  required Map<String, List<int>> ds,
+  required Map<String, List<int>> app,
+  required List<String> glyphs,
+  required Map<String, String> aliases,
+  required List<String> zi,
+}) {
+  final Set<String> appNames = app.keys.toSet();
+  final Set<String> ziNames = zi.toSet();
+  final Set<String> glyphNames = glyphs.toSet();
+  return <String>[
+    for (final String name in <String>{...ds.keys, ...glyphNames, ...appNames, ...ziNames}) ...<String>[
+      if (!glyphNames.contains(name)) '$name: not in glyphs.json',
+      if (!ds.containsKey(name)) '$name: no DS file',
+      if (!appNames.contains(name)) '$name: no app file',
+      if (!ziNames.contains(name)) '$name: no ZI constant',
+      if (ds.containsKey(name) && appNames.contains(name) && !listEquals(_stripStamp(ds[name]!), app[name]))
+        '$name: the app file differs from the DS file after the strip',
+    ],
+    for (final String alias in aliases.keys)
+      if (zi.contains(alias)) 'ZI "$alias": a retired alias, use "${aliases[alias]}"',
+  ];
+}
+
+/// The file rules of DS readme.md:352 that `vector_graphics_compiler` cannot check itself: it parses the file with
+/// warnings as errors (asserts are on under `flutter test`, so an unsupported element throws), and the attributes it
+/// would drop silently are checked here.
+List<String> _lintSvg(String name, String xml) {
+  final problems = <String>[];
+  try {
+    vgc.parseWithoutOptimizers(xml, key: name, warningsAsErrors: true);
+  } on Object catch (error) {
+    problems.add('$name: vector_graphics_compiler rejects it ($error)');
+  }
+  for (final RegExpMatch element in RegExp(r'<(\w+)([^>]*)>').allMatches(xml)) {
+    final String tag = element.group(1)!;
+    if (tag == 'style') {
+      problems.add('$name: a <style> element');
+    }
+    final attributes = <String, String>{
+      for (final RegExpMatch a in RegExp(r'([\w:-]+)="([^"]*)"').allMatches(element.group(2)!))
+        a.group(1)!: a.group(2)!,
+    };
+    for (final MapEntry<String, String>(key: attribute, :value) in attributes.entries) {
+      if (const <String>{'class', 'style', 'id', 'transform', 'filter'}.contains(attribute)) {
+        problems.add('$name: <$tag $attribute>');
+      }
+      if (const <String>{'fill', 'stroke', 'color', 'stop-color'}.contains(attribute) &&
+          value != 'currentColor' &&
+          value != 'none') {
+        problems.add('$name: <$tag $attribute="$value">, only currentColor or none');
+      }
+      if (!attribute.startsWith('xmlns') && RegExp(r'\d*\.\d{3,}').hasMatch(value)) {
+        problems.add('$name: <$tag $attribute> has more than 2 decimals');
+      }
+    }
+    if (tag == 'rect') {
+      final double width = double.tryParse(attributes['width'] ?? '') ?? 0;
+      final double height = double.tryParse(attributes['height'] ?? '') ?? 0;
+      final double half = width < height ? width / 2 : height / 2;
+      for (final radius in const <String>['rx', 'ry']) {
+        final double? value = double.tryParse(attributes[radius] ?? '');
+        if (value != null && value > half) {
+          problems.add('$name: <rect $radius="$value"> is more than half the shorter side ($half)');
+        }
+      }
+    }
+  }
+  return problems;
 }

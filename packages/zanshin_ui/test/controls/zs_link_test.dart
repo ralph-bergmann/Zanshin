@@ -10,22 +10,6 @@ import 'package:zanshin_ui/src/design/zs_colors.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _link({bool quiet = false, bool external = false, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
-  ZsLink(label: 'Read more', onPressed: () {}, quiet: quiet, external: external, identifier: 'link'),
-  appearance: appearance,
-);
-
-Color? _color(WidgetTester tester) =>
-    tester.widget<Text>(find.descendant(of: find.byType(ZsLink), matching: find.byType(Text))).style?.color;
-
-/// Whether the link paints its underline (the text's foreground painter).
-bool _underlined(WidgetTester tester) {
-  final CustomPaint paint = tester.widget<CustomPaint>(
-    find.descendant(of: find.byType(ZsLink), matching: find.byType(CustomPaint)).last,
-  );
-  return paint.foregroundPainter != null;
-}
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -76,4 +60,20 @@ void main() {
     );
     handle.dispose();
   });
+}
+
+Widget _link({bool quiet = false, bool external = false, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
+  ZsLink(label: 'Read more', onPressed: () {}, quiet: quiet, external: external, identifier: 'link'),
+  appearance: appearance,
+);
+
+Color? _color(WidgetTester tester) =>
+    tester.widget<Text>(find.descendant(of: find.byType(ZsLink), matching: find.byType(Text))).style?.color;
+
+/// Whether the link paints its underline (the text's foreground painter).
+bool _underlined(WidgetTester tester) {
+  final CustomPaint paint = tester.widget<CustomPaint>(
+    find.descendant(of: find.byType(ZsLink), matching: find.byType(CustomPaint)).last,
+  );
+  return paint.foregroundPainter != null;
 }

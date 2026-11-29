@@ -509,27 +509,6 @@ final graphFolder = WidgetbookFolder(
   ],
 );
 
-GraphViewOptions _options(BuildContext context) => GraphViewOptions(
-  layout: context.knobs.object.dropdown(
-    label: 'layout',
-    options: GraphMode.values,
-    labelBuilder: (value) => value.name,
-  ),
-  detailedCards: context.knobs.boolean(label: 'detailed cards', initialValue: true),
-  cardWidth: context.knobs.double.slider(
-    label: 'card width',
-    initialValue: 240,
-    min: GraphMetrics.minCardWidth,
-    max: GraphMetrics.maxCardWidth,
-  ),
-);
-
-EdgeInsets _insets(BuildContext context) => EdgeInsets.only(
-  // 76: the design's rail inset.
-  left: context.knobs.double.slider(label: 'left inset', initialValue: 76, max: 480),
-  right: context.knobs.double.slider(label: 'right inset', initialValue: 0, max: 480),
-);
-
 /// The recording of [sample] that [options] ask for, with fake refs and — unless [inlineContent] is false (the content
 /// is paged, Story 10.11) — fake content.
 RecordedGraphLayout recordedLayout(String sample, GraphViewOptions options, {bool inlineContent = true}) {
@@ -546,8 +525,92 @@ RecordedGraphLayout recordedLayout(String sample, GraphViewOptions options, {boo
   });
 }
 
+/// The fakes' answer to [request] on [sample] (Story 10.17): with Group stacks, the stack recording matching its run
+/// states ([stackRecordingFor]); otherwise, or for a sample without stack recordings, the ungrouped recording. Content
+/// is paged.
+RecordedGraphLayout requestedLayout(String sample, GraphRequest request) {
+  final String? stacks = stackRecordingFor(sample, request);
+  if (stacks == null) {
+    return recordedLayout(sample, GraphViewOptions(layout: request.mode), inlineContent: false);
+  }
+  return _fixture('$stacks paged', () {
+    final (String input, String output, _) = graphStackRecordings[stacks]!;
+    return RecordedGraphLayout.fromSpec(input, output, refs: fakeRefs, operationId: catalogueOperationId);
+  });
+}
+
+/// The recording input's `now_ms` for [sample] (every mode of a sample shares one input).
+int recordedNowMs(String sample) => _nowMs.putIfAbsent(sample, () {
+  final (String input, _) = graphRecordings['$sample free']!;
+  return (jsonDecode(input) as Map<String, Object?>)['now_ms']! as int;
+});
+
+/// Story 10.43: made-up unchanged lines `start` to `end` (0-based left numbers) of a file with [hunks], each right
+/// number shifted as the last hunk line above it says.
+List<HunkLine> demoUnchangedLines(List<Hunk> hunks, int start, int end) {
+  final paired = <HunkLine>[
+    for (final Hunk hunk in hunks)
+      for (final HunkLine line in hunk.lines)
+        if (line.left != null && line.right != null) line,
+  ];
+  final lines = <HunkLine>[];
+  var shift = 0;
+  var above = 0;
+  for (int left = start + 1; left <= end; left++) {
+    while (above < paired.length) {
+      final HunkLine pair = paired[above];
+      final int pairLeft = pair.left!;
+      if (pairLeft >= left) {
+        break;
+      }
+      shift = pair.right! - pairLeft;
+      above++;
+    }
+    final text = '  // unchanged line $left\n';
+    lines.add(
+      HunkLine(
+        kind: HunkLineKind.context,
+        text: text,
+        left: left,
+        right: left + shift,
+        segments: <Segment>[Segment(kind: SegmentKind.equal, text: text)],
+      ),
+    );
+  }
+  return lines;
+}
+
+GraphViewOptions _options(BuildContext context) => GraphViewOptions(
+  layout: context.knobs.object.dropdown(
+    label: 'layout',
+    options: GraphMode.values,
+    labelBuilder: (value) => value.name,
+  ),
+  detailedCards: context.knobs.boolean(label: 'detailed cards', initialValue: true),
+  cardWidth: context.knobs.double.slider(
+    label: 'card width',
+    initialValue: 240,
+    min: GraphMetrics.minCardWidth,
+    max: GraphMetrics.maxCardWidth,
+  ),
+);
+
+/// The one operation every catalogue layout is pinned to, as a worker layout is to its topology's: the search's counts
+/// and lookups ask the fakes only with one.
+const catalogueOperationId = 'catalogue';
+
+EdgeInsets _insets(BuildContext context) => EdgeInsets.only(
+  // 76: the design's rail inset.
+  left: context.knobs.double.slider(label: 'left inset', initialValue: 76, max: 480),
+  right: context.knobs.double.slider(label: 'right inset', initialValue: 0, max: 480),
+);
+
+final _fixtures = <String, RecordedGraphLayout>{};
+
 /// The design sample's every commit with its real parents (design-all, ungrouped): the fakes' `show` (Story 10.19).
 GraphLayout _allParents() => recordedLayout('design-all', const GraphViewOptions(), inlineContent: false);
+
+final _nowMs = <String, int>{};
 
 /// [child] with the gap clearance set to [clearance] (Story 10.19's knob, decision 16.30).
 Widget _withClearance(double clearance, Widget child) => Builder(
@@ -565,26 +628,6 @@ Widget _withClearance(double clearance, Widget child) => Builder(
   },
 );
 
-/// The one operation every catalogue layout is pinned to, as a worker layout is to its topology's: the search's counts
-/// and lookups ask the fakes only with one.
-const catalogueOperationId = 'catalogue';
-
-/// The fakes' answer to [request] on [sample] (Story 10.17): with Group stacks, the stack recording matching its run
-/// states ([stackRecordingFor]); otherwise, or for a sample without stack recordings, the ungrouped recording. Content
-/// is paged.
-RecordedGraphLayout requestedLayout(String sample, GraphRequest request) {
-  final String? stacks = stackRecordingFor(sample, request);
-  if (stacks == null) {
-    return recordedLayout(sample, GraphViewOptions(layout: request.mode), inlineContent: false);
-  }
-  return _fixture('$stacks paged', () {
-    final (String input, String output, _) = graphStackRecordings[stacks]!;
-    return RecordedGraphLayout.fromSpec(input, output, refs: fakeRefs, operationId: catalogueOperationId);
-  });
-}
-
-final _fixtures = <String, RecordedGraphLayout>{};
-
 /// Each fixture is built once, and checked once in debug builds: a fixture that fails a hard invariant is a recording
 /// or generator bug, never patched in the view.
 RecordedGraphLayout _fixture(String name, RecordedGraphLayout Function() build) => _fixtures.putIfAbsent(name, () {
@@ -598,18 +641,6 @@ RecordedGraphLayout _fixture(String name, RecordedGraphLayout Function() build) 
   }());
   return layout;
 });
-
-final _nowMs = <String, int>{};
-
-/// The recording input's `now_ms` for [sample] (every mode of a sample shares one input).
-int recordedNowMs(String sample) => _nowMs.putIfAbsent(sample, () {
-  final (String input, _) = graphRecordings['$sample free']!;
-  return (jsonDecode(input) as Map<String, Object?>)['now_ms']! as int;
-});
-
-/// A synthetic layout's "now": noon of its newest day (0 without days).
-int _syntheticNowMs(GraphLayout layout) =>
-    layout.bucketCount == 0 ? 0 : layout.bucketValueOf(layout.bucketCount - 1) + 12 * 3600000;
 
 /// A [GraphCanvas] over [layout] on the window canvas, with a card controller whose "now" is [nowMs] (the app's view
 /// model owns "now"; the samples keep theirs).
@@ -755,28 +786,15 @@ class _OperationDemoModel extends ChangeNotifier {
   }
 }
 
+/// A synthetic layout's "now": noon of its newest day (0 without days).
+int _syntheticNowMs(GraphLayout layout) =>
+    layout.bucketCount == 0 ? 0 : layout.bucketValueOf(layout.bucketCount - 1) + 12 * 3600000;
+
 /// The first shown key of [to] that [from] shows too.
 String? _kept(GraphLayout from, GraphLayout to) {
   for (var node = 0; node < to.nodeCount; node++) {
     if (!to.isFolded(node) && from.placeOfKey(to.keyOf(node)) != null) {
       return to.keyOf(node);
-    }
-  }
-  return null;
-}
-
-/// The first key of [to] that [from] lacks with a parent [from] shows, and that parent.
-({String born, String anchor})? _birth(GraphLayout from, GraphLayout to) {
-  for (var node = 0; node < to.nodeCount; node++) {
-    if (to.isFolded(node) || from.indexOfKey(to.keyOf(node)) != null) {
-      continue;
-    }
-    final ({int start, int end}) parents = to.parentEdges(node);
-    for (int e = parents.start; e < parents.end; e++) {
-      final String parent = to.keyOf(to.parentOf(e));
-      if (from.placeOfKey(parent) != null) {
-        return (born: to.keyOf(node), anchor: parent);
-      }
     }
   }
   return null;
@@ -987,9 +1005,22 @@ class _MinimapDemoModel extends ChangeNotifier {
   }
 }
 
-/// The design recordings: `all()` → design-all, anything else → design-default.
-GraphLayout _designRecording(GraphRequest request) =>
-    requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
+/// The first key of [to] that [from] lacks with a parent [from] shows, and that parent.
+({String born, String anchor})? _birth(GraphLayout from, GraphLayout to) {
+  for (var node = 0; node < to.nodeCount; node++) {
+    if (to.isFolded(node) || from.indexOfKey(to.keyOf(node)) != null) {
+      continue;
+    }
+    final ({int start, int end}) parents = to.parentEdges(node);
+    for (int e = parents.start; e < parents.end; e++) {
+      final String parent = to.keyOf(to.parentOf(e));
+      if (from.placeOfKey(parent) != null) {
+        return (born: to.keyOf(node), anchor: parent);
+      }
+    }
+  }
+  return null;
+}
 
 /// One key per Widgetbook instance, as [_viewModelDemoKeys]: the width knob keeps the store, model and shell.
 final _shellControlsDemoKeys = Expando<GlobalKey>('shell controls demo key');
@@ -1188,43 +1219,9 @@ class _DemoActions implements GraphActions {
   );
 }
 
-/// One color-words line (Story 5.10) as the backend sends it, in `hunks.rs`' test notation: a kind (` ` context, `-`
-/// removed, `+` added, `~` changed), the left and right numbers in four columns each (blank for none), `|`, then the
-/// text with `[-…-]` around a removed run and `{+…+}` around an added one. The line's `\n` is an equal run unless the
-/// text spells it out.
-HunkLine _colorWords(String spec) {
-  final HunkLineKind kind = switch (spec[0]) {
-    '-' => HunkLineKind.removed,
-    '+' => HunkLineKind.added,
-    '~' => HunkLineKind.changed,
-    _ => HunkLineKind.context,
-  };
-  int? number(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
-  final String body = spec.substring(spec.indexOf('|') + 1);
-  final segments = <Segment>[];
-  void add(SegmentKind segmentKind, String text) => segments.isNotEmpty && segments.last.kind == segmentKind
-      ? segments.last = Segment(kind: segmentKind, text: segments.last.text + text)
-      : segments.add(Segment(kind: segmentKind, text: text));
-  for (final RegExpMatch match in RegExp(r'\[-([\s\S]*?)-\]|\{\+([\s\S]*?)\+\}|([^\[{]+|[\[{])').allMatches(body)) {
-    if (match[1] case final String removed?) {
-      add(SegmentKind.removed, removed);
-    } else if (match[2] case final String added?) {
-      add(SegmentKind.added, added);
-    } else {
-      add(SegmentKind.equal, match[3]!);
-    }
-  }
-  if (!body.contains('\n')) {
-    add(SegmentKind.equal, '\n');
-  }
-  return HunkLine(
-    kind: kind,
-    text: segments.map((s) => s.text).join(),
-    segments: segments,
-    left: number(spec.substring(1, 5)),
-    right: number(spec.substring(6, 10)),
-  );
-}
+/// The design recordings: `all()` → design-all, anything else → design-default.
+GraphLayout _designRecording(GraphRequest request) =>
+    requestedLayout(request.revset == 'all()' ? 'design-all' : 'design-default', request);
 
 /// The demo's inspector reads (Story 10.8), derived from the shown layout: the fake content's subject and author, a
 /// body on every third change, the layout's direct parents, and up to four files whose kinds cycle (a rename among
@@ -1553,39 +1550,42 @@ class _DemoDetails implements GraphDetails {
   }
 }
 
-/// Story 10.43: made-up unchanged lines `start` to `end` (0-based left numbers) of a file with [hunks], each right
-/// number shifted as the last hunk line above it says.
-List<HunkLine> demoUnchangedLines(List<Hunk> hunks, int start, int end) {
-  final paired = <HunkLine>[
-    for (final Hunk hunk in hunks)
-      for (final HunkLine line in hunk.lines)
-        if (line.left != null && line.right != null) line,
-  ];
-  final lines = <HunkLine>[];
-  var shift = 0;
-  var above = 0;
-  for (int left = start + 1; left <= end; left++) {
-    while (above < paired.length) {
-      final HunkLine pair = paired[above];
-      final int pairLeft = pair.left!;
-      if (pairLeft >= left) {
-        break;
-      }
-      shift = pair.right! - pairLeft;
-      above++;
+/// One color-words line (Story 5.10) as the backend sends it, in `hunks.rs`' test notation: a kind (` ` context, `-`
+/// removed, `+` added, `~` changed), the left and right numbers in four columns each (blank for none), `|`, then the
+/// text with `[-…-]` around a removed run and `{+…+}` around an added one. The line's `\n` is an equal run unless the
+/// text spells it out.
+HunkLine _colorWords(String spec) {
+  final HunkLineKind kind = switch (spec[0]) {
+    '-' => HunkLineKind.removed,
+    '+' => HunkLineKind.added,
+    '~' => HunkLineKind.changed,
+    _ => HunkLineKind.context,
+  };
+  int? number(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
+  final String body = spec.substring(spec.indexOf('|') + 1);
+  final segments = <Segment>[];
+  void add(SegmentKind segmentKind, String text) => segments.isNotEmpty && segments.last.kind == segmentKind
+      ? segments.last = Segment(kind: segmentKind, text: segments.last.text + text)
+      : segments.add(Segment(kind: segmentKind, text: text));
+  for (final RegExpMatch match in RegExp(r'\[-([\s\S]*?)-\]|\{\+([\s\S]*?)\+\}|([^\[{]+|[\[{])').allMatches(body)) {
+    if (match[1] case final String removed?) {
+      add(SegmentKind.removed, removed);
+    } else if (match[2] case final String added?) {
+      add(SegmentKind.added, added);
+    } else {
+      add(SegmentKind.equal, match[3]!);
     }
-    final text = '  // unchanged line $left\n';
-    lines.add(
-      HunkLine(
-        kind: HunkLineKind.context,
-        text: text,
-        left: left,
-        right: left + shift,
-        segments: <Segment>[Segment(kind: SegmentKind.equal, text: text)],
-      ),
-    );
   }
-  return lines;
+  if (!body.contains('\n')) {
+    add(SegmentKind.equal, '\n');
+  }
+  return HunkLine(
+    kind: kind,
+    text: segments.map((s) => s.text).join(),
+    segments: segments,
+    left: number(spec.substring(1, 5)),
+    right: number(spec.substring(6, 10)),
+  );
 }
 
 /// "Peek / Open" (Story 10.6): the commit callout as the hover opens it, for a mutable change, an immutable one, @

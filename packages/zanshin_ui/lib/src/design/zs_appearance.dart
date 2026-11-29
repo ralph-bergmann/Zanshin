@@ -210,14 +210,14 @@ enum ZsTheme {
 
   const ZsTheme(this.brightness);
 
-  /// The Material brightness this theme maps to.
-  final Brightness brightness;
-
   /// Night for [Brightness.dark], paper for [Brightness.light].
   static ZsTheme of(Brightness brightness) => switch (brightness) {
     Brightness.dark => night,
     Brightness.light => paper,
   };
+
+  /// The Material brightness this theme maps to.
+  final Brightness brightness;
 }
 
 /// How much air rows and graph cards get (DS tokens/spacing.css, `data-density`; Story 11.20): never how big.

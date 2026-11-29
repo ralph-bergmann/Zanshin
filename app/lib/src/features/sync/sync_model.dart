@@ -156,37 +156,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The open Push sheet's model.
   PushSheetModel? get pushSheet => _push;
 
-  void _graphChanged() {
-    final stale = _graph.stale != null;
-    if (stale != _stale) {
-      _stale = stale;
-      _notify();
-    }
-    // An operation can add or remove a remote (`jj git remote add`); the first layout follows the constructor's read.
-    // The open sheet stays open beside the graph, so its preview reads again at the new operation, keeping its ticks.
-    final String? op = _graph.layout?.operationId;
-    if (op != null && op != _op) {
-      final String? was = _op;
-      _op = op;
-      if (was != null) {
-        unawaited(_loadRemotes());
-        unawaited(_push?.replan());
-      }
-    }
-  }
-
-  Future<void> _loadRemotes() async {
-    _remotesFailed = false;
-    _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
-    _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
-    _remoteNames = await _read('remotes', _sync.remoteNames);
-    // A remote no longer fetched keeps no poll findings.
-    _changes = <String, List<String>>{
-      for (final MapEntry<String, List<String>> entry in _changes.entries)
-        if (_fetchRemotes.contains(entry.key)) entry.key: entry.value,
-    };
-    _notify();
-  }
+  String? get _layoutOp => _graph.layout?.operationId;
 
   /// Reads the remotes again (View › Reload, a Settings remote verb), and so does an open, idle Push sheet. A new
   /// operation re-reads this model's remotes and only re-plans the sheet: the sheet's reload resets the remotes chosen
@@ -196,8 +166,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     await _loadRemotes();
     await _push?.reloadRemotes();
   }
-
-  String? get _layoutOp => _graph.layout?.operationId;
 
   @override
   Future<void> reload() async {
@@ -251,39 +219,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     );
   }
 
-  /// Reload's warning that the [project] read or the [remotes] read failed.
-  ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
-    tone: ZsToastTone.warn,
-    stays: true,
-    kind: ShellToastKind.syncReloadReadFailed,
-    build: (context, dismiss) {
-      final AppLocalizations strings = context.l10n;
-      return ZsToast(
-        tone: ZsToastTone.warn,
-        message: TextSpan(
-          text: switch ((project, remotes)) {
-            (true, true) => strings.syncReloadReadFailedBoth,
-            (true, false) => strings.syncReloadReadFailedProject,
-            _ => strings.syncReloadReadFailedRemotes,
-          },
-        ),
-        onDismiss: dismiss,
-        identifier: 'sync-toast',
-      );
-    },
-  );
-
-  /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
-  Future<List<String>> _read(String what, Future<List<String>> Function() read) async {
-    try {
-      return await read();
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading the $what failed: ${error.code}');
-      _remotesFailed = true;
-      return const <String>[];
-    }
-  }
-
   /// `jj git fetch` with the default remotes.
   @override
   Future<void> fetch() async {
@@ -322,6 +257,207 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         unawaited(sheet.replan());
       }
       _notify();
+    }
+  }
+
+  /// One read-only poll of the default fetch remotes (a tick, or the app turned active): skipped while Off, stale, a
+  /// fetch runs or another poll runs; a failure is silent and leaves the badge.
+  Future<void> poll() async {
+    if (_disposed || _stale || _fetching || _polling || remotePollInterval(_pollSetting()) == null) {
+      return;
+    }
+    _polling = true;
+    final int fetches = _fetches;
+    try {
+      final List<String> remotes = _fetchRemotes.isEmpty ? await _sync.fetchRemotes() : _fetchRemotes;
+      final found = <String, List<String>>{};
+      for (final remote in remotes) {
+        final List<RemoteRefChange> changes = await _sync.remoteChanges(remote).result;
+        final names = <String>[
+          for (final RemoteRefChange change in changes)
+            if (change.kind == RemoteRefKind.bookmark) change.name,
+        ];
+        if (names.isNotEmpty) {
+          found[remote] = names;
+        }
+      }
+      // A fetch since the poll began made its findings stale.
+      if (!_disposed && fetches == _fetches) {
+        _changes = found;
+        _notify();
+      }
+    } on ZanshinFfiException catch (error) {
+      // Silent (Ralph, 2026-10-21): an unconfirmed credential prompt fails the tick; the next one tries again.
+      _log.fine('the remote poll failed: ${error.code}');
+    } finally {
+      _polling = false;
+    }
+  }
+
+  /// Opens the Push sheet; nothing pushes before its Push. With a sheet open it keeps that sheet and counts the request
+  /// ([pushRequests]), so its window comes to the front.
+  @override
+  void openPush() {
+    if (_disposed) {
+      return;
+    }
+    if (_push != null) {
+      _pushRequests++;
+      _notify();
+      return;
+    }
+    if (!canPush) {
+      return;
+    }
+    final model = PushSheetModel(sync: _sync, change: _changeTarget?.call(), syncing: _syncing, onPushed: _pushed)
+      ..addListener(_sheetChanged);
+    _push = model;
+    _pushRequests++;
+    unawaited(model.load());
+    _notify();
+  }
+
+  /// Runs [request] at once, without the sheet (Story 10.44: the delete sheet's "now" choice): the project's dot reads
+  /// syncing while it runs; its result shows in the push toast (Undo while recorded), a failure shows jj's text. With
+  /// the Push window open it pushes nothing there: the window comes to the front and its preview reads again, so the
+  /// push happens in it. Skipped while stale or a fetch or another push runs — the error toast says why, since the
+  /// caller's verbs before it already ran. True when it pushed without a failure.
+  Future<bool> pushNow(PushRequest request) async {
+    if (_disposed) {
+      return false;
+    }
+    final PushSheetModel? sheet = _push;
+    if (sheet != null && !_stale && !_fetching && !_pushing && !_sheetPushing) {
+      _pushRequests++;
+      _notify();
+      unawaited(sheet.replan());
+      return false;
+    }
+    if (_stale || _fetching || _pushing || sheet != null) {
+      final bool stale = _stale;
+      _show(_pushFailedEntry((strings) => stale ? strings.staleTitle : strings.toastPushBusy));
+      return false;
+    }
+    _pushing = true;
+    _notify();
+    try {
+      final NetworkOperation<GitPushResult> operation = _sync.push(request.asPush);
+      final SyncRun? syncing = _syncing;
+      final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
+      final PushFailure? failure = result.failure;
+      if (failure != null && !result.recorded) {
+        _show(_pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n')));
+      } else {
+        _pushed(result);
+      }
+      return failure == null;
+    } on ZanshinFfiException catch (error) {
+      _log.warning('the push failed: ${error.code}');
+      if (error.code != 'jj.stale_working_copy') {
+        _show(_pushFailedEntry((_) => <String>[error.context ?? error.code, ...error.hints].join('\n')));
+      }
+      return false;
+    } on Object catch (error, stack) {
+      // Not jj's refusal (a closed handle): the caller does not await it, so it is reported here.
+      _log.warning('the push failed: ${error.runtimeType}', error, stack);
+      _show(_pushFailedEntry((_) => '$error'));
+      return false;
+    } finally {
+      _pushing = false;
+      _notify();
+    }
+  }
+
+  /// The sheet's window went: the sheet is gone. Nothing once this model is disposed (it disposed the sheet then).
+  void pushSheetClosed() {
+    if (_disposed) {
+      return;
+    }
+    _push
+      ?..removeListener(_sheetChanged)
+      ..dispose();
+    _push = null;
+    _sheetPushing = false;
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _graph.removeListener(_graphChanged);
+    _pollChanged?.removeListener(_schedule);
+    _push
+      ?..removeListener(_sheetChanged)
+      ..dispose();
+    _push = null;
+    // Their Retry or Undo would run on a disposed model.
+    _shown.forEach(_toasts.dismiss);
+    super.dispose();
+  }
+
+  void _graphChanged() {
+    final stale = _graph.stale != null;
+    if (stale != _stale) {
+      _stale = stale;
+      _notify();
+    }
+    // An operation can add or remove a remote (`jj git remote add`); the first layout follows the constructor's read.
+    // The open sheet stays open beside the graph, so its preview reads again at the new operation, keeping its ticks.
+    final String? op = _graph.layout?.operationId;
+    if (op != null && op != _op) {
+      final String? was = _op;
+      _op = op;
+      if (was != null) {
+        unawaited(_loadRemotes());
+        unawaited(_push?.replan());
+      }
+    }
+  }
+
+  Future<void> _loadRemotes() async {
+    _remotesFailed = false;
+    _fetchRemotes = await _read('git fetch remotes', _sync.fetchRemotes);
+    _pushRemotes = await _read('git push remotes', _sync.pushRemotes);
+    _remoteNames = await _read('remotes', _sync.remoteNames);
+    // A remote no longer fetched keeps no poll findings.
+    _changes = <String, List<String>>{
+      for (final MapEntry<String, List<String>> entry in _changes.entries)
+        if (_fetchRemotes.contains(entry.key)) entry.key: entry.value,
+    };
+    _notify();
+  }
+
+  /// Reload's warning that the [project] read or the [remotes] read failed.
+  ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
+    tone: ZsToastTone.warn,
+    stays: true,
+    kind: ShellToastKind.syncReloadReadFailed,
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      return ZsToast(
+        tone: ZsToastTone.warn,
+        message: TextSpan(
+          text: switch ((project, remotes)) {
+            (true, true) => strings.syncReloadReadFailedBoth,
+            (true, false) => strings.syncReloadReadFailedProject,
+            _ => strings.syncReloadReadFailedRemotes,
+          },
+        ),
+        onDismiss: dismiss,
+        identifier: 'sync-toast',
+      );
+    },
+  );
+
+  /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
+  Future<List<String>> _read(String what, Future<List<String>> Function() read) async {
+    try {
+      return await read();
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading the $what failed: ${error.code}');
+      _remotesFailed = true;
+      return const <String>[];
     }
   }
 
@@ -393,118 +529,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _timer = interval == null ? null : Timer.periodic(interval, (_) => unawaited(poll()));
   }
 
-  /// One read-only poll of the default fetch remotes (a tick, or the app turned active): skipped while Off, stale, a
-  /// fetch runs or another poll runs; a failure is silent and leaves the badge.
-  Future<void> poll() async {
-    if (_disposed || _stale || _fetching || _polling || remotePollInterval(_pollSetting()) == null) {
-      return;
-    }
-    _polling = true;
-    final int fetches = _fetches;
-    try {
-      final List<String> remotes = _fetchRemotes.isEmpty ? await _sync.fetchRemotes() : _fetchRemotes;
-      final found = <String, List<String>>{};
-      for (final remote in remotes) {
-        final List<RemoteRefChange> changes = await _sync.remoteChanges(remote).result;
-        final names = <String>[
-          for (final RemoteRefChange change in changes)
-            if (change.kind == RemoteRefKind.bookmark) change.name,
-        ];
-        if (names.isNotEmpty) {
-          found[remote] = names;
-        }
-      }
-      // A fetch since the poll began made its findings stale.
-      if (!_disposed && fetches == _fetches) {
-        _changes = found;
-        _notify();
-      }
-    } on ZanshinFfiException catch (error) {
-      // Silent (Ralph, 2026-10-21): an unconfirmed credential prompt fails the tick; the next one tries again.
-      _log.fine('the remote poll failed: ${error.code}');
-    } finally {
-      _polling = false;
-    }
-  }
-
-  /// Opens the Push sheet; nothing pushes before its Push. With a sheet open it keeps that sheet and counts the request
-  /// ([pushRequests]), so its window comes to the front.
-  @override
-  void openPush() {
-    if (_disposed) {
-      return;
-    }
-    if (_push != null) {
-      _pushRequests++;
-      _notify();
-      return;
-    }
-    if (!canPush) {
-      return;
-    }
-    final model = PushSheetModel(sync: _sync, change: _changeTarget?.call(), syncing: _syncing, onPushed: _pushed)
-      ..addListener(_sheetChanged);
-    _push = model;
-    _pushRequests++;
-    unawaited(model.load());
-    _notify();
-  }
-
   void _sheetChanged() {
     final pushing = _push?.phase == PushSheetPhase.pushing;
     if (pushing != _sheetPushing) {
       _sheetPushing = pushing;
-      _notify();
-    }
-  }
-
-  /// Runs [request] at once, without the sheet (Story 10.44: the delete sheet's "now" choice): the project's dot reads
-  /// syncing while it runs; its result shows in the push toast (Undo while recorded), a failure shows jj's text. With
-  /// the Push window open it pushes nothing there: the window comes to the front and its preview reads again, so the
-  /// push happens in it. Skipped while stale or a fetch or another push runs — the error toast says why, since the
-  /// caller's verbs before it already ran. True when it pushed without a failure.
-  Future<bool> pushNow(PushRequest request) async {
-    if (_disposed) {
-      return false;
-    }
-    final PushSheetModel? sheet = _push;
-    if (sheet != null && !_stale && !_fetching && !_pushing && !_sheetPushing) {
-      _pushRequests++;
-      _notify();
-      unawaited(sheet.replan());
-      return false;
-    }
-    if (_stale || _fetching || _pushing || sheet != null) {
-      final bool stale = _stale;
-      _show(_pushFailedEntry((strings) => stale ? strings.staleTitle : strings.toastPushBusy));
-      return false;
-    }
-    _pushing = true;
-    _notify();
-    try {
-      final NetworkOperation<GitPushResult> operation = _sync.push(request.asPush);
-      final SyncRun? syncing = _syncing;
-      final GitPushResult result = await (syncing == null ? operation.result : syncing(() => operation.result));
-      final PushFailure? failure = result.failure;
-      if (failure != null && !result.recorded) {
-        _show(_pushFailedEntry((_) => <String>[failure.message, ?failure.hint].join('\n')));
-      } else {
-        _pushed(result);
-      }
-      return failure == null;
-    } on ZanshinFfiException catch (error) {
-      _log.warning('the push failed: ${error.code}');
-      if (error.code != 'jj.stale_working_copy') {
-        _show(_pushFailedEntry((_) => <String>[error.context ?? error.code, ...error.hints].join('\n')));
-      }
-      return false;
-    } on Object catch (error, stack) {
-      // Not jj's refusal (a closed handle): the caller does not await it, so it is reported here.
-      _log.warning('the push failed: ${error.runtimeType}', error, stack);
-      _show(_pushFailedEntry((_) => '$error'));
-      return false;
-    } finally {
-      _pushing = false;
       _notify();
     }
   }
@@ -525,19 +553,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       );
     },
   );
-
-  /// The sheet's window went: the sheet is gone. Nothing once this model is disposed (it disposed the sheet then).
-  void pushSheetClosed() {
-    if (_disposed) {
-      return;
-    }
-    _push
-      ?..removeListener(_sheetChanged)
-      ..dispose();
-    _push = null;
-    _sheetPushing = false;
-    _notify();
-  }
 
   void _pushed(GitPushResult result) {
     if (result.failure != null && !result.recorded) {
@@ -639,20 +654,5 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _timer?.cancel();
-    _graph.removeListener(_graphChanged);
-    _pollChanged?.removeListener(_schedule);
-    _push
-      ?..removeListener(_sheetChanged)
-      ..dispose();
-    _push = null;
-    // Their Retry or Undo would run on a disposed model.
-    _shown.forEach(_toasts.dismiss);
-    super.dispose();
   }
 }

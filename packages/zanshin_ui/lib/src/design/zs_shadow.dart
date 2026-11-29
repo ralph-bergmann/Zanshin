@@ -59,6 +59,9 @@ class ZsShadow {
   /// Whether this part is drawn inside the box (`inset`).
   final bool inset;
 
+  @override
+  int get hashCode => Object.hash(dx, dy, blur, spread, color, inset);
+
   /// This part with a fully transparent colour; what a part fades from or to.
   ZsShadow get _clear => ZsShadow(
     dx: dx,
@@ -68,9 +71,6 @@ class ZsShadow {
     color: color.withValues(alpha: 0),
     inset: inset,
   );
-
-  @override
-  int get hashCode => Object.hash(dx, dy, blur, spread, color, inset);
 
   /// This outer part as a [BoxShadow]; an inset part has none.
   BoxShadow toBoxShadow() {

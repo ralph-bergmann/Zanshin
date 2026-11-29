@@ -24,78 +24,6 @@ const _a = 'ovknlmrozz';
 const _b = 'vruxwmqvzz';
 const _c = 'kxqpsytnzz';
 
-/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2, at
-/// [operationId].
-RecordedGraphLayout _layout({String? operationId}) => handLayout(
-  <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0)],
-  edges: <(int, int)>[(0, 1), (1, 2)],
-  workingCopy: 0,
-  prefixLengths: <int>[3, 9, 2],
-  operationId: operationId,
-);
-
-/// A fake port: each run writes operation `op<n>` (the head follows) with [born], [abandoned], [warnings] and [at],
-/// or nothing ([noOp]), or throws [refuse].
-class _Actions implements GraphActions {
-  final ran = <GraphAction>[];
-  var head = 'op0';
-  ZanshinFfiException? refuse;
-  var noOp = false;
-  var born = const <String>[];
-  var abandoned = const <String>[];
-  var warnings = const <ZanshinWarning>[];
-  String? at;
-
-  /// The changes an absorb's hunks went into (none when [noOp]).
-  var absorbedInto = const <String>[];
-
-  @override
-  Future<String> headOpId() async => head;
-
-  @override
-  Future<MutationResult> run(GraphAction action) async {
-    ran.add(action);
-    if (refuse case final error?) {
-      throw error;
-    }
-    if (!noOp) {
-      head = 'op${ran.length}';
-    }
-    return MutationResult(
-      newOpId: head,
-      committed: !noOp,
-      newChangeIds: born,
-      abandonedChangeIds: abandoned,
-      workingCopyChangeId: at,
-      finish: null,
-      warnings: warnings,
-    );
-  }
-
-  /// The run's warnings arrive as the absorb's own only: its nested mutation carries none, as in jj's answer.
-  @override
-  Future<AbsorbResult> absorb(String from) async {
-    final MutationResult mutation = await run(GraphAbsorb(from));
-    return AbsorbResult(
-      mutation: MutationResult(
-        newOpId: mutation.newOpId,
-        committed: mutation.committed,
-        newChangeIds: mutation.newChangeIds,
-        abandonedChangeIds: mutation.abandonedChangeIds,
-        workingCopyChangeId: mutation.workingCopyChangeId,
-        finish: mutation.finish,
-      ),
-      rewrittenChangeIds: noOp ? const <String>[] : absorbedInto,
-      sourceChangeId: from,
-      numRebased: 0,
-      skippedPaths: const <SkippedPath>[],
-      warnings: mutation.warnings,
-    );
-  }
-}
-
-const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
-
 void main() {
   setUpIconRegistry();
 
@@ -792,3 +720,75 @@ void main() {
     expect(buttons(tester), <String>['Undo']);
   });
 }
+
+/// A fake port: each run writes operation `op<n>` (the head follows) with [born], [abandoned], [warnings] and [at],
+/// or nothing ([noOp]), or throws [refuse].
+class _Actions implements GraphActions {
+  final ran = <GraphAction>[];
+  var head = 'op0';
+  ZanshinFfiException? refuse;
+  var noOp = false;
+  var born = const <String>[];
+  var abandoned = const <String>[];
+  var warnings = const <ZanshinWarning>[];
+  String? at;
+
+  /// The changes an absorb's hunks went into (none when [noOp]).
+  var absorbedInto = const <String>[];
+
+  @override
+  Future<String> headOpId() async => head;
+
+  @override
+  Future<MutationResult> run(GraphAction action) async {
+    ran.add(action);
+    if (refuse case final error?) {
+      throw error;
+    }
+    if (!noOp) {
+      head = 'op${ran.length}';
+    }
+    return MutationResult(
+      newOpId: head,
+      committed: !noOp,
+      newChangeIds: born,
+      abandonedChangeIds: abandoned,
+      workingCopyChangeId: at,
+      finish: null,
+      warnings: warnings,
+    );
+  }
+
+  /// The run's warnings arrive as the absorb's own only: its nested mutation carries none, as in jj's answer.
+  @override
+  Future<AbsorbResult> absorb(String from) async {
+    final MutationResult mutation = await run(GraphAbsorb(from));
+    return AbsorbResult(
+      mutation: MutationResult(
+        newOpId: mutation.newOpId,
+        committed: mutation.committed,
+        newChangeIds: mutation.newChangeIds,
+        abandonedChangeIds: mutation.abandonedChangeIds,
+        workingCopyChangeId: mutation.workingCopyChangeId,
+        finish: mutation.finish,
+      ),
+      rewrittenChangeIds: noOp ? const <String>[] : absorbedInto,
+      sourceChangeId: from,
+      numRebased: 0,
+      skippedPaths: const <SkippedPath>[],
+      warnings: mutation.warnings,
+    );
+  }
+}
+
+const _warning = ZanshinWarning(code: ZanshinWarningCode.identityMissing, message: 'Name and email not configured.');
+
+/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2, at
+/// [operationId].
+RecordedGraphLayout _layout({String? operationId}) => handLayout(
+  <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0)],
+  edges: <(int, int)>[(0, 1), (1, 2)],
+  workingCopy: 0,
+  prefixLengths: <int>[3, 9, 2],
+  operationId: operationId,
+);

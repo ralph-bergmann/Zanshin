@@ -168,6 +168,25 @@ Future<LoginShellRead> readLoginShellEnvironmentInternal({
   return _readDump(process, program, timeout);
 }
 
+/// Parses `env -0` output: NUL-separated `KEY=VALUE` entries, kept as raw
+/// bytes. An entry splits at the first `=` after its first byte and is skipped
+/// without one — the rule Rust's `std::env::vars_os` applies to a process's own
+/// environment block.
+List<EnvironmentVariable> parseEnvironmentDumpInternal(Uint8List dump) {
+  final variables = <EnvironmentVariable>[];
+  var start = 0;
+  while (start < dump.length) {
+    final int nul = dump.indexOf(0, start);
+    final int end = nul < 0 ? dump.length : nul;
+    final int equals = dump.indexOf(0x3D, start + 1);
+    if (equals >= 0 && equals < end) {
+      variables.add((name: dump.sublist(start, equals), value: dump.sublist(equals + 1, end)));
+    }
+    start = end + 1;
+  }
+  return variables;
+}
+
 /// Collects [process]'s stdout until the end marker follows the begin marker,
 /// or the output ends, or [timeout] passes — whichever comes first.
 Future<LoginShellRead> _readDump(Process process, String shell, Duration timeout) {
@@ -235,25 +254,6 @@ int _indexOf(Uint8List haystack, List<int> needle, int from) {
     }
   }
   return -1;
-}
-
-/// Parses `env -0` output: NUL-separated `KEY=VALUE` entries, kept as raw
-/// bytes. An entry splits at the first `=` after its first byte and is skipped
-/// without one — the rule Rust's `std::env::vars_os` applies to a process's own
-/// environment block.
-List<EnvironmentVariable> parseEnvironmentDumpInternal(Uint8List dump) {
-  final variables = <EnvironmentVariable>[];
-  var start = 0;
-  while (start < dump.length) {
-    final int nul = dump.indexOf(0, start);
-    final int end = nul < 0 ? dump.length : nul;
-    final int equals = dump.indexOf(0x3D, start + 1);
-    if (equals >= 0 && equals < end) {
-      variables.add((name: dump.sublist(start, equals), value: dump.sublist(equals + 1, end)));
-    }
-    start = end + 1;
-  }
-  return variables;
 }
 
 LoginShellUnresolved _failed(String shell, String reason) =>

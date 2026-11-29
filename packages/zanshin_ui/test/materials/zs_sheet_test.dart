@@ -18,42 +18,6 @@ import 'package:zanshin_ui/src/materials/zs_surface_transition.dart';
 import '../helpers/material_paints.dart';
 import '../helpers/zs_host.dart';
 
-/// A sheet over [beneath] (or nothing), filling the test surface.
-Widget _window(
-  Widget? sheet, {
-  List<Widget> beneath = const <Widget>[],
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  SizedBox.expand(
-    child: Stack(children: <Widget>[...beneath, ?sheet]),
-  ),
-  appearance: appearance,
-);
-
-/// A focusable control, 40 × 20.
-Widget _control(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 40, height: 20));
-
-Widget _controls(List<FocusNode> nodes) =>
-    Row(mainAxisSize: MainAxisSize.min, children: <Widget>[for (final FocusNode node in nodes) _control(node)]);
-
-/// The scrim's fade: the outermost `FadeTransition` of the sheet.
-double _scrimOpacity(WidgetTester tester) => tester
-    .widget<FadeTransition>(find.descendant(of: find.byType(ZsSheet), matching: find.byType(FadeTransition)).first)
-    .opacity
-    .value;
-
-Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-List<FocusNode> _nodes(int count) {
-  final nodes = <FocusNode>[for (var i = 0; i < count; i++) FocusNode(debugLabel: 'control $i')];
-  addTearDown(() {
-    for (final node in nodes) {
-      node.dispose();
-    }
-  });
-  return nodes;
-}
-
 void main() {
   testWidgets('the scrim fades in over 160 ms and out over 180 ms, and the sheet takes 220 and 180', (tester) async {
     var closed = 0;
@@ -584,4 +548,40 @@ void main() {
     final MouseCursor? overSheet = tracker.debugDeviceActiveCursor(1);
     expect(overSheet, SystemMouseCursors.basic);
   });
+}
+
+/// A sheet over [beneath] (or nothing), filling the test surface.
+Widget _window(
+  Widget? sheet, {
+  List<Widget> beneath = const <Widget>[],
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(
+  SizedBox.expand(
+    child: Stack(children: <Widget>[...beneath, ?sheet]),
+  ),
+  appearance: appearance,
+);
+
+/// A focusable control, 40 × 20.
+Widget _control(FocusNode node) => Focus(focusNode: node, child: const SizedBox(width: 40, height: 20));
+
+Widget _controls(List<FocusNode> nodes) =>
+    Row(mainAxisSize: MainAxisSize.min, children: <Widget>[for (final FocusNode node in nodes) _control(node)]);
+
+/// The scrim's fade: the outermost `FadeTransition` of the sheet.
+double _scrimOpacity(WidgetTester tester) => tester
+    .widget<FadeTransition>(find.descendant(of: find.byType(ZsSheet), matching: find.byType(FadeTransition)).first)
+    .opacity
+    .value;
+
+Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+List<FocusNode> _nodes(int count) {
+  final nodes = <FocusNode>[for (var i = 0; i < count; i++) FocusNode(debugLabel: 'control $i')];
+  addTearDown(() {
+    for (final node in nodes) {
+      node.dispose();
+    }
+  });
+  return nodes;
 }

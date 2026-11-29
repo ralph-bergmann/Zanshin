@@ -35,150 +35,6 @@ import 'graph_harness.dart';
 
 const _pause = Duration(milliseconds: 160);
 
-/// `k0` (@) … `k3`, newest first; `k1` is Lena König's "Fix cache"; [extra] adds `hid1` (what `all()` shows more).
-GraphLayout _layout({bool extra = false, String op = 'op1', String hidden = 'hid1'}) {
-  final keys = <String>['k0', 'k1', 'k2', 'k3', if (extra) hidden];
-  return handLayout(
-    <(String, int, int)>[for (var i = 0; i < keys.length; i++) (keys[i], keys.length - 1 - i, 0)],
-    edges: <(int, int)>[for (var i = 0; i + 1 < keys.length; i++) (i, i + 1)],
-    workingCopy: 0,
-    commitIds: <String>[for (final String k in keys) 'c$k'],
-    prefixLengths: <int>[for (final _ in keys) 2],
-    operationId: extra ? 'op-all' : op,
-    contents: <GraphCommitContent?>[
-      for (final String k in keys)
-        GraphCommitContent(
-          subject: k == 'k1' ? 'Fix cache' : 'Work $k',
-          // k3 has no author: its row reads the date alone.
-          authorName: k == 'k1' ? 'Lena König' : (k == 'k3' ? '' : 'Ralph'),
-          authorEmail: k == 'k1' ? 'lena@x.org' : (k == 'k3' ? '' : 'ralph@x.org'),
-          // Two days before the rig's clock.
-          timestampMs: k == 'k1' || k == 'k3' ? DateTime.utc(2026, 10, 29).millisecondsSinceEpoch : null,
-        ),
-    ],
-  );
-}
-
-class _Rig {
-  _Rig({GraphShownView view = GraphShownView.defaultSearch, List<GraphRecent>? recent, this.settings, this.onEdit}) {
-    source.respond = respond;
-    store = MemoryGraphSearchStore(view: view, recent: recent);
-    search = GraphSearchController(model: model, source: searchSource, store: store, settings: settings);
-    model.init(source, actions: actions, clock: () => DateTime.utc(2026, 10, 31), revset: search.revset);
-  }
-
-  /// The runner's actions; [_GatedActions.gate] holds one running (Story 10.47).
-  final actions = _GatedActions();
-
-  /// The jj log configurations (Story 10.22), or none.
-  final ValueNotifier<AppSettings>? settings;
-
-  /// Edit Configurations…, or null (disabled).
-  final VoidCallback? onEdit;
-
-  final source = ScriptedGraphSource();
-  final searchSource = FakeGraphSearchSource();
-  final model = GraphViewModel();
-  final shell = ShellController();
-  final other = ZsTextEditingController();
-  final plain = FocusNode(debugLabel: 'plain');
-  late final MemoryGraphSearchStore store;
-  late final GraphSearchController search;
-
-  GraphLayout Function(GraphRequest request) respond = (request) => _layout(extra: request.revset == 'all()');
-
-  Widget host() => shellHost(
-    GraphSearchShortcuts(
-      search: search,
-      child: Focus(
-        focusNode: plain,
-        child: FloatingShell(
-          controller: shell,
-          graph: GraphView(model: model),
-          view: GraphSearchField(search: search, onEditConfigurations: onEdit),
-          newChange: SizedBox(
-            width: 120,
-            child: ZsTextField(controller: other, label: 'Other'),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  void dispose() {
-    search.dispose();
-    settings?.dispose();
-    model.dispose();
-    shell.dispose();
-    other.dispose();
-    plain.dispose();
-  }
-}
-
-/// [RecordingGraphActions] whose runs wait on [gate] while it is set.
-class _GatedActions extends RecordingGraphActions {
-  Completer<void>? gate;
-
-  @override
-  Future<MutationResult> run(GraphAction action) async {
-    await gate?.future;
-    return super.run(action);
-  }
-}
-
-final _rigs = <_Rig>[];
-
-Future<_Rig> _start(
-  WidgetTester tester, {
-  Size window = shellWindow,
-  GraphShownView? view,
-  List<GraphRecent>? recent,
-  ValueNotifier<AppSettings>? settings,
-  VoidCallback? onEdit,
-}) async {
-  useShellWindow(tester, window);
-  final rig = _Rig(view: view ?? GraphShownView.defaultSearch, recent: recent, settings: settings, onEdit: onEdit);
-  _rigs.add(rig);
-  await tester.pumpWidget(rig.host());
-  await tester.pump();
-  return rig;
-}
-
-void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      await body(tester);
-      await tester.pumpWidget(const SizedBox());
-      for (final _Rig rig in _rigs) {
-        rig.dispose();
-      }
-      _rigs.clear();
-    });
-
-Finder _tooltip(String message) => find.byWidgetPredicate((w) => w is ZsTooltip && w.message == message);
-
-/// The sentences of a ref row's New change here and Track tooltips, above their commands.
-const _newHereTip = 'Starts an empty change on top of the commit this points at.';
-const _trackBookmarkTip =
-    'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).';
-const _trackTagTip = 'Makes a local tag of this name follow this remote one: a fetch moves it.';
-Finder _field() => find.descendant(of: find.byType(GraphSearchField), matching: find.byType(TextField));
-String _fieldText(WidgetTester tester) => tester.widget<TextField>(_field()).controller!.text;
-Finder _pill() => find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == 'graph-search-pill');
-List<ZsFieldListRow> _rows(WidgetTester tester) =>
-    tester.widgetList<ZsFieldListRow>(find.byType(ZsFieldListRow)).toList();
-
-Future<void> _type(WidgetTester tester, String text) async {
-  await tester.enterText(_field(), text);
-  await tester.pump();
-  await tester.pump(_pause);
-  await tester.pump();
-}
-
-Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(key);
-  await tester.pump();
-}
-
 void main() {
   setUpIconRegistry();
   tearDown(ZsTooltip.resetWarmWindow);
@@ -1337,4 +1193,148 @@ void main() {
     expect(settings.value.projects.projects.map((p) => p.path), <String>['/a', '/b']);
     unawaited(Future<void>.value());
   });
+}
+
+class _Rig {
+  _Rig({GraphShownView view = GraphShownView.defaultSearch, List<GraphRecent>? recent, this.settings, this.onEdit}) {
+    source.respond = respond;
+    store = MemoryGraphSearchStore(view: view, recent: recent);
+    search = GraphSearchController(model: model, source: searchSource, store: store, settings: settings);
+    model.init(source, actions: actions, clock: () => DateTime.utc(2026, 10, 31), revset: search.revset);
+  }
+
+  /// The runner's actions; [_GatedActions.gate] holds one running (Story 10.47).
+  final actions = _GatedActions();
+
+  /// The jj log configurations (Story 10.22), or none.
+  final ValueNotifier<AppSettings>? settings;
+
+  /// Edit Configurations…, or null (disabled).
+  final VoidCallback? onEdit;
+
+  final source = ScriptedGraphSource();
+  final searchSource = FakeGraphSearchSource();
+  final model = GraphViewModel();
+  final shell = ShellController();
+  final other = ZsTextEditingController();
+  final plain = FocusNode(debugLabel: 'plain');
+  late final MemoryGraphSearchStore store;
+  late final GraphSearchController search;
+
+  GraphLayout Function(GraphRequest request) respond = (request) => _layout(extra: request.revset == 'all()');
+
+  Widget host() => shellHost(
+    GraphSearchShortcuts(
+      search: search,
+      child: Focus(
+        focusNode: plain,
+        child: FloatingShell(
+          controller: shell,
+          graph: GraphView(model: model),
+          view: GraphSearchField(search: search, onEditConfigurations: onEdit),
+          newChange: SizedBox(
+            width: 120,
+            child: ZsTextField(controller: other, label: 'Other'),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  void dispose() {
+    search.dispose();
+    settings?.dispose();
+    model.dispose();
+    shell.dispose();
+    other.dispose();
+    plain.dispose();
+  }
+}
+
+/// [RecordingGraphActions] whose runs wait on [gate] while it is set.
+class _GatedActions extends RecordingGraphActions {
+  Completer<void>? gate;
+
+  @override
+  Future<MutationResult> run(GraphAction action) async {
+    await gate?.future;
+    return super.run(action);
+  }
+}
+
+final _rigs = <_Rig>[];
+
+/// `k0` (@) … `k3`, newest first; `k1` is Lena König's "Fix cache"; [extra] adds `hid1` (what `all()` shows more).
+GraphLayout _layout({bool extra = false, String op = 'op1', String hidden = 'hid1'}) {
+  final keys = <String>['k0', 'k1', 'k2', 'k3', if (extra) hidden];
+  return handLayout(
+    <(String, int, int)>[for (var i = 0; i < keys.length; i++) (keys[i], keys.length - 1 - i, 0)],
+    edges: <(int, int)>[for (var i = 0; i + 1 < keys.length; i++) (i, i + 1)],
+    workingCopy: 0,
+    commitIds: <String>[for (final String k in keys) 'c$k'],
+    prefixLengths: <int>[for (final _ in keys) 2],
+    operationId: extra ? 'op-all' : op,
+    contents: <GraphCommitContent?>[
+      for (final String k in keys)
+        GraphCommitContent(
+          subject: k == 'k1' ? 'Fix cache' : 'Work $k',
+          // k3 has no author: its row reads the date alone.
+          authorName: k == 'k1' ? 'Lena König' : (k == 'k3' ? '' : 'Ralph'),
+          authorEmail: k == 'k1' ? 'lena@x.org' : (k == 'k3' ? '' : 'ralph@x.org'),
+          // Two days before the rig's clock.
+          timestampMs: k == 'k1' || k == 'k3' ? DateTime.utc(2026, 10, 29).millisecondsSinceEpoch : null,
+        ),
+    ],
+  );
+}
+
+Future<_Rig> _start(
+  WidgetTester tester, {
+  Size window = shellWindow,
+  GraphShownView? view,
+  List<GraphRecent>? recent,
+  ValueNotifier<AppSettings>? settings,
+  VoidCallback? onEdit,
+}) async {
+  useShellWindow(tester, window);
+  final rig = _Rig(view: view ?? GraphShownView.defaultSearch, recent: recent, settings: settings, onEdit: onEdit);
+  _rigs.add(rig);
+  await tester.pumpWidget(rig.host());
+  await tester.pump();
+  return rig;
+}
+
+void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(description, (tester) async {
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      for (final _Rig rig in _rigs) {
+        rig.dispose();
+      }
+      _rigs.clear();
+    });
+
+/// The sentences of a ref row's New change here and Track tooltips, above their commands.
+const _newHereTip = 'Starts an empty change on top of the commit this points at.';
+const _trackBookmarkTip =
+    'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).';
+const _trackTagTip = 'Makes a local tag of this name follow this remote one: a fetch moves it.';
+Finder _tooltip(String message) => find.byWidgetPredicate((w) => w is ZsTooltip && w.message == message);
+Finder _field() => find.descendant(of: find.byType(GraphSearchField), matching: find.byType(TextField));
+String _fieldText(WidgetTester tester) => tester.widget<TextField>(_field()).controller!.text;
+Finder _pill() => find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == 'graph-search-pill');
+
+List<ZsFieldListRow> _rows(WidgetTester tester) =>
+    tester.widgetList<ZsFieldListRow>(find.byType(ZsFieldListRow)).toList();
+
+Future<void> _type(WidgetTester tester, String text) async {
+  await tester.enterText(_field(), text);
+  await tester.pump();
+  await tester.pump(_pause);
+  await tester.pump();
+}
+
+Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pump();
 }

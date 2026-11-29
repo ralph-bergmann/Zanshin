@@ -26,17 +26,6 @@ import '../../helpers/shell_host.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
 
-List<Operation> _log(int count) => <Operation>[for (var i = 0; i < count; i++) testOperation(i, now: _now)];
-
-Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
-
-ZsButton _buttonOf(WidgetTester tester, String identifier) => tester.widget<ZsButton>(_button(identifier));
-
-ZsTooltip _tooltipOf(WidgetTester tester, String identifier) =>
-    tester.widget<ZsTooltip>(find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first);
-
-final Finder _rows = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('operation ') ?? false));
-
 void main() {
   setUpIconRegistry();
   final AppLocalizations strings = platformStrings();
@@ -456,3 +445,14 @@ void main() {
     controller.dispose();
   });
 }
+
+List<Operation> _log(int count) => <Operation>[for (var i = 0; i < count; i++) testOperation(i, now: _now)];
+
+Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
+
+ZsButton _buttonOf(WidgetTester tester, String identifier) => tester.widget<ZsButton>(_button(identifier));
+
+final Finder _rows = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('operation ') ?? false));
+
+ZsTooltip _tooltipOf(WidgetTester tester, String identifier) =>
+    tester.widget<ZsTooltip>(find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first);

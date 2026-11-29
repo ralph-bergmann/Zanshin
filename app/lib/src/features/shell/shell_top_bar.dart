@@ -184,18 +184,6 @@ class _RenderTopBarGrid extends RenderBox with SlottedContainerRenderObjectMixin
   RenderBox? get _view => childForSlot(_BarSlot.view);
   RenderBox? get _action => childForSlot(_BarSlot.action);
 
-  /// The column widths for a box [width] wide (see [_TopBarGrid]).
-  ({double col1, double col2, double col3}) _columns(double width, double l, double c, double r) {
-    final double free = width - 2 * _gap - l - r;
-    if (free < 0) {
-      return (col1: l, col2: 0, col3: r);
-    }
-    final double col2 = math.min(free, c);
-    final double s = width - 2 * _gap - col2;
-    final double col1 = r > s / 2 ? s - r : math.max(l, s / 2);
-    return (col1: col1, col2: col2, col3: s - col1);
-  }
-
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(Size(constraints.maxWidth, _height));
 
@@ -255,5 +243,17 @@ class _RenderTopBarGrid extends RenderBox with SlottedContainerRenderObjectMixin
       }
     }
     return false;
+  }
+
+  /// The column widths for a box [width] wide (see [_TopBarGrid]).
+  ({double col1, double col2, double col3}) _columns(double width, double l, double c, double r) {
+    final double free = width - 2 * _gap - l - r;
+    if (free < 0) {
+      return (col1: l, col2: 0, col3: r);
+    }
+    final double col2 = math.min(free, c);
+    final double s = width - 2 * _gap - col2;
+    final double col1 = r > s / 2 ? s - r : math.max(l, s / 2);
+    return (col1: col1, col2: col2, col3: s - col1);
   }
 }

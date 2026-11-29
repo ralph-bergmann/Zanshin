@@ -213,6 +213,12 @@ class ZsMenuPanelController extends ChangeNotifier {
   }
 
   final _focus = FocusNode(debugLabel: 'ZsMenuPanel');
+  final _subControllers = <int, MenuController>{};
+
+  /// The open submenu's panel, to measure the safe triangle; a new key per opening, so a submenu reopened by key
+  /// takes focus and its first row.
+  final _subKeys = <int, GlobalKey>{};
+  final _blinkTimers = <Timer>[];
   var _hiValue = -1;
   var _entries = const <ZsMenuEntry>[];
   var _closing = false;
@@ -228,17 +234,11 @@ class ZsMenuPanelController extends ChangeNotifier {
 
   /// Whether the open submenu took focus (opened by key) and highlights its first row.
   var _subByKey = false;
-  final _subControllers = <int, MenuController>{};
-
-  /// The open submenu's panel, to measure the safe triangle; a new key per opening, so a submenu reopened by key
-  /// takes focus and its first row.
-  final _subKeys = <int, GlobalKey>{};
   Timer? _subTimer;
   Offset? _lastPointer;
 
   var _typed = '';
   Timer? _typeTimer;
-  final _blinkTimers = <Timer>[];
 
   // A microtask, a post-frame callback or a timer may still run after the panel is gone.
   var _disposed = false;

@@ -18,16 +18,6 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../helpers/fake_windows.dart';
 
-Widget _nothing(BuildContext context) => const SizedBox.shrink();
-
-const DialogWindowSpec _settings = settingsWindowSpec;
-
-const _configurations = DialogWindowSpec(
-  size: Size(880, 580),
-  constraints: BoxConstraints(minWidth: 820, minHeight: 460),
-  level: WindowLevel.floatingWhileActive,
-);
-
 void main() {
   late bool windowingWasEnabled;
 
@@ -853,6 +843,16 @@ void main() {
     expect(projects.contentSize, const Size(850, 550), reason: 'the minimum is 850 × 550');
   });
 }
+
+const DialogWindowSpec _settings = settingsWindowSpec;
+
+const _configurations = DialogWindowSpec(
+  size: Size(880, 580),
+  constraints: BoxConstraints(minWidth: 820, minHeight: 460),
+  level: WindowLevel.floatingWhileActive,
+);
+
+Widget _nothing(BuildContext context) => const SizedBox.shrink();
 
 /// A dialog that follows the project window, standing in for a `RememberedDialogWindowController`, which needs a
 /// native window; only [follow] is used.

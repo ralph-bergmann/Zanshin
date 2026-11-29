@@ -105,17 +105,6 @@ class _PushWindowStandIn extends StatelessWidget {
   );
 }
 
-GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{
-  for (final String remote in request.remotes ?? const <String>['origin'])
-    remote: <PushRef>[if (request.mode != PushMode.deleted) pushRef('main')],
-});
-
-Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
-
-/// The footer's command, every line of it.
-String? _command(WidgetTester tester) =>
-    tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data;
-
 void main() {
   setUpIconRegistry();
 
@@ -501,6 +490,11 @@ void main() {
         tip.message,
         'Keeps your bookmark in step with main@origin, so the push can move it (Git: upstream tracking).',
       );
+      // The chip stands at the refusal's start edge at its own width, not stretched across the column.
+      final Rect refusalRect = tester.getRect(_id('push-row-bookmark-main-refused'));
+      final Rect chipRect = tester.getRect(_id('push-fix-bookmark-main'));
+      expect(chipRect.left, refusalRect.left);
+      expect(chipRect.width, lessThan(refusalRect.width));
 
       await tester.tap(find.text('Track main@origin'));
       await tester.pump();
@@ -1215,3 +1209,14 @@ void main() {
     none.dispose();
   });
 }
+
+GitPushResult _bare(PushRequest request) => pushResult(<String, List<PushRef>>{
+  for (final String remote in request.remotes ?? const <String>['origin'])
+    remote: <PushRef>[if (request.mode != PushMode.deleted) pushRef('main')],
+});
+
+Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
+
+/// The footer's command, every line of it.
+String? _command(WidgetTester tester) =>
+    tester.widget<Text>(find.byKey(const ValueKey<String>('push-command-text'))).data;

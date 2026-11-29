@@ -309,17 +309,9 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     return _uniform = UniformRows(_layout, _metrics);
   }
 
-  Offset get _scroll => Offset(horizontalOffset.pixels, verticalOffset.pixels);
-
   /// The content size: the plane plus the insets.
   Size get contentSize =>
       Size(_insets.horizontal + _metrics.planeWidth(_layout.colCount), _insets.vertical + vertical.contentHeight);
-
-  /// The unobscured part of the viewport: inside the insets, or the whole viewport when they leave nothing.
-  Rect get _unobscured {
-    final Rect inside = _insets.deflateRect(Offset.zero & size);
-    return inside.width > 0 && inside.height > 0 ? inside : Offset.zero & size;
-  }
 
   /// The visible cards in paint order: base, then `@`, then selected, then hovered or pinned (GC:73-77).
   List<RenderBox> get paintOrder {
@@ -350,9 +342,12 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   @override
   bool get validForMouseTracker => attached;
 
-  void _markGeometryChanged() {
-    _geometryChanged = true;
-    markNeedsLayout();
+  Offset get _scroll => Offset(horizontalOffset.pixels, verticalOffset.pixels);
+
+  /// The unobscured part of the viewport: inside the insets, or the whole viewport when they leave nothing.
+  Rect get _unobscured {
+    final Rect inside = _insets.deflateRect(Offset.zero & size);
+    return inside.width > 0 && inside.height > 0 ? inside : Offset.zero & size;
   }
 
   /// [node]'s card rect in content coordinates (scroll coordinates: the insets included).
@@ -362,10 +357,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     _metrics.cardWidth,
     _metrics.cardHeight,
   );
-
-  // ScrollCacheExtent's own pixel conversion is private.
-  double _cacheFor(double extent) =>
-      scrollCacheExtent.style == CacheExtentStyle.viewport ? scrollCacheExtent.value * extent : scrollCacheExtent.value;
 
   @override
   void layoutChildSequence() {
@@ -445,6 +436,106 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       nodes: nodes,
     );
   }
+
+  /// [key]'s transition effect now (its place's), null at rest or when absent.
+  @visibleForTesting
+  ({Offset shift, double scale, double alpha})? transitionEffectOf(String key) {
+    final int? node = _layout.placeOfKey(key);
+    return node == null ? null : _fxOf(node);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // The base paint returns early without children and keeps _paintChildren private, so own the clip.
+    _clipLayer.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      _paintContents,
+      clipBehavior: clipBehavior,
+      oldLayer: _clipLayer.layer,
+    );
+  }
+
+  @override
+  bool hitTestSelf(Offset position) => true;
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    _childHit = false;
+    for (final RenderBox child in paintOrder.reversed) {
+      final TwoDimensionalViewportParentData data = parentDataOf(child);
+      final ({Offset shift, double scale, double alpha})? fx = _fxOf(data.vicinity.yIndex);
+      // A card in a transition is hit where it paints.
+      final bool hit = fx == null
+          ? result.addWithPaintOffset(
+              offset: data.paintOffset,
+              position: position,
+              hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+            )
+          : result.addWithPaintTransform(
+              transform: _childTransform(child, fx),
+              position: position,
+              hitTest: (result, transformed) => child.hitTest(result, position: transformed),
+            );
+      if (hit) {
+        return _childHit = true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_childTransform(child, _fxOf(parentDataOf(child).vicinity.yIndex)));
+
+  @override
+  Rect? describeSemanticsClip(RenderObject? child) {
+    final double cacheX = _cacheFor(size.width);
+    final double cacheY = _cacheFor(size.height);
+    // Every mounted card keeps a (hidden) node: a card is mounted when its rect inflated by the overhang meets it.
+    return Rect.fromLTRB(-cacheX, -cacheY, size.width + cacheX, size.height + cacheY).inflate(graphCardOverhang);
+  }
+
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) => clipBehavior == Clip.none ? null : Offset.zero & size;
+
+  /// Whether [position] (local) lies on a card.
+  bool isOnCard(Offset position) {
+    final Offset plane = position + _scroll - _insets.topLeft;
+    // A card dimmed to 0 is neither painted nor hit, so it is empty canvas.
+    return vertical.visibleNodes(Rect.fromLTWH(plane.dx, plane.dy, 0, 0), 0).any((node) => _opacity(node) > 0);
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerScrollEvent && event.scrollDelta.dx != 0 && event.scrollDelta.dy != 0) {
+      // The viewport sits below both inner Scrollables, so it registers first and wins: a single Scrollable would
+      // drop the other axis.
+      GestureBinding.instance.pointerSignalResolver.register(event, _scrollBoth);
+    } else if (event is PointerDownEvent && !_childHit) {
+      _pan.addPointer(event);
+    }
+  }
+
+  @override
+  void dispose() {
+    _clipLayer.layer = null;
+    _pan.dispose();
+    if (identical(_controller?._viewport, this)) {
+      _controller?._viewport = null;
+    }
+    super.dispose();
+  }
+
+  void _markGeometryChanged() {
+    _geometryChanged = true;
+    markNeedsLayout();
+  }
+
+  // ScrollCacheExtent's own pixel conversion is private.
+  double _cacheFor(double extent) =>
+      scrollCacheExtent.style == CacheExtentStyle.viewport ? scrollCacheExtent.value * extent : scrollCacheExtent.value;
 
   /// Applies a new [transition] of the layout being laid out, once: the screen-space deltas of the cards [laidOut]
   /// now and of the cards that were on screen in the last pass, from the last pass's rects (a running transition is
@@ -574,13 +665,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
         final double a = part(graphArrivalFade, graphArrivalDelay);
         return a >= 1 ? null : (shift: Offset.zero, scale: 1, alpha: motion.easeState.transform(a));
     }
-  }
-
-  /// [key]'s transition effect now (its place's), null at rest or when absent.
-  @visibleForTesting
-  ({Offset shift, double scale, double alpha})? transitionEffectOf(String key) {
-    final int? node = _layout.placeOfKey(key);
-    return node == null ? null : _fxOf(node);
   }
 
   /// [child]'s paint transform from the viewport's origin: its paint offset, shifted and scaled by its effect.
@@ -727,19 +811,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   double _opacity(int node) => _opacityOf?.call(node) ?? 1;
 
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    // The base paint returns early without children and keeps _paintChildren private, so own the clip.
-    _clipLayer.layer = context.pushClipRect(
-      needsCompositing,
-      offset,
-      Offset.zero & size,
-      _paintContents,
-      clipBehavior: clipBehavior,
-      oldLayer: _clipLayer.layer,
-    );
-  }
-
   void _paintContents(PaintingContext context, Offset offset) {
     final Offset scroll = _scroll;
     final Offset origin = offset + _insets.topLeft - scroll;
@@ -774,49 +845,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     _paintOverlay?.call(context, origin, visible);
   }
 
-  @override
-  bool hitTestSelf(Offset position) => true;
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    _childHit = false;
-    for (final RenderBox child in paintOrder.reversed) {
-      final TwoDimensionalViewportParentData data = parentDataOf(child);
-      final ({Offset shift, double scale, double alpha})? fx = _fxOf(data.vicinity.yIndex);
-      // A card in a transition is hit where it paints.
-      final bool hit = fx == null
-          ? result.addWithPaintOffset(
-              offset: data.paintOffset,
-              position: position,
-              hitTest: (result, transformed) => child.hitTest(result, position: transformed),
-            )
-          : result.addWithPaintTransform(
-              transform: _childTransform(child, fx),
-              position: position,
-              hitTest: (result, transformed) => child.hitTest(result, position: transformed),
-            );
-      if (hit) {
-        return _childHit = true;
-      }
-    }
-    return false;
-  }
-
-  @override
-  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
-      transform.multiply(_childTransform(child, _fxOf(parentDataOf(child).vicinity.yIndex)));
-
-  @override
-  Rect? describeSemanticsClip(RenderObject? child) {
-    final double cacheX = _cacheFor(size.width);
-    final double cacheY = _cacheFor(size.height);
-    // Every mounted card keeps a (hidden) node: a card is mounted when its rect inflated by the overhang meets it.
-    return Rect.fromLTRB(-cacheX, -cacheY, size.width + cacheX, size.height + cacheY).inflate(graphCardOverhang);
-  }
-
-  @override
-  Rect? describeApproximatePaintClip(RenderObject child) => clipBehavior == Clip.none ? null : Offset.zero & size;
-
   String? _keyAt(Offset local) {
     final card = Rect.fromLTWH(graphCardOverhang, graphCardOverhang, _metrics.cardWidth, _metrics.cardHeight);
     for (final RenderBox child in paintOrder.reversed) {
@@ -828,24 +856,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       }
     }
     return null;
-  }
-
-  /// Whether [position] (local) lies on a card.
-  bool isOnCard(Offset position) {
-    final Offset plane = position + _scroll - _insets.topLeft;
-    // A card dimmed to 0 is neither painted nor hit, so it is empty canvas.
-    return vertical.visibleNodes(Rect.fromLTWH(plane.dx, plane.dy, 0, 0), 0).any((node) => _opacity(node) > 0);
-  }
-
-  @override
-  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerScrollEvent && event.scrollDelta.dx != 0 && event.scrollDelta.dy != 0) {
-      // The viewport sits below both inner Scrollables, so it registers first and wins: a single Scrollable would
-      // drop the other axis.
-      GestureBinding.instance.pointerSignalResolver.register(event, _scrollBoth);
-    } else if (event is PointerDownEvent && !_childHit) {
-      _pan.addPointer(event);
-    }
   }
 
   void _scrollBoth(PointerSignalEvent event) {
@@ -877,16 +887,6 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   void _cancelPan() {
     _panning = false;
     markNeedsPaint();
-  }
-
-  @override
-  void dispose() {
-    _clipLayer.layer = null;
-    _pan.dispose();
-    if (identical(_controller?._viewport, this)) {
-      _controller?._viewport = null;
-    }
-    super.dispose();
   }
 }
 

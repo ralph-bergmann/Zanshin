@@ -47,10 +47,6 @@ class ProjectCapsule extends StatelessWidget {
   /// The menu's gap below the capsule (`top:calc(100% + 10px)`, DS ui_kits/desktop/kit.css:41).
   static const double menuGap = 10;
 
-  /// Where the menu opens, from the capsule's top left: [menuGap] below the capsule's `--chrome-h`, at its left edge
-  /// (`top:calc(100% + 10px);left:0`, DS ui_kits/desktop/kit.css:41).
-  static Offset menuPositionOf(BuildContext context) => Offset(0, ZsMetrics.of(context).chromeH + menuGap);
-
   /// The menu's width (`.zs-pm{width:300px}`, DS components/menus/menus.css:57).
   static const double menuWidth = 300;
 
@@ -62,6 +58,10 @@ class ProjectCapsule extends StatelessWidget {
 
   /// The bookmark column without a bookmark (design question (b)).
   static const noBookmark = '—';
+
+  /// Where the menu opens, from the capsule's top left: [menuGap] below the capsule's `--chrome-h`, at its left edge
+  /// (`top:calc(100% + 10px);left:0`, DS ui_kits/desktop/kit.css:41).
+  static Offset menuPositionOf(BuildContext context) => Offset(0, ZsMetrics.of(context).chromeH + menuGap);
 
   /// The open project.
   final ProjectEntry project;

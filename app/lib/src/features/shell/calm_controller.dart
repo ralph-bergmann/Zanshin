@@ -77,6 +77,12 @@ class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase
     return CalmHold(() => _holds--);
   }
 
+  @override
+  void dispose() {
+    _return?.cancel();
+    super.dispose();
+  }
+
   void _end() {
     _return?.cancel();
     _return = null;
@@ -85,12 +91,6 @@ class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase
       _value = CalmPhase.rest;
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _return?.cancel();
-    super.dispose();
   }
 }
 

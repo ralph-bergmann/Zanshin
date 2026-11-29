@@ -14,31 +14,6 @@ import '../helpers/zs_host.dart';
 
 final _pill = RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 30, 18), const Radius.circular(9));
 
-RRect _knob(double x, {double width = 12}) =>
-    RRect.fromRectAndRadius(Rect.fromLTWH(x, 3, width, 12), const Radius.circular(6));
-
-Widget _switch({
-  required bool value,
-  ValueChanged<bool>? onChanged,
-  ZsAppearance appearance = const ZsAppearance(),
-  Set<WidgetState> states = const <WidgetState>{},
-  FocusNode? focusNode,
-}) {
-  final controller = WidgetStatesController(states);
-  addTearDown(controller.dispose);
-  return zsHost(
-    ZsSwitch(
-      value: value,
-      onChanged: onChanged ?? (_) {},
-      label: 'Group stacks',
-      statesController: controller,
-      focusNode: focusNode,
-      identifier: 'switch',
-    ),
-    appearance: appearance,
-  );
-}
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -150,4 +125,29 @@ void main() {
     await hover(tester, find.byType(ZsSwitch));
     expect(activeCursor(), SystemMouseCursors.basic);
   });
+}
+
+RRect _knob(double x, {double width = 12}) =>
+    RRect.fromRectAndRadius(Rect.fromLTWH(x, 3, width, 12), const Radius.circular(6));
+
+Widget _switch({
+  required bool value,
+  ValueChanged<bool>? onChanged,
+  ZsAppearance appearance = const ZsAppearance(),
+  Set<WidgetState> states = const <WidgetState>{},
+  FocusNode? focusNode,
+}) {
+  final controller = WidgetStatesController(states);
+  addTearDown(controller.dispose);
+  return zsHost(
+    ZsSwitch(
+      value: value,
+      onChanged: onChanged ?? (_) {},
+      label: 'Group stacks',
+      statesController: controller,
+      focusNode: focusNode,
+      identifier: 'switch',
+    ),
+    appearance: appearance,
+  );
 }

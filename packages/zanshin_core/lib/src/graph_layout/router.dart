@@ -359,6 +359,21 @@ final class RouteGeometry {
   factory RouteGeometry.compute(RouteClasses classes, RouteMetrics metrics) =>
       _GeometryBuilder(classes, metrics).build();
 
+  /// The first index of the ascending [list] whose value is ≥ [x].
+  static int _lowerBound(Float64List list, double x) {
+    var lo = 0;
+    int hi = list.length;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (list[mid] < x) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   /// The per-layout stage this geometry was computed from.
   final RouteClasses classes;
 
@@ -480,21 +495,6 @@ final class RouteGeometry {
     }
     return out.finish();
   }
-
-  /// The first index of the ascending [list] whose value is ≥ [x].
-  static int _lowerBound(Float64List list, double x) {
-    var lo = 0;
-    int hi = list.length;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (list[mid] < x) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
-  }
 }
 
 /// The bridges of one window ([RouteGeometry.bridges]): per crossing its point, the two edges and
@@ -604,13 +604,15 @@ final class _RunBuffer {
 /// One shape's stretches before tracks and ports: verticals (doubled position, top, bottom) and
 /// horizontals (y, left, right position). At most 4 and 3.
 final class _ShapeRuns {
+  static bool _crosses(int q, double top, double bottom, double y, int left, int right) =>
+      left < q && q < right && top < y && y < bottom;
   final vq = Int32List(4);
   final vTop = Float64List(4);
   final vBottom = Float64List(4);
-  var verticals = 0;
   final hy = Float64List(3);
   final hLeft = Int32List(3);
   final hRight = Int32List(3);
+  var verticals = 0;
   var horizontals = 0;
 
   void clear() {
@@ -653,9 +655,6 @@ final class _ShapeRuns {
     }
     return count;
   }
-
-  static bool _crosses(int q, double top, double bottom, double y, int left, int right) =>
-      left < q && q < right && top < y && y < bottom;
 }
 
 /// How many stretches a shape crosses: per doubled position the sorted y's of the horizontal runs
@@ -742,6 +741,21 @@ final class _CrossingIndex {
     fill(vb, vBottoms);
   }
 
+  /// The first index in [from, to) of the ascending [list] whose value is ≥ [x] (> [x] with [orEqual]).
+  static int _bound(Float64List list, int from, int to, double x, {required bool orEqual}) {
+    var lo = from;
+    var hi = to;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (orEqual ? list[mid] <= x : list[mid] < x) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   final Int32List hStarts;
   late final Float64List hYs;
   final Int32List vStarts;
@@ -768,21 +782,6 @@ final class _CrossingIndex {
     }
     return total;
   }
-
-  /// The first index in [from, to) of the ascending [list] whose value is ≥ [x] (> [x] with [orEqual]).
-  static int _bound(Float64List list, int from, int to, double x, {required bool orEqual}) {
-    var lo = from;
-    var hi = to;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (orEqual ? list[mid] <= x : list[mid] < x) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
-  }
 }
 
 /// The geometry stage's working state: the phases of docs/graph-layout.md §14.3 for one W and H.
@@ -796,6 +795,23 @@ final class _GeometryBuilder {
       lift = _lift * m.gapY,
       n = c.nodeRows.length,
       e = c.edgeFroms.length;
+
+  static const _inset = 0.5;
+
+  /// m ports inner → outer: [step] apart while they fit, squeezed to [min], then the overflow shares the outermost
+  /// port. Port [k] of [count].
+  static double _fan(int count, double first, double step, double min, double max, int k) {
+    if (count <= 1) {
+      return first;
+    }
+    final double span = _max(0, max - first);
+    final double st = _min(step, span / (count - 1));
+    if (st >= min) {
+      return first + k * st;
+    }
+    final int own = (span / min).floor();
+    return first + (k < own ? k : own) * min;
+  }
 
   final RouteClasses c;
   final RouteMetrics m;
@@ -826,10 +842,6 @@ final class _GeometryBuilder {
   final _detourRuns = <int>[];
   final _detourGutters = <int>[];
 
-  /// The two ends of the band [_band] found last.
-  double _bandLo = 0;
-  double _bandHi = 0;
-
   /// The runs of the final shapes (a CSR by edge, from the parent's end) and their final levels.
   late final Int32List edgeRun;
   late final Int32List runEdge;
@@ -842,19 +854,6 @@ final class _GeometryBuilder {
   late final Float64List runHi;
   late final Float64List runWish;
   late final Float64List runY;
-
-  var unavoidableCrossings = 0;
-  var tightFans = 0;
-
-  /// Scratch of the cluster placement, grown to the largest cluster.
-  var _rest = Int32List(16);
-  var _order = Int32List(16);
-  var _blocked = Int32List(16);
-  var _done = Uint8List(16);
-  var _share = Float64List(16);
-  var _tight = Float64List(16);
-  var _levels = Float64List(16);
-  var _members = Int32List(16);
 
   /// Per edge: exit x, entry x, gutter x (with its slot).
   late final xo = Float64List(e);
@@ -883,6 +882,23 @@ final class _GeometryBuilder {
   late final extraIn = Uint8List(e);
   late final extraOut = Uint8List(e);
 
+  /// The two ends of the band [_band] found last.
+  double _bandLo = 0;
+  double _bandHi = 0;
+
+  var unavoidableCrossings = 0;
+  var tightFans = 0;
+
+  /// Scratch of the cluster placement, grown to the largest cluster.
+  var _rest = Int32List(16);
+  var _order = Int32List(16);
+  var _blocked = Int32List(16);
+  var _done = Uint8List(16);
+  var _share = Float64List(16);
+  var _tight = Float64List(16);
+  var _levels = Float64List(16);
+  var _members = Int32List(16);
+
   RouteGeometry build() {
     _positions();
     _shapes();
@@ -900,6 +916,49 @@ final class _GeometryBuilder {
     final (Int32List portStarts, Float64List portXs) = _ports();
     _gutterSlots();
     return _finish(portStarts, portXs, unsettled);
+  }
+
+  /// The stretches of the shape ([points], first run [run], gutter position [gutter]) of edge [k], into [out].
+  void shapeRuns(int k, int points, int run, int gutter, _ShapeRuns out) {
+    final int p = c.edgeFroms[k];
+    final int ch = c.edgeTos[k];
+    final int q0 = 2 * c.nodeCols[p];
+    final int q1 = 2 * c.nodeCols[ch];
+    final double ay = y[p];
+    final double by = y[ch] + h;
+    final Float64List levels = runs.level;
+    out.clear();
+    switch (points) {
+      case 2:
+        out.vertical(q0, by, ay);
+      case 4:
+        final double l = levels[run];
+        out
+          ..vertical(q0, l, ay)
+          ..horizontal(l, q0, q1)
+          ..vertical(q1, by, l);
+      case 6:
+        final double t = levels[run];
+        final double b = levels[run + 1];
+        out
+          ..vertical(q0, t, ay)
+          ..horizontal(t, q0, gutter)
+          ..vertical(gutter, b, t)
+          ..horizontal(b, gutter, q1)
+          ..vertical(q1, by, b);
+      default:
+        final double l = levels[run];
+        final double t = levels[run + 1];
+        final double b = levels[run + 2];
+        out
+          ..vertical(q0, l, ay)
+          ..horizontal(l, q0, q1)
+          ..vertical(q1, t, l)
+          ..horizontal(t, q1, gutter)
+          ..vertical(gutter, b, t)
+          ..horizontal(b, gutter, q1)
+          ..vertical(q1, by, b);
+    }
   }
 
   void _positions() {
@@ -1203,49 +1262,6 @@ final class _GeometryBuilder {
         _addRun(k, pq, gutter, at, lo, _bandHi, merge: false);
         _belowRun(k, p, ch, gutter, 1, 0, double.infinity);
       }
-    }
-  }
-
-  /// The stretches of the shape ([points], first run [run], gutter position [gutter]) of edge [k], into [out].
-  void shapeRuns(int k, int points, int run, int gutter, _ShapeRuns out) {
-    final int p = c.edgeFroms[k];
-    final int ch = c.edgeTos[k];
-    final int q0 = 2 * c.nodeCols[p];
-    final int q1 = 2 * c.nodeCols[ch];
-    final double ay = y[p];
-    final double by = y[ch] + h;
-    final Float64List levels = runs.level;
-    out.clear();
-    switch (points) {
-      case 2:
-        out.vertical(q0, by, ay);
-      case 4:
-        final double l = levels[run];
-        out
-          ..vertical(q0, l, ay)
-          ..horizontal(l, q0, q1)
-          ..vertical(q1, by, l);
-      case 6:
-        final double t = levels[run];
-        final double b = levels[run + 1];
-        out
-          ..vertical(q0, t, ay)
-          ..horizontal(t, q0, gutter)
-          ..vertical(gutter, b, t)
-          ..horizontal(b, gutter, q1)
-          ..vertical(q1, by, b);
-      default:
-        final double l = levels[run];
-        final double t = levels[run + 1];
-        final double b = levels[run + 2];
-        out
-          ..vertical(q0, l, ay)
-          ..horizontal(l, q0, q1)
-          ..vertical(q1, t, l)
-          ..horizontal(t, q1, gutter)
-          ..vertical(gutter, b, t)
-          ..horizontal(b, gutter, q1)
-          ..vertical(q1, by, b);
     }
   }
 
@@ -1673,21 +1689,6 @@ final class _GeometryBuilder {
         next = runY[r];
       }
     }
-  }
-
-  /// m ports inner → outer: [step] apart while they fit, squeezed to [min], then the overflow shares the outermost
-  /// port. Port [k] of [count].
-  static double _fan(int count, double first, double step, double min, double max, int k) {
-    if (count <= 1) {
-      return first;
-    }
-    final double span = _max(0, max - first);
-    final double st = _min(step, span / (count - 1));
-    if (st >= min) {
-      return first + k * st;
-    }
-    final int own = (span / min).floor();
-    return first + (k < own ? k : own) * min;
   }
 
   /// Port [k] of [count] on one side of a card edge, top or bottom.
@@ -2161,8 +2162,6 @@ final class _GeometryBuilder {
     }
     return count;
   }
-
-  static const _inset = 0.5;
 
   bool _verticalBehind(double x, double top, double bottom, int p, int ch) {
     final int col = ((x - m.pad) / colW).floor();

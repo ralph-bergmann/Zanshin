@@ -52,6 +52,9 @@ class PushConfig {
   /// default `none()`) or unread. A deprecated `git.sign-on-push` arrives here migrated, as jj migrates it.
   final String? signOnPushRevset;
 
+  /// `revsets.git-push`, the bare push's revset; null when unread.
+  final String? gitPushRevset;
+
   /// Whether the push can sign anything: [signOnPushRevset] is read and not jj's default `none()`.
   // shortcut: a text compare, so a revset that only evaluates to nothing still counts; a dry run's sign plan says
   // what it signs.
@@ -59,9 +62,6 @@ class PushConfig {
     null || 'none()' => false, // l10n-ignore: jj's default revset
     _ => true,
   };
-
-  /// `revsets.git-push`, the bare push's revset; null when unread.
-  final String? gitPushRevset;
 }
 
 /// Which refs a push sends: the bare `jj git push`, a bulk flag, or refs named one by one.
@@ -273,10 +273,8 @@ class RepoRemoteSync implements RemoteSync {
   Future<void> rename(String oldName, String newName) async => await _handle.bookmarkRename(oldName, newName);
 
   @override
-  Future<PushConfig> pushConfig() async {
-    return PushConfig(
-      signOnPushRevset: tomlStringValue(await _config('revsets.git-sign-on-push')), // l10n-ignore: jj config name
-      gitPushRevset: tomlStringValue(await _config('revsets.git-push')), // l10n-ignore: jj config name
-    );
-  }
+  Future<PushConfig> pushConfig() async => PushConfig(
+    signOnPushRevset: tomlStringValue(await _config('revsets.git-sign-on-push')), // l10n-ignore: jj config name
+    gitPushRevset: tomlStringValue(await _config('revsets.git-push')), // l10n-ignore: jj config name
+  );
 }

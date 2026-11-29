@@ -51,6 +51,12 @@ class GraphSearchController extends ChangeNotifier {
     settings?.addListener(_configurationsChanged);
   }
 
+  /// How many Recent entries are stored.
+  static const maxRecent = 10;
+
+  /// How many Recent entries show.
+  static const shownRecent = 6;
+
   static RevsetConfiguration? _configuration(GraphSettings settings, String id) {
     for (final RevsetConfiguration c in settings.revsetConfigs) {
       if (c.id == id) {
@@ -68,12 +74,6 @@ class GraphSearchController extends ChangeNotifier {
       _ => revsetConfigText(_configuration(settings, id)!),
     };
   }
-
-  /// How many Recent entries are stored.
-  static const maxRecent = 10;
-
-  /// How many Recent entries show.
-  static const shownRecent = 6;
 
   static Future<T> _read<T>(Future<T> Function() call, T fallback) async {
     try {
@@ -99,8 +99,6 @@ class GraphSearchController extends ChangeNotifier {
     ];
   }
 
-  late ({List<RevsetConfiguration> configs, String home}) _seen;
-
   /// The graph's view model.
   final GraphViewModel model;
 
@@ -113,6 +111,16 @@ class GraphSearchController extends ChangeNotifier {
 
   /// The pause in typing a batch of counts and lookups waits for.
   final Duration pause;
+
+  final _counts = <String, RevsetCount>{};
+  final _countsAsked = <String>{};
+  final _pendingCounts = <String>{};
+  final _lookups = <String, Object>{};
+  final _lookupsAsked = <String>{};
+  final _pendingLookups = <({String expression, int limit})>{};
+  final _foundContent = <String, GraphCommitContent>{};
+
+  late ({List<RevsetConfiguration> configs, String home}) _seen;
 
   GraphShownView _view;
   List<GraphRecent> _recent;
@@ -133,14 +141,6 @@ class GraphSearchController extends ChangeNotifier {
   var _files = const <String>[];
   String? _email;
   var _emailRead = false;
-
-  final _counts = <String, RevsetCount>{};
-  final _countsAsked = <String>{};
-  final _pendingCounts = <String>{};
-  final _lookups = <String, Object>{};
-  final _lookupsAsked = <String>{};
-  final _pendingLookups = <({String expression, int limit})>{};
-  final _foundContent = <String, GraphCommitContent>{};
   Timer? _batch;
   String? _cacheOp;
 
@@ -177,36 +177,6 @@ class GraphSearchController extends ChangeNotifier {
     },
     GraphFilterView(:final GraphFilter filter) => filter.revset,
   };
-
-  /// [view], or the default search when it names a configuration that is gone.
-  GraphShownView _resolvable(GraphShownView view) =>
-      view is GraphConfigView && _configuration(configurations, view.id) == null ? GraphShownView.defaultSearch : view;
-
-  /// The configurations changed: a vanished shown configuration falls back to the default search, and a changed
-  /// expression of what the graph shows redraws it in one request.
-  void _configurationsChanged() {
-    final GraphSettings now = configurations;
-    final ({List<RevsetConfiguration> configs, String home}) seen = (
-      configs: now.revsetConfigs,
-      home: now.effectiveRevsetDefault,
-    );
-    // Every other settings write (a card width, the view this controller saves) is none of its business.
-    if (_disposed || seen == _seen) {
-      return;
-    }
-    _seen = seen;
-    final GraphShownView view = _resolvable(_view);
-    if (view != _view) {
-      _view = view;
-      _store.saveView(view);
-    }
-    final String? revset = revsetOf(_view);
-    if (!_holding && revset != _sent) {
-      _sent = revset;
-      model.setRevset(revset);
-    }
-    _notify();
-  }
 
   /// The default search: one request for its revset ([defaultSearchRevset]).
   void showDefault() => show(GraphShownView.defaultSearch);
@@ -270,20 +240,8 @@ class GraphSearchController extends ChangeNotifier {
     }
   }
 
-  void _setView(GraphShownView view) {
-    _view = view;
-    _sent = revsetOf(view);
-    _store.saveView(view);
-    _notify();
-  }
-
   /// Focuses the field with its text selected (⌘F, `/`); false when there is none or it is disabled.
   bool focusField() => fieldFocus?.call() ?? false;
-
-  void _addRecent(GraphRecent entry) {
-    _recent = <GraphRecent>[entry, ..._recent.where((r) => r != entry)].take(maxRecent).toList();
-    _store.saveRecent(_recent);
-  }
 
   /// Clears Recent.
   void clearRecent() {
@@ -353,21 +311,6 @@ class GraphSearchController extends ChangeNotifier {
       found: finds(scope, query)?.found ?? const <GraphSearchChange>[],
       userEmail: _email,
     );
-  }
-
-  /// Drops every cache and pending ask when the shown layout's operation moved on: they are per operation.
-  void _sync(String op) {
-    if (op == _cacheOp) {
-      return;
-    }
-    _cacheOp = op;
-    _counts.clear();
-    _countsAsked.clear();
-    _pendingCounts.clear();
-    _lookups.clear();
-    _lookupsAsked.clear();
-    _pendingLookups.clear();
-    _foundContent.clear();
   }
 
   /// [expression]'s count at the shown layout's operation; null until it arrives. A count with an `error` shows none.
@@ -443,6 +386,71 @@ class GraphSearchController extends ChangeNotifier {
       }
     }
     return any ? (found: found, refusal: refusal) : null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _settings?.removeListener(_configurationsChanged);
+    _batch?.cancel();
+    super.dispose();
+  }
+
+  /// [view], or the default search when it names a configuration that is gone.
+  GraphShownView _resolvable(GraphShownView view) =>
+      view is GraphConfigView && _configuration(configurations, view.id) == null ? GraphShownView.defaultSearch : view;
+
+  /// The configurations changed: a vanished shown configuration falls back to the default search, and a changed
+  /// expression of what the graph shows redraws it in one request.
+  void _configurationsChanged() {
+    final GraphSettings now = configurations;
+    final ({List<RevsetConfiguration> configs, String home}) seen = (
+      configs: now.revsetConfigs,
+      home: now.effectiveRevsetDefault,
+    );
+    // Every other settings write (a card width, the view this controller saves) is none of its business.
+    if (_disposed || seen == _seen) {
+      return;
+    }
+    _seen = seen;
+    final GraphShownView view = _resolvable(_view);
+    if (view != _view) {
+      _view = view;
+      _store.saveView(view);
+    }
+    final String? revset = revsetOf(_view);
+    if (!_holding && revset != _sent) {
+      _sent = revset;
+      model.setRevset(revset);
+    }
+    _notify();
+  }
+
+  void _setView(GraphShownView view) {
+    _view = view;
+    _sent = revsetOf(view);
+    _store.saveView(view);
+    _notify();
+  }
+
+  void _addRecent(GraphRecent entry) {
+    _recent = <GraphRecent>[entry, ..._recent.where((r) => r != entry)].take(maxRecent).toList();
+    _store.saveRecent(_recent);
+  }
+
+  /// Drops every cache and pending ask when the shown layout's operation moved on: they are per operation.
+  void _sync(String op) {
+    if (op == _cacheOp) {
+      return;
+    }
+    _cacheOp = op;
+    _counts.clear();
+    _countsAsked.clear();
+    _pendingCounts.clear();
+    _lookups.clear();
+    _lookupsAsked.clear();
+    _pendingLookups.clear();
+    _foundContent.clear();
   }
 
   GraphSearchChange _change(GraphLayout layout, FoundChange f, {required bool symbol}) {
@@ -557,13 +565,5 @@ class GraphSearchController extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _settings?.removeListener(_configurationsChanged);
-    _batch?.cancel();
-    super.dispose();
   }
 }

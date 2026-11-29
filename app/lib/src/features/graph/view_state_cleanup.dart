@@ -55,6 +55,12 @@ class ViewStateCleanup {
   var _started = false;
   var _disposed = false;
 
+  /// Stops the pass: a reply after this writes nothing.
+  void dispose() {
+    _disposed = true;
+    graph.removeListener(_graphChanged);
+  }
+
   void _graphChanged() {
     final String? operationId = graph.layout?.operationId;
     if (_started || operationId == null) {
@@ -122,11 +128,5 @@ class ViewStateCleanup {
     if (kept != current) {
       stacks.save(kept);
     }
-  }
-
-  /// Stops the pass: a reply after this writes nothing.
-  void dispose() {
-    _disposed = true;
-    graph.removeListener(_graphChanged);
   }
 }

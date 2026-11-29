@@ -24,235 +24,6 @@ import 'support/spec_json.dart';
 
 const _goldens = 'test/graph_layout/goldens';
 
-/// A hand-built grid: per node its row and column, the edges as (parent, child) in §3's order.
-RouteClasses _grid(
-  List<int> rows,
-  List<int> cols,
-  List<(int, int)> edges, {
-  int unit = 1,
-  Set<int> indirect = const {},
-  List<int>? parentCounts,
-}) => RouteClasses.compute(
-  nodeRows: Int32List.fromList(rows),
-  nodeCols: Int32List.fromList(cols),
-  unit: unit,
-  edgeFroms: Int32List.fromList([for (final (int p, _) in edges) p]),
-  edgeTos: Int32List.fromList([for (final (_, int c) in edges) c]),
-  edgeKinds: Uint8List.fromList([
-    for (var k = 0; k < edges.length; k++)
-      if (indirect.contains(k)) GraphGridView.edgeKindIndirect else GraphGridView.edgeKindDirect,
-  ]),
-  parentCounts: Int32List.fromList(parentCounts ?? [for (var i = 0; i < rows.length; i++) 1]),
-);
-
-RouteGeometry _geometry(RouteClasses c, {double width = 240, double height = 62, double gapX = 56, double gapY = 48}) =>
-    RouteGeometry.compute(c, RouteMetrics(width: width, height: height, gapX: gapX, gapY: gapY));
-
-/// Column [col]'s card centre x at [width].
-double _cx(int col, {double width = 240}) => 56 + col * (width + 56) + width / 2;
-
-/// Edge [k]'s points as (x, y) records.
-List<(double, double)> _points(RouteGeometry g, int k) => [
-  for (int q = g.pointStarts[k]; q < g.pointStarts[k + 1]; q++) (g.points[2 * q], g.points[2 * q + 1]),
-];
-
-/// Expects edge [k]'s polyline to be [expected], within rounding.
-void _expectLine(RouteGeometry g, int k, List<(double, double)> expected) {
-  final List<(double, double)> actual = _points(g, k);
-  expect(actual, hasLength(expected.length), reason: 'edge $k: $actual');
-  for (var q = 0; q < expected.length; q++) {
-    expect(actual[q].$1, closeTo(expected[q].$1, 1e-6), reason: 'edge $k point $q x: $actual');
-    expect(actual[q].$2, closeTo(expected[q].$2, 1e-6), reason: 'edge $k point $q y: $actual');
-  }
-}
-
-/// The run y of a polyline with bends: its second point's y (the first level from the parent).
-double _trackY(RouteGeometry g, int k) => g.points[2 * (g.pointStarts[k] + 1) + 1];
-
-/// One bridge as a comparable tuple.
-typedef _Bridge = (double, double, int, int, int);
-
-List<_Bridge> _bridgeList(RouteBridges b) => [
-  for (var q = 0; q < b.length; q++) (b.xs[q], b.ys[q], b.horizontalEdges[q], b.verticalEdges[q], b.verticalBreaks[q]),
-];
-
-int _compareBridges(_Bridge a, _Bridge b) {
-  for (final (num x, num y) in [(a.$1, b.$1), (a.$2, b.$2), (a.$3, b.$3), (a.$4, b.$4), (a.$5, b.$5)]) {
-    final int c = x.compareTo(y);
-    if (c != 0) {
-      return c;
-    }
-  }
-  return 0;
-}
-
-/// GL's `analyzeEdges` + `placeCuts` (graph-layout.jsx:47-82), all pairs, as the oracle of the
-/// per-window query: every crossing of two edges, with its orientation (GL skips edges that share a
-/// node; the router bridges them too since 2026-11-07).
-List<_Bridge> _allPairs(RouteGeometry g) {
-  final RouteClasses c = g.classes;
-  final segs = <List<(bool, double, double, double)>>[];
-  for (var k = 0; k < c.edgeCount; k++) {
-    final s = <(bool, double, double, double)>[];
-    final List<(double, double)> pts = _points(g, k);
-    for (var q = 1; q < pts.length; q++) {
-      final (double x1, double y1) = pts[q - 1];
-      final (double x2, double y2) = pts[q];
-      if (x1 == x2 && y1 == y2) {
-        continue;
-      }
-      s.add(y1 == y2 ? (true, y1, min(x1, x2), max(x1, x2)) : (false, x1, min(y1, y2), max(y1, y2)));
-    }
-    segs.add(s);
-  }
-  final out = <_Bridge>[];
-  for (var i = 0; i < c.edgeCount; i++) {
-    for (int j = i + 1; j < c.edgeCount; j++) {
-      for (final (bool, double, double, double) s in segs[i]) {
-        for (final (bool, double, double, double) t in segs[j]) {
-          if (s.$1 == t.$1) {
-            continue;
-          }
-          final ((bool, double, double, double) h, (bool, double, double, double) v, int he, int ve) = s.$1
-              ? (s, t, i, j)
-              : (t, s, j, i);
-          if (v.$2 > h.$3 + 1 && v.$2 < h.$4 - 1 && h.$2 > v.$3 + 1 && h.$2 < v.$4 - 1) {
-            final double hRoom = min(v.$2 - 6 - h.$3, h.$4 - v.$2 - 6);
-            final double vRoom = min(h.$2 - 6 - v.$3, v.$4 - h.$2 - 6);
-            out.add((v.$2, h.$2, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
-          }
-        }
-      }
-    }
-  }
-  return out;
-}
-
-/// The bridges of a window in the documented order — every horizontal run by index, then every
-/// vertical run by index — straight from the run arrays, without the query's candidate filter.
-List<_Bridge> _byRunOrder(RouteGeometry g, double x0, double y0, double x1, double y1) {
-  final out = <_Bridge>[];
-  for (var h = 0; h < g.horizontalYs.length; h++) {
-    final double hy = g.horizontalYs[h];
-    if (hy < y0 || hy >= y1) {
-      continue;
-    }
-    for (var v = 0; v < g.verticalXs.length; v++) {
-      final double vx = g.verticalXs[v];
-      if (vx < x0 || vx >= x1) {
-        continue;
-      }
-      final int he = g.horizontalEdges[h];
-      final int ve = g.verticalEdges[v];
-      if (he == ve) {
-        continue;
-      }
-      final double ha = g.horizontalLefts[h];
-      final double hb = g.horizontalRights[h];
-      final double va = g.verticalTops[v];
-      final double vb = g.verticalBottoms[v];
-      if (vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1) {
-        final double hRoom = min(vx - 6 - ha, hb - vx - 6);
-        final double vRoom = min(hy - 6 - va, vb - hy - 6);
-        out.add((vx, hy, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
-      }
-    }
-  }
-  return out;
-}
-
-/// Whether two orthogonal segments of different edges cross strictly inside both (1 px margin).
-int _strictCrossings(RouteGeometry g, List<int> edges) {
-  var count = 0;
-  for (final a in edges) {
-    for (final b in edges) {
-      if (a == b) {
-        continue;
-      }
-      final List<(double, double)> pa = _points(g, a);
-      final List<(double, double)> pb = _points(g, b);
-      for (var i = 1; i < pa.length; i++) {
-        if (pa[i - 1].$2 != pa[i].$2) {
-          continue; // a's horizontals against b's verticals
-        }
-        final double hy = pa[i].$2;
-        final double h0 = min(pa[i - 1].$1, pa[i].$1);
-        final double h1 = max(pa[i - 1].$1, pa[i].$1);
-        for (var j = 1; j < pb.length; j++) {
-          if (pb[j - 1].$1 != pb[j].$1 || pb[j - 1].$2 == pb[j].$2) {
-            continue;
-          }
-          final double vx = pb[j].$1;
-          final double v0 = min(pb[j - 1].$2, pb[j].$2);
-          final double v1 = max(pb[j - 1].$2, pb[j].$2);
-          if (vx > h0 + 1 && vx < h1 - 1 && hy > v0 + 1 && hy < v1 - 1) {
-            count++;
-          }
-        }
-      }
-    }
-  }
-  return count;
-}
-
-/// The recording inputs, laid out by the product engine, ready to route.
-typedef _Recording = ({String name, GraphGridView grid, Int32List parentCounts});
-
-List<_Recording> _recordings(LayoutMode mode) {
-  final out = <_Recording>[];
-  for (final name in ['stacks/design-default.json', 'stacks/design-all.json']) {
-    final ({LayoutInput input, int nowMs, SpecStackFacts? facts}) parsed = parseSpecInput(
-      File('$_goldens/$name').readAsBytesSync(),
-      stacks: true,
-    );
-    final Int32List counts = parsed.facts!.parentCount;
-    out
-      ..add((
-        name: name,
-        grid: GraphGridView.fromBytes(computeGraphGrid(parsed.input, mode: mode)),
-        parentCounts: counts,
-      ))
-      ..add((
-        name: '$name stacks-mixed',
-        grid: GraphGridView.fromBytes(
-          computeGraphGrid(
-            parsed.input,
-            mode: mode,
-            stacks: parseSpecStackRequest(File('$_goldens/stacks/request-mixed.json').readAsBytesSync(), parsed.facts!),
-          ),
-        ),
-        parentCounts: counts,
-      ));
-  }
-  for (final name in ['design/design-default.json', 'fixtures/medium-narrow.input.json']) {
-    final LayoutInput input = parseSpecInput(File('$_goldens/$name').readAsBytesSync()).input;
-    out.add((
-      name: name,
-      grid: GraphGridView.fromBytes(computeGraphGrid(input, mode: mode)),
-      parentCounts: _parentCounts(input),
-    ));
-  }
-  return out;
-}
-
-Int32List _parentCounts(LayoutInput input) {
-  final counts = Int32List(input.n);
-  for (var i = 0; i < input.n; i++) {
-    counts[i] = input.parStart[i + 1] - input.parStart[i];
-  }
-  return counts;
-}
-
-RouteClasses _route(GraphGridView grid, Int32List parentCounts) => RouteClasses.compute(
-  nodeRows: grid.nodeRows,
-  nodeCols: grid.nodeCols,
-  unit: grid.unit,
-  edgeFroms: grid.edgeFroms,
-  edgeTos: grid.edgeTos,
-  edgeKinds: grid.edgeKinds,
-  parentCounts: parentCounts,
-);
-
 void main() {
   group('per-layout stage', () {
     test('goes_on_marks_a_parent_with_a_first_parent_child_in_its_column', () {
@@ -914,3 +685,232 @@ void main() {
     });
   });
 }
+
+/// A hand-built grid: per node its row and column, the edges as (parent, child) in §3's order.
+RouteClasses _grid(
+  List<int> rows,
+  List<int> cols,
+  List<(int, int)> edges, {
+  int unit = 1,
+  Set<int> indirect = const {},
+  List<int>? parentCounts,
+}) => RouteClasses.compute(
+  nodeRows: Int32List.fromList(rows),
+  nodeCols: Int32List.fromList(cols),
+  unit: unit,
+  edgeFroms: Int32List.fromList([for (final (int p, _) in edges) p]),
+  edgeTos: Int32List.fromList([for (final (_, int c) in edges) c]),
+  edgeKinds: Uint8List.fromList([
+    for (var k = 0; k < edges.length; k++)
+      if (indirect.contains(k)) GraphGridView.edgeKindIndirect else GraphGridView.edgeKindDirect,
+  ]),
+  parentCounts: Int32List.fromList(parentCounts ?? [for (var i = 0; i < rows.length; i++) 1]),
+);
+
+RouteGeometry _geometry(RouteClasses c, {double width = 240, double height = 62, double gapX = 56, double gapY = 48}) =>
+    RouteGeometry.compute(c, RouteMetrics(width: width, height: height, gapX: gapX, gapY: gapY));
+
+/// Column [col]'s card centre x at [width].
+double _cx(int col, {double width = 240}) => 56 + col * (width + 56) + width / 2;
+
+/// Edge [k]'s points as (x, y) records.
+List<(double, double)> _points(RouteGeometry g, int k) => [
+  for (int q = g.pointStarts[k]; q < g.pointStarts[k + 1]; q++) (g.points[2 * q], g.points[2 * q + 1]),
+];
+
+/// Expects edge [k]'s polyline to be [expected], within rounding.
+void _expectLine(RouteGeometry g, int k, List<(double, double)> expected) {
+  final List<(double, double)> actual = _points(g, k);
+  expect(actual, hasLength(expected.length), reason: 'edge $k: $actual');
+  for (var q = 0; q < expected.length; q++) {
+    expect(actual[q].$1, closeTo(expected[q].$1, 1e-6), reason: 'edge $k point $q x: $actual');
+    expect(actual[q].$2, closeTo(expected[q].$2, 1e-6), reason: 'edge $k point $q y: $actual');
+  }
+}
+
+/// One bridge as a comparable tuple.
+typedef _Bridge = (double, double, int, int, int);
+
+/// The run y of a polyline with bends: its second point's y (the first level from the parent).
+double _trackY(RouteGeometry g, int k) => g.points[2 * (g.pointStarts[k] + 1) + 1];
+
+List<_Bridge> _bridgeList(RouteBridges b) => [
+  for (var q = 0; q < b.length; q++) (b.xs[q], b.ys[q], b.horizontalEdges[q], b.verticalEdges[q], b.verticalBreaks[q]),
+];
+
+int _compareBridges(_Bridge a, _Bridge b) {
+  for (final (num x, num y) in [(a.$1, b.$1), (a.$2, b.$2), (a.$3, b.$3), (a.$4, b.$4), (a.$5, b.$5)]) {
+    final int c = x.compareTo(y);
+    if (c != 0) {
+      return c;
+    }
+  }
+  return 0;
+}
+
+/// GL's `analyzeEdges` + `placeCuts` (graph-layout.jsx:47-82), all pairs, as the oracle of the
+/// per-window query: every crossing of two edges, with its orientation (GL skips edges that share a
+/// node; the router bridges them too since 2026-11-07).
+List<_Bridge> _allPairs(RouteGeometry g) {
+  final RouteClasses c = g.classes;
+  final segs = <List<(bool, double, double, double)>>[];
+  for (var k = 0; k < c.edgeCount; k++) {
+    final s = <(bool, double, double, double)>[];
+    final List<(double, double)> pts = _points(g, k);
+    for (var q = 1; q < pts.length; q++) {
+      final (double x1, double y1) = pts[q - 1];
+      final (double x2, double y2) = pts[q];
+      if (x1 == x2 && y1 == y2) {
+        continue;
+      }
+      s.add(y1 == y2 ? (true, y1, min(x1, x2), max(x1, x2)) : (false, x1, min(y1, y2), max(y1, y2)));
+    }
+    segs.add(s);
+  }
+  final out = <_Bridge>[];
+  for (var i = 0; i < c.edgeCount; i++) {
+    for (int j = i + 1; j < c.edgeCount; j++) {
+      for (final (bool, double, double, double) s in segs[i]) {
+        for (final (bool, double, double, double) t in segs[j]) {
+          if (s.$1 == t.$1) {
+            continue;
+          }
+          final ((bool, double, double, double) h, (bool, double, double, double) v, int he, int ve) = s.$1
+              ? (s, t, i, j)
+              : (t, s, j, i);
+          if (v.$2 > h.$3 + 1 && v.$2 < h.$4 - 1 && h.$2 > v.$3 + 1 && h.$2 < v.$4 - 1) {
+            final double hRoom = min(v.$2 - 6 - h.$3, h.$4 - v.$2 - 6);
+            final double vRoom = min(h.$2 - 6 - v.$3, v.$4 - h.$2 - 6);
+            out.add((v.$2, h.$2, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/// The bridges of a window in the documented order — every horizontal run by index, then every
+/// vertical run by index — straight from the run arrays, without the query's candidate filter.
+List<_Bridge> _byRunOrder(RouteGeometry g, double x0, double y0, double x1, double y1) {
+  final out = <_Bridge>[];
+  for (var h = 0; h < g.horizontalYs.length; h++) {
+    final double hy = g.horizontalYs[h];
+    if (hy < y0 || hy >= y1) {
+      continue;
+    }
+    for (var v = 0; v < g.verticalXs.length; v++) {
+      final double vx = g.verticalXs[v];
+      if (vx < x0 || vx >= x1) {
+        continue;
+      }
+      final int he = g.horizontalEdges[h];
+      final int ve = g.verticalEdges[v];
+      if (he == ve) {
+        continue;
+      }
+      final double ha = g.horizontalLefts[h];
+      final double hb = g.horizontalRights[h];
+      final double va = g.verticalTops[v];
+      final double vb = g.verticalBottoms[v];
+      if (vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1) {
+        final double hRoom = min(vx - 6 - ha, hb - vx - 6);
+        final double vRoom = min(hy - 6 - va, vb - hy - 6);
+        out.add((vx, hy, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
+      }
+    }
+  }
+  return out;
+}
+
+/// The recording inputs, laid out by the product engine, ready to route.
+typedef _Recording = ({String name, GraphGridView grid, Int32List parentCounts});
+
+/// Whether two orthogonal segments of different edges cross strictly inside both (1 px margin).
+int _strictCrossings(RouteGeometry g, List<int> edges) {
+  var count = 0;
+  for (final a in edges) {
+    for (final b in edges) {
+      if (a == b) {
+        continue;
+      }
+      final List<(double, double)> pa = _points(g, a);
+      final List<(double, double)> pb = _points(g, b);
+      for (var i = 1; i < pa.length; i++) {
+        if (pa[i - 1].$2 != pa[i].$2) {
+          continue; // a's horizontals against b's verticals
+        }
+        final double hy = pa[i].$2;
+        final double h0 = min(pa[i - 1].$1, pa[i].$1);
+        final double h1 = max(pa[i - 1].$1, pa[i].$1);
+        for (var j = 1; j < pb.length; j++) {
+          if (pb[j - 1].$1 != pb[j].$1 || pb[j - 1].$2 == pb[j].$2) {
+            continue;
+          }
+          final double vx = pb[j].$1;
+          final double v0 = min(pb[j - 1].$2, pb[j].$2);
+          final double v1 = max(pb[j - 1].$2, pb[j].$2);
+          if (vx > h0 + 1 && vx < h1 - 1 && hy > v0 + 1 && hy < v1 - 1) {
+            count++;
+          }
+        }
+      }
+    }
+  }
+  return count;
+}
+
+List<_Recording> _recordings(LayoutMode mode) {
+  final out = <_Recording>[];
+  for (final name in ['stacks/design-default.json', 'stacks/design-all.json']) {
+    final ({LayoutInput input, int nowMs, SpecStackFacts? facts}) parsed = parseSpecInput(
+      File('$_goldens/$name').readAsBytesSync(),
+      stacks: true,
+    );
+    final Int32List counts = parsed.facts!.parentCount;
+    out
+      ..add((
+        name: name,
+        grid: GraphGridView.fromBytes(computeGraphGrid(parsed.input, mode: mode)),
+        parentCounts: counts,
+      ))
+      ..add((
+        name: '$name stacks-mixed',
+        grid: GraphGridView.fromBytes(
+          computeGraphGrid(
+            parsed.input,
+            mode: mode,
+            stacks: parseSpecStackRequest(File('$_goldens/stacks/request-mixed.json').readAsBytesSync(), parsed.facts!),
+          ),
+        ),
+        parentCounts: counts,
+      ));
+  }
+  for (final name in ['design/design-default.json', 'fixtures/medium-narrow.input.json']) {
+    final LayoutInput input = parseSpecInput(File('$_goldens/$name').readAsBytesSync()).input;
+    out.add((
+      name: name,
+      grid: GraphGridView.fromBytes(computeGraphGrid(input, mode: mode)),
+      parentCounts: _parentCounts(input),
+    ));
+  }
+  return out;
+}
+
+Int32List _parentCounts(LayoutInput input) {
+  final counts = Int32List(input.n);
+  for (var i = 0; i < input.n; i++) {
+    counts[i] = input.parStart[i + 1] - input.parStart[i];
+  }
+  return counts;
+}
+
+RouteClasses _route(GraphGridView grid, Int32List parentCounts) => RouteClasses.compute(
+  nodeRows: grid.nodeRows,
+  nodeCols: grid.nodeCols,
+  unit: grid.unit,
+  edgeFroms: grid.edgeFroms,
+  edgeTos: grid.edgeTos,
+  edgeKinds: grid.edgeKinds,
+  parentCounts: parentCounts,
+);

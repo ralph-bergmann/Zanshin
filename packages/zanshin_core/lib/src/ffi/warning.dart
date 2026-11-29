@@ -31,10 +31,10 @@ final class ZanshinWarning {
   final String message;
 
   @override
-  bool operator ==(Object other) => other is ZanshinWarning && other.code == code && other.message == message;
+  int get hashCode => Object.hash(code, message);
 
   @override
-  int get hashCode => Object.hash(code, message);
+  bool operator ==(Object other) => other is ZanshinWarning && other.code == code && other.message == message;
 
   @override
   String toString() => 'ZanshinWarning($code, $message)';

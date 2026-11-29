@@ -15,87 +15,6 @@ import '../helpers/zs_host.dart';
 
 const ZsColors _c = ZsColors.night;
 
-/// The area: 300 × 200 over 1000 px of content (or [content]), after a focusable neighbour, under [shell], in
-/// [appearance].
-Widget _area(
-  ScrollController controller, {
-  FocusNode? before,
-  double content = 1000,
-  bool focusableContent = false,
-  bool? jumpToClickedSpot,
-  ShellTheme? shell,
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  appearance: appearance,
-  ZsShellScope(
-    shellTheme: shell,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
-        SizedBox(
-          width: 300,
-          height: 200,
-          child: ZsScrollArea(
-            controller: controller,
-            label: 'Files',
-            jumpToClickedSpot: jumpToClickedSpot,
-            identifier: 'area',
-            child: SingleChildScrollView(
-              controller: controller,
-              child: SizedBox(
-                height: content,
-                child: focusableContent ? const Focus(child: SizedBox.expand()) : null,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  ),
-);
-
-ShellTheme _shell({ScrollerStyle style = ScrollerStyle.overlay, bool jump = false}) => ShellTheme(
-  brightness: Brightness.dark,
-  accentColor: const Color(0xFF0A84FF),
-  scrollerStyle: style,
-  jumpToClickedSpot: jump,
-);
-
-/// Whether the vertical thumb shows in [color] (a pill 6 wide).
-PaintPattern _thumb(Color color) => paints
-  ..something(
-    (method, arguments) =>
-        method == #drawRRect &&
-        (arguments.first as RRect).width == 6 &&
-        sameColor((arguments[1] as Paint).color, color),
-  );
-
-/// Whether a pill [width] wide is painted (the thumb; the track is the 14 px gutter).
-PaintPattern _thumbOfWidth(double width) =>
-    paints..something((method, arguments) => method == #drawRRect && (arguments.first as RRect).width == width);
-
-ScrollController _controller() {
-  final controller = ScrollController();
-  addTearDown(controller.dispose);
-  return controller;
-}
-
-FocusNode _node() {
-  final node = FocusNode();
-  addTearDown(node.dispose);
-  return node;
-}
-
-/// A press in the vertical track at [y] (from the area's top), 7 px in from the right edge.
-Future<void> _pressTrack(WidgetTester tester, double y) async {
-  final Rect area = tester.getRect(find.byType(ZsScrollArea));
-  final TestGesture gesture = await tester.startGesture(Offset(area.right - 7, area.top + y));
-  await tester.pump();
-  await gesture.up();
-  await tester.pump();
-}
-
 void main() {
   useMacFocus();
 
@@ -172,15 +91,17 @@ void main() {
     final ScrollController horizontal = _controller();
     final FocusNode before = _node();
     final outer = <LogicalKeyboardKey>[];
+    KeyEventResult recordOuter(FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent) {
+        outer.add(event.logicalKey);
+      }
+      return KeyEventResult.ignored;
+    }
+
     await tester.pumpWidget(
       zsHost(
         Focus(
-          onKeyEvent: (node, event) {
-            if (event is KeyDownEvent) {
-              outer.add(event.logicalKey);
-            }
-            return KeyEventResult.ignored;
-          },
+          onKeyEvent: recordOuter,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
@@ -414,4 +335,85 @@ void main() {
     expect(tester.getSemantics(find.bySemanticsIdentifier('area')), isSemantics(label: 'Files'));
     handle.dispose();
   });
+}
+
+/// The area: 300 × 200 over 1000 px of content (or [content]), after a focusable neighbour, under [shell], in
+/// [appearance].
+Widget _area(
+  ScrollController controller, {
+  FocusNode? before,
+  double content = 1000,
+  bool focusableContent = false,
+  bool? jumpToClickedSpot,
+  ShellTheme? shell,
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(
+  appearance: appearance,
+  ZsShellScope(
+    shellTheme: shell,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
+        SizedBox(
+          width: 300,
+          height: 200,
+          child: ZsScrollArea(
+            controller: controller,
+            label: 'Files',
+            jumpToClickedSpot: jumpToClickedSpot,
+            identifier: 'area',
+            child: SingleChildScrollView(
+              controller: controller,
+              child: SizedBox(
+                height: content,
+                child: focusableContent ? const Focus(child: SizedBox.expand()) : null,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ),
+);
+
+ShellTheme _shell({ScrollerStyle style = ScrollerStyle.overlay, bool jump = false}) => ShellTheme(
+  brightness: Brightness.dark,
+  accentColor: const Color(0xFF0A84FF),
+  scrollerStyle: style,
+  jumpToClickedSpot: jump,
+);
+
+/// Whether the vertical thumb shows in [color] (a pill 6 wide).
+PaintPattern _thumb(Color color) => paints
+  ..something(
+    (method, arguments) =>
+        method == #drawRRect &&
+        (arguments.first as RRect).width == 6 &&
+        sameColor((arguments[1] as Paint).color, color),
+  );
+
+/// Whether a pill [width] wide is painted (the thumb; the track is the 14 px gutter).
+PaintPattern _thumbOfWidth(double width) =>
+    paints..something((method, arguments) => method == #drawRRect && (arguments.first as RRect).width == width);
+
+ScrollController _controller() {
+  final controller = ScrollController();
+  addTearDown(controller.dispose);
+  return controller;
+}
+
+FocusNode _node() {
+  final node = FocusNode();
+  addTearDown(node.dispose);
+  return node;
+}
+
+/// A press in the vertical track at [y] (from the area's top), 7 px in from the right edge.
+Future<void> _pressTrack(WidgetTester tester, double y) async {
+  final Rect area = tester.getRect(find.byType(ZsScrollArea));
+  final TestGesture gesture = await tester.startGesture(Offset(area.right - 7, area.top + y));
+  await tester.pump();
+  await gesture.up();
+  await tester.pump();
 }

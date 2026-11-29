@@ -126,9 +126,6 @@ final class LayoutEngine {
   /// U (§1).
   final int unit;
 
-  /// The model index of [mode] (0 `compact`, 1 `free`; [modelUnits]).
-  int get requestedModel => mode == LayoutMode.compact ? 0 : 1;
-
   /// Per model its y — the requested one is [y] itself — set by [layering]. [chooseColumns] reads only
   /// the requested model's; the free model also gives a `compact` request its day keys (§4.2 free step
   /// 4), and the graph layout lab reads both.
@@ -137,9 +134,8 @@ final class LayoutEngine {
   /// §4.2 free's clamped T(i) of every node, in both modes: the day key's time (Story 4.14).
   late final Int64List clampedT;
 
-  // ---- §4.1 graph prep: layout parents LP (CSR, one entry per layout edge), fp, children C.
-
-  /// E, the number of layout edges.
+  /// E, the number of layout edges (§4.1 graph prep: the layout parents LP in CSR, one entry per
+  /// layout edge, the first layout parent fp, and the children C).
   late final int edgeCount;
 
   /// LP's CSR offsets (n + 1): node i's layout edges are `lpStart[i] ..< lpStart[i + 1]`.
@@ -163,10 +159,11 @@ final class LayoutEngine {
   /// The children of every node, ascending per node.
   late final Int32List chIdx;
 
-  // ---- §4.2
-
-  /// y(i), in rows (`compact`) or 1/U pitch units (`free`).
+  /// y(i) (§4.2), in rows (`compact`) or 1/U pitch units (`free`).
   late final Int64List y;
+
+  /// The requested model's visit order: (y, priority, i) ascending.
+  late final Int32List visitOrder;
 
   /// `free`'s day buckets (§4.2 free, step 4): each bucket's value; empty in `compact`.
   var bucketValue = Int64List(0);
@@ -184,9 +181,7 @@ final class LayoutEngine {
   /// `free`'s clamped T(i) (§4.2 free, step 2); `null` in `compact`.
   Int64List? freeT;
 
-  // ---- §4.3
-
-  /// lane(i).
+  /// lane(i) (§4.3).
   late Int32List lane;
 
   /// L, the largest lane + 1.
@@ -198,21 +193,17 @@ final class LayoutEngine {
   /// The y values of every lane's nodes, ascending per lane.
   late Int64List laneYs;
 
-  /// The requested model's visit order: (y, priority, i) ascending.
-  late final Int32List visitOrder;
-
-  // ---- §4.4 / §4.5
-
-  /// `blocked` per layout edge (0 or 1).
+  /// `blocked` (§4.4 / §4.5) per layout edge (0 or 1).
   late Uint8List blocked;
 
   /// The route per layout edge ([routeStraight], [routeMerge] or [routeBranchOff]).
   late Uint8List routes;
 
-  // ---- §4.6
-
-  /// col(i), which equals lane(i) (§4.3, amended 2026-11-10). The graph layout lab replaces it.
+  /// col(i) (§4.6), which equals lane(i) (§4.3, amended 2026-11-10). The graph layout lab replaces it.
   late Int32List col;
+
+  /// The model index of [mode] (0 `compact`, 1 `free`; [modelUnits]).
+  int get requestedModel => mode == LayoutMode.compact ? 0 : 1;
 
   /// §4.1 + §4.2, bench phase `layering`: the requested mode's rows (and `free`'s buckets), then
   /// the other model's rows.
@@ -244,6 +235,189 @@ final class LayoutEngine {
       days[i] = isRoot[i] != 0 ? GraphGridView.noDay : dayKey(clampedT[i], utcOffsetMin);
     }
     return days;
+  }
+
+  /// §4.3 (Branch columns, amended 2026-11-10), bench phase `lanes`: every branch's column on the
+  /// requested mode's rows, which sets lane and col. The graph layout lab's `chooseColumns` at its
+  /// defaults, in typed arrays.
+  void chooseColumns() {
+    final Int64List y = this.y;
+    final int u = unit;
+    final Int32List fp = this.fp;
+    final Int32List priority = input.priority;
+    final Int32List cont = continuations();
+
+    // Parents have larger indices, so this descending scan numbers a branch at its bottom card: the
+    // branch a branch forks from has the smaller number.
+    final branchOf = Int32List(n);
+    final bottom = Int32List(n);
+    var branches = 0;
+    for (int i = n - 1; i >= 0; i--) {
+      final int f = fp[i];
+      if (f >= 0 && cont[f] == i) {
+        branchOf[i] = branchOf[f];
+      } else {
+        bottom[branches] = i;
+        branchOf[i] = branches++;
+      }
+    }
+
+    // The node with the least (priority, y); of several, the highest index.
+    var best = 0;
+    for (var i = 1; i < n; i++) {
+      if (priority[i] < priority[best] || (priority[i] == priority[best] && y[i] <= y[best])) {
+        best = i;
+      }
+    }
+    final int main = n == 0 ? -1 : branchOf[best];
+
+    final lo = Int64List(branches);
+    final hi = Int64List(branches);
+    final from = Int32List(branches);
+    for (var b = 0; b < branches; b++) {
+      final int bot = bottom[b];
+      final int f = fp[bot];
+      lo[b] = f >= 0 ? y[f] + u : y[bot];
+      hi[b] = y[bot];
+      from[b] = f >= 0 ? branchOf[f] : main;
+    }
+    for (var i = 0; i < n; i++) {
+      final int b = branchOf[i];
+      if (y[i] > hi[b]) {
+        hi[b] = y[i];
+      }
+    }
+    final elsewhere = Uint8List(branches);
+    for (var e = 0; e < edgeCount; e++) {
+      final int child = edgeChild[e];
+      if (e == lpStart[child]) {
+        continue;
+      }
+      final int b = branchOf[edgeParent[e]];
+      if (y[child] - u > hi[b]) {
+        hi[b] = y[child] - u;
+      }
+      if (branchOf[child] != from[b]) {
+        elsewhere[b] = 1;
+      }
+    }
+
+    final depth = Int64List(branches);
+    final length = Int64List(branches);
+    final bottomY = Int64List(branches);
+    final bottomPriority = Int32List(branches);
+    final order = Int32List(branches);
+    for (var b = 0; b < branches; b++) {
+      if (b != main) {
+        depth[b] = from[b] == main || elsewhere[b] != 0 ? 1 : depth[from[b]] + 1;
+      }
+      length[b] = hi[b] - lo[b];
+      bottomY[b] = y[bottom[b]];
+      bottomPriority[b] = priority[bottom[b]];
+      order[b] = branches - 1 - b; // ascending bottom card index, the sorts' last tie-break
+    }
+    // Only the main branch has depth 0, so it comes first with no special key.
+    sortIndicesStable(order, bottomY, second: bottomPriority);
+    sortIndicesStable(order, length);
+    sortIndicesStable(order, hi);
+    sortIndicesStable(order, depth);
+
+    // Column 0 is the main branch's: the scan never returns it for another branch.
+    final intervals = LaneIntervals(branches + 1);
+    final columnOf = Int32List(branches);
+    for (var k = 0; k < branches; k++) {
+      final int b = order[k];
+      if (b == main) {
+        continue;
+      }
+      final int start = lo[b];
+      final int end = hi[b] + u;
+      final int dock = elsewhere[b] != 0 ? 0 : columnOf[from[b]];
+      var column = -1;
+      // shortcut: the scan walks outward over the occupied columns, so C branches over K columns cost O(C·K) probes;
+      // a skip structure over the columns would help if a wide real history ever shows it (§5, amended 2026-11-10).
+      for (var d = 0; column < 0; d++) {
+        if (dock - d >= 1 && !intervals.overlaps(dock - d, start, end)) {
+          column = dock - d;
+        } else if (d > 0 && !intervals.overlaps(dock + d, start, end)) {
+          column = dock + d;
+        }
+      }
+      intervals.insert(column, start, end);
+      columnOf[b] = column;
+    }
+
+    final lane = Int32List(n);
+    var laneCount = 0;
+    for (var i = 0; i < n; i++) {
+      final int column = columnOf[branchOf[i]];
+      lane[i] = column;
+      if (column >= laneCount) {
+        laneCount = column + 1;
+      }
+    }
+    visitOrder = _visitOrder(y);
+    _adoptLanes(lane, laneCount);
+    col = lane;
+  }
+
+  /// cont(j) of §4.3: the child with fp = j and the least key (priority, index), or −1.
+  Int32List continuations() {
+    final Int32List priority = input.priority;
+    final cont = Int32List(n)..fillRange(0, n, -1);
+    for (var i = 0; i < n; i++) {
+      final int f = fp[i];
+      if (f < 0) {
+        continue;
+      }
+      final int c = cont[f];
+      if (c < 0 || priority[i] < priority[c]) {
+        cont[f] = i;
+      }
+    }
+    return cont;
+  }
+
+  /// §4.4, bench phase `blocked`.
+  void markBlocked() {
+    blocked = _blockedFrom(y, laneYStart, laneYs);
+  }
+
+  /// §4.5, bench phase `routing`.
+  void route() {
+    routes = _routesFrom(blocked);
+  }
+
+  /// The grid buffer of the finished layout.
+  Uint8List toGrid() {
+    var maxRow = 0;
+    var maxLane = 0;
+    for (var i = 0; i < n; i++) {
+      if (y[i] > maxRow) {
+        maxRow = y[i];
+      }
+      if (lane[i] > maxLane) {
+        maxLane = lane[i];
+      }
+    }
+    return writeGraphGrid(
+      mode: mode,
+      unit: unit,
+      rows: n == 0 ? 0 : maxRow + unit,
+      lanes: n == 0 ? 0 : maxLane + 1,
+      nodeRows: y,
+      nodeLanes: lane,
+      nodeCols: col,
+      nodeDays: nodeDays(),
+      edgeFroms: edgeParent,
+      edgeTos: edgeChild,
+      edgeKinds: edgeKind,
+      edgeRoutes: routes,
+      edgeBlocked: blocked,
+      bucketValues: bucketValue,
+      bucketStarts: bucketStart,
+      bucketEnds: bucketEnd,
+    );
   }
 
   void _prep() {
@@ -427,147 +601,6 @@ final class LayoutEngine {
     this.bucketEnd = bucketEnd;
   }
 
-  /// §4.3 (Branch columns, amended 2026-11-10), bench phase `lanes`: every branch's column on the
-  /// requested mode's rows, which sets lane and col. The graph layout lab's `chooseColumns` at its
-  /// defaults, in typed arrays.
-  void chooseColumns() {
-    final Int64List y = this.y;
-    final int u = unit;
-    final Int32List fp = this.fp;
-    final Int32List priority = input.priority;
-    final Int32List cont = continuations();
-
-    // Parents have larger indices, so this descending scan numbers a branch at its bottom card: the
-    // branch a branch forks from has the smaller number.
-    final branchOf = Int32List(n);
-    final bottom = Int32List(n);
-    var branches = 0;
-    for (int i = n - 1; i >= 0; i--) {
-      final int f = fp[i];
-      if (f >= 0 && cont[f] == i) {
-        branchOf[i] = branchOf[f];
-      } else {
-        bottom[branches] = i;
-        branchOf[i] = branches++;
-      }
-    }
-
-    // The node with the least (priority, y); of several, the highest index.
-    var best = 0;
-    for (var i = 1; i < n; i++) {
-      if (priority[i] < priority[best] || (priority[i] == priority[best] && y[i] <= y[best])) {
-        best = i;
-      }
-    }
-    final int main = n == 0 ? -1 : branchOf[best];
-
-    final lo = Int64List(branches);
-    final hi = Int64List(branches);
-    final from = Int32List(branches);
-    for (var b = 0; b < branches; b++) {
-      final int bot = bottom[b];
-      final int f = fp[bot];
-      lo[b] = f >= 0 ? y[f] + u : y[bot];
-      hi[b] = y[bot];
-      from[b] = f >= 0 ? branchOf[f] : main;
-    }
-    for (var i = 0; i < n; i++) {
-      final int b = branchOf[i];
-      if (y[i] > hi[b]) {
-        hi[b] = y[i];
-      }
-    }
-    final elsewhere = Uint8List(branches);
-    for (var e = 0; e < edgeCount; e++) {
-      final int child = edgeChild[e];
-      if (e == lpStart[child]) {
-        continue;
-      }
-      final int b = branchOf[edgeParent[e]];
-      if (y[child] - u > hi[b]) {
-        hi[b] = y[child] - u;
-      }
-      if (branchOf[child] != from[b]) {
-        elsewhere[b] = 1;
-      }
-    }
-
-    final depth = Int64List(branches);
-    final length = Int64List(branches);
-    final bottomY = Int64List(branches);
-    final bottomPriority = Int32List(branches);
-    final order = Int32List(branches);
-    for (var b = 0; b < branches; b++) {
-      if (b != main) {
-        depth[b] = from[b] == main || elsewhere[b] != 0 ? 1 : depth[from[b]] + 1;
-      }
-      length[b] = hi[b] - lo[b];
-      bottomY[b] = y[bottom[b]];
-      bottomPriority[b] = priority[bottom[b]];
-      order[b] = branches - 1 - b; // ascending bottom card index, the sorts' last tie-break
-    }
-    // Only the main branch has depth 0, so it comes first with no special key.
-    sortIndicesStable(order, bottomY, second: bottomPriority);
-    sortIndicesStable(order, length);
-    sortIndicesStable(order, hi);
-    sortIndicesStable(order, depth);
-
-    // Column 0 is the main branch's: the scan never returns it for another branch.
-    final intervals = LaneIntervals(branches + 1);
-    final columnOf = Int32List(branches);
-    for (var k = 0; k < branches; k++) {
-      final int b = order[k];
-      if (b == main) {
-        continue;
-      }
-      final int start = lo[b];
-      final int end = hi[b] + u;
-      final int dock = elsewhere[b] != 0 ? 0 : columnOf[from[b]];
-      var column = -1;
-      // shortcut: the scan walks outward over the occupied columns, so C branches over K columns cost O(C·K) probes;
-      // a skip structure over the columns would help if a wide real history ever shows it (§5, amended 2026-11-10).
-      for (var d = 0; column < 0; d++) {
-        if (dock - d >= 1 && !intervals.overlaps(dock - d, start, end)) {
-          column = dock - d;
-        } else if (d > 0 && !intervals.overlaps(dock + d, start, end)) {
-          column = dock + d;
-        }
-      }
-      intervals.insert(column, start, end);
-      columnOf[b] = column;
-    }
-
-    final lane = Int32List(n);
-    var laneCount = 0;
-    for (var i = 0; i < n; i++) {
-      final int column = columnOf[branchOf[i]];
-      lane[i] = column;
-      if (column >= laneCount) {
-        laneCount = column + 1;
-      }
-    }
-    visitOrder = _visitOrder(y);
-    _adoptLanes(lane, laneCount);
-    col = lane;
-  }
-
-  /// cont(j) of §4.3: the child with fp = j and the least key (priority, index), or −1.
-  Int32List continuations() {
-    final Int32List priority = input.priority;
-    final cont = Int32List(n)..fillRange(0, n, -1);
-    for (var i = 0; i < n; i++) {
-      final int f = fp[i];
-      if (f < 0) {
-        continue;
-      }
-      final int c = cont[f];
-      if (c < 0 || priority[i] < priority[c]) {
-        cont[f] = i;
-      }
-    }
-    return cont;
-  }
-
   /// The nodes by (y, priority, i) ascending.
   Int32List _visitOrder(Int64List y) {
     final order = Int32List(n);
@@ -606,11 +639,6 @@ final class LayoutEngine {
     return (laneYStart, laneYs);
   }
 
-  /// §4.4, bench phase `blocked`.
-  void markBlocked() {
-    blocked = _blockedFrom(y, laneYStart, laneYs);
-  }
-
   Uint8List _blockedFrom(Int64List y, Int32List laneYStart, Int64List laneYs) {
     final blocked = Uint8List(edgeCount);
     final Int32List lane = this.lane;
@@ -641,11 +669,6 @@ final class LayoutEngine {
     return blocked;
   }
 
-  /// §4.5, bench phase `routing`.
-  void route() {
-    routes = _routesFrom(blocked);
-  }
-
   Uint8List _routesFrom(Uint8List blocked) {
     final routes = Uint8List(edgeCount);
     final Int32List lane = this.lane;
@@ -662,38 +685,6 @@ final class LayoutEngine {
     }
     return routes;
   }
-
-  /// The grid buffer of the finished layout.
-  Uint8List toGrid() {
-    var maxRow = 0;
-    var maxLane = 0;
-    for (var i = 0; i < n; i++) {
-      if (y[i] > maxRow) {
-        maxRow = y[i];
-      }
-      if (lane[i] > maxLane) {
-        maxLane = lane[i];
-      }
-    }
-    return writeGraphGrid(
-      mode: mode,
-      unit: unit,
-      rows: n == 0 ? 0 : maxRow + unit,
-      lanes: n == 0 ? 0 : maxLane + 1,
-      nodeRows: y,
-      nodeLanes: lane,
-      nodeCols: col,
-      nodeDays: nodeDays(),
-      edgeFroms: edgeParent,
-      edgeTos: edgeChild,
-      edgeKinds: edgeKind,
-      edgeRoutes: routes,
-      edgeBlocked: blocked,
-      bucketValues: bucketValue,
-      bucketStarts: bucketStart,
-      bucketEnds: bucketEnd,
-    );
-  }
 }
 
 /// Per column, its reservations as disjoint half-open intervals [a, b), ascending by start (§4.3,
@@ -708,6 +699,21 @@ final class LaneIntervals {
 
   /// Record layout: a, b.
   static const _w = 2;
+
+  /// The number of the first [len] records of [r] whose start is below [x].
+  static int _countBefore(Int64List r, int len, int x) {
+    var lo = 0;
+    var hi = len;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (r[mid * _w] < x) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
 
   final List<Int64List?> _rec;
   final Int32List _len;
@@ -738,20 +744,5 @@ final class LaneIntervals {
     r[pos * _w] = a;
     r[pos * _w + 1] = b;
     _len[lane] = len + 1;
-  }
-
-  /// The number of the first [len] records of [r] whose start is below [x].
-  static int _countBefore(Int64List r, int len, int x) {
-    var lo = 0;
-    var hi = len;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (r[mid * _w] < x) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
   }
 }

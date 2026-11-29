@@ -2,7 +2,7 @@
 
 // The windowing API is experimental and only reachable through implementation imports
 // (https://github.com/flutter/flutter/issues/30701): the dialog controller.
-// ignore_for_file: implementation_imports, invalid_use_of_internal_member
+// ignore_for_file: implementation_imports
 
 import 'dart:async';
 
@@ -277,16 +277,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// The tab, page and project the content keys its page by.
   (SettingsTab, SettingsPage?, String?) get _pageShown => (state.tab, state.page, viewModel.root);
 
-  void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
-
-  void _pageInputsChanged() {
-    final (SettingsTab, SettingsPage?, String?) shown = _pageShown;
-    if (shown != _shown) {
-      _shown = shown;
-      viewModel.pageChanged();
-    }
-  }
-
   /// The red button and ⌘W: a config page with edits asks first; then a pending valid field is written, and the
   /// window goes and its pages with it.
   Future<void> close() async {
@@ -297,6 +287,34 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     state.windowClosed();
     unbindFollowedWindow();
     windows.close(windowKey);
+  }
+
+  @override
+  void dispose() {
+    viewModel.session.removeListener(_sessionChanged);
+    _pageInputs.removeListener(_pageInputsChanged);
+    windows.setCloseHandler(windowKey, null);
+    if (state.confirmDiscard == _confirmDiscard) {
+      state.confirmDiscard = null;
+    }
+    _removeGuard?.call();
+    if (_asking case final _Discard asking when !asking.result.isCompleted) {
+      asking.result.complete(true);
+    }
+    unbindFollowedWindow();
+    viewModel.dispose();
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
+
+  void _pageInputsChanged() {
+    final (SettingsTab, SettingsPage?, String?) shown = _pageShown;
+    if (shown != _shown) {
+      _shown = shown;
+      viewModel.pageChanged();
+    }
   }
 
   /// Closing the project or quitting: the window comes forward and asks while a config page has edits.
@@ -341,24 +359,6 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     if (windows.controllerOf(windowKey) case final DialogWindowController window) {
       bindFollowedWindow(window, settings: viewModel.store);
     }
-  }
-
-  @override
-  void dispose() {
-    viewModel.session.removeListener(_sessionChanged);
-    _pageInputs.removeListener(_pageInputsChanged);
-    windows.setCloseHandler(windowKey, null);
-    if (state.confirmDiscard == _confirmDiscard) {
-      state.confirmDiscard = null;
-    }
-    _removeGuard?.call();
-    if (_asking case final _Discard asking when !asking.result.isCompleted) {
-      asking.result.complete(true);
-    }
-    unbindFollowedWindow();
-    viewModel.dispose();
-    _disposed = true;
-    super.dispose();
   }
 }
 

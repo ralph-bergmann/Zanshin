@@ -35,12 +35,6 @@ const _accentNames = <String>[
   '--accent-live-text',
 ];
 
-ShellTheme _shell({int? appleAccentColor, Color accentColor = const Color(0xFF007AFF)}) =>
-    ShellTheme(brightness: Brightness.dark, accentColor: accentColor, appleAccentColor: appleAccentColor);
-
-ZsAccentFamily _family({AccentSource source = AccentSource.followMacOS, ShellTheme? shell}) =>
-    ZsAccentFamily.resolve(source: source, shell: shell);
-
 void main() {
   group('of(context) without a window root', () {
     testWidgets('falls back to night, the standard metrics, full motion and the default appearance', (tester) async {
@@ -455,3 +449,9 @@ void main() {
     expect(dsSyncedThrough, 15);
   });
 }
+
+ShellTheme _shell({int? appleAccentColor, Color accentColor = const Color(0xFF007AFF)}) =>
+    ShellTheme(brightness: Brightness.dark, accentColor: accentColor, appleAccentColor: appleAccentColor);
+
+ZsAccentFamily _family({AccentSource source = AccentSource.followMacOS, ShellTheme? shell}) =>
+    ZsAccentFamily.resolve(source: source, shell: shell);

@@ -92,13 +92,6 @@ class RenderInspectorPathLabel extends RenderBox
     }
   }
 
-  /// The gap when a folder follows.
-  double _gapFor(List<double> widths) => widths.length == 3 && widths[1] + widths[2] > 0 ? _gap : 0;
-
-  List<double> _natural(double height) => <double>[
-    for (final RenderBox part in _parts) part.getMaxIntrinsicWidth(height),
-  ];
-
   @override
   double computeMinIntrinsicWidth(double height) => 0;
 
@@ -119,21 +112,6 @@ class RenderInspectorPathLabel extends RenderBox
   @override
   double? computeDistanceToActualBaseline(TextBaseline baseline) =>
       defaultComputeDistanceToHighestActualBaseline(baseline);
-
-  /// Each part's width in [maxWidth]: name, then tail, then head.
-  List<double> _widths(double maxWidth) {
-    final List<double> natural = _natural(double.infinity);
-    if (natural.length != 3) {
-      return natural;
-    }
-    final double gap = _gapFor(natural);
-    final double room = maxWidth.isFinite ? maxWidth : double.infinity;
-    final double name = math.min(natural.first, room);
-    final double left = math.max(0, room - name - gap);
-    final double tail = math.min(natural[2], left);
-    final double head = math.min(natural[1], left - tail);
-    return <double>[name, head, tail];
-  }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
@@ -174,4 +152,26 @@ class RenderInspectorPathLabel extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+
+  /// The gap when a folder follows.
+  double _gapFor(List<double> widths) => widths.length == 3 && widths[1] + widths[2] > 0 ? _gap : 0;
+
+  List<double> _natural(double height) => <double>[
+    for (final RenderBox part in _parts) part.getMaxIntrinsicWidth(height),
+  ];
+
+  /// Each part's width in [maxWidth]: name, then tail, then head.
+  List<double> _widths(double maxWidth) {
+    final List<double> natural = _natural(double.infinity);
+    if (natural.length != 3) {
+      return natural;
+    }
+    final double gap = _gapFor(natural);
+    final double room = maxWidth.isFinite ? maxWidth : double.infinity;
+    final double name = math.min(natural.first, room);
+    final double left = math.max(0, room - name - gap);
+    final double tail = math.min(natural[2], left);
+    final double head = math.min(natural[1], left - tail);
+    return <double>[name, head, tail];
+  }
 }

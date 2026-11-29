@@ -90,6 +90,22 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   /// The graph's drag-and-drop (Story 10.10).
   final drag = GraphDrag();
+  final _now = ValueNotifier<int>(0);
+  final _workingCopyDirection = ValueNotifier<GraphDirection?>(null);
+  final _pulse = ValueNotifier<GraphPulse?>(null);
+  final _flash = ValueNotifier<GraphFlash?>(null);
+
+  // The stack toggles: the oldest member keys of the expanded and the collapsed stacks.
+  final _expanded = <String>{};
+  final _collapsed = <String>{};
+
+  // The [reloaded] callers waiting for the request chain to settle.
+  final _reloads = <Completer<void>>[];
+
+  final _outcome = ValueNotifier<GraphOutcome?>(null);
+
+  /// The canvas's geometry and scroll controllers for the minimap in the shell's sibling slot (Story 10.16).
+  final minimapSource = GraphMinimapSource();
 
   // A reload asked for while the drag held them.
   var _heldReload = false;
@@ -105,11 +121,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   DateTime Function() _clock = DateTime.now;
   StreamSubscription<RepoEvent>? _events;
   Timer? _tick;
-  final _now = ValueNotifier<int>(0);
-  final _workingCopyDirection = ValueNotifier<GraphDirection?>(null);
-  final _pulse = ValueNotifier<GraphPulse?>(null);
   var _pulseSerial = 0;
-  final _flash = ValueNotifier<GraphFlash?>(null);
   var _flashSerial = 0;
 
   // Story 10.19: a gap's "Show in all()" until its layout lands: the layout it was shown in, the gap, and the child's
@@ -123,19 +135,15 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   var _stacks = false;
   String? _selected;
 
-  // Story 10.17: the stack toggles (oldest member keys), their store, an expand's entering keys for the layout it
-  // requests, and a go-to's pulse waiting for a folded key to land.
+  // The stack toggles' store, an expand's entering keys for the layout it requests, and a go-to's pulse waiting for a
+  // folded key to land.
   GraphStackStore? _stackStore;
-  final _expanded = <String>{};
-  final _collapsed = <String>{};
   Set<String>? _enteringNext;
   Set<String>? _entering;
   String? _pulseOnLand;
 
   var _inFlight = false;
   var _queued = false;
-  // The [reloaded] callers waiting for the request chain to settle.
-  final _reloads = <Completer<void>>[];
   GraphRequest? _request;
 
   // A pending explicit reveal: its key, or @ when the key is null.
@@ -143,7 +151,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   GraphAction? _running;
   String? _anchorHint;
-  final _outcome = ValueNotifier<GraphOutcome?>(null);
   GraphOutcome? _undoable;
   GraphOutcome? _redoable;
   var _recentre = true;
@@ -163,9 +170,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   var _staleUpdating = false;
   StaleRecovery? _lastStaleRecovery;
   ZanshinFfiException? _staleUpdateError;
-
-  /// The canvas's geometry and scroll controllers for the minimap in the shell's sibling slot (Story 10.16).
-  final minimapSource = GraphMinimapSource();
 
   // A hidden go-to's change id and commit id, until its layout lands.
   ({String key, String commitId})? _hiddenCommitId;
@@ -377,49 +381,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     return true;
   }
 
-  /// [gap]'s reveal key and flashed keys on [layout].
-  (String?, Set<String>) _gapLanding(
-    ({GraphLayout old, GraphGapTarget gap, List<String> hidden}) gap,
-    GraphLayout layout,
-  ) {
-    bool isNew(int node) => gap.old.indexOfKey(layout.keyOf(node)) == null;
-    final starts = <int>[for (final String key in gap.hidden) ?layout.indexOfKey(key)];
-    // The new nodes reached from the hidden parents through new nodes only.
-    final reached = <int>{};
-    final work = <int>[
-      for (final int start in starts)
-        if (isNew(start) && reached.add(start)) start,
-    ];
-    while (work.isNotEmpty && reached.length < graphGapFlashCap) {
-      final (:int start, :int end) = layout.parentEdges(work.removeLast());
-      for (var e = start; e < end && reached.length < graphGapFlashCap; e++) {
-        final int parent = layout.parentOf(e);
-        if (isNew(parent) && reached.add(parent)) {
-          work.add(parent);
-        }
-      }
-    }
-    var flashed = reached;
-    if (!gap.gap.missing) {
-      // Those of them from which a target is reached through them.
-      flashed = <int>{};
-      // A target folded in all() is reached through its stack card.
-      final back = <int>[for (final String key in gap.gap.targets) ?layout.placeOfKey(key)];
-      while (back.isNotEmpty) {
-        final (:int start, :int end) = layout.childEdges(back.removeLast());
-        for (var slot = start; slot < end; slot++) {
-          final int child = layout.childOf(layout.childEdgeAt(slot));
-          if (reached.contains(child) && flashed.add(child)) {
-            back.add(child);
-          }
-        }
-      }
-    }
-    final int? reveal = starts.where(flashed.contains).firstOrNull ?? starts.firstOrNull;
-    final int? place = reveal == null ? null : layout.placeOfKey(layout.keyOf(reveal));
-    return (place == null ? null : layout.keyOf(place), <String>{for (final int node in flashed) layout.keyOf(node)});
-  }
-
   /// Go-to-change (Story 10.6 items 11–12; 10.21 calls it): selects [key], reveals it centred and pulses it; nothing
   /// when the shown layout lacks it.
   void goTo(String key) {
@@ -445,55 +406,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// Collapses the run of [key] (a member's key): one request, the stack taking the anchor member's place; a selection
   /// inside the run clears. The toggle persists (Story 10.17).
   void collapseStack(String key) => _toggleStack(key, expand: false);
-
-  void _toggleStack(String key, {required bool expand}) {
-    final GraphLayout? layout = _layout;
-    final int? node = layout?.indexOfKey(key);
-    final int? run = node == null ? null : layout!.runOf(node);
-    if (run == null) {
-      return;
-    }
-    final List<int> members = layout!.runMembersOf(run);
-    final String oldest = layout.keyOf(members.first);
-    final String anchor = graphStackAnchorKey(layout, run);
-    // A repeated toggle counts as new (Story 10.37): the store keeps the newest.
-    (expand ? _expanded : _collapsed)
-      ..remove(oldest)
-      ..add(oldest);
-    (expand ? _collapsed : _expanded).remove(oldest);
-    _stackStore?.save(GraphStackToggles(expanded: <String>{..._expanded}, collapsed: <String>{..._collapsed}));
-    _anchorHint = anchor;
-    if (expand) {
-      _enteringNext = <String>{
-        for (final int member in members)
-          if (layout.keyOf(member) case final String key when key != anchor) key,
-      };
-    } else {
-      _enteringNext = null;
-      final String? selected = _selected;
-      if (selected != null && members.any((member) => layout.keyOf(member) == selected)) {
-        _selected = null;
-        // A request in flight notifies only when it finishes: the inspector closes now.
-        _notify();
-      }
-    }
-    _requestLayout();
-  }
-
-  // Another writer changed the toggles (the cleanup, Settings' reset, or the store's limit): the graph follows at once.
-  void _stacksChanged() {
-    final GraphStackToggles stored = _stackStore!.load();
-    if (stored == GraphStackToggles(expanded: _expanded, collapsed: _collapsed)) {
-      return;
-    }
-    _expanded
-      ..clear()
-      ..addAll(stored.expanded);
-    _collapsed
-      ..clear()
-      ..addAll(stored.collapsed);
-    _requestLayout();
-  }
 
   /// Runs `jj edit` on [key] through [run] (a double-click, no confirmation); null when [init] was given no
   /// [GraphActions].
@@ -580,14 +492,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     return settled.future;
   }
 
-  void _settleReloads() {
-    final settled = List<Completer<void>>.of(_reloads);
-    _reloads.clear();
-    for (final each in settled) {
-      each.complete();
-    }
-  }
-
   /// Requests again after an [error].
   void retry() => _requestLayout();
 
@@ -628,20 +532,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     return _execute(action);
   }
 
-  /// A target key's id as a command shows it.
-  String _shortOf(String key) {
-    final GraphLayout? layout = _layout;
-    final int? node = layout?.indexOfKey(key);
-    return node == null ? key : graphShortId(layout!, node);
-  }
-
-  void _dragChanged() {
-    if (!drag.holding && _heldReload) {
-      _heldReload = false;
-      _requestLayout();
-    }
-  }
-
   /// Undoes [undoable]'s action, when the op-log head is still its operation.
   Future<GraphActionResult> undoLast() async {
     final GraphOutcome? own = _undoable;
@@ -676,6 +566,138 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   /// `jj op restore <operation>` (Story 11.9's Restore to here).
   @override
   Future<GraphActionResult> restoreOperation(String operation) => _execute(GraphOpRestore(operation));
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _settleReloads();
+    _stackStore?.removeListener(_stacksChanged);
+    drag.dispose();
+    unawaited(_events?.cancel());
+    _tick?.cancel();
+    _now.dispose();
+    _workingCopyDirection.dispose();
+    minimapSource.dispose();
+    _pulse.dispose();
+    _flash.dispose();
+    _outcome.dispose();
+    _content?.dispose();
+    super.dispose();
+  }
+
+  /// [gap]'s reveal key and flashed keys on [layout].
+  (String?, Set<String>) _gapLanding(
+    ({GraphLayout old, GraphGapTarget gap, List<String> hidden}) gap,
+    GraphLayout layout,
+  ) {
+    bool isNew(int node) => gap.old.indexOfKey(layout.keyOf(node)) == null;
+    final starts = <int>[for (final String key in gap.hidden) ?layout.indexOfKey(key)];
+    // The new nodes reached from the hidden parents through new nodes only.
+    final reached = <int>{};
+    final work = <int>[
+      for (final int start in starts)
+        if (isNew(start) && reached.add(start)) start,
+    ];
+    while (work.isNotEmpty && reached.length < graphGapFlashCap) {
+      final (:int start, :int end) = layout.parentEdges(work.removeLast());
+      for (var e = start; e < end && reached.length < graphGapFlashCap; e++) {
+        final int parent = layout.parentOf(e);
+        if (isNew(parent) && reached.add(parent)) {
+          work.add(parent);
+        }
+      }
+    }
+    var flashed = reached;
+    if (!gap.gap.missing) {
+      // Those of them from which a target is reached through them.
+      flashed = <int>{};
+      // A target folded in all() is reached through its stack card.
+      final back = <int>[for (final String key in gap.gap.targets) ?layout.placeOfKey(key)];
+      while (back.isNotEmpty) {
+        final (:int start, :int end) = layout.childEdges(back.removeLast());
+        for (var slot = start; slot < end; slot++) {
+          final int child = layout.childOf(layout.childEdgeAt(slot));
+          if (reached.contains(child) && flashed.add(child)) {
+            back.add(child);
+          }
+        }
+      }
+    }
+    final int? reveal = starts.where(flashed.contains).firstOrNull ?? starts.firstOrNull;
+    final int? place = reveal == null ? null : layout.placeOfKey(layout.keyOf(reveal));
+    return (place == null ? null : layout.keyOf(place), <String>{for (final int node in flashed) layout.keyOf(node)});
+  }
+
+  void _toggleStack(String key, {required bool expand}) {
+    final GraphLayout? layout = _layout;
+    final int? node = layout?.indexOfKey(key);
+    final int? run = node == null ? null : layout!.runOf(node);
+    if (run == null) {
+      return;
+    }
+    final List<int> members = layout!.runMembersOf(run);
+    final String oldest = layout.keyOf(members.first);
+    final String anchor = graphStackAnchorKey(layout, run);
+    // A repeated toggle counts as new (Story 10.37): the store keeps the newest.
+    (expand ? _expanded : _collapsed)
+      ..remove(oldest)
+      ..add(oldest);
+    (expand ? _collapsed : _expanded).remove(oldest);
+    _stackStore?.save(GraphStackToggles(expanded: <String>{..._expanded}, collapsed: <String>{..._collapsed}));
+    _anchorHint = anchor;
+    if (expand) {
+      _enteringNext = <String>{
+        for (final int member in members)
+          if (layout.keyOf(member) case final String key when key != anchor) key,
+      };
+    } else {
+      _enteringNext = null;
+      final String? selected = _selected;
+      if (selected != null && members.any((member) => layout.keyOf(member) == selected)) {
+        _selected = null;
+        // A request in flight notifies only when it finishes: the inspector closes now.
+        _notify();
+      }
+    }
+    _requestLayout();
+  }
+
+  // Another writer changed the toggles (the cleanup, Settings' reset, or the store's limit): the graph follows at once.
+  void _stacksChanged() {
+    final GraphStackToggles stored = _stackStore!.load();
+    if (stored == GraphStackToggles(expanded: _expanded, collapsed: _collapsed)) {
+      return;
+    }
+    _expanded
+      ..clear()
+      ..addAll(stored.expanded);
+    _collapsed
+      ..clear()
+      ..addAll(stored.collapsed);
+    _requestLayout();
+  }
+
+  void _settleReloads() {
+    final settled = List<Completer<void>>.of(_reloads);
+    _reloads.clear();
+    for (final each in settled) {
+      each.complete();
+    }
+  }
+
+  /// A target key's id as a command shows it.
+  String _shortOf(String key) {
+    final GraphLayout? layout = _layout;
+    final int? node = layout?.indexOfKey(key);
+    return node == null ? key : graphShortId(layout!, node);
+  }
+
+  void _dragChanged() {
+    if (!drag.holding && _heldReload) {
+      _heldReload = false;
+      _requestLayout();
+    }
+  }
 
   /// One action: the head check (an undo or redo needs [expectHead] there), the verb, then the outcome.
   Future<GraphActionResult> _execute(GraphAction action, {String? expectHead}) async {
@@ -1143,24 +1165,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _settleReloads();
-    _stackStore?.removeListener(_stacksChanged);
-    drag.dispose();
-    unawaited(_events?.cancel());
-    _tick?.cancel();
-    _now.dispose();
-    _workingCopyDirection.dispose();
-    minimapSource.dispose();
-    _pulse.dispose();
-    _flash.dispose();
-    _outcome.dispose();
-    _content?.dispose();
-    super.dispose();
   }
 }
 

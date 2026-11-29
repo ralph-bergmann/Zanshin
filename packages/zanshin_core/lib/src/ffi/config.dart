@@ -303,17 +303,6 @@ Uint8List zanshinConfigPath(ConfigScope scope, {String? workspaceRoot}) {
   return callWithRequest(request, zanshin_config_path);
 }
 
-/// [target] on the wire: a scope, or a `path` with the scope left ABSENT.
-(fbs.ConfigScope?, String?) _wireTarget(ConfigTarget target) {
-  switch (target) {
-    case ConfigScopeTarget(:final ConfigScope scope):
-      return (scope.wire, null);
-    case ConfigFileTarget(:final String path):
-      rejectInteriorNul(path, 'path');
-      return (null, path);
-  }
-}
-
 /// `zanshin_config_set` — `jj config set --<scope>|--file PATH NAME VALUE`;
 /// [value] is TOML text (a bare string when it does not look like TOML).
 Uint8List zanshinConfigSet(ConfigTarget target, String name, String value, {String? workspaceRoot}) {
@@ -497,6 +486,17 @@ ConfigGcResult decodeConfigGcResultEnvelopeInternal(Uint8List bytes) {
         const [],
     warnings: decodeEnvelopeWarningsInternal(env),
   );
+}
+
+/// [target] on the wire: a scope, or a `path` with the scope left ABSENT.
+(fbs.ConfigScope?, String?) _wireTarget(ConfigTarget target) {
+  switch (target) {
+    case ConfigScopeTarget(:final ConfigScope scope):
+      return (scope.wire, null);
+    case ConfigFileTarget(:final String path):
+      rejectInteriorNul(path, 'path');
+      return (null, path);
+  }
 }
 
 ConfigValueSource _source(fbs.ConfigValueSource s) => switch (s) {

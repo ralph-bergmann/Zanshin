@@ -149,10 +149,6 @@ bool _jumpTo(ScrollController? controller, {required bool end}) {
 /// keeps the scroll controllers it was last handed, for its listeners, its post-frame check and the hit test, and
 /// notifies where the area used to rebuild.
 class _ScrollAreaView extends ChangeNotifier {
-  /// The vertical scroll position, and the horizontal one, as last handed in.
-  late ScrollController _controller;
-  ScrollController? _horizontalController;
-
   /// The viewport's focus.
   final viewport = FocusNode(debugLabel: 'ZsScrollArea');
 
@@ -161,6 +157,10 @@ class _ScrollAreaView extends ChangeNotifier {
 
   /// The horizontal bar's drag.
   late final horizontal = _BarDrag(this, Axis.horizontal);
+
+  /// The vertical scroll position, and the horizontal one, as last handed in.
+  late ScrollController _controller;
+  ScrollController? _horizontalController;
 
   /// Whether the viewport is a Tab stop.
   var tabStop = false;

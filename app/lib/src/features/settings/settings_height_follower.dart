@@ -107,15 +107,6 @@ class SettingsHeightFollower extends ChangeNotifier {
   BoxConstraints get _minimumConstraints =>
       BoxConstraints(minWidth: minimum.width * _zoom, minHeight: minimum.height * _zoom);
 
-  void _apply(VoidCallback calls) {
-    _applying = true;
-    try {
-      calls();
-    } finally {
-      _applying = false;
-    }
-  }
-
   /// The window took [size] (its content size): its first frame, or a resize.
   void windowSized(Size size) {
     _last = size;
@@ -147,6 +138,15 @@ class SettingsHeightFollower extends ChangeNotifier {
   void contentHeight(double height) {
     _content = height;
     _follow();
+  }
+
+  void _apply(VoidCallback calls) {
+    _applying = true;
+    try {
+      calls();
+    } finally {
+      _applying = false;
+    }
   }
 
   void _follow() {
@@ -210,14 +210,14 @@ class RenderNaturalHeight extends RenderProxyBox {
   /// A box reporting its child's natural height to [onHeight].
   RenderNaturalHeight({required this.onHeight, required this._measuring, required this._maxHeight});
 
+  final _clip = LayerHandle<ClipRectLayer>();
+
   /// Receives the natural height.
   ValueChanged<double> onHeight;
   bool _measuring;
   double _maxHeight;
 
   double? _reported;
-
-  final _clip = LayerHandle<ClipRectLayer>();
 
   /// Whether the child is measured.
   bool get measuring => _measuring;

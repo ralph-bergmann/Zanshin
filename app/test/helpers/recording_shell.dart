@@ -20,19 +20,19 @@ final class RecordingShell extends ZanshinShellPlatform with MockPlatformInterfa
   final theme = Completer<ShellTheme>();
   final changes = StreamController<ShellTheme>.broadcast();
 
+  final chromeChanges = StreamController<WindowChromeChange>.broadcast();
+
+  /// The views folder drops are enabled on.
+  final dropViews = <int>{};
+
   /// What `watchWindowChrome` answers while [chromeAnswer] is null.
   var chrome = const WindowChrome();
 
   /// A pending answer to `watchWindowChrome`; set it for a late or failing watch.
   Completer<WindowChrome>? chromeAnswer;
 
-  final chromeChanges = StreamController<WindowChromeChange>.broadcast();
-
   /// The handler folder drags go to, while a `FolderDropTarget` is mounted.
   FolderDragHandler? folderDragHandler;
-
-  /// The views folder drops are enabled on.
-  final dropViews = <int>{};
 
   @override
   Stream<ShellTheme> get onThemeChanged => changes.stream;

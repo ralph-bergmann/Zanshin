@@ -25,27 +25,20 @@ void main() {
   group('registration', () {
     testWidgets('the first target of a view enables drops and the last one disables them', (tester) async {
       final int viewId = tester.view.viewId;
-      await tester.pumpWidget(
-        harness(
-          Column(
-            children: [
-              _RecordingTarget(name: 'a', log: log, child: const SizedBox(height: 50)),
-              _RecordingTarget(name: 'b', log: log, child: const SizedBox(height: 50)),
-            ],
-          ),
+      // One Column whose second target comes and goes.
+      Widget targets({required bool withB}) => harness(
+        Column(
+          children: [
+            _RecordingTarget(name: 'a', log: log, child: const SizedBox(height: 50)),
+            if (withB) _RecordingTarget(name: 'b', log: log, child: const SizedBox(height: 50)),
+          ],
         ),
       );
+
+      await tester.pumpWidget(targets(withB: true));
       expect(platform.calls, ['setFolderDragHandler:set', 'enableFolderDrops:$viewId']);
 
-      await tester.pumpWidget(
-        harness(
-          Column(
-            children: [
-              _RecordingTarget(name: 'a', log: log, child: const SizedBox(height: 50)),
-            ],
-          ),
-        ),
-      );
+      await tester.pumpWidget(targets(withB: false));
       expect(platform.calls, ['setFolderDragHandler:set', 'enableFolderDrops:$viewId']);
 
       await tester.pumpWidget(harness(const SizedBox.shrink()));

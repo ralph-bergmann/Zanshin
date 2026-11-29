@@ -19,77 +19,6 @@ class _Log {
   final events = <String>[];
 }
 
-/// A panel edge (side right, 240–440, default 300) at [start] inside a 200 px high strip, its value following
-/// [ZsResizeEdge.onChanged].
-Widget _edge(
-  _Log log, {
-  double start = 300,
-  double max = 440,
-  ZsResizeSide side = ZsResizeSide.right,
-  bool inert = false,
-  ZsAppearance appearance = const ZsAppearance(),
-  FocusNode? before,
-}) {
-  var value = start;
-  return zsHost(
-    StatefulBuilder(
-      builder: (context, setState) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (before != null) Focus(focusNode: before, child: const SizedBox.square(dimension: 10)),
-          SizedBox(
-            height: 200,
-            child: ZsResizeEdge(
-              side: side,
-              value: value,
-              min: 240,
-              max: max,
-              defaultValue: 300,
-              label: 'Panel width',
-              identifier: 'edge',
-              inert: inert,
-              onChanged: (v) => setState(() => log.changes.add(value = v)),
-              onChangeEnd: log.ends.add,
-              onDragStart: () => log.events.add('start'),
-              onDragEnd: () => log.events.add('end'),
-            ),
-          ),
-        ],
-      ),
-    ),
-    appearance: appearance,
-    overlay: true,
-  );
-}
-
-Finder get _strip => find.byType(ZsResizeEdge);
-
-/// Whether the edge's line paints in `--edge-hov` (any opacity above 0).
-PaintPattern _line(ZsColors colors) => paints
-  ..something((method, arguments) {
-    if (method != #drawRRect) {
-      return false;
-    }
-    final Color color = (arguments[1] as Paint).color;
-    return color.a > 0 && (color.r - colors.edgeHov.r).abs() < 1e-3 && (color.g - colors.edgeHov.g).abs() < 1e-3;
-  });
-
-Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-/// Pumps [edge] built with a focusable box before it, focuses that box and tabs onto the edge.
-Future<void> _tabTo(WidgetTester tester, Widget Function(FocusNode before) edge) async {
-  final before = FocusNode();
-  addTearDown(before.dispose);
-  await tester.pumpWidget(edge(before));
-  before.requestFocus();
-  await tester.pump();
-  await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-  await tester.pump();
-}
-
-/// Lets a pending double-tap wait run out, so no timer outlives the test.
-Future<void> _settleTaps(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -423,3 +352,74 @@ void main() {
     handle.dispose();
   });
 }
+
+/// A panel edge (side right, 240–440, default 300) at [start] inside a 200 px high strip, its value following
+/// [ZsResizeEdge.onChanged].
+Widget _edge(
+  _Log log, {
+  double start = 300,
+  double max = 440,
+  ZsResizeSide side = ZsResizeSide.right,
+  bool inert = false,
+  ZsAppearance appearance = const ZsAppearance(),
+  FocusNode? before,
+}) {
+  var value = start;
+  return zsHost(
+    StatefulBuilder(
+      builder: (context, setState) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (before != null) Focus(focusNode: before, child: const SizedBox.square(dimension: 10)),
+          SizedBox(
+            height: 200,
+            child: ZsResizeEdge(
+              side: side,
+              value: value,
+              min: 240,
+              max: max,
+              defaultValue: 300,
+              label: 'Panel width',
+              identifier: 'edge',
+              inert: inert,
+              onChanged: (v) => setState(() => log.changes.add(value = v)),
+              onChangeEnd: log.ends.add,
+              onDragStart: () => log.events.add('start'),
+              onDragEnd: () => log.events.add('end'),
+            ),
+          ),
+        ],
+      ),
+    ),
+    appearance: appearance,
+    overlay: true,
+  );
+}
+
+Finder get _strip => find.byType(ZsResizeEdge);
+
+/// Whether the edge's line paints in `--edge-hov` (any opacity above 0).
+PaintPattern _line(ZsColors colors) => paints
+  ..something((method, arguments) {
+    if (method != #drawRRect) {
+      return false;
+    }
+    final Color color = (arguments[1] as Paint).color;
+    return color.a > 0 && (color.r - colors.edgeHov.r).abs() < 1e-3 && (color.g - colors.edgeHov.g).abs() < 1e-3;
+  });
+
+Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+/// Pumps [edge] built with a focusable box before it, focuses that box and tabs onto the edge.
+Future<void> _tabTo(WidgetTester tester, Widget Function(FocusNode before) edge) async {
+  final before = FocusNode();
+  addTearDown(before.dispose);
+  await tester.pumpWidget(edge(before));
+  before.requestFocus();
+  await tester.pump();
+  await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+  await tester.pump();
+}
+
+/// Lets a pending double-tap wait run out, so no timer outlives the test.
+Future<void> _settleTaps(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));

@@ -57,11 +57,14 @@ void main() {
   });
 }
 
-bool _skipped(String path) =>
-    path.startsWith('lib/l10n/') ||
-    path.endsWith('.g.dart') ||
-    path.endsWith('.inject.dart') ||
-    path.endsWith('.factory.dart');
+/// The 1-based lines of [source] that pass a hard-coded UI string.
+List<int> uiLiteralLines(String source) {
+  final List<String> lines = source.split('\n');
+  return <int>[
+    for (var i = 0; i < lines.length; i++)
+      if (_flags(lines[i])) i + 1,
+  ];
+}
 
 /// A UI position followed by a string literal; group 1 is the literal's body.
 final _uiLiteral = RegExp(
@@ -71,14 +74,11 @@ final _uiLiteral = RegExp(
 final _interpolation = RegExp(r'\$\{[^}]*\}|\$\w+');
 final _letter = RegExp('[A-Za-z]');
 
-/// The 1-based lines of [source] that pass a hard-coded UI string.
-List<int> uiLiteralLines(String source) {
-  final List<String> lines = source.split('\n');
-  return <int>[
-    for (var i = 0; i < lines.length; i++)
-      if (_flags(lines[i])) i + 1,
-  ];
-}
+bool _skipped(String path) =>
+    path.startsWith('lib/l10n/') ||
+    path.endsWith('.g.dart') ||
+    path.endsWith('.inject.dart') ||
+    path.endsWith('.factory.dart');
 
 bool _flags(String line) {
   if (line.trimLeft().startsWith('//') || line.contains('// l10n-ignore')) {

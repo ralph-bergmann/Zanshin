@@ -519,13 +519,6 @@ DiffWhitespace diffWhitespaceOf(DiffWhitespaceSetting setting) => switch (settin
   DiffWhitespaceSetting.ignoreAll => DiffWhitespace.ignoreAllSpace,
 };
 
-bool _isChange(HunkLine line) =>
-    line.kind == HunkLineKind.removed || line.kind == HunkLineKind.added || line.kind == HunkLineKind.changed;
-
-/// Whether a listed line ([FileDiff.whitespaceLines]) changed only in whitespace: the backend marks it; an identical
-/// line between two such lines has one equal segment.
-bool _whitespaceOnly(HunkLine line) => line.segments.any((segment) => segment.kind != SegmentKind.equal);
-
 /// The ignoring read's entry for [path] (Story 10.41): [listed], or an empty file with the path when the read does not
 /// list it.
 FileDiff ignoringOf(String path, FileDiff? listed) =>
@@ -542,50 +535,6 @@ FileDiff ignoringOf(String path, FileDiff? listed) =>
       added: 0,
       fingerprint: '',
     );
-
-/// One exact hunk while whitespace is ignored (Story 10.41): the ignoring read's lines and the whitespace-only lines
-/// that belong to it. Rust stays the only place that compares lines: everything here is matched by numbers.
-@immutable
-class DiffBlock {
-  const DiffBlock._(this.exact, this.hunk, this.lines, this.whitespaceLines, this.parts, this.foldParts, this._partOf);
-
-  /// The exact read's hunk.
-  final Hunk exact;
-
-  /// What the block shows as its hunk: [exact]'s ranges and symbol (a pure addition's gap row anchors at its range),
-  /// its lines [lines], its sections every section of every one of [parts] (so every section of [exact]), its counts
-  /// the distinct left / right numbers on the ignoring read's changed lines.
-  final Hunk hunk;
-
-  /// The ignoring read's lines that belong to it, in order.
-  final List<HunkLine> lines;
-
-  /// The listed lines ([FileDiff.whitespaceLines]: whitespace-only lines and the identical lines between them) that
-  /// belong to it, in file order.
-  final List<HunkLine> whitespaceLines;
-
-  /// Its pickable parts, in the order of their first section: the exact sections its rows touch, tied into one part
-  /// where one listed line touches two (by its left number and by its right number), so a pick never takes half of a
-  /// line the view shows as one. When a section is touched by no row, all of [exact]'s sections form one part, so a
-  /// pick never takes half of a move the ignoring read shows as unchanged.
-  final List<List<HunkKey>> parts;
-
-  /// The indices in [parts] of its whitespace-only parts: no ignoring changed line touches them, listed lines do.
-  final Set<int> foldParts;
-
-  /// The index in [parts] of each touched section, by its index in [exact]'s sections.
-  final Map<int, int> _partOf;
-
-  /// The index in [parts] of [line]: a changed line's by [hunkPartOf], a listed line's by the section holding its left
-  /// number, else its right; null for none.
-  int? partOf(HunkLine line, {required bool listed}) {
-    final List<HunkKey> all = exact.sections;
-    final int? section = listed
-        ? partAt(all, line.left, null) ?? partAt(all, null, line.right)
-        : (_isChange(line) ? hunkPartOf(all, line) : null);
-    return section == null ? null : _partOf[section];
-  }
-}
 
 /// The blocks of [exact] while whitespace is ignored (Story 10.41): one per exact hunk. An ignoring line and a
 /// whitespace line belong to the last exact hunk starting at or before it (by its left number, else its right; before
@@ -705,126 +654,53 @@ List<DiffBlock> diffBlocks(FileDiff exact, FileDiff ignoring) {
   return blocks;
 }
 
-/// One row a hunk shows: a line, or a run of hidden whitespace-only lines (Story 10.41).
-sealed class DiffRow {
-  const DiffRow();
-}
-
-/// A line of a hunk and its [part] ([hunkPartOf]; in a block, [DiffBlock.partOf]): the part's checkbox goes on its
-/// first shown row.
-final class DiffLineRow extends DiffRow {
-  /// A row showing [line].
-  const DiffLineRow(this.line, {this.part});
-
-  /// The line.
-  final HunkLine line;
-
-  /// The index of its part in the hunk's parts ([InspectorDiffHunk.parts]); null for none.
-  final int? part;
-}
-
-/// A run of whitespace-only lines the ignoring read does not show, in one row at their place (Story 10.41): closed
-/// "N more lines with only whitespace changes" with Show; [open], it stays above its lines with Hide. A run of a
-/// whitespace-only [part] is that part's fold (hatched, its checkbox). Without [hideable] (a pick keeps it open) it has
-/// no button.
-final class DiffGapRow extends DiffRow {
-  /// The row of [lines].
-  const DiffGapRow(this.lines, {required this.open, required this.hideable, this.part, this.owner});
-
-  /// The one part its lines belong to, null for none or several (Story 10.43): the row carries that part's pick edge,
-  /// so a part's edge runs unbroken across it.
-  final int? owner;
-
-  /// The hidden lines, in file order: whitespace-only lines and the identical lines between them.
-  final List<HunkLine> lines;
-
-  /// Whether its lines show below it.
-  final bool open;
-
-  /// Whether it offers Show / Hide.
-  final bool hideable;
-
-  /// The index of the whitespace-only part it folds; null for a plain gap.
-  final int? part;
-
-  /// How many of [lines] changed only in whitespace: those with an added or removed segment. The identical lines
-  /// between them do not count.
-  int get count => lines.where(_whitespaceOnly).length;
-
-  /// Its key in the open gaps: its first line's left number.
-  int get key => lines.first.left ?? 0;
-}
-
 /// The rows of an exact [hunk] (Show all whitespace): every line with its part.
 List<DiffRow> exactRows(Hunk hunk) => <DiffRow>[
   for (final HunkLine line in hunk.lines) DiffLineRow(line, part: hunkPartOf(hunk.sections, line)),
 ];
 
-/// A run of unchanged lines the diff does not show, in one quiet row at its place (Story 10.43): "N unchanged lines"
-/// with controls that open part or all of it. Numbers are left line numbers, 0-based, half-open.
-final class DiffUnchangedRow extends DiffRow {
-  /// The row of the gap [key] to [end], of which [from] to [to] are still hidden.
-  const DiffUnchangedRow({
-    required this.key,
-    required this.end,
-    required this.from,
-    required this.to,
-    this.top = false,
-    this.bottom = false,
-  });
-
-  /// The gap's first line: its identity while parts of it open.
-  final int key;
-
-  /// Past the gap's last line: [key] to [end] is what one read fetches.
-  final int end;
-
-  /// The first still hidden line.
-  final int from;
-
-  /// Past the last still hidden line.
-  final int to;
-
-  /// Whether the gap stands before the file's first row (nothing above to show lines below).
-  final bool top;
-
-  /// Whether the gap runs to the file's end (nothing below to show lines above).
-  final bool bottom;
-
-  /// How many lines are still hidden.
-  int get count => to - from;
-}
-
-/// How many lines ↓ / ↑ open on a gap row, and the largest gap one ↕ opens whole (design calm-study.jsx `STEP`).
-const diffGapStep = 20;
-
-/// What a gap row's control opens: its first [diffGapStep] lines (↓), its last (↑), or all.
-enum DiffGapExpand {
-  /// The first lines, below the row above.
-  down,
-
-  /// The last lines, above the row below.
-  up,
-
-  /// Every line.
-  all,
-}
-
-/// How much of one unchanged gap is open (Story 10.43): [down] lines from its top, [up] from its bottom, and the lines
-/// the gap's one read returned.
+/// One exact hunk while whitespace is ignored (Story 10.41): the ignoring read's lines and the whitespace-only lines
+/// that belong to it. Rust stays the only place that compares lines: everything here is matched by numbers.
 @immutable
-class DiffGapOpen {
-  /// A gap opened by [down] and [up] lines, read as [lines].
-  const DiffGapOpen({this.down = 0, this.up = 0, this.lines = const <HunkLine>[]});
+class DiffBlock {
+  const DiffBlock._(this.exact, this.hunk, this.lines, this.whitespaceLines, this.parts, this.foldParts, this._partOf);
 
-  /// Lines shown from the gap's top.
-  final int down;
+  /// The exact read's hunk.
+  final Hunk exact;
 
-  /// Lines shown from the gap's bottom.
-  final int up;
+  /// What the block shows as its hunk: [exact]'s ranges and symbol (a pure addition's gap row anchors at its range),
+  /// its lines [lines], its sections every section of every one of [parts] (so every section of [exact]), its counts
+  /// the distinct left / right numbers on the ignoring read's changed lines.
+  final Hunk hunk;
 
-  /// The gap's lines as the read returned them: context lines with both numbers.
+  /// The ignoring read's lines that belong to it, in order.
   final List<HunkLine> lines;
+
+  /// The listed lines ([FileDiff.whitespaceLines]: whitespace-only lines and the identical lines between them) that
+  /// belong to it, in file order.
+  final List<HunkLine> whitespaceLines;
+
+  /// Its pickable parts, in the order of their first section: the exact sections its rows touch, tied into one part
+  /// where one listed line touches two (by its left number and by its right number), so a pick never takes half of a
+  /// line the view shows as one. When a section is touched by no row, all of [exact]'s sections form one part, so a
+  /// pick never takes half of a move the ignoring read shows as unchanged.
+  final List<List<HunkKey>> parts;
+
+  /// The indices in [parts] of its whitespace-only parts: no ignoring changed line touches them, listed lines do.
+  final Set<int> foldParts;
+
+  /// The index in [parts] of each touched section, by its index in [exact]'s sections.
+  final Map<int, int> _partOf;
+
+  /// The index in [parts] of [line]: a changed line's by [hunkPartOf], a listed line's by the section holding its left
+  /// number, else its right; null for none.
+  int? partOf(HunkLine line, {required bool listed}) {
+    final List<HunkKey> all = exact.sections;
+    final int? section = listed
+        ? partAt(all, line.left, null) ?? partAt(all, null, line.right)
+        : (_isChange(line) ? hunkPartOf(all, line) : null);
+    return section == null ? null : _partOf[section];
+  }
 }
 
 /// The rows of a file's [hunks] with its unchanged gaps (Story 10.43): the rows are walked in order, and every run of
@@ -890,6 +766,56 @@ List<({List<DiffRow> rows, bool gapBefore})> diffUnchangedRows(
     result.add((rows: rows, gapBefore: gapBefore));
   }
   return result;
+}
+
+/// One row a hunk shows: a line, or a run of hidden whitespace-only lines (Story 10.41).
+sealed class DiffRow {
+  const DiffRow();
+}
+
+/// A line of a hunk and its [part] ([hunkPartOf]; in a block, [DiffBlock.partOf]): the part's checkbox goes on its
+/// first shown row.
+final class DiffLineRow extends DiffRow {
+  /// A row showing [line].
+  const DiffLineRow(this.line, {this.part});
+
+  /// The line.
+  final HunkLine line;
+
+  /// The index of its part in the hunk's parts ([InspectorDiffHunk.parts]); null for none.
+  final int? part;
+}
+
+/// A run of whitespace-only lines the ignoring read does not show, in one row at their place (Story 10.41): closed
+/// "N more lines with only whitespace changes" with Show; [open], it stays above its lines with Hide. A run of a
+/// whitespace-only [part] is that part's fold (hatched, its checkbox). Without [hideable] (a pick keeps it open) it has
+/// no button.
+final class DiffGapRow extends DiffRow {
+  /// The row of [lines].
+  const DiffGapRow(this.lines, {required this.open, required this.hideable, this.part, this.owner});
+
+  /// The one part its lines belong to, null for none or several (Story 10.43): the row carries that part's pick edge,
+  /// so a part's edge runs unbroken across it.
+  final int? owner;
+
+  /// The hidden lines, in file order: whitespace-only lines and the identical lines between them.
+  final List<HunkLine> lines;
+
+  /// Whether its lines show below it.
+  final bool open;
+
+  /// Whether it offers Show / Hide.
+  final bool hideable;
+
+  /// The index of the whitespace-only part it folds; null for a plain gap.
+  final int? part;
+
+  /// How many of [lines] changed only in whitespace: those with an added or removed segment. The identical lines
+  /// between them do not count.
+  int get count => lines.where(_whitespaceOnly).length;
+
+  /// Its key in the open gaps: its first line's left number.
+  int get key => lines.first.left ?? 0;
 }
 
 /// The rows of [block] (Story 10.41): the ignoring read's lines in order — a whitespace-only line among them (inside
@@ -978,6 +904,73 @@ List<DiffRow> diffBlockRows(DiffBlock block, {Set<int> opened = const <int>{}, b
   return rows;
 }
 
+/// A run of unchanged lines the diff does not show, in one quiet row at its place (Story 10.43): "N unchanged lines"
+/// with controls that open part or all of it. Numbers are left line numbers, 0-based, half-open.
+final class DiffUnchangedRow extends DiffRow {
+  /// The row of the gap [key] to [end], of which [from] to [to] are still hidden.
+  const DiffUnchangedRow({
+    required this.key,
+    required this.end,
+    required this.from,
+    required this.to,
+    this.top = false,
+    this.bottom = false,
+  });
+
+  /// The gap's first line: its identity while parts of it open.
+  final int key;
+
+  /// Past the gap's last line: [key] to [end] is what one read fetches.
+  final int end;
+
+  /// The first still hidden line.
+  final int from;
+
+  /// Past the last still hidden line.
+  final int to;
+
+  /// Whether the gap stands before the file's first row (nothing above to show lines below).
+  final bool top;
+
+  /// Whether the gap runs to the file's end (nothing below to show lines above).
+  final bool bottom;
+
+  /// How many lines are still hidden.
+  int get count => to - from;
+}
+
+/// How many lines ↓ / ↑ open on a gap row, and the largest gap one ↕ opens whole (design calm-study.jsx `STEP`).
+const diffGapStep = 20;
+
+/// What a gap row's control opens: its first [diffGapStep] lines (↓), its last (↑), or all.
+enum DiffGapExpand {
+  /// The first lines, below the row above.
+  down,
+
+  /// The last lines, above the row below.
+  up,
+
+  /// Every line.
+  all,
+}
+
+/// How much of one unchanged gap is open (Story 10.43): [down] lines from its top, [up] from its bottom, and the lines
+/// the gap's one read returned.
+@immutable
+class DiffGapOpen {
+  /// A gap opened by [down] and [up] lines, read as [lines].
+  const DiffGapOpen({this.down = 0, this.up = 0, this.lines = const <HunkLine>[]});
+
+  /// Lines shown from the gap's top.
+  final int down;
+
+  /// Lines shown from the gap's bottom.
+  final int up;
+
+  /// The gap's lines as the read returned them: context lines with both numbers.
+  final List<HunkLine> lines;
+}
+
 /// The diff options menu's rows (Story 10.33, design `inspector-study.jsx`): Whitespace — show all (`jj diff`),
 /// ignore changes in amount (`-b`), ignore all (`-w`); Context lines — 0, 1, 2, 3 ("jj's default"), 5, 10, 20 plus
 /// [contextLines] in order when it is off that list, none checked when null (jj cannot read it), and with
@@ -1023,15 +1016,22 @@ List<ZsMenuEntry> diffOptionsEntries(
   ];
 }
 
-/// The context-line choices of the diff options menu and Settings › General › Diffs.
-const diffContextChoices = <int>[0, 1, 2, 3, 5, 10, 20];
-
 /// [setting]'s label in the diff options menu and Settings.
 String diffWhitespaceLabel(AppLocalizations strings, DiffWhitespaceSetting setting) => switch (setting) {
   DiffWhitespaceSetting.showAll => strings.diffWhitespaceShowAll,
   DiffWhitespaceSetting.ignoreChangesInAmount => strings.diffWhitespaceIgnoreAmount,
   DiffWhitespaceSetting.ignoreAll => strings.diffWhitespaceIgnoreAll,
 };
+
+bool _isChange(HunkLine line) =>
+    line.kind == HunkLineKind.removed || line.kind == HunkLineKind.added || line.kind == HunkLineKind.changed;
+
+/// The context-line choices of the diff options menu and Settings › General › Diffs.
+const diffContextChoices = <int>[0, 1, 2, 3, 5, 10, 20];
+
+/// Whether a listed line ([FileDiff.whitespaceLines]) changed only in whitespace: the backend marks it; an identical
+/// line between two such lines has one equal segment.
+bool _whitespaceOnly(HunkLine line) => line.segments.any((segment) => segment.kind != SegmentKind.equal);
 
 /// What a hunk needs to keep its numbers in view (Stories 10.38, 10.52, deferred-work I1): the file's horizontal
 /// scroll and the number columns' digits and width (the file's largest number).
@@ -1263,47 +1263,59 @@ class _ViewedToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
     return ZsTooltip(
       message: viewed ? strings.inspectorMarkNotViewed : strings.inspectorMarkViewed,
       child: InspectorFlatButton(
         identifier: 'inspector-viewed',
         label: strings.inspectorViewed,
         checked: viewed,
-        radius: metrics.radiusTag,
+        radius: ZsMetrics.of(context).radiusTag,
         onPressed: () => onChanged(!viewed),
-        builder: (status) {
-          final (Color fill, Color edge, Color ink) = viewed
-              ? (status.hovered ? colors.addBgHi : colors.addBg, colors.addRing, colors.add)
-              : status.hovered
-              ? (colors.flHover, colors.borderStrong, colors.text)
-              : (colors.flHover.withValues(alpha: 0), colors.border, colors.textMuted);
-          return Container(
-            padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
-            decoration: BoxDecoration(
-              color: fill,
-              border: Border.all(color: edge),
-              borderRadius: BorderRadius.circular(metrics.radiusTag),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 6,
-              children: <Widget>[
-                ZsCheckbox(
-                  value: viewed,
-                  presentational: true,
-                  size: ZsCheckboxSize.sm,
-                  tone: ZsCheckboxTone.add,
-                ),
-                Text(
-                  strings.inspectorViewed,
-                  style: ZsType.control.copyWith(fontSize: ZsType.fsXs, color: ink),
-                ),
-              ],
-            ),
-          );
-        },
+        builder: (status) => _ViewedFace(viewed: viewed, status: status),
+      ),
+    );
+  }
+}
+
+/// The Viewed toggle's face in [status]: an add-tone box with the checkbox and "Viewed" when [viewed].
+class _ViewedFace extends StatelessWidget {
+  const _ViewedFace({required this.viewed, required this.status});
+
+  final bool viewed;
+  final ZsControlStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final (Color fill, Color edge, Color ink) = viewed
+        ? (status.hovered ? colors.addBgHi : colors.addBg, colors.addRing, colors.add)
+        : status.hovered
+        ? (colors.flHover, colors.borderStrong, colors.text)
+        : (colors.flHover.withValues(alpha: 0), colors.border, colors.textMuted);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 3, 8, 3),
+      decoration: BoxDecoration(
+        color: fill,
+        border: Border.all(color: edge),
+        borderRadius: BorderRadius.circular(metrics.radiusTag),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: <Widget>[
+          ZsCheckbox(
+            value: viewed,
+            presentational: true,
+            size: ZsCheckboxSize.sm,
+            tone: ZsCheckboxTone.add,
+          ),
+          Text(
+            strings.inspectorViewed,
+            style: ZsType.control.copyWith(fontSize: ZsType.fsXs, color: ink),
+          ),
+        ],
       ),
     );
   }
@@ -1388,9 +1400,7 @@ class _DiffBodyController extends ChangeNotifier {
   final vertical = ScrollController();
   final horizontal = ScrollController();
 
-  // The line menu (Story 10.39): its rows are built for the line it opens on, when it opens.
   final menu = ZsMenuController();
-  var menuEntries = const <ZsMenuEntry>[];
 
   // The gaps the user opened, by their first left number (Story 10.41); the key resets them with the file and the mode.
   final opened = <int>{};
@@ -1401,6 +1411,9 @@ class _DiffBodyController extends ChangeNotifier {
   final gaps = <int, DiffGapOpen>{};
   final reading = <int>{};
   var _generation = 0;
+
+  // The line menu's rows: built for the line it opens on, when it opens.
+  var menuEntries = const <ZsMenuEntry>[];
 
   // The part whose rows the pointer is on, and the part whose grip strip it is on: their strips light up.
   ({int hunk, int part})? hot;
@@ -1483,34 +1496,6 @@ class _DiffBodyController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Reads the open gap at [key] again over its range through [read] and keeps its [open] extent; meanwhile its old
-  /// lines show and its controls are inert. A refusal, an empty read or no [read] closes it.
-  Future<void> _reread(int key, DiffGapOpen open, Future<List<HunkLine>> Function(int start, int end)? read) async {
-    final int? end = open.lines.lastOrNull?.left;
-    if (read == null || end == null) {
-      gaps.remove(key);
-      return;
-    }
-    final int generation = _generation;
-    reading.add(key);
-    List<HunkLine>? lines;
-    try {
-      lines = await read(key, end);
-    } on ZanshinFfiException {
-      // The read already logged it.
-    }
-    if (_disposed || generation != _generation) {
-      return;
-    }
-    reading.remove(key);
-    if (lines == null || lines.isEmpty) {
-      gaps.remove(key);
-    } else {
-      gaps[key] = DiffGapOpen(down: open.down, up: open.up, lines: lines);
-    }
-    notifyListeners();
-  }
-
   /// Opens [gap] by [how]: its first 20 lines, its last 20, or all of them. The first use reads the gap's whole range
   /// once through [read]; while it runs the gap's controls are inert, and a refusal leaves it closed.
   Future<void> expand(
@@ -1559,6 +1544,34 @@ class _DiffBodyController extends ChangeNotifier {
     horizontal.dispose();
     menu.dispose();
     super.dispose();
+  }
+
+  /// Reads the open gap at [key] again over its range through [read] and keeps its [open] extent; meanwhile its old
+  /// lines show and its controls are inert. A refusal, an empty read or no [read] closes it.
+  Future<void> _reread(int key, DiffGapOpen open, Future<List<HunkLine>> Function(int start, int end)? read) async {
+    final int? end = open.lines.lastOrNull?.left;
+    if (read == null || end == null) {
+      gaps.remove(key);
+      return;
+    }
+    final int generation = _generation;
+    reading.add(key);
+    List<HunkLine>? lines;
+    try {
+      lines = await read(key, end);
+    } on ZanshinFfiException {
+      // The read already logged it.
+    }
+    if (_disposed || generation != _generation) {
+      return;
+    }
+    reading.remove(key);
+    if (lines == null || lines.isEmpty) {
+      gaps.remove(key);
+    } else {
+      gaps[key] = DiffGapOpen(down: open.down, up: open.up, lines: lines);
+    }
+    notifyListeners();
   }
 }
 

@@ -138,26 +138,6 @@ final class CommitIdRef extends RevisionRef {
   const CommitIdRef(super.id);
 }
 
-/// BOTH union slots [ref] occupies — its discriminant and its value table — or
-/// `(null, null)` for an ABSENT side.
-///
-/// The two are returned together, from ONE `switch`, because they must be written
-/// together or not at all: the FlatBuffers verifier refuses a half-set union
-/// outright, and a MIS-PAIRED one (a `ChangeIdRef` discriminant over a
-/// `CommitIdRef` value) would verify and silently route the id to the wrong Rust
-/// resolver. Deriving both from a single match makes that unrepresentable.
-(fbs.RevisionRefTypeId?, Object?) _revisionRefSlots(RevisionRef? ref) => switch (ref) {
-  null => (null, null),
-  ChangeIdRef(:final String id) => (
-    fbs.RevisionRefTypeId.ChangeIdRef,
-    fbs.ChangeIdRefObjectBuilder(id: id),
-  ),
-  CommitIdRef(:final String id) => (
-    fbs.RevisionRefTypeId.CommitIdRef,
-    fbs.CommitIdRefObjectBuilder(id: id),
-  ),
-};
-
 /// Call `zanshin_interdiff` with the raw `u64` handle and an `InterdiffRequest`
 /// request buffer, and return the FlatBuffers `Envelope` bytes.
 ///
@@ -327,6 +307,27 @@ WarnedList<ShowEntry> decodeShowViewEnvelope(Uint8List bytes) => _decodeShowView
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<ShowEntry> decodeShowViewEnvelopeInternal(Uint8List bytes) => _decodeShowViewEnvelope(bytes);
 
+/// Decode an `EvologView` `Envelope` buffer into a `List<EvologEntry>` that also
+/// carries the call's warnings.
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.evolog`.
+@visibleForTesting
+WarnedList<EvologEntry> decodeEvologViewEnvelope(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+WarnedList<EvologEntry> decodeEvologViewEnvelopeInternal(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
+
+/// Decode an `InterdiffView` `Envelope` buffer into an [InterdiffView].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls go
+/// through `ZanshinWorker.interdiff`.
+@visibleForTesting
+InterdiffView decodeInterdiffViewEnvelope(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+InterdiffView decodeInterdiffViewEnvelopeInternal(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
+
 WarnedList<ShowEntry> _decodeShowViewEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -345,17 +346,6 @@ ShowEntry _mapShowEntry(fbs.ShowEntry e) => ShowEntry(
   treeLabels: e.treeLabels ?? const [],
 );
 
-/// Decode an `EvologView` `Envelope` buffer into a `List<EvologEntry>` that also
-/// carries the call's warnings.
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.evolog`.
-@visibleForTesting
-WarnedList<EvologEntry> decodeEvologViewEnvelope(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-WarnedList<EvologEntry> decodeEvologViewEnvelopeInternal(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
-
 WarnedList<EvologEntry> _decodeEvologViewEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -372,16 +362,6 @@ EvologEntry _mapEvologEntry(fbs.EvologEntry e) => EvologEntry(
   // reached its flush tail, i.e. the evolution may be truncated.
   operationId: e.operationId,
 );
-
-/// Decode an `InterdiffView` `Envelope` buffer into an [InterdiffView].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls go
-/// through `ZanshinWorker.interdiff`.
-@visibleForTesting
-InterdiffView decodeInterdiffViewEnvelope(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-InterdiffView decodeInterdiffViewEnvelopeInternal(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
 
 InterdiffView _decodeInterdiffViewEnvelope(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
@@ -416,3 +396,25 @@ fbs.Envelope _okEnvelope(Uint8List bytes) {
   }
   return env;
 }
+
+// ── Request-buffer helpers ───────────────────────────────────────────────────
+
+/// BOTH union slots [ref] occupies — its discriminant and its value table — or
+/// `(null, null)` for an ABSENT side.
+///
+/// The two are returned together, from ONE `switch`, because they must be written
+/// together or not at all: the FlatBuffers verifier refuses a half-set union
+/// outright, and a MIS-PAIRED one (a `ChangeIdRef` discriminant over a
+/// `CommitIdRef` value) would verify and silently route the id to the wrong Rust
+/// resolver. Deriving both from a single match makes that unrepresentable.
+(fbs.RevisionRefTypeId?, Object?) _revisionRefSlots(RevisionRef? ref) => switch (ref) {
+  null => (null, null),
+  ChangeIdRef(:final String id) => (
+    fbs.RevisionRefTypeId.ChangeIdRef,
+    fbs.ChangeIdRefObjectBuilder(id: id),
+  ),
+  CommitIdRef(:final String id) => (
+    fbs.RevisionRefTypeId.CommitIdRef,
+    fbs.CommitIdRefObjectBuilder(id: id),
+  ),
+};

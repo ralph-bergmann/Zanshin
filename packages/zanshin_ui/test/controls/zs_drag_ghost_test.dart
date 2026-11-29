@@ -13,12 +13,6 @@ import '../helpers/zs_host.dart';
 
 const _dot = Color(0xFF33AA55);
 
-Widget _ghost(ZsDragGhost ghost, {ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(ghost, appearance: appearance, icons: true);
-
-ZsSurface _surfaceAround(WidgetTester tester, String text) =>
-    tester.widget<ZsSurface>(find.ancestor(of: find.text(text), matching: find.byType(ZsSurface)).first);
-
 void main() {
   setUpIconRegistry();
   const ZsColors night = ZsColors.night;
@@ -225,3 +219,9 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _ghost(ZsDragGhost ghost, {ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(ghost, appearance: appearance, icons: true);
+
+ZsSurface _surfaceAround(WidgetTester tester, String text) =>
+    tester.widget<ZsSurface>(find.ancestor(of: find.text(text), matching: find.byType(ZsSurface)).first);

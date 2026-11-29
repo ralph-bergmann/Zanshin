@@ -92,14 +92,14 @@ class AppWindowCoordinator implements AppWindowActions {
   final bool Function(String path) _folderExists;
   final MethodChannel _channel;
 
+  /// Completes once the first window is up and the coordinator has reconciled.
+  final _ready = Completer<void>();
+
   /// The launch's reopen, until the first window is up.
   Future<void>? _reopen;
 
   /// The project window the coordinator created last, until its view's first focus event.
   _FirstFocus? _projectFirstFocus;
-
-  /// Completes once the first window is up and the coordinator has reconciled.
-  final _ready = Completer<void>();
   var _wasOpen = false;
   var _queue = Future<void>.value();
 

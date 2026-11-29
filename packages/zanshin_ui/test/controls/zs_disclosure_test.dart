@@ -13,38 +13,6 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
-/// A disclosure whose open state the host keeps, as a caller does.
-Widget _disclosure({
-  FocusNode? inside,
-  ValueChanged<bool>? onToggle,
-  ZsAppearance appearance = const ZsAppearance(),
-}) {
-  var open = false;
-  return zsHost(
-    SizedBox(
-      width: 300,
-      child: StatefulBuilder(
-        builder: (context, setState) => ZsDisclosure(
-          label: 'Conflicts',
-          meta: '3',
-          open: open,
-          onToggle: (next) => setState(() {
-            open = next;
-            onToggle?.call(next);
-          }),
-          identifier: 'disclosure',
-          child: Focus(
-            focusNode: inside,
-            child: const SizedBox(height: 120, child: Text('body')),
-          ),
-        ),
-      ),
-    ),
-    appearance: appearance,
-    icons: true,
-  );
-}
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -177,4 +145,36 @@ void main() {
     );
     handle.dispose();
   });
+}
+
+/// A disclosure whose open state the host keeps, as a caller does.
+Widget _disclosure({
+  FocusNode? inside,
+  ValueChanged<bool>? onToggle,
+  ZsAppearance appearance = const ZsAppearance(),
+}) {
+  var open = false;
+  return zsHost(
+    SizedBox(
+      width: 300,
+      child: StatefulBuilder(
+        builder: (context, setState) => ZsDisclosure(
+          label: 'Conflicts',
+          meta: '3',
+          open: open,
+          onToggle: (next) => setState(() {
+            open = next;
+            onToggle?.call(next);
+          }),
+          identifier: 'disclosure',
+          child: Focus(
+            focusNode: inside,
+            child: const SizedBox(height: 120, child: Text('body')),
+          ),
+        ),
+      ),
+    ),
+    appearance: appearance,
+    icons: true,
+  );
 }

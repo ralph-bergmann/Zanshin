@@ -16,48 +16,6 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../../helpers/pinned_jj_config.dart';
 
-TopologyRef _ref(String name, {String? remote, TopologyRefKind kind = TopologyRefKind.bookmark}) => TopologyRef(
-  node: 0,
-  kind: kind,
-  name: name,
-  remote: remote,
-  synced: true,
-  conflicted: false,
-  tracked: remote != null, // a synced remote entry is tracked
-);
-
-Bookmark _local(String name) =>
-    Bookmark(name: name, target: 'k', kind: const LocalBookmark(), conflicted: false, synced: true);
-
-/// A remote row the bookmark was never pushed to: tracked, no target (the CLI's `(not created yet)`).
-Bookmark _notCreatedYet(String name, {String remote = 'origin', bool tracked = true}) => Bookmark(
-  name: name,
-  target: null,
-  kind: RemoteBookmark(remote, tracked: tracked),
-  conflicted: false,
-  synced: false,
-);
-
-Bookmark _remote(String name, {required int ahead, required int behind, String remote = 'origin'}) => Bookmark(
-  name: name,
-  target: 'k',
-  kind: RemoteBookmark(
-    remote,
-    tracked: true,
-    ahead: RefDistance(lower: ahead, upper: ahead),
-    behind: RefDistance(lower: behind, upper: behind),
-  ),
-  conflicted: false,
-  synced: ahead == 0 && behind == 0,
-);
-
-/// [trackingStatusOf] with `origin` as the only push target unless [pushRemotes] says otherwise (Story 9.54).
-ProjectStatus? _tracking(
-  Iterable<TopologyRef> headRefs,
-  Iterable<Bookmark> bookmarks, {
-  Set<String> pushRemotes = const {'origin'},
-}) => trackingStatusOf(headRefs, bookmarks, pushRemotes: pushRemotes);
-
 void main() {
   group('helpers', () {
     test('the dot: conflict before dirty before clean', () {
@@ -731,3 +689,45 @@ void main() {
     });
   });
 }
+
+TopologyRef _ref(String name, {String? remote, TopologyRefKind kind = TopologyRefKind.bookmark}) => TopologyRef(
+  node: 0,
+  kind: kind,
+  name: name,
+  remote: remote,
+  synced: true,
+  conflicted: false,
+  tracked: remote != null, // a synced remote entry is tracked
+);
+
+Bookmark _local(String name) =>
+    Bookmark(name: name, target: 'k', kind: const LocalBookmark(), conflicted: false, synced: true);
+
+/// A remote row the bookmark was never pushed to: tracked, no target (the CLI's `(not created yet)`).
+Bookmark _notCreatedYet(String name, {String remote = 'origin', bool tracked = true}) => Bookmark(
+  name: name,
+  target: null,
+  kind: RemoteBookmark(remote, tracked: tracked),
+  conflicted: false,
+  synced: false,
+);
+
+Bookmark _remote(String name, {required int ahead, required int behind, String remote = 'origin'}) => Bookmark(
+  name: name,
+  target: 'k',
+  kind: RemoteBookmark(
+    remote,
+    tracked: true,
+    ahead: RefDistance(lower: ahead, upper: ahead),
+    behind: RefDistance(lower: behind, upper: behind),
+  ),
+  conflicted: false,
+  synced: ahead == 0 && behind == 0,
+);
+
+/// [trackingStatusOf] with `origin` as the only push target unless [pushRemotes] says otherwise (Story 9.54).
+ProjectStatus? _tracking(
+  Iterable<TopologyRef> headRefs,
+  Iterable<Bookmark> bookmarks, {
+  Set<String> pushRemotes = const {'origin'},
+}) => trackingStatusOf(headRefs, bookmarks, pushRemotes: pushRemotes);

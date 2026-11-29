@@ -202,36 +202,6 @@ class GraphEdgePainter {
     );
   }
 
-  /// The edges whose bounds meet [rect] (closed), ascending.
-  List<int> _query(Rect rect) {
-    // The number of edges whose top is ≤ rect.bottom.
-    var lo = 0;
-    int hi = _tops.length;
-    while (lo < hi) {
-      final int mid = (lo + hi) >> 1;
-      if (_tops[mid] <= rect.bottom) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    final upto = lo;
-    final out = <int>[];
-    for (var b = 0; b * _block < upto; b++) {
-      if (_blockBottoms[b] < rect.top) {
-        continue;
-      }
-      final int end = math.min(upto, (b + 1) * _block);
-      for (int q = b * _block; q < end; q++) {
-        final int k = _order[q];
-        if (_bounds[4 * k + 3] >= rect.top && _bounds[4 * k] <= rect.right && _bounds[4 * k + 2] >= rect.left) {
-          out.add(k);
-        }
-      }
-    }
-    return out..sort();
-  }
-
   /// The edges a paint of [window] strokes: those whose bounds meet [window] grown by 8 px, ascending.
   List<int> edgesIn(Rect window) => _query(window.inflate(_margin));
 
@@ -267,54 +237,6 @@ class GraphEdgePainter {
     final out = Path();
     _addStroke(out, edge, window.inflate(_margin), cuts, shift.dx, shift.dy);
     return out;
-  }
-
-  void _addStroke(Path into, int edge, Rect clip, List<GraphEdgeCut>? cuts, double dx, double dy) {
-    final Float64List p = _distinct(geometry.points, geometry.pointStarts[edge], geometry.pointStarts[edge + 1]);
-    final Path path = _rounded(p, _radius, dx, dy);
-    final dashed = _dashed[edge] != 0;
-    if (!dashed && cuts == null) {
-      into.addPath(path, Offset.zero);
-      return;
-    }
-    final PathMetric? metric = path.computeMetrics().firstOrNull;
-    if (metric == null) {
-      return;
-    }
-    final double total = metric.length;
-    final arc = _Arc(p, _radius);
-    final holes = <(double, double)>[
-      for (final GraphEdgeCut cut in cuts ?? const <GraphEdgeCut>[]) ?arc.cut(cut, _cutHalf),
-      for (final GraphEdgeCut cut in gapCuts[edge] ?? const <GraphEdgeCut>[]) ?arc.cut(cut, gapCutHalf),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    void piece(double a, double b) {
-      var from = a;
-      for (final (double start, double end) in holes) {
-        if (end <= from) {
-          continue;
-        }
-        if (start >= b) {
-          break;
-        }
-        if (start > from) {
-          into.addPath(metric.extractPath(from, start), Offset.zero);
-        }
-        from = math.max(from, end);
-        if (from >= b) {
-          return;
-        }
-      }
-      into.addPath(metric.extractPath(from, b), Offset.zero);
-    }
-
-    if (!dashed) {
-      piece(0, total);
-      return;
-    }
-    final (double lo, double hi) = arc.visible(clip);
-    for (double at = (lo / dashPeriod).floorToDouble() * dashPeriod; at < math.min(hi, total); at += dashPeriod) {
-      piece(at, math.min(at + dashOn, total));
-    }
   }
 
   /// Paints the edges visible in [visible] (plane coordinates) at [origin] (where the plane's (0, 0) paints): normal,
@@ -391,6 +313,84 @@ class GraphEdgePainter {
     }
     canvas.restore();
   }
+
+  /// The edges whose bounds meet [rect] (closed), ascending.
+  List<int> _query(Rect rect) {
+    // The number of edges whose top is ≤ rect.bottom.
+    var lo = 0;
+    int hi = _tops.length;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (_tops[mid] <= rect.bottom) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    final upto = lo;
+    final out = <int>[];
+    for (var b = 0; b * _block < upto; b++) {
+      if (_blockBottoms[b] < rect.top) {
+        continue;
+      }
+      final int end = math.min(upto, (b + 1) * _block);
+      for (int q = b * _block; q < end; q++) {
+        final int k = _order[q];
+        if (_bounds[4 * k + 3] >= rect.top && _bounds[4 * k] <= rect.right && _bounds[4 * k + 2] >= rect.left) {
+          out.add(k);
+        }
+      }
+    }
+    return out..sort();
+  }
+
+  void _addStroke(Path into, int edge, Rect clip, List<GraphEdgeCut>? cuts, double dx, double dy) {
+    final Float64List p = _distinct(geometry.points, geometry.pointStarts[edge], geometry.pointStarts[edge + 1]);
+    final Path path = _rounded(p, _radius, dx, dy);
+    final dashed = _dashed[edge] != 0;
+    if (!dashed && cuts == null) {
+      into.addPath(path, Offset.zero);
+      return;
+    }
+    final PathMetric? metric = path.computeMetrics().firstOrNull;
+    if (metric == null) {
+      return;
+    }
+    final double total = metric.length;
+    final arc = _Arc(p, _radius);
+    final holes = <(double, double)>[
+      for (final GraphEdgeCut cut in cuts ?? const <GraphEdgeCut>[]) ?arc.cut(cut, _cutHalf),
+      for (final GraphEdgeCut cut in gapCuts[edge] ?? const <GraphEdgeCut>[]) ?arc.cut(cut, gapCutHalf),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    void piece(double a, double b) {
+      var from = a;
+      for (final (double start, double end) in holes) {
+        if (end <= from) {
+          continue;
+        }
+        if (start >= b) {
+          break;
+        }
+        if (start > from) {
+          into.addPath(metric.extractPath(from, start), Offset.zero);
+        }
+        from = math.max(from, end);
+        if (from >= b) {
+          return;
+        }
+      }
+      into.addPath(metric.extractPath(from, b), Offset.zero);
+    }
+
+    if (!dashed) {
+      piece(0, total);
+      return;
+    }
+    final (double lo, double hi) = arc.visible(clip);
+    for (double at = (lo / dashPeriod).floorToDouble() * dashPeriod; at < math.min(hi, total); at += dashPeriod) {
+      piece(at, math.min(at + dashOn, total));
+    }
+  }
 }
 
 /// The router's class-stage input, read from a [GraphLayout]'s accessors into typed arrays.
@@ -403,6 +403,32 @@ typedef _RouteInput = ({
   Uint8List kinds,
   Int32List parentCounts,
 });
+
+/// The router's per-layout stage for [layout] (once per layout; a card-size change keeps it).
+RouteClasses graphRouteClasses(GraphLayout layout) => _classesOf(_routeInput(layout));
+
+/// The router's geometry for [layout] at [metrics], reusing [classes] (from this layout) when given. Synchronous up to
+/// [routeSyncNodeLimit] nodes; above it both stages run in `Isolate.run` over typed arrays (docs/graph-layout.md
+/// §14.5), and the result's `classes` is a copy of [classes].
+FutureOr<RouteGeometry> routeGraph(GraphLayout layout, GraphMetrics metrics, {RouteClasses? classes}) {
+  final RouteMetrics route = metrics.routeMetrics;
+  if (layout.nodeCount <= routeSyncNodeLimit) {
+    return RouteGeometry.compute(classes ?? graphRouteClasses(layout), route);
+  }
+  if (classes != null) {
+    return Isolate.run(() => RouteGeometry.compute(classes, route));
+  }
+  final _RouteInput input = _routeInput(layout);
+  return Isolate.run(() => _geometryOf(input, route));
+}
+
+/// The polyline of points `start` until `end` of [points] (x, y pairs; point q at `points[2q]`) as an orthogonal path
+/// with rounded corners (DS GraphEdge.jsx:42-53): consecutive equal points dropped, every inner bend a quadratic
+/// corner with radius min([radius], half of each adjacent segment) and its control point at the bend. It starts at the
+/// first point (an edge's parent end). [shift] is subtracted from every point, so a path near a far plane position
+/// keeps its float precision.
+Path graphRoundedPath(Float64List points, int start, int end, {double radius = 10, Offset shift = Offset.zero}) =>
+    _rounded(_distinct(points, start, end), radius, shift.dx, shift.dy);
 
 _RouteInput _routeInput(GraphLayout layout) {
   final int n = layout.nodeCount;
@@ -445,26 +471,6 @@ RouteClasses _classesOf(_RouteInput input) => RouteClasses.compute(
   parentCounts: input.parentCounts,
 );
 
-RouteGeometry _geometryOf(_RouteInput input, RouteMetrics metrics) => RouteGeometry.compute(_classesOf(input), metrics);
-
-/// The router's per-layout stage for [layout] (once per layout; a card-size change keeps it).
-RouteClasses graphRouteClasses(GraphLayout layout) => _classesOf(_routeInput(layout));
-
-/// The router's geometry for [layout] at [metrics], reusing [classes] (from this layout) when given. Synchronous up to
-/// [routeSyncNodeLimit] nodes; above it both stages run in `Isolate.run` over typed arrays (docs/graph-layout.md
-/// §14.5), and the result's `classes` is a copy of [classes].
-FutureOr<RouteGeometry> routeGraph(GraphLayout layout, GraphMetrics metrics, {RouteClasses? classes}) {
-  final RouteMetrics route = metrics.routeMetrics;
-  if (layout.nodeCount <= routeSyncNodeLimit) {
-    return RouteGeometry.compute(classes ?? graphRouteClasses(layout), route);
-  }
-  if (classes != null) {
-    return Isolate.run(() => RouteGeometry.compute(classes, route));
-  }
-  final _RouteInput input = _routeInput(layout);
-  return Isolate.run(() => _geometryOf(input, route));
-}
-
 /// One view's current route (Story 10.4): the per-layout stage kept per layout, the geometry per metrics. [geometryFor]
 /// answers at once up to [routeSyncNodeLimit] nodes; above it it starts [routeGraph] on another isolate, answers null
 /// until that completes, then calls [onRouted]. A result superseded by a newer request, or arriving after [dispose],
@@ -475,12 +481,12 @@ class GraphRouteCache {
 
   /// Called when an asynchronous route becomes current (the owner repaints).
   final VoidCallback onRouted;
+  final _inFlight = <Future<void>>{};
 
   RouteGeometry? _geometry;
   GraphLayout? _layout;
   GraphMetrics? _metrics;
   (GraphLayout, GraphMetrics)? _routing;
-  final _inFlight = <Future<void>>{};
   var _disposed = false;
 
   /// [layout]'s geometry at [metrics], or null while it is being routed.
@@ -534,20 +540,22 @@ class GraphRouteCache {
     return null;
   }
 
-  void _accept(GraphLayout layout, GraphMetrics metrics, RouteGeometry geometry) {
-    _geometry = geometry;
-    _layout = layout;
-    _metrics = metrics;
-    _routing = null;
-  }
-
   /// Completes when every route in flight has completed (accepted or dropped).
   @visibleForTesting
   Future<void> settled() => Future.wait(_inFlight.toList());
 
   /// Drops every later result.
   void dispose() => _disposed = true;
+
+  void _accept(GraphLayout layout, GraphMetrics metrics, RouteGeometry geometry) {
+    _geometry = geometry;
+    _layout = layout;
+    _metrics = metrics;
+    _routing = null;
+  }
 }
+
+RouteGeometry _geometryOf(_RouteInput input, RouteMetrics metrics) => RouteGeometry.compute(_classesOf(input), metrics);
 
 /// The points `start` until `end` of [points] (point q at `points[2q]`, `points[2q + 1]`) without consecutive equal
 /// points.
@@ -592,14 +600,6 @@ Path _rounded(Float64List p, double radius, double dx, double dy) {
   }
   return path..lineTo(p[2 * m - 2] - dx, p[2 * m - 1] - dy);
 }
-
-/// The polyline of points `start` until `end` of [points] (x, y pairs; point q at `points[2q]`) as an orthogonal path
-/// with rounded corners (DS GraphEdge.jsx:42-53): consecutive equal points dropped, every inner bend a quadratic
-/// corner with radius min([radius], half of each adjacent segment) and its control point at the bend. It starts at the
-/// first point (an edge's parent end). [shift] is subtracted from every point, so a path near a far plane position
-/// keeps its float precision.
-Path graphRoundedPath(Float64List points, int start, int end, {double radius = 10, Offset shift = Offset.zero}) =>
-    _rounded(_distinct(points, start, end), radius, shift.dx, shift.dy);
 
 /// An edge's colour (design graph-view.jsx:1104-1108): lineage beats hovered beats normal.
 enum GraphEdgeTone {
@@ -681,12 +681,6 @@ final class _Arc {
   final _knotS = <double>[];
   final _knotU = <double>[];
 
-  double _length(int i) {
-    final double dx = p[2 * i] - p[2 * i - 2];
-    final double dy = p[2 * i + 1] - p[2 * i - 1];
-    return math.sqrt(dx * dx + dy * dy);
-  }
-
   /// The rounded path's arc length at the polyline's arc length [s].
   double map(double s) {
     var j = 0;
@@ -756,5 +750,11 @@ final class _Arc {
       hi = math.max(hi, math.max(s1, s2));
     }
     return lo > hi ? (0, 0) : (map(lo), map(hi));
+  }
+
+  double _length(int i) {
+    final double dx = p[2 * i] - p[2 * i - 2];
+    final double dy = p[2 * i + 1] - p[2 * i - 1];
+    return math.sqrt(dx * dx + dy * dy);
   }
 }

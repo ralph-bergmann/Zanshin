@@ -231,6 +231,83 @@ class _RowTileController extends RowHoverFocus {
   }
 }
 
+/// The short state (DS chrome.jsx:14, `zkBmShort`), or null for the conflict mark. A local-only row shows no mark, and
+/// an untracked remote row is marked by its dim text alone (Story 10.44).
+String? bookmarkStateShort(AppLocalizations strings, BookmarkRow row) => switch (row.state) {
+  BookmarkRowState.synced => '✓', // l10n-ignore: symbol
+  BookmarkRowState.ahead => '↑${row.count}', // l10n-ignore: symbol
+  BookmarkRowState.behind => '↓${row.count}', // l10n-ignore: symbol
+  BookmarkRowState.diverged => '↕', // l10n-ignore: symbol
+  BookmarkRowState.notPushed => '↑', // l10n-ignore: symbol
+  BookmarkRowState.local || BookmarkRowState.remote => '',
+  BookmarkRowState.deleted => strings.bookmarksStateDeletedShort,
+  BookmarkRowState.notCreated => strings.bookmarksStateNotCreatedShort,
+  BookmarkRowState.divergent => strings.bookmarksStateDivergentShort,
+  BookmarkRowState.conflicted => null,
+};
+
+/// The long state (DS chrome.jsx:13, `ZK_BM_STATE`): the row's VoiceOver text (and the preview row's tooltip).
+String bookmarkStateLong(AppLocalizations strings, BookmarkRow row) {
+  final String other = row.other ?? '';
+  final String count = row.count ?? '';
+  return switch (row.state) {
+    BookmarkRowState.synced => strings.bookmarksStateSynced(other),
+    BookmarkRowState.ahead => strings.bookmarksStateAhead(other, count),
+    BookmarkRowState.behind => strings.bookmarksStateBehind(other, count),
+    BookmarkRowState.diverged => strings.bookmarksStateDiverged(other),
+    BookmarkRowState.notPushed => strings.bookmarksStateNotPushed(other),
+    BookmarkRowState.local => strings.bookmarksStateLocal,
+    BookmarkRowState.remote => strings.bookmarksStateRemote,
+    BookmarkRowState.deleted => strings.bookmarksStateDeleted,
+    BookmarkRowState.notCreated => strings.bookmarksStateNotCreated,
+    BookmarkRowState.conflicted => strings.bookmarksStateConflicted,
+    BookmarkRowState.divergent => strings.bookmarksStateDivergent,
+  };
+}
+
+/// ↩ and Space run [activate]; other keys pass on.
+KeyEventResult rowActivateKey(KeyEvent event, VoidCallback activate) {
+  if (event is KeyDownEvent &&
+      (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
+    activate();
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
+
+/// [text] with every case-insensitive match of [query] in 600 and underlined in `--accent` (Story 10.44's filter).
+List<InlineSpan> rowHighlighted(String text, String query, Color accent) {
+  if (query.isEmpty) {
+    return <InlineSpan>[TextSpan(text: text)];
+  }
+  final String lower = text.toLowerCase();
+  final String q = query.toLowerCase();
+  final spans = <InlineSpan>[];
+  var at = 0;
+  for (int hit = lower.indexOf(q); hit >= 0; hit = lower.indexOf(q, at)) {
+    if (hit > at) {
+      spans.add(TextSpan(text: text.substring(at, hit)));
+    }
+    at = hit + q.length;
+    spans.add(
+      TextSpan(
+        text: text.substring(hit, at),
+        style: TextStyle(
+          fontWeight: FontWeight.w600,
+          fontVariations: const <FontVariation>[FontVariation.weight(600)],
+          decoration: TextDecoration.underline,
+          decorationColor: accent,
+          color: accent,
+        ),
+      ),
+    );
+  }
+  if (at < text.length) {
+    spans.add(TextSpan(text: text.substring(at)));
+  }
+  return spans;
+}
+
 /// Whether a pick of [row] can go anywhere now.
 bool _pickable(BookmarkRow row, ListModel model) => row.pickable && !model.pickBlocked(row);
 
@@ -239,72 +316,6 @@ void _pick(ListModel model, BookmarkRow row, ShellController? shell) {
   shell?.closePreview();
   model.pick(row);
 }
-
-/// [row]'s verbs; Delete… only where [model] has a delete flow.
-List<RefRowAction> _actions(BookmarkRow row, ListModel model) => <RefRowAction>[
-  for (final RefRowAction action in row.actions)
-    if (action != RefRowAction.delete || model.deletes != null) action,
-];
-
-/// Runs [action] on [row].
-void _runAction(RefRowAction action, BookmarkRow row, ListModel model) {
-  switch (action) {
-    case RefRowAction.newHere:
-      unawaited(model.newHere(row));
-    case RefRowAction.delete:
-      model.delete(row);
-    case RefRowAction.track:
-      unawaited(model.track(row));
-  }
-}
-
-/// [row]'s right-click menu: its actions, Rename… for a local bookmark ([onRename]), Copy name ([onCopy]).
-List<ZsMenuEntry> _rowMenu(
-  AppLocalizations strings,
-  BookmarkRow row,
-  ListModel model, {
-  required ValueChanged<BookmarkRow>? onRename,
-  required VoidCallback onCopy,
-}) {
-  final String? reason = _reason(strings, model);
-  final String kind = model.kind.name;
-  final List<RefRowAction> actions = _actions(row, model);
-  return <ZsMenuEntry>[
-    for (final RefRowAction action in actions)
-      ZsMenuItem(
-        label: _actionLabel(strings, row, action),
-        icon: switch (action) {
-          RefRowAction.newHere => ZI.plus,
-          RefRowAction.delete => ZI.abandon,
-          RefRowAction.track => null,
-        },
-        cmd: _command(row, model.kind, action),
-        danger: action == RefRowAction.delete,
-        enabled: reason == null,
-        tooltip: reason,
-        identifier: '$kind-menu-${action.name}',
-        onSelected: () => _runAction(action, row, model),
-      ),
-    if (row.renamable)
-      ZsMenuItem(
-        label: strings.refsRename,
-        icon: ZI.describe,
-        enabled: reason == null && onRename != null,
-        tooltip: reason,
-        identifier: '$kind-menu-rename',
-        onSelected: onRename == null ? null : () => onRename(row),
-      ),
-    if (actions.isNotEmpty || row.renamable) const ZsMenuSeparator(),
-    ZsMenuItem(label: strings.refsCopyName, icon: ZI.copy, identifier: '$kind-menu-copy', onSelected: onCopy),
-  ];
-}
-
-/// Why [model]'s verbs cannot run, or null.
-String? _reason(AppLocalizations strings, ListModel model) => model.graph.actionsEnabled
-    ? null
-    : model.graph.stale != null
-    ? strings.staleTitle
-    : strings.bookmarksBusy;
 
 /// A row's hover, focus and tap area around its [child]: the hover and focus fill, the focus ring, the padding.
 class _RowBox extends StatelessWidget {
@@ -430,31 +441,11 @@ class _RowText extends StatelessWidget {
   }
 }
 
-/// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then the
-/// subject or jj's "(no description set)"; the id alone while the subject is unknown.
-InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
-  final String? target = row.bookmark.target;
-  if (target == null) {
-    return const TextSpan();
-  }
-  final int shown = math.min(target.length, math.max(row.prefix, 8));
-  final int bold = math.min(row.prefix, shown);
-  final String? subject = row.subject;
-  return TextSpan(
-    children: <InlineSpan>[
-      TextSpan(
-        text: target.substring(0, bold),
-        style: mono.copyWith(
-          fontWeight: FontWeight.w600,
-          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-          color: colors.textMuted,
-        ),
-      ),
-      TextSpan(text: target.substring(bold, shown), style: mono),
-      if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
-    ],
-  );
-}
+/// [row]'s verbs; Delete… only where [model] has a delete flow.
+List<RefRowAction> _actions(BookmarkRow row, ListModel model) => <RefRowAction>[
+  for (final RefRowAction action in row.actions)
+    if (action != RefRowAction.delete || model.deletes != null) action,
+];
 
 /// The state mark: `.zs-bm-state`, mono `--fs-xs`, `--add` ahead, `--rem` behind (DS graph.css:56-57); the conflict
 /// glyph for a conflict.
@@ -484,35 +475,65 @@ class _RowState extends StatelessWidget {
   }
 }
 
-/// The command [action] of [row] (a [kind] row) runs, as its tooltip and menu row show it.
-String _command(BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
-  RefRowAction.newHere => ListModel.newCommand(row),
-  RefRowAction.track => row.trackAction!.command,
-  RefRowAction.delete => switch (kind) {
-    RefKind.bookmark => GraphBookmarkDelete(<String>[row.bookmark.name]).command,
-    RefKind.tag => GraphTagDelete(<String>[row.bookmark.name]).command,
-  },
-};
+/// Runs [action] on [row].
+void _runAction(RefRowAction action, BookmarkRow row, ListModel model) {
+  switch (action) {
+    case RefRowAction.newHere:
+      unawaited(model.newHere(row));
+    case RefRowAction.delete:
+      model.delete(row);
+    case RefRowAction.track:
+      unawaited(model.track(row));
+  }
+}
 
-/// [action]'s label on [row]'s button and menu row.
-String _actionLabel(AppLocalizations strings, BookmarkRow row, RefRowAction action) => switch (action) {
-  RefRowAction.newHere => strings.refsNewHere,
-  RefRowAction.delete => strings.refsDelete,
-  RefRowAction.track =>
-    row.trackAction is GraphBookmarkUntrack || row.trackAction is GraphTagUntrack
-        ? strings.bookmarksUntrack
-        : strings.bookmarksTrack,
-};
+/// [row]'s right-click menu: its actions, Rename… for a local bookmark ([onRename]), Copy name ([onCopy]).
+List<ZsMenuEntry> _rowMenu(
+  AppLocalizations strings,
+  BookmarkRow row,
+  ListModel model, {
+  required ValueChanged<BookmarkRow>? onRename,
+  required VoidCallback onCopy,
+}) {
+  final String? reason = _reason(strings, model);
+  final String kind = model.kind.name;
+  final List<RefRowAction> actions = _actions(row, model);
+  return <ZsMenuEntry>[
+    for (final RefRowAction action in actions)
+      ZsMenuItem(
+        label: _actionLabel(strings, row, action),
+        icon: switch (action) {
+          RefRowAction.newHere => ZI.plus,
+          RefRowAction.delete => ZI.abandon,
+          RefRowAction.track => null,
+        },
+        cmd: _command(row, model.kind, action),
+        danger: action == RefRowAction.delete,
+        enabled: reason == null,
+        tooltip: reason,
+        identifier: '$kind-menu-${action.name}',
+        onSelected: () => _runAction(action, row, model),
+      ),
+    if (row.renamable)
+      ZsMenuItem(
+        label: strings.refsRename,
+        icon: ZI.describe,
+        enabled: reason == null && onRename != null,
+        tooltip: reason,
+        identifier: '$kind-menu-rename',
+        onSelected: onRename == null ? null : () => onRename(row),
+      ),
+    if (actions.isNotEmpty || row.renamable) const ZsMenuSeparator(),
+    ZsMenuItem(label: strings.refsCopyName, icon: ZI.copy, identifier: '$kind-menu-copy', onSelected: onCopy),
+  ];
+}
 
-/// What [action] on [row] (a [kind] row) does, as the first line of its button's tooltip.
-String _sentence(AppLocalizations strings, BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
-  RefRowAction.newHere => strings.tipNewHere,
-  RefRowAction.track => refActionTooltip(strings, row.trackAction!),
-  RefRowAction.delete => switch (kind) {
-    RefKind.bookmark => strings.tipDeleteBookmark,
-    RefKind.tag => strings.tipDeleteTag,
-  },
-};
+/// Why [model]'s verbs cannot run, or null.
+String? _reason(AppLocalizations strings, ListModel model) => model.graph.actionsEnabled
+    ? null
+    : model.graph.stale != null
+    ? strings.staleTitle
+    : strings.bookmarksBusy;
 
 /// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
 /// each tooltip says what it does over its command, and while the runner cannot run they are disabled with the reason.
@@ -562,49 +583,51 @@ class _RowButtons extends StatelessWidget {
   }
 }
 
-/// The short state (DS chrome.jsx:14, `zkBmShort`), or null for the conflict mark. A local-only row shows no mark, and
-/// an untracked remote row is marked by its dim text alone (Story 10.44).
-String? bookmarkStateShort(AppLocalizations strings, BookmarkRow row) => switch (row.state) {
-  BookmarkRowState.synced => '✓', // l10n-ignore: symbol
-  BookmarkRowState.ahead => '↑${row.count}', // l10n-ignore: symbol
-  BookmarkRowState.behind => '↓${row.count}', // l10n-ignore: symbol
-  BookmarkRowState.diverged => '↕', // l10n-ignore: symbol
-  BookmarkRowState.notPushed => '↑', // l10n-ignore: symbol
-  BookmarkRowState.local || BookmarkRowState.remote => '',
-  BookmarkRowState.deleted => strings.bookmarksStateDeletedShort,
-  BookmarkRowState.notCreated => strings.bookmarksStateNotCreatedShort,
-  BookmarkRowState.divergent => strings.bookmarksStateDivergentShort,
-  BookmarkRowState.conflicted => null,
+/// "id · subject": the change id with jj's shortest prefix bold, max(prefix, 8) characters (decision 16.35), then the
+/// subject or jj's "(no description set)"; the id alone while the subject is unknown.
+InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
+  final String? target = row.bookmark.target;
+  if (target == null) {
+    return const TextSpan();
+  }
+  final int shown = math.min(target.length, math.max(row.prefix, 8));
+  final int bold = math.min(row.prefix, shown);
+  final String? subject = row.subject;
+  return TextSpan(
+    children: <InlineSpan>[
+      TextSpan(
+        text: target.substring(0, bold),
+        style: mono.copyWith(
+          fontWeight: FontWeight.w600,
+          fontVariations: const <FontVariation>[FontVariation.weight(600)],
+          color: colors.textMuted,
+        ),
+      ),
+      TextSpan(text: target.substring(bold, shown), style: mono),
+      if (subject != null) TextSpan(text: ' · ${subject.isEmpty ? _noDescription : subject}'),
+    ],
+  );
+}
+
+/// The command [action] of [row] (a [kind] row) runs, as its tooltip and menu row show it.
+String _command(BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => ListModel.newCommand(row),
+  RefRowAction.track => row.trackAction!.command,
+  RefRowAction.delete => switch (kind) {
+    RefKind.bookmark => GraphBookmarkDelete(<String>[row.bookmark.name]).command,
+    RefKind.tag => GraphTagDelete(<String>[row.bookmark.name]).command,
+  },
 };
 
-/// The long state (DS chrome.jsx:13, `ZK_BM_STATE`): the row's VoiceOver text (and the preview row's tooltip).
-String bookmarkStateLong(AppLocalizations strings, BookmarkRow row) {
-  final String other = row.other ?? '';
-  final String count = row.count ?? '';
-  return switch (row.state) {
-    BookmarkRowState.synced => strings.bookmarksStateSynced(other),
-    BookmarkRowState.ahead => strings.bookmarksStateAhead(other, count),
-    BookmarkRowState.behind => strings.bookmarksStateBehind(other, count),
-    BookmarkRowState.diverged => strings.bookmarksStateDiverged(other),
-    BookmarkRowState.notPushed => strings.bookmarksStateNotPushed(other),
-    BookmarkRowState.local => strings.bookmarksStateLocal,
-    BookmarkRowState.remote => strings.bookmarksStateRemote,
-    BookmarkRowState.deleted => strings.bookmarksStateDeleted,
-    BookmarkRowState.notCreated => strings.bookmarksStateNotCreated,
-    BookmarkRowState.conflicted => strings.bookmarksStateConflicted,
-    BookmarkRowState.divergent => strings.bookmarksStateDivergent,
-  };
-}
-
-/// ↩ and Space run [activate]; other keys pass on.
-KeyEventResult rowActivateKey(KeyEvent event, VoidCallback activate) {
-  if (event is KeyDownEvent &&
-      (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space)) {
-    activate();
-    return KeyEventResult.handled;
-  }
-  return KeyEventResult.ignored;
-}
+/// [action]'s label on [row]'s button and menu row.
+String _actionLabel(AppLocalizations strings, BookmarkRow row, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => strings.refsNewHere,
+  RefRowAction.delete => strings.refsDelete,
+  RefRowAction.track =>
+    row.trackAction is GraphBookmarkUntrack || row.trackAction is GraphTagUntrack
+        ? strings.bookmarksUntrack
+        : strings.bookmarksTrack,
+};
 
 /// A row's focus and whether the pointer is over it or the keyboard focus on it. Notifies on each change, so the row
 /// rebuilds its hover and focus look.
@@ -645,35 +668,12 @@ class RowHoverFocus extends ChangeNotifier {
   }
 }
 
-/// [text] with every case-insensitive match of [query] in 600 and underlined in `--accent` (Story 10.44's filter).
-List<InlineSpan> rowHighlighted(String text, String query, Color accent) {
-  if (query.isEmpty) {
-    return <InlineSpan>[TextSpan(text: text)];
-  }
-  final String lower = text.toLowerCase();
-  final String q = query.toLowerCase();
-  final spans = <InlineSpan>[];
-  var at = 0;
-  for (int hit = lower.indexOf(q); hit >= 0; hit = lower.indexOf(q, at)) {
-    if (hit > at) {
-      spans.add(TextSpan(text: text.substring(at, hit)));
-    }
-    at = hit + q.length;
-    spans.add(
-      TextSpan(
-        text: text.substring(hit, at),
-        style: TextStyle(
-          fontWeight: FontWeight.w600,
-          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-          decoration: TextDecoration.underline,
-          decorationColor: accent,
-          color: accent,
-        ),
-      ),
-    );
-  }
-  if (at < text.length) {
-    spans.add(TextSpan(text: text.substring(at)));
-  }
-  return spans;
-}
+/// What [action] on [row] (a [kind] row) does, as the first line of its button's tooltip.
+String _sentence(AppLocalizations strings, BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => strings.tipNewHere,
+  RefRowAction.track => refActionTooltip(strings, row.trackAction!),
+  RefRowAction.delete => switch (kind) {
+    RefKind.bookmark => strings.tipDeleteBookmark,
+    RefKind.tag => strings.tipDeleteTag,
+  },
+};

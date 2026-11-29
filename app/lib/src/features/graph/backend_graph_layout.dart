@@ -69,8 +69,6 @@ class BackendGraphLayout extends GraphLayout {
     return (root: root, at: at);
   }();
 
-  int get _n => topology.nodeCount;
-
   @override
   GraphMode get mode => grid.mode == LayoutMode.free ? GraphMode.free : GraphMode.compact;
 
@@ -119,7 +117,7 @@ class BackendGraphLayout extends GraphLayout {
   @override
   int get runCount => grid.runCount;
 
-  bool _isStack(int node) => node >= _n;
+  int get _n => topology.nodeCount;
 
   @override
   String keyOf(int node) {
@@ -233,14 +231,6 @@ class BackendGraphLayout extends GraphLayout {
   @override
   List<GraphRef> tagsOf(int node) => _refsOfKind(node, TopologyRefKind.tag);
 
-  List<GraphRef> _refsOfKind(int node, TopologyRefKind kind) => _isStack(node)
-      ? const <GraphRef>[]
-      : <GraphRef>[
-          for (final TopologyRef ref in topology.refsOf(node))
-            if (ref.kind == kind)
-              GraphRef(ref.name, remote: ref.remote, synced: ref.synced, conflicted: ref.conflicted),
-        ];
-
   @override
   List<String> workingCopiesOf(int node) =>
       _isStack(node) ? const <String>[] : <String>[for (final w in topology.workingCopiesOf(node)) w.workspace];
@@ -270,4 +260,14 @@ class BackendGraphLayout extends GraphLayout {
     final int run = runs[node];
     return run < 0 ? null : run;
   }
+
+  bool _isStack(int node) => node >= _n;
+
+  List<GraphRef> _refsOfKind(int node, TopologyRefKind kind) => _isStack(node)
+      ? const <GraphRef>[]
+      : <GraphRef>[
+          for (final TopologyRef ref in topology.refsOf(node))
+            if (ref.kind == kind)
+              GraphRef(ref.name, remote: ref.remote, synced: ref.synced, conflicted: ref.conflicted),
+        ];
 }

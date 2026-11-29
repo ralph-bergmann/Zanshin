@@ -41,30 +41,6 @@ import 'graph_harness.dart';
 /// The design sample's "now" (its input's `now_ms`).
 final _now = (jsonDecode(graphRecordings['design-default free']!.$1) as Map<String, Object?>)['now_ms']! as int;
 
-/// The fakes' answer: the stack recording matching the request, else the ungrouped one, with fake content inline.
-GraphLayout _respond(GraphRequest request) {
-  final String? name = stackRecordingFor('design-default', request);
-  if (name != null) {
-    return stackRecording(name);
-  }
-  final (String input, String output) = graphRecordings['design-default ${request.mode.name}']!;
-  return RecordedGraphLayout.fromSpec(input, output, content: fakeContent);
-}
-
-/// A large window, so every card of the design sample is mounted.
-const _window = Size(4000, 2800);
-
-RenderGraphStackCard? _stackRender(WidgetTester tester, String key) =>
-    tester.allRenderObjects.whereType<RenderGraphStackCard>().where((r) => r.data.key == key).firstOrNull;
-
-/// [render]'s card rect in global coordinates.
-Rect _globalCard(RenderBox render, Rect local) => MatrixUtils.transformRect(render.getTransformTo(null), local);
-
-Finder _cardOf(String key) =>
-    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
-
-Rect _cardRect(WidgetTester tester, String key) => tester.getRect(_cardOf(key)).deflate(graphCardOverhang);
-
 void main() {
   setUpIconRegistry();
 
@@ -1338,3 +1314,27 @@ void main() {
     });
   });
 }
+
+/// A large window, so every card of the design sample is mounted.
+const _window = Size(4000, 2800);
+
+/// The fakes' answer: the stack recording matching the request, else the ungrouped one, with fake content inline.
+GraphLayout _respond(GraphRequest request) {
+  final String? name = stackRecordingFor('design-default', request);
+  if (name != null) {
+    return stackRecording(name);
+  }
+  final (String input, String output) = graphRecordings['design-default ${request.mode.name}']!;
+  return RecordedGraphLayout.fromSpec(input, output, content: fakeContent);
+}
+
+RenderGraphStackCard? _stackRender(WidgetTester tester, String key) =>
+    tester.allRenderObjects.whereType<RenderGraphStackCard>().where((r) => r.data.key == key).firstOrNull;
+
+/// [render]'s card rect in global coordinates.
+Rect _globalCard(RenderBox render, Rect local) => MatrixUtils.transformRect(render.getTransformTo(null), local);
+
+Finder _cardOf(String key) =>
+    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
+
+Rect _cardRect(WidgetTester tester, String key) => tester.getRect(_cardOf(key)).deflate(graphCardOverhang);

@@ -15,55 +15,6 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-List<ZsSelectEntry<String>> _options(int count) => <ZsSelectEntry<String>>[
-  for (var i = 0; i < count; i++) ZsSelectOption<String>(value: 'r$i', label: 'remote-$i'),
-];
-
-Widget _select({
-  required String value,
-  required ValueChanged<String> onChanged,
-  int count = 5,
-  List<ZsSelectEntry<String>>? options,
-  Alignment alignment = Alignment.center,
-  FocusNode? focusNode,
-  ZsSelectPlacement placement = ZsSelectPlacement.over,
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  appearance: appearance,
-  // An opaque window background, as the app's window fill is: the outside click needs something to hit.
-  ColoredBox(
-    color: const Color(0x00000000),
-    child: SizedBox.expand(
-      child: Stack(
-        children: <Widget>[
-          Align(
-            alignment: alignment,
-            child: ZsSelect<String>(
-              options: options ?? _options(count),
-              value: value,
-              onChanged: onChanged,
-              label: 'Fetch from',
-              focusNode: focusNode,
-              placement: placement,
-              identifier: 'select',
-            ),
-          ),
-        ],
-      ),
-    ),
-  ),
-  overlay: true,
-  icons: true,
-);
-
-Future<void> _settle(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(_m.durMenu + const Duration(milliseconds: 1));
-}
-
-/// The trigger's up-down chevron.
-Finder _chevron() => find.descendant(of: find.byType(ZsSelect<String>), matching: find.byType(ZanshinIcon));
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -276,3 +227,52 @@ void main() {
     handle.dispose();
   });
 }
+
+List<ZsSelectEntry<String>> _options(int count) => <ZsSelectEntry<String>>[
+  for (var i = 0; i < count; i++) ZsSelectOption<String>(value: 'r$i', label: 'remote-$i'),
+];
+
+Widget _select({
+  required String value,
+  required ValueChanged<String> onChanged,
+  int count = 5,
+  List<ZsSelectEntry<String>>? options,
+  Alignment alignment = Alignment.center,
+  FocusNode? focusNode,
+  ZsSelectPlacement placement = ZsSelectPlacement.over,
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(
+  appearance: appearance,
+  // An opaque window background, as the app's window fill is: the outside click needs something to hit.
+  ColoredBox(
+    color: const Color(0x00000000),
+    child: SizedBox.expand(
+      child: Stack(
+        children: <Widget>[
+          Align(
+            alignment: alignment,
+            child: ZsSelect<String>(
+              options: options ?? _options(count),
+              value: value,
+              onChanged: onChanged,
+              label: 'Fetch from',
+              focusNode: focusNode,
+              placement: placement,
+              identifier: 'select',
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+  overlay: true,
+  icons: true,
+);
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(_m.durMenu + const Duration(milliseconds: 1));
+}
+
+/// The trigger's up-down chevron.
+Finder _chevron() => find.descendant(of: find.byType(ZsSelect<String>), matching: find.byType(ZanshinIcon));

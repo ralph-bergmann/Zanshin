@@ -22,6 +22,12 @@ import 'scripted_graph_source.dart';
 class FakeBookmarkListSource implements BookmarkListSource {
   FakeBookmarkListSource(this.list);
 
+  /// Every find: its operation and expression.
+  final finds = <({String operationId, String expression})>[];
+
+  /// Every content call's operation and commit ids.
+  final contents = <({String operationId, List<String> commitIds})>[];
+
   /// The rows `bookmarks()` answers.
   List<Bookmark> list;
 
@@ -36,12 +42,6 @@ class FakeBookmarkListSource implements BookmarkListSource {
 
   /// How many times `bookmarks()` was read.
   var reads = 0;
-
-  /// Every find: its operation and expression.
-  final finds = <({String operationId, String expression})>[];
-
-  /// Every content call's operation and commit ids.
-  final contents = <({String operationId, List<String> commitIds})>[];
 
   @override
   Future<List<Bookmark>> bookmarks() async {

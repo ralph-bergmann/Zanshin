@@ -23,27 +23,6 @@ class _Probe extends StatelessWidget {
   Widget build(BuildContext context) => const SizedBox(width: 100, height: 40);
 }
 
-Widget _faded(double opacity, {ZsAppearance appearance = const ZsAppearance()}) => zsHost(
-  ZsFade(
-    opacity: opacity,
-    child: const ZsGlass(radius: 14, child: _Probe()),
-  ),
-  appearance: appearance,
-);
-
-/// Matches one outer shadow part drawn at [fade] times its alpha.
-PaintPatternPredicate _fadedDrop(RRect outer, ZsShadow part, double fade) {
-  final BoxShadow shadow = part.toBoxShadow();
-  final RRect bounds = outer.shift(shadow.offset).inflate(shadow.spreadRadius);
-  return (method, arguments) {
-    if (method != #drawRRect || arguments.first != bounds) {
-      return false;
-    }
-    final Color color = (arguments[1] as Paint).color;
-    return (color.a - part.color.a * fade).abs() < 1e-3 && (color.r - part.color.r).abs() < 1e-3;
-  };
-}
-
 void main() {
   testWidgets('of is 1 without a fade, and nested fades multiply', (tester) async {
     late double outside;
@@ -155,4 +134,25 @@ void main() {
     );
     expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, .25);
   });
+}
+
+Widget _faded(double opacity, {ZsAppearance appearance = const ZsAppearance()}) => zsHost(
+  ZsFade(
+    opacity: opacity,
+    child: const ZsGlass(radius: 14, child: _Probe()),
+  ),
+  appearance: appearance,
+);
+
+/// Matches one outer shadow part drawn at [fade] times its alpha.
+PaintPatternPredicate _fadedDrop(RRect outer, ZsShadow part, double fade) {
+  final BoxShadow shadow = part.toBoxShadow();
+  final RRect bounds = outer.shift(shadow.offset).inflate(shadow.spreadRadius);
+  return (method, arguments) {
+    if (method != #drawRRect || arguments.first != bounds) {
+      return false;
+    }
+    final Color color = (arguments[1] as Paint).color;
+    return (color.a - part.color.a * fade).abs() < 1e-3 && (color.r - part.color.r).abs() < 1e-3;
+  };
 }

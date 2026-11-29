@@ -49,11 +49,11 @@ const _settleBudget = Duration(seconds: 10);
 
 /// Counts the windows the page asks for.
 class _Actions implements AppWindowActions {
+  final settings = <SettingsTarget?>[];
+
   var projects = 0;
 
   var configurations = 0;
-
-  final settings = <SettingsTarget?>[];
 
   @override
   Future<void> openProjects() async => projects++;

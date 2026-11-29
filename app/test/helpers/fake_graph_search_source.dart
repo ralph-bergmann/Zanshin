@@ -7,6 +7,15 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// A [GraphSearchSource] a test scripts: counts from [count], finds from [find] (either may throw), and records every
 /// call.
 class FakeGraphSearchSource implements GraphSearchSource {
+  /// Every count call: its operation and expressions.
+  final countCalls = <({String operationId, List<String> expressions})>[];
+
+  /// Every find call: its operation and expression.
+  final findCalls = <({String operationId, String expression})>[];
+
+  /// Every content call's commit ids.
+  final contentCalls = <List<String>>[];
+
   /// The count of an expression; 0 by default.
   RevsetCount Function(String expression) count = (_) => const RevsetCount(n: 0, capped: false, error: null);
 
@@ -26,12 +35,6 @@ class FakeGraphSearchSource implements GraphSearchSource {
   /// The content of a found change.
   var foundContent = <String, GraphCommitContent>{};
 
-  /// Every count call: its operation and expressions.
-  final countCalls = <({String operationId, List<String> expressions})>[];
-
-  /// Every find call: its operation and expression.
-  final findCalls = <({String operationId, String expression})>[];
-
   /// How many times `bookmarks()` was read.
   var bookmarkReads = 0;
 
@@ -40,9 +43,6 @@ class FakeGraphSearchSource implements GraphSearchSource {
 
   /// How many times `tags()` was read.
   var tagReads = 0;
-
-  /// Every content call's commit ids.
-  final contentCalls = <List<String>>[];
 
   @override
   Future<RevsetCounts> revsetCounts(String operationId, List<String> expressions, {required int cap}) async {

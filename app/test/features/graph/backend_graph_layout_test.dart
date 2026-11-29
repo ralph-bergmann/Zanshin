@@ -21,105 +21,6 @@ typedef _Reply = ({GraphTopologyView topology, GraphGridView grid});
 
 const _utcOffset = 120;
 
-/// Lays out [revset] on [handle] with the effective defaults.
-Future<BackendGraphLayout> _layout(
-  RepoHandle handle,
-  String revset, {
-  required LayoutMode mode,
-  bool stacks = false,
-  List<String> expanded = const <String>[],
-}) async {
-  final LogDefaults defaults = await handle.logDefaults();
-  final _Reply reply = await handle.graphLayout(
-    revset: revset,
-    anchors: defaultGraphAnchors,
-    utcOffsetMin: _utcOffset,
-    prioritize: defaults.logGraphPrioritize,
-    shortPrefixes: defaults.shortPrefixes,
-    mode: mode,
-    stacks: stacks,
-    expandedKeys: expanded,
-  );
-  return BackendGraphLayout(reply.topology, reply.grid, utcOffsetMinutes: _utcOffset);
-}
-
-/// The view equals its grid and topology: counts, then every node's key, row (Free's through its shortening, Story
-/// 10.31) and column, every edge's ends, and the edge index's ranges.
-void _expectMirrors(BackendGraphLayout layout) {
-  final GraphTopologyView t = layout.topology;
-  final GraphGridView g = layout.grid;
-  final int n = t.nodeCount;
-  final GraphCuts cuts = layout.mode == GraphMode.free ? GraphCuts.compute(g.nodeRows, g.unit) : GraphCuts.none;
-  if (layout.mode == GraphMode.free) {
-    final List<int> rows = <int>{
-      for (var i = 0; i < layout.nodeCount; i++)
-        if (layout.rowOf(i) >= 0) layout.rowOf(i),
-    }.toList()..sort();
-    for (var k = 1; k < rows.length; k++) {
-      expect(rows[k] - rows[k - 1], lessThanOrEqualTo(48), reason: 'no card-free stretch taller than 3 pitches');
-    }
-  }
-  expect(layout.nodeCount, n + g.stackCount);
-  expect(layout.shownCount, n);
-  expect(layout.edgeCount, g.edgeCount);
-  expect(layout.totalCount, t.allCount);
-  expect(layout.operationId, t.operationId);
-  expect(layout.rows, g.rows == 0 ? 0 : cuts.map(g.rows - g.unit) + g.unit);
-  expect(layout.colCount, g.lanes);
-  expect(layout.unit, g.unit);
-  expect(layout.bucketCount, g.bucketCount);
-  expect(layout.runCount, g.runCount);
-  for (var i = 0; i < layout.nodeCount; i++) {
-    expect(layout.rowOf(i), cuts.map(g.nodeRows[i]));
-    expect(layout.colOf(i), g.nodeCols[i]);
-    final String key = layout.keyOf(i);
-    expect(layout.indexOfKey(key), i);
-    if (i < n) {
-      expect(key, t.isHidden(i) || t.isDivergent(i) ? t.commitId(i) : t.changeId(i));
-      expect(layout.parentCountOf(i), t.parentCount(i));
-      expect(layout.isImmutable(i), t.isImmutable(i));
-    } else {
-      expect(layout.isStackNode(i), isTrue);
-      final List<int> members = layout.runMembersOf(layout.runOf(i)!);
-      expect(key, graphStackKey(layout.keyOf(members.first)));
-    }
-  }
-  for (var k = 0; k < layout.edgeCount; k++) {
-    expect(layout.childOf(k), g.edgeTos[k]);
-    expect(layout.parentOf(k), g.edgeFroms[k]);
-    expect(
-      layout.kindOf(k),
-      g.edgeKinds[k] == GraphGridView.edgeKindIndirect ? GraphEdgeKind.indirect : GraphEdgeKind.direct,
-    );
-  }
-  for (var b = 0; b < layout.bucketCount; b++) {
-    expect(layout.bucketValueOf(b), g.bucketValues[b]);
-    expect(layout.bucketFirstRowOf(b), cuts.map(g.bucketStarts[b]));
-    expect(layout.bucketLastRowOf(b), cuts.map(g.bucketEnds[b]));
-  }
-  for (var i = 0; i < layout.nodeCount; i++) {
-    final ({int start, int end}) parents = layout.parentEdges(i);
-    for (int k = parents.start; k < parents.end; k++) {
-      expect(layout.childOf(k), i);
-    }
-    final ({int start, int end}) children = layout.childEdges(i);
-    for (int s = children.start; s < children.end; s++) {
-      expect(layout.parentOf(layout.childEdgeAt(s)), i);
-    }
-  }
-  if (layout.rootIndex case final int root) {
-    expect(t.isRoot(root), isTrue);
-  }
-  if (layout.workingCopyIndex case final int at) {
-    expect(t.isWorkingCopy(at), isTrue);
-  }
-}
-
-Future<RouteReport> _routes(GraphLayout layout) async {
-  final RouteGeometry geometry = await routeGraph(layout, GraphMetrics());
-  return checkRoutes(geometry, gate: layout.mode == GraphMode.compact);
-}
-
 void main() {
   late ZanshinWorker worker;
 
@@ -331,4 +232,103 @@ void main() {
       expect(shared.workspaceName, isNull);
     });
   });
+}
+
+/// Lays out [revset] on [handle] with the effective defaults.
+Future<BackendGraphLayout> _layout(
+  RepoHandle handle,
+  String revset, {
+  required LayoutMode mode,
+  bool stacks = false,
+  List<String> expanded = const <String>[],
+}) async {
+  final LogDefaults defaults = await handle.logDefaults();
+  final _Reply reply = await handle.graphLayout(
+    revset: revset,
+    anchors: defaultGraphAnchors,
+    utcOffsetMin: _utcOffset,
+    prioritize: defaults.logGraphPrioritize,
+    shortPrefixes: defaults.shortPrefixes,
+    mode: mode,
+    stacks: stacks,
+    expandedKeys: expanded,
+  );
+  return BackendGraphLayout(reply.topology, reply.grid, utcOffsetMinutes: _utcOffset);
+}
+
+/// The view equals its grid and topology: counts, then every node's key, row (Free's through its shortening, Story
+/// 10.31) and column, every edge's ends, and the edge index's ranges.
+void _expectMirrors(BackendGraphLayout layout) {
+  final GraphTopologyView t = layout.topology;
+  final GraphGridView g = layout.grid;
+  final int n = t.nodeCount;
+  final GraphCuts cuts = layout.mode == GraphMode.free ? GraphCuts.compute(g.nodeRows, g.unit) : GraphCuts.none;
+  if (layout.mode == GraphMode.free) {
+    final List<int> rows = <int>{
+      for (var i = 0; i < layout.nodeCount; i++)
+        if (layout.rowOf(i) >= 0) layout.rowOf(i),
+    }.toList()..sort();
+    for (var k = 1; k < rows.length; k++) {
+      expect(rows[k] - rows[k - 1], lessThanOrEqualTo(48), reason: 'no card-free stretch taller than 3 pitches');
+    }
+  }
+  expect(layout.nodeCount, n + g.stackCount);
+  expect(layout.shownCount, n);
+  expect(layout.edgeCount, g.edgeCount);
+  expect(layout.totalCount, t.allCount);
+  expect(layout.operationId, t.operationId);
+  expect(layout.rows, g.rows == 0 ? 0 : cuts.map(g.rows - g.unit) + g.unit);
+  expect(layout.colCount, g.lanes);
+  expect(layout.unit, g.unit);
+  expect(layout.bucketCount, g.bucketCount);
+  expect(layout.runCount, g.runCount);
+  for (var i = 0; i < layout.nodeCount; i++) {
+    expect(layout.rowOf(i), cuts.map(g.nodeRows[i]));
+    expect(layout.colOf(i), g.nodeCols[i]);
+    final String key = layout.keyOf(i);
+    expect(layout.indexOfKey(key), i);
+    if (i < n) {
+      expect(key, t.isHidden(i) || t.isDivergent(i) ? t.commitId(i) : t.changeId(i));
+      expect(layout.parentCountOf(i), t.parentCount(i));
+      expect(layout.isImmutable(i), t.isImmutable(i));
+    } else {
+      expect(layout.isStackNode(i), isTrue);
+      final List<int> members = layout.runMembersOf(layout.runOf(i)!);
+      expect(key, graphStackKey(layout.keyOf(members.first)));
+    }
+  }
+  for (var k = 0; k < layout.edgeCount; k++) {
+    expect(layout.childOf(k), g.edgeTos[k]);
+    expect(layout.parentOf(k), g.edgeFroms[k]);
+    expect(
+      layout.kindOf(k),
+      g.edgeKinds[k] == GraphGridView.edgeKindIndirect ? GraphEdgeKind.indirect : GraphEdgeKind.direct,
+    );
+  }
+  for (var b = 0; b < layout.bucketCount; b++) {
+    expect(layout.bucketValueOf(b), g.bucketValues[b]);
+    expect(layout.bucketFirstRowOf(b), cuts.map(g.bucketStarts[b]));
+    expect(layout.bucketLastRowOf(b), cuts.map(g.bucketEnds[b]));
+  }
+  for (var i = 0; i < layout.nodeCount; i++) {
+    final ({int start, int end}) parents = layout.parentEdges(i);
+    for (int k = parents.start; k < parents.end; k++) {
+      expect(layout.childOf(k), i);
+    }
+    final ({int start, int end}) children = layout.childEdges(i);
+    for (int s = children.start; s < children.end; s++) {
+      expect(layout.parentOf(layout.childEdgeAt(s)), i);
+    }
+  }
+  if (layout.rootIndex case final int root) {
+    expect(t.isRoot(root), isTrue);
+  }
+  if (layout.workingCopyIndex case final int at) {
+    expect(t.isWorkingCopy(at), isTrue);
+  }
+}
+
+Future<RouteReport> _routes(GraphLayout layout) async {
+  final RouteGeometry geometry = await routeGraph(layout, GraphMetrics());
+  return checkRoutes(geometry, gate: layout.mode == GraphMode.compact);
 }

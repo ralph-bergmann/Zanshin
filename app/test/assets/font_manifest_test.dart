@@ -8,18 +8,6 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-/// The app bundle's fonts by family: each family's (asset, weight) pairs, read from `FontManifest.json`.
-Future<Map<String, List<(String, int?)>>> _bundledFonts() async {
-  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<Object?>;
-  return <String, List<(String, int?)>>{
-    for (final Map<String, Object?> entry in manifest.cast<Map<String, Object?>>())
-      entry['family']! as String: <(String, int?)>[
-        for (final Map<String, Object?> font in (entry['fonts']! as List<Object?>).cast<Map<String, Object?>>())
-          (font['asset']! as String, font['weight'] as int?),
-      ],
-  };
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -79,4 +67,16 @@ void main() {
       );
     }
   });
+}
+
+/// The app bundle's fonts by family: each family's (asset, weight) pairs, read from `FontManifest.json`.
+Future<Map<String, List<(String, int?)>>> _bundledFonts() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<Object?>;
+  return <String, List<(String, int?)>>{
+    for (final Map<String, Object?> entry in manifest.cast<Map<String, Object?>>())
+      entry['family']! as String: <(String, int?)>[
+        for (final Map<String, Object?> font in (entry['fonts']! as List<Object?>).cast<Map<String, Object?>>())
+          (font['asset']! as String, font['weight'] as int?),
+      ],
+  };
 }

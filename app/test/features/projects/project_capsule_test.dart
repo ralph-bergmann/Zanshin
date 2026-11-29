@@ -95,54 +95,6 @@ class _Rig {
   }
 }
 
-Finder _menu() => find.byType(ZsMenuMaterial);
-
-Finder _dot() => find.descendant(
-  of: find.byType(ProjectCapsule),
-  matching: find.byWidgetPredicate(
-    (widget) =>
-        widget is DecoratedBox &&
-        widget.decoration is BoxDecoration &&
-        (widget.decoration as BoxDecoration).shape == BoxShape.circle,
-  ),
-);
-
-/// Matches a `drawRRect` filled with [color].
-PaintPatternPredicate _fill(Color color) =>
-    (method, arguments) => method == #drawRRect && (arguments[1] as Paint).color.toARGB32() == color.toARGB32();
-
-Future<void> _openByClick(WidgetTester tester) async {
-  await tester.tap(find.text('zanshin'));
-  await tester.pump();
-  await tester.pump(_m.durMenu);
-}
-
-/// Gives the capsule keyboard focus, as Tab would, and returns its node.
-Future<FocusNode> _focusCapsule(WidgetTester tester) async {
-  final FocusNode node = Focus.of(tester.element(find.byType(ZsGlass)))..requestFocus();
-  await tester.pump();
-  return node;
-}
-
-Future<void> _settleClose(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-  await tester.pump();
-}
-
-bool _highlighted(WidgetTester tester, String label) => isSemantics(
-  isSelected: true,
-  isFocused: true,
-).matches(tester.getSemantics(find.bySemanticsLabel(label)), <dynamic, dynamic>{});
-
-Future<void> _wheel(WidgetTester tester, double dy) async {
-  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
-  await tester.sendEventToBinding(pointer.addPointer(location: const Offset(700, 500)));
-  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
-  await tester.sendEventToBinding(pointer.removePointer());
-  await tester.pump();
-}
-
 void main() {
   setUpIconRegistry();
   setUp(() => FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional);
@@ -659,4 +611,52 @@ void main() {
     expect(rig.opened, <String>['/r/web']);
     handle.dispose();
   });
+}
+
+Finder _menu() => find.byType(ZsMenuMaterial);
+
+Finder _dot() => find.descendant(
+  of: find.byType(ProjectCapsule),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+  ),
+);
+
+/// Matches a `drawRRect` filled with [color].
+PaintPatternPredicate _fill(Color color) =>
+    (method, arguments) => method == #drawRRect && (arguments[1] as Paint).color.toARGB32() == color.toARGB32();
+
+Future<void> _openByClick(WidgetTester tester) async {
+  await tester.tap(find.text('zanshin'));
+  await tester.pump();
+  await tester.pump(_m.durMenu);
+}
+
+/// Gives the capsule keyboard focus, as Tab would, and returns its node.
+Future<FocusNode> _focusCapsule(WidgetTester tester) async {
+  final FocusNode node = Focus.of(tester.element(find.byType(ZsGlass)))..requestFocus();
+  await tester.pump();
+  return node;
+}
+
+Future<void> _settleClose(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+  await tester.pump();
+}
+
+bool _highlighted(WidgetTester tester, String label) => isSemantics(
+  isSelected: true,
+  isFocused: true,
+).matches(tester.getSemantics(find.bySemanticsLabel(label)), <dynamic, dynamic>{});
+
+Future<void> _wheel(WidgetTester tester, double dy) async {
+  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
+  await tester.sendEventToBinding(pointer.addPointer(location: const Offset(700, 500)));
+  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+  await tester.sendEventToBinding(pointer.removePointer());
+  await tester.pump();
 }

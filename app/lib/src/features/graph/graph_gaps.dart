@@ -412,28 +412,6 @@ final class _Placer {
   late final _verticals = GraphVerticalRuns(geometry);
   final _marks = <int, List<Offset>>{};
 
-  void _mark(Offset point) =>
-      (_marks[_cellKey((point.dx / _cell).floor(), (point.dy / _cell).floor())] ??= <Offset>[]).add(point);
-
-  Iterable<Offset> _marksIn(Rect rect) sync* {
-    for (int cx = (rect.left / _cell).floor(); cx <= (rect.right / _cell).floor(); cx++) {
-      for (int cy = (rect.top / _cell).floor(); cy <= (rect.bottom / _cell).floor(); cy++) {
-        for (final Offset p in _marks[_cellKey(cx, cy)] ?? const <Offset>[]) {
-          if (rect.contains(p)) {
-            yield p;
-          }
-        }
-      }
-    }
-  }
-
-  Rect _card(int node) => Rect.fromLTWH(
-    rows.metrics.x(layout.colOf(node)),
-    rows.top(node),
-    rows.metrics.cardWidth,
-    rows.metrics.cardHeight,
-  );
-
   GraphGaps place() {
     final int e = layout.edgeCount;
     final gapOfEdge = Int32List(e)..fillRange(0, e, -1);
@@ -465,6 +443,28 @@ final class _Placer {
     }
     return GraphGaps._(layout, geometry, clearance, List<GraphGap>.unmodifiable(_gaps), _cuts, gapOfEdge);
   }
+
+  void _mark(Offset point) =>
+      (_marks[_cellKey((point.dx / _cell).floor(), (point.dy / _cell).floor())] ??= <Offset>[]).add(point);
+
+  Iterable<Offset> _marksIn(Rect rect) sync* {
+    for (int cx = (rect.left / _cell).floor(); cx <= (rect.right / _cell).floor(); cx++) {
+      for (int cy = (rect.top / _cell).floor(); cy <= (rect.bottom / _cell).floor(); cy++) {
+        for (final Offset p in _marks[_cellKey(cx, cy)] ?? const <Offset>[]) {
+          if (rect.contains(p)) {
+            yield p;
+          }
+        }
+      }
+    }
+  }
+
+  Rect _card(int node) => Rect.fromLTWH(
+    rows.metrics.x(layout.colOf(node)),
+    rows.top(node),
+    rows.metrics.cardWidth,
+    rows.metrics.cardHeight,
+  );
 
   /// [edge]'s polyline without consecutive equal points, from the parent end.
   Float64List _points(int edge) {

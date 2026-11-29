@@ -22,20 +22,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/settle_settings.dart';
 import '../../helpers/shell_host.dart';
 
-/// Whether the ticked entry [mask] hides [path].
-bool _hides(String mask, String path) => FileMaskMatcher(<FileMask>[FileMask(mask: mask, active: true)]).hides(path);
-
-Finder _id(String identifier) => find.byWidgetPredicate(
-  (widget) => switch (widget) {
-    final ZsControl control => control.identifier == identifier,
-    final ZsControlCore core => core.identifier == identifier,
-    _ => false,
-  },
-);
-
-Finder _semantics(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.identifier == identifier);
-
 void main() {
   setUpIconRegistry();
 
@@ -365,3 +351,17 @@ void main() {
     });
   });
 }
+
+/// Whether the ticked entry [mask] hides [path].
+bool _hides(String mask, String path) => FileMaskMatcher(<FileMask>[FileMask(mask: mask, active: true)]).hides(path);
+
+Finder _id(String identifier) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    final ZsControl control => control.identifier == identifier,
+    final ZsControlCore core => core.identifier == identifier,
+    _ => false,
+  },
+);
+
+Finder _semantics(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is Semantics && widget.properties.identifier == identifier);

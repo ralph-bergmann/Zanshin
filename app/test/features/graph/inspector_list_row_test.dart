@@ -6,18 +6,6 @@ import 'package:zanshin/src/features/graph/inspector_list_row.dart';
 import 'package:zanshin/src/features/graph/inspector_path_label.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
-FileChange _file(String path) => FileChange(path: path, kind: FileChangeKind.modified);
-
-/// Each row as `d<depth> name (count) open|closed` or `f<depth> path`.
-List<String> _shape(List<InspectorListRow> rows) => <String>[
-  for (final InspectorListRow row in rows)
-    switch (row) {
-      InspectorFolderListRow(:final String name, :final List<FileChange> files, :final bool open) =>
-        'd${row.depth} $name (${files.length}) ${open ? 'open' : 'closed'}',
-      InspectorFileListRow() => 'f${row.depth} ${row.path}',
-    },
-];
-
 void main() {
   test('the flat list keeps jj order', () {
     final files = <FileChange>[_file('b/z.dart'), _file('a.dart')];
@@ -116,3 +104,15 @@ void main() {
     expect(inspectorPathParts('a.dart'), (name: 'a.dart', head: '', tail: ''));
   });
 }
+
+FileChange _file(String path) => FileChange(path: path, kind: FileChangeKind.modified);
+
+/// Each row as `d<depth> name (count) open|closed` or `f<depth> path`.
+List<String> _shape(List<InspectorListRow> rows) => <String>[
+  for (final InspectorListRow row in rows)
+    switch (row) {
+      InspectorFolderListRow(:final String name, :final List<FileChange> files, :final bool open) =>
+        'd${row.depth} $name (${files.length}) ${open ? 'open' : 'closed'}',
+      InspectorFileListRow() => 'f${row.depth} ${row.path}',
+    },
+];

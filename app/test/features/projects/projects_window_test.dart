@@ -42,197 +42,6 @@ final _en = AppLocalizationsEn();
 /// How long `_Rig.settle` waits, in real time, for work started in the fake zone.
 const _settleBudget = Duration(seconds: 10);
 
-/// Work › (Mobile › MyApp, design-kit), api-server · top · gone (missing): the floating export's shape.
-ProjectsSettings _demo(String home) {
-  final now = DateTime.now();
-  return ProjectsSettings(
-    groups: const <ProjectGroup>[
-      ProjectGroup(id: 'g1', name: 'Work'),
-      ProjectGroup(id: 'g2', name: 'Mobile', parent: 'g1'),
-    ],
-    projects: <ProjectEntry>[
-      ProjectEntry(
-        path: '$home/code/work/mobile/myapp',
-        name: 'MyApp',
-        group: 'g2',
-        status: ProjectStatus.dirty,
-        bookmark: 'feature/new-ui',
-        lastOpened: now.subtract(const Duration(hours: 2)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/mobile/design-kit',
-        name: 'design-kit',
-        group: 'g2',
-        order: 1,
-        status: ProjectStatus.clean,
-      ),
-      ProjectEntry(
-        path: '$home/code/work/api-server',
-        name: 'api-server',
-        group: 'g1',
-        order: 1,
-        status: ProjectStatus.conflict,
-        bookmark: 'develop',
-      ),
-      ProjectEntry(path: '$home/code/top', name: 'top', order: 1, status: ProjectStatus.clean),
-      ProjectEntry(path: '$home/code/gone', name: 'gone', order: 2, status: ProjectStatus.missing),
-    ],
-  );
-}
-
-/// The window content over a fresh settings store, a session on fake repositories and a fake environment.
-class _Rig {
-  _Rig(this.tester);
-
-  final WidgetTester tester;
-  late Directory dir;
-  late SettingsStore store;
-  late ProjectRegistry registry;
-  late ProjectSession session;
-  final repos = FakeProjectRepos();
-  final env = FakeProjectsEnvironment();
-  final opened = <ProjectOpened>[];
-
-  /// Runs when the content reports an open, after it is recorded in [opened].
-  void Function(ProjectOpened outcome)? whenOpened;
-
-  /// What the content asked of the windows while it sits in their scope.
-  final actions = FakeWindowActions();
-
-  /// Where the content registers its search.
-  final searchFocus = ProjectsSearchFocus();
-
-  late Widget _content;
-
-  String get home => env.home;
-
-  String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
-
-  /// Pumps the content; with [callbacks] it reports its opens and sits in an [AppWindowActionsScope] over [actions].
-  Future<void> pump({
-    Size size = const Size(900, 640),
-    bool demo = true,
-    String? openUnderHome,
-    bool callbacks = true,
-    ZsAppearance appearance = const ZsAppearance(),
-  }) async {
-    useShellWindow(tester, size);
-    final Directory created = (await tester.runAsync(() => Directory.systemTemp.createTemp('projects_window_test')))!;
-    dir = created;
-    addTearDown(() => created.deleteSync(recursive: true));
-    env.home = dir.resolveSymbolicLinksSync();
-    store = (await tester.runAsync(() => SettingsStore.load(File('${dir.path}/settings.json'))))!;
-    final SettingsStore loaded = store;
-    addTearDown(() => settleSettingsWrites(tester, loaded));
-    if (demo) {
-      await tester.runAsync(() => store.update((settings) => settings.copyWith(projects: _demo(home))));
-    }
-    registry = ProjectRegistry(store);
-    session = ProjectSession(registry: registry, repos: repos);
-    addTearDown(session.dispose);
-    if (openUnderHome != null) {
-      final path = '$home/$openUnderHome';
-      // The reading keeps what the demo stores for it.
-      final ProjectEntry? stored = registry.entry(path);
-      repos.readings[path] = ProjectReading(status: stored?.status ?? ProjectStatus.clean, bookmark: stored?.bookmark);
-      await tester.runAsync(() => session.open(path));
-    }
-    final content = ProjectsWindow(
-      key: UniqueKey(),
-      session: session,
-      registry: registry,
-      environment: env,
-      searchFocus: searchFocus,
-      onOpened: callbacks
-          ? (outcome) {
-              opened.add(outcome);
-              whenOpened?.call(outcome);
-            }
-          : null,
-    );
-    _content = callbacks ? AppWindowActionsScope(actions: actions, child: content) : content;
-    await tester.pumpWidget(shellHost(_content, appearance: appearance));
-    await tester.pump();
-    await tester.pump();
-  }
-
-  /// Shows the same content under [appearance], as the window's key status changing does.
-  Future<void> showIn(ZsAppearance appearance) async {
-    await tester.pumpWidget(shellHost(_content, appearance: appearance));
-    await tester.pump();
-    await tester.pump();
-  }
-
-  /// Lets work started in the fake zone finish its settings writes (real file IO) until [done].
-  ///
-  /// The wait is bounded by [_settleBudget] of real time, not by a number of polls: each write
-  /// is fsync'd and chained, so under the full gate's parallel load one can take seconds.
-  /// The dart:core `Stopwatch` reads real time here: fake_async fakes timers, microtasks and
-  /// `package:clock`, not `Stopwatch` (a `clock.stopwatch()` would never advance in this loop).
-  Future<void> settle(bool Function() done) async {
-    final watch = Stopwatch()..start();
-    while (!done() && watch.elapsed < _settleBudget) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
-      await tester.pump();
-    }
-    expect(
-      done(),
-      isTrue,
-      reason:
-          'settings writes not done after ${watch.elapsedMilliseconds} ms of real time '
-          '(budget ${_settleBudget.inSeconds} s)',
-    );
-    await tester.pump();
-  }
-
-  /// The sheet's entrance and exit.
-  Future<void> sheetIn() async {
-    await tester.pump();
-    await tester.pump(_m.durDialog);
-  }
-
-  Future<void> sheetOut() async {
-    await tester.pump();
-    await tester.pump(_m.durExitLg + const Duration(milliseconds: 1));
-    await tester.pump();
-  }
-
-  /// Puts focus in the search, where a keyboard user starts (nothing is focused on open; Ralph, 2026-10-29).
-  Future<void> focusSearch() async {
-    await tester.showKeyboard(find.descendant(of: id('projects-search'), matching: find.byType(EditableText)));
-    await tester.pump();
-  }
-
-  /// Presses [label] in the list-edit question once its sheet is in, and lets the sheet go.
-  Future<void> answer(String label) async {
-    await sheetIn();
-    await tester.tap(find.descendant(of: id('projects-question'), matching: find.text(label)));
-    await sheetOut();
-  }
-
-  /// Confirms the list-edit question by ⌘↩ once its sheet is in, and lets the sheet go.
-  Future<void> confirmByKeys() async {
-    await sheetIn();
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await key(LogicalKeyboardKey.enter);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await sheetOut();
-  }
-
-  Finder id(String identifier) => find.bySemanticsIdentifier(identifier);
-
-  /// The clone form's progress bar.
-  Finder progress() => find.byType(ZsProgressBar);
-
-  /// The visible row named [name].
-  Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byType(ZsControlCore)).first;
-
-  Future<void> key(LogicalKeyboardKey key) async {
-    await tester.sendKeyEvent(key);
-    await tester.pump();
-  }
-}
-
 void main() {
   setUpIconRegistry();
   late RecordingShell shell;
@@ -2399,4 +2208,195 @@ void main() {
       expect(module.projectsEnvironment(testWorker, component.diagnostics), isA<DesktopProjectsEnvironment>());
     });
   });
+}
+
+/// The window content over a fresh settings store, a session on fake repositories and a fake environment.
+class _Rig {
+  _Rig(this.tester);
+
+  final WidgetTester tester;
+  final repos = FakeProjectRepos();
+  final env = FakeProjectsEnvironment();
+  final opened = <ProjectOpened>[];
+
+  /// What the content asked of the windows while it sits in their scope.
+  final actions = FakeWindowActions();
+
+  /// Where the content registers its search.
+  final searchFocus = ProjectsSearchFocus();
+  late Directory dir;
+  late SettingsStore store;
+  late ProjectRegistry registry;
+  late ProjectSession session;
+
+  /// Runs when the content reports an open, after it is recorded in [opened].
+  void Function(ProjectOpened outcome)? whenOpened;
+
+  late Widget _content;
+
+  String get home => env.home;
+
+  String? get focused => FocusManager.instance.primaryFocus?.debugLabel;
+
+  /// Pumps the content; with [callbacks] it reports its opens and sits in an [AppWindowActionsScope] over [actions].
+  Future<void> pump({
+    Size size = const Size(900, 640),
+    bool demo = true,
+    String? openUnderHome,
+    bool callbacks = true,
+    ZsAppearance appearance = const ZsAppearance(),
+  }) async {
+    useShellWindow(tester, size);
+    final Directory created = (await tester.runAsync(() => Directory.systemTemp.createTemp('projects_window_test')))!;
+    dir = created;
+    addTearDown(() => created.deleteSync(recursive: true));
+    env.home = dir.resolveSymbolicLinksSync();
+    store = (await tester.runAsync(() => SettingsStore.load(File('${dir.path}/settings.json'))))!;
+    final SettingsStore loaded = store;
+    addTearDown(() => settleSettingsWrites(tester, loaded));
+    if (demo) {
+      await tester.runAsync(() => store.update((settings) => settings.copyWith(projects: _demo(home))));
+    }
+    registry = ProjectRegistry(store);
+    session = ProjectSession(registry: registry, repos: repos);
+    addTearDown(session.dispose);
+    if (openUnderHome != null) {
+      final path = '$home/$openUnderHome';
+      // The reading keeps what the demo stores for it.
+      final ProjectEntry? stored = registry.entry(path);
+      repos.readings[path] = ProjectReading(status: stored?.status ?? ProjectStatus.clean, bookmark: stored?.bookmark);
+      await tester.runAsync(() => session.open(path));
+    }
+    final content = ProjectsWindow(
+      key: UniqueKey(),
+      session: session,
+      registry: registry,
+      environment: env,
+      searchFocus: searchFocus,
+      onOpened: callbacks
+          ? (outcome) {
+              opened.add(outcome);
+              whenOpened?.call(outcome);
+            }
+          : null,
+    );
+    _content = callbacks ? AppWindowActionsScope(actions: actions, child: content) : content;
+    await tester.pumpWidget(shellHost(_content, appearance: appearance));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  /// Shows the same content under [appearance], as the window's key status changing does.
+  Future<void> showIn(ZsAppearance appearance) async {
+    await tester.pumpWidget(shellHost(_content, appearance: appearance));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  /// Lets work started in the fake zone finish its settings writes (real file IO) until [done].
+  ///
+  /// The wait is bounded by [_settleBudget] of real time, not by a number of polls: each write
+  /// is fsync'd and chained, so under the full gate's parallel load one can take seconds.
+  /// The dart:core `Stopwatch` reads real time here: fake_async fakes timers, microtasks and
+  /// `package:clock`, not `Stopwatch` (a `clock.stopwatch()` would never advance in this loop).
+  Future<void> settle(bool Function() done) async {
+    final watch = Stopwatch()..start();
+    while (!done() && watch.elapsed < _settleBudget) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
+    expect(
+      done(),
+      isTrue,
+      reason:
+          'settings writes not done after ${watch.elapsedMilliseconds} ms of real time '
+          '(budget ${_settleBudget.inSeconds} s)',
+    );
+    await tester.pump();
+  }
+
+  /// The sheet's entrance and exit.
+  Future<void> sheetIn() async {
+    await tester.pump();
+    await tester.pump(_m.durDialog);
+  }
+
+  Future<void> sheetOut() async {
+    await tester.pump();
+    await tester.pump(_m.durExitLg + const Duration(milliseconds: 1));
+    await tester.pump();
+  }
+
+  /// Puts focus in the search, where a keyboard user starts (nothing is focused on open; Ralph, 2026-10-29).
+  Future<void> focusSearch() async {
+    await tester.showKeyboard(find.descendant(of: id('projects-search'), matching: find.byType(EditableText)));
+    await tester.pump();
+  }
+
+  /// Presses [label] in the list-edit question once its sheet is in, and lets the sheet go.
+  Future<void> answer(String label) async {
+    await sheetIn();
+    await tester.tap(find.descendant(of: id('projects-question'), matching: find.text(label)));
+    await sheetOut();
+  }
+
+  /// Confirms the list-edit question by ⌘↩ once its sheet is in, and lets the sheet go.
+  Future<void> confirmByKeys() async {
+    await sheetIn();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await key(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await sheetOut();
+  }
+
+  Finder id(String identifier) => find.bySemanticsIdentifier(identifier);
+
+  /// The clone form's progress bar.
+  Finder progress() => find.byType(ZsProgressBar);
+
+  /// The visible row named [name].
+  Finder row(String name) => find.ancestor(of: find.text(name), matching: find.byType(ZsControlCore)).first;
+
+  Future<void> key(LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pump();
+  }
+}
+
+/// Work › (Mobile › MyApp, design-kit), api-server · top · gone (missing): the floating export's shape.
+ProjectsSettings _demo(String home) {
+  final now = DateTime.now();
+  return ProjectsSettings(
+    groups: const <ProjectGroup>[
+      ProjectGroup(id: 'g1', name: 'Work'),
+      ProjectGroup(id: 'g2', name: 'Mobile', parent: 'g1'),
+    ],
+    projects: <ProjectEntry>[
+      ProjectEntry(
+        path: '$home/code/work/mobile/myapp',
+        name: 'MyApp',
+        group: 'g2',
+        status: ProjectStatus.dirty,
+        bookmark: 'feature/new-ui',
+        lastOpened: now.subtract(const Duration(hours: 2)),
+      ),
+      ProjectEntry(
+        path: '$home/code/work/mobile/design-kit',
+        name: 'design-kit',
+        group: 'g2',
+        order: 1,
+        status: ProjectStatus.clean,
+      ),
+      ProjectEntry(
+        path: '$home/code/work/api-server',
+        name: 'api-server',
+        group: 'g1',
+        order: 1,
+        status: ProjectStatus.conflict,
+        bookmark: 'develop',
+      ),
+      ProjectEntry(path: '$home/code/top', name: 'top', order: 1, status: ProjectStatus.clean),
+      ProjectEntry(path: '$home/code/gone', name: 'gone', order: 2, status: ProjectStatus.missing),
+    ],
+  );
 }

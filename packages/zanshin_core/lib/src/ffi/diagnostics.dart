@@ -54,8 +54,6 @@ class ZanshinDiagnosticsModule {
   GetDiagnostics zanshinDiagnostics() => _callDiagnostics;
 }
 
-Diagnostics _callDiagnostics() => decodeDiagnosticsEnvelope(readToken(zanshin_diagnostics()));
-
 /// Decodes a diagnostics `Envelope` buffer into a [Diagnostics] model.
 ///
 /// Throws [ZanshinFfiException] on `!ok`, or when the payload is not a
@@ -85,3 +83,5 @@ Diagnostics decodeDiagnosticsEnvelope(Uint8List bytes) {
     jjLibVersion: payload.jjLibVersion ?? '',
   );
 }
+
+Diagnostics _callDiagnostics() => decodeDiagnosticsEnvelope(readToken(zanshin_diagnostics()));

@@ -81,26 +81,6 @@ class AppMenuModel extends ChangeNotifier {
     _graphChanged();
   }
 
-  /// The primary focus's context while it is inside a text field.
-  static BuildContext? get _textField {
-    final BuildContext? focus = FocusManager.instance.primaryFocus?.context;
-    return focus?.findAncestorStateOfType<EditableTextState>() == null ? null : focus;
-  }
-
-  /// Sends [intent] to the focused text field; grey without one.
-  static VoidCallback? _intent(Intent intent) {
-    final BuildContext? focus = _textField;
-    return focus == null ? null : () => Actions.maybeInvoke(focus, intent);
-  }
-
-  static VoidCallback _run(Future<Object?> Function() action) =>
-      () => unawaited(
-        action().catchError((Object error, StackTrace stackTrace) {
-          _log.severe('A menu command failed', error, stackTrace);
-          return null;
-        }),
-      );
-
   /// "‹verb› ‹target›" of [action], for Undo and Redo.
   static String actionName(AppLocalizations s, GraphViewModel model, GraphAction action) {
     String name(String id) => targetName(model, id);
@@ -180,6 +160,40 @@ class AppMenuModel extends ChangeNotifier {
     ),
   ];
 
+  /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
+  /// grey with no key window and for Settings, Zoom only for Projects, Configurations and Push, all for the project
+  /// window. While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story
+  /// 11.28).
+  static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
+    final bool all = key != null && key != settingsWindowKey;
+    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey || key == pushWindowKey;
+    return <String, bool>{
+      _minimize: all && !resizableDialog && !fullScreen,
+      _zoom: all && !fullScreen,
+      _fullScreen: all && !resizableDialog,
+    };
+  }
+
+  /// The primary focus's context while it is inside a text field.
+  static BuildContext? get _textField {
+    final BuildContext? focus = FocusManager.instance.primaryFocus?.context;
+    return focus?.findAncestorStateOfType<EditableTextState>() == null ? null : focus;
+  }
+
+  /// Sends [intent] to the focused text field; grey without one.
+  static VoidCallback? _intent(Intent intent) {
+    final BuildContext? focus = _textField;
+    return focus == null ? null : () => Actions.maybeInvoke(focus, intent);
+  }
+
+  static VoidCallback _run(Future<Object?> Function() action) =>
+      () => unawaited(
+        action().catchError((Object error, StackTrace stackTrace) {
+          _log.severe('A menu command failed', error, stackTrace);
+          return null;
+        }),
+      );
+
   static PlatformMenu _appMenu(AppLocalizations s, {required VoidCallback? onSettings}) => PlatformMenu(
     label: mainWindowTitle,
     menus: <PlatformMenuItem>[
@@ -210,20 +224,6 @@ class AppMenuModel extends ChangeNotifier {
       ),
     ],
   );
-
-  /// Whether Minimize, Zoom and Enter Full Screen act on the window [key] (epics.md 11.13 scope 3), by selector: all
-  /// grey with no key window and for Settings, Zoom only for Projects, Configurations and Push, all for the project
-  /// window. While that window is in [fullScreen], Minimize and Zoom are grey too, as AppKit greys them there (Story
-  /// 11.28).
-  static Map<String, bool> windowItemsEnabled(String? key, {bool fullScreen = false}) {
-    final bool all = key != null && key != settingsWindowKey;
-    final bool resizableDialog = key == projectsWindowKey || key == revsetConfigsWindowKey || key == pushWindowKey;
-    return <String, bool>{
-      _minimize: all && !resizableDialog && !fullScreen,
-      _zoom: all && !fullScreen,
-      _fullScreen: all && !resizableDialog,
-    };
-  }
 
   /// The views whose windows are in full screen, after the shell's chrome reports. Each window root watches its view
   /// before anyone can enter full screen, and the model is made before the first window opens (`main.dart` builds
@@ -265,52 +265,6 @@ class AppMenuModel extends ChangeNotifier {
   GraphMenuBinding? get _ready {
     final GraphMenuBinding? bound = graph.value;
     return bound != null && !_projectSheet && bound.model.actionsEnabled ? bound : null;
-  }
-
-  void _chromeChanged(WindowChromeChange change) {
-    final bool changed = change.chrome.fullScreen
-        ? _fullScreenViews.add(change.viewId)
-        : _fullScreenViews.remove(change.viewId);
-    if (changed) {
-      _changed();
-    }
-  }
-
-  /// Sets the zoom to [percent]; null (grey) when [percent] is the zoom already.
-  VoidCallback? _zoomTo(int percent) {
-    if (percent == zoomStepOf(_settings.value.appearance.zoom)) {
-      return null;
-    }
-    return () => unawaited(_settings.update((s) => s.copyWith.appearance(zoom: percent)));
-  }
-
-  void _graphChanged() {
-    _bound?.model.removeListener(_changed);
-    _bound?.preferences.removeListener(_changed);
-    _bound?.sync?.removeListener(_changed);
-    _bound = graph.value;
-    _bound?.model.addListener(_changed);
-    _bound?.preferences.addListener(_changed);
-    _bound?.sync?.addListener(_changed);
-    _changed();
-  }
-
-  void _changed() {
-    if (_scheduled || _disposed) {
-      return;
-    }
-    _scheduled = true;
-    scheduleMicrotask(() {
-      _scheduled = false;
-      if (!_disposed) {
-        notifyListeners();
-      }
-    });
-  }
-
-  bool _sheetIn(String? key) {
-    final int? view = key == null ? null : _windows.viewIdOf(key);
-    return view != null && ZsSheet.openViews.value.contains(view);
   }
 
   /// The eight top menus in [s]'s strings.
@@ -703,6 +657,68 @@ class AppMenuModel extends ChangeNotifier {
     };
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    _tracker.removeListener(_changed);
+    _session.removeListener(_changed);
+    ZsSheet.openViews.removeListener(_changed);
+    FocusManager.instance.removeListener(_changed);
+    unawaited(_chromeChanges.cancel());
+    _settings.removeListener(_changed);
+    graph.removeListener(_graphChanged);
+    _bound?.model.removeListener(_changed);
+    _bound?.preferences.removeListener(_changed);
+    _bound?.sync?.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _chromeChanged(WindowChromeChange change) {
+    final bool changed = change.chrome.fullScreen
+        ? _fullScreenViews.add(change.viewId)
+        : _fullScreenViews.remove(change.viewId);
+    if (changed) {
+      _changed();
+    }
+  }
+
+  /// Sets the zoom to [percent]; null (grey) when [percent] is the zoom already.
+  VoidCallback? _zoomTo(int percent) {
+    if (percent == zoomStepOf(_settings.value.appearance.zoom)) {
+      return null;
+    }
+    return () => unawaited(_settings.update((s) => s.copyWith.appearance(zoom: percent)));
+  }
+
+  void _graphChanged() {
+    _bound?.model.removeListener(_changed);
+    _bound?.preferences.removeListener(_changed);
+    _bound?.sync?.removeListener(_changed);
+    _bound = graph.value;
+    _bound?.model.addListener(_changed);
+    _bound?.preferences.addListener(_changed);
+    _bound?.sync?.addListener(_changed);
+    _changed();
+  }
+
+  void _changed() {
+    if (_scheduled || _disposed) {
+      return;
+    }
+    _scheduled = true;
+    scheduleMicrotask(() {
+      _scheduled = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    });
+  }
+
+  bool _sheetIn(String? key) {
+    final int? view = key == null ? null : _windows.viewIdOf(key);
+    return view != null && ZsSheet.openViews.value.contains(view);
+  }
+
   /// File › Open Recent: the session's Recent, each opening as the capsule's row does; grey without [actions] or
   /// without a recent project.
   PlatformMenuItem _openRecent(AppLocalizations s, AppWindowActions? actions) {
@@ -720,22 +736,6 @@ class AppMenuModel extends ChangeNotifier {
           ),
       ],
     );
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _tracker.removeListener(_changed);
-    _session.removeListener(_changed);
-    ZsSheet.openViews.removeListener(_changed);
-    FocusManager.instance.removeListener(_changed);
-    unawaited(_chromeChanges.cancel());
-    _settings.removeListener(_changed);
-    graph.removeListener(_graphChanged);
-    _bound?.model.removeListener(_changed);
-    _bound?.preferences.removeListener(_changed);
-    _bound?.sync?.removeListener(_changed);
-    super.dispose();
   }
 }
 

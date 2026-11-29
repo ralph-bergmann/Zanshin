@@ -6,22 +6,6 @@ import 'package:zanshin_ui/src/controls/zs_hover_press_builder.dart';
 
 import '../helpers/controls.dart';
 
-/// A row named [name] reading its hover and press, in the centre of the surface; [onTap] puts it in tap-press mode.
-Widget _row(String name, {VoidCallback? onTap}) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: Center(
-    child: ZsHoverPressBuilder(
-      key: ValueKey<String>(name),
-      onTap: onTap,
-      builder: (context, {required hovered, required pressed}) => SizedBox(
-        width: 120,
-        height: 20,
-        child: Text('$name ${hovered ? 'hover' : 'rest'} ${pressed ? 'down' : 'up'}'),
-      ),
-    ),
-  ),
-);
-
 void main() {
   testWidgets('hover and the primary press reach the builder', (tester) async {
     final Finder rest = find.text('a rest up');
@@ -109,3 +93,19 @@ void main() {
     });
   });
 }
+
+/// A row named [name] reading its hover and press, in the centre of the surface; [onTap] puts it in tap-press mode.
+Widget _row(String name, {VoidCallback? onTap}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: Center(
+    child: ZsHoverPressBuilder(
+      key: ValueKey<String>(name),
+      onTap: onTap,
+      builder: (context, {required hovered, required pressed}) => SizedBox(
+        width: 120,
+        height: 20,
+        child: Text('$name ${hovered ? 'hover' : 'rest'} ${pressed ? 'down' : 'up'}'),
+      ),
+    ),
+  ),
+);

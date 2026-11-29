@@ -22,82 +22,6 @@ import '../../helpers/settings_rig.dart';
 
 const _credential = Remote(name: 'mirror', url: 'https://ralph:tok@git.example.com/t.git', pushUrl: null);
 
-/// The rig on Settings › Project with a project window sync over [sync] (no remotes until a test names some).
-Future<SettingsRig> _pump(
-  WidgetTester tester, {
-  FakeRemoteSync? sync,
-  void Function(SettingsRig rig)? configure,
-}) async {
-  final rig = SettingsRig(tester);
-  configure?.call(rig);
-  if (sync != null) {
-    final toasts = ShellToasts();
-    final model = SyncModel(
-      sync: sync,
-      graph: rig.model,
-      toasts: toasts,
-      pollSetting: () => RemotePollSetting.off,
-    );
-    rig.sync = model;
-    addTearDown(toasts.dispose);
-  }
-  await rig.pump(target: SettingsTarget.project);
-  if (rig.sync case final SyncModel model) {
-    addTearDown(model.dispose);
-  }
-  return rig;
-}
-
-extension on SettingsRig {
-  /// Picks [item] (`rename`, `set-url`, `remove`) from [remote]'s ••• menu.
-  Future<void> menu(String remote, String item) async {
-    await tap('settings-remote-more-$remote');
-    await tester.pumpAndSettle();
-    await tester.tap(id('settings-remote-$item-$remote'));
-    // The picked row blinks (a timer) before the menu closes and reports it.
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-  }
-
-  /// Taps the Remove sheet's [button] and lets the sheet leave and the verb land.
-  Future<void> answer(String button) async {
-    await tester.tap(find.text(button).last);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> type(String label, String text) async {
-    await tester.enterText(
-      // The field beside its label on the form's 72 px column.
-      find.descendant(
-        of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
-        matching: find.byType(EditableText),
-      ),
-      text,
-    );
-    await settle();
-  }
-
-  String get command =>
-      tester.widget<Text>(find.descendant(of: id('settings-remote-command'), matching: find.byType(Text))).data!;
-
-  Future<void> run() async {
-    await tap('settings-remote-run');
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    await settle();
-  }
-}
-
-/// The remote form's Run button.
-ZsButton _run(WidgetTester tester) =>
-    tester.widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'settings-remote-run'));
-
-/// Every text on screen, rich text included.
-List<String> _texts(WidgetTester tester) => <String>[
-  for (final RichText text in tester.widgetList<RichText>(find.byType(RichText))) text.text.toPlainText(),
-  for (final EditableText field in tester.widgetList<EditableText>(find.byType(EditableText))) field.controller.text,
-];
-
 void main() {
   setUpIconRegistry();
 
@@ -515,3 +439,79 @@ void main() {
     );
   });
 }
+
+extension on SettingsRig {
+  String get command =>
+      tester.widget<Text>(find.descendant(of: id('settings-remote-command'), matching: find.byType(Text))).data!;
+
+  /// Picks [item] (`rename`, `set-url`, `remove`) from [remote]'s ••• menu.
+  Future<void> menu(String remote, String item) async {
+    await tap('settings-remote-more-$remote');
+    await tester.pumpAndSettle();
+    await tester.tap(id('settings-remote-$item-$remote'));
+    // The picked row blinks (a timer) before the menu closes and reports it.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps the Remove sheet's [button] and lets the sheet leave and the verb land.
+  Future<void> answer(String button) async {
+    await tester.tap(find.text(button).last);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> type(String label, String text) async {
+    await tester.enterText(
+      // The field beside its label on the form's 72 px column.
+      find.descendant(
+        of: find.ancestor(of: find.text(label), matching: find.byType(Row)).first,
+        matching: find.byType(EditableText),
+      ),
+      text,
+    );
+    await settle();
+  }
+
+  Future<void> run() async {
+    await tap('settings-remote-run');
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await settle();
+  }
+}
+
+/// The rig on Settings › Project with a project window sync over [sync] (no remotes until a test names some).
+Future<SettingsRig> _pump(
+  WidgetTester tester, {
+  FakeRemoteSync? sync,
+  void Function(SettingsRig rig)? configure,
+}) async {
+  final rig = SettingsRig(tester);
+  configure?.call(rig);
+  if (sync != null) {
+    final toasts = ShellToasts();
+    final model = SyncModel(
+      sync: sync,
+      graph: rig.model,
+      toasts: toasts,
+      pollSetting: () => RemotePollSetting.off,
+    );
+    rig.sync = model;
+    addTearDown(toasts.dispose);
+  }
+  await rig.pump(target: SettingsTarget.project);
+  if (rig.sync case final SyncModel model) {
+    addTearDown(model.dispose);
+  }
+  return rig;
+}
+
+/// The remote form's Run button.
+ZsButton _run(WidgetTester tester) =>
+    tester.widget<ZsButton>(find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'settings-remote-run'));
+
+/// Every text on screen, rich text included.
+List<String> _texts(WidgetTester tester) => <String>[
+  for (final RichText text in tester.widgetList<RichText>(find.byType(RichText))) text.text.toPlainText(),
+  for (final EditableText field in tester.widgetList<EditableText>(find.byType(EditableText))) field.controller.text,
+];

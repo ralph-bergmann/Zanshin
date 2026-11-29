@@ -13,9 +13,6 @@ import 'package:zanshin_ui/src/design/zs_motion.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _skeleton({ZsSkeletonKind kind = ZsSkeletonKind.bar, ZsAppearance appearance = const ZsAppearance()}) =>
-    zsHost(ZsSkeleton(kind: kind, width: 120), appearance: appearance);
-
 void main() {
   const ZsColors c = ZsColors.night;
   final Duration delay = ZsMotion.full.delaySkeleton;
@@ -141,6 +138,9 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _skeleton({ZsSkeletonKind kind = ZsSkeletonKind.bar, ZsAppearance appearance = const ZsAppearance()}) =>
+    zsHost(ZsSkeleton(kind: kind, width: 120), appearance: appearance);
 
 class _BarPainter extends CustomPainter {
   _BarPainter(this.motion);

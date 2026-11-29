@@ -26,66 +26,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
 
-List<Bookmark> _rows({int extra = 0}) => <Bookmark>[
-  localRow('feat', 'k2', synced: false),
-  remoteRow(
-    'feat',
-    'origin',
-    'k2',
-    synced: false,
-    ahead: const RefDistance(lower: 0, upper: 0),
-    behind: const RefDistance(lower: 1, upper: 1),
-  ),
-  localRow('main', 'k1'),
-  remoteRow('main', 'git', 'k1'),
-  remoteRow('main', 'origin', 'k1'),
-  remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
-  for (var i = 0; i < extra; i++) localRow('topic-$i', 'k0'),
-];
-
-/// The I/O matrix's tree: two folders, a local row on top level and a remote row in a folder.
-List<Bookmark> _treeRows() => <Bookmark>[
-  localRow('feature/auth-flow', 'k2'),
-  remoteRow('feature/auth-flow', 'origin', 'k2'),
-  localRow('main', 'k1'),
-  localRow('onboarding/step-1', 'k0'),
-  remoteRow('onboarding/step-2', 'origin', 'k0', tracked: false, synced: false),
-  localRow('wip', 'k0'),
-  remoteRow('wip', 'origin', 'k0', tracked: false, synced: false),
-];
-
-Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
-
-Finder _iconButton(String identifier) => find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == identifier);
-
-Finder _row(int index, {String kind = 'bookmark'}) =>
-    find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == '$kind-row-$index');
-
-Finder _text(String text) => find.text(text, findRichText: true);
-
-/// The `Text.rich` whose plain text is [text].
-Text _textOf(WidgetTester tester, String text) =>
-    tester.widget<Text>(find.ancestor(of: _text(text), matching: find.byType(Text)).first);
-
-double _opacityOf(WidgetTester tester, String text) =>
-    tester.widget<Opacity>(find.ancestor(of: _text(text), matching: find.byType(Opacity)).first).opacity;
-
-/// The state mark of the row showing [text] (`--fs-xs` mono).
-String? _stateOf(WidgetTester tester, String text) => tester
-    .widget<Text>(
-      find.descendant(
-        of: _tileOf(text),
-        matching: find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == ZsType.fsXs),
-      ),
-    )
-    .data;
-
-/// The leaf of [text]'s box: the row's decoration.
-Finder _tileOf(String text) => find.ancestor(of: _text(text), matching: find.byType(DecoratedBox)).first;
-
-ZsTooltip _tooltipOf(WidgetTester tester, Finder button) =>
-    tester.widget<ZsTooltip>(find.ancestor(of: button, matching: find.byType(ZsTooltip)).first);
-
 void main() {
   setUpIconRegistry();
   final AppLocalizations strings = platformStrings();
@@ -793,3 +733,63 @@ void main() {
     });
   });
 }
+
+List<Bookmark> _rows({int extra = 0}) => <Bookmark>[
+  localRow('feat', 'k2', synced: false),
+  remoteRow(
+    'feat',
+    'origin',
+    'k2',
+    synced: false,
+    ahead: const RefDistance(lower: 0, upper: 0),
+    behind: const RefDistance(lower: 1, upper: 1),
+  ),
+  localRow('main', 'k1'),
+  remoteRow('main', 'git', 'k1'),
+  remoteRow('main', 'origin', 'k1'),
+  remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
+  for (var i = 0; i < extra; i++) localRow('topic-$i', 'k0'),
+];
+
+/// The I/O matrix's tree: two folders, a local row on top level and a remote row in a folder.
+List<Bookmark> _treeRows() => <Bookmark>[
+  localRow('feature/auth-flow', 'k2'),
+  remoteRow('feature/auth-flow', 'origin', 'k2'),
+  localRow('main', 'k1'),
+  localRow('onboarding/step-1', 'k0'),
+  remoteRow('onboarding/step-2', 'origin', 'k0', tracked: false, synced: false),
+  localRow('wip', 'k0'),
+  remoteRow('wip', 'origin', 'k0', tracked: false, synced: false),
+];
+
+Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
+
+Finder _iconButton(String identifier) => find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == identifier);
+
+Finder _row(int index, {String kind = 'bookmark'}) =>
+    find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == '$kind-row-$index');
+
+Finder _text(String text) => find.text(text, findRichText: true);
+
+/// The `Text.rich` whose plain text is [text].
+Text _textOf(WidgetTester tester, String text) =>
+    tester.widget<Text>(find.ancestor(of: _text(text), matching: find.byType(Text)).first);
+
+double _opacityOf(WidgetTester tester, String text) =>
+    tester.widget<Opacity>(find.ancestor(of: _text(text), matching: find.byType(Opacity)).first).opacity;
+
+/// The state mark of the row showing [text] (`--fs-xs` mono).
+String? _stateOf(WidgetTester tester, String text) => tester
+    .widget<Text>(
+      find.descendant(
+        of: _tileOf(text),
+        matching: find.byWidgetPredicate((w) => w is Text && w.style?.fontSize == ZsType.fsXs),
+      ),
+    )
+    .data;
+
+/// The leaf of [text]'s box: the row's decoration.
+Finder _tileOf(String text) => find.ancestor(of: _text(text), matching: find.byType(DecoratedBox)).first;
+
+ZsTooltip _tooltipOf(WidgetTester tester, Finder button) =>
+    tester.widget<ZsTooltip>(find.ancestor(of: button, matching: find.byType(ZsTooltip)).first);

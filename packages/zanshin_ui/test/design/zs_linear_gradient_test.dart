@@ -8,13 +8,6 @@ import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_linear_gradient.dart';
 
-/// Matches a colour matrix entry by entry within 1e-9.
-Matcher _matrix(List<double> expected) => pairwiseCompare<double, double>(
-  expected,
-  (expected, actual) => (expected - actual).abs() < 1e-9,
-  'within 1e-9 of',
-);
-
 void main() {
   for (final (ZsTheme theme, ZsLinearGradient sheen) in <(ZsTheme, ZsLinearGradient)>[
     (ZsTheme.night, ZsColors.night.flSheen),
@@ -109,3 +102,10 @@ void main() {
     expect(gradient.createShader(const Rect.fromLTWH(10, 20, 200, 100)), isA<Shader>());
   });
 }
+
+/// Matches a colour matrix entry by entry within 1e-9.
+Matcher _matrix(List<double> expected) => pairwiseCompare<double, double>(
+  expected,
+  (expected, actual) => (expected - actual).abs() < 1e-9,
+  'within 1e-9 of',
+);

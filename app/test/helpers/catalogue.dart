@@ -30,12 +30,6 @@ ZanshinCatalogueModel catalogueModel(String route) {
   return model;
 }
 
-ActiveWindowTracker _tracker() {
-  final tracker = ActiveWindowTracker();
-  addTearDown(tracker.dispose);
-  return tracker;
-}
-
 /// The catalogue window's size.
 void useCatalogueWindow(WidgetTester tester) {
   tester.view
@@ -48,4 +42,10 @@ void useCatalogueWindow(WidgetTester tester) {
 Finder canvasOf(ZsTheme theme) {
   final Color canvas = ZsColors.resolve(ZsAppearance(theme: theme)).canvasBase;
   return find.byWidgetPredicate((widget) => widget is ColoredBox && widget.color == canvas);
+}
+
+ActiveWindowTracker _tracker() {
+  final tracker = ActiveWindowTracker();
+  addTearDown(tracker.dispose);
+  return tracker;
 }

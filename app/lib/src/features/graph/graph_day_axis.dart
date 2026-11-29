@@ -66,14 +66,14 @@ class GraphDayAxis {
     );
   }
 
-  /// The axis with no days.
-  static final empty = GraphDayAxis._(Int64List(0), Float64List(0), Float64List(0), const <GraphAxisYear>[]);
-
   /// The least distance between two label centres: a newer label is pushed up to it.
   static const double minLabelGap = 22;
 
   /// How far above its day's label centre a year's label centre sits (DS graph.css `.zs-year-label`).
   static const double yearRaise = 22;
+
+  /// The axis with no days.
+  static final empty = GraphDayAxis._(Int64List(0), Float64List(0), Float64List(0), const <GraphAxisYear>[]);
 
   static ({int start, int end}) _between(Float64List ys, double top, double bottom) =>
       (start: _first(ys, (y) => y <= bottom), end: _first(ys, (y) => y < top));
@@ -275,6 +275,15 @@ class GraphDayAxisPainter {
     }
   }
 
+  /// Releases the cached text.
+  void dispose() {
+    for (final text in <TextPainter>[..._labels.values, ..._years.values]) {
+      text.dispose();
+    }
+    _labels.clear();
+    _years.clear();
+  }
+
   void _pill(Canvas canvas, TextPainter text, double left, double centre) {
     final double height = text.height + 2 * (_padY + _border);
     final rect = Rect.fromLTWH(left, (centre - height / 2).roundToDouble(), text.width + 2 * (_padX + _border), height);
@@ -308,15 +317,6 @@ class GraphDayAxisPainter {
     year,
     () => _text(graphYearLabel(strings, year), graphYearStyle(colors)),
   );
-
-  /// Releases the cached text.
-  void dispose() {
-    for (final text in <TextPainter>[..._labels.values, ..._years.values]) {
-      text.dispose();
-    }
-    _labels.clear();
-    _years.clear();
-  }
 }
 
 /// A year label's style (DS graph.css `.zs-year-label`, float.css `.gmini-year`): 600 `--fs-xs` sans, tracked

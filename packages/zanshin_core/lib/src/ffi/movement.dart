@@ -61,32 +61,6 @@ final class MovementTargets {
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
 
-Uint8List _movementRequest({
-  required MovementDirection direction,
-  required int? offset,
-  required bool edit,
-  required bool noEdit,
-  required bool conflict,
-  required String? target,
-}) {
-  rejectInteriorNuls([?target], 'target');
-  if (offset != null && offset < 0) {
-    throw ArgumentError.value(offset, 'offset', 'must not be negative');
-  }
-  return fbs.MovementRequestObjectBuilder(
-    kind: fbs.RequestKind.Movement,
-    direction: switch (direction) {
-      MovementDirection.next => fbs.MovementDirection.Next,
-      MovementDirection.prev => fbs.MovementDirection.Prev,
-    },
-    offset: offset == null ? null : fbs.MovementOffsetObjectBuilder(value: offset),
-    edit: edit,
-    noEdit: noEdit,
-    conflict: conflict,
-    target: target,
-  ).toBytes();
-}
-
 /// Call `zanshin_move_working_copy` with the raw `u64` handle and a
 /// `MovementRequest` request buffer, and return the FlatBuffers `Envelope`
 /// bytes (Story 9.10) — the CLI's `jj next` / `jj prev`.
@@ -173,3 +147,31 @@ MovementTargets decodeMovementTargetsEnvelopeInternal(Uint8List bytes) {
 // Rust always writes both ids, so a missing one is a malformed buffer, not a
 // modellable state — refused rather than guessed.
 Never _missing(String field) => throw ZanshinFfiException('ffi.unknown', 'MovementTarget is missing its $field');
+
+// ── Request-buffer helpers ───────────────────────────────────────────────────
+
+Uint8List _movementRequest({
+  required MovementDirection direction,
+  required int? offset,
+  required bool edit,
+  required bool noEdit,
+  required bool conflict,
+  required String? target,
+}) {
+  rejectInteriorNuls([?target], 'target');
+  if (offset != null && offset < 0) {
+    throw ArgumentError.value(offset, 'offset', 'must not be negative');
+  }
+  return fbs.MovementRequestObjectBuilder(
+    kind: fbs.RequestKind.Movement,
+    direction: switch (direction) {
+      MovementDirection.next => fbs.MovementDirection.Next,
+      MovementDirection.prev => fbs.MovementDirection.Prev,
+    },
+    offset: offset == null ? null : fbs.MovementOffsetObjectBuilder(value: offset),
+    edit: edit,
+    noEdit: noEdit,
+    conflict: conflict,
+    target: target,
+  ).toBytes();
+}

@@ -223,30 +223,6 @@ RevsetErrorDetail? decodeRevsetErrorDetailInternal(fbs.RevsetErrorDetail? detail
   );
 }
 
-RevsetErrorKind _kind(fbs.RevsetErrorKind kind) => switch (kind) {
-  fbs.RevsetErrorKind.SyntaxError => RevsetErrorKind.syntaxError,
-  fbs.RevsetErrorKind.NotPostfixOperator => RevsetErrorKind.notPostfixOperator,
-  fbs.RevsetErrorKind.NotInfixOperator => RevsetErrorKind.notInfixOperator,
-  fbs.RevsetErrorKind.NoSuchFunction => RevsetErrorKind.noSuchFunction,
-  fbs.RevsetErrorKind.InvalidFunctionArguments => RevsetErrorKind.invalidFunctionArguments,
-  fbs.RevsetErrorKind.FsPathWithoutWorkspace => RevsetErrorKind.fsPathWithoutWorkspace,
-  fbs.RevsetErrorKind.WorkingCopyWithoutWorkspace => RevsetErrorKind.workingCopyWithoutWorkspace,
-  fbs.RevsetErrorKind.RedefinedFunctionParameter => RevsetErrorKind.redefinedFunctionParameter,
-  fbs.RevsetErrorKind.Expression => RevsetErrorKind.expression,
-  fbs.RevsetErrorKind.InAliasExpansion => RevsetErrorKind.inAliasExpansion,
-  fbs.RevsetErrorKind.InParameterExpansion => RevsetErrorKind.inParameterExpansion,
-  fbs.RevsetErrorKind.RecursiveAlias => RevsetErrorKind.recursiveAlias,
-  fbs.RevsetErrorKind.NoSuchRevision => RevsetErrorKind.noSuchRevision,
-  fbs.RevsetErrorKind.WorkspaceMissingWorkingCopy => RevsetErrorKind.workspaceMissingWorkingCopy,
-  fbs.RevsetErrorKind.EmptyString => RevsetErrorKind.emptyString,
-  fbs.RevsetErrorKind.AmbiguousCommitIdPrefix => RevsetErrorKind.ambiguousCommitIdPrefix,
-  fbs.RevsetErrorKind.AmbiguousChangeIdPrefix => RevsetErrorKind.ambiguousChangeIdPrefix,
-  fbs.RevsetErrorKind.DivergentChangeId => RevsetErrorKind.divergentChangeId,
-  fbs.RevsetErrorKind.ConflictedRef => RevsetErrorKind.conflictedRef,
-  fbs.RevsetErrorKind.Backend => RevsetErrorKind.backend,
-  fbs.RevsetErrorKind.Other => RevsetErrorKind.other,
-};
-
 /// Decode a `RevsetCounts` `Envelope` buffer. Exposed for decode-contract
 /// tests with synthetic buffers; production calls go through
 /// `ZanshinWorker.revsetCounts`.
@@ -269,24 +245,6 @@ RevsetCounts decodeRevsetCountsEnvelopeInternal(Uint8List bytes) {
     throw const ZanshinFfiException('ffi.unknown', 'RevsetCounts is missing its counts');
   }
   return WarnedList(counts.map(_count).toList(), decodeEnvelopeWarningsInternal(env));
-}
-
-RevsetCount _count(fbs.RevsetCount count) {
-  final fbs.FfiError? error = count.error;
-  return RevsetCount(
-    n: count.n,
-    capped: count.capped,
-    error: error == null
-        ? null
-        : ZanshinFfiException.withReport(
-            error.code ?? (throw const ZanshinFfiException('ffi.unknown', 'a count error is missing its code')),
-            error.context,
-            precondition: null,
-            warnings: const [],
-            hints: decodeErrorHintsInternal(error),
-            revsetError: decodeRevsetErrorDetailInternal(error.revset),
-          ),
-  );
 }
 
 /// Decode a `FoundChanges` `Envelope` buffer. Exposed for decode-contract
@@ -314,6 +272,48 @@ FoundChanges decodeFoundChangesEnvelopeInternal(Uint8List bytes) {
     entries: List.unmodifiable(entries.map(_found)),
     truncated: payload.truncated,
     warnings: decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+RevsetErrorKind _kind(fbs.RevsetErrorKind kind) => switch (kind) {
+  fbs.RevsetErrorKind.SyntaxError => RevsetErrorKind.syntaxError,
+  fbs.RevsetErrorKind.NotPostfixOperator => RevsetErrorKind.notPostfixOperator,
+  fbs.RevsetErrorKind.NotInfixOperator => RevsetErrorKind.notInfixOperator,
+  fbs.RevsetErrorKind.NoSuchFunction => RevsetErrorKind.noSuchFunction,
+  fbs.RevsetErrorKind.InvalidFunctionArguments => RevsetErrorKind.invalidFunctionArguments,
+  fbs.RevsetErrorKind.FsPathWithoutWorkspace => RevsetErrorKind.fsPathWithoutWorkspace,
+  fbs.RevsetErrorKind.WorkingCopyWithoutWorkspace => RevsetErrorKind.workingCopyWithoutWorkspace,
+  fbs.RevsetErrorKind.RedefinedFunctionParameter => RevsetErrorKind.redefinedFunctionParameter,
+  fbs.RevsetErrorKind.Expression => RevsetErrorKind.expression,
+  fbs.RevsetErrorKind.InAliasExpansion => RevsetErrorKind.inAliasExpansion,
+  fbs.RevsetErrorKind.InParameterExpansion => RevsetErrorKind.inParameterExpansion,
+  fbs.RevsetErrorKind.RecursiveAlias => RevsetErrorKind.recursiveAlias,
+  fbs.RevsetErrorKind.NoSuchRevision => RevsetErrorKind.noSuchRevision,
+  fbs.RevsetErrorKind.WorkspaceMissingWorkingCopy => RevsetErrorKind.workspaceMissingWorkingCopy,
+  fbs.RevsetErrorKind.EmptyString => RevsetErrorKind.emptyString,
+  fbs.RevsetErrorKind.AmbiguousCommitIdPrefix => RevsetErrorKind.ambiguousCommitIdPrefix,
+  fbs.RevsetErrorKind.AmbiguousChangeIdPrefix => RevsetErrorKind.ambiguousChangeIdPrefix,
+  fbs.RevsetErrorKind.DivergentChangeId => RevsetErrorKind.divergentChangeId,
+  fbs.RevsetErrorKind.ConflictedRef => RevsetErrorKind.conflictedRef,
+  fbs.RevsetErrorKind.Backend => RevsetErrorKind.backend,
+  fbs.RevsetErrorKind.Other => RevsetErrorKind.other,
+};
+
+RevsetCount _count(fbs.RevsetCount count) {
+  final fbs.FfiError? error = count.error;
+  return RevsetCount(
+    n: count.n,
+    capped: count.capped,
+    error: error == null
+        ? null
+        : ZanshinFfiException.withReport(
+            error.code ?? (throw const ZanshinFfiException('ffi.unknown', 'a count error is missing its code')),
+            error.context,
+            precondition: null,
+            warnings: const [],
+            hints: decodeErrorHintsInternal(error),
+            revsetError: decodeRevsetErrorDetailInternal(error.revset),
+          ),
   );
 }
 

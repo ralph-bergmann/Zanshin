@@ -72,55 +72,6 @@ final _glasses = <_Glass>[
   ),
 ];
 
-Widget _content(String name) => SizedBox(
-  width: 100,
-  height: switch (name) {
-    'toast' => 34,
-    'bar' => 20,
-    _ => 40,
-  },
-);
-
-/// The descendant [T] widget of the widget keyed [name].
-T _inside<T extends Widget>(WidgetTester tester, String name) =>
-    tester.widget<T>(find.descendant(of: find.byKey(ValueKey<String>(name)), matching: find.byType(T)));
-
-ImageFilter _glassFilter(double sigma) => ImageFilter.compose(
-  outer: ColorFilter.matrix(ZsGlassFilter.saturateMatrix(1.4)),
-  inner: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-);
-
-/// Every glass build, keyed by name, plus a sheet over them, with a [_Probe] in the bar and in the sheet.
-Widget _everything(ZsAppearance appearance) => zsHost(
-  SizedBox.expand(
-    child: Stack(
-      children: <Widget>[
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: <Widget>[
-            for (final _Glass glass in _glasses)
-              KeyedSubtree(
-                key: ValueKey<String>(glass.name),
-                child: glass.build(glass.name == 'bar' ? const _Probe() : _content(glass.name)),
-              ),
-          ],
-        ),
-        ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const _Probe()),
-      ],
-    ),
-  ),
-  appearance: appearance,
-);
-
-/// A leaf whose elements the test compares, to prove that content keeps its state when the glass turns solid and back.
-class _Probe extends StatelessWidget {
-  const _Probe();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(width: 100, height: 20);
-}
-
 void main() {
   for (final ZsTheme theme in ZsTheme.values) {
     final ZsColors colors = theme == ZsTheme.night ? ZsColors.night : ZsColors.paper;
@@ -384,3 +335,52 @@ void main() {
     );
   });
 }
+
+Widget _content(String name) => SizedBox(
+  width: 100,
+  height: switch (name) {
+    'toast' => 34,
+    'bar' => 20,
+    _ => 40,
+  },
+);
+
+/// The descendant [T] widget of the widget keyed [name].
+T _inside<T extends Widget>(WidgetTester tester, String name) =>
+    tester.widget<T>(find.descendant(of: find.byKey(ValueKey<String>(name)), matching: find.byType(T)));
+
+ImageFilter _glassFilter(double sigma) => ImageFilter.compose(
+  outer: ColorFilter.matrix(ZsGlassFilter.saturateMatrix(1.4)),
+  inner: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+);
+
+/// A leaf whose elements the test compares, to prove that content keeps its state when the glass turns solid and back.
+class _Probe extends StatelessWidget {
+  const _Probe();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 100, height: 20);
+}
+
+/// Every glass build, keyed by name, plus a sheet over them, with a [_Probe] in the bar and in the sheet.
+Widget _everything(ZsAppearance appearance) => zsHost(
+  SizedBox.expand(
+    child: Stack(
+      children: <Widget>[
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: <Widget>[
+            for (final _Glass glass in _glasses)
+              KeyedSubtree(
+                key: ValueKey<String>(glass.name),
+                child: glass.build(glass.name == 'bar' ? const _Probe() : _content(glass.name)),
+              ),
+          ],
+        ),
+        ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const _Probe()),
+      ],
+    ),
+  ),
+  appearance: appearance,
+);

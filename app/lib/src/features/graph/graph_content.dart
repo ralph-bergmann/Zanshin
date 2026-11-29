@@ -80,6 +80,12 @@ class GraphContent extends ChangeNotifier {
     }
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   Future<void> _drain() async {
     _running = true;
     try {
@@ -116,11 +122,5 @@ class GraphContent extends ChangeNotifier {
     } finally {
       _running = false;
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
   }
 }

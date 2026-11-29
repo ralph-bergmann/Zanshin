@@ -526,28 +526,6 @@ class _DemoSettingsReads implements SettingsRepoReads {
     const Remote(name: 'mirror', url: 'https://ralph:secret@git.example.com/team/myapp.git', pushUrl: null),
   ];
 
-  bool _has(String name) => _remotes.any((remote) => remote.name == name);
-
-  void _check(String name) {
-    if (name == 'git') {
-      throw const ZanshinFfiException(
-        'jj.invalid_input',
-        "Git remote named 'git' is reserved for local Git repository",
-      );
-    }
-    if (_has(name)) {
-      // As Rust sends it: the name, then jj's message.
-      throw ZanshinFfiException('jj.remote_exists', "$name\nGit remote named '${jjRefSymbol(name)}' already exists");
-    }
-  }
-
-  int _index(String name) {
-    final int index = _remotes.indexWhere((remote) => remote.name == name);
-    return index >= 0
-        ? index
-        : throw ZanshinFfiException('jj.remote_not_found', "$name\nNo git remote named '${jjRefSymbol(name)}'");
-  }
-
   @override
   Future<List<Remote>> remotes() async => List<Remote>.of(_remotes);
 
@@ -655,6 +633,28 @@ class _DemoSettingsReads implements SettingsRepoReads {
     ],
     _ => const <RevsetMember>[],
   };
+
+  bool _has(String name) => _remotes.any((remote) => remote.name == name);
+
+  void _check(String name) {
+    if (name == 'git') {
+      throw const ZanshinFfiException(
+        'jj.invalid_input',
+        "Git remote named 'git' is reserved for local Git repository",
+      );
+    }
+    if (_has(name)) {
+      // As Rust sends it: the name, then jj's message.
+      throw ZanshinFfiException('jj.remote_exists', "$name\nGit remote named '${jjRefSymbol(name)}' already exists");
+    }
+  }
+
+  int _index(String name) {
+    final int index = _remotes.indexWhere((remote) => remote.name == name);
+    return index >= 0
+        ? index
+        : throw ZanshinFfiException('jj.remote_not_found', "$name\nNo git remote named '${jjRefSymbol(name)}'");
+  }
 }
 
 /// The Settings window over the demo project.

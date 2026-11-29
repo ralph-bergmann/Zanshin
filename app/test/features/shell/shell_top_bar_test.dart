@@ -17,28 +17,6 @@ const _view = Key('view');
 const _sync = Key('sync');
 const _newChange = Key('new-change');
 
-/// The shell with demo slots of max-content 200 (PLACE), 500 (VIEW: 490 inside the island's padding and border) and
-/// 238 (ACTION: 115 + 8 + 115).
-Widget _shell(ShellController controller, {ZsAppearance appearance = const ZsAppearance()}) => shellHost(
-  FloatingShell(
-    controller: controller,
-    projectCapsule: const SizedBox(key: _place, width: 200, height: 44),
-    view: const SizedBox(key: _view, width: 490, height: 20),
-    syncGroup: const SizedBox(key: _sync, width: 115, height: 44),
-    newChange: const SizedBox(key: _newChange, width: 115, height: 44),
-  ),
-  appearance: appearance,
-);
-
-Rect _viewIsland(WidgetTester tester) =>
-    tester.getRect(find.ancestor(of: find.byKey(_view), matching: find.byType(ZsIsland)).first);
-
-ShellController _controller() {
-  final controller = ShellController();
-  addTearDown(controller.dispose);
-  return controller;
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -114,4 +92,26 @@ void main() {
     expect(find.bySemanticsLabel('View'), findsOneWidget);
     handle.dispose();
   });
+}
+
+/// The shell with demo slots of max-content 200 (PLACE), 500 (VIEW: 490 inside the island's padding and border) and
+/// 238 (ACTION: 115 + 8 + 115).
+Widget _shell(ShellController controller, {ZsAppearance appearance = const ZsAppearance()}) => shellHost(
+  FloatingShell(
+    controller: controller,
+    projectCapsule: const SizedBox(key: _place, width: 200, height: 44),
+    view: const SizedBox(key: _view, width: 490, height: 20),
+    syncGroup: const SizedBox(key: _sync, width: 115, height: 44),
+    newChange: const SizedBox(key: _newChange, width: 115, height: 44),
+  ),
+  appearance: appearance,
+);
+
+Rect _viewIsland(WidgetTester tester) =>
+    tester.getRect(find.ancestor(of: find.byKey(_view), matching: find.byType(ZsIsland)).first);
+
+ShellController _controller() {
+  final controller = ShellController();
+  addTearDown(controller.dispose);
+  return controller;
 }

@@ -58,322 +58,6 @@ const _expected = [
   ZanshinWarning(code: ZanshinWarningCode.pathsUnmatched, message: 'second\n  line'),
 ];
 
-List<fbs.WarningObjectBuilder> _wire() => [
-  for (final ZanshinWarning w in _expected) fbs.WarningObjectBuilder(code: w.code, message: w.message),
-];
-
-/// An ok envelope with [data] of [type], carrying [_expected] unless [warned] is false.
-Uint8List _ok(fbs.PayloadTypeId type, Object? data, {bool warned = true}) =>
-    fbs.EnvelopeObjectBuilder(ok: true, dataType: type, data: data, warnings: warned ? _wire() : null).toBytes();
-
-/// An error envelope (`jj.invalid_input`, context `ctx`) carrying a partial
-/// precondition unless [preconditioned] is false and [_expected] unless [warned]
-/// is false; without its `error` table when [coded] is false.
-Uint8List _error({bool preconditioned = true, bool warned = true, bool coded = true}) => fbs.EnvelopeObjectBuilder(
-  ok: false,
-  error: coded ? fbs.FfiErrorObjectBuilder(code: 'jj.invalid_input', context: 'ctx') : null,
-  precondition: preconditioned
-      ? fbs.PreconditionObjectBuilder(
-          wasSnapshotTaken: true,
-          gitHeadImported: true,
-          gitHeadReset: true,
-          gitHeadRebased: 3,
-          snapshotRebased: 4,
-          gitRefsRebased: 5,
-        )
-      : null,
-  warnings: warned ? _wire() : null,
-).toBytes();
-
-/// The exception [_error] stands for, its report included.
-final Matcher _throwsReported = throwsA(
-  isA<ZanshinFfiException>()
-      .having((e) => e.code, 'code', 'jj.invalid_input')
-      .having((e) => e.context, 'context', 'ctx')
-      .having((e) => e.warnings, 'warnings', _expected)
-      .having((e) => e.precondition?.wasSnapshotTaken, 'precondition.wasSnapshotTaken', isTrue)
-      .having((e) => e.precondition?.gitHeadImported, 'precondition.gitHeadImported', isTrue)
-      .having((e) => e.precondition?.gitHeadReset, 'precondition.gitHeadReset', isTrue)
-      .having((e) => e.precondition?.gitHeadRebased, 'precondition.gitHeadRebased', 3)
-      .having((e) => e.precondition?.snapshotRebased, 'precondition.snapshotRebased', 4)
-      .having((e) => e.precondition?.gitRefsRebased, 'precondition.gitRefsRebased', 5)
-      .having((e) => e.precondition?.warnings, 'precondition.warnings', isEmpty),
-);
-
-/// The exception a report-less [_error] stands for.
-final Matcher _throwsBare = throwsA(
-  isA<ZanshinFfiException>()
-      .having((e) => e.code, 'code', 'jj.invalid_input')
-      .having((e) => e.context, 'context', 'ctx')
-      .having((e) => e.warnings, 'warnings', isEmpty)
-      .having((e) => e.precondition, 'precondition', isNull),
-);
-
-/// One decoder under test: its name, the payload it needs, and how to read the
-/// warnings off its result.
-typedef _Case = ({
-  String name,
-  fbs.PayloadTypeId type,
-  Object? Function() data,
-  List<ZanshinWarning> Function(Uint8List) read,
-});
-
-final List<_Case> _cases = [
-  (
-    name: 'opShow',
-    type: fbs.PayloadTypeId.OpShow,
-    data: () => fbs.OpShowObjectBuilder(operation: fbs.OperationObjectBuilder(id: 'o')),
-    read: (b) => decodeOpShowEnvelope(b).warnings,
-  ),
-  (
-    name: 'opDiff',
-    type: fbs.PayloadTypeId.OpDiffResult,
-    data: () => fbs.OpDiffResultObjectBuilder(
-      to: fbs.OperationObjectBuilder(id: 'o'),
-      diff: fbs.OpDiffObjectBuilder(),
-    ),
-    read: (b) => decodeOpDiffResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'opAbandon',
-    type: fbs.PayloadTypeId.OpAbandonResult,
-    data: fbs.OpAbandonResultObjectBuilder.new,
-    read: (b) => decodeOpAbandonResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'status',
-    type: fbs.PayloadTypeId.Status,
-    data: fbs.StatusObjectBuilder.new,
-    read: (b) => decodeStatusEnvelope(b).warnings,
-  ),
-  (
-    name: 'getChange',
-    type: fbs.PayloadTypeId.Change,
-    data: fbs.ChangeObjectBuilder.new,
-    read: (b) => decodeChangeEnvelope(b).warnings,
-  ),
-  (
-    name: 'graphTopology',
-    type: fbs.PayloadTypeId.GraphTopology,
-    // The minimal valid payload: no node, no edge, no anchor.
-    data: () => fbs.GraphTopologyObjectBuilder(
-      operationId: 'ab',
-      commitIds: const [],
-      changeIds: const [],
-      flags: const [],
-      changeOffset: const [],
-      changeIdPrefixLen: const [],
-      commitIdPrefixLen: const [],
-      parentCount: const [],
-      edgeStart: const [0],
-      edgeTarget: const [],
-      edgeKind: const [],
-      refs: const [],
-      workingCopies: const [],
-      anchorStart: const [0],
-      anchorNode: const [],
-      extraOperationIds: const [],
-    ),
-    read: (b) => GraphTopologyView.fromEnvelope(b).warnings,
-  ),
-  (
-    name: 'opLog',
-    type: fbs.PayloadTypeId.OpLog,
-    data: fbs.OpLogObjectBuilder.new,
-    read: (b) => decodeOpLogEnvelope(b).warnings,
-  ),
-  (
-    name: 'bookmarks',
-    type: fbs.PayloadTypeId.Bookmarks,
-    data: fbs.BookmarksObjectBuilder.new,
-    read: (b) => decodeBookmarksEnvelope(b).warnings,
-  ),
-  (
-    name: 'remotes',
-    type: fbs.PayloadTypeId.Remotes,
-    data: fbs.RemotesObjectBuilder.new,
-    read: (b) => decodeRemotesEnvelope(b).warnings,
-  ),
-  (
-    name: 'logDefaults',
-    type: fbs.PayloadTypeId.LogDefaults,
-    data: fbs.LogDefaultsObjectBuilder.new,
-    read: (b) => decodeLogDefaultsEnvelope(b).warnings,
-  ),
-  (
-    name: 'detect',
-    type: fbs.PayloadTypeId.RepoDetect,
-    data: fbs.RepoDetectObjectBuilder.new,
-    read: (b) => decodeRepoDetectEnvelope(b).warnings,
-  ),
-  (
-    name: 'describe & co',
-    type: fbs.PayloadTypeId.MutationResult,
-    data: fbs.MutationResultObjectBuilder.new,
-    read: (b) => decodeMutationResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'gitRemote*',
-    type: fbs.PayloadTypeId.MutationResult,
-    data: fbs.MutationResultObjectBuilder.new,
-    read: (b) => decodeGitRemoteEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'absorb',
-    type: fbs.PayloadTypeId.AbsorbResult,
-    data: fbs.AbsorbResultObjectBuilder.new,
-    read: (b) => decodeAbsorbResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileList',
-    type: fbs.PayloadTypeId.FileList,
-    data: fbs.FileListObjectBuilder.new,
-    read: (b) => decodeFileListEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileShow',
-    type: fbs.PayloadTypeId.FileContents,
-    data: fbs.FileContentsObjectBuilder.new,
-    read: (b) => decodeFileContentsEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileAnnotate',
-    type: fbs.PayloadTypeId.FileAnnotation,
-    data: fbs.FileAnnotationObjectBuilder.new,
-    read: (b) => decodeFileAnnotationEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileSearch',
-    type: fbs.PayloadTypeId.FileSearch,
-    data: fbs.FileSearchObjectBuilder.new,
-    read: (b) => decodeFileSearchEnvelope(b).warnings,
-  ),
-  (
-    name: 'gitImport',
-    type: fbs.PayloadTypeId.GitImportResult,
-    data: fbs.GitImportResultObjectBuilder.new,
-    read: (b) => decodeGitImportResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'gitExport',
-    type: fbs.PayloadTypeId.GitExportResult,
-    data: fbs.GitExportResultObjectBuilder.new,
-    read: (b) => decodeGitExportResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'show',
-    type: fbs.PayloadTypeId.ShowView,
-    data: fbs.ShowViewObjectBuilder.new,
-    read: (b) => decodeShowViewEnvelope(b).warnings,
-  ),
-  (
-    name: 'evolog',
-    type: fbs.PayloadTypeId.EvologView,
-    data: fbs.EvologViewObjectBuilder.new,
-    read: (b) => decodeEvologViewEnvelope(b).warnings,
-  ),
-  (
-    name: 'interdiff',
-    type: fbs.PayloadTypeId.InterdiffView,
-    data: fbs.InterdiffViewObjectBuilder.new,
-    read: (b) => decodeInterdiffViewEnvelope(b).warnings,
-  ),
-  (
-    name: 'workspaces',
-    type: fbs.PayloadTypeId.WorkspaceList,
-    data: fbs.WorkspaceListObjectBuilder.new,
-    read: (b) => decodeWorkspaceListEnvelope(b).warnings,
-  ),
-  (
-    name: 'workspaceRoot',
-    type: fbs.PayloadTypeId.WorkspaceRoot,
-    data: () => fbs.WorkspaceRootObjectBuilder(root: '/repo'),
-    read: (b) => decodeWorkspaceRootEnvelope(b).warnings,
-  ),
-  (
-    name: 'workspaceAdd',
-    type: fbs.PayloadTypeId.WorkspaceAddResult,
-    data: () => fbs.WorkspaceAddResultObjectBuilder(
-      workspaceName: 'ws2',
-      workspaceRoot: '/ws2',
-      checkout: fbs.CheckoutStatsObjectBuilder(),
-    ),
-    read: (b) => decodeWorkspaceAddEnvelope(b).warnings,
-  ),
-  (
-    name: 'workspaceUpdateStale',
-    type: fbs.PayloadTypeId.StaleRecovery,
-    data: () => fbs.StaleRecoveryObjectBuilder(opId: 'head'),
-    read: (b) => decodeStaleRecoveryEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileTrack',
-    type: fbs.PayloadTypeId.TrackResult,
-    data: fbs.TrackResultObjectBuilder.new,
-    read: (b) => decodeTrackResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'fileUntrack',
-    type: fbs.PayloadTypeId.UntrackResult,
-    data: fbs.UntrackResultObjectBuilder.new,
-    read: (b) => decodeUntrackResultEnvelope(b).warnings,
-  ),
-  (
-    name: 'configList',
-    type: fbs.PayloadTypeId.ConfigListResult,
-    data: fbs.ConfigListResultObjectBuilder.new,
-    read: (b) => decodeConfigListEnvelope(b).warnings,
-  ),
-  (
-    name: 'configGet',
-    type: fbs.PayloadTypeId.ConfigGetResult,
-    data: fbs.ConfigGetResultObjectBuilder.new,
-    read: (b) => decodeConfigGetEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configPath',
-    type: fbs.PayloadTypeId.ConfigPathResult,
-    data: fbs.ConfigPathResultObjectBuilder.new,
-    read: (b) => decodeConfigPathEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configSet',
-    type: fbs.PayloadTypeId.ConfigSetResult,
-    data: fbs.ConfigSetResultObjectBuilder.new,
-    read: (b) => decodeConfigSetEnvelope(b).warnings,
-  ),
-  (
-    name: 'configUnset',
-    type: fbs.PayloadTypeId.ConfigUnsetResult,
-    data: fbs.ConfigUnsetResultObjectBuilder.new,
-    read: (b) => decodeConfigUnsetEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configFileRead',
-    type: fbs.PayloadTypeId.ConfigFileText,
-    data: fbs.ConfigFileTextObjectBuilder.new,
-    read: (b) => decodeConfigFileTextEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configFileWrite',
-    type: fbs.PayloadTypeId.NONE,
-    data: () => null,
-    read: (b) => decodeConfigFileWriteEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configGcList',
-    type: fbs.PayloadTypeId.ConfigGcList,
-    data: fbs.ConfigGcListObjectBuilder.new,
-    read: (b) => decodeConfigGcListEnvelopeInternal(b).warnings,
-  ),
-  (
-    name: 'configGcDelete',
-    type: fbs.PayloadTypeId.ConfigGcResult,
-    data: fbs.ConfigGcResultObjectBuilder.new,
-    read: (b) => decodeConfigGcResultEnvelopeInternal(b).warnings,
-  ),
-];
-
 void main() {
   group('decodeEnvelopeWarningsInternal', () {
     test('an absent vector reads as an empty list', () {
@@ -743,3 +427,319 @@ void main() {
     });
   });
 }
+
+List<fbs.WarningObjectBuilder> _wire() => [
+  for (final ZanshinWarning w in _expected) fbs.WarningObjectBuilder(code: w.code, message: w.message),
+];
+
+/// An ok envelope with [data] of [type], carrying [_expected] unless [warned] is false.
+Uint8List _ok(fbs.PayloadTypeId type, Object? data, {bool warned = true}) =>
+    fbs.EnvelopeObjectBuilder(ok: true, dataType: type, data: data, warnings: warned ? _wire() : null).toBytes();
+
+/// The exception [_error] stands for, its report included.
+final Matcher _throwsReported = throwsA(
+  isA<ZanshinFfiException>()
+      .having((e) => e.code, 'code', 'jj.invalid_input')
+      .having((e) => e.context, 'context', 'ctx')
+      .having((e) => e.warnings, 'warnings', _expected)
+      .having((e) => e.precondition?.wasSnapshotTaken, 'precondition.wasSnapshotTaken', isTrue)
+      .having((e) => e.precondition?.gitHeadImported, 'precondition.gitHeadImported', isTrue)
+      .having((e) => e.precondition?.gitHeadReset, 'precondition.gitHeadReset', isTrue)
+      .having((e) => e.precondition?.gitHeadRebased, 'precondition.gitHeadRebased', 3)
+      .having((e) => e.precondition?.snapshotRebased, 'precondition.snapshotRebased', 4)
+      .having((e) => e.precondition?.gitRefsRebased, 'precondition.gitRefsRebased', 5)
+      .having((e) => e.precondition?.warnings, 'precondition.warnings', isEmpty),
+);
+
+/// The exception a report-less [_error] stands for.
+final Matcher _throwsBare = throwsA(
+  isA<ZanshinFfiException>()
+      .having((e) => e.code, 'code', 'jj.invalid_input')
+      .having((e) => e.context, 'context', 'ctx')
+      .having((e) => e.warnings, 'warnings', isEmpty)
+      .having((e) => e.precondition, 'precondition', isNull),
+);
+
+/// One decoder under test: its name, the payload it needs, and how to read the
+/// warnings off its result.
+typedef _Case = ({
+  String name,
+  fbs.PayloadTypeId type,
+  Object? Function() data,
+  List<ZanshinWarning> Function(Uint8List) read,
+});
+
+final List<_Case> _cases = [
+  (
+    name: 'opShow',
+    type: fbs.PayloadTypeId.OpShow,
+    data: () => fbs.OpShowObjectBuilder(operation: fbs.OperationObjectBuilder(id: 'o')),
+    read: (b) => decodeOpShowEnvelope(b).warnings,
+  ),
+  (
+    name: 'opDiff',
+    type: fbs.PayloadTypeId.OpDiffResult,
+    data: () => fbs.OpDiffResultObjectBuilder(
+      to: fbs.OperationObjectBuilder(id: 'o'),
+      diff: fbs.OpDiffObjectBuilder(),
+    ),
+    read: (b) => decodeOpDiffResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'opAbandon',
+    type: fbs.PayloadTypeId.OpAbandonResult,
+    data: fbs.OpAbandonResultObjectBuilder.new,
+    read: (b) => decodeOpAbandonResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'status',
+    type: fbs.PayloadTypeId.Status,
+    data: fbs.StatusObjectBuilder.new,
+    read: (b) => decodeStatusEnvelope(b).warnings,
+  ),
+  (
+    name: 'getChange',
+    type: fbs.PayloadTypeId.Change,
+    data: fbs.ChangeObjectBuilder.new,
+    read: (b) => decodeChangeEnvelope(b).warnings,
+  ),
+  (
+    name: 'graphTopology',
+    type: fbs.PayloadTypeId.GraphTopology,
+    // The minimal valid payload: no node, no edge, no anchor.
+    data: () => fbs.GraphTopologyObjectBuilder(
+      operationId: 'ab',
+      commitIds: const [],
+      changeIds: const [],
+      flags: const [],
+      changeOffset: const [],
+      changeIdPrefixLen: const [],
+      commitIdPrefixLen: const [],
+      parentCount: const [],
+      edgeStart: const [0],
+      edgeTarget: const [],
+      edgeKind: const [],
+      refs: const [],
+      workingCopies: const [],
+      anchorStart: const [0],
+      anchorNode: const [],
+      extraOperationIds: const [],
+    ),
+    read: (b) => GraphTopologyView.fromEnvelope(b).warnings,
+  ),
+  (
+    name: 'opLog',
+    type: fbs.PayloadTypeId.OpLog,
+    data: fbs.OpLogObjectBuilder.new,
+    read: (b) => decodeOpLogEnvelope(b).warnings,
+  ),
+  (
+    name: 'bookmarks',
+    type: fbs.PayloadTypeId.Bookmarks,
+    data: fbs.BookmarksObjectBuilder.new,
+    read: (b) => decodeBookmarksEnvelope(b).warnings,
+  ),
+  (
+    name: 'remotes',
+    type: fbs.PayloadTypeId.Remotes,
+    data: fbs.RemotesObjectBuilder.new,
+    read: (b) => decodeRemotesEnvelope(b).warnings,
+  ),
+  (
+    name: 'logDefaults',
+    type: fbs.PayloadTypeId.LogDefaults,
+    data: fbs.LogDefaultsObjectBuilder.new,
+    read: (b) => decodeLogDefaultsEnvelope(b).warnings,
+  ),
+  (
+    name: 'detect',
+    type: fbs.PayloadTypeId.RepoDetect,
+    data: fbs.RepoDetectObjectBuilder.new,
+    read: (b) => decodeRepoDetectEnvelope(b).warnings,
+  ),
+  (
+    name: 'describe & co',
+    type: fbs.PayloadTypeId.MutationResult,
+    data: fbs.MutationResultObjectBuilder.new,
+    read: (b) => decodeMutationResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'gitRemote*',
+    type: fbs.PayloadTypeId.MutationResult,
+    data: fbs.MutationResultObjectBuilder.new,
+    read: (b) => decodeGitRemoteEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'absorb',
+    type: fbs.PayloadTypeId.AbsorbResult,
+    data: fbs.AbsorbResultObjectBuilder.new,
+    read: (b) => decodeAbsorbResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileList',
+    type: fbs.PayloadTypeId.FileList,
+    data: fbs.FileListObjectBuilder.new,
+    read: (b) => decodeFileListEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileShow',
+    type: fbs.PayloadTypeId.FileContents,
+    data: fbs.FileContentsObjectBuilder.new,
+    read: (b) => decodeFileContentsEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileAnnotate',
+    type: fbs.PayloadTypeId.FileAnnotation,
+    data: fbs.FileAnnotationObjectBuilder.new,
+    read: (b) => decodeFileAnnotationEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileSearch',
+    type: fbs.PayloadTypeId.FileSearch,
+    data: fbs.FileSearchObjectBuilder.new,
+    read: (b) => decodeFileSearchEnvelope(b).warnings,
+  ),
+  (
+    name: 'gitImport',
+    type: fbs.PayloadTypeId.GitImportResult,
+    data: fbs.GitImportResultObjectBuilder.new,
+    read: (b) => decodeGitImportResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'gitExport',
+    type: fbs.PayloadTypeId.GitExportResult,
+    data: fbs.GitExportResultObjectBuilder.new,
+    read: (b) => decodeGitExportResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'show',
+    type: fbs.PayloadTypeId.ShowView,
+    data: fbs.ShowViewObjectBuilder.new,
+    read: (b) => decodeShowViewEnvelope(b).warnings,
+  ),
+  (
+    name: 'evolog',
+    type: fbs.PayloadTypeId.EvologView,
+    data: fbs.EvologViewObjectBuilder.new,
+    read: (b) => decodeEvologViewEnvelope(b).warnings,
+  ),
+  (
+    name: 'interdiff',
+    type: fbs.PayloadTypeId.InterdiffView,
+    data: fbs.InterdiffViewObjectBuilder.new,
+    read: (b) => decodeInterdiffViewEnvelope(b).warnings,
+  ),
+  (
+    name: 'workspaces',
+    type: fbs.PayloadTypeId.WorkspaceList,
+    data: fbs.WorkspaceListObjectBuilder.new,
+    read: (b) => decodeWorkspaceListEnvelope(b).warnings,
+  ),
+  (
+    name: 'workspaceRoot',
+    type: fbs.PayloadTypeId.WorkspaceRoot,
+    data: () => fbs.WorkspaceRootObjectBuilder(root: '/repo'),
+    read: (b) => decodeWorkspaceRootEnvelope(b).warnings,
+  ),
+  (
+    name: 'workspaceAdd',
+    type: fbs.PayloadTypeId.WorkspaceAddResult,
+    data: () => fbs.WorkspaceAddResultObjectBuilder(
+      workspaceName: 'ws2',
+      workspaceRoot: '/ws2',
+      checkout: fbs.CheckoutStatsObjectBuilder(),
+    ),
+    read: (b) => decodeWorkspaceAddEnvelope(b).warnings,
+  ),
+  (
+    name: 'workspaceUpdateStale',
+    type: fbs.PayloadTypeId.StaleRecovery,
+    data: () => fbs.StaleRecoveryObjectBuilder(opId: 'head'),
+    read: (b) => decodeStaleRecoveryEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileTrack',
+    type: fbs.PayloadTypeId.TrackResult,
+    data: fbs.TrackResultObjectBuilder.new,
+    read: (b) => decodeTrackResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'fileUntrack',
+    type: fbs.PayloadTypeId.UntrackResult,
+    data: fbs.UntrackResultObjectBuilder.new,
+    read: (b) => decodeUntrackResultEnvelope(b).warnings,
+  ),
+  (
+    name: 'configList',
+    type: fbs.PayloadTypeId.ConfigListResult,
+    data: fbs.ConfigListResultObjectBuilder.new,
+    read: (b) => decodeConfigListEnvelope(b).warnings,
+  ),
+  (
+    name: 'configGet',
+    type: fbs.PayloadTypeId.ConfigGetResult,
+    data: fbs.ConfigGetResultObjectBuilder.new,
+    read: (b) => decodeConfigGetEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configPath',
+    type: fbs.PayloadTypeId.ConfigPathResult,
+    data: fbs.ConfigPathResultObjectBuilder.new,
+    read: (b) => decodeConfigPathEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configSet',
+    type: fbs.PayloadTypeId.ConfigSetResult,
+    data: fbs.ConfigSetResultObjectBuilder.new,
+    read: (b) => decodeConfigSetEnvelope(b).warnings,
+  ),
+  (
+    name: 'configUnset',
+    type: fbs.PayloadTypeId.ConfigUnsetResult,
+    data: fbs.ConfigUnsetResultObjectBuilder.new,
+    read: (b) => decodeConfigUnsetEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configFileRead',
+    type: fbs.PayloadTypeId.ConfigFileText,
+    data: fbs.ConfigFileTextObjectBuilder.new,
+    read: (b) => decodeConfigFileTextEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configFileWrite',
+    type: fbs.PayloadTypeId.NONE,
+    data: () => null,
+    read: (b) => decodeConfigFileWriteEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configGcList',
+    type: fbs.PayloadTypeId.ConfigGcList,
+    data: fbs.ConfigGcListObjectBuilder.new,
+    read: (b) => decodeConfigGcListEnvelopeInternal(b).warnings,
+  ),
+  (
+    name: 'configGcDelete',
+    type: fbs.PayloadTypeId.ConfigGcResult,
+    data: fbs.ConfigGcResultObjectBuilder.new,
+    read: (b) => decodeConfigGcResultEnvelopeInternal(b).warnings,
+  ),
+];
+
+/// An error envelope (`jj.invalid_input`, context `ctx`) carrying a partial
+/// precondition unless [preconditioned] is false and [_expected] unless [warned]
+/// is false; without its `error` table when [coded] is false.
+Uint8List _error({bool preconditioned = true, bool warned = true, bool coded = true}) => fbs.EnvelopeObjectBuilder(
+  ok: false,
+  error: coded ? fbs.FfiErrorObjectBuilder(code: 'jj.invalid_input', context: 'ctx') : null,
+  precondition: preconditioned
+      ? fbs.PreconditionObjectBuilder(
+          wasSnapshotTaken: true,
+          gitHeadImported: true,
+          gitHeadReset: true,
+          gitHeadRebased: 3,
+          snapshotRebased: 4,
+          gitRefsRebased: 5,
+        )
+      : null,
+  warnings: warned ? _wire() : null,
+).toBytes();

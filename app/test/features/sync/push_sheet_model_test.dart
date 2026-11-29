@@ -14,82 +14,6 @@ const ({PushRefKind kind, String name}) _wip = (kind: PushRefKind.bookmark, name
 const ({PushRefKind kind, String name}) _feature = (kind: PushRefKind.bookmark, name: 'feature');
 const ({PushRefKind kind, String name}) _v1 = (kind: PushRefKind.tag, name: 'v1');
 
-/// The plans of a repository with `main` to push, `wip` skipped for its empty description, `feature` new (only `--all`,
-/// and refused when named: tracked nowhere is fine, here it is tracked elsewhere) and the tag `v1`.
-GitPushResult _plans(PushRequest request) {
-  final List<String> remotes = request.remotes ?? const <String>['origin'];
-  List<PushRef> rows(String remote) {
-    final upstream = remote == 'upstream';
-    return switch (request.mode) {
-      PushMode.bare => <PushRef>[
-        pushRef('main'),
-        pushRef(
-          'wip',
-          path: PushPath.skip,
-          rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
-        ),
-        pushRef('v1', kind: PushRefKind.tag, action: 'add to dddddddddddd'),
-        if (upstream)
-          pushRef(
-            'feature',
-            path: PushPath.skip,
-            refusal: const PushRefusal(
-              kind: PushRefusalKind.newRemote,
-              message: 'Refusing to create new remote bookmark feature@upstream',
-              hint: 'Run `jj bookmark track feature@upstream` and try again.',
-            ),
-          ),
-      ],
-      PushMode.tracked => <PushRef>[pushRef('main')],
-      PushMode.all => <PushRef>[
-        pushRef('main'),
-        pushRef(
-          'feature',
-          action: 'add to eeeeeeeeeeee',
-          explicitRefusal: const PushRefusal(
-            kind: PushRefusalKind.newRemote,
-            message: 'Refusing to create new remote bookmark feature@origin',
-            hint: 'Run `jj bookmark track feature@origin` and try again.',
-          ),
-        ),
-      ],
-      PushMode.deleted => const <PushRef>[],
-      PushMode.custom => <PushRef>[
-        if (request.changes.isNotEmpty || request.named.isNotEmpty)
-          pushRef(
-            'push-ovknlmro',
-            action: 'add to ffffffffffff',
-            path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
-            rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription], workingCopy: true),
-          ),
-        for (final String name in request.bookmarks) pushRef(name),
-        for (final String name in request.tags) pushRef(name, kind: PushRefKind.tag),
-      ],
-    };
-  }
-
-  return pushResult(
-    <String, List<PushRef>>{for (final String remote in remotes) remote: rows(remote)},
-    created: <PushCreatedBookmark>[
-      if (request.changes.isNotEmpty) const PushCreatedBookmark(name: 'push-ovknlmro', changeId: 'ovknlmro'),
-    ],
-  );
-}
-
-/// The sheet over a fake port answering [_plans], with @ as its change row.
-Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
-  void Function(FakeRemoteSync sync)? configure,
-}) async {
-  final sync = FakeRemoteSync()..pushAnswer = _plans;
-  configure?.call(sync);
-  final pushed = <GitPushResult>[];
-  final model = PushSheetModel(sync: sync, change: (id: 'ovknlmro', rev: '@'), onPushed: pushed.add);
-  addTearDown(model.dispose);
-  await model.load();
-  await pumpEventQueue();
-  return (model, sync, pushed);
-}
-
 void main() {
   test(
     'opening plans with dry runs only; the preselection is the bare plan, a skipped ref keeps `jj git push`',
@@ -801,4 +725,80 @@ void main() {
       expect(model.fixErrorOf(docs), 'Bookmark already exists: docs-mine');
     });
   });
+}
+
+/// The plans of a repository with `main` to push, `wip` skipped for its empty description, `feature` new (only `--all`,
+/// and refused when named: tracked nowhere is fine, here it is tracked elsewhere) and the tag `v1`.
+GitPushResult _plans(PushRequest request) {
+  final List<String> remotes = request.remotes ?? const <String>['origin'];
+  List<PushRef> rows(String remote) {
+    final upstream = remote == 'upstream';
+    return switch (request.mode) {
+      PushMode.bare => <PushRef>[
+        pushRef('main'),
+        pushRef(
+          'wip',
+          path: PushPath.skip,
+          rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription]),
+        ),
+        pushRef('v1', kind: PushRefKind.tag, action: 'add to dddddddddddd'),
+        if (upstream)
+          pushRef(
+            'feature',
+            path: PushPath.skip,
+            refusal: const PushRefusal(
+              kind: PushRefusalKind.newRemote,
+              message: 'Refusing to create new remote bookmark feature@upstream',
+              hint: 'Run `jj bookmark track feature@upstream` and try again.',
+            ),
+          ),
+      ],
+      PushMode.tracked => <PushRef>[pushRef('main')],
+      PushMode.all => <PushRef>[
+        pushRef('main'),
+        pushRef(
+          'feature',
+          action: 'add to eeeeeeeeeeee',
+          explicitRefusal: const PushRefusal(
+            kind: PushRefusalKind.newRemote,
+            message: 'Refusing to create new remote bookmark feature@origin',
+            hint: 'Run `jj bookmark track feature@origin` and try again.',
+          ),
+        ),
+      ],
+      PushMode.deleted => const <PushRef>[],
+      PushMode.custom => <PushRef>[
+        if (request.changes.isNotEmpty || request.named.isNotEmpty)
+          pushRef(
+            'push-ovknlmro',
+            action: 'add to ffffffffffff',
+            path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
+            rejection: rejected(<PushRejectReason>[PushRejectReason.noDescription], workingCopy: true),
+          ),
+        for (final String name in request.bookmarks) pushRef(name),
+        for (final String name in request.tags) pushRef(name, kind: PushRefKind.tag),
+      ],
+    };
+  }
+
+  return pushResult(
+    <String, List<PushRef>>{for (final String remote in remotes) remote: rows(remote)},
+    created: <PushCreatedBookmark>[
+      if (request.changes.isNotEmpty) const PushCreatedBookmark(name: 'push-ovknlmro', changeId: 'ovknlmro'),
+    ],
+  );
+}
+
+/// The sheet over a fake port answering [_plans], with @ as its change row.
+Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
+  void Function(FakeRemoteSync sync)? configure,
+}) async {
+  final sync = FakeRemoteSync()..pushAnswer = _plans;
+  configure?.call(sync);
+  final pushed = <GitPushResult>[];
+  final model = PushSheetModel(sync: sync, change: (id: 'ovknlmro', rev: '@'), onPushed: pushed.add);
+  addTearDown(model.dispose);
+  await model.load();
+  await pumpEventQueue();
+  return (model, sync, pushed);
 }

@@ -12,24 +12,6 @@ import '../helpers/catalogue.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/recording_shell.dart';
 
-/// The Zs controls with an accessible name of their own; decorations (badge, skeleton, spinner without a label,
-/// separators, key caps) report none.
-bool _named(Widget widget) => switch (widget) {
-  ZsButton() ||
-  ZsIconButton() ||
-  ZsSwitch() ||
-  ZsSegmented() ||
-  ZsSlider() ||
-  ZsTextField(label: String()) ||
-  ZsSearchField() ||
-  ZsSelect() ||
-  ZsChip() ||
-  ZsLink() ||
-  ZsDisclosure() ||
-  ZsOptionLink() => true,
-  _ => false,
-};
-
 void main() {
   setUpIconRegistry();
   late RecordingShell shell;
@@ -112,3 +94,21 @@ void main() {
     );
   });
 }
+
+/// The Zs controls with an accessible name of their own; decorations (badge, skeleton, spinner without a label,
+/// separators, key caps) report none.
+bool _named(Widget widget) => switch (widget) {
+  ZsButton() ||
+  ZsIconButton() ||
+  ZsSwitch() ||
+  ZsSegmented() ||
+  ZsSlider() ||
+  ZsTextField(label: String()) ||
+  ZsSearchField() ||
+  ZsSelect() ||
+  ZsChip() ||
+  ZsLink() ||
+  ZsDisclosure() ||
+  ZsOptionLink() => true,
+  _ => false,
+};

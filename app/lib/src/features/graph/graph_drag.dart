@@ -31,6 +31,10 @@ class GraphDrag extends ChangeNotifier {
   /// A drag controller; the view model wires it in `init`.
   GraphDrag();
 
+  /// The ghost chip's key (`ZsDragGhost.chipKey`, the chip without its words): its rect is the drop origin.
+  final GlobalKey ghostKey = GlobalKey(debugLabel: 'graph-drag-ghost');
+  final _cache = <(GraphDragPayload, String), GraphDropPreview>{};
+
   /// The preview port; null previews nothing (every target stays un-highlighted).
   GraphDrops? drops;
 
@@ -57,9 +61,6 @@ class GraphDrag extends ChangeNotifier {
   /// Maps a global rect into the graph viewport's coordinates; set by the canvas, null outside one.
   Rect? Function(Rect global)? toViewport;
 
-  /// The ghost chip's key (`ZsDragGhost.chipKey`, the chip without its words): its rect is the drop origin.
-  final GlobalKey ghostKey = GlobalKey(debugLabel: 'graph-drag-ghost');
-
   GraphDragPayload? _payload;
   Offset _pointer = Offset.zero;
   String? _target;
@@ -75,7 +76,6 @@ class GraphDrag extends ChangeNotifier {
   Timer? _menuTimer;
   var _inFlight = false;
   var _disposed = false;
-  final _cache = <(GraphDragPayload, String), GraphDropPreview>{};
   String? _cacheOperation;
   GraphDragPayload? _dropped;
   KeyEvent? _consumed;
@@ -93,10 +93,6 @@ class GraphDrag extends ChangeNotifier {
 
   /// Whether the drop's verb runs.
   bool get running => _running;
-
-  /// Whether the drag handled [event] (Esc, an arrow). Flutter hands every key to the focus tree after the keyboard
-  /// handlers, whatever they return, so focus handlers must skip it: an inspector's Esc would clear the selection too.
-  bool consumed(KeyEvent event) => identical(event, _consumed);
 
   /// The pointer, global.
   Offset get pointer => _pointer;
@@ -140,6 +136,10 @@ class GraphDrag extends ChangeNotifier {
     return rows == null || rows.isEmpty ? null : rows[_highlight.clamp(0, rows.length - 1)];
   }
 
+  /// Whether the drag handled [event] (Esc, an arrow). Flutter hands every key to the focus tree after the keyboard
+  /// handlers, whatever they return, so focus handlers must skip it: an inspector's Esc would clear the selection too.
+  bool consumed(KeyEvent event) => identical(event, _consumed);
+
   /// Starts a drag of [payload] at [global]; false (and nothing starts) while the actions are disabled or another drag
   /// runs.
   bool start(GraphDragPayload payload, Offset global) {
@@ -155,29 +155,6 @@ class GraphDrag extends ChangeNotifier {
     _routed = true;
     notifyListeners();
     return true;
-  }
-
-  void _onPointer(PointerEvent event) {
-    if (event.kind != PointerDeviceKind.mouse) {
-      return;
-    }
-    switch (event) {
-      case PointerMoveEvent():
-        move(event.position);
-      case PointerUpEvent():
-        unawaited(drop());
-      case PointerCancelEvent():
-        cancel();
-      default:
-        break;
-    }
-  }
-
-  void _unroute() {
-    if (_routed) {
-      _routed = false;
-      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
-    }
   }
 
   /// The pointer moved to [global]; the canvas resolves the target from it.
@@ -210,6 +187,64 @@ class GraphDrag extends ChangeNotifier {
     _overMenu = overMenu;
     if (changed) {
       notifyListeners();
+    }
+  }
+
+  /// The pointer was released at its last position: a bookmark drag runs its row on a target; a change drag runs the
+  /// highlighted row once the menu is open (before it, nothing runs); a diff drag (Story 10.27) runs the highlighted
+  /// row, the default before the menu opens; else cancels.
+  Future<void> drop() async {
+    if (!active) {
+      return;
+    }
+    final List<GraphDropRow>? rows = _preview?.rows;
+    if (_target == null || rows == null || rows.isEmpty || (_payload is GraphChangeDrag && !_menu)) {
+      cancel();
+      return;
+    }
+    await _runRow(rows[_highlight.clamp(0, rows.length - 1)]);
+  }
+
+  /// Esc or a release on nothing: nothing runs.
+  void cancel() {
+    if (_payload == null) {
+      return;
+    }
+    _end(notify: true);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_payload != null) {
+      HardwareKeyboard.instance.removeHandler(_onKey);
+    }
+    _unroute();
+    _debounce?.cancel();
+    _menuTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (event.kind != PointerDeviceKind.mouse) {
+      return;
+    }
+    switch (event) {
+      case PointerMoveEvent():
+        move(event.position);
+      case PointerUpEvent():
+        unawaited(drop());
+      case PointerCancelEvent():
+        cancel();
+      default:
+        break;
+    }
+  }
+
+  void _unroute() {
+    if (_routed) {
+      _routed = false;
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     }
   }
 
@@ -314,21 +349,6 @@ class GraphDrag extends ChangeNotifier {
     }
   }
 
-  /// The pointer was released at its last position: a bookmark drag runs its row on a target; a change drag runs the
-  /// highlighted row once the menu is open (before it, nothing runs); a diff drag (Story 10.27) runs the highlighted
-  /// row, the default before the menu opens; else cancels.
-  Future<void> drop() async {
-    if (!active) {
-      return;
-    }
-    final List<GraphDropRow>? rows = _preview?.rows;
-    if (_target == null || rows == null || rows.isEmpty || (_payload is GraphChangeDrag && !_menu)) {
-      cancel();
-      return;
-    }
-    await _runRow(rows[_highlight.clamp(0, rows.length - 1)]);
-  }
-
   Future<void> _runRow(GraphDropRow row) async {
     final GraphAction action = row.action;
     final GraphDropCombine? combine = this.combine;
@@ -373,14 +393,6 @@ class GraphDrag extends ChangeNotifier {
       return MatrixUtils.transformRect(box.getTransformTo(null), Offset.zero & box.size);
     }
     return null;
-  }
-
-  /// Esc or a release on nothing: nothing runs.
-  void cancel() {
-    if (_payload == null) {
-      return;
-    }
-    _end(notify: true);
   }
 
   void _end({required bool notify}) {
@@ -435,18 +447,6 @@ class GraphDrag extends ChangeNotifier {
       return true;
     }
     return false;
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    if (_payload != null) {
-      HardwareKeyboard.instance.removeHandler(_onKey);
-    }
-    _unroute();
-    _debounce?.cancel();
-    _menuTimer?.cancel();
-    super.dispose();
   }
 }
 
@@ -904,6 +904,17 @@ GraphDropPreview graphDropRows(
   return (rows: rows, refusal: rows.isEmpty ? refusal : null);
 }
 
+/// The index of the default row of [rows]: the first, or "Move only this change" while [alt] holds and it is there.
+int graphDropDefault(List<GraphDropRow> rows, {required bool alt}) {
+  if (alt) {
+    final int only = rows.indexWhere((r) => r.kind == GraphDropKind.moveOnly);
+    if (only >= 0) {
+      return only;
+    }
+  }
+  return 0;
+}
+
 ({GraphAction run, GraphAction shown}) _changeAction(
   GraphDropKind kind,
   String s,
@@ -957,17 +968,6 @@ GraphAction _diffAction(GraphDropKind kind, GraphDiffDrag payload, String a, Str
   };
 }
 
-/// The index of the default row of [rows]: the first, or "Move only this change" while [alt] holds and it is there.
-int graphDropDefault(List<GraphDropRow> rows, {required bool alt}) {
-  if (alt) {
-    final int only = rows.indexWhere((r) => r.kind == GraphDropKind.moveOnly);
-    if (only >= 0) {
-      return only;
-    }
-  }
-  return 0;
-}
-
 /// Where a dropped change came from, viewport-local: the card `key` that glides from `rect` (null: none glides), and
 /// the rect a born change grows from (Story 10.10).
 typedef GraphDropOrigin = ({String? key, Rect rect});
@@ -1000,6 +1000,10 @@ class GraphDragRecognizer extends PanGestureRecognizer {
   Offset? _down;
   var _begun = false;
 
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
+      globalDistanceMoved.abs() > (eager ? 0 : graphDropDragThreshold);
+
   void _travelled(Offset at) {
     final Offset? down = _down;
     if (!_begun && down != null && (at - down).distance > graphDropDragThreshold) {
@@ -1007,10 +1011,6 @@ class GraphDragRecognizer extends PanGestureRecognizer {
       onBegin?.call(at);
     }
   }
-
-  @override
-  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind pointerDeviceKind, double? deviceTouchSlop) =>
-      globalDistanceMoved.abs() > (eager ? 0 : graphDropDragThreshold);
 }
 
 /// A Flutter-widget drag source (Story 10.10): a bookmark row of the popover, the Bookmarks panel or the inspector's

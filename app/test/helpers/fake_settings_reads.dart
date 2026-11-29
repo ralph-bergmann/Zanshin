@@ -10,13 +10,17 @@ import 'package:zanshin_core/zanshin_core.dart';
 /// on it; [count], [errors] and [members] scripted. The remote verbs log their call in [verbs] and change [remoteList]
 /// unless [verbError] fails them; an add answers [addWarnings].
 class FakeSettingsReads implements SettingsRepoReads {
-  var count = const RevsetCount(n: 14, capped: false, error: null);
-
   /// Expressions whose count is an error.
   final errors = <String, ZanshinFfiException>{};
 
   /// Each revset's members; an unscripted revset fails like an unread repository.
   final members = <String, List<RevsetMember>>{};
+
+  /// Every remote verb, as `add <name> <url> <push>`, `rename <old> <new>`, `set-url <name> <url> <push>`,
+  /// `remove <name>`.
+  final verbs = <String>[];
+
+  var count = const RevsetCount(n: 14, capped: false, error: null);
 
   /// The remotes.
   var remoteList = <Remote>[
@@ -26,10 +30,6 @@ class FakeSettingsReads implements SettingsRepoReads {
 
   /// The default fetch remotes.
   var fetchDefault = const <String>['origin'];
-
-  /// Every remote verb, as `add <name> <url> <push>`, `rename <old> <new>`, `set-url <name> <url> <push>`,
-  /// `remove <name>`.
-  final verbs = <String>[];
 
   /// While set, a remote verb waits for it.
   Completer<void>? verbGate;
@@ -47,17 +47,6 @@ class FakeSettingsReads implements SettingsRepoReads {
   Future<List<Remote>> remotes() async {
     remotesReads++;
     return List<Remote>.of(remoteList);
-  }
-
-  Future<List<ZanshinWarning>> _verb(String call, void Function() apply, [List<ZanshinWarning>? warnings]) async {
-    verbs.add(call);
-    await verbGate?.future;
-    final ZanshinFfiException? error = verbError;
-    if (error != null) {
-      throw error;
-    }
-    apply();
-    return warnings ?? const <ZanshinWarning>[];
   }
 
   @override
@@ -121,4 +110,15 @@ class FakeSettingsReads implements SettingsRepoReads {
   @override
   Future<List<RevsetMember>> revsetMembers(String revset) async =>
       members[revset] ?? (throw const ZanshinFfiException('jj.revset_resolution_error', 'unscripted'));
+
+  Future<List<ZanshinWarning>> _verb(String call, void Function() apply, [List<ZanshinWarning>? warnings]) async {
+    verbs.add(call);
+    await verbGate?.future;
+    final ZanshinFfiException? error = verbError;
+    if (error != null) {
+      throw error;
+    }
+    apply();
+    return warnings ?? const <ZanshinWarning>[];
+  }
 }

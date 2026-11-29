@@ -74,6 +74,14 @@ enum ZsSurfaceMotion {
   /// The modal sheet (DS components/surfaces/surfaces.css:30, :60; base.css:57, :62).
   sheet;
 
+  /// The `transform-origin` (DS components/menus/menus.css:6; components/surfaces/surfaces.css:9; CSS's default
+  /// centre otherwise).
+  Alignment get _origin => switch (this) {
+    menu => Alignment.topLeft,
+    popover => Alignment.topRight,
+    callout || sheet => Alignment.center,
+  };
+
   Duration _enterDuration(ZsMotion motion) => switch (this) {
     menu => motion.durMenu,
     popover || callout => motion.durPop,
@@ -98,14 +106,6 @@ enum ZsSurfaceMotion {
     menu || callout => const _Pose(),
     popover => _Pose(dy: -2 * m, scale: 1 - .01 * m),
     sheet => _Pose(dy: 4 * m, scale: 1 - .01 * m),
-  };
-
-  /// The `transform-origin` (DS components/menus/menus.css:6; components/surfaces/surfaces.css:9; CSS's default
-  /// centre otherwise).
-  Alignment get _origin => switch (this) {
-    menu => Alignment.topLeft,
-    popover => Alignment.topRight,
-    callout || sheet => Alignment.center,
   };
 }
 

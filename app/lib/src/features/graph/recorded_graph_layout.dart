@@ -375,30 +375,6 @@ class RecordedGraphLayout extends GraphLayout {
   @override
   int get bucketCount => _bucketValues.length;
 
-  Int32List _shortestPrefixes() {
-    final order = <int>[
-      for (var i = 0; i < _keys.length; i++)
-        if (!isStackNode(i)) i,
-    ]..sort((a, b) => changeIdOf(a).compareTo(changeIdOf(b)));
-    final int n = order.length;
-    int common(String a, String b) {
-      var k = 0;
-      while (k < a.length && k < b.length && a.codeUnitAt(k) == b.codeUnitAt(k)) {
-        k++;
-      }
-      return k;
-    }
-
-    final lengths = Int32List(_keys.length);
-    for (var r = 0; r < n; r++) {
-      final String id = changeIdOf(order[r]);
-      final int before = r > 0 ? common(id, changeIdOf(order[r - 1])) : 0;
-      final int after = r + 1 < n ? common(id, changeIdOf(order[r + 1])) : 0;
-      lengths[order[r]] = math.min(id.length, math.max(before, after) + 1);
-    }
-    return lengths;
-  }
-
   @override
   String changeIdOf(int node) => _changeIds?[node] ?? _keys[node];
 
@@ -411,8 +387,6 @@ class RecordedGraphLayout extends GraphLayout {
 
   @override
   int? changeOffsetOf(int node) => _changeOffsets?[node];
-
-  bool _flag(int node, int bit) => (_flags?[node] ?? 0) & bit != 0;
 
   @override
   bool isImmutable(int node) => _flag(node, flagImmutable);
@@ -502,4 +476,30 @@ class RecordedGraphLayout extends GraphLayout {
 
   @override
   int bucketLastRowOf(int bucket) => _bucketLastRows[bucket];
+
+  Int32List _shortestPrefixes() {
+    final order = <int>[
+      for (var i = 0; i < _keys.length; i++)
+        if (!isStackNode(i)) i,
+    ]..sort((a, b) => changeIdOf(a).compareTo(changeIdOf(b)));
+    final int n = order.length;
+    int common(String a, String b) {
+      var k = 0;
+      while (k < a.length && k < b.length && a.codeUnitAt(k) == b.codeUnitAt(k)) {
+        k++;
+      }
+      return k;
+    }
+
+    final lengths = Int32List(_keys.length);
+    for (var r = 0; r < n; r++) {
+      final String id = changeIdOf(order[r]);
+      final int before = r > 0 ? common(id, changeIdOf(order[r - 1])) : 0;
+      final int after = r + 1 < n ? common(id, changeIdOf(order[r + 1])) : 0;
+      lengths[order[r]] = math.min(id.length, math.max(before, after) + 1);
+    }
+    return lengths;
+  }
+
+  bool _flag(int node, int bit) => (_flags?[node] ?? 0) & bit != 0;
 }

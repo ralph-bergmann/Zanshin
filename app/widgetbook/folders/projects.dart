@@ -68,12 +68,7 @@ final projectsFolder = WidgetbookFolder(
               DemoProjectsWindow(
                 key: ValueKey<bool>(busy),
                 busyClone: busy,
-                setup: (state, _) {
-                  state.controller.openCloneForm(url: 'https://github.com/jj-vcs/jj.git');
-                  if (busy) {
-                    unawaited(state.controller.submitClone());
-                  }
-                },
+                setup: (state, _) => _openCloneForm(state, busy: busy),
               ),
             );
           },
@@ -103,6 +98,18 @@ final projectsFolder = WidgetbookFolder(
     ),
   ],
 );
+
+/// The demo's capsule over [demoProjects] with [menu], which its caller owns; its rows open nothing.
+ProjectCapsule demoCapsule({required ProjectCapsuleMenu menu, ProjectEntry? project}) =>
+    ProjectCapsule(project: project ?? demoProjects.first, recent: demoProjects, onOpen: (_) {}, menu: menu);
+
+/// Opens the clone form with jj's URL; when [busy], submits it, so the clone the demo holds keeps running.
+void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
+  state.controller.openCloneForm(url: 'https://github.com/jj-vcs/jj.git');
+  if (busy) {
+    unawaited(state.controller.submitClone());
+  }
+}
 
 /// Presses a mouse on the row "workers…" and moves it to the middle of PERSONAL two frames later, never releasing
 /// it, so the ghost and the drop look stay on screen (Marionette cannot drag). Nothing happens when a row is missing.
@@ -166,26 +173,6 @@ void _holdDrag(ProjectsWindowState state) {
   );
 }
 
-/// The global centre of the first [Text] under [root] whose text [matches], or null.
-Offset? _textCentre(BuildContext root, bool Function(String text) matches) {
-  Offset? found;
-  void visit(Element element) {
-    if (found != null) {
-      return;
-    }
-    final Widget widget = element.widget;
-    final RenderObject? box = element.renderObject;
-    if (widget is Text && matches(widget.data ?? '') && box is RenderBox && box.hasSize) {
-      found = box.localToGlobal(box.size.center(Offset.zero));
-      return;
-    }
-    element.visitChildren(visit);
-  }
-
-  root.visitChildElements(visit);
-  return found;
-}
-
 /// [child] at [size] (the Projects window's default 900 × 640), centred and scaled down to fit the panel.
 class _Sized extends StatelessWidget {
   const _Sized(this.child, {this.size = const Size(900, 640)});
@@ -240,9 +227,25 @@ final demoProjects = <ProjectEntry>[
   ),
 ];
 
-/// The demo's capsule over [demoProjects] with [menu], which its caller owns; its rows open nothing.
-ProjectCapsule demoCapsule({required ProjectCapsuleMenu menu, ProjectEntry? project}) =>
-    ProjectCapsule(project: project ?? demoProjects.first, recent: demoProjects, onOpen: (_) {}, menu: menu);
+/// The global centre of the first [Text] under [root] whose text [matches], or null.
+Offset? _textCentre(BuildContext root, bool Function(String text) matches) {
+  Offset? found;
+  void visit(Element element) {
+    if (found != null) {
+      return;
+    }
+    final Widget widget = element.widget;
+    final RenderObject? box = element.renderObject;
+    if (widget is Text && matches(widget.data ?? '') && box is RenderBox && box.hasSize) {
+      found = box.localToGlobal(box.size.center(Offset.zero));
+      return;
+    }
+    element.visitChildren(visit);
+  }
+
+  root.visitChildElements(visit);
+  return found;
+}
 
 /// The capsule's states: clean, dirty, ahead, behind, diverged, conflict, stale, no status and a name past 220 px.
 final _capsuleStates = <ProjectEntry>[

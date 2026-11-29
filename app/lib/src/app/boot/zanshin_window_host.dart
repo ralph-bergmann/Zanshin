@@ -39,12 +39,12 @@ class ZanshinWindowHost implements BootWindowHost {
   /// items only.
   final _menu = ValueNotifier<AppMenuModel?>(null);
 
-  SplashWindowController? _splash;
-  WindowEntry? _splashEntry;
-
   /// macOS Reduce motion for the splash card; Flutter's embedder never
   /// reports it, the shell does.
   final _reduceMotion = ValueNotifier<bool>(false);
+
+  SplashWindowController? _splash;
+  WindowEntry? _splashEntry;
   StreamSubscription<ShellTheme>? _shellChanges;
 
   /// Whether `runWidget` has already run — it may only run once.

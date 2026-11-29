@@ -125,24 +125,6 @@ class ZsFieldListController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _moveTo(int index) {
-    if (index != _active) {
-      _active = index;
-      notifyListeners();
-    }
-  }
-
-  int _step(int from, int direction) {
-    for (var k = 1; k <= _count; k++) {
-      final int j = ((from + direction * k) % _count + _count) % _count;
-      if (_enabled(j)) {
-        return j;
-      }
-    }
-    // No row is enabled: stay where it was, or on none when it was on none.
-    return from >= 0 && from < _count ? from : -1;
-  }
-
   /// ↓: the next enabled row, wrapping.
   void next() {
     if (_count > 0) {
@@ -178,6 +160,24 @@ class ZsFieldListController extends ChangeNotifier {
     }
     _onActivate?.call(_active);
     return true;
+  }
+
+  void _moveTo(int index) {
+    if (index != _active) {
+      _active = index;
+      notifyListeners();
+    }
+  }
+
+  int _step(int from, int direction) {
+    for (var k = 1; k <= _count; k++) {
+      final int j = ((from + direction * k) % _count + _count) % _count;
+      if (_enabled(j)) {
+        return j;
+      }
+    }
+    // No row is enabled: stay where it was, or on none when it was on none.
+    return from >= 0 && from < _count ? from : -1;
   }
 }
 

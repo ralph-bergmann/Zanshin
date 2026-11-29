@@ -21,31 +21,6 @@ import 'support/spec_json.dart';
 
 const _goldens = 'test/graph_layout/goldens/stacks';
 
-GraphGridView _grid(LayoutInput g, LayoutMode mode, [StackInput? stacks]) =>
-    GraphGridView.fromBytes(computeGraphGrid(g, mode: mode, stacks: stacks));
-
-/// Checks [g] with every request of [requests] in both modes; returns the failures. The ungrouped
-/// columns must equal §4.3's rule read literally.
-List<String> _checkAll(LayoutInput g, Map<String, StackInput> requests, String what) {
-  final fails = <String>[];
-  for (final LayoutMode mode in LayoutMode.values) {
-    final GraphGridView off = _grid(g, mode);
-    final List<int> literal = naiveBranchColumns(g, off.nodeRows, off.unit, naiveContinuations(g, layoutParents(g)));
-    for (var i = 0; i < g.n; i++) {
-      if (off.nodeCols[i] != literal[i]) {
-        fails.add('$what ${mode.name}: node $i in column ${off.nodeCols[i]}, the literal rule says ${literal[i]}');
-        break;
-      }
-    }
-    for (final MapEntry(key: String state, value: StackInput s) in requests.entries) {
-      for (final String f in stackInvariantFailures(g, s, off, _grid(g, mode, s))) {
-        fails.add('$what ${mode.name} $state: $f');
-      }
-    }
-  }
-  return fails;
-}
-
 void main() {
   test('stack_invariants_hold_on_1000_seeded_dags_in_every_state_and_mode', () {
     final rnd = Random(413);
@@ -112,4 +87,29 @@ void main() {
     }
     expect(fails, isEmpty);
   });
+}
+
+GraphGridView _grid(LayoutInput g, LayoutMode mode, [StackInput? stacks]) =>
+    GraphGridView.fromBytes(computeGraphGrid(g, mode: mode, stacks: stacks));
+
+/// Checks [g] with every request of [requests] in both modes; returns the failures. The ungrouped
+/// columns must equal §4.3's rule read literally.
+List<String> _checkAll(LayoutInput g, Map<String, StackInput> requests, String what) {
+  final fails = <String>[];
+  for (final LayoutMode mode in LayoutMode.values) {
+    final GraphGridView off = _grid(g, mode);
+    final List<int> literal = naiveBranchColumns(g, off.nodeRows, off.unit, naiveContinuations(g, layoutParents(g)));
+    for (var i = 0; i < g.n; i++) {
+      if (off.nodeCols[i] != literal[i]) {
+        fails.add('$what ${mode.name}: node $i in column ${off.nodeCols[i]}, the literal rule says ${literal[i]}');
+        break;
+      }
+    }
+    for (final MapEntry(key: String state, value: StackInput s) in requests.entries) {
+      for (final String f in stackInvariantFailures(g, s, off, _grid(g, mode, s))) {
+        fails.add('$what ${mode.name} $state: $f');
+      }
+    }
+  }
+  return fails;
 }

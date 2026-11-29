@@ -452,13 +452,6 @@ const graphSearchScopeLimit = 8;
 /// Description's changes (SR:166-168).
 const graphSearchDescriptionChanges = 6;
 
-(int, int)? _at(String text, String q, [int from = 0]) {
-  final int i = text.toLowerCase().indexOf(q, from);
-  return i < 0 ? null : (i, i + q.length);
-}
-
-bool _wordAt(String s, int i) => i == 0 || RegExp('[^a-z0-9]', caseSensitive: false).hasMatch(s[i - 1]);
-
 /// The suggestions for [raw] in [scope] (SR:110-172); with no match in a single scope, Any's, as `GraphSuggestions.fallback`.
 GraphSuggestions suggestGraphSearch(GraphSearchIndex index, GraphSearchScope scope, String raw, {String? refusal}) {
   final GraphSuggestions own = _compose(_suggest(index, scope, raw, refusal), scope);
@@ -470,6 +463,13 @@ GraphSuggestions suggestGraphSearch(GraphSearchIndex index, GraphSearchScope sco
   }
   return own;
 }
+
+(int, int)? _at(String text, String q, [int from = 0]) {
+  final int i = text.toLowerCase().indexOf(q, from);
+  return i < 0 ? null : (i, i + q.length);
+}
+
+bool _wordAt(String s, int i) => i == 0 || RegExp('[^a-z0-9]', caseSensitive: false).hasMatch(s[i - 1]);
 
 Map<GraphSearchScope, List<GraphSearchRow>> _suggest(
   GraphSearchIndex ix,

@@ -14,48 +14,6 @@ const _assets = 'macos/Runner/Assets.xcassets';
 const _appIcon = 'macos/Runner/NamiIndigo.icon';
 const _dsAppIcon = '../_bmad-output/implementation-artifacts/design_system/assets/app-icon/Zanshin-NamiIndigo.icon';
 
-/// [colour] as the `#rrggbb` an SVG stroke takes.
-String _hex(Color colour) => '#${(colour.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
-
-/// The any (aqua) and the dark (darkAqua) colour of the colour set [name].
-({Color any, Color dark}) _colourSet(String name) {
-  final json = jsonDecode(File('$_assets/$name.colorset/Contents.json').readAsStringSync()) as Map<String, Object?>;
-  Color? any;
-  Color? dark;
-  for (final entry in json['colors']! as List<Object?>) {
-    final map = entry! as Map<String, Object?>;
-    final color = map['color']! as Map<String, Object?>;
-    expect(color['color-space'], 'srgb', reason: name);
-    final components = color['components']! as Map<String, Object?>;
-    int channel(String key) => int.parse((components[key]! as String).substring(2), radix: 16);
-    final value = Color.fromARGB(
-      (double.parse(components['alpha']! as String) * 255).round(),
-      channel('red'),
-      channel('green'),
-      channel('blue'),
-    );
-    if (map['appearances'] == null) {
-      any = value;
-    } else {
-      expect(map['appearances'], <Object?>[
-        <String, Object?>{'appearance': 'luminosity', 'value': 'dark'},
-      ], reason: name);
-      dark = value;
-    }
-  }
-  return (any: any!, dark: dark!);
-}
-
-/// Matches [expected] channel by channel within 1/255.
-Matcher _near(Color expected) => predicate<Color>(
-  (actual) =>
-      (actual.a - expected.a).abs() <= 1 / 255 &&
-      (actual.r - expected.r).abs() <= 1 / 255 &&
-      (actual.g - expected.g).abs() <= 1 / 255 &&
-      (actual.b - expected.b).abs() <= 1 / 255,
-  'within 1/255 of $expected',
-);
-
 void main() {
   final Map<String, Object> css = ZsColors.night.toCss();
 
@@ -129,3 +87,45 @@ void main() {
     expect(files, <String>['Wave-Bottom.svg', 'Wave-Mid.svg', 'Wave-Top.svg']);
   });
 }
+
+/// [colour] as the `#rrggbb` an SVG stroke takes.
+String _hex(Color colour) => '#${(colour.toARGB32() & 0xffffff).toRadixString(16).padLeft(6, '0')}';
+
+/// The any (aqua) and the dark (darkAqua) colour of the colour set [name].
+({Color any, Color dark}) _colourSet(String name) {
+  final json = jsonDecode(File('$_assets/$name.colorset/Contents.json').readAsStringSync()) as Map<String, Object?>;
+  Color? any;
+  Color? dark;
+  for (final entry in json['colors']! as List<Object?>) {
+    final map = entry! as Map<String, Object?>;
+    final color = map['color']! as Map<String, Object?>;
+    expect(color['color-space'], 'srgb', reason: name);
+    final components = color['components']! as Map<String, Object?>;
+    int channel(String key) => int.parse((components[key]! as String).substring(2), radix: 16);
+    final value = Color.fromARGB(
+      (double.parse(components['alpha']! as String) * 255).round(),
+      channel('red'),
+      channel('green'),
+      channel('blue'),
+    );
+    if (map['appearances'] == null) {
+      any = value;
+    } else {
+      expect(map['appearances'], <Object?>[
+        <String, Object?>{'appearance': 'luminosity', 'value': 'dark'},
+      ], reason: name);
+      dark = value;
+    }
+  }
+  return (any: any!, dark: dark!);
+}
+
+/// Matches [expected] channel by channel within 1/255.
+Matcher _near(Color expected) => predicate<Color>(
+  (actual) =>
+      (actual.a - expected.a).abs() <= 1 / 255 &&
+      (actual.r - expected.r).abs() <= 1 / 255 &&
+      (actual.g - expected.g).abs() <= 1 / 255 &&
+      (actual.b - expected.b).abs() <= 1 / 255,
+  'within 1/255 of $expected',
+);

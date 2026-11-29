@@ -24,142 +24,6 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-List<ZsMenuEntry> _entries({VoidCallback? onCommit, List<ZsMenuEntry>? submenu}) => <ZsMenuEntry>[
-  const ZsMenuItem(label: 'New change', cmd: 'jj new'),
-  const ZsMenuItem(label: 'Copy id'),
-  const ZsMenuItem(label: 'Cut', enabled: false),
-  const ZsMenuSeparator(),
-  const ZsMenuHeader('Show'),
-  const ZsMenuItem(label: 'Compare', checked: true),
-  ZsMenuItem(
-    label: 'More',
-    submenu:
-        submenu ??
-        const <ZsMenuEntry>[
-          ZsMenuItem(label: 'Change id'),
-          ZsMenuItem(label: 'Description'),
-        ],
-  ),
-  ZsMenuItem(label: 'Commit', danger: true, onSelected: onCommit),
-];
-
-const _subject = 'feat(onboarding): swipe gestures';
-
-/// A button that opens the menu, with a focusable neighbour before it.
-Widget _host({
-  required FocusNode button,
-  required ZsMenuController controller,
-  List<ZsMenuEntry>? entries,
-  Alignment alignment = Alignment.center,
-  Widget? extra,
-  String? semanticLabel,
-  double maxWidth = ZsMenuPanel.defaultMaxWidth,
-  double? cmdMaxWidth,
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(
-  appearance: appearance,
-  // An opaque window background, as the app's window fill is: an outside click needs something to hit.
-  ColoredBox(
-    color: const Color(0x00000000),
-    child: SizedBox.expand(
-      child: Stack(
-        children: <Widget>[
-          Align(
-            alignment: alignment,
-            child: ZsMenuAnchor(
-              controller: controller,
-              entries: entries ?? _entries(),
-              subject: _subject,
-              semanticLabel: semanticLabel,
-              maxWidth: maxWidth,
-              cmdMaxWidth: cmdMaxWidth,
-              identifier: 'menu',
-              builder: (context, controller) =>
-                  ZsButton(label: 'Actions', focusNode: button, onPressed: controller.open),
-            ),
-          ),
-          ?extra,
-        ],
-      ),
-    ),
-  ),
-  overlay: true,
-  icons: true,
-);
-
-/// Whether the row labelled [label] is the highlighted one (VoiceOver reads it selected and focused).
-bool _highlighted(WidgetTester tester, String label) => isSemantics(
-  isSelected: true,
-  isFocused: true,
-).matches(tester.getSemantics(find.bySemanticsLabel(label)), <dynamic, dynamic>{});
-
-Future<void> _openByKey(WidgetTester tester, FocusNode button) async {
-  button.requestFocus();
-  await tester.pump();
-  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-  await tester.pump();
-  await tester.pump(_m.durMenu);
-}
-
-/// Opens the menu by a click and its "More" submenu by resting the pointer on that row; returns the mouse, which
-/// stays on the row's label.
-Future<TestGesture> _openSubmenuByPointer(WidgetTester tester) async {
-  await tester.tap(find.text('Actions'));
-  await tester.pump();
-  await tester.pump(_m.durMenu);
-  final TestGesture mouse = await hover(tester, find.text('More'));
-  await tester.pump(_m.delaySubmenu);
-  await tester.pump();
-  await tester.pump(_m.durMenu);
-  expect(find.text('Change id'), findsOneWidget);
-  return mouse;
-}
-
-/// The point at weights [a], [b], [c] (summing to 1) of the safe triangle: the pointer's last spot [last] and the
-/// open submenu's near corners (DS components/menus/Menu.jsx:48-53).
-Offset _inTriangle(WidgetTester tester, Offset last, double a, double b, double c) {
-  final Rect sub = tester.getRect(find.ancestor(of: find.text('Change id'), matching: find.byType(ZsMenuPanel)).first);
-  final double nearX = sub.left >= last.dx ? sub.left : sub.right;
-  return last * a + Offset(nearX, sub.top) * b + Offset(nearX, sub.bottom) * c;
-}
-
-/// The Project menu's shape (DS components/menus/ProjectMenu.jsx:9-23): fixed width, a command limit, an open project
-/// in semibold with a status dot, a row without a dot.
-const _dirty = Color(0xFFFACC15);
-const _longBookmark = 'feature/a-bookmark-name-long-enough-to-pass-the-limit';
-
-Widget _projectHost({required FocusNode button, required ZsMenuController controller, String? semanticLabel}) => zsHost(
-  ColoredBox(
-    color: const Color(0x00000000),
-    child: SizedBox.expand(
-      child: Align(
-        child: ZsMenuAnchor(
-          controller: controller,
-          width: 300,
-          cmdMaxWidth: 130,
-          semanticLabel: semanticLabel,
-          entries: const <ZsMenuEntry>[
-            ZsMenuHeader('Recent'),
-            ZsMenuItem(
-              label: 'MyApp',
-              checked: true,
-              radio: true,
-              strong: true,
-              dot: _dirty,
-              dotLabel: 'uncommitted changes',
-              cmd: _longBookmark,
-            ),
-            ZsMenuItem(label: 'api-server', checked: false, radio: true, cmd: '—'),
-          ],
-          builder: (context, controller) => ZsButton(label: 'Project', focusNode: button, onPressed: controller.open),
-        ),
-      ),
-    ),
-  ),
-  overlay: true,
-  icons: true,
-);
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -982,6 +846,142 @@ void main() {
     });
   });
 }
+
+const _subject = 'feat(onboarding): swipe gestures';
+
+List<ZsMenuEntry> _entries({VoidCallback? onCommit, List<ZsMenuEntry>? submenu}) => <ZsMenuEntry>[
+  const ZsMenuItem(label: 'New change', cmd: 'jj new'),
+  const ZsMenuItem(label: 'Copy id'),
+  const ZsMenuItem(label: 'Cut', enabled: false),
+  const ZsMenuSeparator(),
+  const ZsMenuHeader('Show'),
+  const ZsMenuItem(label: 'Compare', checked: true),
+  ZsMenuItem(
+    label: 'More',
+    submenu:
+        submenu ??
+        const <ZsMenuEntry>[
+          ZsMenuItem(label: 'Change id'),
+          ZsMenuItem(label: 'Description'),
+        ],
+  ),
+  ZsMenuItem(label: 'Commit', danger: true, onSelected: onCommit),
+];
+
+/// A button that opens the menu, with a focusable neighbour before it.
+Widget _host({
+  required FocusNode button,
+  required ZsMenuController controller,
+  List<ZsMenuEntry>? entries,
+  Alignment alignment = Alignment.center,
+  Widget? extra,
+  String? semanticLabel,
+  double maxWidth = ZsMenuPanel.defaultMaxWidth,
+  double? cmdMaxWidth,
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(
+  appearance: appearance,
+  // An opaque window background, as the app's window fill is: an outside click needs something to hit.
+  ColoredBox(
+    color: const Color(0x00000000),
+    child: SizedBox.expand(
+      child: Stack(
+        children: <Widget>[
+          Align(
+            alignment: alignment,
+            child: ZsMenuAnchor(
+              controller: controller,
+              entries: entries ?? _entries(),
+              subject: _subject,
+              semanticLabel: semanticLabel,
+              maxWidth: maxWidth,
+              cmdMaxWidth: cmdMaxWidth,
+              identifier: 'menu',
+              builder: (context, controller) =>
+                  ZsButton(label: 'Actions', focusNode: button, onPressed: controller.open),
+            ),
+          ),
+          ?extra,
+        ],
+      ),
+    ),
+  ),
+  overlay: true,
+  icons: true,
+);
+
+/// Whether the row labelled [label] is the highlighted one (VoiceOver reads it selected and focused).
+bool _highlighted(WidgetTester tester, String label) => isSemantics(
+  isSelected: true,
+  isFocused: true,
+).matches(tester.getSemantics(find.bySemanticsLabel(label)), <dynamic, dynamic>{});
+
+Future<void> _openByKey(WidgetTester tester, FocusNode button) async {
+  button.requestFocus();
+  await tester.pump();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pump();
+  await tester.pump(_m.durMenu);
+}
+
+/// Opens the menu by a click and its "More" submenu by resting the pointer on that row; returns the mouse, which
+/// stays on the row's label.
+Future<TestGesture> _openSubmenuByPointer(WidgetTester tester) async {
+  await tester.tap(find.text('Actions'));
+  await tester.pump();
+  await tester.pump(_m.durMenu);
+  final TestGesture mouse = await hover(tester, find.text('More'));
+  await tester.pump(_m.delaySubmenu);
+  await tester.pump();
+  await tester.pump(_m.durMenu);
+  expect(find.text('Change id'), findsOneWidget);
+  return mouse;
+}
+
+/// The Project menu's shape (DS components/menus/ProjectMenu.jsx:9-23): fixed width, a command limit, an open project
+/// in semibold with a status dot, a row without a dot.
+const _dirty = Color(0xFFFACC15);
+const _longBookmark = 'feature/a-bookmark-name-long-enough-to-pass-the-limit';
+
+/// The point at weights [a], [b], [c] (summing to 1) of the safe triangle: the pointer's last spot [last] and the
+/// open submenu's near corners (DS components/menus/Menu.jsx:48-53).
+Offset _inTriangle(WidgetTester tester, Offset last, double a, double b, double c) {
+  final Rect sub = tester.getRect(find.ancestor(of: find.text('Change id'), matching: find.byType(ZsMenuPanel)).first);
+  final double nearX = sub.left >= last.dx ? sub.left : sub.right;
+  return last * a + Offset(nearX, sub.top) * b + Offset(nearX, sub.bottom) * c;
+}
+
+Widget _projectHost({required FocusNode button, required ZsMenuController controller, String? semanticLabel}) => zsHost(
+  ColoredBox(
+    color: const Color(0x00000000),
+    child: SizedBox.expand(
+      child: Align(
+        child: ZsMenuAnchor(
+          controller: controller,
+          width: 300,
+          cmdMaxWidth: 130,
+          semanticLabel: semanticLabel,
+          entries: const <ZsMenuEntry>[
+            ZsMenuHeader('Recent'),
+            ZsMenuItem(
+              label: 'MyApp',
+              checked: true,
+              radio: true,
+              strong: true,
+              dot: _dirty,
+              dotLabel: 'uncommitted changes',
+              cmd: _longBookmark,
+            ),
+            ZsMenuItem(label: 'api-server', checked: false, radio: true, cmd: '—'),
+          ],
+          builder: (context, controller) => ZsButton(label: 'Project', focusNode: button, onPressed: controller.open),
+        ),
+      ),
+    ),
+  ),
+  overlay: true,
+  icons: true,
+);
 
 /// Calls [onBuild] whenever it builds, before [child] mounts; the test records the focus of its first build.
 class _FocusProbe extends StatelessWidget {

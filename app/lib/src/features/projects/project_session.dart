@@ -54,6 +54,13 @@ class ProjectSession extends ChangeNotifier {
   /// 10.22): false cancels it with [ProjectSwitchCancelled]. Null asks nothing.
   final Future<bool> Function()? mayLeave;
 
+  final _openReport = ValueNotifier<ProjectOpenReport?>(null);
+
+  final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
+
+  /// The running syncs per project path.
+  final _syncing = <String, int>{};
+
   ProjectRepo? _repo;
   String? _path;
   StreamSubscription<void>? _changes;
@@ -67,13 +74,6 @@ class ProjectSession extends ChangeNotifier {
   var _refreshFailed = false;
   var _queue = Future<void>.value();
   var _disposed = false;
-
-  final _openReport = ValueNotifier<ProjectOpenReport?>(null);
-
-  final _failedOpen = ValueNotifier<ProjectFailedOpen?>(null);
-
-  /// The running syncs per project path.
-  final _syncing = <String, int>{};
 
   /// The registry entry of the open project, or null when none is open.
   ProjectEntry? get current {
@@ -99,12 +99,6 @@ class ProjectSession extends ChangeNotifier {
   /// A failed open made outside Projects — reopen-last, the Project menu's Recent — for the Projects window's notice
   /// (Ralph, 2026-11-01), until [takeFailedOpen].
   ValueListenable<ProjectFailedOpen?> get failedOpen => _failedOpen;
-
-  /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
-  Future<bool> _mayLeaveFor(String? target) async {
-    final Future<bool> Function()? ask = mayLeave;
-    return _repo == null || (target != null && target == _path) || ask == null || await ask();
-  }
 
   /// The pending [openReport], cleared: it is reported once.
   ProjectOpenReport? takeOpenReport() {
@@ -183,6 +177,86 @@ class ProjectSession extends ChangeNotifier {
         break;
     }
   });
+
+  /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
+  /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project
+  /// switched away from meanwhile gets its last state back.
+  Future<T> syncing<T>(Future<T> Function() run) async {
+    final String? path = _path;
+    if (path == null) {
+      return run();
+    }
+    final ProjectEntry? before = _registry.entry(path);
+    try {
+      _syncing.update(path, (count) => count + 1, ifAbsent: () => 1);
+      await _registry.recordState(path, ProjectStatus.syncing, before?.bookmark);
+      return await run();
+    } finally {
+      final int left = _syncing.update(path, (count) => count - 1);
+      if (left == 0) {
+        _syncing.remove(path);
+        if (path != _path) {
+          await _registry.recordState(path, before?.status, _registry.entry(path)?.bookmark);
+        } else {
+          refresh();
+        }
+      }
+    }
+  }
+
+  /// A jj operation landed in the open project, or its window turned active again: one more reading, unless one is
+  /// already waiting its turn. Without an open project it reads nothing.
+  void refresh() {
+    if (_refreshQueued) {
+      return;
+    }
+    _refreshQueued = true;
+    unawaited(
+      _serial(() async {
+        _refreshQueued = false;
+        final ProjectRepo? repo = _repo;
+        final String? path = _path;
+        if (repo == null || path == null) {
+          return;
+        }
+        final ProjectReading? reading = await _read(repo);
+        _refreshFailed = reading == null;
+        if (reading == null || !identical(repo, _repo)) {
+          return;
+        }
+        await _record(path, reading);
+      }),
+    );
+  }
+
+  /// [refresh], completing once the reads queued so far have run (Story 10.51: Reload waits for them) with whether
+  /// the last of them succeeded.
+  Future<bool> refreshed() async {
+    refresh();
+    await _queue;
+    return !_refreshFailed;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _openReport.dispose();
+    _failedOpen.dispose();
+    _registry.removeListener(notifyListeners);
+    unawaited(_changes?.cancel());
+    unawaited(_incoming?.cancel());
+    final ProjectRepo? repo = _repo;
+    if (repo != null) {
+      unawaited(_closeRepo(repo));
+    }
+    super.dispose();
+  }
+
+  /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
+  Future<bool> _mayLeaveFor(String? target) async {
+    final Future<bool> Function()? ask = mayLeave;
+    return _repo == null || (target != null && target == _path) || ask == null || await ask();
+  }
 
   /// The registry's key for [path]: the entry it already has, else its canonical form.
   String _target(String path) => _registry.registered(path)?.path ?? canonicalPath(path);
@@ -424,32 +498,6 @@ class ProjectSession extends ChangeNotifier {
     reading.status == ProjectStatus.stale ? _registry.entry(path)?.bookmark : reading.bookmark,
   );
 
-  /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
-  /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project
-  /// switched away from meanwhile gets its last state back.
-  Future<T> syncing<T>(Future<T> Function() run) async {
-    final String? path = _path;
-    if (path == null) {
-      return run();
-    }
-    final ProjectEntry? before = _registry.entry(path);
-    try {
-      _syncing.update(path, (count) => count + 1, ifAbsent: () => 1);
-      await _registry.recordState(path, ProjectStatus.syncing, before?.bookmark);
-      return await run();
-    } finally {
-      final int left = _syncing.update(path, (count) => count - 1);
-      if (left == 0) {
-        _syncing.remove(path);
-        if (path != _path) {
-          await _registry.recordState(path, before?.status, _registry.entry(path)?.bookmark);
-        } else {
-          refresh();
-        }
-      }
-    }
-  }
-
   /// One reading, or null when it failed (the last state stays).
   Future<ProjectReading?> _read(ProjectRepo repo) async {
     try {
@@ -460,39 +508,6 @@ class ProjectSession extends ChangeNotifier {
         ..fine('read failure', error, stack);
       return null;
     }
-  }
-
-  /// A jj operation landed in the open project, or its window turned active again: one more reading, unless one is
-  /// already waiting its turn. Without an open project it reads nothing.
-  void refresh() {
-    if (_refreshQueued) {
-      return;
-    }
-    _refreshQueued = true;
-    unawaited(
-      _serial(() async {
-        _refreshQueued = false;
-        final ProjectRepo? repo = _repo;
-        final String? path = _path;
-        if (repo == null || path == null) {
-          return;
-        }
-        final ProjectReading? reading = await _read(repo);
-        _refreshFailed = reading == null;
-        if (reading == null || !identical(repo, _repo)) {
-          return;
-        }
-        await _record(path, reading);
-      }),
-    );
-  }
-
-  /// [refresh], completing once the reads queued so far have run (Story 10.51: Reload waits for them) with whether
-  /// the last of them succeeded.
-  Future<bool> refreshed() async {
-    refresh();
-    await _queue;
-    return !_refreshFailed;
   }
 
   Future<T> _serial<T>(Future<T> Function() task) {
@@ -506,21 +521,6 @@ class ProjectSession extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _openReport.dispose();
-    _failedOpen.dispose();
-    _registry.removeListener(notifyListeners);
-    unawaited(_changes?.cancel());
-    unawaited(_incoming?.cancel());
-    final ProjectRepo? repo = _repo;
-    if (repo != null) {
-      unawaited(_closeRepo(repo));
-    }
-    super.dispose();
   }
 }
 

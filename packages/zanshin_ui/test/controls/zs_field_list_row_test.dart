@@ -12,22 +12,6 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
-Widget _row({bool active = false, bool shown = false, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
-  SizedBox(
-    width: 300,
-    child: ZsFieldListRow(
-      active: active,
-      shown: shown,
-      icon: ZI.bookmark,
-      onPressed: () {},
-      semanticLabel: 'main',
-      child: const Text('main'),
-    ),
-  ),
-  appearance: appearance,
-  icons: true,
-);
-
 void main() {
   setUpIconRegistry();
   const ZsColors c = ZsColors.night;
@@ -91,16 +75,14 @@ void main() {
     });
 
     testWidgets('a one-line row is 34 high, 40 at comfy density (Story 11.20)', (tester) async {
-      // In a list, as the field's list has it: the row takes its own height.
+      // No size limit, as in the field's list (the SizedBox fixes the width): the row takes its own height.
       Widget listed(ZsDensity density) => zsHost(
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            SizedBox(
-              width: 300,
-              child: ZsFieldListRow(icon: ZI.bookmark, onPressed: () {}, child: const Text('main')),
-            ),
-          ],
+        UnconstrainedBox(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 300,
+            child: ZsFieldListRow(icon: ZI.bookmark, onPressed: () {}, child: const Text('main')),
+          ),
         ),
         appearance: ZsAppearance(density: density),
         icons: true,
@@ -175,3 +157,19 @@ void main() {
     });
   });
 }
+
+Widget _row({bool active = false, bool shown = false, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
+  SizedBox(
+    width: 300,
+    child: ZsFieldListRow(
+      active: active,
+      shown: shown,
+      icon: ZI.bookmark,
+      onPressed: () {},
+      semanticLabel: 'main',
+      child: const Text('main'),
+    ),
+  ),
+  appearance: appearance,
+  icons: true,
+);

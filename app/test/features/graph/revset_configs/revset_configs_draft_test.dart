@@ -13,18 +13,6 @@ const _a = RevsetConfiguration(
 );
 const _b = RevsetConfiguration(id: 'b', name: 'B');
 
-RevsetConfigsDraft _draft({String home = revsetDefaultLog, String? selected}) {
-  final draft = RevsetConfigsDraft(
-    const GraphSettings(revsetConfigs: <RevsetConfiguration>[_a, _b]).copyWith(revsetDefault: home),
-    selected: selected,
-    random: math.Random(1),
-  );
-  addTearDown(draft.dispose);
-  return draft;
-}
-
-List<String> _ids(RevsetConfigsDraft draft) => <String>[for (final RevsetConfiguration c in draft.configs) c.id];
-
 void main() {
   test('the default search is selected first; an unknown selection reads as it', () {
     expect(_draft(home: 'b').selected, 'b');
@@ -131,3 +119,15 @@ void main() {
     expect(draft.current!.rules, isEmpty);
   });
 }
+
+RevsetConfigsDraft _draft({String home = revsetDefaultLog, String? selected}) {
+  final draft = RevsetConfigsDraft(
+    const GraphSettings(revsetConfigs: <RevsetConfiguration>[_a, _b]).copyWith(revsetDefault: home),
+    selected: selected,
+    random: math.Random(1),
+  );
+  addTearDown(draft.dispose);
+  return draft;
+}
+
+List<String> _ids(RevsetConfigsDraft draft) => <String>[for (final RevsetConfiguration c in draft.configs) c.id];

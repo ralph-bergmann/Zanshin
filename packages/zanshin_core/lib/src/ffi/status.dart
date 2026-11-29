@@ -97,6 +97,25 @@ WorkingCopyStatus decodeStatusEnvelope(Uint8List bytes) => _decodeStatusEnvelope
 /// Internal decoder used by production code in `isolate.dart`.
 WorkingCopyStatus decodeStatusEnvelopeInternal(Uint8List bytes) => _decodeStatusEnvelope(bytes);
 
+/// Map a generated `FileChange` TABLE into the Dart model.
+///
+/// Library-internal: the `FileChange` table is the shipped per-path change
+/// vocabulary, carried by `Status` and — since Story 9.6 — by `ShowEntry` and
+/// `InterdiffView`. Every decoder goes through this one mapper, so a field added
+/// to `FileChange` cannot be wired into one decoder only.
+FileChange mapFileChangeTable(fbs.FileChange f) =>
+    FileChange(path: f.path ?? '', kind: mapChangeKind(f.kind), fromPath: f.fromPath);
+
+/// Map a generated `ChangeKind` into the Dart model — library-internal, shared
+/// with `diff.dart`'s `FileDiff` (Story 5.6).
+FileChangeKind mapChangeKind(fbs.ChangeKind kind) => switch (kind) {
+  fbs.ChangeKind.Added => FileChangeKind.added,
+  fbs.ChangeKind.Modified => FileChangeKind.modified,
+  fbs.ChangeKind.Removed => FileChangeKind.removed,
+  fbs.ChangeKind.Renamed => FileChangeKind.renamed,
+  fbs.ChangeKind.Copied => FileChangeKind.copied,
+};
+
 WorkingCopyStatus _decodeStatusEnvelope(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -124,22 +143,3 @@ List<FileChange> _mapFiles(fbs.Status payload) {
   }
   return List.generate(fbFiles.length, (i) => mapFileChangeTable(fbFiles[i]));
 }
-
-/// Map a generated `FileChange` TABLE into the Dart model.
-///
-/// Library-internal: the `FileChange` table is the shipped per-path change
-/// vocabulary, carried by `Status` and — since Story 9.6 — by `ShowEntry` and
-/// `InterdiffView`. Every decoder goes through this one mapper, so a field added
-/// to `FileChange` cannot be wired into one decoder only.
-FileChange mapFileChangeTable(fbs.FileChange f) =>
-    FileChange(path: f.path ?? '', kind: mapChangeKind(f.kind), fromPath: f.fromPath);
-
-/// Map a generated `ChangeKind` into the Dart model — library-internal, shared
-/// with `diff.dart`'s `FileDiff` (Story 5.6).
-FileChangeKind mapChangeKind(fbs.ChangeKind kind) => switch (kind) {
-  fbs.ChangeKind.Added => FileChangeKind.added,
-  fbs.ChangeKind.Modified => FileChangeKind.modified,
-  fbs.ChangeKind.Removed => FileChangeKind.removed,
-  fbs.ChangeKind.Renamed => FileChangeKind.renamed,
-  fbs.ChangeKind.Copied => FileChangeKind.copied,
-};

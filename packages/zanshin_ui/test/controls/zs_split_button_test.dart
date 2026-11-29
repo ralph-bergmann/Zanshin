@@ -14,51 +14,6 @@ import '../helpers/zs_host.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-Widget _host({
-  required ZsMenuController menu,
-  VoidCallback? onSplit,
-  VoidCallback? onCommit,
-  String? disabledReason,
-  ZsSplitButtonSize? size,
-  FocusNode? before,
-}) => zsHost(
-  ColoredBox(
-    color: const Color(0x00000000),
-    child: SizedBox.expand(
-      child: Align(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Focus(focusNode: before, child: const SizedBox.square(dimension: 4)),
-            ZsSplitButton(
-              label: 'Split',
-              controller: menu,
-              variant: ZsButtonVariant.primary,
-              size: size ?? ZsSplitButtonSize.md,
-              onPressed: onSplit ?? () {},
-              disabledReason: disabledReason,
-              identifier: 'composer-run',
-              entries: <ZsMenuEntry>[
-                ZsMenuItem(label: 'Commit', cmd: 'jj commit', onSelected: onCommit),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ),
-  ),
-  overlay: true,
-  icons: true,
-);
-
-Finder _part(String identifier) =>
-    find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == identifier);
-
-Future<void> _settleMenu(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(_m.durMenu);
-}
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -158,4 +113,49 @@ void main() {
     expect(tester.getSemantics(_part('composer-run-more')).label, 'More Split actions');
     semantics.dispose();
   });
+}
+
+Widget _host({
+  required ZsMenuController menu,
+  VoidCallback? onSplit,
+  VoidCallback? onCommit,
+  String? disabledReason,
+  ZsSplitButtonSize? size,
+  FocusNode? before,
+}) => zsHost(
+  ColoredBox(
+    color: const Color(0x00000000),
+    child: SizedBox.expand(
+      child: Align(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Focus(focusNode: before, child: const SizedBox.square(dimension: 4)),
+            ZsSplitButton(
+              label: 'Split',
+              controller: menu,
+              variant: ZsButtonVariant.primary,
+              size: size ?? ZsSplitButtonSize.md,
+              onPressed: onSplit ?? () {},
+              disabledReason: disabledReason,
+              identifier: 'composer-run',
+              entries: <ZsMenuEntry>[
+                ZsMenuItem(label: 'Commit', cmd: 'jj commit', onSelected: onCommit),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+  overlay: true,
+  icons: true,
+);
+
+Finder _part(String identifier) =>
+    find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == identifier);
+
+Future<void> _settleMenu(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(_m.durMenu);
 }

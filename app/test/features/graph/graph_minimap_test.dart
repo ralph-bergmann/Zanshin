@@ -30,62 +30,6 @@ const _dayMs = 86400000;
 final _noon = DateTime.utc(2026, 10, 30, 12);
 final int _today = DateTime.utc(2026, 10, 30).millisecondsSinceEpoch;
 
-/// A compact chain of [rows] commits, one a day back from today, spread over six columns, @ at `r100`.
-RecordedGraphLayout _chain(int rows) {
-  final nodes = <(String, int, int)>[for (int row = rows - 1; row >= 0; row--) ('r$row', row, row % 6)];
-  return handLayout(
-    nodes,
-    edges: <(int, int)>[for (var i = 0; i + 1 < nodes.length; i++) (i, i + 1)],
-    workingCopy: nodes.indexWhere((node) => node.$1 == 'r100'),
-    timestamps: <int?>[for (final (_, int row, _) in nodes) _today + 10 * 3600000 - (rows - 1 - row) * _dayMs],
-  );
-}
-
-/// A Free chain of 30 days, one card each two pitches apart (Story 10.31): Dec 20–29 2023, Jan 1–10 2024, a shortened
-/// stretch (1½ pitches), then Jun 1–10 of [lastYear]. With [lastYear] 2026 and [oneYear] every day lies in 2026 (Mar
-/// 1–30), two pitches apart.
-GraphLayout _history({int lastYear = 2025, bool oneYear = false}) {
-  int dayOf(int k) => oneYear
-      ? DateTime.utc(2026, 3, 1 + k).millisecondsSinceEpoch
-      : k < 10
-      ? DateTime.utc(2023, 12, 20 + k).millisecondsSinceEpoch
-      : k < 20
-      ? DateTime.utc(2024, 1, k - 9).millisecondsSinceEpoch
-      : DateTime.utc(lastYear, 6, k - 19).millisecondsSinceEpoch;
-  int rowOf(int k) => oneYear || k < 20 ? 32 * k : 32 * 19 + 24 + 32 * (k - 20);
-  const n = 30;
-  return handLayout(
-    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('h$k', rowOf(k), k % 3)],
-    edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
-    unit: 16,
-    timestamps: <int?>[for (int k = n - 1; k >= 0; k--) dayOf(k) + 12 * 3600000],
-    buckets: <(int, int, int)>[for (var k = 0; k < n; k++) (dayOf(k), rowOf(k), rowOf(k))],
-  );
-}
-
-/// A Free history of [n] days up to today, one card a day two pitches apart: taller than the strip at 2 px a pitch,
-/// its day labels 4 strip px apart, across a year boundary.
-GraphLayout _daily(int n) {
-  int dayOf(int k) => _today - (n - 1 - k) * _dayMs;
-  return handLayout(
-    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('d$k', 32 * k, k % 3)],
-    edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
-    unit: 16,
-    timestamps: <int?>[for (int k = n - 1; k >= 0; k--) dayOf(k) + 12 * 3600000],
-    buckets: <(int, int, int)>[for (var k = 0; k < n; k++) (dayOf(k), 32 * k, 32 * k)],
-  );
-}
-
-class _Recorder extends ShellController {
-  final reported = <double>[];
-
-  @override
-  void reportUserScroll(double amount) {
-    reported.add(amount);
-    super.reportUserScroll(amount);
-  }
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -792,4 +736,60 @@ void main() {
       expect(empty.minimapSource.frame, isNull);
     });
   });
+}
+
+/// A compact chain of [rows] commits, one a day back from today, spread over six columns, @ at `r100`.
+RecordedGraphLayout _chain(int rows) {
+  final nodes = <(String, int, int)>[for (int row = rows - 1; row >= 0; row--) ('r$row', row, row % 6)];
+  return handLayout(
+    nodes,
+    edges: <(int, int)>[for (var i = 0; i + 1 < nodes.length; i++) (i, i + 1)],
+    workingCopy: nodes.indexWhere((node) => node.$1 == 'r100'),
+    timestamps: <int?>[for (final (_, int row, _) in nodes) _today + 10 * 3600000 - (rows - 1 - row) * _dayMs],
+  );
+}
+
+/// A Free chain of 30 days, one card each two pitches apart (Story 10.31): Dec 20–29 2023, Jan 1–10 2024, a shortened
+/// stretch (1½ pitches), then Jun 1–10 of [lastYear]. With [lastYear] 2026 and [oneYear] every day lies in 2026 (Mar
+/// 1–30), two pitches apart.
+GraphLayout _history({int lastYear = 2025, bool oneYear = false}) {
+  int dayOf(int k) => oneYear
+      ? DateTime.utc(2026, 3, 1 + k).millisecondsSinceEpoch
+      : k < 10
+      ? DateTime.utc(2023, 12, 20 + k).millisecondsSinceEpoch
+      : k < 20
+      ? DateTime.utc(2024, 1, k - 9).millisecondsSinceEpoch
+      : DateTime.utc(lastYear, 6, k - 19).millisecondsSinceEpoch;
+  int rowOf(int k) => oneYear || k < 20 ? 32 * k : 32 * 19 + 24 + 32 * (k - 20);
+  const n = 30;
+  return handLayout(
+    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('h$k', rowOf(k), k % 3)],
+    edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
+    unit: 16,
+    timestamps: <int?>[for (int k = n - 1; k >= 0; k--) dayOf(k) + 12 * 3600000],
+    buckets: <(int, int, int)>[for (var k = 0; k < n; k++) (dayOf(k), rowOf(k), rowOf(k))],
+  );
+}
+
+class _Recorder extends ShellController {
+  final reported = <double>[];
+
+  @override
+  void reportUserScroll(double amount) {
+    reported.add(amount);
+    super.reportUserScroll(amount);
+  }
+}
+
+/// A Free history of [n] days up to today, one card a day two pitches apart: taller than the strip at 2 px a pitch,
+/// its day labels 4 strip px apart, across a year boundary.
+GraphLayout _daily(int n) {
+  int dayOf(int k) => _today - (n - 1 - k) * _dayMs;
+  return handLayout(
+    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('d$k', 32 * k, k % 3)],
+    edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
+    unit: 16,
+    timestamps: <int?>[for (int k = n - 1; k >= 0; k--) dayOf(k) + 12 * 3600000],
+    buckets: <(int, int, int)>[for (var k = 0; k < n; k++) (dayOf(k), 32 * k, 32 * k)],
+  );
 }

@@ -21,14 +21,6 @@ import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-/// The one row on [remote] (null: the local row).
-Bookmark _row(List<Bookmark> rows, String? remote) => rows.singleWhere(
-  (b) => switch (b.kind) {
-    LocalBookmark() => remote == null,
-    RemoteBookmark(:final String remoteName) => remoteName == remote,
-  },
-);
-
 void main() {
   // ── Round-trip ────────────────────────────────────────────────────────────
 
@@ -247,3 +239,11 @@ void main() {
     });
   });
 }
+
+/// The one row on [remote] (null: the local row).
+Bookmark _row(List<Bookmark> rows, String? remote) => rows.singleWhere(
+  (b) => switch (b.kind) {
+    LocalBookmark() => remote == null,
+    RemoteBookmark(:final String remoteName) => remoteName == remote,
+  },
+);

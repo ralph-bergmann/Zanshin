@@ -86,8 +86,8 @@ development_status:
 
   # Epic 13: All code follows the lint rules — added 2026-11-29 (Ralph, console session). The gate is red until 13-11.
   # Order: 13-1 -> 13-2 -> 13-3 -> 13-4 -> 13-5 -> 13-6..13-10 in any order -> 13-11. See epics.md Epic 13.
-  epic-13: backlog
-  13-1-members-sorted-and-the-small-rules: backlog  # [lint] member_ordering 292 via bin/sort_members.dart + 10 small findings
+  epic-13: in-progress
+  13-1-members-sorted-and-the-small-rules: done  # [lint] member_ordering 292 via bin/sort_members.dart + 10 small findings
   13-2-typedefs-for-callbacks: backlog  # [lint] prefer_typedefs_for_callbacks 300; Flutter's own typedefs where they match
   13-3-repeated-expressions-in-a-variable: backlog  # [lint] prefer_moving_to_variable 478
   13-4-widgets-disposed-private-no-helpers-injected: backlog  # [UI] avoid_undisposed_instances 77, avoid_returning_widgets 50, prefer_widget_private_members 38, avoid_constructing_injected_class 9

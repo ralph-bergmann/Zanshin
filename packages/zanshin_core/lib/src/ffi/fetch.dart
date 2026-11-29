@@ -128,18 +128,6 @@ Uint8List gitFetchRequestBytes({required FetchRemotes remotes, required FetchRef
   ).toBytes();
 }
 
-/// Throws [ArgumentError] when a pattern of [remotes] or [refs] contains an
-/// interior NUL (U+0000) — the request-string guard every adapter runs.
-void _rejectInteriorNuls(FetchRemotes remotes, FetchRefs refs) {
-  if (remotes case NamedFetchRemotes(:final patterns)) {
-    rejectInteriorNuls(patterns, 'remotes');
-  }
-  if (refs case PatternFetchRefs(:final branches, :final tags)) {
-    rejectInteriorNuls(branches, 'branches');
-    rejectInteriorNuls(tags, 'tags');
-  }
-}
-
 // ── Dart model ───────────────────────────────────────────────────────────────
 
 /// Outcome of `gitFetch` (mirrors `zanshin_jj::GitFetchOutcome`).
@@ -224,4 +212,18 @@ GitFetchResult decodeGitFetchResultEnvelopeInternal(Uint8List bytes) {
     numRewritten: payload.numRewritten,
     warnings: decodeEnvelopeWarningsInternal(env),
   );
+}
+
+// ── Argument guards ──────────────────────────────────────────────────────────
+
+/// Throws [ArgumentError] when a pattern of [remotes] or [refs] contains an
+/// interior NUL (U+0000) — the request-string guard every adapter runs.
+void _rejectInteriorNuls(FetchRemotes remotes, FetchRefs refs) {
+  if (remotes case NamedFetchRemotes(:final patterns)) {
+    rejectInteriorNuls(patterns, 'remotes');
+  }
+  if (refs case PatternFetchRefs(:final branches, :final tags)) {
+    rejectInteriorNuls(branches, 'branches');
+    rejectInteriorNuls(tags, 'tags');
+  }
 }

@@ -252,6 +252,15 @@ class ProjectsTreeState extends State<ProjectsTree> {
 class ProjectsTreeController extends ChangeNotifier {
   ProjectsTreeController._();
 
+  final _scroll = ScrollController();
+  final _rowFocus = <String, FocusNode>{};
+  final _moreFocus = <String, FocusNode>{};
+  final _menus = <String, ZsMenuController>{};
+  final _name = ZsTextEditingController();
+  final _nameFocus = FocusNode(debugLabel: 'projects group name');
+  final _ghost = ValueNotifier<_Ghost>((target: null, hidden: false));
+  final _indexOf = <String, int>{};
+
   late ProjectsSettings _projects;
   String? _selected;
   String? _renaming;
@@ -261,20 +270,11 @@ class ProjectsTreeController extends ChangeNotifier {
   /// The density's row step at the last build, for row heights measured outside a build.
   var _rowStep = 0.0;
 
-  final _scroll = ScrollController();
-  final _rowFocus = <String, FocusNode>{};
-  final _moreFocus = <String, FocusNode>{};
-  final _menus = <String, ZsMenuController>{};
-  final _name = ZsTextEditingController();
-  final _nameFocus = FocusNode(debugLabel: 'projects group name');
-  final _ghost = ValueNotifier<_Ghost>((target: null, hidden: false));
-
   var _roots = const <TreeSliverNode<ProjectsItem>>[];
   var _rows = const <ProjectsRow>[];
 
   /// Every row the tree builds, in order: [_rows] with the new group's field in its place.
   var _slots = const <String>[];
-  final _indexOf = <String, int>{};
   String? _tabStop;
 
   String? _lastTap;
@@ -328,6 +328,24 @@ class ProjectsTreeController extends ChangeNotifier {
     if (stop != null) {
       _go(_indexOf[stop]!);
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _unhookKeys();
+    _scroll.dispose();
+    for (final node in <ChangeNotifier>[..._rowFocus.values, ..._moreFocus.values, ..._menus.values]) {
+      node.dispose();
+    }
+    _nameFocus
+      ..removeListener(_nameFocusChanged)
+      ..dispose();
+    _name.dispose();
+    _ghost.dispose();
+    _tapTimer?.cancel();
+    _typeTimer?.cancel();
+    super.dispose();
   }
 
   /// Takes the tree's first inputs, follows the name field's focus, and opens the field when the tree starts with one.
@@ -966,24 +984,6 @@ class ProjectsTreeController extends ChangeNotifier {
 
   /// Without a primary focus the focus manager hears no key; the keyboard's own handlers still do.
   bool _hardwareKey(KeyEvent event) => FocusManager.instance.primaryFocus == null && _cancelDragOn(event);
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _unhookKeys();
-    _scroll.dispose();
-    for (final node in <ChangeNotifier>[..._rowFocus.values, ..._moreFocus.values, ..._menus.values]) {
-      node.dispose();
-    }
-    _nameFocus
-      ..removeListener(_nameFocusChanged)
-      ..dispose();
-    _name.dispose();
-    _ghost.dispose();
-    _tapTimer?.cancel();
-    _typeTimer?.cancel();
-    super.dispose();
-  }
 }
 
 /// What the name field names: a rename (`rename:<id>`), a new group, or nothing.

@@ -111,32 +111,6 @@ class ZanshinWorker {
     required this._correlator,
   });
 
-  final SendPort _commandPort;
-  // Main's receive end for worker responses.
-  final ReceivePort _responsePort;
-  // Watcher/progress events (Story 3.6), demuxed to handleId by the worker.
-  final ReceivePort _eventPort;
-  // For detecting unexpected worker death via addOnExitListener.
-  final ReceivePort _exitPort;
-  // For detecting worker errors via addErrorListener.
-  final ReceivePort _errorPort;
-  final Isolate _isolate;
-  final CommandCorrelator _correlator;
-  final _eventsController = StreamController<RepoEvent>.broadcast();
-  var _closed = false;
-  // Memoized by [close] so concurrent/repeated callers all await the SAME
-  // in-progress shutdown instead of an instantly-completed no-op future.
-  Future<void>? _closeFuture;
-  // Completed by [_onExitEvent] when the worker isolate's exit event arrives;
-  // [_teardown] defers closing _exitPort until then (see [workerExited]).
-  final _exited = Completer<void>();
-
-  // Held to satisfy cancel_subscriptions lint; cancelled in _teardown.
-  StreamSubscription<dynamic>? _responseSub;
-  StreamSubscription<dynamic>? _eventSub;
-  StreamSubscription<dynamic>? _exitSub;
-  StreamSubscription<dynamic>? _errorSub;
-
   // Max wait for the worker's startup handshake before treating the spawn as
   // failed (guards against a worker that dies during init before its send).
   static const _handshakeTimeout = Duration(seconds: 10);
@@ -144,11 +118,6 @@ class ZanshinWorker {
   // Max wait for the worker's ShutdownCommand ack before the kill() backstop
   // fires unconditionally (Story 3.6 graceful-shutdown protocol).
   static const _shutdownAckTimeout = Duration(seconds: 5);
-
-  // addErrorListener delivers [errorString, stackTraceString]; pull out the
-  // error object (or fall back to the raw message).
-  static Object _workerError(dynamic msg) =>
-      (msg is List<dynamic> && msg.isNotEmpty) ? (msg[0] as Object) : msg as Object;
 
   /// Spawn the worker isolate and return when it is ready to accept commands.
   ///
@@ -289,90 +258,74 @@ class ZanshinWorker {
     return worker;
   }
 
-  void _onResponse(dynamic msg) {
-    if (msg is! (int, WorkerResponse)) {
-      _log.warning('ZanshinWorker: unexpected response type');
-      return;
+  // addErrorListener delivers [errorString, stackTraceString]; pull out the
+  // error object (or fall back to the raw message).
+  static Object _workerError(dynamic msg) =>
+      (msg is List<dynamic> && msg.isNotEmpty) ? (msg[0] as Object) : msg as Object;
+
+  /// The calling-side guard of [moveWorkingCopy] and [movementTargets]: the
+  /// CLI's `[OFFSET]` is a `u64`, so a negative one never reaches the wire.
+  static void _rejectNegativeOffset(int? offset) {
+    if (offset != null && offset < 0) {
+      throw ArgumentError.value(offset, 'offset', 'must not be negative');
     }
-    final (int id, WorkerResponse response) = msg;
-    _correlator.resolve(id, response);
   }
 
-  void _onEvent(dynamic msg) {
-    if (msg is _NetworkHandleAnnouncement) {
-      _announcedHandles[msg.commandId] = msg.handleId;
-      return;
-    }
-    if (msg is! RepoEvent) {
-      _log.warning('ZanshinWorker: unexpected event type');
-      return;
-    }
-    _eventsController.add(msg);
+  /// The calling-side interior-NUL guard of [squash] and [squashPlan].
+  static void _rejectSquashNuls(
+    String? revision,
+    List<String> from,
+    String? into,
+    List<String> paths,
+    List<String>? message,
+  ) {
+    rejectInteriorNul(revision, 'revision');
+    rejectInteriorNuls(from, 'from');
+    rejectInteriorNul(into, 'into');
+    rejectInteriorNuls(paths, 'paths');
+    rejectInteriorNuls(message ?? const [], 'message');
   }
 
-  void _onWorkerDeath(Object cause) {
-    if (_closed) {
-      return;
+  /// The calling-side NUL guard for a [repo_ffi_config.ConfigFileTarget]'s path.
+  static void _rejectTargetNul(repo_ffi_config.ConfigTarget target) {
+    if (target case repo_ffi_config.ConfigFileTarget(:final path)) {
+      rejectInteriorNul(path, 'path');
     }
-    _log.warning('ZanshinWorker: worker died unexpectedly');
-    _closed = true;
-    // FFI-only, any-isolate-safe (AD-2 exemption): the worker cannot cooperate
-    // in an unexpected death, so main clears the sink itself — BEFORE the
-    // kill: events::dispatch holds the sink lock across the callback
-    // invocation, so once unregister returns no in-flight dispatch can still
-    // reach the callable, and the kill below cannot race a delivery. Any
-    // dispatch thread still holding an open session from the dead worker now
-    // hits an empty sink and drops; the event-in-flight-at-the-instant-of-death
-    // residual race is documented as accepted (docs/ffi-abi.md "Async events").
-    unregisterEventSink();
-    // Kill the worker: with errorsAreFatal:false an uncaught worker error is
-    // reported but does NOT terminate the isolate, so without this the "dead"
-    // worker would keep running and leak its FFI handles. Idempotent — the
-    // _closed guard above prevents a double kill via close().
-    _isolate.kill(priority: Isolate.immediate);
-    _correlator.failAll(cause);
-    _teardown();
   }
 
-  // Exit-port handler once the handshake is done: the exit event is the proof
-  // the isolate actually terminated (naturally, via the graceful-close
-  // backstop kill, or via _onWorkerDeath's kill).
-  void _onExitEvent() {
-    if (!_exited.isCompleted) {
-      _exited.complete();
-    }
-    if (_closed) {
-      // Graceful close (or post-death teardown already ran): finish the exit-
-      // port cleanup that _teardown deferred so this event could be observed.
-      _exitSub?.cancel().ignore();
-      _exitSub = null;
-      _exitPort.close();
-      return;
-    }
-    _onWorkerDeath(StateError('Worker isolate exited unexpectedly'));
-  }
+  final SendPort _commandPort;
+  // Main's receive end for worker responses.
+  final ReceivePort _responsePort;
+  // Watcher/progress events (Story 3.6), demuxed to handleId by the worker.
+  final ReceivePort _eventPort;
+  // For detecting unexpected worker death via addOnExitListener.
+  final ReceivePort _exitPort;
+  // For detecting worker errors via addErrorListener.
+  final ReceivePort _errorPort;
+  final Isolate _isolate;
+  final CommandCorrelator _correlator;
+  final _eventsController = StreamController<RepoEvent>.broadcast();
+  // Completed by [_onExitEvent] when the worker isolate's exit event arrives;
+  // [_teardown] defers closing _exitPort until then (see [workerExited]).
+  final _exited = Completer<void>();
 
-  void _teardown() {
-    // Cancel before closing ports; port close also ends subscriptions implicitly.
-    _responseSub?.cancel().ignore();
-    _eventSub?.cancel().ignore();
-    _errorSub?.cancel().ignore();
-    _responseSub = null;
-    _eventSub = null;
-    _errorSub = null;
-    _responsePort.close();
-    _eventPort.close();
-    _errorPort.close();
-    _eventsController.close().ignore();
-    if (_exited.isCompleted) {
-      _exitSub?.cancel().ignore();
-      _exitSub = null;
-      _exitPort.close();
-    }
-    // else: _onExitEvent completes _exited on the isolate's exit event and
-    // closes the exit port itself — keeping it open until then is what lets
-    // tests observe that the isolate is actually gone (AC 15/15b).
-  }
+  // The handle id of a STARTED network call, by its command id (Story 9.52) —
+  // what its NetworkOperation's progress filters on; absent while it is queued.
+  final Map<int, int> _announcedHandles = {};
+
+  // Latest pre-verb snapshot report per handle id (Story 9.26); dropped on close.
+  final Map<int, repo_ffi_precondition.Precondition> _lastPreconditions = {};
+
+  var _closed = false;
+  // Memoized by [close] so concurrent/repeated callers all await the SAME
+  // in-progress shutdown instead of an instantly-completed no-op future.
+  Future<void>? _closeFuture;
+
+  // Held to satisfy cancel_subscriptions lint; cancelled in _teardown.
+  StreamSubscription<dynamic>? _responseSub;
+  StreamSubscription<dynamic>? _eventSub;
+  StreamSubscription<dynamic>? _exitSub;
+  StreamSubscription<dynamic>? _errorSub;
 
   /// Watcher/progress events (Story 3.6), demuxed to `handleId` by the worker.
   ///
@@ -380,56 +333,13 @@ class ZanshinWorker {
   /// isolate shuts down (graceful [close] or unexpected death).
   Stream<RepoEvent> get events => _eventsController.stream;
 
-  // The handle id of a STARTED network call, by its command id (Story 9.52) —
-  // what its NetworkOperation's progress filters on; absent while it is queued.
-  final Map<int, int> _announcedHandles = {};
-
-  /// Sends a network call's command through [start] and wraps it as a
-  /// [NetworkOperation] (Story 9.52): its `progress` is [events] filtered by
-  /// [operation] and the handle id [handleId] answers, subscribed BEFORE the
-  /// command goes out so no event is missed. A closed worker fails the result
-  /// with a [StateError], as every command's future does.
-  NetworkOperation<T> _networkOperation<T>({
-    required int commandId,
-    required String operation,
-    required int? Function() handleId,
-    required Future<T> Function() start,
-  }) {
-    final progress = StreamController<ProgressEvent>();
-    final StreamSubscription<RepoEvent> subscription = _eventsController.stream.listen((event) {
-      if (event is ProgressEvent && event.operation == operation && event.handleId == handleId()) {
-        progress.add(event);
-      }
-    });
-    final Future<T> result = Future.sync(start);
-    var done = false;
-    result.whenComplete(() {
-      done = true;
-      _announcedHandles.remove(commandId);
-      subscription.cancel().ignore();
-      progress.close().ignore();
-    }).ignore();
-    return NetworkOperation<T>(
-      result: result,
-      progress: progress.stream,
-      cancel: () => done ? Future<void>.value() : _cancelNetwork(commandId),
-    );
-  }
-
-  Future<void> _cancelNetwork(int targetCommandId) async {
-    if (_closed) {
-      return;
-    }
-    await _sendCommand(
-      NetworkCancelCommand(commandId: _correlator.allocateId(), targetCommandId: targetCommandId),
-    ).then<void>(
-      (_) {},
-      // The worker closed or died before it answered: nothing is left to cancel.
-      onError: (Object _) {},
-    );
-  }
-
-  // ── Typed command API ─────────────────────────────────────────────────────
+  /// Completes when the worker isolate's exit event has been observed — i.e.
+  /// the isolate is actually GONE, not merely marked closed.
+  ///
+  /// Test hook (AC 15/15b evidence): both the graceful [close] backstop and
+  /// [_onWorkerDeath] kill the isolate; the exit event is the observable proof.
+  @visibleForTesting
+  Future<void> get workerExited => _exited.future;
 
   /// Open an existing jj repository at [path].
   ///
@@ -586,28 +496,6 @@ class ZanshinWorker {
     );
   }
 
-  /// A creation's reply: the [CreatedRepoHandle] with the report its ok
-  /// envelope carries (Story 9.33), or the refusal as [ZanshinFfiException].
-  CreatedRepoHandle _createdOrThrow(WorkerResponse response) {
-    switch (response) {
-      case HandleResult(:final int handleId, :final Uint8List bytes):
-        final repo_ffi_precondition.CreationReport report = repo_ffi_precondition.decodeCreationReportInternal(bytes);
-        return CreatedRepoHandle(
-          this,
-          handleId,
-          warnings: report.warnings,
-          precondition: report.precondition,
-          trackableRemoteBookmarks: report.trackableRemoteBookmarks,
-        );
-      case BufferResult(:final Uint8List bytes):
-        throw _envelopeToException(bytes);
-      case TransferResult():
-        throw StateError('a creation received TransferResult — only GraphTopologyCommand replies with one');
-      case GraphLayoutResult():
-        throw StateError('a creation received GraphLayoutResult — only GraphLayoutCommand replies with one');
-    }
-  }
-
   /// Generic path for read commands (Story 3.4b).
   ///
   /// Sends [cmd] to the worker and returns the raw `Envelope` bytes for the
@@ -641,34 +529,10 @@ class ZanshinWorker {
   Future<WorkerResponse> sendRaw(WorkerCommand Function(int commandId) build) =>
       _sendCommand(build(_correlator.allocateId()));
 
-  // Latest pre-verb snapshot report per handle id (Story 9.26); dropped on close.
-  final Map<int, repo_ffi_precondition.Precondition> _lastPreconditions = {};
-
-  Uint8List _recordPrecondition(WorkerCommand cmd, Uint8List bytes) {
-    if (cmd case HandleScopedCommand(:final int handleId)) {
-      final repo_ffi_precondition.Precondition? p = repo_ffi_precondition.decodeEnvelopePreconditionInternal(bytes);
-      if (p != null) {
-        _lastPreconditions[handleId] = p;
-      }
-    }
-    return bytes;
-  }
-
   /// The pre-verb snapshot report (Story 9.26) of the latest reply for
   /// [handleId] that carried one, or `null` when none has yet. See
   /// [RepoHandle.lastPrecondition].
   repo_ffi_precondition.Precondition? lastPreconditionOf(int handleId) => _lastPreconditions[handleId];
-
-  Future<WorkerResponse> _sendCommand(WorkerCommand cmd) {
-    if (_closed) {
-      throw StateError('Worker is closed');
-    }
-    final Future<WorkerResponse> future = _correlator.register(cmd.commandId);
-    _commandPort.send(cmd);
-    return future;
-  }
-
-  // ── Lifecycle ─────────────────────────────────────────────────────────────
 
   /// Close the worker isolate and fail all in-flight commands.
   ///
@@ -696,40 +560,6 @@ class ZanshinWorker {
     }
     return _closeFuture = _doClose();
   }
-
-  Future<void> _doClose() async {
-    _closed = true;
-
-    // Sent directly (bypassing _sendCommand's now-true _closed guard) so the
-    // shutdown handshake itself isn't blocked by the flag it just set.
-    final int shutdownId = _correlator.allocateId();
-    final Future<WorkerResponse> ack = _correlator.register(shutdownId);
-    _commandPort.send(ShutdownCommand(commandId: shutdownId));
-    try {
-      await ack.timeout(_shutdownAckTimeout);
-    } catch (_) {
-      // Timeout, or the worker died mid-shutdown — the kill() backstop below
-      // covers both; there is nothing more to wait for.
-    }
-
-    _isolate.kill(priority: Isolate.immediate);
-    // On the ack-timeout path the worker never processed ShutdownCommand: its
-    // sink is still registered and its sessions' dispatch threads still live —
-    // the killed isolate's callable must not stay reachable. Clear the sink
-    // from main (unconditional-clear is designed for exactly this any-isolate
-    // cleanup, AD-2 exemption); a no-op after a graceful ack.
-    unregisterEventSink();
-    _correlator.failAll(StateError('Worker is closed'));
-    _teardown();
-  }
-
-  /// Completes when the worker isolate's exit event has been observed — i.e.
-  /// the isolate is actually GONE, not merely marked closed.
-  ///
-  /// Test hook (AC 15/15b evidence): both the graceful [close] backstop and
-  /// [_onWorkerDeath] kill the isolate; the exit event is the observable proof.
-  @visibleForTesting
-  Future<void> get workerExited => _exited.future;
 
   /// Close the repository identified by [handleId] on the worker side.
   ///
@@ -2275,14 +2105,6 @@ class ZanshinWorker {
     return repo_ffi_movement.decodeMovementTargetsEnvelopeInternal(bytes);
   }
 
-  /// The calling-side guard of [moveWorkingCopy] and [movementTargets]: the
-  /// CLI's `[OFFSET]` is a `u64`, so a negative one never reaches the wire.
-  static void _rejectNegativeOffset(int? offset) {
-    if (offset != null && offset < 0) {
-      throw ArgumentError.value(offset, 'offset', 'must not be negative');
-    }
-  }
-
   /// Duplicate revisions, in the repo identified by [handleId] (Story 9.9) —
   /// the CLI's `jj duplicate`: [revisions] (empty = `@`) onto their parents, or
   /// to [onto] / [insertAfter] / [insertBefore] (`-o` / `-A` / `-B`).
@@ -2404,21 +2226,6 @@ class ZanshinWorker {
         ),
       ).then(repo_ffi_metaedit_duplicate_fix.decodeFixResultEnvelopeInternal),
     );
-  }
-
-  /// The calling-side interior-NUL guard of [squash] and [squashPlan].
-  static void _rejectSquashNuls(
-    String? revision,
-    List<String> from,
-    String? into,
-    List<String> paths,
-    List<String>? message,
-  ) {
-    rejectInteriorNul(revision, 'revision');
-    rejectInteriorNuls(from, 'from');
-    rejectInteriorNul(into, 'into');
-    rejectInteriorNuls(paths, 'paths');
-    rejectInteriorNuls(message ?? const [], 'message');
   }
 
   /// List the entries of a revision's tree in the repo identified by [handleId]
@@ -2957,19 +2764,6 @@ class ZanshinWorker {
   Future<repo_ffi_workspace.WorkspaceRemoveResult> workspaceRemove(int handleId, List<String> names) =>
       _workspaceRemove(handleId, names, remove: true);
 
-  Future<repo_ffi_workspace.WorkspaceRemoveResult> _workspaceRemove(
-    int handleId,
-    List<String> names, {
-    required bool remove,
-  }) async {
-    // See [bookmarkCreate] for why this guard is on the calling side.
-    rejectInteriorNuls(names, 'names');
-    final Uint8List bytes = await send(
-      WorkspaceRemoveCommand(commandId: _correlator.allocateId(), handleId: handleId, names: names, remove: remove),
-    );
-    return repo_ffi_workspace.decodeWorkspaceRemoveEnvelopeInternal(bytes);
-  }
-
   /// Rename the current workspace of the repo identified by [handleId] (Story
   /// 9.13) — the CLI's `jj workspace rename`. See [RepoHandle.workspaceRename].
   ///
@@ -3355,27 +3149,6 @@ class ZanshinWorker {
     List<String> remotes = const [],
   }) => _bookmarkTrack(handleId, names, remotes, untrack: true);
 
-  Future<repo_ffi_mutate.MutationResult> _bookmarkTrack(
-    int handleId,
-    List<String> names,
-    List<String> remotes, {
-    required bool untrack,
-  }) async {
-    // See [bookmarkCreate] for why this guard is on the calling side.
-    rejectInteriorNuls(names, 'names');
-    rejectInteriorNuls(remotes, 'remotes');
-    final Uint8List bytes = await send(
-      BookmarkTrackCommand(
-        commandId: _correlator.allocateId(),
-        handleId: handleId,
-        names: names,
-        remotes: remotes,
-        untrack: untrack,
-      ),
-    );
-    return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
-  }
-
   /// Read the tags of the repo identified by [handleId] (Story 9.59) — the rows
   /// `jj tag list --all-remotes` prints, minus the `git` remote's. See
   /// [RepoHandle.tags].
@@ -3476,27 +3249,6 @@ class ZanshinWorker {
     List<String> names, {
     List<String> remotes = const [],
   }) => _tagTrack(handleId, names, remotes, untrack: true);
-
-  Future<repo_ffi_mutate.MutationResult> _tagTrack(
-    int handleId,
-    List<String> names,
-    List<String> remotes, {
-    required bool untrack,
-  }) async {
-    // See [bookmarkCreate] for why this guard is on the calling side.
-    rejectInteriorNuls(names, 'names');
-    rejectInteriorNuls(remotes, 'remotes');
-    final Uint8List bytes = await send(
-      TagTrackCommand(
-        commandId: _correlator.allocateId(),
-        handleId: handleId,
-        names: names,
-        remotes: remotes,
-        untrack: untrack,
-      ),
-    );
-    return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
-  }
 
   /// Start tracking the working-copy paths matching [paths], in the repo
   /// identified by [handleId] (Story 9.22) — the CLI's `jj file track`.
@@ -3669,19 +3421,17 @@ class ZanshinWorker {
     return repo_ffi_precondition.decodeSnapshotEnvelopeInternal(bytes);
   }
 
-  // ── The config surface (Story 9.28) ────────────────────────────────────────
-  //
-  // Handle-free, like [detect]: [workspaceRoot] is the CLI's `-R` (`null` = no
-  // workspace), so a config that makes [openRepo] fail can still be listed and
-  // repaired through these. Every method throws [ArgumentError] for a string
-  // argument with an interior NUL (U+0000) and [ZanshinFfiException] for an FFI
-  // error (`jj.config_*`, `jj.path_not_found`, `jj.repo_not_found`, …; see
-  // `docs/ffi-abi.md`). A [workspaceRoot] makes every one of them but the `gc`
-  // pair run the jj CLI's start-up secure-config fix-up first (Story 9.37): it
-  // may migrate a legacy config, fork a copied repo's or regenerate a missing
-  // secure directory on disk, and reports `jj.config_migrated` /
-  // `jj.config_copied` / `jj.config_regenerated` as the call's first warnings,
-  // ok or error.
+  // The config methods below are handle-free, like [detect]: [workspaceRoot] is
+  // the CLI's `-R` (`null` = no workspace), so a config that makes [openRepo]
+  // fail can still be listed and repaired through these. Every method throws
+  // [ArgumentError] for a string argument with an interior NUL (U+0000) and
+  // [ZanshinFfiException] for an FFI error (`jj.config_*`, `jj.path_not_found`,
+  // `jj.repo_not_found`, …; see `docs/ffi-abi.md`). A [workspaceRoot] makes
+  // every one of them but the `gc` pair run the jj CLI's start-up secure-config
+  // fix-up first: it may migrate a legacy config, fork a copied repo's or
+  // regenerate a missing secure directory on disk, and reports
+  // `jj.config_migrated` / `jj.config_copied` / `jj.config_regenerated` as the
+  // call's first warnings, ok or error.
 
   /// `jj config list [NAME] [--user|--repo|--workspace] [--include-defaults]
   /// [--include-overridden]` — every value of the effective stack with its
@@ -3797,13 +3547,6 @@ class ZanshinWorker {
     return repo_ffi_config.decodeConfigFileTextEnvelopeInternal(bytes);
   }
 
-  /// The calling-side NUL guard for a [repo_ffi_config.ConfigFileTarget]'s path.
-  static void _rejectTargetNul(repo_ffi_config.ConfigTarget target) {
-    if (target case repo_ffi_config.ConfigFileTarget(:final path)) {
-      rejectInteriorNul(path, 'path');
-    }
-  }
-
   /// `jj config edit`, editor half 2: replaces the file's text — refused with
   /// `jj.config_parse_error` (nothing written) unless [text] is valid TOML.
   Future<repo_ffi_config.ConfigFileWriteResult> configFileWrite(
@@ -3833,6 +3576,258 @@ class ZanshinWorker {
       ConfigGcDeleteCommand(commandId: _correlator.allocateId(), configDirs: configDirs),
     );
     return repo_ffi_config.decodeConfigGcResultEnvelopeInternal(bytes);
+  }
+
+  void _onResponse(dynamic msg) {
+    if (msg is! (int, WorkerResponse)) {
+      _log.warning('ZanshinWorker: unexpected response type');
+      return;
+    }
+    final (int id, WorkerResponse response) = msg;
+    _correlator.resolve(id, response);
+  }
+
+  void _onEvent(dynamic msg) {
+    if (msg is _NetworkHandleAnnouncement) {
+      _announcedHandles[msg.commandId] = msg.handleId;
+      return;
+    }
+    if (msg is! RepoEvent) {
+      _log.warning('ZanshinWorker: unexpected event type');
+      return;
+    }
+    _eventsController.add(msg);
+  }
+
+  void _onWorkerDeath(Object cause) {
+    if (_closed) {
+      return;
+    }
+    _log.warning('ZanshinWorker: worker died unexpectedly');
+    _closed = true;
+    // FFI-only, any-isolate-safe (AD-2 exemption): the worker cannot cooperate
+    // in an unexpected death, so main clears the sink itself — BEFORE the
+    // kill: events::dispatch holds the sink lock across the callback
+    // invocation, so once unregister returns no in-flight dispatch can still
+    // reach the callable, and the kill below cannot race a delivery. Any
+    // dispatch thread still holding an open session from the dead worker now
+    // hits an empty sink and drops; the event-in-flight-at-the-instant-of-death
+    // residual race is documented as accepted (docs/ffi-abi.md "Async events").
+    unregisterEventSink();
+    // Kill the worker: with errorsAreFatal:false an uncaught worker error is
+    // reported but does NOT terminate the isolate, so without this the "dead"
+    // worker would keep running and leak its FFI handles. Idempotent — the
+    // _closed guard above prevents a double kill via close().
+    _isolate.kill(priority: Isolate.immediate);
+    _correlator.failAll(cause);
+    _teardown();
+  }
+
+  // Exit-port handler once the handshake is done: the exit event is the proof
+  // the isolate actually terminated (naturally, via the graceful-close
+  // backstop kill, or via _onWorkerDeath's kill).
+  void _onExitEvent() {
+    if (!_exited.isCompleted) {
+      _exited.complete();
+    }
+    if (_closed) {
+      // Graceful close (or post-death teardown already ran): finish the exit-
+      // port cleanup that _teardown deferred so this event could be observed.
+      _exitSub?.cancel().ignore();
+      _exitSub = null;
+      _exitPort.close();
+      return;
+    }
+    _onWorkerDeath(StateError('Worker isolate exited unexpectedly'));
+  }
+
+  void _teardown() {
+    // Cancel before closing ports; port close also ends subscriptions implicitly.
+    _responseSub?.cancel().ignore();
+    _eventSub?.cancel().ignore();
+    _errorSub?.cancel().ignore();
+    _responseSub = null;
+    _eventSub = null;
+    _errorSub = null;
+    _responsePort.close();
+    _eventPort.close();
+    _errorPort.close();
+    _eventsController.close().ignore();
+    if (_exited.isCompleted) {
+      _exitSub?.cancel().ignore();
+      _exitSub = null;
+      _exitPort.close();
+    }
+    // else: _onExitEvent completes _exited on the isolate's exit event and
+    // closes the exit port itself — keeping it open until then is what lets
+    // tests observe that the isolate is actually gone (AC 15/15b).
+  }
+
+  /// Sends a network call's command through [start] and wraps it as a
+  /// [NetworkOperation] (Story 9.52): its `progress` is [events] filtered by
+  /// [operation] and the handle id [handleId] answers, subscribed BEFORE the
+  /// command goes out so no event is missed. A closed worker fails the result
+  /// with a [StateError], as every command's future does.
+  NetworkOperation<T> _networkOperation<T>({
+    required int commandId,
+    required String operation,
+    required int? Function() handleId,
+    required Future<T> Function() start,
+  }) {
+    final progress = StreamController<ProgressEvent>();
+    final StreamSubscription<RepoEvent> subscription = _eventsController.stream.listen((event) {
+      if (event is ProgressEvent && event.operation == operation && event.handleId == handleId()) {
+        progress.add(event);
+      }
+    });
+    final Future<T> result = Future.sync(start);
+    var done = false;
+    result.whenComplete(() {
+      done = true;
+      _announcedHandles.remove(commandId);
+      subscription.cancel().ignore();
+      progress.close().ignore();
+    }).ignore();
+    return NetworkOperation<T>(
+      result: result,
+      progress: progress.stream,
+      cancel: () => done ? Future<void>.value() : _cancelNetwork(commandId),
+    );
+  }
+
+  Future<void> _cancelNetwork(int targetCommandId) async {
+    if (_closed) {
+      return;
+    }
+    await _sendCommand(
+      NetworkCancelCommand(commandId: _correlator.allocateId(), targetCommandId: targetCommandId),
+    ).then<void>(
+      (_) {},
+      // The worker closed or died before it answered: nothing is left to cancel.
+      onError: (Object _) {},
+    );
+  }
+
+  /// A creation's reply: the [CreatedRepoHandle] with the report its ok
+  /// envelope carries (Story 9.33), or the refusal as [ZanshinFfiException].
+  CreatedRepoHandle _createdOrThrow(WorkerResponse response) {
+    switch (response) {
+      case HandleResult(:final int handleId, :final Uint8List bytes):
+        final repo_ffi_precondition.CreationReport report = repo_ffi_precondition.decodeCreationReportInternal(bytes);
+        return CreatedRepoHandle(
+          this,
+          handleId,
+          warnings: report.warnings,
+          precondition: report.precondition,
+          trackableRemoteBookmarks: report.trackableRemoteBookmarks,
+        );
+      case BufferResult(:final Uint8List bytes):
+        throw _envelopeToException(bytes);
+      case TransferResult():
+        throw StateError('a creation received TransferResult — only GraphTopologyCommand replies with one');
+      case GraphLayoutResult():
+        throw StateError('a creation received GraphLayoutResult — only GraphLayoutCommand replies with one');
+    }
+  }
+
+  Uint8List _recordPrecondition(WorkerCommand cmd, Uint8List bytes) {
+    if (cmd case HandleScopedCommand(:final int handleId)) {
+      final repo_ffi_precondition.Precondition? p = repo_ffi_precondition.decodeEnvelopePreconditionInternal(bytes);
+      if (p != null) {
+        _lastPreconditions[handleId] = p;
+      }
+    }
+    return bytes;
+  }
+
+  Future<WorkerResponse> _sendCommand(WorkerCommand cmd) {
+    if (_closed) {
+      throw StateError('Worker is closed');
+    }
+    final Future<WorkerResponse> future = _correlator.register(cmd.commandId);
+    _commandPort.send(cmd);
+    return future;
+  }
+
+  Future<void> _doClose() async {
+    _closed = true;
+
+    // Sent directly (bypassing _sendCommand's now-true _closed guard) so the
+    // shutdown handshake itself isn't blocked by the flag it just set.
+    final int shutdownId = _correlator.allocateId();
+    final Future<WorkerResponse> ack = _correlator.register(shutdownId);
+    _commandPort.send(ShutdownCommand(commandId: shutdownId));
+    try {
+      await ack.timeout(_shutdownAckTimeout);
+    } catch (_) {
+      // Timeout, or the worker died mid-shutdown — the kill() backstop below
+      // covers both; there is nothing more to wait for.
+    }
+
+    _isolate.kill(priority: Isolate.immediate);
+    // On the ack-timeout path the worker never processed ShutdownCommand: its
+    // sink is still registered and its sessions' dispatch threads still live —
+    // the killed isolate's callable must not stay reachable. Clear the sink
+    // from main (unconditional-clear is designed for exactly this any-isolate
+    // cleanup, AD-2 exemption); a no-op after a graceful ack.
+    unregisterEventSink();
+    _correlator.failAll(StateError('Worker is closed'));
+    _teardown();
+  }
+
+  Future<repo_ffi_workspace.WorkspaceRemoveResult> _workspaceRemove(
+    int handleId,
+    List<String> names, {
+    required bool remove,
+  }) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNuls(names, 'names');
+    final Uint8List bytes = await send(
+      WorkspaceRemoveCommand(commandId: _correlator.allocateId(), handleId: handleId, names: names, remove: remove),
+    );
+    return repo_ffi_workspace.decodeWorkspaceRemoveEnvelopeInternal(bytes);
+  }
+
+  Future<repo_ffi_mutate.MutationResult> _bookmarkTrack(
+    int handleId,
+    List<String> names,
+    List<String> remotes, {
+    required bool untrack,
+  }) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNuls(names, 'names');
+    rejectInteriorNuls(remotes, 'remotes');
+    final Uint8List bytes = await send(
+      BookmarkTrackCommand(
+        commandId: _correlator.allocateId(),
+        handleId: handleId,
+        names: names,
+        remotes: remotes,
+        untrack: untrack,
+      ),
+    );
+    return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
+  }
+
+  Future<repo_ffi_mutate.MutationResult> _tagTrack(
+    int handleId,
+    List<String> names,
+    List<String> remotes, {
+    required bool untrack,
+  }) async {
+    // See [bookmarkCreate] for why this guard is on the calling side.
+    rejectInteriorNuls(names, 'names');
+    rejectInteriorNuls(remotes, 'remotes');
+    final Uint8List bytes = await send(
+      TagTrackCommand(
+        commandId: _correlator.allocateId(),
+        handleId: handleId,
+        names: names,
+        remotes: remotes,
+        untrack: untrack,
+      ),
+    );
+    return repo_ffi_mutate.decodeMutationResultEnvelopeInternal(bytes);
   }
 }
 
@@ -5839,16 +5834,6 @@ final class _NetworkScheduler {
         .ignore();
   }
 
-  void _drain(int handleId) {
-    final Queue<WorkerCommand>? queue = _waiting[handleId];
-    while (queue != null && queue.isNotEmpty && !_busy.contains(handleId)) {
-      _dispatch(queue.removeFirst());
-    }
-    if (queue != null && queue.isEmpty) {
-      _waiting.remove(handleId);
-    }
-  }
-
   /// Cancels the network call of [targetCommandId]: its token if it runs, else
   /// — when it waits in a queue — the token it will start with. Otherwise a
   /// no-op (finished, unknown, or not a network call).
@@ -5880,6 +5865,16 @@ final class _NetworkScheduler {
       shutdown();
     } else {
       _whenIdle = shutdown;
+    }
+  }
+
+  void _drain(int handleId) {
+    final Queue<WorkerCommand>? queue = _waiting[handleId];
+    while (queue != null && queue.isNotEmpty && !_busy.contains(handleId)) {
+      _dispatch(queue.removeFirst());
+    }
+    if (queue != null && queue.isEmpty) {
+      _waiting.remove(handleId);
     }
   }
 }

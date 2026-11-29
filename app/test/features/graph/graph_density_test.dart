@@ -13,8 +13,6 @@ import '../../../widgetbook/graph/graph_recordings.g.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 
-Finder _cardOf(int node) => find.byWidgetPredicate((w) => w is GraphCard && w.node == node, skipOffstage: false);
-
 void main() {
   setUpIconRegistry();
 
@@ -47,3 +45,5 @@ void main() {
     expect(await measure(ZsDensity.balanced), (68, 2 * (68 + 54)));
   });
 }
+
+Finder _cardOf(int node) => find.byWidgetPredicate((w) => w is GraphCard && w.node == node, skipOffstage: false);

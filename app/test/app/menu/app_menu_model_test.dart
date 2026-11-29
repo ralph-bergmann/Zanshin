@@ -48,9 +48,9 @@ const _base = 'pppppppprrrrrrrr';
 /// A session that counts its refreshes and records its opens instead of opening.
 class _Session extends ProjectSession {
   _Session(ProjectRegistry registry) : super(registry: registry, repos: FakeProjectRepos());
+  final opens = <String>[];
 
   var refreshes = 0;
-  final opens = <String>[];
 
   /// The open repository the menu sees, when set.
   ProjectRepo? openRepo;
@@ -69,11 +69,11 @@ class _Session extends ProjectSession {
 }
 
 class _WindowActions implements AppWindowActions {
+  final settings = <SettingsTarget?>[];
+
   var projects = 0;
   var configurations = 0;
   var pushes = 0;
-
-  final settings = <SettingsTarget?>[];
 
   @override
   Future<void> openProjects() async => projects++;
@@ -122,219 +122,6 @@ class _GraphActions implements GraphActions {
     numRebased: 0,
     skippedPaths: const <SkippedPath>[],
   );
-}
-
-/// A window's stand-in content: a sheet while [sheet] says so, and a text field when [field] is given.
-Widget _content(ValueNotifier<bool> sheet, {FocusNode? field, TextEditingController? text}) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: ValueListenableBuilder<bool>(
-    valueListenable: sheet,
-    builder: (context, show, _) =>
-        // The test window's view is unbounded; the sheet fills its parent.
-        SizedBox(
-          width: 400,
-          height: 300,
-          child: Stack(
-            children: <Widget>[
-              if (field != null)
-                EditableText(
-                  controller: text!,
-                  focusNode: field,
-                  style: const TextStyle(),
-                  cursorColor: const Color(0xFF000000),
-                  backgroundCursorColor: const Color(0xFF000000),
-                ),
-              if (show) ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox()),
-            ],
-          ),
-        ),
-  ),
-);
-
-/// Records what [PlatformMenuBar] hands the platform, instead of the channel.
-class _MenuDelegate extends PlatformMenuDelegate {
-  _MenuDelegate(this.events);
-
-  final sets = <List<PlatformMenuItem>>[];
-
-  /// The rig's shared log of what reaches the platform, in order.
-  final List<String> events;
-
-  @override
-  void setMenus(List<PlatformMenuItem> topLevelMenus) {
-    sets.add(topLevelMenus);
-    events.add('setMenus');
-  }
-
-  @override
-  void clearMenus() {}
-
-  @override
-  bool debugLockDelegate(BuildContext context) => true;
-
-  @override
-  bool debugUnlockDelegate(BuildContext context) => true;
-}
-
-/// Every item of [items], menus and groups included, depth first.
-Iterable<PlatformMenuItem> _all(List<PlatformMenuItem> items) sync* {
-  for (final item in items) {
-    yield item;
-    if (item is PlatformMenu) {
-      yield* _all(item.menus);
-    } else if (item is PlatformMenuItemGroup) {
-      yield* _all(item.members);
-    }
-  }
-}
-
-/// The plain items' labels of the top menu [menu], in order.
-List<String> _labels(List<PlatformMenuItem> menus, String menu) => <String>[
-  for (final PlatformMenuItem item in _all(
-    (menus.firstWhere((m) => (m as PlatformMenu).label == menu) as PlatformMenu).menus,
-  ))
-    if (item is! PlatformMenuItemGroup && item is! PlatformProvidedMenuItem) item.label,
-];
-
-class _Rig {
-  late final SettingsStore store;
-  late final _Session session;
-  late final AppWindows windows;
-  late final ActiveWindowTracker tracker;
-  late final AppMenuModel menu;
-  final graph = ActiveGraph();
-  final shell = RecordingShell();
-  final projectsSearch = ProjectsSearchFocus();
-  final factory = FakeWindowFactory();
-  final actions = _WindowActions();
-  final mainSheet = ValueNotifier<bool>(false);
-  final projectsSheet = ValueNotifier<bool>(false);
-  final closes = <String>[];
-  final urls = <Uri>[];
-  GraphViewModel? model;
-  GraphPreferences? preferences;
-  ScriptedGraphSource? source;
-  _GraphActions? graphActions;
-  var searches = 0;
-
-  /// The text field in the project window.
-  final field = FocusNode(debugLabel: 'field');
-  final text = TextEditingController(text: 'abc');
-
-  /// The menu bar's delegate, when [setUp] mounts the [AppMenuBar].
-  _MenuDelegate? delegate;
-
-  /// `setMenus` and `apply` in the order they reach the platform.
-  final events = <String>[];
-
-  List<PlatformMenuItem> get menus => menu.menus(platformStrings());
-
-  /// The browser opener: records the URLs.
-  Future<void> openUrl(Uri url) async => urls.add(url);
-
-  Future<void> setUp(
-    WidgetTester tester, {
-    List<ProjectEntry> projects = const <ProjectEntry>[],
-    bool menuBar = false,
-  }) async {
-    final Directory dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('app_menu_model_test')))!;
-    addTearDown(() => dir.deleteSync(recursive: true));
-    store = (await tester.runAsync(() async {
-      final SettingsStore store = await SettingsStore.load(File('${dir.path}/settings.json'));
-      await store.update((s) => s.copyWith(projects: ProjectsSettings(projects: projects)));
-      return store;
-    }))!;
-    addTearDown(() => settleSettingsWrites(tester, store));
-    session = _Session(ProjectRegistry(store));
-    addTearDown(session.dispose);
-    windows = AppWindows(createController: factory.call, exitProcess: () async {});
-    tracker = ActiveWindowTracker();
-    ZanshinShellPlatform.instance = shell;
-    addTearDown(shell.close);
-    menu = AppMenuModel(tracker, session, store, graph, projectsSearch, windows, actions, openUrl);
-    addTearDown(() {
-      menu.dispose();
-      graph.dispose();
-      tracker.dispose();
-      field.dispose();
-      text.dispose();
-      for (final key in <String>[mainWindowKey, projectsWindowKey]) {
-        windows.controllerOf(key)?.destroy();
-      }
-    });
-    final WindowEntry main = await windows.create(
-      key: mainWindowKey,
-      title: 'Zanshin',
-      builder: (_) => _content(mainSheet, field: field, text: text),
-    );
-    Widget root = WindowManager(initialWindows: <WindowEntry>[main]);
-    if (menuBar) {
-      final PlatformMenuDelegate original = WidgetsBinding.instance.platformMenuDelegate;
-      WidgetsBinding.instance.platformMenuDelegate = delegate = _MenuDelegate(events);
-      addTearDown(() => WidgetsBinding.instance.platformMenuDelegate = original);
-      root = AppMenuBar(model: menu, child: root);
-    }
-    await tester.pumpWidget(root, wrapWithView: false);
-    await windows.openOrActivate(
-      key: projectsWindowKey,
-      title: projectsWindowTitle,
-      builder: (_) => _content(projectsSheet),
-      dialog: projectsWindowSpec,
-    );
-    await tester.pump();
-    windows.setCloseHandler(mainWindowKey, () async => closes.add(mainWindowKey));
-  }
-
-  /// Reports the window [key] in or out of full screen, as the shell's chrome stream does.
-  void fullScreen(String key, {required bool on}) =>
-      shell.chromeChanges.add((viewId: windows.viewIdOf(key)!, chrome: WindowChrome(fullScreen: on)));
-
-  /// Makes the window [key] the key window.
-  void focus(String key) => tracker.didChangeViewFocus(
-    ViewFocusEvent(
-      viewId: windows.viewIdOf(key)!,
-      state: ViewFocusState.focused,
-      direction: ViewFocusDirection.undefined,
-    ),
-  );
-
-  /// Binds a graph of `_wc` (@) over `_mid` over `_base`.
-  Future<void> bindGraph(
-    WidgetTester tester, {
-    ValueChanged<String>? squash,
-    SyncModel Function(GraphViewModel)? sync,
-  }) async {
-    final ScriptedGraphSource source = this.source = ScriptedGraphSource(
-      respond: (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),
-    );
-    final GraphViewModel model = this.model = GraphViewModel();
-    final GraphPreferences preferences = (this.preferences = GraphPreferences(store))
-      ..init(model, source, actions: graphActions = _GraphActions());
-    menu.graph.value = GraphMenuBinding(
-      model: model,
-      preferences: preferences,
-      focusSearch: () => searches++,
-      squash: squash,
-      sync: sync?.call(model),
-    );
-    await tester.pump();
-  }
-
-  /// Disposes the graph (its minute tick is a timer).
-  void unbindGraph() {
-    menu.graph.value = null;
-    model?.dispose();
-    preferences?.dispose();
-  }
-
-  /// The item [label] below the top menus (so "Edit" is Change › Edit, not the Edit menu).
-  PlatformMenuItem item(String label) => _all(
-    menus.expand((menu) => (menu as PlatformMenu).menus).toList(),
-  ).firstWhere((item) => item.label == label && item is! PlatformMenuItemGroup);
-
-  bool enabled(String label) => item(label).onSelected != null;
-
-  void select(String label) => item(label).onSelected!();
 }
 
 void main() {
@@ -1300,3 +1087,216 @@ void main() {
     rig.unbindGraph();
   });
 }
+
+/// Records what [PlatformMenuBar] hands the platform, instead of the channel.
+class _MenuDelegate extends PlatformMenuDelegate {
+  _MenuDelegate(this.events);
+
+  final sets = <List<PlatformMenuItem>>[];
+
+  /// The rig's shared log of what reaches the platform, in order.
+  final List<String> events;
+
+  @override
+  void setMenus(List<PlatformMenuItem> topLevelMenus) {
+    sets.add(topLevelMenus);
+    events.add('setMenus');
+  }
+
+  @override
+  void clearMenus() {}
+
+  @override
+  bool debugLockDelegate(BuildContext context) => true;
+
+  @override
+  bool debugUnlockDelegate(BuildContext context) => true;
+}
+
+/// A window's stand-in content: a sheet while [sheet] says so, and a text field when [field] is given.
+Widget _content(ValueNotifier<bool> sheet, {FocusNode? field, TextEditingController? text}) => Directionality(
+  textDirection: TextDirection.ltr,
+  child: ValueListenableBuilder<bool>(
+    valueListenable: sheet,
+    builder: (context, show, _) =>
+        // The test window's view is unbounded; the sheet fills its parent.
+        SizedBox(
+          width: 400,
+          height: 300,
+          child: Stack(
+            children: <Widget>[
+              if (field != null)
+                EditableText(
+                  controller: text!,
+                  focusNode: field,
+                  style: const TextStyle(),
+                  cursorColor: const Color(0xFF000000),
+                  backgroundCursorColor: const Color(0xFF000000),
+                ),
+              if (show) ZsSheet(semanticLabel: 'Sheet', onCancel: () {}, child: const SizedBox()),
+            ],
+          ),
+        ),
+  ),
+);
+
+/// Every item of [items], menus and groups included, depth first.
+Iterable<PlatformMenuItem> _all(List<PlatformMenuItem> items) sync* {
+  for (final item in items) {
+    yield item;
+    if (item is PlatformMenu) {
+      yield* _all(item.menus);
+    } else if (item is PlatformMenuItemGroup) {
+      yield* _all(item.members);
+    }
+  }
+}
+
+class _Rig {
+  late final SettingsStore store;
+  late final _Session session;
+  late final AppWindows windows;
+  late final ActiveWindowTracker tracker;
+  late final AppMenuModel menu;
+  final graph = ActiveGraph();
+  final shell = RecordingShell();
+  final projectsSearch = ProjectsSearchFocus();
+  final factory = FakeWindowFactory();
+  final actions = _WindowActions();
+  final mainSheet = ValueNotifier<bool>(false);
+  final projectsSheet = ValueNotifier<bool>(false);
+  final closes = <String>[];
+  final urls = <Uri>[];
+
+  /// The text field in the project window.
+  final field = FocusNode(debugLabel: 'field');
+  final text = TextEditingController(text: 'abc');
+
+  /// `setMenus` and `apply` in the order they reach the platform.
+  final events = <String>[];
+  GraphViewModel? model;
+  GraphPreferences? preferences;
+  ScriptedGraphSource? source;
+  _GraphActions? graphActions;
+  var searches = 0;
+
+  /// The menu bar's delegate, when [setUp] mounts the [AppMenuBar].
+  _MenuDelegate? delegate;
+
+  List<PlatformMenuItem> get menus => menu.menus(platformStrings());
+
+  /// The browser opener: records the URLs.
+  Future<void> openUrl(Uri url) async => urls.add(url);
+
+  Future<void> setUp(
+    WidgetTester tester, {
+    List<ProjectEntry> projects = const <ProjectEntry>[],
+    bool menuBar = false,
+  }) async {
+    final Directory dir = (await tester.runAsync(() => Directory.systemTemp.createTemp('app_menu_model_test')))!;
+    addTearDown(() => dir.deleteSync(recursive: true));
+    store = (await tester.runAsync(() async {
+      final SettingsStore store = await SettingsStore.load(File('${dir.path}/settings.json'));
+      await store.update((s) => s.copyWith(projects: ProjectsSettings(projects: projects)));
+      return store;
+    }))!;
+    addTearDown(() => settleSettingsWrites(tester, store));
+    session = _Session(ProjectRegistry(store));
+    addTearDown(session.dispose);
+    windows = AppWindows(createController: factory.call, exitProcess: () async {});
+    tracker = ActiveWindowTracker();
+    ZanshinShellPlatform.instance = shell;
+    addTearDown(shell.close);
+    menu = AppMenuModel(tracker, session, store, graph, projectsSearch, windows, actions, openUrl);
+    addTearDown(() {
+      menu.dispose();
+      graph.dispose();
+      tracker.dispose();
+      field.dispose();
+      text.dispose();
+      for (final key in <String>[mainWindowKey, projectsWindowKey]) {
+        windows.controllerOf(key)?.destroy();
+      }
+    });
+    final WindowEntry main = await windows.create(
+      key: mainWindowKey,
+      title: 'Zanshin',
+      builder: (_) => _content(mainSheet, field: field, text: text),
+    );
+    Widget root = WindowManager(initialWindows: <WindowEntry>[main]);
+    if (menuBar) {
+      final PlatformMenuDelegate original = WidgetsBinding.instance.platformMenuDelegate;
+      WidgetsBinding.instance.platformMenuDelegate = delegate = _MenuDelegate(events);
+      addTearDown(() => WidgetsBinding.instance.platformMenuDelegate = original);
+      root = AppMenuBar(model: menu, child: root);
+    }
+    await tester.pumpWidget(root, wrapWithView: false);
+    await windows.openOrActivate(
+      key: projectsWindowKey,
+      title: projectsWindowTitle,
+      builder: (_) => _content(projectsSheet),
+      dialog: projectsWindowSpec,
+    );
+    await tester.pump();
+    windows.setCloseHandler(mainWindowKey, () async => closes.add(mainWindowKey));
+  }
+
+  /// Reports the window [key] in or out of full screen, as the shell's chrome stream does.
+  void fullScreen(String key, {required bool on}) =>
+      shell.chromeChanges.add((viewId: windows.viewIdOf(key)!, chrome: WindowChrome(fullScreen: on)));
+
+  /// Makes the window [key] the key window.
+  void focus(String key) => tracker.didChangeViewFocus(
+    ViewFocusEvent(
+      viewId: windows.viewIdOf(key)!,
+      state: ViewFocusState.focused,
+      direction: ViewFocusDirection.undefined,
+    ),
+  );
+
+  /// Binds a graph of `_wc` (@) over `_mid` over `_base`.
+  Future<void> bindGraph(
+    WidgetTester tester, {
+    ValueChanged<String>? squash,
+    SyncModel Function(GraphViewModel)? sync,
+  }) async {
+    final ScriptedGraphSource source = this.source = ScriptedGraphSource(
+      respond: (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),
+    );
+    final GraphViewModel model = this.model = GraphViewModel();
+    final GraphPreferences preferences = (this.preferences = GraphPreferences(store))
+      ..init(model, source, actions: graphActions = _GraphActions());
+    menu.graph.value = GraphMenuBinding(
+      model: model,
+      preferences: preferences,
+      focusSearch: () => searches++,
+      squash: squash,
+      sync: sync?.call(model),
+    );
+    await tester.pump();
+  }
+
+  /// Disposes the graph (its minute tick is a timer).
+  void unbindGraph() {
+    menu.graph.value = null;
+    model?.dispose();
+    preferences?.dispose();
+  }
+
+  /// The item [label] below the top menus (so "Edit" is Change › Edit, not the Edit menu).
+  PlatformMenuItem item(String label) => _all(
+    menus.expand((menu) => (menu as PlatformMenu).menus).toList(),
+  ).firstWhere((item) => item.label == label && item is! PlatformMenuItemGroup);
+
+  bool enabled(String label) => item(label).onSelected != null;
+
+  void select(String label) => item(label).onSelected!();
+}
+
+/// The plain items' labels of the top menu [menu], in order.
+List<String> _labels(List<PlatformMenuItem> menus, String menu) => <String>[
+  for (final PlatformMenuItem item in _all(
+    (menus.firstWhere((m) => (m as PlatformMenu).label == menu) as PlatformMenu).menus,
+  ))
+    if (item is! PlatformMenuItemGroup && item is! PlatformProvidedMenuItem) item.label,
+];

@@ -12,15 +12,6 @@ import 'package:zanshin_core/src/ffi/status.dart' show FileChangeKind;
 import 'package:zanshin_core/src/ffi/warning.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-fbs.HunkKeyObjectBuilder _key(int oldStart, int oldCount, int newStart, int newCount) =>
-    fbs.HunkKeyObjectBuilder(oldStart: oldStart, oldCount: oldCount, newStart: newStart, newCount: newCount);
-
-fbs.HunkLineObjectBuilder _line(fbs.HunkLineKind kind, String text) =>
-    fbs.HunkLineObjectBuilder(kind: kind, text: text);
-
-fbs.SegmentObjectBuilder _segment(fbs.SegmentKind kind, String text) =>
-    fbs.SegmentObjectBuilder(kind: kind, text: text);
-
 void main() {
   test('a diff decodes field by field', () {
     final Diff diff = decodeDiffEnvelope(
@@ -405,3 +396,12 @@ void main() {
     );
   });
 }
+
+fbs.HunkKeyObjectBuilder _key(int oldStart, int oldCount, int newStart, int newCount) =>
+    fbs.HunkKeyObjectBuilder(oldStart: oldStart, oldCount: oldCount, newStart: newStart, newCount: newCount);
+
+fbs.HunkLineObjectBuilder _line(fbs.HunkLineKind kind, String text) =>
+    fbs.HunkLineObjectBuilder(kind: kind, text: text);
+
+fbs.SegmentObjectBuilder _segment(fbs.SegmentKind kind, String text) =>
+    fbs.SegmentObjectBuilder(kind: kind, text: text);

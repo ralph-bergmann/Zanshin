@@ -267,6 +267,81 @@ class CssTokenSheet {
   }
 }
 
+/// [value] of the token [name] as the token layer represents it: a [Color], a [ZsShadowStack], a gradient, a
+/// [ZsGlassFilter] (`none` → null), a [Duration], a curve (a cubic as its four values, `linear` as [Curves.linear]),
+/// a length or em value as a double, a percentage as its number, a plain number as an int or a double, a font
+/// stack as its names joined by `, `, and a type role as `(weight, size, line height, stack)`.
+Object? parseCssValue(String name, String value) {
+  final String v = value.trim();
+  if (name.startsWith('--font-')) {
+    return _stack(v);
+  }
+  if (name.startsWith('--type-')) {
+    final RegExpMatch? m = RegExp(r'^(\d+)\s+([\d.]+)px/([\d.]+)\s+(.+)$').firstMatch(v);
+    if (m == null) {
+      throw FormatException('unparsed type role $name: $v');
+    }
+    return (int.parse(m.group(1)!), double.parse(m.group(2)!), double.parse(m.group(3)!), _stack(m.group(4)!));
+  }
+  if (v == 'none') {
+    return null;
+  }
+  if (v == 'linear') {
+    return Curves.linear;
+  }
+  if (v.startsWith('cubic-bezier(')) {
+    final List<double> c = v.substring(13, v.length - 1).split(',').map((p) => double.parse(p.trim())).toList();
+    return (c.first, c[1], c[2], c[3]);
+  }
+  if (v.startsWith('blur(')) {
+    final RegExpMatch m = RegExp(r'^blur\(([\d.]+)px\) saturate\(([\d.]+)\)$').firstMatch(v)!;
+    return ZsGlassFilter(blur: double.parse(m.group(1)!), saturate: double.parse(m.group(2)!));
+  }
+  if (v.contains('gradient(')) {
+    return _gradient(v);
+  }
+  if (_isColor(v)) {
+    return _color(v);
+  }
+  if (v.contains(' ') && (v.contains('rgba(') || v.contains('#') || v.contains('transparent'))) {
+    return ZsShadowStack(<ZsShadow>[for (final String part in _splitTop(v, ',')) _shadow(part)]);
+  }
+  final RegExpMatch? number = RegExp(r'^(-?[\d.]+)(px|ms|em|%)?$').firstMatch(v);
+  if (number == null) {
+    throw FormatException('unparsed value $name: $v');
+  }
+  final String digits = number.group(1)!;
+  return switch (number.group(2)) {
+    'ms' => Duration(milliseconds: int.parse(digits)),
+    'px' || 'em' || '%' => double.parse(digits),
+    _ => digits.contains('.') ? double.parse(digits) : int.parse(digits),
+  };
+}
+
+/// Compares the DS's resolved tokens [css] with the token layer's [app] for one appearance; every message names the
+/// token, both values and [appearance].
+List<String> compareTokens(Map<String, Object?> css, Map<String, Object?> app, String appearance) => <String>[
+  for (final String name in <String>{...css.keys, ...app.keys})
+    if (!css.containsKey(name))
+      '$name [$appearance]: in the token layer (${_describe(app[name])}) but not in the DS'
+    else if (!app.containsKey(name))
+      '$name [$appearance]: in the DS (${_describe(css[name])}) but not in the token layer'
+    else if (css[name] != app[name])
+      '$name [$appearance]: the DS says ${_describe(css[name])}, the token layer ${_describe(app[name])}',
+];
+
+/// A readable label for [appearance] in messages.
+String appearanceLabel(ZsAppearance appearance) => <String>[
+  appearance.theme.name,
+  appearance.family.name,
+  if (appearance.increasedContrast) 'increased contrast',
+  if (appearance.reduceTransparency) 'reduce transparency',
+  if (appearance.inactive) 'inactive',
+  if (appearance.reduceMotion) 'reduce motion',
+  if (appearance.fullScreen) 'full screen',
+  if (appearance.density != ZsDensity.compact) appearance.density.name,
+].join(', ');
+
 /// [text] with every comment replaced by spaces, so line numbers stay.
 String _stripComments(String text) => text.replaceAllMapped(
   RegExp(r'/\*.*?\*/', dotAll: true),
@@ -472,57 +547,6 @@ String _evaluateCalc(String value) {
   return '${result == result.roundToDouble() ? result.toInt() : result}px';
 }
 
-/// [value] of the token [name] as the token layer represents it: a [Color], a [ZsShadowStack], a gradient, a
-/// [ZsGlassFilter] (`none` → null), a [Duration], a curve (a cubic as its four values, `linear` as [Curves.linear]),
-/// a length or em value as a double, a percentage as its number, a plain number as an int or a double, a font
-/// stack as its names joined by `, `, and a type role as `(weight, size, line height, stack)`.
-Object? parseCssValue(String name, String value) {
-  final String v = value.trim();
-  if (name.startsWith('--font-')) {
-    return _stack(v);
-  }
-  if (name.startsWith('--type-')) {
-    final RegExpMatch? m = RegExp(r'^(\d+)\s+([\d.]+)px/([\d.]+)\s+(.+)$').firstMatch(v);
-    if (m == null) {
-      throw FormatException('unparsed type role $name: $v');
-    }
-    return (int.parse(m.group(1)!), double.parse(m.group(2)!), double.parse(m.group(3)!), _stack(m.group(4)!));
-  }
-  if (v == 'none') {
-    return null;
-  }
-  if (v == 'linear') {
-    return Curves.linear;
-  }
-  if (v.startsWith('cubic-bezier(')) {
-    final List<double> c = v.substring(13, v.length - 1).split(',').map((p) => double.parse(p.trim())).toList();
-    return (c.first, c[1], c[2], c[3]);
-  }
-  if (v.startsWith('blur(')) {
-    final RegExpMatch m = RegExp(r'^blur\(([\d.]+)px\) saturate\(([\d.]+)\)$').firstMatch(v)!;
-    return ZsGlassFilter(blur: double.parse(m.group(1)!), saturate: double.parse(m.group(2)!));
-  }
-  if (v.contains('gradient(')) {
-    return _gradient(v);
-  }
-  if (_isColor(v)) {
-    return _color(v);
-  }
-  if (v.contains(' ') && (v.contains('rgba(') || v.contains('#') || v.contains('transparent'))) {
-    return ZsShadowStack(<ZsShadow>[for (final String part in _splitTop(v, ',')) _shadow(part)]);
-  }
-  final RegExpMatch? number = RegExp(r'^(-?[\d.]+)(px|ms|em|%)?$').firstMatch(v);
-  if (number == null) {
-    throw FormatException('unparsed value $name: $v');
-  }
-  final String digits = number.group(1)!;
-  return switch (number.group(2)) {
-    'ms' => Duration(milliseconds: int.parse(digits)),
-    'px' || 'em' || '%' => double.parse(digits),
-    _ => digits.contains('.') ? double.parse(digits) : int.parse(digits),
-  };
-}
-
 String _stack(String value) => _splitTop(value, ',').map((f) => f.trim().replaceAll('"', '')).join(', ');
 
 bool _isColor(String v) => v.startsWith('#') || v.startsWith('rgba(') || v == 'transparent';
@@ -602,18 +626,6 @@ Object _gradient(String value) {
   );
 }
 
-/// Compares the DS's resolved tokens [css] with the token layer's [app] for one appearance; every message names the
-/// token, both values and [appearance].
-List<String> compareTokens(Map<String, Object?> css, Map<String, Object?> app, String appearance) => <String>[
-  for (final String name in <String>{...css.keys, ...app.keys})
-    if (!css.containsKey(name))
-      '$name [$appearance]: in the token layer (${_describe(app[name])}) but not in the DS'
-    else if (!app.containsKey(name))
-      '$name [$appearance]: in the DS (${_describe(css[name])}) but not in the token layer'
-    else if (css[name] != app[name])
-      '$name [$appearance]: the DS says ${_describe(css[name])}, the token layer ${_describe(app[name])}',
-];
-
 /// A colour as CSS writes it; anything else as itself.
 String _describe(Object? value) {
   if (value is! Color) {
@@ -625,15 +637,3 @@ String _describe(Object? value) {
   final int b = (value.b * 255).round();
   return value.a == 1 ? '#${channel(value.r)}${channel(value.g)}${channel(value.b)}' : 'rgba($r,$g,$b,${value.a})';
 }
-
-/// A readable label for [appearance] in messages.
-String appearanceLabel(ZsAppearance appearance) => <String>[
-  appearance.theme.name,
-  appearance.family.name,
-  if (appearance.increasedContrast) 'increased contrast',
-  if (appearance.reduceTransparency) 'reduce transparency',
-  if (appearance.inactive) 'inactive',
-  if (appearance.reduceMotion) 'reduce motion',
-  if (appearance.fullScreen) 'full screen',
-  if (appearance.density != ZsDensity.compact) appearance.density.name,
-].join(', ');

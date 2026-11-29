@@ -21,43 +21,6 @@ import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-/// Makes [dir] a Git repository with one commit on `main` — the input `convert`
-/// turns into a colocated workspace.
-Future<void> _gitWithCommit(Directory dir) async {
-  await _git(dir, ['init', '-b', 'main']);
-  await _git(dir, ['config', 'user.email', 'test@test.invalid']);
-  await _git(dir, ['config', 'user.name', 'Test']);
-  File('${dir.path}/README').writeAsStringSync('init');
-  await _git(dir, ['add', '.']);
-  await _git(dir, ['commit', '-m', 'init', '--no-gpg-sign']);
-}
-
-Future<void> _git(Directory dir, List<String> args) async {
-  final ProcessResult result = await Process.run('git', ['-C', dir.path, ...args]);
-  if (result.exitCode != 0) {
-    throw StateError('git ${args.join(' ')} failed: ${result.stderr}');
-  }
-}
-
-Future<void> _chmod(String mode, String path) async {
-  final ProcessResult result = await Process.run('chmod', [mode, path]);
-  if (result.exitCode != 0) {
-    throw StateError('chmod $mode failed: ${result.stderr}');
-  }
-}
-
-/// The [ZanshinFfiException] [call] fails with.
-Future<ZanshinFfiException> _thrown(Future<Object?> call) async {
-  try {
-    await call;
-  } on ZanshinFfiException catch (e) {
-    return e;
-  }
-  fail('the call must fail with a ZanshinFfiException');
-}
-
-List<String> _codes(List<ZanshinWarning> warnings) => [for (final ZanshinWarning w in warnings) w.code];
-
 void main() {
   group('Story 9.35 error reports (real cdylib)', () {
     late ZanshinWorker worker;
@@ -225,3 +188,40 @@ void main() {
     });
   });
 }
+
+/// Makes [dir] a Git repository with one commit on `main` — the input `convert`
+/// turns into a colocated workspace.
+Future<void> _gitWithCommit(Directory dir) async {
+  await _git(dir, ['init', '-b', 'main']);
+  await _git(dir, ['config', 'user.email', 'test@test.invalid']);
+  await _git(dir, ['config', 'user.name', 'Test']);
+  File('${dir.path}/README').writeAsStringSync('init');
+  await _git(dir, ['add', '.']);
+  await _git(dir, ['commit', '-m', 'init', '--no-gpg-sign']);
+}
+
+Future<void> _git(Directory dir, List<String> args) async {
+  final ProcessResult result = await Process.run('git', ['-C', dir.path, ...args]);
+  if (result.exitCode != 0) {
+    throw StateError('git ${args.join(' ')} failed: ${result.stderr}');
+  }
+}
+
+Future<void> _chmod(String mode, String path) async {
+  final ProcessResult result = await Process.run('chmod', [mode, path]);
+  if (result.exitCode != 0) {
+    throw StateError('chmod $mode failed: ${result.stderr}');
+  }
+}
+
+/// The [ZanshinFfiException] [call] fails with.
+Future<ZanshinFfiException> _thrown(Future<Object?> call) async {
+  try {
+    await call;
+  } on ZanshinFfiException catch (e) {
+    return e;
+  }
+  fail('the call must fail with a ZanshinFfiException');
+}
+
+List<String> _codes(List<ZanshinWarning> warnings) => [for (final ZanshinWarning w in warnings) w.code];

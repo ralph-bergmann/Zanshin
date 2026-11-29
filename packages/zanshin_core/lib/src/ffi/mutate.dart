@@ -20,35 +20,6 @@ import 'warning.dart';
 // their decoders. `dart:ffi` stays inside `ffi/` — only the worker isolate calls
 // these adapters.
 
-// ── Request-buffer helpers ───────────────────────────────────────────────────
-
-/// Build a `ChangeIdList` `FlatBuffers` request buffer for [ids] — plus, for
-/// `zanshin_new_change` only, [insertAfter] / [insertBefore] (Story 9.48) and
-/// [revsets] (Story 10.44 closing run) — and hand it to [fn] through
-/// [withRequestBytes].
-///
-/// [kind] tags the buffer for ONE wrapper: this single table is read by both
-/// `zanshin_new_change` (as `parents`) and `zanshin_abandon` (as `change_ids`),
-/// and Rust refuses a buffer whose tag is not its own — so mis-routing it can no
-/// longer abandon the commits the caller named as parents.
-T _withChangeIdListBytes<T>(
-  fbs.RequestKind kind,
-  List<String> ids,
-  T Function(ffi.Pointer<ffi.Uint8>, int) fn, {
-  List<String>? insertAfter,
-  List<String>? insertBefore,
-  List<String>? revsets,
-}) => withRequestBytes(
-  fbs.ChangeIdListObjectBuilder(
-    kind: kind,
-    changeIds: ids,
-    insertAfter: insertAfter,
-    insertBefore: insertBefore,
-    revsets: revsets,
-  ).toBytes(),
-  fn,
-);
-
 // ── FFI adapters ──────────────────────────────────────────────────────────────
 
 /// Call `zanshin_describe` with the raw `u64` handle, [changeId], and
@@ -352,6 +323,16 @@ MutationResult decodeMutationResultEnvelope(Uint8List bytes) => _decodeMutationR
 /// Internal decoder used by production code in `isolate.dart`.
 MutationResult decodeMutationResultEnvelopeInternal(Uint8List bytes) => _decodeMutationResultEnvelope(bytes);
 
+/// Decode an `AbsorbResult` `Envelope` buffer into an [AbsorbResult].
+///
+/// Exposed for decode-contract tests with synthetic buffers; production calls
+/// go through `ZanshinWorker.absorb`.
+@visibleForTesting
+AbsorbResult decodeAbsorbResultEnvelope(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
+
+/// Internal decoder used by production code in `isolate.dart`.
+AbsorbResult decodeAbsorbResultEnvelopeInternal(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
+
 MutationResult _decodeMutationResultEnvelope(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -366,16 +347,6 @@ MutationResult _decodeMutationResultEnvelope(Uint8List bytes) {
   }
   return decodeMutationResultInternal(payload, warnings: decodeEnvelopeWarningsInternal(env));
 }
-
-/// Decode an `AbsorbResult` `Envelope` buffer into an [AbsorbResult].
-///
-/// Exposed for decode-contract tests with synthetic buffers; production calls
-/// go through `ZanshinWorker.absorb`.
-@visibleForTesting
-AbsorbResult decodeAbsorbResultEnvelope(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
-
-/// Internal decoder used by production code in `isolate.dart`.
-AbsorbResult decodeAbsorbResultEnvelopeInternal(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
 
 AbsorbResult _decodeAbsorbResultEnvelope(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
@@ -401,3 +372,32 @@ AbsorbResult _decodeAbsorbResultEnvelope(Uint8List bytes) {
     warnings: decodeEnvelopeWarningsInternal(env),
   );
 }
+
+// ── Request-buffer helpers ───────────────────────────────────────────────────
+
+/// Build a `ChangeIdList` `FlatBuffers` request buffer for [ids] — plus, for
+/// `zanshin_new_change` only, [insertAfter] / [insertBefore] (Story 9.48) and
+/// [revsets] (Story 10.44 closing run) — and hand it to [fn] through
+/// [withRequestBytes].
+///
+/// [kind] tags the buffer for ONE wrapper: this single table is read by both
+/// `zanshin_new_change` (as `parents`) and `zanshin_abandon` (as `change_ids`),
+/// and Rust refuses a buffer whose tag is not its own — so mis-routing it can no
+/// longer abandon the commits the caller named as parents.
+T _withChangeIdListBytes<T>(
+  fbs.RequestKind kind,
+  List<String> ids,
+  T Function(ffi.Pointer<ffi.Uint8>, int) fn, {
+  List<String>? insertAfter,
+  List<String>? insertBefore,
+  List<String>? revsets,
+}) => withRequestBytes(
+  fbs.ChangeIdListObjectBuilder(
+    kind: kind,
+    changeIds: ids,
+    insertAfter: insertAfter,
+    insertBefore: insertBefore,
+    revsets: revsets,
+  ).toBytes(),
+  fn,
+);

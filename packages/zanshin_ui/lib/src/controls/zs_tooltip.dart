@@ -253,20 +253,6 @@ class _TooltipFocus {
     }
   }
 
-  /// Hides the bubble without its fade. A fading bubble still counts as open to `RawTooltip`, which then shows the
-  /// next hovered tooltip without its delay; RawTooltip has no such call, so the bubble's controller (the parent of
-  /// its curved animation) is set to 0, which ends the tooltip as dismissed.
-  void _hideNow() {
-    _hideTimer?.cancel();
-    _shownByFocus = false;
-    final Animation<double>? watched = _watched;
-    if (watched is CurvedAnimation && watched.parent is AnimationController) {
-      (watched.parent as AnimationController).value = 0;
-    } else {
-      RawTooltip.dismissAllToolTips();
-    }
-  }
-
   /// Shows the tooltip after [delay] when focus arrives inside the control, and hides it when focus leaves.
   void handleFocusChange(bool focused, Duration delay) {
     _focusTimer?.cancel();
@@ -296,6 +282,20 @@ class _TooltipFocus {
       }
     }
     return animation;
+  }
+
+  /// Hides the bubble without its fade. A fading bubble still counts as open to `RawTooltip`, which then shows the
+  /// next hovered tooltip without its delay; RawTooltip has no such call, so the bubble's controller (the parent of
+  /// its curved animation) is set to 0, which ends the tooltip as dismissed.
+  void _hideNow() {
+    _hideTimer?.cancel();
+    _shownByFocus = false;
+    final Animation<double>? watched = _watched;
+    if (watched is CurvedAnimation && watched.parent is AnimationController) {
+      (watched.parent as AnimationController).value = 0;
+    } else {
+      RawTooltip.dismissAllToolTips();
+    }
   }
 
   void _onStatus(AnimationStatus status) {

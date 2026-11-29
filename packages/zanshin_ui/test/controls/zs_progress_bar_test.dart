@@ -11,18 +11,6 @@ import 'package:zanshin_ui/src/design/zs_motion.dart';
 import '../helpers/controls.dart';
 import '../helpers/zs_host.dart';
 
-Widget _bar({double? value, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
-  ZsProgressBar(value: value, label: 'Fetching', identifier: 'bar'),
-  appearance: appearance,
-);
-
-/// Matches the fill: a `drawRRect` of [color] [width] wide (within a pixel).
-PaintPatternPredicate _fill(Color color, double width) =>
-    (method, arguments) =>
-        method == #drawRRect &&
-        sameColor((arguments[1] as Paint).color, color) &&
-        ((arguments.first as RRect).width - width).abs() < 1;
-
 void main() {
   const ZsColors c = ZsColors.night;
 
@@ -110,3 +98,15 @@ void main() {
     handle.dispose();
   });
 }
+
+Widget _bar({double? value, ZsAppearance appearance = const ZsAppearance()}) => zsHost(
+  ZsProgressBar(value: value, label: 'Fetching', identifier: 'bar'),
+  appearance: appearance,
+);
+
+/// Matches the fill: a `drawRRect` of [color] [width] wide (within a pixel).
+PaintPatternPredicate _fill(Color color, double width) =>
+    (method, arguments) =>
+        method == #drawRRect &&
+        sameColor((arguments[1] as Paint).color, color) &&
+        ((arguments.first as RRect).width - width).abs() < 1;

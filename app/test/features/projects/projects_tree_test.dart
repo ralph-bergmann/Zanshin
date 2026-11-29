@@ -22,14 +22,6 @@ const _registry = ProjectsSettings(
   ],
 );
 
-/// The visible rows as `<depth>:<name>`.
-List<String> _shown(List<TreeSliverNode<ProjectsItem>> roots) => <String>[
-  for (final ProjectsRow row in visibleRows(roots)) '${row.depth}:${row.node.content.name}',
-];
-
-TreeSliverNode<ProjectsItem> _node(List<TreeSliverNode<ProjectsItem>> roots, String name) =>
-    visibleRows(roots).firstWhere((row) => row.node.content.name == name).node;
-
 void main() {
   group('projectsTree', () {
     test('every parent in registry order, groups before projects on a tie, groups expanded by default', () {
@@ -165,3 +157,11 @@ void main() {
     expect(shellQuote("/Users/me/it's"), r"'/Users/me/it'\''s'");
   });
 }
+
+/// The visible rows as `<depth>:<name>`.
+List<String> _shown(List<TreeSliverNode<ProjectsItem>> roots) => <String>[
+  for (final ProjectsRow row in visibleRows(roots)) '${row.depth}:${row.node.content.name}',
+];
+
+TreeSliverNode<ProjectsItem> _node(List<TreeSliverNode<ProjectsItem>> roots, String name) =>
+    visibleRows(roots).firstWhere((row) => row.node.content.name == name).node;

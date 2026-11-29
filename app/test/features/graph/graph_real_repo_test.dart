@@ -29,21 +29,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/shell_host.dart';
 import '../../helpers/word_marks.dart';
 
-Finder _cardOf(String key) =>
-    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
-
-/// Alternates real time and pumps until [done] holds, at most 15 s of real time.
-Future<void> _settle(WidgetTester tester, bool Function() done) async {
-  final watch = Stopwatch()..start();
-  while (!done() && watch.elapsed < const Duration(seconds: 15)) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-    // Fake time too: the content pages wait for the scroll to settle.
-    await tester.pump(const Duration(milliseconds: 20));
-  }
-  expect(done(), isTrue);
-  await tester.pump();
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -219,4 +204,19 @@ void main() {
       dir.deleteSync(recursive: true);
     });
   });
+}
+
+Finder _cardOf(String key) =>
+    find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
+
+/// Alternates real time and pumps until [done] holds, at most 15 s of real time.
+Future<void> _settle(WidgetTester tester, bool Function() done) async {
+  final watch = Stopwatch()..start();
+  while (!done() && watch.elapsed < const Duration(seconds: 15)) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    // Fake time too: the content pages wait for the scroll to settle.
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(done(), isTrue);
+  await tester.pump();
 }

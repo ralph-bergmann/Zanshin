@@ -13,47 +13,6 @@ import 'package:zanshin_core/src/ffi/change.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
 import 'package:zanshin_core/src/worker/responses.dart';
 
-fbs.SignatureObjectBuilder _makeSignatureBuilder({
-  String name = 'Alice',
-  String email = 'alice@example.com',
-  int timestampMillis = 1_700_000_000_000,
-  int tzOffsetMinutes = 60,
-}) => fbs.SignatureObjectBuilder(
-  name: name,
-  email: email,
-  timestampMillis: timestampMillis,
-  tzOffsetMinutes: tzOffsetMinutes,
-);
-
-fbs.ChangeObjectBuilder _makeChangeBuilder({
-  String id = 'qpvuntsm',
-  String commitId = 'aabbccdd1122',
-  List<String> parents = const ['parent111', 'parent222'],
-  String description = 'my feature',
-  bool isSigned = true,
-  fbs.ConflictState conflict = fbs.ConflictState.Clean,
-  List<String>? conflictedPaths,
-  bool isAnonymous = false,
-  bool divergent = true,
-}) => fbs.ChangeObjectBuilder(
-  id: id,
-  commitId: commitId,
-  parents: parents,
-  description: description,
-  author: _makeSignatureBuilder(),
-  committer: _makeSignatureBuilder(
-    name: 'Bob',
-    email: 'bob@example.com',
-    timestampMillis: 1_700_001_000_000,
-    tzOffsetMinutes: 0,
-  ),
-  isSigned: isSigned,
-  conflict: conflict,
-  conflictedPaths: conflictedPaths,
-  isAnonymous: isAnonymous,
-  divergent: divergent,
-);
-
 void main() {
   group('decodeChangeEnvelope decode contract', () {
     test('throws ZanshinFfiException on error envelope', () {
@@ -152,3 +111,44 @@ void main() {
     });
   });
 }
+
+fbs.SignatureObjectBuilder _makeSignatureBuilder({
+  String name = 'Alice',
+  String email = 'alice@example.com',
+  int timestampMillis = 1_700_000_000_000,
+  int tzOffsetMinutes = 60,
+}) => fbs.SignatureObjectBuilder(
+  name: name,
+  email: email,
+  timestampMillis: timestampMillis,
+  tzOffsetMinutes: tzOffsetMinutes,
+);
+
+fbs.ChangeObjectBuilder _makeChangeBuilder({
+  String id = 'qpvuntsm',
+  String commitId = 'aabbccdd1122',
+  List<String> parents = const ['parent111', 'parent222'],
+  String description = 'my feature',
+  bool isSigned = true,
+  fbs.ConflictState conflict = fbs.ConflictState.Clean,
+  List<String>? conflictedPaths,
+  bool isAnonymous = false,
+  bool divergent = true,
+}) => fbs.ChangeObjectBuilder(
+  id: id,
+  commitId: commitId,
+  parents: parents,
+  description: description,
+  author: _makeSignatureBuilder(),
+  committer: _makeSignatureBuilder(
+    name: 'Bob',
+    email: 'bob@example.com',
+    timestampMillis: 1_700_001_000_000,
+    tzOffsetMinutes: 0,
+  ),
+  isSigned: isSigned,
+  conflict: conflict,
+  conflictedPaths: conflictedPaths,
+  isAnonymous: isAnonymous,
+  divergent: divergent,
+);

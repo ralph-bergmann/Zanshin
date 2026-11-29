@@ -204,6 +204,9 @@ class InspectorViewModel extends ChangeNotifier {
     if (draft.details.isNotEmpty) draft.details,
   ];
 
+  /// A renamed [file]'s source path; null for every other kind.
+  static String? _renameSource(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
+
   /// The graph whose selection it shows; its runner runs the actions.
   final GraphViewModel graph;
 
@@ -219,11 +222,28 @@ class InspectorViewModel extends ChangeNotifier {
 
   final InspectorViewedStore _viewedStore;
   final Set<String> _viewed;
-  DiffLayoutSetting _layout;
-  DiffFileListSetting _fileList;
 
   // The tree's collapsed folders, by path; for the session only.
   final _collapsed = <String>{};
+
+  // Each draft with its base: the description shown when it was first kept.
+  final _drafts = <String, ({InspectorDraft draft, String base})>{};
+  final _open = <String>{};
+
+  /// The action row's Squash menu.
+  final squashMenu = ZsMenuController();
+
+  /// The ref chips' menus, by chip ([chipMenu]).
+  final _chipMenus = <String, ZsMenuController>{};
+
+  // The composer (Story 10.25): the checked paths of [_key] (set up once per key by the first read), the drafts per key.
+  // Story 10.26: [_partial] holds the files picked by sections and mode — never empty, never full, never in [_picked].
+  final _picked = <String>{};
+  final _partial = <String, ({Set<HunkKey> keys, bool mode})>{};
+  final _composerDrafts = <String, InspectorDraft>{};
+
+  DiffLayoutSetting _layout;
+  DiffFileListSetting _fileList;
   bool _wordMarks;
   DiffWhitespaceSetting _whitespace;
   DiffContext _context = (lines: 3, fromRepo: false);
@@ -254,23 +274,10 @@ class InspectorViewModel extends ChangeNotifier {
   ChangeActions? _actions;
   ZanshinFfiException? _error;
   var _loading = false;
-  // Each draft with its base: the description shown when it was first kept.
-  final _drafts = <String, ({InspectorDraft draft, String base})>{};
-  final _open = <String>{};
-
-  /// The action row's Squash menu.
-  final squashMenu = ZsMenuController();
-
-  /// The ref chips' menus, by chip ([chipMenu]).
-  final _chipMenus = <String, ZsMenuController>{};
   var _disposed = false;
 
-  // The composer (Story 10.25): the checked paths of [_key] (set up once per key by the first read), the drafts per key.
-  // Story 10.26: [_partial] holds the files picked by sections and mode — never empty, never full, never in [_picked].
-  final _picked = <String>{};
-  final _partial = <String, ({Set<HunkKey> keys, bool mode})>{};
+  // The key [_picked] was set up for, and the composer's last refusal.
   String? _pickedFor;
-  final _composerDrafts = <String, InspectorDraft>{};
   ZanshinFfiException? _composerError;
 
   // The squash form: the key it was opened for, the combined description's fields, the squash its Save runs and the
@@ -334,8 +341,6 @@ class InspectorViewModel extends ChangeNotifier {
   /// How many listed files are viewed.
   int get viewedCount => _listed.where(isViewed).length;
 
-  List<String> get _listed => <String>[for (final FileChange file in _entry?.fileChanges ?? const []) file.path];
-
   /// The compiled `general.fileMasks`.
   FileMaskMatcher get fileMasks => _masks;
 
@@ -362,17 +367,6 @@ class InspectorViewModel extends ChangeNotifier {
 
   /// The selection's current description, once read.
   String? get description => _entry?.change.description;
-
-  /// The selection's node while it is a mutable, non-root change in the shown layout; else null.
-  ({GraphLayout layout, int node})? get _mutableNode {
-    final String? key = _key;
-    final GraphLayout? layout = graph.layout;
-    final int? node = key == null ? null : layout?.indexOfKey(key);
-    if (node == null || graph.stale != null || node == layout!.rootIndex || layout.isImmutable(node)) {
-      return null;
-    }
-    return (layout: layout, node: node);
-  }
 
   /// Whether the selection is a mutable, non-root change in the shown layout; known before its files are read.
   bool get mutable => _mutableNode != null;
@@ -403,11 +397,6 @@ class InspectorViewModel extends ChangeNotifier {
       return false;
     }
     return at.layout.workingCopyIndex == at.node ? _listed.isNotEmpty : pickedCount > 0;
-  }
-
-  bool get _atWorkingCopy {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    return at != null && at.layout.workingCopyIndex == at.node;
   }
 
   /// Whether the composer runs bare `jj commit` with nothing picked (Story 10.51): on @ with no pick, so a file listed
@@ -469,6 +458,32 @@ class InspectorViewModel extends ChangeNotifier {
     return at != null && at.layout.workingCopyIndex != at.node && allPicked;
   }
 
+  /// What the composer's Discard runs (Story 10.53): `jj restore` of the files picked whole — a rename with its source —
+  /// on @ or `-c` the change; with any partial pick `-i`, the change keeping the tree of everything not picked. Null
+  /// without a pick.
+  GraphRestore? get discardAction => _discard(short: false);
+
+  /// [discardAction]'s command as the composer previews it: the change named by its short id.
+  String? get discardCommand => _discard(short: true)?.command;
+
+  List<String> get _listed => <String>[for (final FileChange file in _entry?.fileChanges ?? const []) file.path];
+
+  /// The selection's node while it is a mutable, non-root change in the shown layout; else null.
+  ({GraphLayout layout, int node})? get _mutableNode {
+    final String? key = _key;
+    final GraphLayout? layout = graph.layout;
+    final int? node = key == null ? null : layout?.indexOfKey(key);
+    if (node == null || graph.stale != null || node == layout!.rootIndex || layout.isImmutable(node)) {
+      return null;
+    }
+    return (layout: layout, node: node);
+  }
+
+  bool get _atWorkingCopy {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    return at != null && at.layout.workingCopyIndex == at.node;
+  }
+
   /// [path]'s summary entry (± and fingerprint); null until the summary is read, after its refusal, and for a path
   /// it does not list.
   FileDiff? summaryOf(String path) => _summary?[path];
@@ -496,45 +511,6 @@ class InspectorViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _readContext() async {
-    final int serial = ++_contextSerial;
-    DiffContext context;
-    try {
-      context = await details.diffContext();
-    } on ZanshinFfiException catch (error) {
-      _log.warning('reading diff.color-words.context refused: ${error.code}');
-      context = (lines: null, fromRepo: false);
-    }
-    if (serial == _contextSerial && context != _context) {
-      _context = context;
-      _notify();
-    }
-  }
-
-  Future<void> _readLegacyBookmarks() async {
-    final int serial = ++_legacySerial;
-    bool? legacy;
-    try {
-      legacy = await details.splitLegacyBookmarks();
-    } on ZanshinFfiException catch (error) {
-      _log.warning('reading split.legacy-bookmark-behavior refused: ${error.code}');
-    }
-    if (serial == _legacySerial && legacy != _legacyBookmarks) {
-      _legacyBookmarks = legacy;
-      _notify();
-    }
-  }
-
-  /// Keeps the shown diff (and what the ignoring read said about it) as the previous one while another loads.
-  void _keepPrevious() {
-    if (_focusedDiff != null) {
-      _previousDiff = _focusedDiff;
-      _previousIgnoring = _focusedIgnoring;
-    }
-    _focusedDiff = null;
-    _focusedIgnoring = null;
-  }
-
   /// Shows [path]'s diff (one read, two while whitespace is ignored); on the focused path after a refusal it reads
   /// again.
   void focus(String path) {
@@ -546,12 +522,6 @@ class InspectorViewModel extends ChangeNotifier {
     _focusError = null;
     _loadFocus();
     _notify();
-  }
-
-  String? _viewedKeyOf(String path) {
-    final String? fingerprint = _summary?[path]?.fingerprint;
-    final String? changeId = _changeId;
-    return fingerprint == null || changeId == null ? null : viewedKey(changeId, path, fingerprint);
   }
 
   /// Whether [path] is marked Viewed with its current fingerprint.
@@ -577,68 +547,6 @@ class InspectorViewModel extends ChangeNotifier {
     _showMasked = !_showMasked;
     _focusShown();
     _notify();
-  }
-
-  bool _shown(String path) => _showMasked || !_masks.hides(path);
-
-  /// The shown file nearest [path] in jj's order: the next one, else the previous one; the first one for a path the
-  /// selection does not list; null when none shows.
-  String? _shownNear(String? path) {
-    final List<String> paths = _listed;
-    final int at = path == null ? -1 : paths.indexOf(path);
-    for (int i = at + 1; i < paths.length; i++) {
-      if (_shown(paths[i])) {
-        return paths[i];
-      }
-    }
-    for (int i = at - 1; i >= 0; i--) {
-      if (_shown(paths[i])) {
-        return paths[i];
-      }
-    }
-    return null;
-  }
-
-  /// Moves the focus off a file that got hidden; files shown again after all were hidden focus the first one.
-  void _focusShown() {
-    final String? focused = _focused;
-    if (focused == null) {
-      if (_shownNear(null) case final String first) {
-        focus(first);
-      }
-      return;
-    }
-    if (_shown(focused)) {
-      return;
-    }
-    if (_shownNear(focused) case final String next) {
-      focus(next);
-      return;
-    }
-    _focused = null;
-    _previousDiff = null;
-    _previousIgnoring = null;
-    _loadFocus();
-  }
-
-  void _setViewed(List<String> paths, bool viewed) {
-    var changed = false;
-    for (final path in paths) {
-      final String? key = _viewedKeyOf(path);
-      if (key == null || (_viewed.contains(key) == viewed)) {
-        continue;
-      }
-      if (viewed) {
-        _viewed.add(key);
-      } else {
-        _viewed.remove(key);
-      }
-      changed = true;
-    }
-    if (changed) {
-      _viewedStore.save(_viewed);
-      _notify();
-    }
   }
 
   /// Writes the layout preference (a failed write is swallowed; the store keeps the value).
@@ -724,64 +632,6 @@ class InspectorViewModel extends ChangeNotifier {
     );
   }
 
-  void _settingsChanged() {
-    var changed = false;
-    final GeneralSettings general = settings.value.general;
-    final DiffLayoutSetting layout = general.diffLayout;
-    if (layout != _layout) {
-      _layout = layout;
-      changed = true;
-    }
-    final DiffFileListSetting fileList = general.diffFileList;
-    if (fileList != _fileList) {
-      _fileList = fileList;
-      changed = true;
-    }
-    final List<FileMask> masks = general.fileMasks;
-    if (!listEquals(masks, _masks.masks)) {
-      _masks = FileMaskMatcher(masks);
-      _focusShown();
-      changed = true;
-    }
-    // Another window (or a reset) moved a split.
-    final LayoutSettings layoutSettings = settings.value.layout;
-    final ({double narrow, double wide}) sizes = (
-      narrow: layoutSettings.inspectorFilesHeight,
-      wide: layoutSettings.inspectorFilesWidth,
-    );
-    if (sizes != _sizes) {
-      _sizes = sizes;
-      changed = true;
-    }
-    // The switch only changes the drawing, so the loaded diff stays.
-    final bool wordMarks = general.diffWordMarks;
-    if (wordMarks != _wordMarks) {
-      _wordMarks = wordMarks;
-      changed = true;
-    }
-    // The mode changes the reads: the focused diff loads again, the old one stays meanwhile.
-    final DiffWhitespaceSetting whitespace = general.diffWhitespace;
-    if (whitespace != _whitespace) {
-      _whitespace = whitespace;
-      _reloadFocus();
-      changed = true;
-    }
-    if (changed) {
-      _notify();
-    }
-  }
-
-  // Another writer (a second window of the repo, the cleanup, Settings' reset, the store's limit) changed the marks.
-  void _viewedChanged() {
-    final Set<String> viewed = _viewedStore.load();
-    if (!setEquals(viewed, _viewed)) {
-      _viewed
-        ..clear()
-        ..addAll(viewed);
-      _notify();
-    }
-  }
-
   /// A jj config write may change `diff.color-words.*`: the focused diff loads again, the old one stays meanwhile, and
   /// the context lines and `split.legacy-bookmark-behavior` are read again.
   void configChanged() {
@@ -789,12 +639,6 @@ class InspectorViewModel extends ChangeNotifier {
     unawaited(_readContext());
     unawaited(_readLegacyBookmarks());
     _notify();
-  }
-
-  void _reloadFocus() {
-    _keepPrevious();
-    _focusError = null;
-    _loadFocus();
   }
 
   /// The unchanged lines a gap row of [path] opens (Story 10.43): `-r` the shown diff's commit at its whitespace mode
@@ -816,61 +660,6 @@ class InspectorViewModel extends ChangeNotifier {
     } on ZanshinFfiException catch (error) {
       _log.warning('diff lines refused: ${error.code}');
       rethrow;
-    }
-  }
-
-  /// Reads the focused file: exact (parts, picks, header, counts) and, while whitespace is ignored, at the mode too, in
-  /// parallel; it shows once both arrived, and a refusal of either is the diff's refusal (Story 10.33).
-  void _loadFocus() {
-    final int serial = ++_focusSerial;
-    final String? path = _focused;
-    final String? commitId = _commitId;
-    if (path == null || commitId == null || _summary == null) {
-      _focusedDiff = null;
-      _focusedRevision = null;
-      _focusedIgnoring = null;
-      _focusError = null;
-      return;
-    }
-    final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
-    unawaited(() async {
-      try {
-        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
-          details.diff(commitId, paths: <String>[path]),
-          if (mode != DiffWhitespace.exact) details.diff(commitId, paths: <String>[path], whitespace: mode),
-        ]);
-        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
-        if (serial == _focusSerial) {
-          _focusedDiff = fileOf(diffs.first);
-          _focusedRevision = _focusedDiff == null ? null : (commitId: commitId, whitespace: mode);
-          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
-          _previousDiff = null;
-          _previousIgnoring = null;
-          _focusError = null;
-          _notify();
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('diff refused: ${error.code}');
-        if (serial == _focusSerial) {
-          _focusedDiff = null;
-          _focusedRevision = null;
-          _focusedIgnoring = null;
-          _previousDiff = null;
-          _previousIgnoring = null;
-          _focusError = error;
-          _notify();
-        }
-      }
-    }());
-  }
-
-  /// The summary, or null when it is refused (no diff block).
-  Future<Diff?> _summaryRead(String commitId) async {
-    try {
-      return await details.diff(commitId, summary: true);
-    } on ZanshinFfiException catch (error) {
-      _log.warning('summary diff refused: ${error.code}');
-      return null;
     }
   }
 
@@ -898,8 +687,6 @@ class InspectorViewModel extends ChangeNotifier {
     final ({InspectorDraft draft, String base})? kept = _drafts[key];
     return kept != null && _describedMeanwhile(key, kept.base) && !_unchanged(kept.draft);
   }
-
-  bool _describedMeanwhile(String key, String base) => key == _key && description != null && description != base;
 
   /// Opens [key]'s describe form.
   void openForm(String key) {
@@ -929,13 +716,6 @@ class InspectorViewModel extends ChangeNotifier {
   bool dirty(String key) {
     final InspectorDraft? draft = _drafts[key]?.draft;
     return draft != null && key == _key && !_unchanged(draft);
-  }
-
-  /// [draft] joins to the current description, or still holds its prefill (a description jj would not have written
-  /// from `-m` paragraphs, "S\nD", must not be rewritten by an untouched form).
-  bool _unchanged(InspectorDraft draft) {
-    final String current = description ?? '';
-    return joinMessageParagraphs(paragraphsOf(draft)) == current || draft == draftFrom(current);
   }
 
   /// Saves [draft] as [key]'s description: nothing when it is unchanged — it joins to the current one or holds its
@@ -1017,62 +797,6 @@ class InspectorViewModel extends ChangeNotifier {
     _setPartial(path, (keys: pick.keys, mode: !pick.mode));
   }
 
-  /// [path]'s pick as a (fresh) partial: whole → every section and the mode, none → nothing.
-  ({Set<HunkKey> keys, bool mode}) _partialOf(String path) {
-    if (_picked.contains(path)) {
-      final FileDiff shape = _summary![path]!;
-      return (keys: shape.sections.toSet(), mode: shape.modeChange);
-    }
-    final ({Set<HunkKey> keys, bool mode})? pick = _partial[path];
-    return (keys: <HunkKey>{...?pick?.keys}, mode: pick?.mode ?? false);
-  }
-
-  void _setPartial(String path, ({Set<HunkKey> keys, bool mode}) pick) {
-    _picked.remove(path);
-    _partial[path] = pick;
-    _normalize(path);
-    _picksChanged();
-  }
-
-  /// After a reload: a partial keeps the keys still in its file's sections and its mode while the file still has a
-  /// mode change; a file no longer listed or now whole-only drops it.
-  void _remapPartials() {
-    final Set<String> listed = _listed.toSet();
-    for (final String path in _partial.keys.toList()) {
-      if (!listed.contains(path) || !hunkable(path)) {
-        _partial.remove(path);
-        continue;
-      }
-      final FileDiff shape = _summary![path]!;
-      final ({Set<HunkKey> keys, bool mode}) pick = _partial[path]!;
-      _partial[path] = (
-        keys: pick.keys.where(shape.sections.contains).toSet(),
-        mode: pick.mode && shape.modeChange,
-      );
-      _normalize(path);
-    }
-  }
-
-  /// An empty partial goes, a full one becomes a whole pick.
-  void _normalize(String path) {
-    final ({Set<HunkKey> keys, bool mode})? pick = _partial[path];
-    final FileDiff? shape = _summary?[path];
-    if (pick == null || shape == null) {
-      return;
-    }
-    if (pick.keys.isEmpty && !pick.mode) {
-      _partial.remove(path);
-    } else if (pick.keys.containsAll(shape.sections) && (pick.mode || !shape.modeChange)) {
-      _partial.remove(path);
-      _picked.add(path);
-    }
-  }
-
-  void _picksChanged() {
-    _composerError = null;
-    _notify();
-  }
-
   /// Select all: checks every listed file whole, or clears every pick when all are checked whole.
   void pickAll() {
     if (!selectable) {
@@ -1118,13 +842,6 @@ class InspectorViewModel extends ChangeNotifier {
     _clearComposerError();
   }
 
-  void _clearComposerError() {
-    if (_composerError != null) {
-      _composerError = null;
-      _notify();
-    }
-  }
-
   /// What the composer runs for the selection with [verb] (default [composerVerb]) — `jj commit` on @ (no paths when
   /// every file is checked), `jj split -r` with the checked paths (a renamed file with its source); with a partial
   /// pick both take the hunk selection instead; null when it shows no composer, nothing is checked or
@@ -1150,130 +867,6 @@ class InspectorViewModel extends ChangeNotifier {
       null => null,
     },
   };
-
-  GraphAction? _composer(ComposerVerb? asked, {required bool short, int? keep}) {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    final String? key = _key;
-    final ComposerVerb? verb = asked ?? composerVerb;
-    if (at == null || key == null || !composing || (pickedCount == 0 && !commitsAll)) {
-      return null;
-    }
-    if (verb == null || (verb != composerVerb && verb != composerAlternative)) {
-      return null;
-    }
-    final paragraphs = <String>[
-      for (final String paragraph in paragraphsOf(composerFields))
-        if (keep != null && paragraph.characters.length > keep)
-          '${paragraph.characters.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
-        else
-          paragraph,
-    ];
-    final commit = verb == ComposerVerb.commit;
-    final String id = short ? graphShortId(at.layout, at.node) : key;
-    final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
-    // A rename picked whole selects its source's removal too (deferred I1): `jj commit root:new root:old`.
-    String? source(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
-    if (_partial.isEmpty) {
-      final paths = <String>[
-        for (final FileChange file in files)
-          if (_picked.contains(file.path)) ...<String>[file.path, ?source(file)],
-      ];
-      return commit
-          ? GraphCommit(key, message: paragraphs, paths: allPicked ? const <String>[] : paths)
-          : GraphSplit(id, message: paragraphs, paths: paths);
-    }
-    final hunks = HunkChoice(
-      left: _entry?.parentTreeIds ?? const <String>[],
-      files: <FileSelection>[
-        for (final FileChange file in files)
-          if (_picked.contains(file.path)) ...<FileSelection>[
-            FileSelection.whole(file.path),
-            if (source(file) case final String from) FileSelection.whole(from),
-          ] else if (_partial[file.path] case final pick?)
-            _selection(file.path, pick),
-      ],
-    );
-    return commit
-        ? GraphCommit(key, message: paragraphs, hunks: hunks)
-        : GraphSplit(id, message: paragraphs, hunks: hunks);
-  }
-
-  /// [path]'s partial [pick] as a selection, its keys in section order.
-  FileSelection _selection(String path, ({Set<HunkKey> keys, bool mode}) pick) {
-    final keys = <HunkKey>[
-      for (final HunkKey key in _summary?[path]?.sections ?? const <HunkKey>[])
-        if (pick.keys.contains(key)) key,
-    ];
-    return pick.mode ? FileSelection.modeAndHunks(path, keys) : FileSelection.hunks(path, keys);
-  }
-
-  /// What the composer's Discard runs (Story 10.53): `jj restore` of the files picked whole — a rename with its source —
-  /// on @ or `-c` the change; with any partial pick `-i`, the change keeping the tree of everything not picked. Null
-  /// without a pick.
-  GraphRestore? get discardAction => _discard(short: false);
-
-  /// [discardAction]'s command as the composer previews it: the change named by its short id.
-  String? get discardCommand => _discard(short: true)?.command;
-
-  GraphRestore? _discard({required bool short}) {
-    final ({GraphLayout layout, int node})? at = _mutableNode;
-    final String? key = _key;
-    final ShowEntry? entry = _entry;
-    if (at == null || key == null || entry == null || !composing || pickedCount == 0) {
-      return null;
-    }
-    final String? changesIn = _atWorkingCopy ? null : (short ? graphShortId(at.layout, at.node) : key);
-    final GraphDiffWhat what = _pickedWhat(entry.fileChanges);
-    if (_partial.isNotEmpty) {
-      final keep = HunkChoice(left: entry.parentTreeIds, files: _unpicked(entry.fileChanges));
-      return GraphRestore(key, what: what, changesIn: changesIn, keep: keep, right: entry.treeIds);
-    }
-    return GraphRestore(
-      key,
-      what: what,
-      changesIn: changesIn,
-      paths: <String>[
-        for (final FileChange file in entry.fileChanges)
-          if (_picked.contains(file.path)) ...<String>[file.path, ?_renameSource(file)],
-      ],
-    );
-  }
-
-  /// A renamed [file]'s source path; null for every other kind.
-  static String? _renameSource(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
-
-  /// The picks of [files] as the toast names them: files, hunks (as a drag counts them), whole or not.
-  GraphDiffWhat _pickedWhat(List<FileChange> files) {
-    var hunks = 0;
-    String? name;
-    for (final file in files) {
-      if (hasPick(file.path)) {
-        hunks += _dragFile(file, _partial[file.path]).hunks;
-        name = file.path.split('/').last;
-      }
-    }
-    return GraphDiffWhat(
-      files: pickedCount,
-      hunks: hunks,
-      whole: _partial.isEmpty,
-      name: pickedCount == 1 ? name : null,
-    );
-  }
-
-  /// What [files] keep when the picks go, as a selection: listed files and sections take the change's side, the rest
-  /// the parent's — every unpicked file whole (a rename with its source), a partial pick's unpicked sections and mode.
-  List<FileSelection> _unpicked(List<FileChange> files) => <FileSelection>[
-    for (final FileChange file in files)
-      if (_partial[file.path] case final pick?)
-        _selection(file.path, (
-          keys: <HunkKey>{...?_summary?[file.path]?.sections}.difference(pick.keys),
-          mode: (_summary?[file.path]?.modeChange ?? false) && !pick.mode,
-        ))
-      else if (!_picked.contains(file.path)) ...<FileSelection>[
-        FileSelection.whole(file.path),
-        if (_renameSource(file) case final String from) FileSelection.whole(from),
-      ],
-  ];
 
   /// Runs [discardAction] through the runner: done clears the picks — the composer draft and the title's stay; a
   /// refusal is toasted and the picks stay.
@@ -1346,51 +939,6 @@ class InspectorViewModel extends ChangeNotifier {
     );
   }
 
-  /// The files [diffDragOf] carries, in no order: each whole (null) or its partial pick.
-  Map<String, ({Set<HunkKey> keys, bool mode})?> _dragPicks(String path, List<HunkKey>? part) {
-    if (part == null ? hasPick(path) : part.every((section) => partPicked(path, section))) {
-      return <String, ({Set<HunkKey> keys, bool mode})?>{
-        for (final String picked in _picked) picked: null,
-        ..._partial,
-      };
-    }
-    if (part == null) {
-      return <String, ({Set<HunkKey> keys, bool mode})?>{path: null};
-    }
-    // Normalized like a pick: every section and no mode change is the file whole.
-    final FileDiff? shape = _summary?[path];
-    final bool all = shape != null && !shape.modeChange && shape.sections.every(part.contains);
-    return <String, ({Set<HunkKey> keys, bool mode})?>{path: all ? null : (keys: part.toSet(), mode: false)};
-  }
-
-  /// [file]'s selections — whole (a null [pick], a rename's source a whole entry of its own) or [pick] — and its hunk
-  /// count: a whole file's sections, a partial one's picked keys, each at least 1.
-  ({List<FileSelection> files, int hunks}) _dragFile(FileChange file, ({Set<HunkKey> keys, bool mode})? pick) {
-    if (pick != null) {
-      return (files: <FileSelection>[_selection(file.path, pick)], hunks: math.max(pick.keys.length, 1));
-    }
-    final String? from = file.kind == FileChangeKind.renamed ? file.fromPath : null;
-    return (
-      files: <FileSelection>[FileSelection.whole(file.path), if (from != null) FileSelection.whole(from)],
-      hunks: math.max(_summary?[file.path]?.sections.length ?? 0, 1),
-    );
-  }
-
-  /// The ± of [path] whole (a null [pick]) or of [pick]'s sections.
-  ({int added, int removed}) _statOf(String path, ({Set<HunkKey> keys, bool mode})? pick) {
-    if (pick == null) {
-      final FileDiff? shape = _summary?[path];
-      return (added: shape?.added ?? 0, removed: shape?.removed ?? 0);
-    }
-    var added = 0;
-    var removed = 0;
-    for (final HunkKey key in pick.keys) {
-      added += key.newCount;
-      removed += key.oldCount;
-    }
-    return (added: added, removed: removed);
-  }
-
   /// Whether [path]'s row is lifted: a diff drag of this change carries it.
   bool fileLifted(String path) => _lifted?.key == _key && (_lifted?.paths.contains(path) ?? false);
 
@@ -1461,27 +1009,6 @@ class InspectorViewModel extends ChangeNotifier {
     await _planSquash(into, squash, command);
   }
 
-  Future<void> _planSquash(String key, GraphSquash squash, String command) async {
-    graph.select(key);
-    String? combined;
-    try {
-      combined = (await details.squashPlan(squash)).combinedDescription;
-    } on ZanshinFfiException catch (error) {
-      _log.warning('squashPlan refused: ${error.code}');
-    }
-    if (_disposed) {
-      return;
-    }
-    if (combined == null) {
-      await graph.run(squash);
-      return;
-    }
-    if (graph.selected == key) {
-      _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
-      _notify();
-    }
-  }
-
   /// The squash form's prefill while it is open for [key].
   InspectorDraft? squashFormOf(String key) => _squashForm?.key == key ? _squashForm!.initial : null;
 
@@ -1507,6 +1034,503 @@ class InspectorViewModel extends ChangeNotifier {
       closeSquash();
     }
     return result;
+  }
+
+  /// The menu of the ref chip [key] (its kind and name).
+  ZsMenuController chipMenu(String key) => _chipMenus.putIfAbsent(key, ZsMenuController.new);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    graph.removeListener(_graphChanged);
+    final GraphDrag drag = graph.drag..removeListener(_dragChanged);
+    if (drag.combine == combineDrop) {
+      drag.combine = null;
+    }
+    settings.removeListener(_settingsChanged);
+    _viewedStore.removeListener(_viewedChanged);
+    squashMenu.dispose();
+    for (final ZsMenuController menu in _chipMenus.values) {
+      menu.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _readContext() async {
+    final int serial = ++_contextSerial;
+    DiffContext context;
+    try {
+      context = await details.diffContext();
+    } on ZanshinFfiException catch (error) {
+      _log.warning('reading diff.color-words.context refused: ${error.code}');
+      context = (lines: null, fromRepo: false);
+    }
+    if (serial == _contextSerial && context != _context) {
+      _context = context;
+      _notify();
+    }
+  }
+
+  Future<void> _readLegacyBookmarks() async {
+    final int serial = ++_legacySerial;
+    bool? legacy;
+    try {
+      legacy = await details.splitLegacyBookmarks();
+    } on ZanshinFfiException catch (error) {
+      _log.warning('reading split.legacy-bookmark-behavior refused: ${error.code}');
+    }
+    if (serial == _legacySerial && legacy != _legacyBookmarks) {
+      _legacyBookmarks = legacy;
+      _notify();
+    }
+  }
+
+  /// Keeps the shown diff (and what the ignoring read said about it) as the previous one while another loads.
+  void _keepPrevious() {
+    if (_focusedDiff != null) {
+      _previousDiff = _focusedDiff;
+      _previousIgnoring = _focusedIgnoring;
+    }
+    _focusedDiff = null;
+    _focusedIgnoring = null;
+  }
+
+  String? _viewedKeyOf(String path) {
+    final String? fingerprint = _summary?[path]?.fingerprint;
+    final String? changeId = _changeId;
+    return fingerprint == null || changeId == null ? null : viewedKey(changeId, path, fingerprint);
+  }
+
+  bool _shown(String path) => _showMasked || !_masks.hides(path);
+
+  /// The shown file nearest [path] in jj's order: the next one, else the previous one; the first one for a path the
+  /// selection does not list; null when none shows.
+  String? _shownNear(String? path) {
+    final List<String> paths = _listed;
+    final int at = path == null ? -1 : paths.indexOf(path);
+    for (int i = at + 1; i < paths.length; i++) {
+      if (_shown(paths[i])) {
+        return paths[i];
+      }
+    }
+    for (int i = at - 1; i >= 0; i--) {
+      if (_shown(paths[i])) {
+        return paths[i];
+      }
+    }
+    return null;
+  }
+
+  /// Moves the focus off a file that got hidden; files shown again after all were hidden focus the first one.
+  void _focusShown() {
+    final String? focused = _focused;
+    if (focused == null) {
+      if (_shownNear(null) case final String first) {
+        focus(first);
+      }
+      return;
+    }
+    if (_shown(focused)) {
+      return;
+    }
+    if (_shownNear(focused) case final String next) {
+      focus(next);
+      return;
+    }
+    _focused = null;
+    _previousDiff = null;
+    _previousIgnoring = null;
+    _loadFocus();
+  }
+
+  void _setViewed(List<String> paths, bool viewed) {
+    var changed = false;
+    for (final path in paths) {
+      final String? key = _viewedKeyOf(path);
+      if (key == null || (_viewed.contains(key) == viewed)) {
+        continue;
+      }
+      if (viewed) {
+        _viewed.add(key);
+      } else {
+        _viewed.remove(key);
+      }
+      changed = true;
+    }
+    if (changed) {
+      _viewedStore.save(_viewed);
+      _notify();
+    }
+  }
+
+  void _settingsChanged() {
+    var changed = false;
+    final GeneralSettings general = settings.value.general;
+    final DiffLayoutSetting layout = general.diffLayout;
+    if (layout != _layout) {
+      _layout = layout;
+      changed = true;
+    }
+    final DiffFileListSetting fileList = general.diffFileList;
+    if (fileList != _fileList) {
+      _fileList = fileList;
+      changed = true;
+    }
+    final List<FileMask> masks = general.fileMasks;
+    if (!listEquals(masks, _masks.masks)) {
+      _masks = FileMaskMatcher(masks);
+      _focusShown();
+      changed = true;
+    }
+    // Another window (or a reset) moved a split.
+    final LayoutSettings layoutSettings = settings.value.layout;
+    final ({double narrow, double wide}) sizes = (
+      narrow: layoutSettings.inspectorFilesHeight,
+      wide: layoutSettings.inspectorFilesWidth,
+    );
+    if (sizes != _sizes) {
+      _sizes = sizes;
+      changed = true;
+    }
+    // The switch only changes the drawing, so the loaded diff stays.
+    final bool wordMarks = general.diffWordMarks;
+    if (wordMarks != _wordMarks) {
+      _wordMarks = wordMarks;
+      changed = true;
+    }
+    // The mode changes the reads: the focused diff loads again, the old one stays meanwhile.
+    final DiffWhitespaceSetting whitespace = general.diffWhitespace;
+    if (whitespace != _whitespace) {
+      _whitespace = whitespace;
+      _reloadFocus();
+      changed = true;
+    }
+    if (changed) {
+      _notify();
+    }
+  }
+
+  // Another writer (a second window of the repo, the cleanup, Settings' reset, the store's limit) changed the marks.
+  void _viewedChanged() {
+    final Set<String> viewed = _viewedStore.load();
+    if (!setEquals(viewed, _viewed)) {
+      _viewed
+        ..clear()
+        ..addAll(viewed);
+      _notify();
+    }
+  }
+
+  void _reloadFocus() {
+    _keepPrevious();
+    _focusError = null;
+    _loadFocus();
+  }
+
+  /// Reads the focused file: exact (parts, picks, header, counts) and, while whitespace is ignored, at the mode too, in
+  /// parallel; it shows once both arrived, and a refusal of either is the diff's refusal (Story 10.33).
+  void _loadFocus() {
+    final int serial = ++_focusSerial;
+    final String? path = _focused;
+    final String? commitId = _commitId;
+    if (path == null || commitId == null || _summary == null) {
+      _focusedDiff = null;
+      _focusedRevision = null;
+      _focusedIgnoring = null;
+      _focusError = null;
+      return;
+    }
+    final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
+    unawaited(() async {
+      try {
+        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
+          details.diff(commitId, paths: <String>[path]),
+          if (mode != DiffWhitespace.exact) details.diff(commitId, paths: <String>[path], whitespace: mode),
+        ]);
+        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
+        if (serial == _focusSerial) {
+          _focusedDiff = fileOf(diffs.first);
+          _focusedRevision = _focusedDiff == null ? null : (commitId: commitId, whitespace: mode);
+          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
+          _previousDiff = null;
+          _previousIgnoring = null;
+          _focusError = null;
+          _notify();
+        }
+      } on ZanshinFfiException catch (error) {
+        _log.warning('diff refused: ${error.code}');
+        if (serial == _focusSerial) {
+          _focusedDiff = null;
+          _focusedRevision = null;
+          _focusedIgnoring = null;
+          _previousDiff = null;
+          _previousIgnoring = null;
+          _focusError = error;
+          _notify();
+        }
+      }
+    }());
+  }
+
+  /// The summary, or null when it is refused (no diff block).
+  Future<Diff?> _summaryRead(String commitId) async {
+    try {
+      return await details.diff(commitId, summary: true);
+    } on ZanshinFfiException catch (error) {
+      _log.warning('summary diff refused: ${error.code}');
+      return null;
+    }
+  }
+
+  bool _describedMeanwhile(String key, String base) => key == _key && description != null && description != base;
+
+  /// [draft] joins to the current description, or still holds its prefill (a description jj would not have written
+  /// from `-m` paragraphs, "S\nD", must not be rewritten by an untouched form).
+  bool _unchanged(InspectorDraft draft) {
+    final String current = description ?? '';
+    return joinMessageParagraphs(paragraphsOf(draft)) == current || draft == draftFrom(current);
+  }
+
+  /// [path]'s pick as a (fresh) partial: whole → every section and the mode, none → nothing.
+  ({Set<HunkKey> keys, bool mode}) _partialOf(String path) {
+    if (_picked.contains(path)) {
+      final FileDiff shape = _summary![path]!;
+      return (keys: shape.sections.toSet(), mode: shape.modeChange);
+    }
+    final ({Set<HunkKey> keys, bool mode})? pick = _partial[path];
+    return (keys: <HunkKey>{...?pick?.keys}, mode: pick?.mode ?? false);
+  }
+
+  void _setPartial(String path, ({Set<HunkKey> keys, bool mode}) pick) {
+    _picked.remove(path);
+    _partial[path] = pick;
+    _normalize(path);
+    _picksChanged();
+  }
+
+  /// After a reload: a partial keeps the keys still in its file's sections and its mode while the file still has a
+  /// mode change; a file no longer listed or now whole-only drops it.
+  void _remapPartials() {
+    final Set<String> listed = _listed.toSet();
+    for (final String path in _partial.keys.toList()) {
+      if (!listed.contains(path) || !hunkable(path)) {
+        _partial.remove(path);
+        continue;
+      }
+      final FileDiff shape = _summary![path]!;
+      final ({Set<HunkKey> keys, bool mode}) pick = _partial[path]!;
+      _partial[path] = (
+        keys: pick.keys.where(shape.sections.contains).toSet(),
+        mode: pick.mode && shape.modeChange,
+      );
+      _normalize(path);
+    }
+  }
+
+  /// An empty partial goes, a full one becomes a whole pick.
+  void _normalize(String path) {
+    final ({Set<HunkKey> keys, bool mode})? pick = _partial[path];
+    final FileDiff? shape = _summary?[path];
+    if (pick == null || shape == null) {
+      return;
+    }
+    if (pick.keys.isEmpty && !pick.mode) {
+      _partial.remove(path);
+    } else if (pick.keys.containsAll(shape.sections) && (pick.mode || !shape.modeChange)) {
+      _partial.remove(path);
+      _picked.add(path);
+    }
+  }
+
+  void _picksChanged() {
+    _composerError = null;
+    _notify();
+  }
+
+  void _clearComposerError() {
+    if (_composerError != null) {
+      _composerError = null;
+      _notify();
+    }
+  }
+
+  GraphAction? _composer(ComposerVerb? asked, {required bool short, int? keep}) {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    final String? key = _key;
+    final ComposerVerb? verb = asked ?? composerVerb;
+    if (at == null || key == null || !composing || (pickedCount == 0 && !commitsAll)) {
+      return null;
+    }
+    if (verb == null || (verb != composerVerb && verb != composerAlternative)) {
+      return null;
+    }
+    final paragraphs = <String>[
+      for (final String paragraph in paragraphsOf(composerFields))
+        if (keep != null && paragraph.characters.length > keep)
+          '${paragraph.characters.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
+        else
+          paragraph,
+    ];
+    final commit = verb == ComposerVerb.commit;
+    final String id = short ? graphShortId(at.layout, at.node) : key;
+    final List<FileChange> files = _entry?.fileChanges ?? const <FileChange>[];
+    // A rename picked whole selects its source's removal too (deferred I1): `jj commit root:new root:old`.
+    String? source(FileChange file) => file.kind == FileChangeKind.renamed ? file.fromPath : null;
+    if (_partial.isEmpty) {
+      final paths = <String>[
+        for (final FileChange file in files)
+          if (_picked.contains(file.path)) ...<String>[file.path, ?source(file)],
+      ];
+      return commit
+          ? GraphCommit(key, message: paragraphs, paths: allPicked ? const <String>[] : paths)
+          : GraphSplit(id, message: paragraphs, paths: paths);
+    }
+    final hunks = HunkChoice(
+      left: _entry?.parentTreeIds ?? const <String>[],
+      files: <FileSelection>[
+        for (final FileChange file in files)
+          if (_picked.contains(file.path)) ...<FileSelection>[
+            FileSelection.whole(file.path),
+            if (source(file) case final String from) FileSelection.whole(from),
+          ] else if (_partial[file.path] case final pick?)
+            _selection(file.path, pick),
+      ],
+    );
+    return commit
+        ? GraphCommit(key, message: paragraphs, hunks: hunks)
+        : GraphSplit(id, message: paragraphs, hunks: hunks);
+  }
+
+  /// [path]'s partial [pick] as a selection, its keys in section order.
+  FileSelection _selection(String path, ({Set<HunkKey> keys, bool mode}) pick) {
+    final keys = <HunkKey>[
+      for (final HunkKey key in _summary?[path]?.sections ?? const <HunkKey>[])
+        if (pick.keys.contains(key)) key,
+    ];
+    return pick.mode ? FileSelection.modeAndHunks(path, keys) : FileSelection.hunks(path, keys);
+  }
+
+  GraphRestore? _discard({required bool short}) {
+    final ({GraphLayout layout, int node})? at = _mutableNode;
+    final String? key = _key;
+    final ShowEntry? entry = _entry;
+    if (at == null || key == null || entry == null || !composing || pickedCount == 0) {
+      return null;
+    }
+    final String? changesIn = _atWorkingCopy ? null : (short ? graphShortId(at.layout, at.node) : key);
+    final GraphDiffWhat what = _pickedWhat(entry.fileChanges);
+    if (_partial.isNotEmpty) {
+      final keep = HunkChoice(left: entry.parentTreeIds, files: _unpicked(entry.fileChanges));
+      return GraphRestore(key, what: what, changesIn: changesIn, keep: keep, right: entry.treeIds);
+    }
+    return GraphRestore(
+      key,
+      what: what,
+      changesIn: changesIn,
+      paths: <String>[
+        for (final FileChange file in entry.fileChanges)
+          if (_picked.contains(file.path)) ...<String>[file.path, ?_renameSource(file)],
+      ],
+    );
+  }
+
+  /// The picks of [files] as the toast names them: files, hunks (as a drag counts them), whole or not.
+  GraphDiffWhat _pickedWhat(List<FileChange> files) {
+    var hunks = 0;
+    String? name;
+    for (final file in files) {
+      if (hasPick(file.path)) {
+        hunks += _dragFile(file, _partial[file.path]).hunks;
+        name = file.path.split('/').last;
+      }
+    }
+    return GraphDiffWhat(
+      files: pickedCount,
+      hunks: hunks,
+      whole: _partial.isEmpty,
+      name: pickedCount == 1 ? name : null,
+    );
+  }
+
+  /// What [files] keep when the picks go, as a selection: listed files and sections take the change's side, the rest
+  /// the parent's — every unpicked file whole (a rename with its source), a partial pick's unpicked sections and mode.
+  List<FileSelection> _unpicked(List<FileChange> files) => <FileSelection>[
+    for (final FileChange file in files)
+      if (_partial[file.path] case final pick?)
+        _selection(file.path, (
+          keys: <HunkKey>{...?_summary?[file.path]?.sections}.difference(pick.keys),
+          mode: (_summary?[file.path]?.modeChange ?? false) && !pick.mode,
+        ))
+      else if (!_picked.contains(file.path)) ...<FileSelection>[
+        FileSelection.whole(file.path),
+        if (_renameSource(file) case final String from) FileSelection.whole(from),
+      ],
+  ];
+
+  /// The files [diffDragOf] carries, in no order: each whole (null) or its partial pick.
+  Map<String, ({Set<HunkKey> keys, bool mode})?> _dragPicks(String path, List<HunkKey>? part) {
+    if (part == null ? hasPick(path) : part.every((section) => partPicked(path, section))) {
+      return <String, ({Set<HunkKey> keys, bool mode})?>{
+        for (final String picked in _picked) picked: null,
+        ..._partial,
+      };
+    }
+    if (part == null) {
+      return <String, ({Set<HunkKey> keys, bool mode})?>{path: null};
+    }
+    // Normalized like a pick: every section and no mode change is the file whole.
+    final FileDiff? shape = _summary?[path];
+    final bool all = shape != null && !shape.modeChange && shape.sections.every(part.contains);
+    return <String, ({Set<HunkKey> keys, bool mode})?>{path: all ? null : (keys: part.toSet(), mode: false)};
+  }
+
+  /// [file]'s selections — whole (a null [pick], a rename's source a whole entry of its own) or [pick] — and its hunk
+  /// count: a whole file's sections, a partial one's picked keys, each at least 1.
+  ({List<FileSelection> files, int hunks}) _dragFile(FileChange file, ({Set<HunkKey> keys, bool mode})? pick) {
+    if (pick != null) {
+      return (files: <FileSelection>[_selection(file.path, pick)], hunks: math.max(pick.keys.length, 1));
+    }
+    final String? from = file.kind == FileChangeKind.renamed ? file.fromPath : null;
+    return (
+      files: <FileSelection>[FileSelection.whole(file.path), if (from != null) FileSelection.whole(from)],
+      hunks: math.max(_summary?[file.path]?.sections.length ?? 0, 1),
+    );
+  }
+
+  /// The ± of [path] whole (a null [pick]) or of [pick]'s sections.
+  ({int added, int removed}) _statOf(String path, ({Set<HunkKey> keys, bool mode})? pick) {
+    if (pick == null) {
+      final FileDiff? shape = _summary?[path];
+      return (added: shape?.added ?? 0, removed: shape?.removed ?? 0);
+    }
+    var added = 0;
+    var removed = 0;
+    for (final HunkKey key in pick.keys) {
+      added += key.newCount;
+      removed += key.oldCount;
+    }
+    return (added: added, removed: removed);
+  }
+
+  Future<void> _planSquash(String key, GraphSquash squash, String command) async {
+    graph.select(key);
+    String? combined;
+    try {
+      combined = (await details.squashPlan(squash)).combinedDescription;
+    } on ZanshinFfiException catch (error) {
+      _log.warning('squashPlan refused: ${error.code}');
+    }
+    if (_disposed) {
+      return;
+    }
+    if (combined == null) {
+      await graph.run(squash);
+      return;
+    }
+    if (graph.selected == key) {
+      _squashForm = (key: key, initial: draftFrom(combined), squash: squash, command: command);
+      _notify();
+    }
   }
 
   void _graphChanged() {
@@ -1663,26 +1687,6 @@ class InspectorViewModel extends ChangeNotifier {
       notifyListeners();
     }
   }
-
-  /// The menu of the ref chip [key] (its kind and name).
-  ZsMenuController chipMenu(String key) => _chipMenus.putIfAbsent(key, ZsMenuController.new);
-
-  @override
-  void dispose() {
-    _disposed = true;
-    graph.removeListener(_graphChanged);
-    final GraphDrag drag = graph.drag..removeListener(_dragChanged);
-    if (drag.combine == combineDrop) {
-      drag.combine = null;
-    }
-    settings.removeListener(_settingsChanged);
-    _viewedStore.removeListener(_viewedChanged);
-    squashMenu.dispose();
-    for (final ZsMenuController menu in _chipMenus.values) {
-      menu.dispose();
-    }
-    super.dispose();
-  }
 }
 
 class _GraphInspectorState extends State<GraphInspector> {
@@ -1716,21 +1720,20 @@ class _GraphInspectorState extends State<GraphInspector> {
   }
 }
 
-/// [kind]'s status letter, as a dragged file's ghost shows it (Story 10.27).
-String _statusLetter(FileChangeKind kind) => switch (kind) {
-  FileChangeKind.added => 'A', // l10n-ignore: jj's status letter
-  FileChangeKind.modified => 'M', // l10n-ignore: jj's status letter
-  FileChangeKind.removed => 'D', // l10n-ignore: jj's status letter
-  FileChangeKind.renamed => 'R', // l10n-ignore: jj's status letter
-  FileChangeKind.copied => 'C', // l10n-ignore: jj's status letter
-};
+/// Why the graph's actions are disabled (the inspector's, the card menu's), or null when they may run.
+String? graphBlockedReason(AppLocalizations strings, GraphViewModel graph) => graph.stale != null
+    ? strings.staleTitle
+    : !graph.actionsEnabled
+    ? strings.inspectorBusy
+    : null;
 
-/// Whether the primary focus is in a text field.
-bool _typing() {
-  final BuildContext? context = FocusManager.instance.primaryFocus?.context;
-  return context != null &&
-      (context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null);
-}
+/// [node]'s id as a command shows it: max(jj's unique prefix, 8) of the change id; a hidden or divergent node's key is
+/// its commit id.
+String graphShortId(GraphLayout layout, int node) => graphShortIdOf(
+  key: layout.keyOf(node),
+  changeId: layout.changeIdOf(node),
+  prefix: layout.changeIdPrefixLengthOf(node),
+);
 
 /// What the inspector does beside showing itself: the top part's scroll, the inspector's and composer's focus, the
 /// split's layout and Esc.
@@ -1954,20 +1957,107 @@ class _Panel extends StatelessWidget {
   }
 }
 
-/// Why the graph's actions are disabled (the inspector's, the card menu's), or null when they may run.
-String? graphBlockedReason(AppLocalizations strings, GraphViewModel graph) => graph.stale != null
-    ? strings.staleTitle
-    : !graph.actionsEnabled
-    ? strings.inspectorBusy
-    : null;
+/// The context menu of [path] (Story 10.39): a file's row — Open in Editor, Reveal in Finder, Copy path (⌘C), Copy
+/// relative path; a [folder]'s — Reveal in Finder, Copy path, Copy relative path; a diff [line]'s — Open in Editor at
+/// the line, Copy path:line, Copy path. Without an editor the Open row reads "Choose editor…" and opens Settings ›
+/// General (disabled outside a window). A path not [onDisk] disables Open and Reveal with the reason. A [line] past the
+/// end of the file on disk (Story 10.40) opens the file at its start, a note under the Open row says so. Outside the
+/// [workingCopy] a file's and a line's menu end with the note that the file on disk is @'s.
+List<ZsMenuEntry> inspectorPathMenu(
+  BuildContext context,
+  ProjectFiles files, {
+  required String path,
+  required bool onDisk,
+  required bool workingCopy,
+  bool folder = false,
+  int? line,
+}) {
+  final AppLocalizations strings = context.l10n;
+  final String absolute = files.absolute(path);
+  final String? missing = onDisk ? null : strings.filesNotOnDisk(path);
+  final String? editor = files.editor;
+  final ZsMenuItem open;
+  ZsMenuNote? pastEnd;
+  if (editor == null) {
+    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
+    open = ZsMenuItem(
+      label: strings.filesChooseEditor,
+      cmd: strings.filesChooseEditorHint,
+      identifier: 'files-open',
+      enabled: windows != null,
+      onSelected: windows == null ? null : () => unawaited(windows.openSettings(target: SettingsTarget.general)),
+    );
+  } else {
+    final String name = switch (editor) {
+      'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
+      'code' => 'VS Code', // l10n-ignore: a product name
+      'zed' => 'Zed', // l10n-ignore: a product name
+      _ => strings.filesEditorCustom,
+    };
+    // A line the file on disk lacks (it is @'s, a later change moved its lines) opens the file at its start.
+    final int? lines = line != null && onDisk ? files.lineCount(path) : null;
+    // A removed last line stands right after the file's end (`diffNewLineAt`): it opens at the last line.
+    final bool atEnd = line != null && lines != null && lines > 0 && line == lines + 1;
+    final bool beyond = !atEnd && line != null && lines != null && line > lines;
+    final int? at = beyond ? null : (atEnd ? lines : line);
+    final String? hint = editorHint(editor, line: at);
+    open = ZsMenuItem(
+      label: at == null ? strings.filesOpenIn(name) : strings.filesOpenInAtLine(name, at),
+      cmd: hint,
+      identifier: 'files-open',
+      enabled: missing == null && hint != null,
+      tooltip: missing,
+      onSelected: () => unawaited(files.openInEditor(path, line: at)),
+    );
+    if (beyond) {
+      pastEnd = ZsMenuNote(strings.filesLinePastEnd(line));
+    }
+  }
+  final reveal = ZsMenuItem(
+    label: strings.filesReveal,
+    cmd: 'open -R', // l10n-ignore: the command
+    identifier: 'files-reveal',
+    enabled: missing == null,
+    tooltip: missing,
+    onSelected: () => unawaited(files.reveal(path)),
+  );
+  ZsMenuItem copy(String label, String text, String identifier, {String? shortcut}) => ZsMenuItem(
+    label: label,
+    shortcut: shortcut,
+    identifier: identifier,
+    onSelected: () => unawaited(files.copy(text, context)),
+  );
+  final note = workingCopy
+      ? const <ZsMenuEntry>[]
+      : <ZsMenuEntry>[const ZsMenuSeparator(), ZsMenuNote(strings.filesOnDiskNote)];
+  if (line != null) {
+    return <ZsMenuEntry>[
+      open,
+      ?pastEnd,
+      const ZsMenuSeparator(),
+      copy(strings.filesCopyPathLine, '$absolute:$line', 'files-copy-line'),
+      copy(strings.filesCopyPath, absolute, 'files-copy-path'),
+      ...note,
+    ];
+  }
+  return <ZsMenuEntry>[
+    if (!folder) open,
+    reveal,
+    const ZsMenuSeparator(),
+    copy(strings.filesCopyPath, absolute, 'files-copy-path', shortcut: '⌘C'), // l10n-ignore: a key
+    copy(strings.filesCopyRelativePath, path, 'files-copy-relative'),
+    if (!folder) ...note,
+  ];
+}
 
-/// [node]'s id as a command shows it: max(jj's unique prefix, 8) of the change id; a hidden or divergent node's key is
-/// its commit id.
-String graphShortId(GraphLayout layout, int node) => graphShortIdOf(
-  key: layout.keyOf(node),
-  changeId: layout.changeIdOf(node),
-  prefix: layout.changeIdPrefixLengthOf(node),
-);
+/// [kind]'s status letter, as a dragged file's ghost shows it (Story 10.27).
+String _statusLetter(FileChangeKind kind) => switch (kind) {
+  FileChangeKind.added => 'A', // l10n-ignore: jj's status letter
+  FileChangeKind.modified => 'M', // l10n-ignore: jj's status letter
+  FileChangeKind.removed => 'D', // l10n-ignore: jj's status letter
+  FileChangeKind.renamed => 'R', // l10n-ignore: jj's status letter
+  FileChangeKind.copied => 'C', // l10n-ignore: jj's status letter
+};
 
 /// A flag's look (DS components/graph/Flag.jsx; graph.css:60-62).
 enum _FlagKind { neutral, workingCopy, warn }
@@ -2402,20 +2492,11 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// The description split for the title: the subject and the rest; null while unknown. Before `show` answers, the
-/// graph's copy of the description, so the title does not grow when the entry arrives.
-({String subject, String body})? _texts(GraphCardData data, ShowEntry? entry) {
-  final GraphCommitContent? content = data.content;
-  final String? description = entry?.change.description ?? content?.description;
-  if (description == null) {
-    return null;
-  }
-  if (entry == null && description.isEmpty) {
-    // A graph that carries only subjects.
-    return (subject: content!.subject, body: '');
-  }
-  final InspectorDraft parts = InspectorViewModel.draftFrom(description);
-  return (subject: parts.summary, body: parts.details);
+/// Whether the primary focus is in a text field.
+bool _typing() {
+  final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+  return context != null &&
+      (context.widget is EditableText || context.findAncestorWidgetOfExactType<EditableText>() != null);
 }
 
 /// The title (DS kit.css:98-105): margin 8 12 0, padding 4 8 6, radius 10; on a mutable change a control whose hover
@@ -2952,6 +3033,22 @@ class _Meta extends StatelessWidget {
   }
 }
 
+/// The description split for the title: the subject and the rest; null while unknown. Before `show` answers, the
+/// graph's copy of the description, so the title does not grow when the entry arrives.
+({String subject, String body})? _texts(GraphCardData data, ShowEntry? entry) {
+  final GraphCommitContent? content = data.content;
+  final String? description = entry?.change.description ?? content?.description;
+  if (description == null) {
+    return null;
+  }
+  if (entry == null && description.isEmpty) {
+    // A graph that carries only subjects.
+    return (subject: content!.subject, body: '');
+  }
+  final InspectorDraft parts = InspectorViewModel.draftFrom(description);
+  return (subject: parts.summary, body: parts.details);
+}
+
 /// A parent's short id, the full id it copies, its bold prefix and its layout key (null outside the layout).
 ({String short, String full, int prefix, String? key}) _parentInLayout(GraphLayout layout, int parent) {
   final String key = layout.keyOf(parent);
@@ -2988,18 +3085,6 @@ List<({String short, String full, int prefix, String? key})> _metaParents(
       if (layout.kindOf(e) == GraphEdgeKind.direct) _parentInLayout(layout, layout.parentOf(e)),
   ];
 }
-
-/// Copies [text] from a parent id's menu and announces it; a failed write copies nothing, as the chips' menus do.
-void _copyFromMenu(BuildContext context, String text) => unawaited(() async {
-  try {
-    await Clipboard.setData(ClipboardData(text: text));
-  } on PlatformException {
-    return;
-  }
-  if (context.mounted) {
-    announceCopied(context);
-  }
-}());
 
 /// A parent outside the shown graph (Story 10.54): its short id as plain text in `--text-muted` with "Parent ‹id› is
 /// not in the shown graph" as tooltip, no peek; a right-click offers only Copy change id, which copies [full].
@@ -3247,13 +3332,17 @@ class _ParentLinkMenu extends StatelessWidget {
   }
 }
 
-/// The parent link's VoiceOver name: "Parent ‹short›, ‹subject›. Press to select it."; "no description" for an empty
-/// subject, no subject while it is unknown.
-String _parentLinkLabel(AppLocalizations strings, String short, String? subject) => switch (subject) {
-  null => strings.inspectorParentLinkBare(short),
-  '' => strings.inspectorParentLink(short, strings.cardNoDescription),
-  final String subject => strings.inspectorParentLink(short, subject),
-};
+/// Copies [text] from a parent id's menu and announces it; a failed write copies nothing, as the chips' menus do.
+void _copyFromMenu(BuildContext context, String text) => unawaited(() async {
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+  } on PlatformException {
+    return;
+  }
+  if (context.mounted) {
+    announceCopied(context);
+  }
+}());
 
 /// The parent link's id itself: the Tab stop that selects the parent, its look by its states and the peek.
 class _ParentLinkId extends StatelessWidget {
@@ -4104,13 +4193,13 @@ class _ChangesController extends ChangeNotifier {
     focus.addListener(focusChanged);
   }
 
+  /// The pause after a key repeat before the current row's diff loads.
+  static const _repeatPause = Duration(milliseconds: 80);
+
   static String keyOf(InspectorListRow row) => switch (row) {
     InspectorFileListRow() => 'f:${row.path}',
     InspectorFolderListRow() => 'd:${row.path}',
   };
-
-  /// The pause after a key repeat before the current row's diff loads.
-  static const _repeatPause = Duration(milliseconds: 80);
 
   final focus = FocusNode(debugLabel: 'inspector files');
   final files = ScrollController();
@@ -4122,6 +4211,13 @@ class _ChangesController extends ChangeNotifier {
   /// row's state to another row.
   final _rows = <String, GlobalKey>{};
 
+  /// The list's context menu: the row it was opened on, and whether its path was on disk then.
+  final menu = ZsMenuController();
+
+  /// The diff's options menu.
+  final diffOptions = ZsMenuController();
+  final GlobalKey list = GlobalKey(debugLabel: 'inspector files list');
+
   /// The path a held arrow key moved to (a path, so a reload meanwhile keeps the file); its diff loads once the key
   /// pauses.
   String? _pending;
@@ -4129,13 +4225,6 @@ class _ChangesController extends ChangeNotifier {
 
   /// The tree's folder row that is current; null while a file's row is (Story 10.39).
   String? _folder;
-
-  /// The list's context menu: the row it was opened on, and whether its path was on disk then.
-  final menu = ZsMenuController();
-
-  /// The diff's options menu.
-  final diffOptions = ZsMenuController();
-  final GlobalKey list = GlobalKey(debugLabel: 'inspector files list');
   InspectorListRow? menuRow;
   var menuOnDisk = true;
 
@@ -4331,6 +4420,16 @@ class _ChangesController extends ChangeNotifier {
     notifyListeners();
   }
 
+  @override
+  void dispose() {
+    _repeat?.cancel();
+    focus.dispose();
+    files.dispose();
+    menu.dispose();
+    diffOptions.dispose();
+    super.dispose();
+  }
+
   /// Shows [path]'s diff in [model] now, ending a key repeat's wait.
   void _show(String path, InspectorViewModel model) {
     _repeat?.cancel();
@@ -4376,16 +4475,6 @@ class _ChangesController extends ChangeNotifier {
       );
     }
   });
-
-  @override
-  void dispose() {
-    _repeat?.cancel();
-    focus.dispose();
-    files.dispose();
-    menu.dispose();
-    diffOptions.dispose();
-    super.dispose();
-  }
 }
 
 /// The files pane's content of [data] in [model] for the [changes] controller, [wide] when the files sit beside the
@@ -4869,98 +4958,13 @@ class _ChangesSplit extends StatelessWidget {
   }
 }
 
-/// The context menu of [path] (Story 10.39): a file's row — Open in Editor, Reveal in Finder, Copy path (⌘C), Copy
-/// relative path; a [folder]'s — Reveal in Finder, Copy path, Copy relative path; a diff [line]'s — Open in Editor at
-/// the line, Copy path:line, Copy path. Without an editor the Open row reads "Choose editor…" and opens Settings ›
-/// General (disabled outside a window). A path not [onDisk] disables Open and Reveal with the reason. A [line] past the
-/// end of the file on disk (Story 10.40) opens the file at its start, a note under the Open row says so. Outside the
-/// [workingCopy] a file's and a line's menu end with the note that the file on disk is @'s.
-List<ZsMenuEntry> inspectorPathMenu(
-  BuildContext context,
-  ProjectFiles files, {
-  required String path,
-  required bool onDisk,
-  required bool workingCopy,
-  bool folder = false,
-  int? line,
-}) {
-  final AppLocalizations strings = context.l10n;
-  final String absolute = files.absolute(path);
-  final String? missing = onDisk ? null : strings.filesNotOnDisk(path);
-  final String? editor = files.editor;
-  final ZsMenuItem open;
-  ZsMenuNote? pastEnd;
-  if (editor == null) {
-    final AppWindowActions? windows = AppWindowActionsScope.maybeOf(context);
-    open = ZsMenuItem(
-      label: strings.filesChooseEditor,
-      cmd: strings.filesChooseEditorHint,
-      identifier: 'files-open',
-      enabled: windows != null,
-      onSelected: windows == null ? null : () => unawaited(windows.openSettings(target: SettingsTarget.general)),
-    );
-  } else {
-    final String name = switch (editor) {
-      'idea' => 'IntelliJ IDEA', // l10n-ignore: a product name
-      'code' => 'VS Code', // l10n-ignore: a product name
-      'zed' => 'Zed', // l10n-ignore: a product name
-      _ => strings.filesEditorCustom,
-    };
-    // A line the file on disk lacks (it is @'s, a later change moved its lines) opens the file at its start.
-    final int? lines = line != null && onDisk ? files.lineCount(path) : null;
-    // A removed last line stands right after the file's end (`diffNewLineAt`): it opens at the last line.
-    final bool atEnd = line != null && lines != null && lines > 0 && line == lines + 1;
-    final bool beyond = !atEnd && line != null && lines != null && line > lines;
-    final int? at = beyond ? null : (atEnd ? lines : line);
-    final String? hint = editorHint(editor, line: at);
-    open = ZsMenuItem(
-      label: at == null ? strings.filesOpenIn(name) : strings.filesOpenInAtLine(name, at),
-      cmd: hint,
-      identifier: 'files-open',
-      enabled: missing == null && hint != null,
-      tooltip: missing,
-      onSelected: () => unawaited(files.openInEditor(path, line: at)),
-    );
-    if (beyond) {
-      pastEnd = ZsMenuNote(strings.filesLinePastEnd(line));
-    }
-  }
-  final reveal = ZsMenuItem(
-    label: strings.filesReveal,
-    cmd: 'open -R', // l10n-ignore: the command
-    identifier: 'files-reveal',
-    enabled: missing == null,
-    tooltip: missing,
-    onSelected: () => unawaited(files.reveal(path)),
-  );
-  ZsMenuItem copy(String label, String text, String identifier, {String? shortcut}) => ZsMenuItem(
-    label: label,
-    shortcut: shortcut,
-    identifier: identifier,
-    onSelected: () => unawaited(files.copy(text, context)),
-  );
-  final note = workingCopy
-      ? const <ZsMenuEntry>[]
-      : <ZsMenuEntry>[const ZsMenuSeparator(), ZsMenuNote(strings.filesOnDiskNote)];
-  if (line != null) {
-    return <ZsMenuEntry>[
-      open,
-      ?pastEnd,
-      const ZsMenuSeparator(),
-      copy(strings.filesCopyPathLine, '$absolute:$line', 'files-copy-line'),
-      copy(strings.filesCopyPath, absolute, 'files-copy-path'),
-      ...note,
-    ];
-  }
-  return <ZsMenuEntry>[
-    if (!folder) open,
-    reveal,
-    const ZsMenuSeparator(),
-    copy(strings.filesCopyPath, absolute, 'files-copy-path', shortcut: '⌘C'), // l10n-ignore: a key
-    copy(strings.filesCopyRelativePath, path, 'files-copy-relative'),
-    if (!folder) ...note,
-  ];
-}
+/// The parent link's VoiceOver name: "Parent ‹short›, ‹subject›. Press to select it."; "no description" for an empty
+/// subject, no subject while it is unknown.
+String _parentLinkLabel(AppLocalizations strings, String short, String? subject) => switch (subject) {
+  null => strings.inspectorParentLinkBare(short),
+  '' => strings.inspectorParentLink(short, strings.cardNoDescription),
+  final String subject => strings.inspectorParentLink(short, subject),
+};
 
 /// The composer's entrance (DS kit.css:129-130): it rises 12 px × `--motion` and fades in on `--dur-slide` /
 /// `--ease-glide`, and leaves with a fade on `--dur-exit-lg` / `--ease-exit`; reduce motion keeps only the fades.
@@ -5133,9 +5137,6 @@ class _ComposerController extends ChangeNotifier {
   /// The Details field's text.
   late final details = ZsTextEditingController(text: initial.details);
 
-  /// The verb of the split button's highlighted menu row, which the preview follows meanwhile.
-  ComposerVerb? highlighted;
-
   /// The split button's menu.
   final menu = ZsMenuController();
 
@@ -5144,6 +5145,9 @@ class _ComposerController extends ChangeNotifier {
 
   /// The Discard button's focus; it goes with the button, where a forced `focused` state would stay.
   final discardFocus = FocusNode(debugLabel: 'inspector-composer-discard');
+
+  /// The verb of the split button's highlighted menu row, which the preview follows meanwhile.
+  ComposerVerb? highlighted;
 
   var _disposed = false;
 
@@ -5154,26 +5158,6 @@ class _ComposerController extends ChangeNotifier {
   bool get discardHot {
     final Set<WidgetState> states = discardStates.value;
     return states.contains(WidgetState.hovered) || (states.contains(WidgetState.focused) && discardFocus.hasFocus);
-  }
-
-  void _discardChanged() {
-    final bool hot = discardHot;
-    if (_disposed || hot == _hot) {
-      return;
-    }
-    _hot = hot;
-    // The button's core drops its hover while it rebuilds disabled, inside the composer's own build: tell the composer
-    // after that frame.
-    final WidgetsBinding binding = WidgetsBinding.instance;
-    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
-      binding.addPostFrameCallback((_) {
-        if (!_disposed) {
-          notifyListeners();
-        }
-      });
-    } else {
-      notifyListeners();
-    }
   }
 
   /// Runs [model]'s Discard unless [blocked] or there is none; once it is done the button stops being hot — it went with
@@ -5291,6 +5275,26 @@ class _ComposerController extends ChangeNotifier {
       ..dispose();
     discardFocus.dispose();
     super.dispose();
+  }
+
+  void _discardChanged() {
+    final bool hot = discardHot;
+    if (_disposed || hot == _hot) {
+      return;
+    }
+    _hot = hot;
+    // The button's core drops its hover while it rebuilds disabled, inside the composer's own build: tell the composer
+    // after that frame.
+    final WidgetsBinding binding = WidgetsBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        if (!_disposed) {
+          notifyListeners();
+        }
+      });
+    } else {
+      notifyListeners();
+    }
   }
 }
 

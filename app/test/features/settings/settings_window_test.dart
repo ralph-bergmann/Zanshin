@@ -27,23 +27,6 @@ import '../../helpers/icon_registry.dart';
 import '../../helpers/settings_rig.dart';
 import '../../helpers/shell_host.dart';
 
-TopologyRef _ref(String name, {TopologyRefKind kind = TopologyRefKind.bookmark, String? remote, bool synced = false}) =>
-    // A synced remote entry is tracked (synced = tracked AND agrees).
-    TopologyRef(
-      node: 0,
-      kind: kind,
-      name: name,
-      remote: remote,
-      synced: synced,
-      conflicted: false,
-      tracked: remote != null && synced,
-    );
-
-typedef _Rig = SettingsRig;
-
-ConfigEntry _entry(String name, String value, ConfigValueSource source) =>
-    ConfigEntry(name: name, value: value, source: source, path: null, overridden: false);
-
 void main() {
   setUpIconRegistry();
 
@@ -240,19 +223,17 @@ void main() {
             textDirection: TextDirection.ltr,
             child: ZsRoot(
               appearance: ZsAppearance(density: density),
-              // A column, as a settings group is: the row takes its own height.
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  SizedBox(
-                    width: 500,
-                    child: SettingsRow(
-                      label: 'Label',
-                      hint: hint,
-                      child: const SizedBox(key: ValueKey<String>('control'), width: 40, height: 20),
-                    ),
+              // No size limit, as in a settings group (the SizedBox fixes the width): the row takes its own height.
+              child: UnconstrainedBox(
+                alignment: AlignmentDirectional.topStart,
+                child: SizedBox(
+                  width: 500,
+                  child: SettingsRow(
+                    label: 'Label',
+                    hint: hint,
+                    child: const SizedBox(key: ValueKey<String>('control'), width: 40, height: 20),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -1123,3 +1104,20 @@ void main() {
     expect(rig.state.tab, SettingsTab.general);
   });
 }
+
+typedef _Rig = SettingsRig;
+
+TopologyRef _ref(String name, {TopologyRefKind kind = TopologyRefKind.bookmark, String? remote, bool synced = false}) =>
+    // A synced remote entry is tracked (synced = tracked AND agrees).
+    TopologyRef(
+      node: 0,
+      kind: kind,
+      name: name,
+      remote: remote,
+      synced: synced,
+      conflicted: false,
+      tracked: remote != null && synced,
+    );
+
+ConfigEntry _entry(String name, String value, ConfigValueSource source) =>
+    ConfigEntry(name: name, value: value, source: source, path: null, overridden: false);

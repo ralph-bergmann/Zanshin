@@ -162,9 +162,10 @@ class GraphMinimapFrame {
 /// The canvas's current [GraphMinimapFrame] for the minimap in the shell's sibling slot (Story 10.16): the canvas
 /// [publish]es after each build that changed it, and [retract]s on dispose.
 class GraphMinimapSource extends ChangeNotifier {
+  final _cardWidth = ValueNotifier<double>(minimapDefaultCardWidth);
+
   GraphMinimapFrame? _frame;
   var _disposed = false;
-  final _cardWidth = ValueNotifier<double>(minimapDefaultCardWidth);
 
   // The x extent of the laid-out nodes' centres, per layout and metrics.
   GraphLayout? _extentLayout;
@@ -362,7 +363,59 @@ String? minimapDayAt(MinimapLabels labels, double planeY) {
 /// Runs [rasterMinimap] somewhere; the default is another isolate.
 typedef MinimapRasterRunner = Future<Uint8List> Function(MinimapRasterInput input);
 
-Future<Uint8List> _isolateRaster(MinimapRasterInput input) => Isolate.run(() => rasterMinimap(input));
+/// The raster input of [frame] on a strip [stripHeight] CSS px tall at [dpr] (Story 10.16): the laid-out nodes' plane
+/// centres (x the card's centre, y `rows.top + cardHeight / 2`), the route polylines (none while
+/// [GraphMinimapFrame.geometry] is null), the plane → device map and the colours [faint] (the out layer), [text] (the
+/// in layer's nodes) and [muted] (its edges), each 0xAARRGGBB. The raster is the strip's width and covers the content
+/// window [windowTop] (content px) down [windowHeight] (default the strip's height) — Story 10.31: a history taller
+/// than the strip rasters at most three strip heights around the visible part.
+MinimapRasterInput minimapRasterInput(
+  GraphMinimapFrame frame,
+  double stripHeight,
+  double dpr, {
+  required int faint,
+  required int text,
+  required int muted,
+  double windowTop = 0,
+  double? windowHeight,
+}) {
+  final GraphLayout layout = frame.layout;
+  final GraphMetrics metrics = frame.metrics;
+  final VerticalLayout rows = frame.rows;
+  final mapping = MinimapMapping.of(frame, stripHeight, _extentOf(layout, metrics));
+  final nodes = <int>[
+    for (var node = 0; node < layout.nodeCount; node++)
+      if (_laidOut(layout, node)) node,
+  ];
+  final xs = Float64List(nodes.length);
+  final ys = Float64List(nodes.length);
+  final stacks = Uint8List(nodes.length);
+  for (var i = 0; i < nodes.length; i++) {
+    final int node = nodes[i];
+    xs[i] = metrics.x(layout.colOf(node)) + metrics.cardWidth / 2;
+    ys[i] = rows.top(node) + metrics.cardHeight / 2;
+    stacks[i] = layout.isStackNode(node) ? 1 : 0;
+  }
+  final (Int32List edgeStarts, Float64List edgePoints) = _centredEdges(frame);
+  return MinimapRasterInput(
+    nodeXs: xs,
+    nodeYs: ys,
+    nodeStacks: stacks,
+    edgeStarts: edgeStarts,
+    edgePoints: edgePoints,
+    ax: dpr * (mapping.strip - 4 - mapping.x1 * mapping.kx),
+    bx: dpr * mapping.kx,
+    ay: dpr * (mapping.top * mapping.k - windowTop),
+    by: dpr * mapping.k,
+    dpr: dpr,
+    width: (mapping.strip * dpr).round(),
+    height: ((windowHeight ?? stripHeight) * dpr).round(),
+    outNode: faint,
+    outEdge: faint,
+    inNode: text,
+    inEdge: muted,
+  );
+}
 
 /// The plane → strip map of one frame and strip height (graph-view.jsx `GraphMinimap`, sync #22): x through
 /// [MinimapSize], y at `k = max(stripH / total, 2 / pitch)`; content [over] the strip's height scrolls by [msOf].
@@ -438,6 +491,29 @@ class MinimapMapping {
       other.over == over;
 }
 
+/// The canvas scroll offset for a press at strip y [sy] while the minimap stood at scroll offset [ms], dragged [dy]
+/// since (Story 10.31, graph-view.jsx `jump`): the band centres on what the strip showed under the press — the day
+/// its hover pill names (Ralph 2026-11-07: a click on "Aug 6" went to March) — `(pixels + c0) · k = sy + ms` with
+/// `c0 = top + (viewport − top − bottom) / 2`; a drag then moves the band with the pointer, `k − over / range` strip
+/// px per canvas px as the strip scrolls along. Clamped to the scroll range.
+double minimapJumpTarget(
+  MinimapMapping mapping,
+  double sy, {
+  required double ms,
+  required double viewport,
+  required double maxScrollExtent,
+  required EdgeInsets insets,
+  double dy = 0,
+}) {
+  final double range = math.max(1, maxScrollExtent);
+  final double c0 = insets.top + (viewport - insets.top - insets.bottom) / 2;
+  final double target =
+      (sy + ms) / math.max(mapping.k, 1e-6) - c0 + dy / math.max(mapping.k - mapping.over / range, 1e-6);
+  return target.clamp(0, math.max(0, maxScrollExtent));
+}
+
+Future<Uint8List> _isolateRaster(MinimapRasterInput input) => Isolate.run(() => rasterMinimap(input));
+
 /// The minimap's scroll offset for [frame] under [mapping]: 0 while the canvas has no position.
 double _msOf(GraphMinimapFrame frame, MinimapMapping mapping) =>
     frame.vertical.hasClients ? mapping.msOf(frame.vertical.position) : 0;
@@ -457,94 +533,6 @@ bool _laidOut(GraphLayout layout, int node) => layout.rowOf(node) >= 0 && !layou
     }
   }
   return x0.isFinite ? (x0, x1) : (0, 0);
-}
-
-/// The raster input of [frame] on a strip [stripHeight] CSS px tall at [dpr] (Story 10.16): the laid-out nodes' plane
-/// centres (x the card's centre, y `rows.top + cardHeight / 2`), the route polylines (none while
-/// [GraphMinimapFrame.geometry] is null), the plane → device map and the colours [faint] (the out layer), [text] (the
-/// in layer's nodes) and [muted] (its edges), each 0xAARRGGBB. The raster is the strip's width and covers the content
-/// window [windowTop] (content px) down [windowHeight] (default the strip's height) — Story 10.31: a history taller
-/// than the strip rasters at most three strip heights around the visible part.
-MinimapRasterInput minimapRasterInput(
-  GraphMinimapFrame frame,
-  double stripHeight,
-  double dpr, {
-  required int faint,
-  required int text,
-  required int muted,
-  double windowTop = 0,
-  double? windowHeight,
-}) {
-  final GraphLayout layout = frame.layout;
-  final GraphMetrics metrics = frame.metrics;
-  final VerticalLayout rows = frame.rows;
-  final mapping = MinimapMapping.of(frame, stripHeight, _extentOf(layout, metrics));
-  final nodes = <int>[
-    for (var node = 0; node < layout.nodeCount; node++)
-      if (_laidOut(layout, node)) node,
-  ];
-  final xs = Float64List(nodes.length);
-  final ys = Float64List(nodes.length);
-  final stacks = Uint8List(nodes.length);
-  for (var i = 0; i < nodes.length; i++) {
-    final int node = nodes[i];
-    xs[i] = metrics.x(layout.colOf(node)) + metrics.cardWidth / 2;
-    ys[i] = rows.top(node) + metrics.cardHeight / 2;
-    stacks[i] = layout.isStackNode(node) ? 1 : 0;
-  }
-  final (Int32List edgeStarts, Float64List edgePoints) = _centredEdges(frame);
-  return MinimapRasterInput(
-    nodeXs: xs,
-    nodeYs: ys,
-    nodeStacks: stacks,
-    edgeStarts: edgeStarts,
-    edgePoints: edgePoints,
-    ax: dpr * (mapping.strip - 4 - mapping.x1 * mapping.kx),
-    bx: dpr * mapping.kx,
-    ay: dpr * (mapping.top * mapping.k - windowTop),
-    by: dpr * mapping.k,
-    dpr: dpr,
-    width: (mapping.strip * dpr).round(),
-    height: ((windowHeight ?? stripHeight) * dpr).round(),
-    outNode: faint,
-    outEdge: faint,
-    inNode: text,
-    inEdge: muted,
-  );
-}
-
-/// [frame]'s route polylines (CSR offsets, x/y pairs) with each end carried on to its card's centre. The router runs
-/// a line from the parent's top edge to the child's bottom edge; the minimap draws a card as a dot at its centre, and a
-/// stretched strip would open a gap of half a card on either side of every dot (design sync #22).
-(Int32List, Float64List) _centredEdges(GraphMinimapFrame frame) {
-  final RouteGeometry? geometry = frame.geometry;
-  if (geometry == null) {
-    return (Int32List(1), Float64List(0));
-  }
-  final GraphLayout layout = frame.layout;
-  final GraphMetrics metrics = frame.metrics;
-  final int edges = math.min(geometry.pointStarts.length - 1, layout.edgeCount);
-  final starts = Int32List(edges + 1);
-  final points = <double>[];
-  void centre(int node) => points
-    ..add(metrics.x(layout.colOf(node)) + metrics.cardWidth / 2)
-    ..add(frame.rows.top(node) + metrics.cardHeight / 2);
-  for (var e = 0; e < edges; e++) {
-    final int from = geometry.pointStarts[e];
-    final int to = geometry.pointStarts[e + 1];
-    final int parent = layout.parentOf(e);
-    final int child = layout.childOf(e);
-    final bool ends = to > from && _laidOut(layout, parent) && _laidOut(layout, child);
-    if (ends) {
-      centre(parent);
-    }
-    points.addAll(geometry.points.sublist(2 * from, 2 * to));
-    if (ends) {
-      centre(child);
-    }
-    starts[e + 1] = points.length ~/ 2;
-  }
-  return (starts, Float64List.fromList(points));
 }
 
 /// The raster's key: a change re-rasters (Story 10.16); [windowTop] and [windowHeight] are the content window it
@@ -650,6 +638,9 @@ class _MinimapController extends ChangeNotifier {
   /// The strip y the pointer hovers, null while it is elsewhere or a button is down.
   final hover = ValueNotifier<double?>(null);
 
+  // The text painters, per text and kind, kept while the colours stay.
+  final _texts = <String, TextPainter>{};
+
   /// The height of the strip the last build laid out; the pointer handlers read their events against it.
   double stripHeight = 0;
 
@@ -682,8 +673,7 @@ class _MinimapController extends ChangeNotifier {
   ui.Image? _in;
   _RasterKey? _shown;
 
-  // The text painters, per text and kind, kept while the colours stay.
-  final _texts = <String, TextPainter>{};
+  // The colours [_texts] were laid out with.
   ZsColors? _textColors;
 
   // A raster or a decode may still finish after the controller is disposed.
@@ -837,6 +827,17 @@ class _MinimapController extends ChangeNotifier {
   /// The trackpad over the strip scrolls both axes of the graph; the [shell]'s calm scrolling hears it.
   void panZoomUpdate(PointerPanZoomUpdateEvent event, ShellController? shell) => _scroll(-event.panDelta, shell);
 
+  @override
+  void dispose() {
+    _disposed = true;
+    _watched?.removeListener(_scrolled);
+    hover.dispose();
+    _out?.dispose();
+    _in?.dispose();
+    _clearTexts();
+    super.dispose();
+  }
+
   void _clearTexts() {
     for (final TextPainter painter in _texts.values) {
       painter.dispose();
@@ -972,17 +973,6 @@ class _MinimapController extends ChangeNotifier {
     _scrollBy(frame.horizontal, delta.dx);
     _scrollBy(frame.vertical, delta.dy);
     shell?.reportUserScroll(delta.dx.abs() + delta.dy.abs());
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _watched?.removeListener(_scrolled);
-    hover.dispose();
-    _out?.dispose();
-    _in?.dispose();
-    _clearTexts();
-    super.dispose();
   }
 }
 
@@ -1139,25 +1129,38 @@ class _MinimapStrip extends StatelessWidget {
   }
 }
 
-/// The canvas scroll offset for a press at strip y [sy] while the minimap stood at scroll offset [ms], dragged [dy]
-/// since (Story 10.31, graph-view.jsx `jump`): the band centres on what the strip showed under the press — the day
-/// its hover pill names (Ralph 2026-11-07: a click on "Aug 6" went to March) — `(pixels + c0) · k = sy + ms` with
-/// `c0 = top + (viewport − top − bottom) / 2`; a drag then moves the band with the pointer, `k − over / range` strip
-/// px per canvas px as the strip scrolls along. Clamped to the scroll range.
-double minimapJumpTarget(
-  MinimapMapping mapping,
-  double sy, {
-  required double ms,
-  required double viewport,
-  required double maxScrollExtent,
-  required EdgeInsets insets,
-  double dy = 0,
-}) {
-  final double range = math.max(1, maxScrollExtent);
-  final double c0 = insets.top + (viewport - insets.top - insets.bottom) / 2;
-  final double target =
-      (sy + ms) / math.max(mapping.k, 1e-6) - c0 + dy / math.max(mapping.k - mapping.over / range, 1e-6);
-  return target.clamp(0, math.max(0, maxScrollExtent));
+/// [frame]'s route polylines (CSR offsets, x/y pairs) with each end carried on to its card's centre. The router runs
+/// a line from the parent's top edge to the child's bottom edge; the minimap draws a card as a dot at its centre, and a
+/// stretched strip would open a gap of half a card on either side of every dot (design sync #22).
+(Int32List, Float64List) _centredEdges(GraphMinimapFrame frame) {
+  final RouteGeometry? geometry = frame.geometry;
+  if (geometry == null) {
+    return (Int32List(1), Float64List(0));
+  }
+  final GraphLayout layout = frame.layout;
+  final GraphMetrics metrics = frame.metrics;
+  final int edges = math.min(geometry.pointStarts.length - 1, layout.edgeCount);
+  final starts = Int32List(edges + 1);
+  final points = <double>[];
+  void centre(int node) => points
+    ..add(metrics.x(layout.colOf(node)) + metrics.cardWidth / 2)
+    ..add(frame.rows.top(node) + metrics.cardHeight / 2);
+  for (var e = 0; e < edges; e++) {
+    final int from = geometry.pointStarts[e];
+    final int to = geometry.pointStarts[e + 1];
+    final int parent = layout.parentOf(e);
+    final int child = layout.childOf(e);
+    final bool ends = to > from && _laidOut(layout, parent) && _laidOut(layout, child);
+    if (ends) {
+      centre(parent);
+    }
+    points.addAll(geometry.points.sublist(2 * from, 2 * to));
+    if (ends) {
+      centre(child);
+    }
+    starts[e + 1] = points.length ~/ 2;
+  }
+  return (starts, Float64List.fromList(points));
 }
 
 /// The band's top and bottom in strip px with the minimap's scroll offset (graph-view.jsx `vTop`, `vBot`, `ms`), or
@@ -1387,6 +1390,18 @@ class _OverlayPainter extends CustomPainter {
     }
   }
 
+  @override
+  bool shouldRepaint(_OverlayPainter old) =>
+      old.frame != frame ||
+      old.mapping != mapping ||
+      !identical(old.inLayer, inLayer) ||
+      old.raster != raster ||
+      !identical(old.labels, labels) ||
+      old.selected != selected ||
+      old.workingCopy != workingCopy ||
+      old.pills != pills ||
+      !identical(old.colors, colors);
+
   void _pills(Canvas canvas, double cy, double ms) {
     final double? hov = hover.value;
     if (hov != null) {
@@ -1438,16 +1453,4 @@ class _OverlayPainter extends CustomPainter {
       );
     painter.paint(canvas, Offset(rect.left + 1 + 9, rect.top + 1 + 3));
   }
-
-  @override
-  bool shouldRepaint(_OverlayPainter old) =>
-      old.frame != frame ||
-      old.mapping != mapping ||
-      !identical(old.inLayer, inLayer) ||
-      old.raster != raster ||
-      !identical(old.labels, labels) ||
-      old.selected != selected ||
-      old.workingCopy != workingCopy ||
-      old.pills != pills ||
-      !identical(old.colors, colors);
 }

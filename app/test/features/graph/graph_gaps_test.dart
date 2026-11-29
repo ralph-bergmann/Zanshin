@@ -30,125 +30,6 @@ import 'graph_harness.dart';
 
 typedef _Placed = ({GraphLayout layout, RouteGeometry geometry, VerticalLayout rows, GraphGaps gaps});
 
-_Placed _place(GraphLayout layout, {GraphMetrics? metrics, double clearance = 12}) {
-  final GraphMetrics m = metrics ?? GraphMetrics();
-  final rows = UniformRows(layout, m, bottomExtra: graphGapsBottomExtraOf(layout));
-  final geometry = RouteGeometry.compute(graphRouteClasses(layout), m.routeMetrics);
-  return (
-    layout: layout,
-    geometry: geometry,
-    rows: rows,
-    gaps: GraphGaps.compute(layout: layout, geometry: geometry, rows: rows, clearance: clearance),
-  );
-}
-
-/// [edge]'s polyline points without repeats.
-List<Offset> _polyline(RouteGeometry g, int edge) {
-  final out = <Offset>[];
-  for (int q = g.pointStarts[edge]; q < g.pointStarts[edge + 1]; q++) {
-    final p = Offset(g.points[2 * q], g.points[2 * q + 1]);
-    if (out.isEmpty || out.last != p) {
-      out.add(p);
-    }
-  }
-  return out;
-}
-
-/// Checks every scanned marker's clearance by brute force (independent of the placement's indexes): its centre keeps
-/// clearance + 4 (the cut's half length) of line to every card on its run, every bend, every crossing or junction of
-/// another edge, and every earlier mark within the clearance across; and no other edge shares its run there.
-List<String> _violations(_Placed p) {
-  final double c = p.gaps.clearance;
-  final GraphLayout layout = p.layout;
-  final RouteGeometry g = p.geometry;
-  final out = <String>[];
-  final List<GraphGap> gaps = p.gaps.gaps;
-  final lines = <List<Offset>>[for (var k = 0; k < layout.edgeCount; k++) _polyline(g, k)];
-  for (var i = 0; i < gaps.length; i++) {
-    final GraphGap gap = gaps[i];
-    if (gap.isStub || gap.kind == GraphGapKind.hiddenMerge || gap.fallback) {
-      continue;
-    }
-    final int edge = gap.edges.single;
-    final List<Offset> line = lines[edge];
-    final Offset at = gap.point;
-    var seg = -1;
-    for (var s = 0; s + 1 < line.length; s++) {
-      final Rect r = Rect.fromPoints(line[s], line[s + 1]).inflate(.01);
-      if (r.contains(at)) {
-        seg = s;
-      }
-    }
-    if (seg < 0) {
-      out.add('gap $i is off its edge');
-      continue;
-    }
-    final Offset a = line[seg];
-    final Offset b = line[seg + 1];
-    final horizontal = a.dy == b.dy;
-    double along(Offset q) => horizontal ? (q.dx - at.dx).abs() : (q.dy - at.dy).abs();
-    double across(Offset q) => horizontal ? (q.dy - at.dy).abs() : (q.dx - at.dx).abs();
-    if (along(a) < c + 4 || along(b) < c + 4) {
-      out.add('gap $i sits ${math.min(along(a), along(b))} from its segment end');
-    }
-    for (var n = 0; n < layout.nodeCount; n++) {
-      if (layout.rowOf(n) < 0) {
-        continue;
-      }
-      final GraphMetrics metrics = p.rows.metrics;
-      final card = Rect.fromLTWH(metrics.x(layout.colOf(n)), p.rows.top(n), metrics.cardWidth, metrics.cardHeight);
-      final lane = horizontal
-          ? Rect.fromLTRB(card.left, at.dy - 6, card.right, at.dy + 6)
-          : Rect.fromLTRB(at.dx - 6, card.top, at.dx + 6, card.bottom);
-      if (!card.overlaps(lane)) {
-        continue;
-      }
-      final double gapToCard = horizontal
-          ? math.max(card.left - at.dx, at.dx - card.right)
-          : math.max(card.top - at.dy, at.dy - card.bottom);
-      if (gapToCard < c + 4) {
-        out.add('gap $i sits $gapToCard from card $n');
-      }
-    }
-    for (var k = 0; k < layout.edgeCount; k++) {
-      if (k == edge) {
-        continue;
-      }
-      final List<Offset> other = lines[k];
-      for (var s = 0; s + 1 < other.length; s++) {
-        final Offset u = other[s];
-        final Offset v = other[s + 1];
-        final oh = u.dy == v.dy;
-        if (oh != horizontal) {
-          // A crossing or a T junction on the marker's run.
-          final x = horizontal ? Offset(u.dx, at.dy) : Offset(at.dx, u.dy);
-          final Rect run = Rect.fromPoints(u, v).inflate(1);
-          final Rect mine = Rect.fromPoints(a, b).inflate(1);
-          final double toCrossing = along(x);
-          if (run.contains(x) && mine.contains(x) && toCrossing < c + 4) {
-            out.add('gap $i sits $toCrossing from a crossing with edge $k');
-          }
-        } else if (across(u) <= 3) {
-          final double lo = horizontal ? math.min(u.dx, v.dx) : math.min(u.dy, v.dy);
-          final double hi = horizontal ? math.max(u.dx, v.dx) : math.max(u.dy, v.dy);
-          final double pos = horizontal ? at.dx : at.dy;
-          if (pos >= lo - 5 && pos <= hi + 5) {
-            out.add('gap $i sits on a run shared with edge $k');
-          }
-        }
-      }
-    }
-    for (var j = 0; j < i; j++) {
-      final Offset q = gaps[j].point;
-      final double toMark = along(q);
-      if (across(q) <= c && toMark < 3) {
-        out.add('gap $i sits $toMark from mark $j');
-      }
-    }
-  }
-  return out;
-}
-
 void main() {
   group('placement', () {
     for (final String name in graphRecordings.keys) {
@@ -830,6 +711,125 @@ void main() {
       });
     }
   });
+}
+
+_Placed _place(GraphLayout layout, {GraphMetrics? metrics, double clearance = 12}) {
+  final GraphMetrics m = metrics ?? GraphMetrics();
+  final rows = UniformRows(layout, m, bottomExtra: graphGapsBottomExtraOf(layout));
+  final geometry = RouteGeometry.compute(graphRouteClasses(layout), m.routeMetrics);
+  return (
+    layout: layout,
+    geometry: geometry,
+    rows: rows,
+    gaps: GraphGaps.compute(layout: layout, geometry: geometry, rows: rows, clearance: clearance),
+  );
+}
+
+/// [edge]'s polyline points without repeats.
+List<Offset> _polyline(RouteGeometry g, int edge) {
+  final out = <Offset>[];
+  for (int q = g.pointStarts[edge]; q < g.pointStarts[edge + 1]; q++) {
+    final p = Offset(g.points[2 * q], g.points[2 * q + 1]);
+    if (out.isEmpty || out.last != p) {
+      out.add(p);
+    }
+  }
+  return out;
+}
+
+/// Checks every scanned marker's clearance by brute force (independent of the placement's indexes): its centre keeps
+/// clearance + 4 (the cut's half length) of line to every card on its run, every bend, every crossing or junction of
+/// another edge, and every earlier mark within the clearance across; and no other edge shares its run there.
+List<String> _violations(_Placed p) {
+  final double c = p.gaps.clearance;
+  final GraphLayout layout = p.layout;
+  final RouteGeometry g = p.geometry;
+  final out = <String>[];
+  final List<GraphGap> gaps = p.gaps.gaps;
+  final lines = <List<Offset>>[for (var k = 0; k < layout.edgeCount; k++) _polyline(g, k)];
+  for (var i = 0; i < gaps.length; i++) {
+    final GraphGap gap = gaps[i];
+    if (gap.isStub || gap.kind == GraphGapKind.hiddenMerge || gap.fallback) {
+      continue;
+    }
+    final int edge = gap.edges.single;
+    final List<Offset> line = lines[edge];
+    final Offset at = gap.point;
+    var seg = -1;
+    for (var s = 0; s + 1 < line.length; s++) {
+      final Rect r = Rect.fromPoints(line[s], line[s + 1]).inflate(.01);
+      if (r.contains(at)) {
+        seg = s;
+      }
+    }
+    if (seg < 0) {
+      out.add('gap $i is off its edge');
+      continue;
+    }
+    final Offset a = line[seg];
+    final Offset b = line[seg + 1];
+    final horizontal = a.dy == b.dy;
+    double along(Offset q) => horizontal ? (q.dx - at.dx).abs() : (q.dy - at.dy).abs();
+    double across(Offset q) => horizontal ? (q.dy - at.dy).abs() : (q.dx - at.dx).abs();
+    if (along(a) < c + 4 || along(b) < c + 4) {
+      out.add('gap $i sits ${math.min(along(a), along(b))} from its segment end');
+    }
+    for (var n = 0; n < layout.nodeCount; n++) {
+      if (layout.rowOf(n) < 0) {
+        continue;
+      }
+      final GraphMetrics metrics = p.rows.metrics;
+      final card = Rect.fromLTWH(metrics.x(layout.colOf(n)), p.rows.top(n), metrics.cardWidth, metrics.cardHeight);
+      final lane = horizontal
+          ? Rect.fromLTRB(card.left, at.dy - 6, card.right, at.dy + 6)
+          : Rect.fromLTRB(at.dx - 6, card.top, at.dx + 6, card.bottom);
+      if (!card.overlaps(lane)) {
+        continue;
+      }
+      final double gapToCard = horizontal
+          ? math.max(card.left - at.dx, at.dx - card.right)
+          : math.max(card.top - at.dy, at.dy - card.bottom);
+      if (gapToCard < c + 4) {
+        out.add('gap $i sits $gapToCard from card $n');
+      }
+    }
+    for (var k = 0; k < layout.edgeCount; k++) {
+      if (k == edge) {
+        continue;
+      }
+      final List<Offset> other = lines[k];
+      for (var s = 0; s + 1 < other.length; s++) {
+        final Offset u = other[s];
+        final Offset v = other[s + 1];
+        final oh = u.dy == v.dy;
+        if (oh != horizontal) {
+          // A crossing or a T junction on the marker's run.
+          final x = horizontal ? Offset(u.dx, at.dy) : Offset(at.dx, u.dy);
+          final Rect run = Rect.fromPoints(u, v).inflate(1);
+          final Rect mine = Rect.fromPoints(a, b).inflate(1);
+          final double toCrossing = along(x);
+          if (run.contains(x) && mine.contains(x) && toCrossing < c + 4) {
+            out.add('gap $i sits $toCrossing from a crossing with edge $k');
+          }
+        } else if (across(u) <= 3) {
+          final double lo = horizontal ? math.min(u.dx, v.dx) : math.min(u.dy, v.dy);
+          final double hi = horizontal ? math.max(u.dx, v.dx) : math.max(u.dy, v.dy);
+          final double pos = horizontal ? at.dx : at.dy;
+          if (pos >= lo - 5 && pos <= hi + 5) {
+            out.add('gap $i sits on a run shared with edge $k');
+          }
+        }
+      }
+    }
+    for (var j = 0; j < i; j++) {
+      final Offset q = gaps[j].point;
+      final double toMark = along(q);
+      if (across(q) <= c && toMark < 3) {
+        out.add('gap $i sits $toMark from mark $j');
+      }
+    }
+  }
+  return out;
 }
 
 /// [base] with [missing] Missing parents per node.

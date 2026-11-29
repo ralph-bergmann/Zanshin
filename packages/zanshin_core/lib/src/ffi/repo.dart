@@ -39,12 +39,6 @@ enum ObjectHash {
   sha256,
 }
 
-fbs.ObjectHash _objectHash(ObjectHash? hash) => switch (hash) {
-  null => fbs.ObjectHash.Unspecified,
-  ObjectHash.sha1 => fbs.ObjectHash.Sha1,
-  ObjectHash.sha256 => fbs.ObjectHash.Sha256,
-};
-
 /// Creates a new jj repository at [path] — the CLI's `jj git init` for
 /// [backend] `1`, a workspace on jj's native backend for `0` (Story 9.20).
 ///
@@ -194,3 +188,9 @@ Uint8List zanshinRepoConvert(String path) {
     calloc.free(p);
   }
 }
+
+fbs.ObjectHash _objectHash(ObjectHash? hash) => switch (hash) {
+  null => fbs.ObjectHash.Unspecified,
+  ObjectHash.sha1 => fbs.ObjectHash.Sha1,
+  ObjectHash.sha256 => fbs.ObjectHash.Sha256,
+};

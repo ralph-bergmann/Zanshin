@@ -23,23 +23,6 @@ import 'package:zanshin_core/src/worker/handle.dart';
 import 'package:zanshin_core/src/worker/isolate.dart';
 import 'package:zanshin_core/src/worker/responses.dart';
 
-/// Makes [dir] a Git repository with one commit on `main` holding `README.md`.
-Future<void> _gitWithCommit(Directory dir) async {
-  Future<void> git(List<String> args) async {
-    final ProcessResult result = await Process.run('git', ['-C', dir.path, ...args]);
-    if (result.exitCode != 0) {
-      throw StateError('git ${args.join(' ')} failed: ${result.stderr}');
-    }
-  }
-
-  await git(['init', '-b', 'main']);
-  await git(['config', 'user.email', 'test@test.invalid']);
-  await git(['config', 'user.name', 'Test']);
-  File('${dir.path}/README.md').writeAsStringSync('hello');
-  await git(['add', '.']);
-  await git(['commit', '-m', 'init', '--no-gpg-sign']);
-}
-
 void main() {
   group('Story 9.33 creation reports (real cdylib)', () {
     late ZanshinWorker worker;
@@ -235,4 +218,21 @@ void main() {
       await converted.close();
     });
   });
+}
+
+/// Makes [dir] a Git repository with one commit on `main` holding `README.md`.
+Future<void> _gitWithCommit(Directory dir) async {
+  Future<void> git(List<String> args) async {
+    final ProcessResult result = await Process.run('git', ['-C', dir.path, ...args]);
+    if (result.exitCode != 0) {
+      throw StateError('git ${args.join(' ')} failed: ${result.stderr}');
+    }
+  }
+
+  await git(['init', '-b', 'main']);
+  await git(['config', 'user.email', 'test@test.invalid']);
+  await git(['config', 'user.name', 'Test']);
+  File('${dir.path}/README.md').writeAsStringSync('hello');
+  await git(['add', '.']);
+  await git(['commit', '-m', 'init', '--no-gpg-sign']);
 }

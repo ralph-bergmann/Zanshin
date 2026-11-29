@@ -244,42 +244,6 @@ List<String> invariantFailures(LayoutInput g, GraphGridView r) {
   return fails;
 }
 
-/// §7.3 I5 for `free` (amended 2026-10-01 and 2026-10-31, Story 4.16): `day` buckets only, values
-/// strictly ascending, start ≤ end, end_k + U ≤ start_{k+1} (the band around a divider is
-/// card-free), every non-root node inside the bucket of its clamped T's day, start / end its
-/// members' min / max y, and no bucket iff no non-root node.
-void _freeDayBuckets(LayoutInput g, GraphGridView r, List<int> tt, void Function(bool, String) check) {
-  final int count = r.bucketCount;
-  for (var b = 0; b < count; b++) {
-    check(r.bucketKinds[b] == GraphGridView.bucketKindDay, 'I5 free: bucket $b kind');
-    check(r.bucketStarts[b] <= r.bucketEnds[b], 'I5 free: bucket $b start ≤ end');
-    if (b > 0) {
-      check(r.bucketValues[b - 1] < r.bucketValues[b], 'I5 free: bucket $b ascending');
-      check(r.bucketEnds[b - 1] + modelUnits[1] <= r.bucketStarts[b], 'I5 free: bucket $b a pitch above ${b - 1}');
-    }
-  }
-  final List<int> lo = List.filled(count, 1 << 62);
-  final List<int> hi = List.filled(count, -(1 << 62));
-  var nonRoot = 0;
-  for (var i = 0; i < g.n; i++) {
-    if (g.isRoot[i] != 0) {
-      continue;
-    }
-    nonRoot++;
-    final int b = r.bucketValues.indexOf(dayKey(tt[i], g.utcOffsetMin));
-    check(b >= 0, 'I5 free: node $i has no bucket of its day');
-    if (b < 0) {
-      continue;
-    }
-    lo[b] = min(lo[b], r.nodeRows[i]);
-    hi[b] = max(hi[b], r.nodeRows[i]);
-  }
-  check((count == 0) == (nonRoot == 0), 'I5 free: a bucket iff a non-root node');
-  for (var b = 0; b < count; b++) {
-    check(r.bucketStarts[b] == lo[b] && r.bucketEnds[b] == hi[b], 'I5 free: bucket $b start / end');
-  }
-}
-
 /// cont(j) of §4.3, read literally over the layout parents [lp]: the child with fp = j and the least
 /// (priority, index), or −1.
 List<int> naiveContinuations(LayoutInput g, List<List<int>> lp) {
@@ -436,4 +400,40 @@ List<String> branchFailures(LayoutInput g, GraphGridView r) {
     }
   }
   return fails;
+}
+
+/// §7.3 I5 for `free` (amended 2026-10-01 and 2026-10-31, Story 4.16): `day` buckets only, values
+/// strictly ascending, start ≤ end, end_k + U ≤ start_{k+1} (the band around a divider is
+/// card-free), every non-root node inside the bucket of its clamped T's day, start / end its
+/// members' min / max y, and no bucket iff no non-root node.
+void _freeDayBuckets(LayoutInput g, GraphGridView r, List<int> tt, void Function(bool, String) check) {
+  final int count = r.bucketCount;
+  for (var b = 0; b < count; b++) {
+    check(r.bucketKinds[b] == GraphGridView.bucketKindDay, 'I5 free: bucket $b kind');
+    check(r.bucketStarts[b] <= r.bucketEnds[b], 'I5 free: bucket $b start ≤ end');
+    if (b > 0) {
+      check(r.bucketValues[b - 1] < r.bucketValues[b], 'I5 free: bucket $b ascending');
+      check(r.bucketEnds[b - 1] + modelUnits[1] <= r.bucketStarts[b], 'I5 free: bucket $b a pitch above ${b - 1}');
+    }
+  }
+  final List<int> lo = List.filled(count, 1 << 62);
+  final List<int> hi = List.filled(count, -(1 << 62));
+  var nonRoot = 0;
+  for (var i = 0; i < g.n; i++) {
+    if (g.isRoot[i] != 0) {
+      continue;
+    }
+    nonRoot++;
+    final int b = r.bucketValues.indexOf(dayKey(tt[i], g.utcOffsetMin));
+    check(b >= 0, 'I5 free: node $i has no bucket of its day');
+    if (b < 0) {
+      continue;
+    }
+    lo[b] = min(lo[b], r.nodeRows[i]);
+    hi[b] = max(hi[b], r.nodeRows[i]);
+  }
+  check((count == 0) == (nonRoot == 0), 'I5 free: a bucket iff a non-root node');
+  for (var b = 0; b < count; b++) {
+    check(r.bucketStarts[b] == lo[b] && r.bucketEnds[b] == hi[b], 'I5 free: bucket $b start / end');
+  }
 }

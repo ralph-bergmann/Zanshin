@@ -28,29 +28,6 @@ import '../../helpers/shell_host.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
 
-/// A commit id: [c] repeated to 40 hex digits.
-String _commit(String c) => c * 40;
-
-final String _x = _commit('a');
-final String _p = _commit('b');
-final String _abandoned = _commit('c');
-
-const _rewrite = 'rewrite';
-
-OpChangedCommit _rewritten() =>
-    OpChangedCommit(commitId: _x, abandoned: false, addedCommitIds: <String>[_x], removedCommitIds: <String>[_p]);
-
-OpChangedCommit _abandonedChange() => OpChangedCommit(
-  commitId: _abandoned,
-  abandoned: true,
-  addedCommitIds: const <String>[],
-  removedCommitIds: <String>[_abandoned],
-);
-
-Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
-
-Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);
-
 void main() {
   setUpIconRegistry();
   final AppLocalizations strings = platformStrings();
@@ -1055,3 +1032,26 @@ void main() {
     expect(changes.diffs, hasLength(before + 2), reason: 'a disposed view stops listening');
   });
 }
+
+final String _x = _commit('a');
+final String _p = _commit('b');
+final String _abandoned = _commit('c');
+
+const _rewrite = 'rewrite';
+
+/// A commit id: [c] repeated to 40 hex digits.
+String _commit(String c) => c * 40;
+
+OpChangedCommit _rewritten() =>
+    OpChangedCommit(commitId: _x, abandoned: false, addedCommitIds: <String>[_x], removedCommitIds: <String>[_p]);
+
+OpChangedCommit _abandonedChange() => OpChangedCommit(
+  commitId: _abandoned,
+  abandoned: true,
+  addedCommitIds: const <String>[],
+  removedCommitIds: <String>[_abandoned],
+);
+
+Finder _id(String identifier) => find.bySemanticsIdentifier(identifier);
+
+Finder _button(String identifier) => find.byWidgetPredicate((w) => w is ZsButton && w.identifier == identifier);

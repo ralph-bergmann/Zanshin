@@ -157,29 +157,6 @@ WarnedList<Remote> decodeRemotesEnvelope(Uint8List bytes) => _decodeRemotesEnvel
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<Remote> decodeRemotesEnvelopeInternal(Uint8List bytes) => _decodeRemotesEnvelope(bytes);
 
-WarnedList<Remote> _decodeRemotesEnvelope(Uint8List bytes) {
-  final env = fbs.Envelope(bytes);
-  if (!env.ok) {
-    throw decodeEnvelopeErrorInternal(env);
-  }
-  final Object? payload = env.data;
-  if (payload is! fbs.Remotes) {
-    throw ZanshinFfiException(
-      'ffi.unknown',
-      'expected Remotes payload, got ${env.dataType}',
-    );
-  }
-  return WarnedList(payload.remotes?.map(_mapRemote).toList() ?? const [], decodeEnvelopeWarningsInternal(env));
-}
-
-Remote _mapRemote(fbs.Remote r) => Remote(
-  name: r.name ?? '',
-  // NO `?? ''` on either URL: coalescing would destroy the absent/present
-  // distinction they carry.
-  url: r.url,
-  pushUrl: r.pushUrl,
-);
-
 /// Decode a `GitPushRemotes` `Envelope` buffer into the remote names, in
 /// remote-name order, carrying the call's warnings (Story 9.54).
 ///
@@ -258,6 +235,29 @@ WarnedList<RemoteRefChange> decodeRemoteChangesEnvelopeInternal(Uint8List bytes)
     decodeEnvelopeWarningsInternal(env),
   );
 }
+
+WarnedList<Remote> _decodeRemotesEnvelope(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.Remotes) {
+    throw ZanshinFfiException(
+      'ffi.unknown',
+      'expected Remotes payload, got ${env.dataType}',
+    );
+  }
+  return WarnedList(payload.remotes?.map(_mapRemote).toList() ?? const [], decodeEnvelopeWarningsInternal(env));
+}
+
+Remote _mapRemote(fbs.Remote r) => Remote(
+  name: r.name ?? '',
+  // NO `?? ''` on either URL: coalescing would destroy the absent/present
+  // distinction they carry.
+  url: r.url,
+  pushUrl: r.pushUrl,
+);
 
 RemoteRefChange _mapRemoteRefChange(fbs.RemoteRefChange c) => RemoteRefChange(
   kind: switch (c.kind) {

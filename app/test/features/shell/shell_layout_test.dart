@@ -5,27 +5,6 @@ import 'package:zanshin/src/features/shell/graph_insets.dart';
 import 'package:zanshin/src/features/shell/shell_layout.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
-ShellLayout _layout(
-  double width, {
-  bool pinned = true,
-  bool inspector = true,
-  bool minimap = false,
-  double minimapWidth = 134,
-  double panel = 300,
-  double inspectorWidth = 460,
-  bool wasCollapsed = false,
-  ZsMetrics metrics = ZsMetrics.standard,
-}) => ShellLayout.resolve(
-  windowWidth: width,
-  metrics: metrics,
-  pinned: pinned,
-  inspectorOpen: inspector,
-  minimapWidth: minimap ? minimapWidth : 0,
-  rememberedPanel: panel,
-  rememberedInspector: inspectorWidth,
-  wasCollapsed: wasCollapsed,
-);
-
 void main() {
   test(
     'the collapse rule: 1192 both, 1150 and 1112 the inspector shrinks, 1080 and 1052 the panel, 1051 collapsed',
@@ -137,3 +116,24 @@ void main() {
     expect(_layout(1192).toString(), contains('panel: 300.0'));
   });
 }
+
+ShellLayout _layout(
+  double width, {
+  bool pinned = true,
+  bool inspector = true,
+  bool minimap = false,
+  double minimapWidth = 134,
+  double panel = 300,
+  double inspectorWidth = 460,
+  bool wasCollapsed = false,
+  ZsMetrics metrics = ZsMetrics.standard,
+}) => ShellLayout.resolve(
+  windowWidth: width,
+  metrics: metrics,
+  pinned: pinned,
+  inspectorOpen: inspector,
+  minimapWidth: minimap ? minimapWidth : 0,
+  rememberedPanel: panel,
+  rememberedInspector: inspectorWidth,
+  wasCollapsed: wasCollapsed,
+);

@@ -6,9 +6,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/window/active_window_tracker.dart';
 
-ViewFocusEvent _focus(int viewId, ViewFocusState state) =>
-    ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined);
-
 void main() {
   testWidgets('before any focus event every window is active', (tester) async {
     final tracker = ActiveWindowTracker();
@@ -82,3 +79,6 @@ void main() {
     expect(tracker.isActive(2), isTrue, reason: 'still before its first event');
   });
 }
+
+ViewFocusEvent _focus(int viewId, ViewFocusState state) =>
+    ViewFocusEvent(viewId: viewId, state: state, direction: ViewFocusDirection.undefined);

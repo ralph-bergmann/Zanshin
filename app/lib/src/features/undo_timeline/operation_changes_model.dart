@@ -60,11 +60,11 @@ class OperationChangesModel extends ChangeNotifier {
     unawaited(_readContext());
   }
 
-  static String _short(String id) => id.length <= 8 ? id : id.substring(0, 8);
-
   /// A working copy's commit as a ref target: absent when null.
   static OpRefTarget commitTarget(String? id) =>
       OpRefTarget(adds: <String>[?id], removes: const <String>[], conflicted: false);
+
+  static String _short(String id) => id.length <= 8 ? id : id.substring(0, 8);
 
   final OperationChangesSource _source;
 
@@ -180,6 +180,164 @@ class OperationChangesModel extends ChangeNotifier {
     _notify();
   }
 
+  /// Writes the whitespace mode (a failed write is swallowed; the store keeps the value); the diff reloads once the
+  /// store has it.
+  void setWhitespace(DiffWhitespaceSetting whitespace) {
+    if (whitespace == _whitespace) {
+      return;
+    }
+    unawaited(
+      settings
+          .update((s) => s.copyWith(general: s.general.copyWith(diffWhitespace: whitespace)))
+          .onError<FileSystemException>((_, _) {}),
+    );
+  }
+
+  /// Writes `diff.color-words.context` at user scope; the config write reloads the diff. A refused write is logged
+  /// and the value kept.
+  Future<void> setContextLines(int lines) async {
+    try {
+      await _source.setDiffContext(lines);
+    } on ZanshinFfiException catch (error) {
+      _log.warning('writing diff.color-words.context refused: ${error.code}');
+    }
+  }
+
+  /// Writes the layout preference (a failed write is swallowed; the store keeps the value).
+  void setLayout(DiffLayoutSetting layout) {
+    if (layout == _layout) {
+      return;
+    }
+    unawaited(
+      settings
+          .update((s) => s.copyWith(general: s.general.copyWith(diffLayout: layout)))
+          .onError<FileSystemException>((_, _) {}),
+    );
+  }
+
+  /// [commitId]'s summary as jj's `commit_summary` starts it: the change id and commit id (8 each) and the
+  /// description's first line or `(no description set)`; the commit id alone when the `show` read gave none.
+  String summaryOf(String commitId) {
+    final Change? change = _summaries[commitId]?.change;
+    if (change == null) {
+      return commitId;
+    }
+    final String line = change.description.split('\n').first;
+    final description = line.isEmpty ? '(no description set)' : line; // l10n-ignore: jj's own words
+    return '${_short(change.id)} ${_short(change.commitId)} $description'; // l10n-ignore: ids and jj's text
+  }
+
+  /// [change]'s lines: its new commit `+`, then its predecessors (or the abandoned commit) `−`.
+  List<OperationChangeLine> linesOf(OpChangedCommit change) => <OperationChangeLine>[
+    for (final String id in change.addedCommitIds) (added: true, text: summaryOf(id)),
+    for (final String id in change.removedCommitIds) (added: false, text: summaryOf(id)),
+  ];
+
+  /// [target]'s lines as `jj op show` writes a ref target (`write_ref_target_summary`): `(absent)`, a conflict's
+  /// `(added)` / `(removed)` commits, or its commit; [prefix] (`tracked` / `untracked`) before each.
+  List<OperationChangeLine> targetLines(OpRefTarget target, {required bool added, String? prefix}) {
+    final lead = prefix == null ? '' : '$prefix ';
+    if (target.isAbsent) {
+      return <OperationChangeLine>[(added: added, text: '$lead(absent)')]; // l10n-ignore: jj's own words
+    }
+    if (target.conflicted) {
+      return <OperationChangeLine>[
+        for (final String id in target.adds) (added: added, text: '$lead(added) ${summaryOf(id)}'), // l10n-ignore: jj's
+        for (final String id in target.removes)
+          (added: added, text: '$lead(removed) ${summaryOf(id)}'), // l10n-ignore: jj's
+      ];
+    }
+    return <OperationChangeLine>[(added: added, text: '$lead${summaryOf(target.adds.first)}')];
+  }
+
+  /// The unchanged lines a gap row of [path] opens (Story 10.43): the selected change's lines in the revision form
+  /// [_diffOf] chose for its diff, at the current whitespace mode. A refusal is logged like the diff's and rethrown: the
+  /// gap stays closed.
+  Future<List<HunkLine>> diffLines(String path, int start, int end) async {
+    final int? selected = _selected;
+    if (_disposed || selected == null) {
+      return const <HunkLine>[];
+    }
+    final OpChangedCommit change = changes[selected];
+    final DiffWhitespace whitespace = diffWhitespaceOf(_whitespace);
+    final String? predecessor = change.removedCommitIds.firstOrNull;
+    try {
+      return await (change.abandoned
+          ? _source.diffLines(path: path, start: start, end: end, revision: change.commitId, whitespace: whitespace)
+          : _source.diffLines(
+              path: path,
+              start: start,
+              end: end,
+              revision: predecessor == null ? change.commitId : null,
+              from: predecessor,
+              to: predecessor == null ? null : change.commitId,
+              interdiff: true,
+              whitespace: whitespace,
+            ));
+    } on ZanshinFfiException catch (error) {
+      _log.warning('file diff lines refused: ${error.code}');
+      rethrow;
+    }
+  }
+
+  /// Selects [changes]' entry [index]: reads its files and focuses the first.
+  void select(int index) {
+    if (_disposed || (index == _selected && _filesError == null)) {
+      return;
+    }
+    _read(index);
+  }
+
+  /// Shows [path]'s diff (one read); on the focused path after a refusal it reads again.
+  void focus(String path) {
+    final int? selected = _selected;
+    if (_disposed || selected == null || (path == _focused && _focusError == null)) {
+      return;
+    }
+    _focused = path;
+    _focusedDiff = null;
+    _focusedIgnoring = null;
+    _focusError = null;
+    final int serial = _serial;
+    final int focusSerial = ++_focusSerial;
+    final OpChangedCommit change = changes[selected];
+    final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
+    bool current() => serial == _serial && focusSerial == _focusSerial && path == _focused;
+    unawaited(() async {
+      try {
+        // Exact, and while whitespace is ignored at the mode too, in parallel (Story 10.33).
+        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
+          _diffOf(change, paths: <String>[path]),
+          if (mode != DiffWhitespace.exact) _diffOf(change, paths: <String>[path], whitespace: mode),
+        ]);
+        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
+        if (current()) {
+          _focusedDiff = fileOf(diffs.first);
+          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
+          _notify();
+        }
+      } on ZanshinFfiException catch (error) {
+        _log.warning('file diff refused: ${error.code}');
+        if (current()) {
+          _focusError = error;
+          _notify();
+        }
+      }
+    }());
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    // A read still in flight drops its reply and starts no further read.
+    _serial++;
+    settings.removeListener(_settingsChanged);
+    _source.configWrites.removeListener(_configChanged);
+    diffOptions.dispose();
+    super.dispose();
+  }
+
   bool _shown(String path) => _showMasked || !_masks.hides(path);
 
   /// The shown file nearest [path] in jj's order: the next one, else the previous one; the first one for a path the
@@ -223,29 +381,6 @@ class OperationChangesModel extends ChangeNotifier {
     _focusSerial++;
   }
 
-  /// Writes the whitespace mode (a failed write is swallowed; the store keeps the value); the diff reloads once the
-  /// store has it.
-  void setWhitespace(DiffWhitespaceSetting whitespace) {
-    if (whitespace == _whitespace) {
-      return;
-    }
-    unawaited(
-      settings
-          .update((s) => s.copyWith(general: s.general.copyWith(diffWhitespace: whitespace)))
-          .onError<FileSystemException>((_, _) {}),
-    );
-  }
-
-  /// Writes `diff.color-words.context` at user scope; the config write reloads the diff. A refused write is logged
-  /// and the value kept.
-  Future<void> setContextLines(int lines) async {
-    try {
-      await _source.setDiffContext(lines);
-    } on ZanshinFfiException catch (error) {
-      _log.warning('writing diff.color-words.context refused: ${error.code}');
-    }
-  }
-
   Future<void> _readContext() async {
     final int serial = ++_contextSerial;
     DiffContext context;
@@ -259,18 +394,6 @@ class OperationChangesModel extends ChangeNotifier {
       _context = context;
       _notify();
     }
-  }
-
-  /// Writes the layout preference (a failed write is swallowed; the store keeps the value).
-  void setLayout(DiffLayoutSetting layout) {
-    if (layout == _layout) {
-      return;
-    }
-    unawaited(
-      settings
-          .update((s) => s.copyWith(general: s.general.copyWith(diffLayout: layout)))
-          .onError<FileSystemException>((_, _) {}),
-    );
   }
 
   void _settingsChanged() {
@@ -317,41 +440,6 @@ class OperationChangesModel extends ChangeNotifier {
     if (_selected case final int index when !_disposed) {
       _read(index, keep: _focused);
     }
-  }
-
-  /// [commitId]'s summary as jj's `commit_summary` starts it: the change id and commit id (8 each) and the
-  /// description's first line or `(no description set)`; the commit id alone when the `show` read gave none.
-  String summaryOf(String commitId) {
-    final Change? change = _summaries[commitId]?.change;
-    if (change == null) {
-      return commitId;
-    }
-    final String line = change.description.split('\n').first;
-    final description = line.isEmpty ? '(no description set)' : line; // l10n-ignore: jj's own words
-    return '${_short(change.id)} ${_short(change.commitId)} $description'; // l10n-ignore: ids and jj's text
-  }
-
-  /// [change]'s lines: its new commit `+`, then its predecessors (or the abandoned commit) `−`.
-  List<OperationChangeLine> linesOf(OpChangedCommit change) => <OperationChangeLine>[
-    for (final String id in change.addedCommitIds) (added: true, text: summaryOf(id)),
-    for (final String id in change.removedCommitIds) (added: false, text: summaryOf(id)),
-  ];
-
-  /// [target]'s lines as `jj op show` writes a ref target (`write_ref_target_summary`): `(absent)`, a conflict's
-  /// `(added)` / `(removed)` commits, or its commit; [prefix] (`tracked` / `untracked`) before each.
-  List<OperationChangeLine> targetLines(OpRefTarget target, {required bool added, String? prefix}) {
-    final lead = prefix == null ? '' : '$prefix ';
-    if (target.isAbsent) {
-      return <OperationChangeLine>[(added: added, text: '$lead(absent)')]; // l10n-ignore: jj's own words
-    }
-    if (target.conflicted) {
-      return <OperationChangeLine>[
-        for (final String id in target.adds) (added: added, text: '$lead(added) ${summaryOf(id)}'), // l10n-ignore: jj's
-        for (final String id in target.removes)
-          (added: added, text: '$lead(removed) ${summaryOf(id)}'), // l10n-ignore: jj's
-      ];
-    }
-    return <OperationChangeLine>[(added: added, text: '$lead${summaryOf(target.adds.first)}')];
   }
 
   Future<void> _load() async {
@@ -438,44 +526,6 @@ class OperationChangesModel extends ChangeNotifier {
           );
   }
 
-  /// The unchanged lines a gap row of [path] opens (Story 10.43): the selected change's lines in the revision form
-  /// [_diffOf] chose for its diff, at the current whitespace mode. A refusal is logged like the diff's and rethrown: the
-  /// gap stays closed.
-  Future<List<HunkLine>> diffLines(String path, int start, int end) async {
-    final int? selected = _selected;
-    if (_disposed || selected == null) {
-      return const <HunkLine>[];
-    }
-    final OpChangedCommit change = changes[selected];
-    final DiffWhitespace whitespace = diffWhitespaceOf(_whitespace);
-    final String? predecessor = change.removedCommitIds.firstOrNull;
-    try {
-      return await (change.abandoned
-          ? _source.diffLines(path: path, start: start, end: end, revision: change.commitId, whitespace: whitespace)
-          : _source.diffLines(
-              path: path,
-              start: start,
-              end: end,
-              revision: predecessor == null ? change.commitId : null,
-              from: predecessor,
-              to: predecessor == null ? null : change.commitId,
-              interdiff: true,
-              whitespace: whitespace,
-            ));
-    } on ZanshinFfiException catch (error) {
-      _log.warning('file diff lines refused: ${error.code}');
-      rethrow;
-    }
-  }
-
-  /// Selects [changes]' entry [index]: reads its files and focuses the first.
-  void select(int index) {
-    if (_disposed || (index == _selected && _filesError == null)) {
-      return;
-    }
-    _read(index);
-  }
-
   /// Reads entry [index]'s files and focuses [keep] while they list and show it, else the first shown file.
   void _read(int index, {String? keep}) {
     if (index != _selected) {
@@ -514,60 +564,10 @@ class OperationChangesModel extends ChangeNotifier {
     _notify();
   }
 
-  /// Shows [path]'s diff (one read); on the focused path after a refusal it reads again.
-  void focus(String path) {
-    final int? selected = _selected;
-    if (_disposed || selected == null || (path == _focused && _focusError == null)) {
-      return;
-    }
-    _focused = path;
-    _focusedDiff = null;
-    _focusedIgnoring = null;
-    _focusError = null;
-    final int serial = _serial;
-    final int focusSerial = ++_focusSerial;
-    final OpChangedCommit change = changes[selected];
-    final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
-    bool current() => serial == _serial && focusSerial == _focusSerial && path == _focused;
-    unawaited(() async {
-      try {
-        // Exact, and while whitespace is ignored at the mode too, in parallel (Story 10.33).
-        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
-          _diffOf(change, paths: <String>[path]),
-          if (mode != DiffWhitespace.exact) _diffOf(change, paths: <String>[path], whitespace: mode),
-        ]);
-        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
-        if (current()) {
-          _focusedDiff = fileOf(diffs.first);
-          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
-          _notify();
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('file diff refused: ${error.code}');
-        if (current()) {
-          _focusError = error;
-          _notify();
-        }
-      }
-    }());
-    _notify();
-  }
-
   void _notify() {
     if (!_disposed) {
       notifyListeners();
     }
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    // A read still in flight drops its reply and starts no further read.
-    _serial++;
-    settings.removeListener(_settingsChanged);
-    _source.configWrites.removeListener(_configChanged);
-    diffOptions.dispose();
-    super.dispose();
   }
 }
 

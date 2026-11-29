@@ -15,18 +15,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
     ConfigScope.workspace => ConfigValueSource.workspace,
   };
 
-  /// What [appVersion] answers.
-  String? version = '2026.9.1 · Build 1';
-
-  /// What [jjLibVersion] answers.
-  String? jjLib = '0.46.0';
-
-  /// What [identity] answers.
-  var identityAnswer = JjIdentity(name: 'Ralph Stein', email: 'ralph@example.com');
-
-  /// When set, [identity] throws it.
-  ZanshinFfiException? identityFailure;
-
   /// The folder picker's answers, first first; an empty list answers null (cancelled).
   final pickerAnswers = <String?>[];
 
@@ -39,9 +27,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// Every identity read's workspace root.
   final identityReads = <String?>[];
 
-  @override
-  var home = '/Users/me';
-
   /// What [configList] answers, by name; a missing name answers no entry.
   final configEntries = <String, List<ConfigEntry>>{};
 
@@ -51,12 +36,6 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
     ConfigScope.repo: '/Users/me/.config/jj/repos/abc/config.toml',
   };
 
-  /// What [configSet] answers as `@`'s author.
-  WorkingCopyAuthor? workingCopyAuthor;
-
-  /// When set, [configSet] and [configUnset] throw it.
-  ZanshinFfiException? configFailure;
-
   /// Every write as `set <scope> <name> <value>` or `unset <scope> <name>`.
   final configCalls = <String>[];
 
@@ -65,14 +44,41 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// What [configGet] answers, by name; a missing name answers null.
   final configValues = <String, String>{};
 
-  /// When set, [configGet] throws it.
-  ZanshinFfiException? configGetFailure;
-
   /// Every [configGet] read as `<name> <workspaceRoot>`.
   final configGetReads = <String>[];
 
   /// What [configFileRead] answers as the text, by scope; a missing scope is an empty file.
   final configFileTexts = <ConfigScope, String>{};
+
+  /// Every landed write as `<path> <text>`.
+  final configFileWrites = <String>[];
+
+  /// The [fileChanges] streams, by path; a test adds to one to report a change on disk.
+  final fileChangeControllers = <String, StreamController<void>>{};
+
+  /// What [appVersion] answers.
+  String? version = '2026.9.1 · Build 1';
+
+  /// What [jjLibVersion] answers.
+  String? jjLib = '0.46.0';
+
+  /// What [identity] answers.
+  var identityAnswer = JjIdentity(name: 'Ralph Stein', email: 'ralph@example.com');
+
+  /// When set, [identity] throws it.
+  ZanshinFfiException? identityFailure;
+
+  @override
+  var home = '/Users/me';
+
+  /// What [configSet] answers as `@`'s author.
+  WorkingCopyAuthor? workingCopyAuthor;
+
+  /// When set, [configSet] and [configUnset] throw it.
+  ZanshinFfiException? configFailure;
+
+  /// When set, [configGet] throws it.
+  ZanshinFfiException? configGetFailure;
 
   /// When set, [configFileRead] throws it.
   ZanshinFfiException? configFileReadFailure;
@@ -80,14 +86,8 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   /// When set, [configFileWrite] throws it (nothing is written).
   ZanshinFfiException? configFileWriteFailure;
 
-  /// Every landed write as `<path> <text>`.
-  final configFileWrites = <String>[];
-
   /// Runs on every landed write with its path and text (before [configWrites] fires).
   void Function(String path, String text)? onConfigFileWrite;
-
-  /// The [fileChanges] streams, by path; a test adds to one to report a change on disk.
-  final fileChangeControllers = <String, StreamController<void>>{};
 
   @override
   Listenable get configWrites => _writes;

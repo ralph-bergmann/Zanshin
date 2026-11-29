@@ -293,6 +293,15 @@ class ShellController extends ChangeNotifier {
     onInspectorWidthCommitted?.call(width);
   }
 
+  @override
+  void dispose() {
+    _cancelWaits();
+    calm
+      ..removeListener(_calmChanged)
+      ..dispose();
+    super.dispose();
+  }
+
   bool _wouldCollapse() {
     final ({double width, ZsMetrics metrics, bool inspectorOpen, double minimapWidth})? inputs = _inputs;
     if (inputs == null) {
@@ -353,15 +362,6 @@ class ShellController extends ChangeNotifier {
       _cancelWaits();
       _showPreview(null);
     }
-  }
-
-  @override
-  void dispose() {
-    _cancelWaits();
-    calm
-      ..removeListener(_calmChanged)
-      ..dispose();
-    super.dispose();
   }
 }
 

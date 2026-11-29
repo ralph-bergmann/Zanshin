@@ -15,34 +15,6 @@ import '../../helpers/fake_bookmark_list.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../graph/graph_harness.dart';
 
-/// local main (synced with main@origin), feat rewritten locally (one commit ahead of feat@origin, both on change k2),
-/// the untracked release/1.5.x@origin beyond the view, and jj's `git` mirror.
-List<Bookmark> _rows() => <Bookmark>[
-  localRow('feat', 'k2', synced: false),
-  remoteRow('feat', 'git', 'k2'),
-  remoteRow(
-    'feat',
-    'origin',
-    'k2',
-    synced: false,
-    ahead: const RefDistance(lower: 0, upper: 0),
-    behind: const RefDistance(lower: 1, upper: 1),
-  ),
-  localRow('main', 'k1'),
-  remoteRow('main', 'git', 'k1'),
-  remoteRow('main', 'origin', 'k1'),
-  remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
-];
-
-Future<BookmarkRig> _rig(List<Bookmark> rows, {GraphLayout Function(GraphRequest request)? respond}) async {
-  final rig = BookmarkRig(FakeBookmarkListSource(rows), respond: respond);
-  addTearDown(rig.dispose);
-  await pumpEventQueue();
-  return rig;
-}
-
-BookmarkRow _row(BookmarkRig rig, String display) => rig.model.rows.singleWhere((r) => r.display == display);
-
 void main() {
   test(
     'every non-git row in the source order, keyed by (name, remote); a target outside the layout is dimmed',
@@ -489,3 +461,31 @@ void main() {
     });
   });
 }
+
+/// local main (synced with main@origin), feat rewritten locally (one commit ahead of feat@origin, both on change k2),
+/// the untracked release/1.5.x@origin beyond the view, and jj's `git` mirror.
+List<Bookmark> _rows() => <Bookmark>[
+  localRow('feat', 'k2', synced: false),
+  remoteRow('feat', 'git', 'k2'),
+  remoteRow(
+    'feat',
+    'origin',
+    'k2',
+    synced: false,
+    ahead: const RefDistance(lower: 0, upper: 0),
+    behind: const RefDistance(lower: 1, upper: 1),
+  ),
+  localRow('main', 'k1'),
+  remoteRow('main', 'git', 'k1'),
+  remoteRow('main', 'origin', 'k1'),
+  remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
+];
+
+Future<BookmarkRig> _rig(List<Bookmark> rows, {GraphLayout Function(GraphRequest request)? respond}) async {
+  final rig = BookmarkRig(FakeBookmarkListSource(rows), respond: respond);
+  addTearDown(rig.dispose);
+  await pumpEventQueue();
+  return rig;
+}
+
+BookmarkRow _row(BookmarkRig rig, String display) => rig.model.rows.singleWhere((r) => r.display == display);

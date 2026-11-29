@@ -47,6 +47,25 @@ final class FfiBuffer implements ffi.Finalizable {
     return FfiBuffer._(token);
   }
 
+  // Function pointer for zanshin_buffer_free_token, looked up once at class
+  // load time.  The @ffi.Native annotation on the function declaration in
+  // bindings.dart makes its address available via the .addressOf getter.
+  // We use ffi.Native.addressOf to retrieve it without instantiating a
+  // DynamicLibrary.
+  static final ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>> _freeTokenFnPtr =
+      ffi.Native.addressOf(zanshin_buffer_free_token);
+
+  // One finalizer instance per isolate (static). The token passed to
+  // attach() is the raw Pointer<Void> (cast from Pointer<ZanshinBuf>), which
+  // is passed as-is to zanshin_buffer_free_token when the GC fires.
+  //
+  // WHY NativeFinalizer over Dart Finalizer: NativeFinalizer is guaranteed to
+  // run even during isolate shutdown, preventing resource leaks at app exit.
+  // The callback must be a C function pointer taking a single Pointer<Void>.
+  // zanshin_buffer_free_token satisfies this (it takes Pointer<ZanshinBuf>,
+  // which has the same ABI as Pointer<Void> on all supported platforms).
+  static final _finalizer = ffi.NativeFinalizer(_freeTokenFnPtr.cast());
+
   final ffi.Pointer<ZanshinBuf> _token;
   var _freed = false;
 
@@ -75,25 +94,4 @@ final class FfiBuffer implements ffi.Finalizable {
     _finalizer.detach(this);
     zanshin_buffer_free_token(_token);
   }
-
-  // ── NativeFinalizer ───────────────────────────────────────────────────────
-
-  // One finalizer instance per isolate (static). The token passed to
-  // attach() is the raw Pointer<Void> (cast from Pointer<ZanshinBuf>), which
-  // is passed as-is to zanshin_buffer_free_token when the GC fires.
-  //
-  // WHY NativeFinalizer over Dart Finalizer: NativeFinalizer is guaranteed to
-  // run even during isolate shutdown, preventing resource leaks at app exit.
-  // The callback must be a C function pointer taking a single Pointer<Void>.
-  // zanshin_buffer_free_token satisfies this (it takes Pointer<ZanshinBuf>,
-  // which has the same ABI as Pointer<Void> on all supported platforms).
-  static final _finalizer = ffi.NativeFinalizer(_freeTokenFnPtr.cast());
-
-  // Function pointer for zanshin_buffer_free_token, looked up once at class
-  // load time.  The @ffi.Native annotation on the function declaration in
-  // bindings.dart makes its address available via the .addressOf getter.
-  // We use ffi.Native.addressOf to retrieve it without instantiating a
-  // DynamicLibrary.
-  static final ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>> _freeTokenFnPtr =
-      ffi.Native.addressOf(zanshin_buffer_free_token);
 }

@@ -433,38 +433,6 @@ WarnedList<Operation> decodeOpLogEnvelope(Uint8List bytes) => _decodeOpLogEnvelo
 /// Internal decoder used by production code in `isolate.dart`.
 WarnedList<Operation> decodeOpLogEnvelopeInternal(Uint8List bytes) => _decodeOpLogEnvelope(bytes);
 
-WarnedList<Operation> _decodeOpLogEnvelope(Uint8List bytes) {
-  final env = fbs.Envelope(bytes);
-  if (!env.ok) {
-    throw decodeEnvelopeErrorInternal(env);
-  }
-  final Object? payload = env.data;
-  if (payload is! fbs.OpLog) {
-    throw ZanshinFfiException(
-      'ffi.unknown',
-      'expected OpLog payload, got ${env.dataType}',
-    );
-  }
-  return WarnedList(
-    payload.operations?.map(_mapOperation).toList() ?? const [],
-    decodeEnvelopeWarningsInternal(env),
-  );
-}
-
-Operation _mapOperation(fbs.Operation o) => Operation(
-  id: o.id ?? '',
-  parentIds: o.parentIds?.toList() ?? const [],
-  timestampMillis: o.timestampMillis,
-  tzOffsetMinutes: o.tzOffsetMinutes,
-  user: o.user ?? '',
-  host: o.host ?? '',
-  description: o.description ?? '',
-  rootOp: o.rootOp,
-  isSnapshot: o.isSnapshot,
-  workspaceName: o.workspaceName,
-  tags: [for (final fbs.OperationTag t in o.tags ?? const []) OperationTag(key: t.key ?? '', value: t.value ?? '')],
-);
-
 /// Decode an `OpShow` `Envelope` buffer into an [OpShow] (Story 9.21).
 ///
 /// Exposed for decode-contract tests with synthetic buffers; production calls
@@ -567,6 +535,41 @@ OpIntegrateResult decodeOpIntegrateResultEnvelopeInternal(Uint8List bytes) {
   );
 }
 
+/// Rebuild an [OpRefTarget] — shared with `git.dart`'s `GitColocationStatus.gitHead` (Story 9.45).
+OpRefTarget decodeOpRefTargetInternal(fbs.OpRefTarget? t) => _mapTarget(t);
+
+WarnedList<Operation> _decodeOpLogEnvelope(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.OpLog) {
+    throw ZanshinFfiException(
+      'ffi.unknown',
+      'expected OpLog payload, got ${env.dataType}',
+    );
+  }
+  return WarnedList(
+    payload.operations?.map(_mapOperation).toList() ?? const [],
+    decodeEnvelopeWarningsInternal(env),
+  );
+}
+
+Operation _mapOperation(fbs.Operation o) => Operation(
+  id: o.id ?? '',
+  parentIds: o.parentIds?.toList() ?? const [],
+  timestampMillis: o.timestampMillis,
+  tzOffsetMinutes: o.tzOffsetMinutes,
+  user: o.user ?? '',
+  host: o.host ?? '',
+  description: o.description ?? '',
+  rootOp: o.rootOp,
+  isSnapshot: o.isSnapshot,
+  workspaceName: o.workspaceName,
+  tags: [for (final fbs.OperationTag t in o.tags ?? const []) OperationTag(key: t.key ?? '', value: t.value ?? '')],
+);
+
 OpDiff _mapDiff(fbs.OpDiff d) {
   final fbs.OpCommitsDiff? commits = d.commits;
   return OpDiff(
@@ -599,9 +602,6 @@ OpDiff _mapDiff(fbs.OpDiff d) {
 /// An absent distance table reads as "none elided" — the producer always writes it.
 RefDistance _mapDistance(fbs.RefDistance? d) =>
     d == null ? const RefDistance(lower: 0, upper: 0) : RefDistance(lower: d.lower, upper: d.hasUpper ? d.upper : null);
-
-/// Rebuild an [OpRefTarget] — shared with `git.dart`'s `GitColocationStatus.gitHead` (Story 9.45).
-OpRefTarget decodeOpRefTargetInternal(fbs.OpRefTarget? t) => _mapTarget(t);
 
 OpRefTarget _mapTarget(fbs.OpRefTarget? t) =>
     OpRefTarget(adds: t?.adds ?? const [], removes: t?.removes ?? const [], conflicted: t?.conflicted ?? false);

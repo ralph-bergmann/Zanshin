@@ -343,28 +343,6 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
     super.dispose();
   }
 
-  void _disposeBackground() {
-    for (final ui.Gradient gradient in _background ?? const <ui.Gradient>[]) {
-      gradient.dispose();
-    }
-    _background = null;
-  }
-
-  void _syncTicker() {
-    if (_animate && attached) {
-      if (!_ticker.isActive) {
-        _ticker.start();
-      }
-    } else {
-      _ticker.stop();
-    }
-  }
-
-  void _onTick(Duration elapsed) {
-    _elapsed = elapsed;
-    markNeedsPaint();
-  }
-
   @override
   Size computeDryLayout(BoxConstraints constraints) => constraints.constrain(splashWindowSize);
 
@@ -400,6 +378,28 @@ class SplashCardRenderBox extends RenderBox with SlottedContainerRenderObjectMix
     // gets a layer, and layers do not inherit canvas transforms.
     _paintSlot(context, offset, SplashSlot.version);
     _paintSlot(context, offset, SplashSlot.status);
+  }
+
+  void _disposeBackground() {
+    for (final ui.Gradient gradient in _background ?? const <ui.Gradient>[]) {
+      gradient.dispose();
+    }
+    _background = null;
+  }
+
+  void _syncTicker() {
+    if (_animate && attached) {
+      if (!_ticker.isActive) {
+        _ticker.start();
+      }
+    } else {
+      _ticker.stop();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    _elapsed = elapsed;
+    markNeedsPaint();
   }
 
   void _paintSlot(PaintingContext context, Offset offset, SplashSlot slot) {

@@ -134,25 +134,6 @@ int sharedStretchOracle(RouteGeometry g) {
   return count;
 }
 
-/// Whether a vertical run of [p] crosses a horizontal run of [q] (flat x, y pairs), not just touches it.
-bool _crosses(List<double> p, List<double> q) {
-  for (var i = 0; i + 3 < p.length; i += 2) {
-    if (p[i] != p[i + 2]) {
-      continue;
-    }
-    final double top = p[i + 1] < p[i + 3] ? p[i + 1] : p[i + 3];
-    final double bottom = p[i + 1] < p[i + 3] ? p[i + 3] : p[i + 1];
-    for (var j = 0; j + 3 < q.length; j += 2) {
-      final double left = q[j] < q[j + 2] ? q[j] : q[j + 2];
-      final double right = q[j] < q[j + 2] ? q[j + 2] : q[j];
-      if (q[j + 1] == q[j + 3] && left < p[i] && p[i] < right && top < q[j + 1] && q[j + 1] < bottom) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 /// The line gate on [g], one message per failure: [polylineFailures];
 /// every card hit on a line the router reports; at one card edge two lines on one port only on the
 /// fan's overflow or as one shared entry; two lines that both turn within gapY of one card edge never
@@ -230,4 +211,23 @@ List<String> lineFailures(RouteGeometry g) {
     fails.add('sharedStretches is ${g.sharedStretches}, the all-pairs count $oracle');
   }
   return fails;
+}
+
+/// Whether a vertical run of [p] crosses a horizontal run of [q] (flat x, y pairs), not just touches it.
+bool _crosses(List<double> p, List<double> q) {
+  for (var i = 0; i + 3 < p.length; i += 2) {
+    if (p[i] != p[i + 2]) {
+      continue;
+    }
+    final double top = p[i + 1] < p[i + 3] ? p[i + 1] : p[i + 3];
+    final double bottom = p[i + 1] < p[i + 3] ? p[i + 3] : p[i + 1];
+    for (var j = 0; j + 3 < q.length; j += 2) {
+      final double left = q[j] < q[j + 2] ? q[j] : q[j + 2];
+      final double right = q[j] < q[j + 2] ? q[j + 2] : q[j];
+      if (q[j + 1] == q[j + 3] && left < p[i] && p[i] < right && top < q[j + 1] && q[j + 1] < bottom) {
+        return true;
+      }
+    }
+  }
+  return false;
 }

@@ -37,9 +37,7 @@ final class StackLayout {
   /// U (§1).
   final int unit;
 
-  // ---- §4.8 steps 1–3: the runs and their state.
-
-  /// R, the runs.
+  /// R, the runs (§4.8 steps 1–3: the runs and their state).
   late final int runCount;
 
   /// The runs' member CSR offsets (R + 1); the runs are ordered by their newest member.
@@ -69,9 +67,7 @@ final class StackLayout {
   /// img(v): v itself, or the stack node of a hidden node's run (n entries).
   late final Int32List image;
 
-  // ---- steps 4–5: the grouped graph G′ over n + S nodes.
-
-  /// n + S.
+  /// n + S, the nodes of the grouped graph G′ (§4.8 steps 4–5).
   late final int nodeTotal;
 
   /// The grouped edges' CSR offsets by child (n + S + 1); a hidden node has none.
@@ -101,9 +97,8 @@ final class StackLayout {
   /// Each grouped node's column (a stack node: its newest member's); −1 for a hidden node.
   late final Int32List colOf;
 
-  // ---- steps 6–7: rows, routes, buckets.
-
-  /// The grouped nodes in the ungrouped visit order through img: ascending in Y.
+  /// The grouped nodes in the ungrouped visit order through img: ascending in Y (§4.8 steps 6–7:
+  /// rows, routes, buckets).
   late final Int32List levelOrder;
 
   /// y′, the grouped rows; −1 for a hidden node.
@@ -118,6 +113,12 @@ final class StackLayout {
   /// The route per grouped edge.
   late final Uint8List routes;
 
+  /// max y′ + U, or 0 without nodes.
+  late final int rows;
+
+  /// The ungrouped `lanes`.
+  late final int lanes;
+
   /// `free`'s day buckets over W′: each bucket's value; empty in `compact`.
   var bucketValue = Int64List(0);
 
@@ -126,12 +127,6 @@ final class StackLayout {
 
   /// Each bucket's largest member y′.
   var bucketEnd = Int64List(0);
-
-  /// max y′ + U, or 0 without nodes.
-  late final int rows;
-
-  /// The ungrouped `lanes`.
-  late final int lanes;
 
   // (C)'s constraints by target while they are built: counted, then filled.
   late Int32List _cStart;
@@ -148,6 +143,31 @@ final class StackLayout {
     _route();
     _buckets();
   }
+
+  /// The grid buffer of the grouped layout (format version [GraphGridView.stackFormatVersion]).
+  Uint8List toGrid() => writeStackGrid(
+    mode: engine.mode,
+    unit: unit,
+    rows: rows,
+    lanes: lanes,
+    nodeRows: rowOf,
+    nodeLanes: laneOf,
+    nodeCols: colOf,
+    nodeDays: _nodeDays(),
+    edgeFroms: edgeFrom,
+    edgeTos: edgeTo,
+    edgeKinds: edgeKind,
+    edgeRoutes: routes,
+    edgeBlocked: blocked,
+    bucketValues: bucketValue,
+    bucketStarts: bucketStart,
+    bucketEnds: bucketEnd,
+    nodeRuns: nodeRun,
+    runStates: runState,
+    runNodes: runNode,
+    runStarts: runStart,
+    runMembers: runMembers,
+  );
 
   /// The newest member m_k of run [r].
   int _newest(int r) => runMembers[runStart[r + 1] - 1];
@@ -732,31 +752,6 @@ final class StackLayout {
     this.bucketStart = bucketStart;
     this.bucketEnd = bucketEnd;
   }
-
-  /// The grid buffer of the grouped layout (format version [GraphGridView.stackFormatVersion]).
-  Uint8List toGrid() => writeStackGrid(
-    mode: engine.mode,
-    unit: unit,
-    rows: rows,
-    lanes: lanes,
-    nodeRows: rowOf,
-    nodeLanes: laneOf,
-    nodeCols: colOf,
-    nodeDays: _nodeDays(),
-    edgeFroms: edgeFrom,
-    edgeTos: edgeTo,
-    edgeKinds: edgeKind,
-    edgeRoutes: routes,
-    edgeBlocked: blocked,
-    bucketValues: bucketValue,
-    bucketStarts: bucketStart,
-    bucketEnds: bucketEnd,
-    nodeRuns: nodeRun,
-    runStates: runState,
-    runNodes: runNode,
-    runStarts: runStart,
-    runMembers: runMembers,
-  );
 
   /// The day key of every grouped node (Story 4.14): an input node's own — hidden ones included —
   /// and a stack node its newest member's.

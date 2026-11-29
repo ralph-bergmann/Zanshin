@@ -109,10 +109,10 @@ class AppWindows {
 
   final _closeHandlers = <String, Future<void> Function()>{};
   final _guards = <Future<bool> Function()>[];
+  final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
   WindowRegistry? _registry;
-  final _attached = Completer<void>();
   double _zoom = 1;
 
   /// Completes once a registry is attached: from then on windows can be registered.
@@ -263,38 +263,6 @@ class AppWindows {
     }
   }
 
-  Future<WindowEntry> _create({
-    required String key,
-    required String title,
-    required WidgetBuilder builder,
-    required Size? size,
-    required BoxConstraints constraints,
-    required BoxConstraints specConstraints,
-    required DialogWindowSpec? dialog,
-  }) async {
-    final lifecycle = AppWindowLifecycle._(this, key);
-    final BaseWindowController controller = await createController(
-      AppWindowRequest(
-        key: key,
-        title: title,
-        delegate: lifecycle,
-        constraints: constraints,
-        size: size,
-        dialog: dialog,
-        zoom: _zoom,
-      ),
-    );
-    final entry = WindowEntry(controller: controller, builder: capture(builder));
-    lifecycle._entry = entry;
-    _open[key] = (
-      entry: entry,
-      keepsAppAlive: dialog?.keepsAppAlive ?? true,
-      constraints: specConstraints,
-      contentSized: size == null,
-    );
-    return entry;
-  }
-
   /// Opens the window for [key], or brings it to the front when it is already open; [size], [constraints] and
   /// [dialog] as for [create]. An open dialog window first moves to the project window's display ([followDialog]),
   /// and comes to the front only if it is still open then; a failed move is logged and it still comes to the front.
@@ -400,6 +368,38 @@ class AppWindows {
     if (!_open.values.any((open) => open.keepsAppAlive) && !_creating.values.any((open) => open.keepsAppAlive)) {
       unawaited(exitProcess());
     }
+  }
+
+  Future<WindowEntry> _create({
+    required String key,
+    required String title,
+    required WidgetBuilder builder,
+    required Size? size,
+    required BoxConstraints constraints,
+    required BoxConstraints specConstraints,
+    required DialogWindowSpec? dialog,
+  }) async {
+    final lifecycle = AppWindowLifecycle._(this, key);
+    final BaseWindowController controller = await createController(
+      AppWindowRequest(
+        key: key,
+        title: title,
+        delegate: lifecycle,
+        constraints: constraints,
+        size: size,
+        dialog: dialog,
+        zoom: _zoom,
+      ),
+    );
+    final entry = WindowEntry(controller: controller, builder: capture(builder));
+    lifecycle._entry = entry;
+    _open[key] = (
+      entry: entry,
+      keepsAppAlive: dialog?.keepsAppAlive ?? true,
+      constraints: specConstraints,
+      contentSized: size == null,
+    );
+    return entry;
   }
 
   void _closeRequested(String key, BaseWindowController controller) {
@@ -599,13 +599,6 @@ Future<BaseWindowController> createRememberedWindow(AppWindowRequest request) =>
 /// Ends the process once no window keeps it alive.
 typedef AppExit = Future<void> Function();
 
-Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
-
-/// Moves the project [window]'s traffic lights to [buttonMidY] native points from its top edge, after a zoom change.
-///
-/// The seam exists for tests: the real placer ([placeRememberedWindowButtons]) needs the runner.
-typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
-
 /// The real [WindowButtonPlacer]: tells the runner through a [RememberedWindowController]; any other controller has
 /// no runner chrome to move.
 Future<void> placeRememberedWindowButtons(WindowController window, double buttonMidY) async {
@@ -614,10 +607,10 @@ Future<void> placeRememberedWindowButtons(WindowController window, double button
   }
 }
 
-/// Moves the open [dialog], called again, over the visible project window when it sits on another display.
+/// Moves the project [window]'s traffic lights to [buttonMidY] native points from its top edge, after a zoom change.
 ///
-/// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
-typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
+/// The seam exists for tests: the real placer ([placeRememberedWindowButtons]) needs the runner.
+typedef WindowButtonPlacer = Future<void> Function(WindowController window, double buttonMidY);
 
 /// The real [DialogFollower]: tells the runner through a [FollowsProjectWindow] (a [RememberedDialogWindowController]);
 /// any other controller has no runner frame to move.
@@ -626,6 +619,13 @@ Future<void> followRememberedDialog(DialogWindowController dialog) async {
     await following.follow();
   }
 }
+
+/// Moves the open [dialog], called again, over the visible project window when it sits on another display.
+///
+/// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
+typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
+
+Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
 
 /// A window this instance keys: its `entry`, whether it keeps the process running, its spec `constraints` at Actual
 /// Size and whether it is sized to its content (which scales its own minimum, Story 11.20).

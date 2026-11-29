@@ -15,48 +15,6 @@ import '../../helpers/shell_host.dart';
 const _pill = Key('pill');
 const _graphButton = Key('graph-button');
 
-/// A toast entry saying [text], with an Undo button counting its presses in [undos].
-ShellToastEntry _entry(
-  String text, {
-  ZsToastTone tone = ZsToastTone.success,
-  List<String>? undos,
-  bool stays = false,
-  ShellToastKind? kind,
-}) => ShellToastEntry(
-  tone: tone,
-  stays: stays,
-  kind: kind,
-  build: (context, dismiss) => ZsToast(
-    tone: tone,
-    message: TextSpan(text: text),
-    actions: <ZsToastAction>[
-      ZsToastAction(
-        label: 'Undo',
-        tooltip: 'Takes back the last operation.',
-        cmd: 'jj undo',
-        identifier: 'undo',
-        onPressed: () => undos?.add(text),
-      ),
-    ],
-    onDismiss: dismiss,
-  ),
-);
-
-final Finder _toastGlass = find.descendant(of: find.byType(ZsToast), matching: find.byType(ZsGlass));
-
-Finder _control(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == identifier);
-
-/// Whether the primary focus lies inside the control [identifier].
-bool _focused(String identifier) {
-  final BuildContext? context = FocusManager.instance.primaryFocus?.context;
-  return context != null &&
-      find
-          .ancestor(of: find.byElementPredicate((element) => element == context), matching: _control(identifier))
-          .evaluate()
-          .isNotEmpty;
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -725,4 +683,46 @@ void main() {
     toasts.exited();
     expect(toasts.occupied, isFalse);
   });
+}
+
+final Finder _toastGlass = find.descendant(of: find.byType(ZsToast), matching: find.byType(ZsGlass));
+
+/// A toast entry saying [text], with an Undo button counting its presses in [undos].
+ShellToastEntry _entry(
+  String text, {
+  ZsToastTone tone = ZsToastTone.success,
+  List<String>? undos,
+  bool stays = false,
+  ShellToastKind? kind,
+}) => ShellToastEntry(
+  tone: tone,
+  stays: stays,
+  kind: kind,
+  build: (context, dismiss) => ZsToast(
+    tone: tone,
+    message: TextSpan(text: text),
+    actions: <ZsToastAction>[
+      ZsToastAction(
+        label: 'Undo',
+        tooltip: 'Takes back the last operation.',
+        cmd: 'jj undo',
+        identifier: 'undo',
+        onPressed: () => undos?.add(text),
+      ),
+    ],
+    onDismiss: dismiss,
+  ),
+);
+
+Finder _control(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == identifier);
+
+/// Whether the primary focus lies inside the control [identifier].
+bool _focused(String identifier) {
+  final BuildContext? context = FocusManager.instance.primaryFocus?.context;
+  return context != null &&
+      find
+          .ancestor(of: find.byElementPredicate((element) => element == context), matching: _control(identifier))
+          .evaluate()
+          .isNotEmpty;
 }

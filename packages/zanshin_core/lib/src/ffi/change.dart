@@ -101,14 +101,6 @@ final class Change {
   final Signature author;
   final Signature committer;
 
-  /// Milliseconds since the Unix epoch when the change was authored.
-  /// Derived from `author.timestampMillis`.
-  int get authoredAt => author.timestampMillis;
-
-  /// Milliseconds since the Unix epoch when the change was committed.
-  /// Derived from `committer.timestampMillis`.
-  int get committedAt => committer.timestampMillis;
-
   /// `true` if a cryptographic (GPG/SSH) signature is present (presence-only).
   final bool isSigned;
 
@@ -127,6 +119,14 @@ final class Change {
   /// The call's warnings (Story 9.32), in the CLI's print order; empty when
   /// there were none, and always empty on a change nested in another payload.
   final List<ZanshinWarning> warnings;
+
+  /// Milliseconds since the Unix epoch when the change was authored.
+  /// Derived from `author.timestampMillis`.
+  int get authoredAt => author.timestampMillis;
+
+  /// Milliseconds since the Unix epoch when the change was committed.
+  /// Derived from `committer.timestampMillis`.
+  int get committedAt => committer.timestampMillis;
 }
 
 // ── Decoder ───────────────────────────────────────────────────────────────────
@@ -145,21 +145,6 @@ Change decodeChangeEnvelope(Uint8List bytes) => _decodeChangeEnvelope(bytes);
 
 /// Internal decoder used by production code in `isolate.dart`.
 Change decodeChangeEnvelopeInternal(Uint8List bytes) => _decodeChangeEnvelope(bytes);
-
-Change _decodeChangeEnvelope(Uint8List bytes) {
-  final env = fbs.Envelope(bytes);
-  if (!env.ok) {
-    throw decodeEnvelopeErrorInternal(env);
-  }
-  final Object? payload = env.data;
-  if (payload is! fbs.Change) {
-    throw ZanshinFfiException(
-      'ffi.unknown',
-      'expected Change payload, got ${env.dataType}',
-    );
-  }
-  return mapChangeTable(payload, warnings: decodeEnvelopeWarningsInternal(env));
-}
 
 /// Map a generated `Change` TABLE into the Dart model.
 ///
@@ -182,6 +167,21 @@ Change mapChangeTable(fbs.Change payload, {List<ZanshinWarning> warnings = const
   divergent: payload.divergent,
   warnings: warnings,
 );
+
+Change _decodeChangeEnvelope(Uint8List bytes) {
+  final env = fbs.Envelope(bytes);
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.Change) {
+    throw ZanshinFfiException(
+      'ffi.unknown',
+      'expected Change payload, got ${env.dataType}',
+    );
+  }
+  return mapChangeTable(payload, warnings: decodeEnvelopeWarningsInternal(env));
+}
 
 Signature _mapSignature(fbs.Signature? sig) => Signature(
   name: sig?.name ?? '',

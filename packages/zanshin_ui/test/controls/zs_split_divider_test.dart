@@ -17,54 +17,6 @@ class _Log {
   final ends = <double>[];
 }
 
-/// A divider along [axis] (min 100, max [max], default 200, total 600) at [start], its value following
-/// [ZsSplitDivider.onChanged], with a focusable box before it.
-Widget _divider(_Log log, {Axis axis = Axis.horizontal, double start = 200, double max = 400, FocusNode? before}) {
-  var value = start;
-  return zsHost(
-    StatefulBuilder(
-      builder: (context, setState) => Flex(
-        direction: axis,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          if (before != null) Focus(focusNode: before, child: const SizedBox.square(dimension: 10)),
-          SizedBox(
-            width: axis == Axis.horizontal ? null : 300,
-            height: axis == Axis.horizontal ? 300 : null,
-            child: ZsSplitDivider(
-              axis: axis,
-              value: value,
-              min: 100,
-              max: max,
-              defaultValue: 200,
-              total: 600,
-              label: 'Files and diff',
-              identifier: 'divider',
-              onChanged: (v) => setState(() => log.changes.add(value = v)),
-              onChangeEnd: log.ends.add,
-            ),
-          ),
-        ],
-      ),
-    ),
-    overlay: true,
-  );
-}
-
-Finder get _band => find.byType(ZsSplitDivider);
-
-/// Whether the band paints a rounded rect in [color].
-PaintPattern _paints(Color color) => paints
-  ..something((method, arguments) {
-    if (method != #drawRRect) {
-      return false;
-    }
-    final Color c = (arguments[1] as Paint).color;
-    return (c.r - color.r).abs() < 1e-3 && (c.g - color.g).abs() < 1e-3 && (c.b - color.b).abs() < 1e-3;
-  });
-
-Future<void> _settleTaps(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));
-
 void main() {
   useMacFocus();
   const ZsColors c = ZsColors.night;
@@ -206,3 +158,51 @@ void main() {
     handle.dispose();
   });
 }
+
+/// A divider along [axis] (min 100, max [max], default 200, total 600) at [start], its value following
+/// [ZsSplitDivider.onChanged], with a focusable box before it.
+Widget _divider(_Log log, {Axis axis = Axis.horizontal, double start = 200, double max = 400, FocusNode? before}) {
+  var value = start;
+  return zsHost(
+    StatefulBuilder(
+      builder: (context, setState) => Flex(
+        direction: axis,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (before != null) Focus(focusNode: before, child: const SizedBox.square(dimension: 10)),
+          SizedBox(
+            width: axis == Axis.horizontal ? null : 300,
+            height: axis == Axis.horizontal ? 300 : null,
+            child: ZsSplitDivider(
+              axis: axis,
+              value: value,
+              min: 100,
+              max: max,
+              defaultValue: 200,
+              total: 600,
+              label: 'Files and diff',
+              identifier: 'divider',
+              onChanged: (v) => setState(() => log.changes.add(value = v)),
+              onChangeEnd: log.ends.add,
+            ),
+          ),
+        ],
+      ),
+    ),
+    overlay: true,
+  );
+}
+
+Finder get _band => find.byType(ZsSplitDivider);
+
+/// Whether the band paints a rounded rect in [color].
+PaintPattern _paints(Color color) => paints
+  ..something((method, arguments) {
+    if (method != #drawRRect) {
+      return false;
+    }
+    final Color c = (arguments[1] as Paint).color;
+    return (c.r - color.r).abs() < 1e-3 && (c.g - color.g).abs() < 1e-3 && (c.b - color.b).abs() < 1e-3;
+  });
+
+Future<void> _settleTaps(WidgetTester tester) => tester.pump(const Duration(milliseconds: 500));

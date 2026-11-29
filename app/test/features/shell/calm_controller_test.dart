@@ -3,15 +3,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 
-/// Advances the fake clock by [ms] milliseconds (timers made in a `testWidgets` body run on it).
-Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
-
-CalmController _calm({bool hideControls = true, bool Function()? pinned}) {
-  final controller = CalmController(hideControls: hideControls, decideInspectorPinned: pinned);
-  addTearDown(controller.dispose);
-  return controller;
-}
-
 void main() {
   testWidgets('nothing at 30 px, calm at 31', (tester) async {
     final CalmController calm = _calm()..addUserScroll(30);
@@ -119,4 +110,13 @@ void main() {
     expect(const CalmPhase(calm: true).toString(), 'CalmPhase(calm: true, inspectorPinned: false)');
     expect(const CalmPhase(calm: true).hashCode, const CalmPhase(calm: true).hashCode);
   });
+}
+
+/// Advances the fake clock by [ms] milliseconds (timers made in a `testWidgets` body run on it).
+Future<void> _ms(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
+
+CalmController _calm({bool hideControls = true, bool Function()? pinned}) {
+  final controller = CalmController(hideControls: hideControls, decideInspectorPinned: pinned);
+  addTearDown(controller.dispose);
+  return controller;
 }

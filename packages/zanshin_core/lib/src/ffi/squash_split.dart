@@ -26,44 +26,6 @@ import 'warning.dart';
 // `mutate.dart`'s one spelling. `dart:ffi` stays inside `ffi/` — only the
 // worker isolate calls these adapters.
 
-// ── Request-buffer helpers ───────────────────────────────────────────────────
-
-/// The `SquashRequest` both `zanshin_squash` and `zanshin_squash_plan` read —
-/// one field per `jj squash` flag. A `null` [message] stays ABSENT on the wire
-/// (no `-m`), and so does a `null` [editedDescription] (no editor; only
-/// `zanshinSquash` sends one).
-Uint8List _squashRequest({
-  required String? revision,
-  required List<String> from,
-  required String? into,
-  required List<String> paths,
-  required List<String>? message,
-  required bool useDestinationMessage,
-  required bool keepEmptied,
-  required List<SourceTree> trees,
-  String? editedDescription,
-}) {
-  rejectSourceTreeNuls(trees);
-  rejectInteriorNul(revision, 'revision');
-  rejectInteriorNuls(from, 'from');
-  rejectInteriorNul(into, 'into');
-  rejectInteriorNuls(paths, 'paths');
-  rejectInteriorNuls(message ?? const [], 'message');
-  rejectInteriorNul(editedDescription, 'editedDescription');
-  return fbs.SquashRequestObjectBuilder(
-    kind: fbs.RequestKind.Squash,
-    revision: revision,
-    from: from,
-    into: into,
-    paths: paths,
-    message: message,
-    useDestinationMessage: useDestinationMessage,
-    keepEmptied: keepEmptied,
-    editedDescription: editedDescription,
-    trees: sourceTreeBuilders(trees),
-  ).toBytes();
-}
-
 // ── FFI adapters ─────────────────────────────────────────────────────────────
 
 /// Call `zanshin_squash` with the raw `u64` handle and a `SquashRequest`
@@ -290,4 +252,42 @@ fbs.Envelope _okEnvelope(Uint8List bytes) {
     throw decodeEnvelopeErrorInternal(env);
   }
   return env;
+}
+
+// ── Request-buffer helpers ───────────────────────────────────────────────────
+
+/// The `SquashRequest` both `zanshin_squash` and `zanshin_squash_plan` read —
+/// one field per `jj squash` flag. A `null` [message] stays ABSENT on the wire
+/// (no `-m`), and so does a `null` [editedDescription] (no editor; only
+/// `zanshinSquash` sends one).
+Uint8List _squashRequest({
+  required String? revision,
+  required List<String> from,
+  required String? into,
+  required List<String> paths,
+  required List<String>? message,
+  required bool useDestinationMessage,
+  required bool keepEmptied,
+  required List<SourceTree> trees,
+  String? editedDescription,
+}) {
+  rejectSourceTreeNuls(trees);
+  rejectInteriorNul(revision, 'revision');
+  rejectInteriorNuls(from, 'from');
+  rejectInteriorNul(into, 'into');
+  rejectInteriorNuls(paths, 'paths');
+  rejectInteriorNuls(message ?? const [], 'message');
+  rejectInteriorNul(editedDescription, 'editedDescription');
+  return fbs.SquashRequestObjectBuilder(
+    kind: fbs.RequestKind.Squash,
+    revision: revision,
+    from: from,
+    into: into,
+    paths: paths,
+    message: message,
+    useDestinationMessage: useDestinationMessage,
+    keepEmptied: keepEmptied,
+    editedDescription: editedDescription,
+    trees: sourceTreeBuilders(trees),
+  ).toBytes();
 }

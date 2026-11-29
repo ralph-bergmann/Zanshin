@@ -305,6 +305,8 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     preAcceptSlopTolerance: graphDragThreshold,
     postAcceptSlopTolerance: graphDragThreshold,
   )..onTap = _expand;
+  final _texts = <TextPainter>[];
+  final _slots = <(GraphStackSlot, Rect, TextPainter?)>[];
   GraphStackData _data;
   GraphTheme _theme;
   Color _badgeFill;
@@ -319,8 +321,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   Rect _card = Rect.zero;
   var _detailed = true;
-  final _texts = <TextPainter>[];
-  final _slots = <(GraphStackSlot, Rect, TextPainter?)>[];
 
   /// The facts shown.
   GraphStackData get data => _data;
@@ -406,8 +406,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     markNeedsLayout();
   }
 
-  bool get _hoverShown => _hovered && !_inactive;
-
   /// The laid-out slots in local coordinates, for the witnesses.
   @visibleForTesting
   List<({GraphStackSlot kind, Rect rect, String? text})> get debugSlots =>
@@ -421,10 +419,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   bool get sizedByParent => true;
-
-  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
-
-  GraphCardHoverArea get _area => (part: GraphCardHoverPart.body, rect: _card.shift(-_card.topLeft), tooltip: null);
 
   @override
   MouseCursor get cursor => MouseCursor.defer;
@@ -441,37 +435,11 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   Rect get semanticBounds => _card;
 
-  void _sync() {
-    _hovered = _controller.hovered.value == _data.key;
-    _focused = _controller.focused.value == _data.key;
-  }
+  bool get _hoverShown => _hovered && !_inactive;
 
-  void _onState() {
-    final bool hovered = _hovered;
-    final bool focused = _focused;
-    _sync();
-    if (hovered != _hovered || focused != _focused) {
-      markNeedsPaint();
-    }
-  }
+  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
 
-  void _onHighlightMode(FocusHighlightMode mode) {
-    if (_focused) {
-      markNeedsPaint();
-    }
-  }
-
-  void _listen() {
-    _controller.hovered.addListener(_onState);
-    _controller.focused.addListener(_onState);
-    _controller.now.addListener(markNeedsLayout);
-  }
-
-  void _unlisten() {
-    _controller.hovered.removeListener(_onState);
-    _controller.focused.removeListener(_onState);
-    _controller.now.removeListener(markNeedsLayout);
-  }
+  GraphCardHoverArea get _area => (part: GraphCardHoverPart.body, rect: _card.shift(-_card.topLeft), tooltip: null);
 
   @override
   void attach(PipelineOwner owner) {
@@ -503,19 +471,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     _tap.dispose();
     _disposeTexts();
     super.dispose();
-  }
-
-  void _disposeTexts() {
-    for (final TextPainter text in _texts) {
-      text.dispose();
-    }
-    _texts.clear();
-  }
-
-  TextPainter _paragraph(InlineSpan span) {
-    final text = TextPainter(text: span, textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…')..layout();
-    _texts.add(text);
-    return text;
   }
 
   @override
@@ -665,13 +620,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  /// A box-shadow layer `0 [dy] 0 [spread]` of the card (CSS: the rect shifted, grown by the negative spread, its
-  /// radius grown with it).
-  RRect _layer(double dy, double spread) => RRect.fromRectAndRadius(
-    _card.shift(Offset(0, dy)).inflate(spread),
-    Radius.circular(math.max(0, _metrics.radiusCard + spread)),
-  );
-
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas;
@@ -761,12 +709,6 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void _expand() => _controller.onExpandStack?.call(_data.key);
-
-  void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _area);
-
-  void _exit(PointerExitEvent event) => _controller.leave(_data.key);
-
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
@@ -787,4 +729,62 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
       ..onTap = _expand
       ..onExpand = _expand;
   }
+
+  void _sync() {
+    _hovered = _controller.hovered.value == _data.key;
+    _focused = _controller.focused.value == _data.key;
+  }
+
+  void _onState() {
+    final bool hovered = _hovered;
+    final bool focused = _focused;
+    _sync();
+    if (hovered != _hovered || focused != _focused) {
+      markNeedsPaint();
+    }
+  }
+
+  void _onHighlightMode(FocusHighlightMode mode) {
+    if (_focused) {
+      markNeedsPaint();
+    }
+  }
+
+  void _listen() {
+    _controller.hovered.addListener(_onState);
+    _controller.focused.addListener(_onState);
+    _controller.now.addListener(markNeedsLayout);
+  }
+
+  void _unlisten() {
+    _controller.hovered.removeListener(_onState);
+    _controller.focused.removeListener(_onState);
+    _controller.now.removeListener(markNeedsLayout);
+  }
+
+  void _disposeTexts() {
+    for (final TextPainter text in _texts) {
+      text.dispose();
+    }
+    _texts.clear();
+  }
+
+  TextPainter _paragraph(InlineSpan span) {
+    final text = TextPainter(text: span, textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…')..layout();
+    _texts.add(text);
+    return text;
+  }
+
+  /// A box-shadow layer `0 [dy] 0 [spread]` of the card (CSS: the rect shifted, grown by the negative spread, its
+  /// radius grown with it).
+  RRect _layer(double dy, double spread) => RRect.fromRectAndRadius(
+    _card.shift(Offset(0, dy)).inflate(spread),
+    Radius.circular(math.max(0, _metrics.radiusCard + spread)),
+  );
+
+  void _expand() => _controller.onExpandStack?.call(_data.key);
+
+  void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _area);
+
+  void _exit(PointerExitEvent event) => _controller.leave(_data.key);
 }

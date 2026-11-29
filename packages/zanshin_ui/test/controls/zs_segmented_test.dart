@@ -20,50 +20,6 @@ const _segments = <ZsSegment<String>>[
   ZsSegment(value: 'compact', label: 'Compact'),
 ];
 
-Widget _segmented(
-  String value,
-  ValueChanged<String> onChanged, {
-  List<ZsSegment<String>> segments = _segments,
-  ZsSegmentedVariant variant = ZsSegmentedVariant.standard,
-  ZsSegmentedSize size = ZsSegmentedSize.md,
-  ZsAppearance appearance = const ZsAppearance(),
-  FocusNode? before,
-}) => zsHost(
-  Row(
-    mainAxisSize: MainAxisSize.min,
-    children: <Widget>[
-      if (before != null) Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
-      ZsSegmented<String>(
-        segments: segments,
-        value: value,
-        onChanged: onChanged,
-        label: 'Layout',
-        variant: variant,
-        size: size,
-        identifier: 'layout',
-      ),
-    ],
-  ),
-  appearance: appearance,
-  overlay: true,
-);
-
-/// The thumb: the second rounded rect of the track, in --fl-on.
-Rect _thumb(WidgetTester tester) {
-  late Rect thumb;
-  expect(
-    find.byType(ZsSegmented<String>),
-    paints..something((method, arguments) {
-      if (method == #drawRRect && sameColor((arguments[1] as Paint).color, ZsColors.night.flOn)) {
-        thumb = (arguments.first as RRect).outerRect;
-        return true;
-      }
-      return false;
-    }),
-  );
-  return thumb;
-}
-
 void main() {
   useMacFocus();
 
@@ -203,4 +159,48 @@ void main() {
         ..something(edgeRing),
     );
   });
+}
+
+Widget _segmented(
+  String value,
+  ValueChanged<String> onChanged, {
+  List<ZsSegment<String>> segments = _segments,
+  ZsSegmentedVariant variant = ZsSegmentedVariant.standard,
+  ZsSegmentedSize size = ZsSegmentedSize.md,
+  ZsAppearance appearance = const ZsAppearance(),
+  FocusNode? before,
+}) => zsHost(
+  Row(
+    mainAxisSize: MainAxisSize.min,
+    children: <Widget>[
+      if (before != null) Focus(focusNode: before, child: const SizedBox(width: 10, height: 10)),
+      ZsSegmented<String>(
+        segments: segments,
+        value: value,
+        onChanged: onChanged,
+        label: 'Layout',
+        variant: variant,
+        size: size,
+        identifier: 'layout',
+      ),
+    ],
+  ),
+  appearance: appearance,
+  overlay: true,
+);
+
+/// The thumb: the second rounded rect of the track, in --fl-on.
+Rect _thumb(WidgetTester tester) {
+  late Rect thumb;
+  expect(
+    find.byType(ZsSegmented<String>),
+    paints..something((method, arguments) {
+      if (method == #drawRRect && sameColor((arguments[1] as Paint).color, ZsColors.night.flOn)) {
+        thumb = (arguments.first as RRect).outerRect;
+        return true;
+      }
+      return false;
+    }),
+  );
+  return thumb;
 }

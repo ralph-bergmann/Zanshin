@@ -41,14 +41,14 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     this._skeleton,
   });
 
+  static final TextStyle _mono11 = ZsType.id.copyWith(fontSize: ZsType.fsSm);
+
+  static final TextStyle _subjectRegular = _weight(ZsType.cardSubject, FontWeight.w400);
+
   static TextStyle _weight(TextStyle style, FontWeight weight) => style.copyWith(
     fontWeight: weight,
     fontVariations: <FontVariation>[FontVariation.weight(weight.value.toDouble())],
   );
-
-  static final TextStyle _mono11 = ZsType.id.copyWith(fontSize: ZsType.fsSm);
-
-  static final TextStyle _subjectRegular = _weight(ZsType.cardSubject, FontWeight.w400);
 
   static Color _alpha(Color color, double alpha) => color.withValues(alpha: color.a * alpha);
 
@@ -87,6 +87,11 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         ..onTapUp = _onTapUp
         ..onSecondaryTapUp = _onSecondaryTapUp;
 
+  final _texts = <TextPainter>[];
+  final _items = <_Item>[];
+  final _legendItems = <_Item>[];
+  final _tagLegendItems = <_Item>[];
+
   // Story 10.10: a press on the body or the legend pill that travels past the drag threshold starts the graph's drag,
   // which follows the mouse itself from then on.
   late final _drag = GraphDragRecognizer(debugOwner: this)
@@ -123,10 +128,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   Rect _card = Rect.zero;
   var _detailed = true;
-  final _texts = <TextPainter>[];
-  final _items = <_Item>[];
-  final _legendItems = <_Item>[];
-  final _tagLegendItems = <_Item>[];
   Rect? _legend;
   Rect? _add;
   Rect? _tagLegend;
@@ -273,10 +274,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  bool get _hoverShown => _hovered && !_inactive;
-
-  bool get _addRevealed => _hoverShown || _focused;
-
   /// The laid-out slots in local coordinates, for the yield witnesses.
   @visibleForTesting
   List<({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})> get debugSlots =>
@@ -313,10 +310,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   bool get sizedByParent => true;
 
-  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
-
-  String get _tagsLabel => _strings.cardTags(_data.tags.map((r) => r.display).join(', '));
-
   @override
   MouseCursor get cursor => MouseCursor.defer;
 
@@ -331,6 +324,284 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
 
   @override
   Rect get semanticBounds => _card;
+
+  bool get _hoverShown => _hovered && !_inactive;
+
+  bool get _addRevealed => _hoverShown || _focused;
+
+  RRect get _cardRRect => RRect.fromRectAndRadius(_card, Radius.circular(_metrics.radiusCard));
+
+  String get _tagsLabel => _strings.cardTags(_data.tags.map((r) => r.display).join(', '));
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _sync();
+    _listen();
+    _reveal.addListener(markNeedsPaint);
+    _skeleton?.sweep.addListener(markNeedsPaint);
+    FocusManager.instance.addHighlightModeListener(_onHighlightMode);
+  }
+
+  @override
+  void detach() {
+    // A detached card gets no onExit (validForMouseTracker is false): give its hover back after this frame.
+    final GraphCardController controller = _controller;
+    final String key = _data.key;
+    if (controller.hovered.value == key) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        // A host that unmounted with its cards may have disposed the controller meanwhile.
+        if (!controller.isDisposed && controller.hovered.value == key && !attached) {
+          controller.hovered.value = null;
+        }
+      });
+    }
+    _pointerOnAdd = false;
+    _pointerOnTagAdd = false;
+    _unlisten();
+    _reveal.removeListener(markNeedsPaint);
+    _skeleton?.sweep.removeListener(markNeedsPaint);
+    FocusManager.instance.removeHighlightModeListener(_onHighlightMode);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _tap.dispose();
+    _drag.dispose();
+    _disposeTexts();
+    super.dispose();
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void performLayout() {
+    _disposeTexts();
+    _items.clear();
+    _legendItems.clear();
+    _tagLegendItems.clear();
+    const double o = graphCardOverhang;
+    _card = Rect.fromLTWH(o, o, math.max(0, size.width - 2 * o), math.max(0, size.height - 2 * o));
+    _detailed = _card.height >= _metrics.cardHDetailed;
+    final (:String? relative, :String? day) = _dates();
+    _relative = relative;
+    _day = day;
+    _layoutLines();
+    _layoutBookmarkControl();
+    _layoutTagLegend();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final Canvas canvas = context.canvas;
+    final GraphTheme t = _theme;
+    final RRect rrect = _cardRRect;
+    final bool wc = _data.isWorkingCopy;
+    final bool hover = _hoverShown;
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy);
+
+    // Rings: ZsShadowStack is front-first, so paint it reversed.
+    // Story 10.10: a drop target wins (graph.css:8 `.zs-card.is-drop`).
+    final bool drop = _dropTarget;
+    final ZsShadowStack? ring = drop
+        ? _elevation.ringDrop
+        : wc
+        ? (_selected ? _elevation.ringWcSelect : _elevation.ringWc)
+        : _selected
+        ? _elevation.ringSelect
+        : null;
+    if (ring != null) {
+      for (final BoxShadow shadow in ring.boxShadows.reversed) {
+        canvas.drawRRect(rrect.shift(shadow.offset).inflate(shadow.spreadRadius), shadow.toPaint());
+      }
+    }
+
+    // Fill and the @ tint (graph.css:2-6, :85): the menu's hover look wins, the @ fill wins over hover.
+    canvas.drawRRect(rrect, Paint()..color = drop || _menuOpen || (hover && !wc) ? t.cardFillHover : t.cardFill);
+    if (wc && !_menuOpen && !drop) {
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..shader = ZsLinearGradient(
+            angle: 135,
+            stops: <ZsGradientStop>[
+              ZsGradientStop(t.workingCopyTint, percent: 0),
+              ZsGradientStop(t.workingCopyTint.withValues(alpha: 0), percent: 70),
+            ],
+          ).createShader(_card),
+      );
+    }
+    if (_data.immutable) {
+      paintGraphHatch(canvas, rrect, period: _hatchPeriod, color: t.hatch);
+    }
+    final Color border = drop
+        ? t.dropTargetLine
+        : _dragFrom
+        ? t.cardSelectedBorder
+        : _menuOpen
+        ? t.cardBorderHover
+        : wc
+        ? t.workingCopyLine
+        : _selected
+        ? t.cardSelectedBorder
+        : hover
+        ? t.cardBorderHover
+        : t.cardBorder;
+    final borderPaint = Paint()
+      ..color = border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    // Story 10.27: the card dragged files or hunks come from draws its border dashed (graph.css:87 `.is-drag-from`).
+    if (_dragFrom && !drop) {
+      paintGraphDash(canvas, rrect.deflate(.5), borderPaint);
+    } else {
+      canvas.drawRRect(rrect.deflate(.5), borderPaint);
+    }
+    // Then the content, clipped to the padding box so no text overflows W − 24.
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),
+      );
+    for (final _Item item in _items) {
+      _paintItem(canvas, item);
+    }
+    final GraphCardSkeleton? skeleton = _skeleton;
+    final Rect? bar = _bar;
+    if (skeleton != null && bar != null) {
+      paintZsSkeletonBar(
+        canvas,
+        bar,
+        t: skeleton.sweep.value,
+        base: skeleton.base,
+        high: skeleton.high,
+        radius: _metrics.radiusXs,
+        motion: _motion.motion,
+      );
+    }
+    canvas.restore();
+
+    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+      final double w = _metrics.focusW;
+      canvas.drawRRect(
+        rrect.inflate(_metrics.focusOffsetCard + w / 2),
+        Paint()
+          ..color = t.focusRing
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w,
+      );
+    }
+
+    final Rect? legend = _legend;
+    if (legend != null) {
+      _paintPill(
+        canvas,
+        legend,
+        _icons.bookmarkFilled,
+        _legendItems,
+        border: wc
+            ? t.workingCopyLine
+            : _selected
+            ? t.cardSelectedBorder
+            : hover
+            ? t.cardBorderHover
+            : t.cardBorder,
+      );
+    }
+    // The tag legend is calmer (refs-study.css `.rs-tg`): its border stays plain.
+    final Rect? tagLegend = _tagLegend;
+    if (tagLegend != null) {
+      _paintPill(canvas, tagLegend, _icons.tag, _tagLegendItems, border: t.cardBorder);
+    }
+
+    final double v = _reveal.value;
+    final Rect? add = _add;
+    final Rect? tagAdd = _tagAdd;
+    // While v > 0 and nothing reveals them, the add circles fade out.
+    if (v > 0 && (add != null || tagAdd != null)) {
+      final double alpha =
+          _motion.easeState.transform(v) * (_controller.actionsEnabled.value ? 1 : _metrics.disabledOpacity);
+      final double scale = 1 - .15 * _motion.motion * (1 - _motion.easeGlide.transform(v));
+      // graph.css:96: the pointer over an add circle lights its glyph only.
+      if (add != null) {
+        _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
+      }
+      if (tagAdd != null) {
+        _paintAffordance(
+          canvas,
+          tagAdd,
+          _icons.tag,
+          alpha: alpha,
+          scale: scale,
+          lit: false,
+          glyphLit: _pointerOnTagAdd,
+        );
+      }
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (_areaAt(position) == null) {
+      return false;
+    }
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is PointerDownEvent) {
+      _downArea = _areaAt(entry.localPosition);
+      _tap.addPointer(event);
+      _pressPayload = _dragPayloadAt(entry.localPosition);
+      if (_pressPayload != null && _controller.drag != null && _controller.actionsEnabled.value) {
+        _drag.addPointer(event);
+      }
+    } else if (event is PointerHoverEvent) {
+      final Rect? add = _add;
+      final bool onAdd = add != null && _addRevealed && _inCircle(add, entry.localPosition);
+      final Rect? tagAdd = _tagAdd;
+      final bool onTagAdd = tagAdd != null && _addRevealed && _inCircle(tagAdd, entry.localPosition);
+      if (onAdd != _pointerOnAdd || onTagAdd != _pointerOnTagAdd) {
+        _pointerOnAdd = onAdd;
+        _pointerOnTagAdd = onTagAdd;
+        markNeedsPaint();
+      }
+      _controller.enter(_data.key, _hoverAreaAt(entry.localPosition));
+    }
+  }
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    final GraphCardData d = _data;
+    config
+      ..isSemanticBoundary = true
+      ..isButton = true
+      ..isSelected = _selected
+      ..identifier = 'graph-card-${d.key}'
+      ..label = graphCardLabel(_strings, d, nowMs: _controller.now.value, detailed: _detailed)
+      ..textDirection = TextDirection.ltr
+      ..onTap = _semanticSelect
+      ..customSemanticsActions = <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(label: _strings.cardShowMenu): _semanticMenu,
+        if (!d.isRoot)
+          CustomSemanticsAction(
+            label: d.refs.isEmpty
+                ? _strings.cardAddBookmark
+                : _strings.cardBookmarks(d.refs.map((r) => r.display).join(', ')),
+          ): _semanticBookmarks,
+        if (!d.isRoot) CustomSemanticsAction(label: d.tags.isEmpty ? _strings.cardAddTag : _tagsLabel): _semanticTags,
+        if (d.expandedRunSize case final int count)
+          CustomSemanticsAction(label: _strings.stackCollapseTooltip(count)): _semanticCollapse,
+      };
+  }
 
   void _sync() {
     final String key = _data.key;
@@ -456,46 +727,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.actionsEnabled.removeListener(markNeedsPaint);
   }
 
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _sync();
-    _listen();
-    _reveal.addListener(markNeedsPaint);
-    _skeleton?.sweep.addListener(markNeedsPaint);
-    FocusManager.instance.addHighlightModeListener(_onHighlightMode);
-  }
-
-  @override
-  void detach() {
-    // A detached card gets no onExit (validForMouseTracker is false): give its hover back after this frame.
-    final GraphCardController controller = _controller;
-    final String key = _data.key;
-    if (controller.hovered.value == key) {
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        // A host that unmounted with its cards may have disposed the controller meanwhile.
-        if (!controller.isDisposed && controller.hovered.value == key && !attached) {
-          controller.hovered.value = null;
-        }
-      });
-    }
-    _pointerOnAdd = false;
-    _pointerOnTagAdd = false;
-    _unlisten();
-    _reveal.removeListener(markNeedsPaint);
-    _skeleton?.sweep.removeListener(markNeedsPaint);
-    FocusManager.instance.removeHighlightModeListener(_onHighlightMode);
-    super.detach();
-  }
-
-  @override
-  void dispose() {
-    _tap.dispose();
-    _drag.dispose();
-    _disposeTexts();
-    super.dispose();
-  }
-
   void _disposeTexts() {
     for (final TextPainter text in _texts) {
       text.dispose();
@@ -510,26 +741,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   }
 
   TextPainter _plain(String text, TextStyle style) => _paragraph(TextSpan(text: text, style: style));
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
-
-  @override
-  void performLayout() {
-    _disposeTexts();
-    _items.clear();
-    _legendItems.clear();
-    _tagLegendItems.clear();
-    const double o = graphCardOverhang;
-    _card = Rect.fromLTWH(o, o, math.max(0, size.width - 2 * o), math.max(0, size.height - 2 * o));
-    _detailed = _card.height >= _metrics.cardHDetailed;
-    final (:String? relative, :String? day) = _dates();
-    _relative = relative;
-    _day = day;
-    _layoutLines();
-    _layoutBookmarkControl();
-    _layoutTagLegend();
-  }
 
   void _layoutLines() {
     final GraphTheme t = _theme;
@@ -836,158 +1047,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     return legend;
   }
 
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final Canvas canvas = context.canvas;
-    final GraphTheme t = _theme;
-    final RRect rrect = _cardRRect;
-    final bool wc = _data.isWorkingCopy;
-    final bool hover = _hoverShown;
-    canvas
-      ..save()
-      ..translate(offset.dx, offset.dy);
-
-    // Rings: ZsShadowStack is front-first, so paint it reversed.
-    // Story 10.10: a drop target wins (graph.css:8 `.zs-card.is-drop`).
-    final bool drop = _dropTarget;
-    final ZsShadowStack? ring = drop
-        ? _elevation.ringDrop
-        : wc
-        ? (_selected ? _elevation.ringWcSelect : _elevation.ringWc)
-        : _selected
-        ? _elevation.ringSelect
-        : null;
-    if (ring != null) {
-      for (final BoxShadow shadow in ring.boxShadows.reversed) {
-        canvas.drawRRect(rrect.shift(shadow.offset).inflate(shadow.spreadRadius), shadow.toPaint());
-      }
-    }
-
-    // Fill and the @ tint (graph.css:2-6, :85): the menu's hover look wins, the @ fill wins over hover.
-    canvas.drawRRect(rrect, Paint()..color = drop || _menuOpen || (hover && !wc) ? t.cardFillHover : t.cardFill);
-    if (wc && !_menuOpen && !drop) {
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..shader = ZsLinearGradient(
-            angle: 135,
-            stops: <ZsGradientStop>[
-              ZsGradientStop(t.workingCopyTint, percent: 0),
-              ZsGradientStop(t.workingCopyTint.withValues(alpha: 0), percent: 70),
-            ],
-          ).createShader(_card),
-      );
-    }
-    if (_data.immutable) {
-      paintGraphHatch(canvas, rrect, period: _hatchPeriod, color: t.hatch);
-    }
-    final Color border = drop
-        ? t.dropTargetLine
-        : _dragFrom
-        ? t.cardSelectedBorder
-        : _menuOpen
-        ? t.cardBorderHover
-        : wc
-        ? t.workingCopyLine
-        : _selected
-        ? t.cardSelectedBorder
-        : hover
-        ? t.cardBorderHover
-        : t.cardBorder;
-    final borderPaint = Paint()
-      ..color = border
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    // Story 10.27: the card dragged files or hunks come from draws its border dashed (graph.css:87 `.is-drag-from`).
-    if (_dragFrom && !drop) {
-      paintGraphDash(canvas, rrect.deflate(.5), borderPaint);
-    } else {
-      canvas.drawRRect(rrect.deflate(.5), borderPaint);
-    }
-    // Then the content, clipped to the padding box so no text overflows W − 24.
-    canvas
-      ..save()
-      ..clipRect(
-        Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),
-      );
-    for (final _Item item in _items) {
-      _paintItem(canvas, item);
-    }
-    final GraphCardSkeleton? skeleton = _skeleton;
-    final Rect? bar = _bar;
-    if (skeleton != null && bar != null) {
-      paintZsSkeletonBar(
-        canvas,
-        bar,
-        t: skeleton.sweep.value,
-        base: skeleton.base,
-        high: skeleton.high,
-        radius: _metrics.radiusXs,
-        motion: _motion.motion,
-      );
-    }
-    canvas.restore();
-
-    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
-      final double w = _metrics.focusW;
-      canvas.drawRRect(
-        rrect.inflate(_metrics.focusOffsetCard + w / 2),
-        Paint()
-          ..color = t.focusRing
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w,
-      );
-    }
-
-    final Rect? legend = _legend;
-    if (legend != null) {
-      _paintPill(
-        canvas,
-        legend,
-        _icons.bookmarkFilled,
-        _legendItems,
-        border: wc
-            ? t.workingCopyLine
-            : _selected
-            ? t.cardSelectedBorder
-            : hover
-            ? t.cardBorderHover
-            : t.cardBorder,
-      );
-    }
-    // The tag legend is calmer (refs-study.css `.rs-tg`): its border stays plain.
-    final Rect? tagLegend = _tagLegend;
-    if (tagLegend != null) {
-      _paintPill(canvas, tagLegend, _icons.tag, _tagLegendItems, border: t.cardBorder);
-    }
-
-    final double v = _reveal.value;
-    final Rect? add = _add;
-    final Rect? tagAdd = _tagAdd;
-    // While v > 0 and nothing reveals them, the add circles fade out.
-    if (v > 0 && (add != null || tagAdd != null)) {
-      final double alpha =
-          _motion.easeState.transform(v) * (_controller.actionsEnabled.value ? 1 : _metrics.disabledOpacity);
-      final double scale = 1 - .15 * _motion.motion * (1 - _motion.easeGlide.transform(v));
-      // graph.css:96: the pointer over an add circle lights its glyph only.
-      if (add != null) {
-        _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
-      }
-      if (tagAdd != null) {
-        _paintAffordance(
-          canvas,
-          tagAdd,
-          _icons.tag,
-          alpha: alpha,
-          scale: scale,
-          lit: false,
-          glyphLit: _pointerOnTagAdd,
-        );
-      }
-    }
-    canvas.restore();
-  }
-
   void _paintPill(Canvas canvas, Rect rect, ui.Picture? glyph, List<_Item> items, {required Color border}) {
     final GraphTheme t = _theme;
     final pill = RRect.fromRectAndRadius(rect, const Radius.circular(_pillH / 2));
@@ -1100,38 +1159,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     return _cardRRect.contains(p) ? _Area.body : null;
   }
 
-  @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) {
-    if (_areaAt(position) == null) {
-      return false;
-    }
-    result.add(BoxHitTestEntry(this, position));
-    return true;
-  }
-
-  @override
-  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerDownEvent) {
-      _downArea = _areaAt(entry.localPosition);
-      _tap.addPointer(event);
-      _pressPayload = _dragPayloadAt(entry.localPosition);
-      if (_pressPayload != null && _controller.drag != null && _controller.actionsEnabled.value) {
-        _drag.addPointer(event);
-      }
-    } else if (event is PointerHoverEvent) {
-      final Rect? add = _add;
-      final bool onAdd = add != null && _addRevealed && _inCircle(add, entry.localPosition);
-      final Rect? tagAdd = _tagAdd;
-      final bool onTagAdd = tagAdd != null && _addRevealed && _inCircle(tagAdd, entry.localPosition);
-      if (onAdd != _pointerOnAdd || onTagAdd != _pointerOnTagAdd) {
-        _pointerOnAdd = onAdd;
-        _pointerOnTagAdd = onTagAdd;
-        markNeedsPaint();
-      }
-      _controller.enter(_data.key, _hoverAreaAt(entry.localPosition));
-    }
-  }
-
   /// The part of the card at [p] (local) for the peek and the affordance tooltips (Story 10.6).
   GraphCardHoverArea _hoverAreaAt(Offset p) {
     final Offset origin = _card.topLeft;
@@ -1211,32 +1238,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     _controller.leave(_data.key);
     _pointerOnAdd = false;
     _pointerOnTagAdd = false;
-  }
-
-  @override
-  void describeSemanticsConfiguration(SemanticsConfiguration config) {
-    super.describeSemanticsConfiguration(config);
-    final GraphCardData d = _data;
-    config
-      ..isSemanticBoundary = true
-      ..isButton = true
-      ..isSelected = _selected
-      ..identifier = 'graph-card-${d.key}'
-      ..label = graphCardLabel(_strings, d, nowMs: _controller.now.value, detailed: _detailed)
-      ..textDirection = TextDirection.ltr
-      ..onTap = _semanticSelect
-      ..customSemanticsActions = <CustomSemanticsAction, VoidCallback>{
-        CustomSemanticsAction(label: _strings.cardShowMenu): _semanticMenu,
-        if (!d.isRoot)
-          CustomSemanticsAction(
-            label: d.refs.isEmpty
-                ? _strings.cardAddBookmark
-                : _strings.cardBookmarks(d.refs.map((r) => r.display).join(', ')),
-          ): _semanticBookmarks,
-        if (!d.isRoot) CustomSemanticsAction(label: d.tags.isEmpty ? _strings.cardAddTag : _tagsLabel): _semanticTags,
-        if (d.expandedRunSize case final int count)
-          CustomSemanticsAction(label: _strings.stackCollapseTooltip(count)): _semanticCollapse,
-      };
   }
 
   void _semanticSelect() => _controller.select(_data.key);

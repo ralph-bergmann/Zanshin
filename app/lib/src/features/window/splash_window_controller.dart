@@ -32,6 +32,8 @@ class SplashWindowController extends DialogWindowControllerMacOS {
         resizable: false,
       );
 
+  static const _channel = MethodChannel('zanshin/splash_window');
+
   /// Creates the native window (still hidden) and strips its chrome.
   ///
   /// The returned controller is ready to be handed to a [Window].
@@ -44,8 +46,6 @@ class SplashWindowController extends DialogWindowControllerMacOS {
     });
     return controller;
   }
-
-  static const _channel = MethodChannel('zanshin/splash_window');
 
   /// Fades the window out natively, shadow included. The window stays alive
   /// (invisible) until the caller destroys it.

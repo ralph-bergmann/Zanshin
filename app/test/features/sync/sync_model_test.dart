@@ -78,36 +78,6 @@ class _Graph extends GraphViewModel {
 
 final _rigs = <_Rig>[];
 
-/// A widget test whose rigs are disposed at its end, before the pending-timer check.
-void _rigTest(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      try {
-        await body(tester);
-      } finally {
-        for (final _Rig rig in _rigs) {
-          rig.dispose();
-        }
-        _rigs.clear();
-      }
-    });
-
-/// The toast showing, built into [tester]'s tree; returns its text.
-Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {
-  await tester.pumpWidget(shellHost(Builder(builder: (context) => toasts.current!.build(context, () {}))));
-  return tester
-      .widget<RichText>(find.descendant(of: find.byType(ZsToast), matching: find.byType(RichText)).first)
-      .text
-      .toPlainText();
-}
-
-RemoteRefChange _change(String name, {RemoteRefKind kind = RemoteRefKind.bookmark}) => RemoteRefChange(
-  kind: kind,
-  name: name,
-  change: RemoteRefChangeKind.moved,
-  oldCommitIds: const <String>['a'],
-  newCommitId: 'b',
-);
-
 void main() {
   setUpIconRegistry();
 
@@ -1037,3 +1007,33 @@ void main() {
     });
   });
 }
+
+/// A widget test whose rigs are disposed at its end, before the pending-timer check.
+void _rigTest(String description, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(description, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        for (final _Rig rig in _rigs) {
+          rig.dispose();
+        }
+        _rigs.clear();
+      }
+    });
+
+/// The toast showing, built into [tester]'s tree; returns its text.
+Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {
+  await tester.pumpWidget(shellHost(Builder(builder: (context) => toasts.current!.build(context, () {}))));
+  return tester
+      .widget<RichText>(find.descendant(of: find.byType(ZsToast), matching: find.byType(RichText)).first)
+      .text
+      .toPlainText();
+}
+
+RemoteRefChange _change(String name, {RemoteRefKind kind = RemoteRefKind.bookmark}) => RemoteRefChange(
+  kind: kind,
+  name: name,
+  change: RemoteRefChangeKind.moved,
+  oldCommitIds: const <String>['a'],
+  newCommitId: 'b',
+);

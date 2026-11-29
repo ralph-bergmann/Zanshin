@@ -22,32 +22,6 @@ import 'package:zanshin_core/src/worker/responses.dart';
 
 final Matcher _unknown = throwsA(isA<ZanshinFfiException>().having((e) => e.code, 'code', 'ffi.unknown'));
 
-Uint8List _envelope(fbs.GitPushResultObjectBuilder result, {List<fbs.WarningObjectBuilder>? warnings}) =>
-    fbs.EnvelopeObjectBuilder(
-      ok: true,
-      dataType: fbs.PayloadTypeId.GitPushResult,
-      data: result,
-      warnings: warnings,
-    ).toBytes();
-
-fbs.PushRefObjectBuilder _row({
-  String? name = 'main',
-  fbs.PushRefusalObjectBuilder? refusal,
-  fbs.PushRefusalObjectBuilder? explicitRefusal,
-  fbs.PushCommitRejectionObjectBuilder? rejection,
-}) => fbs.PushRefObjectBuilder(
-  kind: fbs.PushRefKind.Bookmark,
-  name: name,
-  before: 'aaa',
-  after: 'bbb',
-  action: 'move forward from aaa to bbb',
-  path: fbs.PushPath.Push,
-  refusal: refusal,
-  explicitRefusal: explicitRefusal,
-  rejection: rejection,
-  status: fbs.PushRefStatus.Pushed,
-);
-
 void main() {
   group('decodeGitPushResultEnvelope decode contract', () {
     test('decodes every field, the nested rows and the warnings', () {
@@ -410,3 +384,29 @@ void main() {
     });
   });
 }
+
+Uint8List _envelope(fbs.GitPushResultObjectBuilder result, {List<fbs.WarningObjectBuilder>? warnings}) =>
+    fbs.EnvelopeObjectBuilder(
+      ok: true,
+      dataType: fbs.PayloadTypeId.GitPushResult,
+      data: result,
+      warnings: warnings,
+    ).toBytes();
+
+fbs.PushRefObjectBuilder _row({
+  String? name = 'main',
+  fbs.PushRefusalObjectBuilder? refusal,
+  fbs.PushRefusalObjectBuilder? explicitRefusal,
+  fbs.PushCommitRejectionObjectBuilder? rejection,
+}) => fbs.PushRefObjectBuilder(
+  kind: fbs.PushRefKind.Bookmark,
+  name: name,
+  before: 'aaa',
+  after: 'bbb',
+  action: 'move forward from aaa to bbb',
+  path: fbs.PushPath.Push,
+  refusal: refusal,
+  explicitRefusal: explicitRefusal,
+  rejection: rejection,
+  status: fbs.PushRefStatus.Pushed,
+);

@@ -63,19 +63,19 @@ class FakeTimelineSource implements UndoTimelineSource {
   /// A source over [operations].
   FakeTimelineSource(this.operations);
 
-  /// The log, newest first.
-  List<Operation> operations;
-
   /// Every limit asked for, in order.
   final limits = <int>[];
+
+  final _events = StreamController<RepoEvent>.broadcast(sync: true);
+
+  /// The log, newest first.
+  List<Operation> operations;
 
   /// While set, a read throws it.
   ZanshinFfiException? refuse;
 
   /// While set, a read waits for it.
   Completer<void>? gate;
-
-  final _events = StreamController<RepoEvent>.broadcast(sync: true);
 
   /// Whether anyone listens to [events].
   bool get listened => _events.hasListener;
@@ -115,6 +115,23 @@ class FakeOperationChangesSource implements OperationChangesSource {
   FakeOperationChangesSource(this.opShowReply, {this.entries = const <ShowEntry>[], Diff Function(DiffCall)? diff})
     : diffReply = diff ?? ((_) => testDiff(const <String>[]));
 
+  /// Every `opShow` operation asked for.
+  final opShows = <String>[];
+
+  /// Every `show` revset asked for.
+  final shows = <String>[];
+
+  /// Every `diff` call.
+  final diffs = <DiffCall>[];
+
+  final _configWrites = ConfigWrites();
+
+  /// Every `setDiffContext` value.
+  final contextWrites = <int>[];
+
+  /// Every `diffLines` call: the revision form, the path, the range and the whitespace mode.
+  final lineReads = <LineReadCall>[];
+
   /// The `opShow` reply.
   OpShow opShowReply;
 
@@ -139,28 +156,11 @@ class FakeOperationChangesSource implements OperationChangesSource {
   /// While set, a `diff` (recorded first) waits for it.
   Completer<void>? diffGate;
 
-  /// Every `opShow` operation asked for.
-  final opShows = <String>[];
-
-  /// Every `show` revset asked for.
-  final shows = <String>[];
-
-  /// Every `diff` call.
-  final diffs = <DiffCall>[];
-
-  final _configWrites = ConfigWrites();
-
   /// What `diffContext` answers; `setDiffContext` records in [contextWrites], sets it and fires [configWrites].
   int? context = 3;
 
   /// Whether `diffContext` says the repo config sets [context].
   var contextFromRepo = false;
-
-  /// Every `setDiffContext` value.
-  final contextWrites = <int>[];
-
-  /// Every `diffLines` call: the revision form, the path, the range and the whitespace mode.
-  final lineReads = <LineReadCall>[];
 
   /// What `diffLines` answers.
   var lines = const <HunkLine>[];

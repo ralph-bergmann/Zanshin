@@ -39,197 +39,6 @@ import 'graph_harness.dart';
 
 const ZsMotion _m = ZsMotion.full;
 
-/// [shown] keys `k0` … newest first, @ at `k0` unless [at] is false; `|all()|` is [total].
-GraphLayout _layout(int shown, {int? total, bool at = true}) => handLayout(
-  <(String, int, int)>[for (var i = 0; i < shown; i++) ('k$i', shown - 1 - i, 0)],
-  edges: <(int, int)>[for (var i = 0; i + 1 < shown; i++) (i, i + 1)],
-  workingCopy: at ? 0 : null,
-  totalCount: total,
-);
-
-/// Each run waits on [gate] while it is set, else writes one operation and gives birth to `born`.
-class _Actions implements GraphActions {
-  final ran = <GraphAction>[];
-  Completer<MutationResult>? gate;
-
-  @override
-  Future<String> headOpId() async => 'op${ran.length}';
-
-  @override
-  Future<MutationResult> run(GraphAction action) async {
-    ran.add(action);
-    if (gate case final gate?) {
-      return gate.future;
-    }
-    return MutationResult(
-      newOpId: 'op${ran.length}',
-      committed: true,
-      newChangeIds: const <String>['born'],
-      abandonedChangeIds: const <String>[],
-      workingCopyChangeId: null,
-      finish: null,
-    );
-  }
-
-  @override
-  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
-    mutation: await run(GraphAbsorb(from)),
-    rewrittenChangeIds: const <String>[],
-    sourceChangeId: from,
-    numRebased: 0,
-    skippedPaths: const <SkippedPath>[],
-  );
-}
-
-/// The controls in a floating shell over a graph, on a store in a temp folder.
-class _Rig {
-  _Rig(this.store, {bool withActions = true, GraphLayout Function(GraphRequest)? respond}) {
-    source.respond = respond ?? (_) => _layout(3, total: 3);
-    preferences = GraphPreferences(store)
-      ..init(model, source, actions: withActions ? actions : null, clock: () => DateTime.utc(2026, 10, 31));
-    _rigs.add(this);
-  }
-
-  final SettingsStore store;
-  final source = ScriptedGraphSource();
-  final actions = _Actions();
-  final model = GraphViewModel();
-  final shell = ShellController();
-  late final GraphPreferences preferences;
-  var settings = 0;
-
-  /// The Esc presses that reached the window root.
-  var escapes = 0;
-
-  Widget host({bool onSettings = false, AppWindowActions? actions}) => shellHost(
-    actions == null ? _focus(onSettings) : AppWindowActionsScope(actions: actions, child: _focus(onSettings)),
-  );
-
-  Widget _focus(bool onSettings) => Focus(
-    onKeyEvent: _countEscape,
-    child: _shell(onSettings: onSettings),
-  );
-
-  KeyEventResult _countEscape(FocusNode node, KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
-      escapes++;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  Widget _shell({required bool onSettings}) => FloatingShell(
-    controller: shell,
-    graph: ListenableBuilder(
-      listenable: preferences,
-      builder: (context, _) => GraphView(model: model, options: preferences.options),
-    ),
-    view: GraphViewControls(
-      model: model,
-      preferences: preferences,
-      onSettings: onSettings ? () => settings++ : null,
-    ),
-    newChange: NewChangeButton(model: model),
-  );
-
-  void dispose() {
-    preferences.dispose();
-    model.dispose();
-    shell.dispose();
-  }
-}
-
-/// A stack store holding one expanded and one collapsed toggle (Story 10.17).
-class _Toggles implements GraphStackStore {
-  @override
-  GraphStackToggles load() => const GraphStackToggles(expanded: <String>{'up'}, collapsed: <String>{'down'});
-
-  @override
-  void save(GraphStackToggles toggles) {}
-
-  @override
-  void addListener(VoidCallback listener) {}
-
-  @override
-  void removeListener(VoidCallback listener) {}
-}
-
-/// A store on a missing file in a fresh temp folder, holding [graph]. Loading a missing file reads nothing, and the
-/// value changes synchronously; the writes run in the background, their outcome unobserved.
-Future<SettingsStore> _store([GraphSettings? graph]) async {
-  final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_view_controls');
-  addTearDown(() {
-    if (dir.existsSync()) {
-      dir.deleteSync(recursive: true);
-    }
-  });
-  final SettingsStore store = await SettingsStore.load(File('${dir.path}/settings.json'));
-  if (graph != null) {
-    unawaited(store.update((s) => s.copyWith(graph: graph)).onError<FileSystemException>((_, _) {}));
-  }
-  return store;
-}
-
-Future<_Rig> _start(
-  WidgetTester tester, {
-  Size window = shellWindow,
-  GraphSettings? stored,
-  bool withActions = true,
-  GraphLayout Function(GraphRequest)? respond,
-  bool onSettings = false,
-  AppWindowActions? actions,
-}) async {
-  useShellWindow(tester, window);
-  final rig = _Rig(await _store(stored), withActions: withActions, respond: respond);
-  await tester.pumpWidget(rig.host(onSettings: onSettings, actions: actions));
-  await tester.pump();
-  return rig;
-}
-
-/// The rigs of the running test.
-final _rigs = <_Rig>[];
-
-/// A widget test that unmounts the tree and disposes its rigs at the end of its body: a model's minute timer must not
-/// outlive the test. Each rig's settings writes then reach the disk before the teardown deletes the store's folder.
-void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      await body(tester);
-      await tester.pumpWidget(const SizedBox());
-      for (final _Rig rig in _rigs) {
-        rig.dispose();
-        await settleSettingsWrites(tester, rig.store);
-      }
-      _rigs.clear();
-    });
-
-Finder _popover() => find.byType(ZsPopover);
-Finder _optionsButton() => find.byWidgetPredicate((w) => w is ZsIconButton && w.icon == ZI.viewOptions);
-Finder _switch(String label) => find.byWidgetPredicate((w) => w is ZsSwitch && w.label == label);
-
-Future<void> _openPopover(WidgetTester tester) async {
-  await tester.tap(_optionsButton());
-  await tester.pump();
-  await tester.pump(_m.durPop + const Duration(milliseconds: 1));
-}
-
-Future<void> _settleClose(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(_m.durExit + const Duration(milliseconds: 1));
-  await tester.pump();
-}
-
-String _countText(WidgetTester tester) => tester
-    .widget<Text>(find.descendant(of: find.byType(GraphCount), matching: find.byType(Text)))
-    .textSpan!
-    .toPlainText();
-
-Future<void> _wheel(WidgetTester tester, double dy) async {
-  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
-  await tester.sendEventToBinding(pointer.addPointer(location: const Offset(700, 500)));
-  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
-  await tester.sendEventToBinding(pointer.removePointer());
-  await tester.pump();
-}
-
 void main() {
   setUpIconRegistry();
   tearDown(ZsTooltip.resetWarmWindow);
@@ -925,4 +734,195 @@ void main() {
       expect(wide.iconOnly, isFalse);
     });
   });
+}
+
+/// Each run waits on [gate] while it is set, else writes one operation and gives birth to `born`.
+class _Actions implements GraphActions {
+  final ran = <GraphAction>[];
+  Completer<MutationResult>? gate;
+
+  @override
+  Future<String> headOpId() async => 'op${ran.length}';
+
+  @override
+  Future<MutationResult> run(GraphAction action) async {
+    ran.add(action);
+    if (gate case final gate?) {
+      return gate.future;
+    }
+    return MutationResult(
+      newOpId: 'op${ran.length}',
+      committed: true,
+      newChangeIds: const <String>['born'],
+      abandonedChangeIds: const <String>[],
+      workingCopyChangeId: null,
+      finish: null,
+    );
+  }
+
+  @override
+  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
+    mutation: await run(GraphAbsorb(from)),
+    rewrittenChangeIds: const <String>[],
+    sourceChangeId: from,
+    numRebased: 0,
+    skippedPaths: const <SkippedPath>[],
+  );
+}
+
+/// The controls in a floating shell over a graph, on a store in a temp folder.
+class _Rig {
+  _Rig(this.store, {bool withActions = true, GraphLayout Function(GraphRequest)? respond}) {
+    source.respond = respond ?? (_) => _layout(3, total: 3);
+    preferences = GraphPreferences(store)
+      ..init(model, source, actions: withActions ? actions : null, clock: () => DateTime.utc(2026, 10, 31));
+    _rigs.add(this);
+  }
+
+  final SettingsStore store;
+  final source = ScriptedGraphSource();
+  final actions = _Actions();
+  final model = GraphViewModel();
+  final shell = ShellController();
+  late final GraphPreferences preferences;
+  var settings = 0;
+
+  /// The Esc presses that reached the window root.
+  var escapes = 0;
+
+  Widget host({bool onSettings = false, AppWindowActions? actions}) => shellHost(
+    actions == null ? _focus(onSettings) : AppWindowActionsScope(actions: actions, child: _focus(onSettings)),
+  );
+
+  void dispose() {
+    preferences.dispose();
+    model.dispose();
+    shell.dispose();
+  }
+
+  Widget _focus(bool onSettings) => Focus(
+    onKeyEvent: _countEscape,
+    child: _shell(onSettings: onSettings),
+  );
+
+  KeyEventResult _countEscape(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      escapes++;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  Widget _shell({required bool onSettings}) => FloatingShell(
+    controller: shell,
+    graph: ListenableBuilder(
+      listenable: preferences,
+      builder: (context, _) => GraphView(model: model, options: preferences.options),
+    ),
+    view: GraphViewControls(
+      model: model,
+      preferences: preferences,
+      onSettings: onSettings ? () => settings++ : null,
+    ),
+    newChange: NewChangeButton(model: model),
+  );
+}
+
+/// A stack store holding one expanded and one collapsed toggle (Story 10.17).
+class _Toggles implements GraphStackStore {
+  @override
+  GraphStackToggles load() => const GraphStackToggles(expanded: <String>{'up'}, collapsed: <String>{'down'});
+
+  @override
+  void save(GraphStackToggles toggles) {}
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
+}
+
+/// [shown] keys `k0` … newest first, @ at `k0` unless [at] is false; `|all()|` is [total].
+GraphLayout _layout(int shown, {int? total, bool at = true}) => handLayout(
+  <(String, int, int)>[for (var i = 0; i < shown; i++) ('k$i', shown - 1 - i, 0)],
+  edges: <(int, int)>[for (var i = 0; i + 1 < shown; i++) (i, i + 1)],
+  workingCopy: at ? 0 : null,
+  totalCount: total,
+);
+
+/// A store on a missing file in a fresh temp folder, holding [graph]. Loading a missing file reads nothing, and the
+/// value changes synchronously; the writes run in the background, their outcome unobserved.
+Future<SettingsStore> _store([GraphSettings? graph]) async {
+  final Directory dir = Directory.systemTemp.createTempSync('zanshin_graph_view_controls');
+  addTearDown(() {
+    if (dir.existsSync()) {
+      dir.deleteSync(recursive: true);
+    }
+  });
+  final SettingsStore store = await SettingsStore.load(File('${dir.path}/settings.json'));
+  if (graph != null) {
+    unawaited(store.update((s) => s.copyWith(graph: graph)).onError<FileSystemException>((_, _) {}));
+  }
+  return store;
+}
+
+/// The rigs of the running test.
+final _rigs = <_Rig>[];
+
+Future<_Rig> _start(
+  WidgetTester tester, {
+  Size window = shellWindow,
+  GraphSettings? stored,
+  bool withActions = true,
+  GraphLayout Function(GraphRequest)? respond,
+  bool onSettings = false,
+  AppWindowActions? actions,
+}) async {
+  useShellWindow(tester, window);
+  final rig = _Rig(await _store(stored), withActions: withActions, respond: respond);
+  await tester.pumpWidget(rig.host(onSettings: onSettings, actions: actions));
+  await tester.pump();
+  return rig;
+}
+
+/// A widget test that unmounts the tree and disposes its rigs at the end of its body: a model's minute timer must not
+/// outlive the test. Each rig's settings writes then reach the disk before the teardown deletes the store's folder.
+void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
+    testWidgets(description, (tester) async {
+      await body(tester);
+      await tester.pumpWidget(const SizedBox());
+      for (final _Rig rig in _rigs) {
+        rig.dispose();
+        await settleSettingsWrites(tester, rig.store);
+      }
+      _rigs.clear();
+    });
+Finder _popover() => find.byType(ZsPopover);
+Finder _optionsButton() => find.byWidgetPredicate((w) => w is ZsIconButton && w.icon == ZI.viewOptions);
+
+Finder _switch(String label) => find.byWidgetPredicate((w) => w is ZsSwitch && w.label == label);
+
+Future<void> _openPopover(WidgetTester tester) async {
+  await tester.tap(_optionsButton());
+  await tester.pump();
+  await tester.pump(_m.durPop + const Duration(milliseconds: 1));
+}
+
+Future<void> _settleClose(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(_m.durExit + const Duration(milliseconds: 1));
+  await tester.pump();
+}
+
+String _countText(WidgetTester tester) => tester
+    .widget<Text>(find.descendant(of: find.byType(GraphCount), matching: find.byType(Text)))
+    .textSpan!
+    .toPlainText();
+
+Future<void> _wheel(WidgetTester tester, double dy) async {
+  final pointer = TestPointer(9, PointerDeviceKind.mouse, 9);
+  await tester.sendEventToBinding(pointer.addPointer(location: const Offset(700, 500)));
+  await tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+  await tester.sendEventToBinding(pointer.removePointer());
+  await tester.pump();
 }

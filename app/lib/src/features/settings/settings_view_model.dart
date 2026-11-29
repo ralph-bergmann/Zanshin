@@ -71,6 +71,17 @@ class SettingsViewModel extends ChangeNotifier {
 
   final SettingsReadsOf _readsOf;
 
+  /// What the last remote verb left under a row, by remote name; cleared by the next verb.
+  final remoteNotes = <String, RemoteOutcome>{};
+
+  /// The last failed write per key.
+  final errors = <String, String>{};
+
+  /// The Immutable commits page's "Add bookmark" menu.
+  final immutableAddMenu = ZsMenuController();
+
+  final _flushes = <Object, Future<void> Function()>{};
+
   var _disposed = false;
   ProjectRepo? _repo;
   SettingsRepoReads? _reads;
@@ -89,9 +100,6 @@ class SettingsViewModel extends ChangeNotifier {
 
   /// The remotes, URLs unredacted (show them through [scrubRemoteUrl]).
   var remoteList = const <Remote>[];
-
-  /// What the last remote verb left under a row, by remote name; cleared by the next verb.
-  final remoteNotes = <String, RemoteOutcome>{};
 
   /// The remote the Remove sheet asks about, or null.
   String? removing;
@@ -123,12 +131,6 @@ class SettingsViewModel extends ChangeNotifier {
   /// `@`'s author after the last identity write that differs from it, else null.
   WorkingCopyAuthor? workingCopyAuthor;
 
-  /// The last failed write per key.
-  final errors = <String, String>{};
-
-  /// The Immutable commits page's "Add bookmark" menu.
-  final immutableAddMenu = ZsMenuController();
-
   /// General's Editor chose Custom and no command is stored yet; starts over with the page ([pageChanged]).
   var editorCustom = false;
 
@@ -137,8 +139,6 @@ class SettingsViewModel extends ChangeNotifier {
 
   /// The editor launchers found on the login shell's `PATH`, detected once per page ([editorsFound]).
   List<String>? _editorsFound;
-
-  final _flushes = <Object, Future<void> Function()>{};
 
   /// The current load; a superseded load's results are dropped.
   var _generation = 0;
@@ -192,47 +192,6 @@ class SettingsViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  void _notify() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
-  void _sessionChanged() {
-    if (!identical(session.repo, _repo)) {
-      unawaited(_load());
-    } else {
-      _notify();
-    }
-  }
-
-  /// Follows the bound graph's view model; the operation it is at now was read by the load.
-  void _bind() {
-    final GraphViewModel? model = graph.value?.model;
-    if (identical(model, _model)) {
-      return;
-    }
-    _model?.removeListener(_graphChanged);
-    _model = model;
-    _op = model?.layout?.operationId;
-    model?.addListener(_graphChanged);
-  }
-
-  /// An operation can add or remove a remote (`jj git remote add`): the remotes are read again when the graph's layout
-  /// lands at a new one; the first layout after a bind follows the load's read.
-  void _graphChanged() {
-    final String? op = _model?.layout?.operationId;
-    if (op == null || op == _op) {
-      return;
-    }
-    final String? was = _op;
-    _op = op;
-    final SettingsRepoReads? reads = _reads;
-    if (was != null && reads != null) {
-      unawaited(_readRemotes(reads, _generation));
-    }
-  }
-
   /// The effective entry of [name] in the General ([project] false) or the Project tab's stack.
   ConfigEntry? effective(String name, {required bool project}) =>
       effectiveConfigEntry((project ? projectConfig : userConfig)[name] ?? const <ConfigEntry>[]);
@@ -250,130 +209,6 @@ class SettingsViewModel extends ChangeNotifier {
   /// Whether [name] has a value in the repo config file.
   bool hasRepoValue(String name) =>
       (projectConfig[name] ?? const <ConfigEntry>[]).any((entry) => entry.source == ConfigValueSource.repo);
-
-  Future<void> _load() async {
-    final int generation = ++_generation;
-    _repo = session.repo;
-    final ProjectRepo? repo = _repo;
-    _reads = repo == null ? null : _readsOf(repo);
-    // Nothing of the project before survives the switch.
-    projectConfig = <String, List<ConfigEntry>>{};
-    repoPath = null;
-    remoteList = const <Remote>[];
-    remoteNotes.clear();
-    removing = null;
-    removeClosing = false;
-    fetchDefault = const <String>[];
-    pushDefault = const <String>[];
-    trunkChoices = const <String>[];
-    bookmarks = const <String>[];
-    immutableCount = null;
-    builtinMatches = <String, List<String>>{};
-    immutableHeadLabels = null;
-    errors.clear();
-    workingCopyAuthor = null;
-    _notify();
-    await Future.wait(<Future<void>>[_readGeneral(generation), if (repo != null) _readProject(generation)]);
-  }
-
-  Future<void> _readGeneral(int generation) async {
-    try {
-      final String path = await environment.configPath(ConfigScope.user);
-      final config = <String, List<ConfigEntry>>{
-        for (final String key in SettingsKeys.general) key: await environment.configList(name: key),
-      };
-      if (generation != _generation) {
-        return;
-      }
-      userPath = path;
-      userConfig = config;
-    } on ZanshinFfiException catch (error, stack) {
-      _log
-        ..warning('reading the user config failed: ${error.code}')
-        ..fine('user config failure', error, stack);
-    }
-    _notify();
-  }
-
-  Future<void> _readProject(int generation) async {
-    final String? workspace = root;
-    final SettingsRepoReads? reads = _reads;
-    if (workspace == null || reads == null) {
-      return;
-    }
-    try {
-      final String path = await environment.configPath(ConfigScope.repo, workspaceRoot: workspace);
-      final config = <String, List<ConfigEntry>>{
-        for (final String key in SettingsKeys.project)
-          key: await environment.configList(name: key, workspaceRoot: workspace),
-      };
-      if (generation != _generation) {
-        return;
-      }
-      repoPath = path;
-      projectConfig = config;
-    } on ZanshinFfiException catch (error, stack) {
-      _log
-        ..warning('reading the repo config failed: ${error.code}')
-        ..fine('repo config failure', error, stack);
-    }
-    _notify();
-    await Future.wait(<Future<void>>[
-      _readRemotes(reads, generation),
-      _readBookmarks(reads, generation),
-      for (final String term in immutableBuiltins.skip(1)) _readBuiltinMatches(reads, generation, term),
-      recountImmutable(),
-    ]);
-  }
-
-  Future<void> _readBuiltinMatches(SettingsRepoReads reads, int generation, String term) async {
-    try {
-      final List<String> names = matchNames(await reads.revsetMembers(term), term);
-      if (generation != _generation) {
-        return;
-      }
-      builtinMatches = <String, List<String>>{...builtinMatches, term: names};
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading $term failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  Future<void> _readRemotes(SettingsRepoReads reads, int generation) async {
-    try {
-      final List<Remote> list = await reads.remotes();
-      final List<String> fetch = await reads.defaultFetchRemotes();
-      final List<String> push = await reads.defaultPushRemotes();
-      final String? remote = fetch.firstOrNull;
-      final trunk = remote == null
-          ? const <String>[]
-          : <String>[for (final String name in await reads.remoteBookmarks(remote)) '$name@$remote'];
-      if (generation != _generation) {
-        return;
-      }
-      remoteList = list;
-      fetchDefault = fetch;
-      pushDefault = push;
-      trunkChoices = trunk;
-    } on ZanshinFfiException catch (error) {
-      // A native repository has no remotes; the rows show what they have.
-      _log.fine('reading the remotes failed: ${error.code}');
-    }
-    _notify();
-  }
-
-  Future<void> _readBookmarks(SettingsRepoReads reads, int generation) async {
-    try {
-      final List<String> names = await reads.localBookmarks();
-      if (generation != _generation) {
-        return;
-      }
-      bookmarks = names;
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading the bookmarks failed: ${error.code}');
-    }
-    _notify();
-  }
 
   /// Counts the immutable changes again (`::immutable_heads() ~ root()`, cap 10,000); a failure shows no count.
   Future<void> recountImmutable() async {
@@ -457,34 +292,6 @@ class SettingsViewModel extends ChangeNotifier {
     }
     await _written(scope, name);
     return true;
-  }
-
-  Future<void> _written(ConfigScope scope, String name) async {
-    errors.remove(name);
-    if (SettingsKeys.graphKeys.contains(name)) {
-      graph.value?.model.configChanged();
-    }
-    await _reread(name);
-    if (name == immutableHeadsKey || name == trunkKey) {
-      await recountImmutable();
-    }
-  }
-
-  Future<void> _reread(String name) async {
-    try {
-      if (SettingsKeys.general.contains(name)) {
-        userConfig = <String, List<ConfigEntry>>{...userConfig, name: await environment.configList(name: name)};
-      }
-      if (root case final String workspace when SettingsKeys.project.contains(name)) {
-        projectConfig = <String, List<ConfigEntry>>{
-          ...projectConfig,
-          name: await environment.configList(name: name, workspaceRoot: workspace),
-        };
-      }
-    } on ZanshinFfiException catch (error) {
-      _log.fine('reading $name again failed: ${error.code}');
-    }
-    _notify();
   }
 
   /// The config page saved a file (Story 11.19): both tabs read everything again — the Project tab's remotes, trunk
@@ -674,6 +481,199 @@ class SettingsViewModel extends ChangeNotifier {
     trunkCustom = false;
     _editorsFound = null;
   }
+
+  void _notify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  void _sessionChanged() {
+    if (!identical(session.repo, _repo)) {
+      unawaited(_load());
+    } else {
+      _notify();
+    }
+  }
+
+  /// Follows the bound graph's view model; the operation it is at now was read by the load.
+  void _bind() {
+    final GraphViewModel? model = graph.value?.model;
+    if (identical(model, _model)) {
+      return;
+    }
+    _model?.removeListener(_graphChanged);
+    _model = model;
+    _op = model?.layout?.operationId;
+    model?.addListener(_graphChanged);
+  }
+
+  /// An operation can add or remove a remote (`jj git remote add`): the remotes are read again when the graph's layout
+  /// lands at a new one; the first layout after a bind follows the load's read.
+  void _graphChanged() {
+    final String? op = _model?.layout?.operationId;
+    if (op == null || op == _op) {
+      return;
+    }
+    final String? was = _op;
+    _op = op;
+    final SettingsRepoReads? reads = _reads;
+    if (was != null && reads != null) {
+      unawaited(_readRemotes(reads, _generation));
+    }
+  }
+
+  Future<void> _load() async {
+    final int generation = ++_generation;
+    _repo = session.repo;
+    final ProjectRepo? repo = _repo;
+    _reads = repo == null ? null : _readsOf(repo);
+    // Nothing of the project before survives the switch.
+    projectConfig = <String, List<ConfigEntry>>{};
+    repoPath = null;
+    remoteList = const <Remote>[];
+    remoteNotes.clear();
+    removing = null;
+    removeClosing = false;
+    fetchDefault = const <String>[];
+    pushDefault = const <String>[];
+    trunkChoices = const <String>[];
+    bookmarks = const <String>[];
+    immutableCount = null;
+    builtinMatches = <String, List<String>>{};
+    immutableHeadLabels = null;
+    errors.clear();
+    workingCopyAuthor = null;
+    _notify();
+    await Future.wait(<Future<void>>[_readGeneral(generation), if (repo != null) _readProject(generation)]);
+  }
+
+  Future<void> _readGeneral(int generation) async {
+    try {
+      final String path = await environment.configPath(ConfigScope.user);
+      final config = <String, List<ConfigEntry>>{
+        for (final String key in SettingsKeys.general) key: await environment.configList(name: key),
+      };
+      if (generation != _generation) {
+        return;
+      }
+      userPath = path;
+      userConfig = config;
+    } on ZanshinFfiException catch (error, stack) {
+      _log
+        ..warning('reading the user config failed: ${error.code}')
+        ..fine('user config failure', error, stack);
+    }
+    _notify();
+  }
+
+  Future<void> _readProject(int generation) async {
+    final String? workspace = root;
+    final SettingsRepoReads? reads = _reads;
+    if (workspace == null || reads == null) {
+      return;
+    }
+    try {
+      final String path = await environment.configPath(ConfigScope.repo, workspaceRoot: workspace);
+      final config = <String, List<ConfigEntry>>{
+        for (final String key in SettingsKeys.project)
+          key: await environment.configList(name: key, workspaceRoot: workspace),
+      };
+      if (generation != _generation) {
+        return;
+      }
+      repoPath = path;
+      projectConfig = config;
+    } on ZanshinFfiException catch (error, stack) {
+      _log
+        ..warning('reading the repo config failed: ${error.code}')
+        ..fine('repo config failure', error, stack);
+    }
+    _notify();
+    await Future.wait(<Future<void>>[
+      _readRemotes(reads, generation),
+      _readBookmarks(reads, generation),
+      for (final String term in immutableBuiltins.skip(1)) _readBuiltinMatches(reads, generation, term),
+      recountImmutable(),
+    ]);
+  }
+
+  Future<void> _readBuiltinMatches(SettingsRepoReads reads, int generation, String term) async {
+    try {
+      final List<String> names = matchNames(await reads.revsetMembers(term), term);
+      if (generation != _generation) {
+        return;
+      }
+      builtinMatches = <String, List<String>>{...builtinMatches, term: names};
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading $term failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  Future<void> _readRemotes(SettingsRepoReads reads, int generation) async {
+    try {
+      final List<Remote> list = await reads.remotes();
+      final List<String> fetch = await reads.defaultFetchRemotes();
+      final List<String> push = await reads.defaultPushRemotes();
+      final String? remote = fetch.firstOrNull;
+      final trunk = remote == null
+          ? const <String>[]
+          : <String>[for (final String name in await reads.remoteBookmarks(remote)) '$name@$remote'];
+      if (generation != _generation) {
+        return;
+      }
+      remoteList = list;
+      fetchDefault = fetch;
+      pushDefault = push;
+      trunkChoices = trunk;
+    } on ZanshinFfiException catch (error) {
+      // A native repository has no remotes; the rows show what they have.
+      _log.fine('reading the remotes failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  Future<void> _readBookmarks(SettingsRepoReads reads, int generation) async {
+    try {
+      final List<String> names = await reads.localBookmarks();
+      if (generation != _generation) {
+        return;
+      }
+      bookmarks = names;
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading the bookmarks failed: ${error.code}');
+    }
+    _notify();
+  }
+
+  Future<void> _written(ConfigScope scope, String name) async {
+    errors.remove(name);
+    if (SettingsKeys.graphKeys.contains(name)) {
+      graph.value?.model.configChanged();
+    }
+    await _reread(name);
+    if (name == immutableHeadsKey || name == trunkKey) {
+      await recountImmutable();
+    }
+  }
+
+  Future<void> _reread(String name) async {
+    try {
+      if (SettingsKeys.general.contains(name)) {
+        userConfig = <String, List<ConfigEntry>>{...userConfig, name: await environment.configList(name: name)};
+      }
+      if (root case final String workspace when SettingsKeys.project.contains(name)) {
+        projectConfig = <String, List<ConfigEntry>>{
+          ...projectConfig,
+          name: await environment.configList(name: name, workspaceRoot: workspace),
+        };
+      }
+    } on ZanshinFfiException catch (error) {
+      _log.fine('reading $name again failed: ${error.code}');
+    }
+    _notify();
+  }
 }
 
 /// The config keys of Settings' jj rows.
@@ -845,11 +845,11 @@ sealed class RemoteOp {
   /// The name the user typed, which jj validates (the new name for a rename).
   String get typedName => name;
 
-  List<String> get _args;
-
   /// `jj git remote …` as the CLI takes it, each word shell-quoted, credentials hidden, missing values as
   /// placeholders.
   String get command => jjCommand(<String>['git', 'remote', ..._args]); // l10n-ignore: jj command
+
+  List<String> get _args;
 }
 
 /// `jj git remote add <name> <url> [--push-url <push>]`.

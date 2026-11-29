@@ -227,6 +227,15 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     required ProjectsSearchFocus searchFocus,
   }) : _editFind = searchFocus;
 
+  final _opens = _Opens();
+
+  final _search = ZsTextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'projects search');
+  final _tree = GlobalKey<ProjectsTreeState>();
+  final _cloneUrl = ZsTextEditingController();
+  final _cloneDestination = ZsTextEditingController();
+  final _collapsed = <String>{};
+
   ProjectSession _session;
   ProjectRegistry _registry;
   ProjectsEnvironment _environment;
@@ -237,16 +246,7 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   /// The window's strings, for what reads, flows and listeners show.
   late AppLocalizations _strings;
 
-  final _opens = _Opens();
-
-  final _search = ZsTextEditingController();
-  final _searchFocus = FocusNode(debugLabel: 'projects search');
-  final _tree = GlobalKey<ProjectsTreeState>();
-  final _cloneUrl = ZsTextEditingController();
-  final _cloneDestination = ZsTextEditingController();
-
   String? _selected;
-  final _collapsed = <String>{};
   ProjectsNewGroupItem? _newGroup;
   String? _renaming;
   _Notice? _notice;
@@ -359,6 +359,135 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     _renaming = id;
     _selected = 'group:$id';
     notifyListeners();
+  }
+
+  @override
+  void select(String id) {
+    _selected = id;
+    notifyListeners();
+  }
+
+  @override
+  void deselect() {
+    _selected = null;
+    notifyListeners();
+  }
+
+  /// A search shows every group open; a toggle then would flip a state nobody sees until it is cleared.
+  @override
+  void toggle(String group) {
+    if (_search.text.trim().isNotEmpty) {
+      return;
+    }
+    if (!_collapsed.remove(group)) {
+      _collapsed.add(group);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void openProject(ProjectEntry entry) => unawaited(_openEntry(entry));
+
+  @override
+  void revealProject(ProjectEntry entry) => unawaited(_environment.revealInFinder(entry.path));
+
+  @override
+  void newGroupFor(ProjectsItem item) => _startNewGroup(parent: _parentOfItem(item), moving: item);
+
+  @override
+  void moveItem(ProjectsItem item, ProjectsPlacement placement) => unawaited(_moveItem(item, placement));
+
+  @override
+  void dropFolders(List<String> paths, ProjectsPlacement placement) => unawaited(_addFolders(paths, placement));
+
+  @override
+  void commitNewGroup(String name) => unawaited(_commitNewGroup(name));
+
+  @override
+  void cancelRename() {
+    _renaming = null;
+    notifyListeners();
+  }
+
+  @override
+  void cancelNewGroup() {
+    _newGroup = null;
+    notifyListeners();
+  }
+
+  @override
+  void dropHover({required bool hovering}) {
+    _rowDrop = hovering;
+    notifyListeners();
+  }
+
+  /// Move to group ›: last in [group] (the top level when null); the place the row is in already changes nothing.
+  @override
+  void moveToGroup(ProjectsItem item, String? group) {
+    if (group != _parentOfItem(item)) {
+      unawaited(_moveItem(item, (group: group, index: null)));
+    }
+  }
+
+  @override
+  void commitRename(String group, String name) {
+    _renaming = null;
+    notifyListeners();
+    unawaited(_registry.renameGroup(group, name));
+  }
+
+  /// Delete group asks first (Ralph, 2026-10-29).
+  @override
+  void deleteGroup(String group) {
+    final ProjectGroup? found = _registry.value.groups.where((g) => g.id == group).firstOrNull;
+    if (found == null) {
+      return;
+    }
+    final AppLocalizations strings = _strings;
+    _question = _Question(
+      strings.deleteGroupTitle(found.name),
+      strings.deleteGroup,
+      TextSpan(text: strings.deleteGroupBody),
+      () => _deleteGroup(group),
+    );
+    notifyListeners();
+  }
+
+  /// Remove from list asks first (Ralph, 2026-10-29); the repository stays on disk.
+  @override
+  void removeProject(ProjectEntry entry) {
+    _question = _Question(
+      _strings.removeProjectTitle(entry.name),
+      _strings.removeProjectConfirm,
+      TextSpan(
+        children: slotSpans(_strings.removeProjectBody(slot(0)), <InlineSpan>[
+          TextSpan(text: displayPath(entry.path, _environment.home), style: ZsType.id),
+        ]),
+      ),
+      () {
+        if (_selected == 'project:${entry.path}') {
+          _selected = null;
+          notifyListeners();
+        }
+        unawaited(_registry.remove(entry.path));
+      },
+    );
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _session.removeListener(_sessionChanged);
+    _session.failedOpen.removeListener(_failedOpen);
+    _environment.configWrites.removeListener(_configWritten);
+    _editFind.unregister(focusSearch);
+    _opens.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
+    _cloneUrl.dispose();
+    _cloneDestination.dispose();
+    super.dispose();
   }
 
   /// Follows the session, failed opens and config writes, registers the search, starts the reads, and shows a failed
@@ -506,66 +635,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
 
   void _dismissNotice() {
     _notice = null;
-    notifyListeners();
-  }
-
-  @override
-  void select(String id) {
-    _selected = id;
-    notifyListeners();
-  }
-
-  @override
-  void deselect() {
-    _selected = null;
-    notifyListeners();
-  }
-
-  /// A search shows every group open; a toggle then would flip a state nobody sees until it is cleared.
-  @override
-  void toggle(String group) {
-    if (_search.text.trim().isNotEmpty) {
-      return;
-    }
-    if (!_collapsed.remove(group)) {
-      _collapsed.add(group);
-    }
-    notifyListeners();
-  }
-
-  @override
-  void openProject(ProjectEntry entry) => unawaited(_openEntry(entry));
-
-  @override
-  void revealProject(ProjectEntry entry) => unawaited(_environment.revealInFinder(entry.path));
-
-  @override
-  void newGroupFor(ProjectsItem item) => _startNewGroup(parent: _parentOfItem(item), moving: item);
-
-  @override
-  void moveItem(ProjectsItem item, ProjectsPlacement placement) => unawaited(_moveItem(item, placement));
-
-  @override
-  void dropFolders(List<String> paths, ProjectsPlacement placement) => unawaited(_addFolders(paths, placement));
-
-  @override
-  void commitNewGroup(String name) => unawaited(_commitNewGroup(name));
-
-  @override
-  void cancelRename() {
-    _renaming = null;
-    notifyListeners();
-  }
-
-  @override
-  void cancelNewGroup() {
-    _newGroup = null;
-    notifyListeners();
-  }
-
-  @override
-  void dropHover({required bool hovering}) {
-    _rowDrop = hovering;
     notifyListeners();
   }
 
@@ -835,21 +904,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
   }
 
-  /// Move to group ›: last in [group] (the top level when null); the place the row is in already changes nothing.
-  @override
-  void moveToGroup(ProjectsItem item, String? group) {
-    if (group != _parentOfItem(item)) {
-      unawaited(_moveItem(item, (group: group, index: null)));
-    }
-  }
-
-  @override
-  void commitRename(String group, String name) {
-    _renaming = null;
-    notifyListeners();
-    unawaited(_registry.renameGroup(group, name));
-  }
-
   /// Delete group: what it holds takes its place; the selection clears (Story 11.15 item 5).
   void _deleteGroup(String id) {
     _selected = null;
@@ -859,45 +913,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
     }
     notifyListeners();
     unawaited(_registry.deleteGroup(id));
-  }
-
-  /// Delete group asks first (Ralph, 2026-10-29).
-  @override
-  void deleteGroup(String group) {
-    final ProjectGroup? found = _registry.value.groups.where((g) => g.id == group).firstOrNull;
-    if (found == null) {
-      return;
-    }
-    final AppLocalizations strings = _strings;
-    _question = _Question(
-      strings.deleteGroupTitle(found.name),
-      strings.deleteGroup,
-      TextSpan(text: strings.deleteGroupBody),
-      () => _deleteGroup(group),
-    );
-    notifyListeners();
-  }
-
-  /// Remove from list asks first (Ralph, 2026-10-29); the repository stays on disk.
-  @override
-  void removeProject(ProjectEntry entry) {
-    _question = _Question(
-      _strings.removeProjectTitle(entry.name),
-      _strings.removeProjectConfirm,
-      TextSpan(
-        children: slotSpans(_strings.removeProjectBody(slot(0)), <InlineSpan>[
-          TextSpan(text: displayPath(entry.path, _environment.home), style: ZsType.id),
-        ]),
-      ),
-      () {
-        if (_selected == 'project:${entry.path}') {
-          _selected = null;
-          notifyListeners();
-        }
-        unawaited(_registry.remove(entry.path));
-      },
-    );
-    notifyListeners();
   }
 
   void _urlChanged(String url) {
@@ -974,21 +989,6 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
       _closeCloneForm();
     }
     await _handle(outcome, destination, (group: _targetGroup, index: null), made: _OfferKind.clone);
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _session.removeListener(_sessionChanged);
-    _session.failedOpen.removeListener(_failedOpen);
-    _environment.configWrites.removeListener(_configWritten);
-    _editFind.unregister(focusSearch);
-    _opens.dispose();
-    _search.dispose();
-    _searchFocus.dispose();
-    _cloneUrl.dispose();
-    _cloneDestination.dispose();
-    super.dispose();
   }
 }
 

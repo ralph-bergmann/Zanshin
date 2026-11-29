@@ -69,57 +69,31 @@ var _commit = 'c';
 /// The bookmarks on @; none unless a test sets them.
 var _atRefs = const <GraphRef>[];
 
-/// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
-/// content.
-RecordedGraphLayout _layout(
-  String op, {
-  List<String>? changeIds,
-  Set<String> unloaded = const <String>{},
-  Map<String, String> descriptions = const <String, String>{},
-}) {
-  const int imm = RecordedGraphLayout.flagImmutable;
-  return handLayout(
-    <(String, int, int)>[(_at, 5, 0), (_mutable, 4, 0), (_merge, 3, 0), (_left, 2, 0), (_right, 1, 1), (_root, 0, 0)],
-    edges: <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5)],
-    workingCopy: 0,
-    root: 5,
-    parentCounts: const <int>[1, 1, 2, 1, 1, 0],
-    flags: const <int>[0, 0, 0, imm, imm, imm],
-    prefixLengths: const <int>[1, 3, 2, 2, 2, 1],
-    commitIds: <String>[for (final String key in _keys) '$_commit$key'],
-    changeIds: changeIds,
-    timestamps: <int?>[for (final _ in _keys) DateTime.utc(2026, 10, 30, 11).millisecondsSinceEpoch],
-    refs: <List<GraphRef>>[
-      _atRefs,
-      const <GraphRef>[GraphRef('main'), GraphRef('dev', synced: false), GraphRef('main', remote: 'origin')],
-      const <GraphRef>[],
-      const <GraphRef>[],
-      const <GraphRef>[],
-      const <GraphRef>[],
-    ],
-    tags: const <List<GraphRef>>[
-      <GraphRef>[],
-      <GraphRef>[GraphRef('v1.0'), GraphRef('v1.0', remote: 'origin')],
-      <GraphRef>[],
-      <GraphRef>[],
-      <GraphRef>[],
-      <GraphRef>[],
-    ],
-    contents: <GraphCommitContent?>[
-      for (final String key in _keys)
-        if (unloaded.contains(key))
-          null
-        else
-          GraphCommitContent(
-            subject: 'about $key',
-            description: descriptions[key] ?? '',
-            authorName: 'Ada',
-            empty: key == _at,
-          ),
-    ],
-    operationId: op,
-  );
-}
+/// A file diff of [path].
+FileDiff fileDiff(
+  String path, {
+  FileChangeKind kind = FileChangeKind.modified,
+  int added = 0,
+  int removed = 0,
+  String fingerprint = 'f0',
+  List<Hunk> hunks = const <Hunk>[],
+  bool binary = false,
+  bool modeChange = false,
+  List<HunkKey> sections = const <HunkKey>[],
+  int leftLineCount = 0,
+}) => FileDiff(
+  path: path,
+  kind: kind,
+  fromPath: null,
+  binary: binary,
+  modeChange: modeChange,
+  sections: sections,
+  hunks: hunks,
+  removed: removed,
+  added: added,
+  fingerprint: fingerprint,
+  leftLineCount: leftLineCount,
+);
 
 /// The inspector's reads: an entry per commit id from [descriptions] and [files]; [hold] parks each `show`.
 class _Details implements GraphDetails {
@@ -150,7 +124,6 @@ class _Details implements GraphDetails {
       FileChange(path: 'src/new.dart', kind: FileChangeKind.renamed, fromPath: 'src/old.dart'),
     ],
   };
-  var hold = false;
 
   /// Every `diff` call: the commit id, the paths, whether it was the summary.
   final diffs = <(String, List<String>, bool)>[];
@@ -196,20 +169,11 @@ class _Details implements GraphDetails {
       ),
     ],
   };
-  ZanshinFfiException? refuseSummary;
-  ZanshinFfiException? refuseDiff;
-
-  /// While set, each focused-file read (not the summary) parks in [heldDiffs].
-  var holdDiff = false;
   final heldDiffs = <(String, List<String>, Completer<Diff>)>[];
 
   /// The keys whose entry is conflicted.
   final conflicted = <String>{};
   final held = <(String, Completer<ShowEntry>)>[];
-  ZanshinFfiException? refuse;
-  ActionOutcome squash = _available;
-  ActionOutcome absorb = _available;
-  void Function()? onShow;
 
   /// Per-key overrides of the parents `show` answers.
   final parents = <String, List<String>>{};
@@ -219,6 +183,30 @@ class _Details implements GraphDetails {
 
   /// The reads at `-b` / `-w` per key; a key without an entry answers its exact files.
   final ignoredDiffs = <String, List<FileDiff>>{};
+  final contextWrites = <int>[];
+
+  /// Every `diffLines` call: the commit id, the path, the range and the whitespace mode; [lines] answers it,
+  /// [refuseLines] refuses it.
+  final lineReads = <(String, String, int, int, DiffWhitespace)>[];
+
+  /// Every `squashPlan` call's change id; [combined] is its answer, [refusePlan] its refusal.
+  final plans = <String>[];
+
+  /// Every `squashPlan` call's squash (Story 10.27).
+  final plannedSquashes = <GraphSquash>[];
+
+  /// The conflicted paths per key (Story 10.51); a key without an entry has none.
+  final conflictedPaths = <String, List<String>>{};
+  var hold = false;
+  ZanshinFfiException? refuseSummary;
+  ZanshinFfiException? refuseDiff;
+
+  /// While set, each focused-file read (not the summary) parks in [heldDiffs].
+  var holdDiff = false;
+  ZanshinFfiException? refuse;
+  ActionOutcome squash = _available;
+  ActionOutcome absorb = _available;
+  void Function()? onShow;
 
   /// The refusal of the reads at `-b` / `-w`.
   ZanshinFfiException? refuseIgnored;
@@ -228,30 +216,16 @@ class _Details implements GraphDetails {
   int? context = 3;
   var contextFromRepo = false;
   ZanshinFfiException? refuseContextWrite;
-  final contextWrites = <int>[];
   void Function()? afterContextWrite;
 
   /// What `splitLegacyBookmarks` answers; [refuseLegacy] refuses it. [legacyReads] counts the reads.
   bool? legacy = true;
   ZanshinFfiException? refuseLegacy;
   var legacyReads = 0;
-
-  /// Every `diffLines` call: the commit id, the path, the range and the whitespace mode; [lines] answers it,
-  /// [refuseLines] refuses it.
-  final lineReads = <(String, String, int, int, DiffWhitespace)>[];
   var lines = const <HunkLine>[];
   ZanshinFfiException? refuseLines;
-
-  /// Every `squashPlan` call's change id; [combined] is its answer, [refusePlan] its refusal.
-  final plans = <String>[];
-
-  /// Every `squashPlan` call's squash (Story 10.27).
-  final plannedSquashes = <GraphSquash>[];
   String? combined;
   ZanshinFfiException? refusePlan;
-
-  /// The conflicted paths per key (Story 10.51); a key without an entry has none.
-  final conflictedPaths = <String, List<String>>{};
 
   /// The focused-file reads, in call order.
   List<(String, List<String>, bool)> get focusReads => diffs.where((d) => !d.$3).toList();
@@ -421,32 +395,6 @@ class _Details implements GraphDetails {
   }
 }
 
-/// A file diff of [path].
-FileDiff fileDiff(
-  String path, {
-  FileChangeKind kind = FileChangeKind.modified,
-  int added = 0,
-  int removed = 0,
-  String fingerprint = 'f0',
-  List<Hunk> hunks = const <Hunk>[],
-  bool binary = false,
-  bool modeChange = false,
-  List<HunkKey> sections = const <HunkKey>[],
-  int leftLineCount = 0,
-}) => FileDiff(
-  path: path,
-  kind: kind,
-  fromPath: null,
-  binary: binary,
-  modeChange: modeChange,
-  sections: sections,
-  hunks: hunks,
-  removed: removed,
-  added: added,
-  fingerprint: fingerprint,
-  leftLineCount: leftLineCount,
-);
-
 /// A hunk over [lines], its counts taken from them.
 Hunk hunk({
   required ({int start, int end}) before,
@@ -463,129 +411,6 @@ Hunk hunk({
   added: lines.where((l) => l.kind == HunkLineKind.added).length,
   lines: lines,
 );
-
-/// Runs every action, writes one operation each and applies a describe to [details].
-class _Actions implements GraphActions {
-  _Actions(this.details);
-
-  final _Details details;
-  final ran = <GraphAction>[];
-
-  /// While set, every run refuses with it.
-  ZanshinFfiException? refuse;
-
-  /// While set, every run waits for it before it answers.
-  Completer<void>? hold;
-
-  /// The changes each run reports as new.
-  var born = const <String>[];
-
-  @override
-  Future<String> headOpId() async => 'op${ran.length}';
-
-  @override
-  Future<MutationResult> run(GraphAction action) async {
-    ran.add(action);
-    if (hold case final hold?) {
-      await hold.future;
-    }
-    if (refuse case final error?) {
-      throw error;
-    }
-    if (action is GraphDescribe) {
-      details.descriptions[action.id] = action.description;
-    }
-    return MutationResult(
-      newOpId: 'op${ran.length}',
-      committed: true,
-      newChangeIds: born,
-      abandonedChangeIds: const <String>[],
-      workingCopyChangeId: null,
-      finish: null,
-    );
-  }
-
-  @override
-  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
-    mutation: await run(GraphAbsorb(from)),
-    rewrittenChangeIds: const <String>['a'],
-    sourceChangeId: from,
-    numRebased: 0,
-    skippedPaths: const <SkippedPath>[],
-  );
-}
-
-/// What a test does with the text a clipboard write carries.
-typedef _OnCopy = void Function(String text);
-
-Finder _id(String identifier) => find.byWidgetPredicate(
-  (widget) => switch (widget) {
-    final ZsControl control => control.identifier == identifier,
-    final ZsControlCore core => core.identifier == identifier,
-    _ => false,
-  },
-);
-
-/// The inspector's row of the file at [path] (Story 10.39: the row shows the name first, not the path).
-Finder _fileRow(String path) => find.byKey(ValueKey<String>('inspector-file $path'));
-
-/// The pick column colour of the first grip strip in [of] (a hunk, or a unified line's stack); null: no strip there.
-Color? _pickOf(WidgetTester tester, Finder of) {
-  final Finder pick = find.descendant(of: of, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
-  return pick.evaluate().isEmpty ? null : tester.widget<ColoredBox>(pick.first).color;
-}
-
-/// Whether the unified line showing [text] lights its strip's pick column: picked, or the pointer on its part.
-bool _lineLit(WidgetTester tester, String text) =>
-    (_pickOf(tester, find.ancestor(of: find.text(text), matching: find.byType(Stack)).first)?.a ?? 0) > 0;
-
-/// The grip strip of the hunk at [i]'s first part.
-Finder _gripOf(int i) => find
-    .descendant(
-      of: find.byType(InspectorDiffHunk).at(i),
-      matching: find.byKey(const ValueKey<String>('inspector-part-grip')),
-    )
-    .first;
-
-Finder _button(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == identifier);
-
-/// The tooltip over button [identifier]: its sentence (or disabled reason) and its command.
-(String, String?) _tooltipOf(WidgetTester tester, String identifier) {
-  final ZsTooltip tip = tester.widget<ZsTooltip>(
-    find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first,
-  );
-  return (tip.message, tip.cmd);
-}
-
-/// A split button's part by its identifier: the label (`inspector-squash-button`) or the chevron (`…-more`).
-Finder _part(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == identifier);
-
-/// The split button [identifier].
-Finder _split(String identifier) =>
-    find.byWidgetPredicate((widget) => widget is ZsSplitButton && widget.identifier == identifier);
-
-/// The Squash split button.
-Finder get _squashMenu => _split('inspector-squash-button');
-
-/// The Squash split button's menu row [identifier] (`inspector-squash`, `inspector-absorb`).
-ZsMenuItem _squashRow(WidgetTester tester, String identifier) => tester
-    .widget<ZsSplitButton>(_squashMenu)
-    .entries
-    .whereType<ZsMenuItem>()
-    .singleWhere((item) => item.identifier == identifier);
-
-/// Opens the Squash split button's menu and chooses the row labelled [label]; its command runs after the row's blink.
-Future<void> _chooseFromSquashMenu(WidgetTester tester, String label) async {
-  await tester.tap(_part('inspector-squash-button-more'));
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 500));
-  await tester.tap(find.text(label));
-  await tester.pump();
-  await tester.pump(const Duration(seconds: 1));
-  await tester.pump(const Duration(seconds: 1));
-}
 
 void main() {
   setUpIconRegistry();
@@ -7072,4 +6897,179 @@ void main() {
     expect(InspectorViewModel.draftFrom(''), (summary: '', details: ''));
     expect(InspectorViewModel.draftFrom('S\n\nA\n\nB\n'), (summary: 'S', details: 'A\n\nB'));
   });
+}
+
+/// Runs every action, writes one operation each and applies a describe to [details].
+class _Actions implements GraphActions {
+  _Actions(this.details);
+
+  final _Details details;
+  final ran = <GraphAction>[];
+
+  /// While set, every run refuses with it.
+  ZanshinFfiException? refuse;
+
+  /// While set, every run waits for it before it answers.
+  Completer<void>? hold;
+
+  /// The changes each run reports as new.
+  var born = const <String>[];
+
+  @override
+  Future<String> headOpId() async => 'op${ran.length}';
+
+  @override
+  Future<MutationResult> run(GraphAction action) async {
+    ran.add(action);
+    if (hold case final hold?) {
+      await hold.future;
+    }
+    if (refuse case final error?) {
+      throw error;
+    }
+    if (action is GraphDescribe) {
+      details.descriptions[action.id] = action.description;
+    }
+    return MutationResult(
+      newOpId: 'op${ran.length}',
+      committed: true,
+      newChangeIds: born,
+      abandonedChangeIds: const <String>[],
+      workingCopyChangeId: null,
+      finish: null,
+    );
+  }
+
+  @override
+  Future<AbsorbResult> absorb(String from) async => AbsorbResult(
+    mutation: await run(GraphAbsorb(from)),
+    rewrittenChangeIds: const <String>['a'],
+    sourceChangeId: from,
+    numRebased: 0,
+    skippedPaths: const <SkippedPath>[],
+  );
+}
+
+/// What a test does with the text a clipboard write carries.
+typedef _OnCopy = void Function(String text);
+
+/// @ → m → the merge of p and q (both immutable) → the root, at operation [op]; the [unloaded] keys carry no inline
+/// content.
+RecordedGraphLayout _layout(
+  String op, {
+  List<String>? changeIds,
+  Set<String> unloaded = const <String>{},
+  Map<String, String> descriptions = const <String, String>{},
+}) {
+  const int imm = RecordedGraphLayout.flagImmutable;
+  return handLayout(
+    <(String, int, int)>[(_at, 5, 0), (_mutable, 4, 0), (_merge, 3, 0), (_left, 2, 0), (_right, 1, 1), (_root, 0, 0)],
+    edges: <(int, int)>[(0, 1), (1, 2), (2, 3), (2, 4), (3, 5), (4, 5)],
+    workingCopy: 0,
+    root: 5,
+    parentCounts: const <int>[1, 1, 2, 1, 1, 0],
+    flags: const <int>[0, 0, 0, imm, imm, imm],
+    prefixLengths: const <int>[1, 3, 2, 2, 2, 1],
+    commitIds: <String>[for (final String key in _keys) '$_commit$key'],
+    changeIds: changeIds,
+    timestamps: <int?>[for (final _ in _keys) DateTime.utc(2026, 10, 30, 11).millisecondsSinceEpoch],
+    refs: <List<GraphRef>>[
+      _atRefs,
+      const <GraphRef>[GraphRef('main'), GraphRef('dev', synced: false), GraphRef('main', remote: 'origin')],
+      const <GraphRef>[],
+      const <GraphRef>[],
+      const <GraphRef>[],
+      const <GraphRef>[],
+    ],
+    tags: const <List<GraphRef>>[
+      <GraphRef>[],
+      <GraphRef>[GraphRef('v1.0'), GraphRef('v1.0', remote: 'origin')],
+      <GraphRef>[],
+      <GraphRef>[],
+      <GraphRef>[],
+      <GraphRef>[],
+    ],
+    contents: <GraphCommitContent?>[
+      for (final String key in _keys)
+        if (unloaded.contains(key))
+          null
+        else
+          GraphCommitContent(
+            subject: 'about $key',
+            description: descriptions[key] ?? '',
+            authorName: 'Ada',
+            empty: key == _at,
+          ),
+    ],
+    operationId: op,
+  );
+}
+
+Finder _id(String identifier) => find.byWidgetPredicate(
+  (widget) => switch (widget) {
+    final ZsControl control => control.identifier == identifier,
+    final ZsControlCore core => core.identifier == identifier,
+    _ => false,
+  },
+);
+
+/// The inspector's row of the file at [path] (Story 10.39: the row shows the name first, not the path).
+Finder _fileRow(String path) => find.byKey(ValueKey<String>('inspector-file $path'));
+
+/// The pick column colour of the first grip strip in [of] (a hunk, or a unified line's stack); null: no strip there.
+Color? _pickOf(WidgetTester tester, Finder of) {
+  final Finder pick = find.descendant(of: of, matching: find.byKey(const ValueKey<String>('inspector-grip-pick')));
+  return pick.evaluate().isEmpty ? null : tester.widget<ColoredBox>(pick.first).color;
+}
+
+/// Whether the unified line showing [text] lights its strip's pick column: picked, or the pointer on its part.
+bool _lineLit(WidgetTester tester, String text) =>
+    (_pickOf(tester, find.ancestor(of: find.text(text), matching: find.byType(Stack)).first)?.a ?? 0) > 0;
+
+/// The grip strip of the hunk at [i]'s first part.
+Finder _gripOf(int i) => find
+    .descendant(
+      of: find.byType(InspectorDiffHunk).at(i),
+      matching: find.byKey(const ValueKey<String>('inspector-part-grip')),
+    )
+    .first;
+
+Finder _button(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == identifier);
+
+/// The tooltip over button [identifier]: its sentence (or disabled reason) and its command.
+(String, String?) _tooltipOf(WidgetTester tester, String identifier) {
+  final ZsTooltip tip = tester.widget<ZsTooltip>(
+    find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first,
+  );
+  return (tip.message, tip.cmd);
+}
+
+/// A split button's part by its identifier: the label (`inspector-squash-button`) or the chevron (`…-more`).
+Finder _part(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsControlCore && widget.identifier == identifier);
+
+/// The split button [identifier].
+Finder _split(String identifier) =>
+    find.byWidgetPredicate((widget) => widget is ZsSplitButton && widget.identifier == identifier);
+
+/// The Squash split button.
+Finder get _squashMenu => _split('inspector-squash-button');
+
+/// The Squash split button's menu row [identifier] (`inspector-squash`, `inspector-absorb`).
+ZsMenuItem _squashRow(WidgetTester tester, String identifier) => tester
+    .widget<ZsSplitButton>(_squashMenu)
+    .entries
+    .whereType<ZsMenuItem>()
+    .singleWhere((item) => item.identifier == identifier);
+
+/// Opens the Squash split button's menu and chooses the row labelled [label]; its command runs after the row's blink.
+Future<void> _chooseFromSquashMenu(WidgetTester tester, String label) async {
+  await tester.tap(_part('inspector-squash-button-more'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.tap(find.text(label));
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump(const Duration(seconds: 1));
 }

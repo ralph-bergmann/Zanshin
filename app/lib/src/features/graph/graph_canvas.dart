@@ -337,22 +337,51 @@ class _CanvasController extends ChangeNotifier {
 
   final TickerProvider _vsync;
 
-  /// The canvas's inputs as last handed in.
-  late _CanvasInputs _inputs;
-
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
   final _viewport = GraphViewportController();
+  late final _routes = GraphRouteCache(onRouted: notifyListeners);
+
+  // The hovered gap target (paint-only).
+  final _gapHover = ValueNotifier<int?>(null);
+
+  // The gap reveal's flash.
+  late final _flash = AnimationController(vsync: _vsync)..addStatusListener(_flashStatus);
+
+  // The axes whose drag has delivered an update since their last scroll end.
+  final _dragged = <Axis>{};
+
+  // The focus path's dim.
+  late final _dim = AnimationController(vsync: _vsync, duration: ZsMotion.full.durHover)..addStatusListener(_dimStatus);
+
+  // The pulse.
+  late final _pulse = AnimationController(vsync: _vsync, duration: graphPulseCycle * 3)
+    ..addStatusListener(_pulseStatus);
+
+  // The expand's fade-in (one ticker for every entering card) and the hovered bracket's run.
+  late final _enter = AnimationController(vsync: _vsync, value: 1);
+  final _bracketRun = ValueNotifier<int?>(null);
+
+  // The running transition (one ticker).
+  late final _transition = AnimationController(vsync: _vsync)
+    ..addListener(_transitionTicked)
+    ..addStatusListener(_transitionStatus);
+
+  // The drag's auto-scroll.
+  late final Ticker _autoScroll = _vsync.createTicker(_autoScrollTick);
+
+  /// The canvas's inputs as last handed in.
+  late _CanvasInputs _inputs;
+
+  // The rows, the day axis and its rows and day, the edge painter and the gaps the canvas caches.
   VerticalLayout? _rows;
   GraphDayAxisPainter? _axis;
   VerticalLayout? _axisRows;
   int? _axisDay;
-  late final _routes = GraphRouteCache(onRouted: notifyListeners);
   GraphEdgePainter? _edges;
   GraphGaps? _gaps;
 
-  // Story 10.19: the hovered gap target (paint-only), the callout's open gap and its target point (plane), the timers.
-  final _gapHover = ValueNotifier<int?>(null);
+  // The gap callout's open gap and its target point (plane), the timers; _gapHover holds the hovered target.
   int? _gapOpen;
   Offset? _gapPoint;
   Offset? _gapPendingPoint;
@@ -363,23 +392,16 @@ class _CanvasController extends ChangeNotifier {
   // The open stub's hidden parents: one `jj show` per open, kept while it stays open.
   Future<List<String>>? _gapHidden;
 
-  // Story 10.19: the gap reveal's flash.
-  late final _flash = AnimationController(vsync: _vsync)..addStatusListener(_flashStatus);
+  // The gap reveal's last flash, which _flash animates, and the keys it flashes.
   GraphFlash? _lastFlash;
   var _flashKeys = const <String>{};
 
-  // The axes whose drag has delivered an update since their last scroll end.
-  final _dragged = <Axis>{};
-
-  // The focus path: the set of the hovered key in this layout, kept while the dim fades out.
-  late final _dim = AnimationController(vsync: _vsync, duration: ZsMotion.full.durHover)..addStatusListener(_dimStatus);
+  // The focus path: the set of the hovered key in this layout, kept while _dim fades it out.
   Uint8List? _focus;
   String? _focusKey;
   GraphLayout? _focusLayout;
 
-  // The pulse.
-  late final _pulse = AnimationController(vsync: _vsync, duration: graphPulseCycle * 3)
-    ..addStatusListener(_pulseStatus);
+  // The last pulse, which _pulse animates, and the key it pulses.
   GraphPulse? _lastPulse;
   String? _pulseKey;
 
@@ -405,23 +427,17 @@ class _CanvasController extends ChangeNotifier {
   // The content settle: restarted by every scroll change, a new layout or card size.
   Timer? _settle;
 
-  // Story 10.17: the expand's fade-in (one ticker for every entering card) and the hovered bracket's run.
-  late final _enter = AnimationController(vsync: _vsync, value: 1);
+  // The cards the expand fades in with _enter.
   var _enterKeys = const <String>{};
-  final _bracketRun = ValueNotifier<int?>(null);
 
-  // Story 10.20: the running transition (one ticker), its born card's edges, the after-glide reveal.
-  late final _transition = AnimationController(vsync: _vsync)
-    ..addListener(_transitionTicked)
-    ..addStatusListener(_transitionStatus);
+  // The transition _transition runs, its born card's edges, the after-glide reveal.
   GraphTransition? _moving;
   var _bornEdges = const <int>{};
   String? _bornReveal;
 
-  // Story 10.10: the drag seen last, the auto-scroll's ticker and arming, the open menu's rect and placement.
+  // The drag seen last, the arming of the _autoScroll ticker, the open menu's rect and placement.
   var _dragActive = false;
   Offset? _dragPointer;
-  late final Ticker _autoScroll = _vsync.createTicker(_autoScrollTick);
   var _autoScrollArmed = false;
   Rect? _menuRect;
   var _menuAbove = false;

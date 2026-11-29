@@ -214,16 +214,6 @@ ZanshinFfiException decodeEnvelopeErrorInternal(fbs.Envelope env) {
 /// the same table.
 List<String> decodeErrorHintsInternal(fbs.FfiError? error) => _decodeStrings(error?.hints);
 
-/// Decode an `FfiError` `[string]` field — `hints` (Story 9.56) or
-/// `left_behind` (Story 9.57): absent reads as `[]`; the list is unmodifiable
-/// and keeps the wire order.
-List<String> _decodeStrings(List<String>? strings) {
-  if (strings == null || strings.isEmpty) {
-    return const [];
-  }
-  return List.unmodifiable(strings);
-}
-
 /// Decode a `zanshin_snapshot` `Envelope` buffer into its [Precondition].
 ///
 /// Exposed for decode-contract tests with synthetic buffers; production calls go
@@ -241,4 +231,14 @@ Precondition decodeSnapshotEnvelopeInternal(Uint8List bytes) {
   // buffer — refused rather than guessed.
   return decodePreconditionInternal(env.precondition, warnings: decodeEnvelopeWarningsInternal(env)) ??
       (throw const ZanshinFfiException('ffi.unknown', 'snapshot envelope carries no precondition'));
+}
+
+/// Decode an `FfiError` `[string]` field — `hints` (Story 9.56) or
+/// `left_behind` (Story 9.57): absent reads as `[]`; the list is unmodifiable
+/// and keeps the wire order.
+List<String> _decodeStrings(List<String>? strings) {
+  if (strings == null || strings.isEmpty) {
+    return const [];
+  }
+  return List.unmodifiable(strings);
 }

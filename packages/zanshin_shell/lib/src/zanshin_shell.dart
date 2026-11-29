@@ -9,8 +9,6 @@ import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interfac
 // grouping the call sites rely on.
 // ignore: avoid_classes_with_only_static_members
 abstract final class ZanshinShell {
-  static ZanshinShellPlatform get _platform => ZanshinShellPlatform.instance;
-
   /// The current system theme: day/night mode, the accent, the text-selection colours, the accessibility display
   /// options (reduce motion, reduce transparency, increase contrast) and the scroll bar preferences.
   static Future<ShellTheme> getTheme() => _platform.getTheme();
@@ -48,4 +46,6 @@ abstract final class ZanshinShell {
 
   /// Shows [path] selected in a Finder window.
   static Future<void> revealInFinder(String path) => _platform.revealInFinder(path);
+
+  static ZanshinShellPlatform get _platform => ZanshinShellPlatform.instance;
 }

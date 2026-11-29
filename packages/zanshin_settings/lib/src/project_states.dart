@@ -18,8 +18,6 @@ class ProjectStates {
   /// `projects/` beside `settings.json`.
   Directory get directory => Directory(p.join(_settings.file.parent.path, 'projects'));
 
-  File _fileOf(String stateId) => File(p.join(directory.path, '$stateId.json'));
-
   /// The view state of the project registered at [path], or null when no project is registered there. The first call
   /// for an entry without a [ProjectEntry.stateId] gives it one; that settings write runs in a microtask, so a caller
   /// inside a build or a listener never notifies the settings' listeners.
@@ -31,6 +29,24 @@ class ProjectStates {
     final String id = entry.stateId ?? _pending[path] ?? _assign(path);
     return _stores[id] ??= _open(id, entry);
   }
+
+  /// Deletes the state file [stateId] once its pending writes are done; its store writes nothing more. A missing file
+  /// is fine.
+  Future<void> delete(String stateId) async {
+    _stores.remove(stateId)?._deleted = true;
+    await _settings._queue;
+    try {
+      await _fileOf(stateId).delete();
+    } on PathNotFoundException {
+      // Never written.
+    } on FileSystemException catch (error, stack) {
+      _log
+        ..warning('could not delete the view state file $stateId.json')
+        ..fine('view state delete failure', error, stack);
+    }
+  }
+
+  File _fileOf(String stateId) => File(p.join(directory.path, '$stateId.json'));
 
   String _assign(String path) {
     final String id = _newId();
@@ -60,22 +76,6 @@ class ProjectStates {
   String _newId() => <String>[
     for (var i = 0; i < 8; i++) _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ].join();
-
-  /// Deletes the state file [stateId] once its pending writes are done; its store writes nothing more. A missing file
-  /// is fine.
-  Future<void> delete(String stateId) async {
-    _stores.remove(stateId)?._deleted = true;
-    await _settings._queue;
-    try {
-      await _fileOf(stateId).delete();
-    } on PathNotFoundException {
-      // Never written.
-    } on FileSystemException catch (error, stack) {
-      _log
-        ..warning('could not delete the view state file $stateId.json')
-        ..fine('view state delete failure', error, stack);
-    }
-  }
 
   // The file's content, or for a missing file the lists the entry still holds from an old settings.json (a failed
   // migration), or nothing for an unreadable file.

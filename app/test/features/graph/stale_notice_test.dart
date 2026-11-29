@@ -11,11 +11,6 @@ import '../../helpers/shell_host.dart';
 
 const _message = 'The working copy is stale (not updated since operation aaaaaaaaaaaa).';
 
-Future<void> _pump(WidgetTester tester, StaleNotice notice) async {
-  useShellWindow(tester);
-  await tester.pumpWidget(shellHost(Align(alignment: Alignment.topCenter, child: notice)));
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -92,4 +87,9 @@ void main() {
     );
     semantics.dispose();
   });
+}
+
+Future<void> _pump(WidgetTester tester, StaleNotice notice) async {
+  useShellWindow(tester);
+  await tester.pumpWidget(shellHost(Align(alignment: Alignment.topCenter, child: notice)));
 }

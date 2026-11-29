@@ -33,31 +33,6 @@ final GraphLayout _layout = handLayout(
   ],
 );
 
-ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>
-    ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, allowBackwardsNeeded: backwards);
-
-/// Answers every bookmark move by [answer] for its name; records each call.
-class _Drops implements GraphDrops {
-  _Drops(this.answer);
-
-  ActionOutcome? Function(String name) answer;
-  final calls = <(DropSource, List<DropLocation>)>[];
-  Completer<void>? gate;
-
-  @override
-  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async {
-    calls.add((source, locations));
-    await gate?.future;
-    final ActionOutcome? outcome = answer((source as BookmarkDropSource).name);
-    if (outcome == null) {
-      throw const ZanshinFfiException('jj.io_error', 'disk');
-    }
-    return DropActions(
-      actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
-    );
-  }
-}
-
 void main() {
   setUpIconRegistry();
 
@@ -441,3 +416,28 @@ void main() {
     });
   });
 }
+
+/// Answers every bookmark move by [answer] for its name; records each call.
+class _Drops implements GraphDrops {
+  _Drops(this.answer);
+  final calls = <(DropSource, List<DropLocation>)>[];
+
+  ActionOutcome? Function(String name) answer;
+  Completer<void>? gate;
+
+  @override
+  Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) async {
+    calls.add((source, locations));
+    await gate?.future;
+    final ActionOutcome? outcome = answer((source as BookmarkDropSource).name);
+    if (outcome == null) {
+      throw const ZanshinFfiException('jj.io_error', 'disk');
+    }
+    return DropActions(
+      actions: <DropAction>[DropAction(verb: DropVerb.bookmarkMove, location: 0, outcome: outcome)],
+    );
+  }
+}
+
+ActionOutcome _outcome({ActionStatus status = ActionStatus.available, bool backwards = false, ActionRefusal? r}) =>
+    ActionOutcome(status: status, refusal: r, combinedDescriptionNeeded: false, allowBackwardsNeeded: backwards);

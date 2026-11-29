@@ -47,6 +47,18 @@ class FloatingShellViewModel extends ChangeNotifier {
   double? _panel;
   double? _inspector;
 
+  @override
+  void dispose() {
+    // A microtask, not now: the view model goes while its widget tree unmounts, and the store's listeners (the app's
+    // view model) must not rebuild while the tree is locked.
+    _write?.cancel();
+    scheduleMicrotask(_flush);
+    _settings.removeListener(_settingsChanged);
+    shell.dispose();
+    toasts.dispose();
+    super.dispose();
+  }
+
   void _settingsChanged() => shell.hideControls = _settings.value.general.hideControls;
 
   void _schedule({double? panel, double? inspector}) {
@@ -77,17 +89,5 @@ class FloatingShellViewModel extends ChangeNotifier {
           // The store logs a failed write; the width stays in memory for this session.
           .onError<FileSystemException>((_, _) {}),
     );
-  }
-
-  @override
-  void dispose() {
-    // A microtask, not now: the view model goes while its widget tree unmounts, and the store's listeners (the app's
-    // view model) must not rebuild while the tree is locked.
-    _write?.cancel();
-    scheduleMicrotask(_flush);
-    _settings.removeListener(_settingsChanged);
-    shell.dispose();
-    toasts.dispose();
-    super.dispose();
   }
 }

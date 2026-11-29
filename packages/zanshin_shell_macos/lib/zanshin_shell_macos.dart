@@ -12,13 +12,13 @@ import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interfac
 /// drags) and `zanshin_shell/window_chrome` (each watched view's full screen
 /// and traffic-light block).
 class ZanshinShellMacOS extends ZanshinShellPlatform {
-  static void registerWith() {
-    ZanshinShellPlatform.instance = ZanshinShellMacOS();
-  }
-
   static const _channel = MethodChannel('zanshin_shell');
   static const _folderDropChannel = MethodChannel('zanshin_shell/folder_drop');
   static const _windowChromeChannel = MethodChannel('zanshin_shell/window_chrome');
+
+  static void registerWith() {
+    ZanshinShellPlatform.instance = ZanshinShellMacOS();
+  }
 
   /// Decodes a theme map. `brightness` and `accentColor` are required; every later key is optional, so a native
   /// side that does not send one yields the constructor's default (or null), never an error.
@@ -98,16 +98,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   @override
   Stream<WindowChromeChange> get onWindowChromeChanged => _windowChromeChanges.stream;
 
-  Future<Object?> _handleMethodCall(MethodCall call) async {
-    switch (call.method) {
-      case 'onThemeChanged':
-        _themeChanges.add(_themeFromMap(call.arguments));
-      default:
-        throw MissingPluginException('Unknown method ${call.method}');
-    }
-    return null;
-  }
-
   @override
   Future<ShellTheme> getTheme() async {
     final Map<String, Object?>? map = await _channel.invokeMapMethod<String, Object?>('getTheme');
@@ -140,20 +130,6 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   Future<void> disableFolderDrops(int viewId) =>
       _folderDropChannel.invokeMethod<void>('detach', <String, Object?>{'viewId': viewId});
 
-  /// Decodes a native `changed` call onto [onWindowChromeChanged]. Anything malformed becomes a `bad-args` error
-  /// reply, which the native side ignores.
-  Future<Object?> _handleWindowChromeCall(MethodCall call) async {
-    final WindowChromeChange change = switch ((call.method, call.arguments)) {
-      ('changed', final Map<Object?, Object?> map) when map['viewId'] is int => (
-        viewId: map['viewId']! as int,
-        chrome: _windowChromeFrom(map),
-      ),
-      _ => throw PlatformException(code: 'bad-args', message: 'Malformed window chrome call: ${call.method}'),
-    };
-    _windowChromeChanges.add(change);
-    return null;
-  }
-
   @override
   Future<WindowChrome> watchWindowChrome(int viewId) async => _windowChromeFrom(
     await _windowChromeChannel.invokeMethod<Object?>('watch', <String, Object?>{'viewId': viewId}),
@@ -174,4 +150,28 @@ class ZanshinShellMacOS extends ZanshinShellPlatform {
   @override
   Future<void> revealInFinder(String path) =>
       _channel.invokeMethod<void>('revealInFinder', <String, Object?>{'path': path});
+
+  Future<Object?> _handleMethodCall(MethodCall call) async {
+    switch (call.method) {
+      case 'onThemeChanged':
+        _themeChanges.add(_themeFromMap(call.arguments));
+      default:
+        throw MissingPluginException('Unknown method ${call.method}');
+    }
+    return null;
+  }
+
+  /// Decodes a native `changed` call onto [onWindowChromeChanged]. Anything malformed becomes a `bad-args` error
+  /// reply, which the native side ignores.
+  Future<Object?> _handleWindowChromeCall(MethodCall call) async {
+    final WindowChromeChange change = switch ((call.method, call.arguments)) {
+      ('changed', final Map<Object?, Object?> map) when map['viewId'] is int => (
+        viewId: map['viewId']! as int,
+        chrome: _windowChromeFrom(map),
+      ),
+      _ => throw PlatformException(code: 'bad-args', message: 'Malformed window chrome call: ${call.method}'),
+    };
+    _windowChromeChanges.add(change);
+    return null;
+  }
 }

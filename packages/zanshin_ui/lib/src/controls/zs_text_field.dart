@@ -198,11 +198,42 @@ enum ZsTextFieldSize {
 /// The fill, border and halo a field's well paints in one state.
 typedef ZsWellLook = ({Color fill, Color border, Color halo});
 
-ZsWellLook _lerpWell(ZsWellLook a, ZsWellLook b, double t) => (
-  fill: Color.lerp(a.fill, b.fill, t)!,
-  border: Color.lerp(a.border, b.border, t)!,
-  halo: Color.lerp(a.halo, b.halo, t)!,
-);
+/// Routes ↑ ↓ Home End ↩ to an attached field list and Esc to [onEscape]; true from [onEscape] handles the key.
+KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, bool Function() onEscape) {
+  if (event is KeyUpEvent) {
+    return KeyEventResult.ignored;
+  }
+  final LogicalKeyboardKey key = event.logicalKey;
+  if (list != null && list.attached) {
+    if (key == LogicalKeyboardKey.arrowDown) {
+      list.next();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      list.previous();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      list.first();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      list.last();
+      return KeyEventResult.handled;
+    }
+    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && list.activate()) {
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.escape) {
+      list.detach();
+      return KeyEventResult.handled;
+    }
+  }
+  if (key == LogicalKeyboardKey.escape && event is KeyDownEvent && onEscape()) {
+    return KeyEventResult.handled;
+  }
+  return KeyEventResult.ignored;
+}
 
 /// No colour: a fill, border or halo a field does not paint.
 const zsFieldClear = Color(0x00000000);
@@ -252,46 +283,6 @@ class ZsWellPainter extends CustomPainter {
       oldDelegate.halo != halo ||
       oldDelegate.dashed != dashed;
 }
-
-/// Routes ↑ ↓ Home End ↩ to an attached field list and Esc to [onEscape]; true from [onEscape] handles the key.
-KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, bool Function() onEscape) {
-  if (event is KeyUpEvent) {
-    return KeyEventResult.ignored;
-  }
-  final LogicalKeyboardKey key = event.logicalKey;
-  if (list != null && list.attached) {
-    if (key == LogicalKeyboardKey.arrowDown) {
-      list.next();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      list.previous();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.home) {
-      list.first();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.end) {
-      list.last();
-      return KeyEventResult.handled;
-    }
-    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && list.activate()) {
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.escape) {
-      list.detach();
-      return KeyEventResult.handled;
-    }
-  }
-  if (key == LogicalKeyboardKey.escape && event is KeyDownEvent && onEscape()) {
-    return KeyEventResult.handled;
-  }
-  return KeyEventResult.ignored;
-}
-
-/// The text field leaves Esc to its ancestors.
-bool _passEscape() => false;
 
 /// The text context menu (DS components/forms/TextField.prompt.md:11): a Zs menu at the pointer with Undo · Redo —
 /// Cut · Copy · Paste — Select all, the shortcuts in the right column, no icons, each enabled per the field's state.
@@ -367,6 +358,15 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
   );
 }
 
+/// The states the catalogue forces through [states]; none without one.
+Set<WidgetState> zsForcedStatesOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};
+
+ZsWellLook _lerpWell(ZsWellLook a, ZsWellLook b, double t) => (
+  fill: Color.lerp(a.fill, b.fill, t)!,
+  border: Color.lerp(a.border, b.border, t)!,
+  halo: Color.lerp(a.halo, b.halo, t)!,
+);
+
 /// Places a menu with its top left at a point, clamped 8 inside the overlay.
 class _AtPointLayout extends SingleChildLayoutDelegate {
   _AtPointLayout(this.at);
@@ -424,10 +424,10 @@ class ZsFieldController extends ChangeNotifier {
 
   /// The debug label of the focus node it owns.
   final String focusLabel;
+  final undo = UndoHistoryController();
 
   ZsTextEditingController? _ownController;
   FocusNode? _ownFocus;
-  final undo = UndoHistoryController();
   var _hovered = false;
 
   /// The text controller, focus node and states controller the caller gave last; null until the first [follow].
@@ -490,12 +490,6 @@ class ZsFieldController extends ChangeNotifier {
     super.dispose();
   }
 
-  void _changed() {
-    if (!_disposed) {
-      notifyListeners();
-    }
-  }
-
   /// The pointer entered the field.
   void enter(PointerEnterEvent event) {
     _hovered = true;
@@ -527,10 +521,16 @@ class ZsFieldController extends ChangeNotifier {
     }
     return true;
   }
+
+  void _changed() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
 }
 
-/// The states the catalogue forces through [states]; none without one.
-Set<WidgetState> zsForcedStatesOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};
+/// The text field leaves Esc to its ancestors.
+bool _passEscape() => false;
 
 ZsWellLook _wellLook(
   ZsColors c,

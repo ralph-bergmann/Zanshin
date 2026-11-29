@@ -94,6 +94,24 @@ class UndoTimelineModel extends ChangeNotifier {
     return parent == null ? head : _restoredBy(parent, _redoPrefix) ?? parent;
   }
 
+  /// Reads one more page, unless every operation is shown, a larger page is already asked for, or the last read
+  /// failed (the next event retries).
+  void loadMore() {
+    if (_disposed || _error != null || _operations.length < _limit || _wanted > _limit) {
+      return;
+    }
+    _wanted = _limit + pageSize;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tick.cancel();
+    unawaited(_events.cancel());
+    super.dispose();
+  }
+
   /// The operation [operation]'s description after [prefix] names.
   Operation? _restoredBy(Operation operation, String prefix) =>
       operation.description.startsWith(prefix) ? _byId(operation.description.substring(prefix.length).trim()) : null;
@@ -105,16 +123,6 @@ class UndoTimelineModel extends ChangeNotifier {
       }
     }
     return null;
-  }
-
-  /// Reads one more page, unless every operation is shown, a larger page is already asked for, or the last read
-  /// failed (the next event retries).
-  void loadMore() {
-    if (_disposed || _error != null || _operations.length < _limit || _wanted > _limit) {
-      return;
-    }
-    _wanted = _limit + pageSize;
-    _load();
   }
 
   void _event(RepoEvent event) {
@@ -171,14 +179,6 @@ class UndoTimelineModel extends ChangeNotifier {
       _loading = false;
     }
     notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _tick.cancel();
-    unawaited(_events.cancel());
-    super.dispose();
   }
 }
 

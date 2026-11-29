@@ -98,12 +98,12 @@ class UniformRows extends VerticalLayout {
     }
   }
 
-  double get _step => (metrics.cardHeight + metrics.gapY) / layout.unit;
-
   @override
   double get contentHeight => layout.nodeCount == 0
       ? 2 * metrics.pad + bottomExtra
       : 2 * metrics.pad + bottomExtra + layout.rows / layout.unit * (metrics.cardHeight + metrics.gapY) - metrics.gapY;
+
+  double get _step => (metrics.cardHeight + metrics.gapY) / layout.unit;
 
   @override
   double top(int node) => topOfRow(layout.rowOf(node));

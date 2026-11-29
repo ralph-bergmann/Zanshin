@@ -18,29 +18,6 @@ import '../helpers/controls.dart';
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
 
-Widget _field(
-  Widget field, {
-  ZsAppearance appearance = const ZsAppearance(),
-}) => zsHost(SizedBox(width: 240, child: field), appearance: appearance, overlay: true, icons: true);
-
-/// The well: the first rounded rect the field paints.
-RRect _well(WidgetTester tester, Finder field) {
-  late RRect well;
-  var found = false;
-  expect(
-    field,
-    paints..something((method, arguments) {
-      if (!found && method == #drawRRect) {
-        found = true;
-        well = arguments.first as RRect;
-        return true;
-      }
-      return false;
-    }),
-  );
-  return well;
-}
-
 void main() {
   setUpIconRegistry();
   useMacFocus();
@@ -498,4 +475,27 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).cursorColor, const Color(0x00000000));
     });
   });
+}
+
+Widget _field(
+  Widget field, {
+  ZsAppearance appearance = const ZsAppearance(),
+}) => zsHost(SizedBox(width: 240, child: field), appearance: appearance, overlay: true, icons: true);
+
+/// The well: the first rounded rect the field paints.
+RRect _well(WidgetTester tester, Finder field) {
+  late RRect well;
+  var found = false;
+  expect(
+    field,
+    paints..something((method, arguments) {
+      if (!found && method == #drawRRect) {
+        found = true;
+        well = arguments.first as RRect;
+        return true;
+      }
+      return false;
+    }),
+  );
+  return well;
 }
