@@ -3620,3 +3620,18 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **`ZsButtonSize.sm` stays 30 pt.** Record.
   - The proposal to make it 26 pt rested on a wrong reading: the DS Button's `sm` is 30 (`--control-md`; `components/actions/actions.css:1`, `Button.jsx` adds no class for `sm`), and the name popover uses `<Button size="sm">` (`components/menus/ref-sheets.card.html:60`). Only the icon-only menu button uses `--control-sm`.
   - **Follow-up:** none.
+
+## Surfaced in Story 13.4 (bmad-build-auto, 2026-11-29)
+
+- **Question for Ralph: 21 `prefer_widget_private_members` ignores on static lookups and public statics.** Low.
+  - `InheritedWidget` lookups read by other libraries (`ShellScope.of` / `maybeOf` / `insetsOf`, `ZsFade.of`, `CodeStyleScope.of`, `IconRegistryScope.maybeOf`, …) and public statics of `zanshin_ui` controls (`ZsTooltip.resetWarmWindow`, `ZsSheet.openViews`, …) keep their shape with a `// WHY:` + `// ignore:` pair; the list with file:line is in spec-13-4 § Auto Run Result.
+  - **Follow-up:** Ralph decides the shape. Proposal: `prefer_widget_private_members: ignore-static: true` plus `avoid_returning_widgets: ignored-names: [of, maybeOf]` in the root `analysis_options.yaml`, which would replace these ignores. Tradeoff: `ignore-static` also lets every new public static on a widget pass, including ones used only in their own library (this story made `_heightOf`, `_offsetFor`, `_step` private); the narrower option is `prefer_widget_private_members: ignored-names: [of, maybeOf]` for the lookups, keeping ignores on the other statics.
+- **Question for Ralph: 5 `prefer_widget_private_members` ignores on `State` fields read through a `GlobalKey` or `tester.state`.** Low.
+  - `SettingsWindowContentState.controller`, `ProjectsTreeState.controller`, `ProjectsWindowState.controller`, `RevsetConfigsWindowState.draft`, `ZsMenuPanelState.controller`.
+  - **Follow-up:** Ralph decides. Proposal: keep them, or move each to the controller the `State` already owns in a later story.
+- **Question for Ralph: 6 `avoid_returning_widgets` ignores where a function returns a concrete widget read as data.** Low.
+  - `openReportToast`, `ZsToast.withActionFocusSkip`, the catalogue `_toastSample` (the `ShellToastBuilder` typedef), `zsTextContextMenu` (a field's `contextMenuBuilder`), `_RenderSliderTrack.config`, `ZsAppearanceOverride.maybeOf`.
+  - **Follow-up:** Ralph decides. Proposal: keep them.
+- **`avoid_undisposed_instances` reports instances whose owner already disposes them.** Low.
+  - 13.4 reshaped these sites only so the rule stops reporting them; ownership did not change: an instance passed to `List.add` (`zs_segmented.dart:235`, `zs_toast.dart:226`, lists disposed by their owner), a constructor argument handed to a rig that disposes it (`floating_shell_test.dart` `_pump`, `graph_view_test.dart` `create` / `finish`), a `..dispose()` cascade on the new instance (`app_menu_model_test.dart:796`, `final _ = …`), a switch expression assigned to a field (`fake_bookmark_list.dart:140`).
+  - **Follow-up:** teach the rule in `../lints` these kept forms (or list them in its README), then restore the plain code at these sites.
