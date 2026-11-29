@@ -3489,7 +3489,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in the console session about unsigned commits (2026-11-22)
 
-- **Sign-on-push skips commits a tag made immutable, and nothing warns in time.** Medium.
+- ~~**Sign-on-push skips commits a tag made immutable, and nothing warns in time.**~~ — RESOLVED 2026-11-29 (spec-11-36-toasts-you-notice, commit 599fece4): the last part is done; a push toast with "Skipped signing" warnings stays in the toast stack until ×, also after a later toast. Medium.
   - In `inject.dart_new`, two Zanshin pushes (ops `6acc0183`, `f973efa9`) sent six commits to GitHub unsigned. The release tags had been set on the head before each push, which made the head and its ancestors immutable (`builtin_immutable_heads()` includes `tags()`), and sign-on-push signs only mutable commits. Zanshin behaves as the CLI does here. The Push sheet's note claimed the push signs commits, setting the tag said nothing, and jj's "Skipped signing" warning sat in a warn toast that hid itself after the hold time.
   - **Follow-up:** Ralph decided (2026-11-22): warn in the push preview, when a tag is set, and keep toasts with jj warnings open. Covered by Story 11.30.
   - **2026-11-27, Story 11.30:** the Push sheet names the commits it signs and lists the immutable ones it skips, setting or moving a tag warns about commits it leaves unsigned, and a toast with jj warnings stays until × (commit 184562a4); left: a newer toast still replaces a toast that stays — the stack is Story 11.36 scope 3.
@@ -3517,7 +3517,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 11.30 (bmad-build-auto, 2026-11-27)
 
-- **A toast that stays because it carries jj warnings is still replaced by the next toast.** Medium.
+- ~~**A toast that stays because it carries jj warnings is still replaced by the next toast.**~~ — RESOLVED 2026-11-29 (spec-11-36-toasts-you-notice, commit 599fece4): a toast that stays joins a stack; a newer toast never replaces it, only a repeated failure of the same kind does. Medium.
   - `ShellToasts` shows one toast at a time and a newer entry replaces the shown one (`app/lib/src/features/shell/shell_toasts.dart`, `_ToastMotion._sync`); Story 11.30 added `ShellToastEntry.stays` (no hold) but not the stack the 2026-11-26 change to its item 3 asks for, so a push warning followed by any other toast is gone before the user reads it.
   - **Follow-up:** Story 11.36 scope 3 (the stack: newest lowest, "N more", "Dismiss all", same-kind replacement), which takes over 11.30 item 3.
 - **The sign-on-push warnings were not checked in the real app or against the DS.** Medium (unverified).

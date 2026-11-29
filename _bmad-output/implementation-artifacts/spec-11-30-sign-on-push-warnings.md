@@ -18,6 +18,8 @@ deferred:
     location: >-
       app/lib/src/features/shell/shell_toasts.dart (_ToastMotion._sync, ShellToasts.show)
     severity: medium
+    resolved: >-
+      2026-11-29 — fixed (spec-11-36-toasts-you-notice, commit 599fece4): a toast that stays joins a stack; a newer toast never replaces it, only a repeated failure of the same kind does.
   - summary: >-
       The real-app run on a throwaway repo with git.sign-on-push and the test backend, and the catalogue check of the new states against the DS in Paper and Night, were not done.
     evidence: |-
