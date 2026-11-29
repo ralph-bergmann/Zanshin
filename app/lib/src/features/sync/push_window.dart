@@ -266,7 +266,17 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver {
     if (window == null || follower == null || (window is BaseWindowControllerMacOS && window.isDestroyed)) {
       return;
     }
-    if (!follower.ready && !window.isActivated) {
+    if (!follower.ready) {
+      if (window.isActivated) {
+        // The window becomes key inside the engine's first-frame callback; the first size sets the minimum, and a
+        // resize in there re-enters that callback and crashes the engine (EXC_BAD_ACCESS in
+        // -[FlutterWindowOwner onFirstFrame]). A microtask still runs inside it, so the first size waits for a task.
+        Timer.run(() {
+          if (identical(_window, window) && identical(_follower, follower) && !follower.ready) {
+            follower.windowSized(window.contentSize);
+          }
+        });
+      }
       return;
     }
     follower.windowSized(window.contentSize);

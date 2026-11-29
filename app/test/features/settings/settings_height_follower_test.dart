@@ -48,6 +48,15 @@ void main() {
       expect(window.follower.following, isTrue);
     });
 
+    test('a first frame below the minimum gets its size before the minimum, so the minimum resizes nothing', () {
+      final calls = <Object>[];
+      final follower = SettingsHeightFollower(setSize: calls.add, setConstraints: calls.add);
+      addTearDown(follower.dispose);
+
+      follower.windowSized(const Size(620, 380));
+      expect(calls, <Object>[const Size(620, 420), const BoxConstraints(minWidth: 620, minHeight: 420)]);
+    });
+
     test('a size it did not ask for is the user: it stops following for good and notifies once', () {
       final window = _Window();
       addTearDown(window.follower.dispose);

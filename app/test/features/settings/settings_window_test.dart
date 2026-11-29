@@ -194,6 +194,8 @@ void main() {
       );
       addTearDown(entry.controller.destroy);
       await rig.pump(project: false);
+      // The window's first size waits for an event-loop task of its own.
+      await tester.pump(Duration.zero);
       final window = entry.controller as DialogWindowController;
 
       await tester.runAsync(() => rig.store.update((s) => s.copyWith.appearance(zoom: 125)));
@@ -202,6 +204,33 @@ void main() {
       // The test controller keeps its constraints private; a request below them shows the minimum.
       window.setSize(Size.zero);
       expect(window.contentSize, const Size(775, 525));
+    });
+
+    testWidgets('the first size waits for an event-loop task: only then does the window get its minimum', (
+      tester,
+    ) async {
+      final bool windowingWasEnabled = isWindowingEnabled;
+      isWindowingEnabled = true;
+      addTearDown(() => isWindowingEnabled = windowingWasEnabled);
+      final rig = _Rig(tester);
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
+      final WindowEntry entry = await rig.windows.create(
+        key: settingsWindowKey,
+        title: 'General',
+        builder: (_) => const SizedBox(),
+        dialog: settingsWindowSpec,
+      );
+      addTearDown(entry.controller.destroy);
+      await rig.pump(project: false);
+
+      final window = (entry.controller as DialogWindowController)..setSize(Size.zero);
+      expect(window.contentSize, Size.zero, reason: 'a resize inside the first-frame callback crashes the engine');
+
+      await tester.pump(Duration.zero);
+      window.setSize(Size.zero);
+      expect(window.contentSize, settingsWindowMinimum);
     });
 
     testWidgets('a settings row gains the density step: its minimum and half the step above and below', (tester) async {

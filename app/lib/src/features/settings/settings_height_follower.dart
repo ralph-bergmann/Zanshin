@@ -128,10 +128,12 @@ class SettingsHeightFollower extends ChangeNotifier {
       final Size clamped = _clamp(size);
       _asked = clamped;
       _width = clamped.width / _zoom;
-      setConstraints(_minimumConstraints);
+      // Size before minimum: a minimum above the window's size resizes it through a path the engine can commit late,
+      // after the follower's next size, shrinking the window back to the minimum.
       if (!_near(clamped, size)) {
         setSize(clamped);
       }
+      setConstraints(_minimumConstraints);
       _follow();
       return;
     }
