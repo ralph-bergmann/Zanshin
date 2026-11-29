@@ -2,13 +2,13 @@
 
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart' show ActiveGraph, GraphMenuBinding;
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/settings/settings_author_fact.dart';
@@ -79,7 +79,7 @@ class SettingsRig {
   List<String>? codeFamilies = const ['Monaco', 'Menlo'];
 
   /// Reads the families instead of [codeFamilies] when set; set before [pump].
-  AsyncValueGetter<List<String>?>? codeFontReader;
+  ReadCodeFonts? codeFontReader;
 
   /// The code style a window root would provide (null: none, so `ZsType.code`); set before [pump].
   TextStyle? codeStyle;
@@ -187,7 +187,7 @@ class _GeneralTabs implements SettingsGeneralTabFactory {
   const _GeneralTabs();
 
   @override
-  SettingsGeneralTab create({required SettingsViewModel vm, ValueGetter<List<String>>? editors, Key? key}) =>
+  SettingsGeneralTab create({required SettingsViewModel vm, DetectEditors? editors, Key? key}) =>
       SettingsGeneralTab(vm: vm, authorFacts: const _AuthorFacts(), editors: editors, key: key);
 }
 

@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -27,7 +26,7 @@ class _Rig {
   _Rig({
     RemotePollSetting setting = RemotePollSetting.fiveMinutes,
     ValueSetter<FakeRemoteSync>? configure,
-    AsyncValueGetter<bool>? refresh,
+    ProjectRefresh? refresh,
   }) : setting = ValueNotifier(setting) {
     configure?.call(sync);
     _rigs.add(this);

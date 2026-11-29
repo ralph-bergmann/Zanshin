@@ -7,7 +7,9 @@ import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import '../../clock.dart';
 import '../window/app_window_actions.dart' show AppWindowActions;
+import '../window/app_windows.dart' show CloseGuard;
 import 'project_registry.dart';
 import 'project_repos.dart';
 
@@ -40,7 +42,7 @@ typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
 class ProjectSession extends ChangeNotifier {
   /// A session over a [ProjectRegistry] and [ProjectRepos] that asks [mayLeave] before leaving the open project;
   /// [clock] stamps `lastOpened` (UTC is stored).
-  ProjectSession({required this._registry, required this._repos, this.mayLeave, ValueGetter<DateTime>? clock})
+  ProjectSession({required this._registry, required this._repos, this.mayLeave, Clock? clock})
     : _clock = clock ?? DateTime.now {
     _registry.addListener(notifyListeners);
   }
@@ -51,11 +53,11 @@ class ProjectSession extends ChangeNotifier {
 
   final ProjectRegistry _registry;
   final ProjectRepos _repos;
-  final ValueGetter<DateTime> _clock;
+  final Clock _clock;
 
   /// Asked before an open or a creation would switch away from an open project (the window close guards, Story
   /// 10.22): false cancels it with [ProjectSwitchCancelled]. Null asks nothing.
-  final AsyncValueGetter<bool>? mayLeave;
+  final CloseGuard? mayLeave;
 
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
 
@@ -257,7 +259,7 @@ class ProjectSession extends ChangeNotifier {
 
   /// Whether a switch to [target] may leave the open project: nothing to leave, the same project, or [mayLeave].
   Future<bool> _mayLeaveFor(String? target) async {
-    final AsyncValueGetter<bool>? ask = mayLeave;
+    final CloseGuard? ask = mayLeave;
     return _repo == null || (target != null && target == _path) || ask == null || await ask();
   }
 

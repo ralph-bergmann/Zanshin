@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -49,7 +48,7 @@ class _Windows extends AppWindows {
 
   final closed = <String>[];
   final activated = <String>[];
-  AsyncCallback? redButton;
+  CloseHandler? redButton;
 
   @override
   void close(String key) => closed.add(key);
@@ -58,7 +57,7 @@ class _Windows extends AppWindows {
   void activate(String key) => activated.add(key);
 
   @override
-  void setCloseHandler(String key, AsyncCallback? handler) {
+  void setCloseHandler(String key, CloseHandler? handler) {
     redButton = handler;
     super.setCloseHandler(key, handler);
   }

@@ -6,7 +6,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart';
 import 'package:flutter/src/widgets/_window.dart';
@@ -304,7 +303,7 @@ void main() {
 
   group('an open dialog called again', () {
     /// Windows whose follower runs [follow], over a registry torn down with the test.
-    AppWindows followingWindows(AsyncValueSetter<DialogWindowController> follow) {
+    AppWindows followingWindows(DialogFollower follow) {
       final registry = WindowRegistry();
       final windows = AppWindows(
         createController: FakeWindowFactory().call,

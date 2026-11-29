@@ -7,7 +7,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show AsyncCallback;
 import 'package:flutter/services.dart';
 import 'package:flutter/src/foundation/_features.dart' show isWindowingEnabled;
 import 'package:flutter/src/widgets/_window.dart' show DialogWindowController, WindowEntry, WindowRegistry;
@@ -37,13 +36,13 @@ class _Windows extends AppWindows {
   _Windows() : super(createController: FakeWindowFactory().call, exitProcess: () async {});
 
   final closed = <String>[];
-  AsyncCallback? redButton;
+  CloseHandler? redButton;
 
   @override
   void close(String key) => closed.add(key);
 
   @override
-  void setCloseHandler(String key, AsyncCallback? handler) {
+  void setCloseHandler(String key, CloseHandler? handler) {
     redButton = handler;
     super.setCloseHandler(key, handler);
   }

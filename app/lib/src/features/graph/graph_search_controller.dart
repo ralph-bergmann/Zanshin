@@ -26,6 +26,9 @@ const _foundLimit = 8;
 /// What a `findChanges` lookup brought for one input: the changes, and jj's refusal of the input as a symbol.
 typedef GraphSearchFinds = ({List<GraphSearchChange> found, String? refusal});
 
+/// Focuses the search field with its text selected (⌘F, `/`); false when the field is disabled.
+typedef SearchFieldFocus = ValueGetter<bool>;
+
 /// The graph search (Story 10.21): it owns what the graph shows ([view], persisted per repository through its
 /// [GraphSearchStore]) and drives [model] — `setRevset` for the default search, `all()` and a filter, `goTo` for a
 /// visible go-to target, `goToHidden` for one beyond the view — and keeps Recent (10 stored, 6 shown per scope).
@@ -133,7 +136,7 @@ class GraphSearchController extends ChangeNotifier {
   var _holding = false;
 
   /// How the field takes focus; the field sets it (null on dispose).
-  ValueGetter<bool>? fieldFocus;
+  SearchFieldFocus? fieldFocus;
 
   String? _preparedOp;
   var _bookmarks = const <Bookmark>[];

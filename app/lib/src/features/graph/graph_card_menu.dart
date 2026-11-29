@@ -65,13 +65,13 @@ class GraphCardMenu extends StatelessWidget {
   final InspectorViewModel? inspector;
 
   /// `jj bookmark list --all-remotes` for the bookmark popover.
-  final AsyncValueGetter<List<Bookmark>>? bookmarks;
+  final GraphRefsRead? bookmarks;
 
   /// The project's delete flow for a bookmark.
   final GraphDeleteBookmark? deleteBookmark;
 
   /// `jj tag list --all-remotes` for the tag popover, as bookmark-shaped rows.
-  final AsyncValueGetter<List<Bookmark>>? tags;
+  final GraphRefsRead? tags;
 
   /// The project's delete flow for a tag.
   final GraphDeleteBookmark? deleteTag;
@@ -92,6 +92,9 @@ class GraphCardMenu extends StatelessWidget {
 
 /// Delete of the bookmark `name` through the project's delete flow (Story 10.44), given jj's `--all-remotes` [rows].
 typedef GraphDeleteBookmark = void Function(String name, List<Bookmark> rows);
+
+/// Reads the repository's bookmarks or tags, the rows a ref submenu and the move sheet list.
+typedef GraphRefsRead = AsyncValueGetter<List<Bookmark>>;
 
 /// The unsigned commits setting tag `name` on the change `revision` would make immutable, so `git.sign-on-push` would
 /// skip them (Story 11.30): `RepoHandle.tagUnsigned`.
@@ -869,7 +872,7 @@ class _NameSheetHost extends StatelessWidget {
 
   final _PopoverController popover;
   final GraphViewModel model;
-  final AsyncValueGetter<List<Bookmark>>? read;
+  final GraphRefsRead? read;
   final GraphTagUnsigned? tagUnsigned;
   final Widget child;
 
@@ -1045,14 +1048,14 @@ class _PopoverController extends ChangeNotifier {
   }
 
   /// The popover opened on a card: [read] reads the refs again; [kind] names them in the log.
-  void load(AsyncValueGetter<List<Bookmark>>? read, String kind) => unawaited(_load(read, kind));
+  void load(GraphRefsRead? read, String kind) => unawaited(_load(read, kind));
 
   /// Delete… on [name] through [delete], with the read's rows (read first through [read] when the read has not landed
   /// yet); [kind] names the refs in the log.
   void delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required AsyncValueGetter<List<Bookmark>>? read,
+    required GraphRefsRead? read,
     required String kind,
   }) => unawaited(_delete(name, delete: delete, read: read, kind: kind));
 
@@ -1083,7 +1086,7 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  Future<void> _load(AsyncValueGetter<List<Bookmark>>? read, String kind) async {
+  Future<void> _load(GraphRefsRead? read, String kind) async {
     final int serial = ++_serial;
     rows = null;
     readFailed = false;
@@ -1110,7 +1113,7 @@ class _PopoverController extends ChangeNotifier {
   Future<void> _delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required AsyncValueGetter<List<Bookmark>>? read,
+    required GraphRefsRead? read,
     required String kind,
   }) async {
     if (delete == null) {
@@ -1358,7 +1361,7 @@ class _BookmarkMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj bookmark list --all-remotes`; without it remote rows stay "Reading bookmarks…".
-  final AsyncValueGetter<List<Bookmark>>? bookmarks;
+  final GraphRefsRead? bookmarks;
 
   /// The project's delete flow (Story 10.44) for a bookmark name and the `--all-remotes` rows; without it Delete runs
   /// `jj bookmark delete` at once.
@@ -1409,7 +1412,7 @@ class _TagMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj tag list --all-remotes` as bookmark-shaped rows; without it the rows stay "Reading tags…".
-  final AsyncValueGetter<List<Bookmark>>? tags;
+  final GraphRefsRead? tags;
 
   /// The project's delete flow (Story 10.44) for a tag name and the `--all-remotes` rows; without it Delete… runs
   /// `jj tag delete` at once.
@@ -1494,7 +1497,7 @@ class _RefMenuHost extends StatefulWidget {
   final String identifier;
   final String semanticLabel;
   final String kind;
-  final AsyncValueGetter<List<Bookmark>>? read;
+  final GraphRefsRead? read;
   final GraphDeleteBookmark? delete;
   final GraphTagUnsigned? tagUnsigned;
   final _RefMenuEntries entries;

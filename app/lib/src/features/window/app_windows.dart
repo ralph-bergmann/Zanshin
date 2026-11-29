@@ -100,7 +100,7 @@ class AppWindows {
 
   /// Moves the open dialog, called again, over the visible project window when it sits on another display; a test
   /// records the calls instead (the real follower, [followRememberedDialog], needs the runner).
-  final AsyncValueSetter<DialogWindowController> followDialog;
+  final DialogFollower followDialog;
 
   /// The open windows by key.
   final _open = <String, _OpenWindow>{};
@@ -109,8 +109,8 @@ class AppWindows {
   /// way counts for the exit rule.
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
-  final _closeHandlers = <String, AsyncCallback>{};
-  final _guards = <AsyncValueGetter<bool>>[];
+  final _closeHandlers = <String, CloseHandler>{};
+  final _guards = <CloseGuard>[];
   final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
@@ -333,7 +333,7 @@ class AppWindows {
 
   /// Runs [handler] instead of destroying the window [key] when the user asks to close it (the red button); null
   /// restores the default, which destroys it.
-  void setCloseHandler(String key, AsyncCallback? handler) {
+  void setCloseHandler(String key, CloseHandler? handler) {
     if (handler == null) {
       _closeHandlers.remove(key);
     } else {
@@ -342,14 +342,14 @@ class AppWindows {
   }
 
   /// Adds [guard] to what [mayClose] asks; the returned callback removes it again.
-  VoidCallback addCloseGuard(AsyncValueGetter<bool> guard) {
+  VoidCallback addCloseGuard(CloseGuard guard) {
     _guards.add(guard);
     return () => _guards.remove(guard);
   }
 
   /// Asks every close guard in the order they were added and answers false at the first that refuses.
   Future<bool> mayClose() async {
-    for (final guard in List<AsyncValueGetter<bool>>.of(_guards)) {
+    for (final guard in List<CloseGuard>.of(_guards)) {
       if (!await guard()) {
         return false;
       }
@@ -405,7 +405,7 @@ class AppWindows {
   }
 
   void _closeRequested(String key, BaseWindowController controller) {
-    final AsyncCallback? handler = _closeHandlers[key];
+    final CloseHandler? handler = _closeHandlers[key];
     if (handler == null) {
       controller.destroy();
       return;
@@ -618,6 +618,19 @@ Future<void> followRememberedDialog(DialogWindowController dialog) async {
     await following.follow();
   }
 }
+
+/// Moves an open dialog, called again, over the visible project window when it sits on another display.
+///
+/// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
+typedef DialogFollower = AsyncValueSetter<DialogWindowController>;
+
+/// Runs instead of destroying a window when the user asks to close it (the red button, ⌘W); see
+/// [AppWindows.setCloseHandler].
+typedef CloseHandler = AsyncCallback;
+
+/// Answers whether a window may close, the app may quit or the open project may be left; false refuses.
+/// [AppWindows.mayClose] asks every guard added with [AppWindows.addCloseGuard].
+typedef CloseGuard = AsyncValueGetter<bool>;
 
 Future<void> _exitProcess() => ServicesBinding.instance.exitApplication(AppExitType.required);
 

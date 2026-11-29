@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart' show AsyncValueGetter, ValueGetter;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/src/clock.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
@@ -25,7 +26,7 @@ void main() {
   final noon = DateTime.utc(2026, 10, 30, 12);
 
   /// A model on [source] at fake time (noon UTC plus the elapsed time unless [clock] says otherwise), settled.
-  GraphViewModel start(FakeAsync async, {ValueGetter<DateTime>? clock, GraphActions? actions}) {
+  GraphViewModel start(FakeAsync async, {Clock? clock, GraphActions? actions}) {
     final model = GraphViewModel()..init(source, clock: clock ?? () => noon.add(async.elapsed), actions: actions);
     async.flushMicrotasks();
     return model;

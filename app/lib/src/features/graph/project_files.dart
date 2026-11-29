@@ -170,6 +170,10 @@ List<String>? _detected;
 /// calls, so on the calling isolate.
 List<String> detectedEditors() => _detected ??= detectEditors(loginEnvironment()['PATH'] ?? '');
 
+/// Lists the editor launchers found on the login shell's `PATH`: [detectedEditors] in the app, a fixed list in tests
+/// and the catalogue.
+typedef DetectEditors = ValueGetter<List<String>>;
+
 /// The open repository's files on disk (Story 10.39): absolute paths from the workspace [root], the clipboard, Open in
 /// Editor with the editor of Settings › General › Editor, and Reveal in Finder. A program is found on the login
 /// shell's `PATH` and started detached with that environment; a program not found, or a failed start, shows an error

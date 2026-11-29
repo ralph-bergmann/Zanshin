@@ -3,7 +3,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -500,10 +499,10 @@ void main() {
 
     Future<void> pump(
       WidgetTester tester, {
-      AsyncValueGetter<List<Bookmark>>? bookmarks,
+      GraphRefsRead? bookmarks,
       AppWindowActions? windowActions,
       GraphDeleteBookmark? deleteBookmark,
-      AsyncValueGetter<List<Bookmark>>? tags,
+      GraphRefsRead? tags,
       GraphDeleteBookmark? deleteTag,
       GraphTagUnsigned? tagUnsigned,
       bool textShortcuts = false,

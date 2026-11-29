@@ -2,7 +2,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -98,7 +97,7 @@ class GraphMoveSheet extends StatefulWidget {
   final GraphDrops? drops;
 
   /// `jj bookmark list --all-remotes` (or the tags in its shape); without it the list stays reading.
-  final AsyncValueGetter<List<Bookmark>>? read;
+  final GraphRefsRead? read;
 
   /// Runs with the picked move.
   final ValueChanged<GraphAction> onConfirm;
@@ -335,7 +334,7 @@ class _MoveSheetController extends ChangeNotifier {
   }
 
   /// Attaches the list, follows it and starts the read through [read].
-  void start(AsyncValueGetter<List<Bookmark>>? read) {
+  void start(GraphRefsRead? read) {
     attach();
     list.addListener(_listChanged);
     unawaited(_load(read));
@@ -489,7 +488,7 @@ class _MoveSheetController extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> _load(AsyncValueGetter<List<Bookmark>>? read) async {
+  Future<void> _load(GraphRefsRead? read) async {
     if (read == null) {
       return;
     }

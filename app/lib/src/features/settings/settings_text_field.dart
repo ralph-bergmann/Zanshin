@@ -2,9 +2,10 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
+
+import 'settings_view_model.dart' show SettingsFlush;
 
 /// Writes [text]; true when it landed.
 typedef SettingsTextCommit = Future<bool> Function(String text);
@@ -13,7 +14,7 @@ typedef SettingsTextCommit = Future<bool> Function(String text);
 typedef SettingsTextValidate = Future<String?> Function(String text);
 
 /// Registers [owner]'s pending write, [flush], for the window's close.
-typedef SettingsFlushRegister = void Function(Object owner, AsyncCallback flush);
+typedef SettingsFlushRegister = void Function(Object owner, SettingsFlush flush);
 
 /// A Settings text field (I1): it writes on ↩ or when it loses focus — only when its text differs from [value], the
 /// last value read, or the last it wrote. [validate] may refuse the text (its error shows, nothing is written). Its

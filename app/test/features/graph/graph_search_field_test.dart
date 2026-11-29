@@ -120,13 +120,13 @@ void main() {
       useShellWindow(tester);
       await tester.pumpWidget(shellHost(GraphSearchField(search: first)));
       await tester.pump();
-      final ValueGetter<bool>? firstFocusBefore = first.fieldFocus;
+      final SearchFieldFocus? firstFocusBefore = first.fieldFocus;
       expect(firstFocusBefore, isNotNull);
 
       await tester.pumpWidget(shellHost(GraphSearchField(search: second)));
       await tester.pump();
-      final ValueGetter<bool>? firstFocusAfter = first.fieldFocus;
-      final ValueGetter<bool>? secondFocusMounted = second.fieldFocus;
+      final SearchFieldFocus? firstFocusAfter = first.fieldFocus;
+      final SearchFieldFocus? secondFocusMounted = second.fieldFocus;
       expect(firstFocusAfter, isNull, reason: 'the old search no longer reaches the field');
       expect(secondFocusMounted, isNotNull);
       second.show(GraphFilterView(GraphFilter.author('Lena König')));
@@ -139,7 +139,7 @@ void main() {
       expect(textAfterOld, 'Lena König', reason: 'the old search does not');
 
       await tester.pumpWidget(const SizedBox());
-      final ValueGetter<bool>? secondFocusGone = second.fieldFocus;
+      final SearchFieldFocus? secondFocusGone = second.fieldFocus;
       expect(secondFocusGone, isNull);
     });
 

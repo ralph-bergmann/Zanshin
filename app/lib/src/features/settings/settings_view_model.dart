@@ -15,6 +15,7 @@ import '../graph/graph_actions.dart' show jjCommand;
 import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/immutable_reasons.dart' show builtinImmutableHeads, immutableBuiltins;
+import '../graph/project_files.dart' show DetectEditors;
 import '../projects/project_repos.dart';
 import '../projects/project_session.dart';
 import '../projects/projects_environment.dart';
@@ -22,6 +23,10 @@ import '../window/installed_code_fonts.dart' show InstalledCodeFonts;
 import 'immutable_heads.dart';
 
 final _log = Logger('zanshin.settings');
+
+/// Writes a text row's pending edit; the Settings window's close awaits every registered one
+/// ([SettingsViewModel.flushPending]).
+typedef SettingsFlush = AsyncCallback;
 
 /// The Settings window's state and writes (Story 11.7): the app preferences in [store], the jj config through
 /// [environment]'s config verbs at the tab's scope, the open project's reads through a [SettingsRepoReads].
@@ -80,7 +85,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// The Immutable commits page's "Add bookmark" menu.
   final immutableAddMenu = ZsMenuController();
 
-  final _flushes = <Object, AsyncCallback>{};
+  final _flushes = <Object, SettingsFlush>{};
 
   var _disposed = false;
   ProjectRepo? _repo;
@@ -419,14 +424,14 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   /// Registers [flush], [owner]'s pending write, for the window's close.
-  void registerFlush(Object owner, AsyncCallback flush) => _flushes[owner] = flush;
+  void registerFlush(Object owner, SettingsFlush flush) => _flushes[owner] = flush;
 
   /// Removes [owner]'s pending write.
   void unregisterFlush(Object owner) => _flushes.remove(owner);
 
   /// Runs every pending write (a valid one writes, an invalid one is dropped).
   Future<void> flushPending() async {
-    for (final flush in List<AsyncCallback>.of(_flushes.values)) {
+    for (final flush in List<SettingsFlush>.of(_flushes.values)) {
       try {
         await flush();
         // One failing write must not keep the window from closing; it is logged and the others still run.
@@ -460,7 +465,7 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   /// The editor launchers [detect] finds; it runs once per page, when the Editor group first builds.
-  List<String> editorsFound(ValueGetter<List<String>> detect) => _editorsFound ??= detect();
+  List<String> editorsFound(DetectEditors detect) => _editorsFound ??= detect();
 
   /// General's Editor chose Custom ([custom]) or another choice.
   void chooseEditorCustom({required bool custom}) {

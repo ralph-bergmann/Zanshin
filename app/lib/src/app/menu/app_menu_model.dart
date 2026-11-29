@@ -244,7 +244,7 @@ class AppMenuModel extends ChangeNotifier {
   final AppWindowActions _actions;
 
   /// Opens a URL in the browser.
-  final AsyncValueSetter<Uri> _openUrl;
+  final OpenUrl _openUrl;
 
   /// The project window's graph, once it publishes one; the model reads it and never disposes it.
   final ActiveGraph graph;

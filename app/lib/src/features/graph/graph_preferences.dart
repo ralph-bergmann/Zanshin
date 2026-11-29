@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
+import '../../clock.dart';
 import 'graph_actions.dart';
 import 'graph_layout.dart';
 import 'graph_metrics.dart';
@@ -66,7 +67,7 @@ class GraphPreferences extends ChangeNotifier {
     GraphSource source, {
     GraphActions? actions,
     GraphDrops? drops,
-    ValueGetter<DateTime>? clock,
+    Clock? clock,
     GraphStackStore? stackStore,
     String? revset,
   }) {

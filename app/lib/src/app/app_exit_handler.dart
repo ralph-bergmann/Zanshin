@@ -12,7 +12,7 @@ import '../features/window/app_windows.dart';
 /// What a quit request runs (⌘Q): [mayQuit] first — a refusal cancels the quit and leaves the worker alone —, then
 /// [closeWorker], then the exit.
 Future<AppExitResponse> answerExitRequest({
-  required AsyncValueGetter<bool> mayQuit,
+  required CloseGuard mayQuit,
   required AsyncCallback closeWorker,
 }) async {
   if (!await mayQuit()) {

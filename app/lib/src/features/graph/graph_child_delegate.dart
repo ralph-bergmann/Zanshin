@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import 'graph_layout.dart';
 
+/// Builds the card of a node, by its index; it must be stable (no per-build closure), since the delegate compares it.
+typedef GraphCardBuilder = IndexedWidgetBuilder;
+
 /// The graph's child delegate (Story 10.1 item 9): a child's vicinity is (col, node index), its identity is its key.
 ///
 /// The key sits on the outermost widget, so the viewport's element reuses a card across vicinities (a reload moves
@@ -18,8 +21,8 @@ class GraphChildDelegate extends TwoDimensionalChildDelegate {
   /// The layout whose nodes are the children.
   final GraphLayout layout;
 
-  /// Builds a node's card; it must be stable (no per-build closure), since the delegate compares it.
-  final IndexedWidgetBuilder cardBuilder;
+  /// Builds a node's card.
+  final GraphCardBuilder cardBuilder;
 
   /// The keys kept alive while scrolled out (an open popup, a drag).
   final Set<String> pinnedKeys;

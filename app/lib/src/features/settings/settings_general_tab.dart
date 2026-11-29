@@ -12,7 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/inspector_diff_view.dart' show diffContextChoices, diffWhitespaceLabel;
-import '../graph/project_files.dart' show detectedEditors, editorLaunchers;
+import '../graph/project_files.dart' show DetectEditors, detectedEditors, editorLaunchers;
 import '../window/installed_code_fonts.dart' show codeFontMissing, codeSizeChoices, codeSizeMax, codeSizeMin;
 import '../window/window_zoom_box.dart';
 import 'settings_author_fact.dart';
@@ -64,7 +64,7 @@ class SettingsGeneralTab extends StatelessWidget {
   const SettingsGeneralTab({
     @assisted required this.vm,
     required this.authorFacts,
-    @assisted ValueGetter<List<String>>? editors,
+    @assisted DetectEditors? editors,
     @assisted super.key,
   }) : editors = editors ?? detectedEditors;
 
@@ -75,7 +75,7 @@ class SettingsGeneralTab extends StatelessWidget {
   final SettingsAuthorFactFactory authorFacts;
 
   /// The editor launchers found on the login shell's `PATH` ([detectedEditors] in the app).
-  final ValueGetter<List<String>> editors;
+  final DetectEditors editors;
 
   @override
   Widget build(BuildContext context) {
@@ -487,7 +487,7 @@ class _EditorGroup extends StatelessWidget {
 
   final SettingsViewModel vm;
   final String? editor;
-  final ValueGetter<List<String>> detect;
+  final DetectEditors detect;
 
   @override
   Widget build(BuildContext context) {

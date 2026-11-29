@@ -19,6 +19,9 @@ import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
 
+/// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
+typedef ProjectRefresh = AsyncValueGetter<bool>;
+
 /// The poll's interval for [setting]; null for Off.
 Duration? remotePollInterval(RemotePollSetting setting) => switch (setting) {
   RemotePollSetting.off => null,
@@ -76,8 +79,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final ValueGetter<PushChangeTarget?>? _changeTarget;
   final SyncRun? _syncing;
 
-  /// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
-  final AsyncValueGetter<bool>? _refresh;
+  final ProjectRefresh? _refresh;
 
   // Its toasts that may still show: several can, in the stack.
   final _shown = <ShellToastEntry>[];

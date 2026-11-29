@@ -14,6 +14,7 @@ import 'package:zanshin/src/features/graph/graph_search_controller.dart';
 import 'package:zanshin/src/features/graph/graph_search_store.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
@@ -717,7 +718,7 @@ class _GeneralTabs implements SettingsGeneralTabFactory {
   const _GeneralTabs();
 
   @override
-  SettingsGeneralTab create({required SettingsViewModel vm, ValueGetter<List<String>>? editors, Key? key}) =>
+  SettingsGeneralTab create({required SettingsViewModel vm, DetectEditors? editors, Key? key}) =>
       SettingsGeneralTab(vm: vm, authorFacts: const _AuthorFacts(), editors: editors, key: key);
 }
 

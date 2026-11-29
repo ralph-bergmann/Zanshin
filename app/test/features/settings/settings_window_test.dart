@@ -12,6 +12,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' show ThemeMode;
+import 'package:zanshin/src/features/graph/project_files.dart' show DetectEditors;
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_general_tab.dart';
 import 'package:zanshin/src/features/settings/settings_row.dart';
@@ -336,7 +337,7 @@ void main() {
 
     // The General tab of [rig]'s window alone, its editors detected by [editors], over a view model of its own: the
     // window's goes with the window, and the editor's choice lives in the view model.
-    Future<void> pumpGeneral(WidgetTester tester, _Rig rig, ValueGetter<List<String>> editors) async {
+    Future<void> pumpGeneral(WidgetTester tester, _Rig rig, DetectEditors editors) async {
       final SettingsGeneralTab tab = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab));
       final SettingsViewModel window = tab.vm;
       final vm = SettingsViewModel.withReads(

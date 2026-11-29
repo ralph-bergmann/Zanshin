@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+import '../../clock.dart';
 import 'graph_actions.dart';
 import 'graph_content.dart';
 import 'graph_drag.dart';
@@ -118,7 +119,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   late GraphSource _source;
   GraphContent? _content;
   GraphActions? _actions;
-  ValueGetter<DateTime> _clock = DateTime.now;
+  Clock _clock = DateTime.now;
   StreamSubscription<RepoEvent>? _events;
   Timer? _tick;
   var _pulseSerial = 0;
@@ -306,7 +307,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     GraphSource source, {
     GraphActions? actions,
     GraphDrops? drops,
-    ValueGetter<DateTime>? clock,
+    Clock? clock,
     GraphMode mode = GraphMode.free,
     bool stacks = false,
     GraphStackStore? stackStore,

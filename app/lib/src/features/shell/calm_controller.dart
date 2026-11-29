@@ -5,6 +5,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+/// Decides whether the inspector stays while the chrome steps aside; true keeps it for the whole calm phase.
+typedef DecideInspectorPinned = ValueGetter<bool>;
+
 /// Calm scrolling's state machine (decisions 16.4, 16.45; epics.md Story 11.3 item 8; Story 10.5 item 15; DS
 /// tokens/motion.css:63-67): while the user scrolls the graph, the chrome steps aside, and it returns one wait after
 /// the last scroll.
@@ -28,7 +31,7 @@ class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase
   static const double threshold = 30;
 
   /// Whether a text field inside the inspector has focus, asked once as a phase starts.
-  ValueGetter<bool>? decideInspectorPinned;
+  DecideInspectorPinned? decideInspectorPinned;
 
   CalmPhase _value = CalmPhase.rest;
   var _sum = 0.0;

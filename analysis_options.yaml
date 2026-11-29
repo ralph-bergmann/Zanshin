@@ -18,7 +18,7 @@ analyzer:
 
 plugins:
   inject_lints:
-    version: ^0.4.0
+    version: ^0.5.0
     diagnostics:
       avoid_asynchronous_on_inject: true
       avoid_constructing_injected_class: true
@@ -35,6 +35,7 @@ plugins:
       require_provides_annotation: true
       require_provision_listener_type: true
       require_public_module: true
+      require_typedef_for_function_binding: true
       require_unambiguous_inject_constructor: true
       require_valid_factory: true
       require_valid_module_list: true
@@ -45,6 +46,7 @@ plugins:
       avoid_high_cognitive_complexity: true
       avoid_high_cyclomatic_complexity: true
       avoid_long_functions: true
+      avoid_private_callback_typedefs: true
       avoid_returning_widgets: true
       avoid_single_child_column_or_row: true
       avoid_state_constructors: true

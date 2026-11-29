@@ -7,6 +7,9 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+/// Reads the installed fixed-pitch font families; null when the read fails.
+typedef ReadCodeFonts = AsyncValueGetter<List<String>?>;
+
 /// The installed fixed-pitch font families, which the runner lists over `zanshin/fonts`: Flutter uses
 /// an installed font by name but cannot list them, and it falls back silently on a missing one.
 @inject
@@ -23,7 +26,7 @@ class InstalledCodeFonts extends ChangeNotifier {
 
   static Future<List<String>?> _readFromRunner() => _channel.invokeListMethod<String>('monospacedFamilies');
 
-  final AsyncValueGetter<List<String>?> _read;
+  final ReadCodeFonts _read;
   List<String>? _families;
 
   /// The families sorted case-insensitively; null while they are unknown (not read yet, or the runner failed).
