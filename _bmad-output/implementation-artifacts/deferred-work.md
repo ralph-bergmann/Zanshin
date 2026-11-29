@@ -3635,3 +3635,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **`avoid_undisposed_instances` reports instances whose owner already disposes them.** Low.
   - 13.4 reshaped these sites only so the rule stops reporting them; ownership did not change: an instance passed to `List.add` (`zs_segmented.dart:235`, `zs_toast.dart:226`, lists disposed by their owner), a constructor argument handed to a rig that disposes it (`floating_shell_test.dart` `_pump`, `graph_view_test.dart` `create` / `finish`), a `..dispose()` cascade on the new instance (`app_menu_model_test.dart:796`, `final _ = …`), a switch expression assigned to a field (`fake_bookmark_list.dart:140`).
   - **Follow-up:** teach the rule in `../lints` these kept forms (or list them in its README), then restore the plain code at these sites.
+
+## Surfaced in the closing run of Story 13.2 (bmad-build-auto, 2026-11-29)
+
+- **Question for Ralph: which uses count for the typedef convention's rule (b), "the same callback meaning used in more than one file".** Low.
+  - The closing run named a type only when another file spells it (a test, fake or catalogue file included): `SearchFieldFocus` and `DecideInspectorPinned` got names because their tests spell the field's type, while `SettingsWindowState.confirmDiscard` (`settings_window_state.dart:31`, installed by `settings_window.dart`, never spelled elsewhere) and the library-private `confirm({ValueGetter<bool> closing})` methods (`graph_move_sheet.dart:446`, `graph_name_sheet.dart:217`) stay generic.
+  - **Follow-up:** Ralph decides whether a test or catalogue file counts and whether installing a callback without spelling its type counts; the answer goes into the convention bullet in `project-context.md` § Code Quality & Style Rules, and the sites above follow.
