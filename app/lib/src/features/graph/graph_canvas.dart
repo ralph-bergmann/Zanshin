@@ -155,7 +155,7 @@ class GraphCanvas extends StatefulWidget {
   final ValueChanged<GraphGapTarget>? onShowGap;
 
   /// `jj show` of a commit id: a Missing edge's hidden parents in the gap callout (Story 10.19).
-  final Future<ShowEntry> Function(String commitId)? showChange;
+  final GraphShowChange? showChange;
 
   /// The keys that fade in once with [layout] (Story 10.17: an expand's members but its anchor); each new set runs
   /// once, by identity.

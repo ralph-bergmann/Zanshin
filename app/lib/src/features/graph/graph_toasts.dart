@@ -250,9 +250,9 @@ InlineSpan _refusal(BuildContext context, ZanshinFfiException error) {
 /// Undo or redo through [run]; when another operation came after Zanshin's, the warn toast says nothing happened
 /// ([message]).
 Future<void> _guarded(
-  Future<GraphActionResult> Function() run,
+  ValueGetter<Future<GraphActionResult>> run,
   ShellToasts toasts,
-  String Function(AppLocalizations strings) message,
+  LocalizedText message,
 ) async {
   final GraphActionResult result = await run();
   if (result is GraphActionDisabled && result.reason == GraphDisabledReason.foreignOperation) {

@@ -108,6 +108,9 @@ String demoOpenProject(String home) => '$home/code/work/mobile/myapp';
 /// The demo's Git repository under [home], which Add directory offers to convert.
 String demoGitRepository(String home) => '$home/code/legacy-git';
 
+/// Runs on the Projects content's [state] once the demo project in [home] is open.
+typedef DemoProjectsSetup = void Function(ProjectsWindowState state, String home);
+
 /// The Projects window's content over the demo: a temp-folder settings store holding [demoProjectsSettings] (or none
 /// when [empty]), [DemoProjectRepos] and [DemoProjectsEnvironment] with [identity]; it opens [demoOpenProject] and
 /// then runs [setup] on the content's state (the catalogue's states). [busyClone] holds every clone.
@@ -122,7 +125,7 @@ class DemoProjectsWindow extends StatelessWidget {
   final JjIdentity? identity;
 
   /// Runs on the content's state once the demo project is open.
-  final void Function(ProjectsWindowState state, String home)? setup;
+  final DemoProjectsSetup? setup;
 
   /// Whether a clone never finishes (the busy form).
   final bool busyClone;
@@ -333,7 +336,7 @@ class _DemoProjectsModel extends ChangeNotifier {
 
   final bool empty;
   final bool busyClone;
-  final void Function(ProjectsWindowState state, String home)? setup;
+  final DemoProjectsSetup? setup;
   final content = GlobalKey<ProjectsWindowState>();
   final searchFocus = ProjectsSearchFocus();
   late final Directory _dir = Directory.systemTemp.createTempSync('zanshin_catalogue_projects');

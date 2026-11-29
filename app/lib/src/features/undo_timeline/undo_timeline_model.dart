@@ -18,7 +18,7 @@ final _log = Logger('zanshin.undo_timeline');
 /// copy sets [stale]. [now] is fresh on every read and ticks each minute, for the relative times.
 class UndoTimelineModel extends ChangeNotifier {
   /// A model over [_source]; [clock] gives "now".
-  UndoTimelineModel(this._source, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
+  UndoTimelineModel(this._source, {ValueGetter<DateTime>? clock}) : _clock = clock ?? DateTime.now {
     _now = _clock();
     _events = _source.events.listen(_event);
     _tick = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -32,7 +32,7 @@ class UndoTimelineModel extends ChangeNotifier {
   static const pageSize = 50;
 
   final UndoTimelineSource _source;
-  final DateTime Function() _clock;
+  final ValueGetter<DateTime> _clock;
   late final StreamSubscription<RepoEvent> _events;
   late final Timer _tick;
 

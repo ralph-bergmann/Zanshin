@@ -6,6 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/projects/projects_environment.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+/// Runs on a landed config file write with its [path] and [text].
+typedef ConfigFileWrite = void Function(String path, String text);
+
 /// [ProjectsEnvironment] for the Projects window tests: scripted versions and identity (or an identity read that
 /// throws), the folder picker's answers in order, and logs of every picker call and every Reveal in Finder.
 class FakeProjectsEnvironment implements ProjectsEnvironment {
@@ -87,7 +90,7 @@ class FakeProjectsEnvironment implements ProjectsEnvironment {
   ZanshinFfiException? configFileWriteFailure;
 
   /// Runs on every landed write with its path and text (before [configWrites] fires).
-  void Function(String path, String text)? onConfigFileWrite;
+  ConfigFileWrite? onConfigFileWrite;
 
   @override
   Listenable get configWrites => _writes;

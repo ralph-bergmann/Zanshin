@@ -19,6 +19,9 @@ const zanshinLocalizationsDelegates = <LocalizationsDelegate<Object>>[
   ZsLocalizations.delegate,
 ];
 
+/// Picks a text from [strings], so the text follows the locale it is shown in.
+typedef LocalizedText = String Function(AppLocalizations strings);
+
 /// The app's strings in a widget tree.
 extension Strings on BuildContext {
   /// The window root's [AppLocalizations], or — for a widget pumped without the delegate (unit tests, the catalogue)

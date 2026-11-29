@@ -484,7 +484,7 @@ extension on SettingsRig {
 Future<SettingsRig> _pump(
   WidgetTester tester, {
   FakeRemoteSync? sync,
-  void Function(SettingsRig rig)? configure,
+  ValueChanged<SettingsRig>? configure,
 }) async {
   final rig = SettingsRig(tester);
   configure?.call(rig);

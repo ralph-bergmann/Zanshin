@@ -16,6 +16,9 @@ import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../../helpers/pinned_jj_config.dart';
 
+/// Runs `git` with [args] in one repository and returns its trimmed stdout.
+typedef _Git = Future<String> Function(List<String> args);
+
 void main() {
   group('helpers', () {
     test('the dot: conflict before dirty before clean', () {
@@ -466,7 +469,7 @@ void main() {
     // note), so the tracking tests below set the third. Here the read runs over remote rows that must NOT count — the
     // colocated `@git` row and an untracked `main@origin` the local `main` is ahead of.
     /// Runs `git -C [path]` and returns its trimmed stdout.
-    Future<String> Function(List<String>) gitAt(String path) => (args) async {
+    _Git gitAt(String path) => (args) async {
       final ProcessResult result = await Process.run('git', <String>['-C', path, ...args]);
       if (result.exitCode != 0) {
         fail('git ${args.join(' ')} failed: ${result.stderr}');
@@ -546,7 +549,7 @@ void main() {
     /// local side moves. Git HEAD follows `main` after `convert`, so the import also moves @ onto [rev] with the old
     /// files still on disk; the new change checks out that commit's tree, which leaves @ empty with `main` on its
     /// ancestry.
-    Future<void> moveLocalMain(ProjectRepo repo, Future<String> Function(List<String>) git, String rev) async {
+    Future<void> moveLocalMain(ProjectRepo repo, _Git git, String rev) async {
       await git(<String>['update-ref', 'refs/heads/main', rev]);
       final String main = (await repo.handle.bookmarks(allRemotes: true))
           .singleWhere((b) => b.kind is LocalBookmark)
@@ -555,7 +558,7 @@ void main() {
     }
 
     /// A new commit with A's tree on [parent].
-    Future<String> commitOn(Future<String> Function(List<String>) git, String parent) => git(<String>[
+    Future<String> commitOn(_Git git, String parent) => git(<String>[
       'commit-tree',
       'refs/remotes/origin/main^{tree}',
       '-p',

@@ -387,7 +387,7 @@ AbsorbResult _decodeAbsorbResultEnvelope(Uint8List bytes) {
 T _withChangeIdListBytes<T>(
   fbs.RequestKind kind,
   List<String> ids,
-  T Function(ffi.Pointer<ffi.Uint8>, int) fn, {
+  RequestBytesCall<T> fn, {
   List<String>? insertAfter,
   List<String>? insertBefore,
   List<String>? revsets,

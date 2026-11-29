@@ -28,7 +28,7 @@ class SettingsWindowState extends ChangeNotifier {
 
   /// Asks whether the shown config page's edits may go (the window's Discard sheet); true lets them go. Null while no
   /// window shows the state.
-  Future<bool> Function()? confirmDiscard;
+  ValueGetter<Future<bool>>? confirmDiscard;
 
   /// The tab shown.
   SettingsTab get tab => _tab;

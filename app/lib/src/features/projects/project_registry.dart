@@ -358,7 +358,7 @@ class ProjectRegistry implements ValueListenable<ProjectsSettings> {
     return <ProjectEntry>[if (open != null) ?entry(open), ...others].take(limit).toList();
   }
 
-  Future<void> _updateEntry(String path, ProjectEntry Function(ProjectEntry project) change) => _update(
+  Future<void> _updateEntry(String path, SettingsChange<ProjectEntry> change) => _update(
     (registry) => registry.copyWith(
       projects: <ProjectEntry>[
         for (final ProjectEntry project in registry.projects)
@@ -367,7 +367,7 @@ class ProjectRegistry implements ValueListenable<ProjectsSettings> {
     ),
   );
 
-  Future<void> _update(ProjectsSettings Function(ProjectsSettings registry) change) => _store
+  Future<void> _update(SettingsChange<ProjectsSettings> change) => _store
       .update((settings) => settings.copyWith(projects: change(settings.projects)))
       // The store logs a failed write; the registry keeps the new value for this session.
       .onError<FileSystemException>((_, _) {});

@@ -16,6 +16,9 @@ void _logWarnings(String call, List<ZanshinWarning> warnings) {
   }
 }
 
+/// Runs one creation call on [worker] and answers its handle.
+typedef _CreateCall = Future<CreatedRepoHandle> Function(ZanshinWorker worker);
+
 /// [ProjectRepos] over the worker isolate (Stories 11.5 and 11.6): detect, open, convert, init (the Git backend) and
 /// clone pass through; a repository's changes are the worker's op-heads events for its handle, and a reading is one
 /// `show` of @ and one topology call. The calls' warnings are logged by code; a creation's also reach the caller, on
@@ -65,7 +68,7 @@ class WorkerProjectRepos implements ProjectRepos {
 
   /// Runs one creation [call]: its handle becomes a [ProjectRepo] like an opened one; a failure is rethrown with its
   /// warnings, which are logged by code either way.
-  Future<ProjectCreation> _create(String call, Future<CreatedRepoHandle> Function(ZanshinWorker worker) create) async {
+  Future<ProjectCreation> _create(String call, _CreateCall create) async {
     final CreatedRepoHandle handle;
     try {
       handle = await create(_worker);

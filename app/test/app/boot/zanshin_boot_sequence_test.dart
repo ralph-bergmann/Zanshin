@@ -278,7 +278,7 @@ void main() {
   Future<(FakeBootWindowHost, List<LogRecord>)> startFailing(
     WidgetTester tester,
     Completer<Object> failure, {
-    void Function(BootProgress progress)? boot,
+    ValueChanged<BootProgress>? boot,
   }) async {
     final records = <LogRecord>[];
     final StreamSubscription<LogRecord> logs = Logger.root.onRecord.listen(records.add);

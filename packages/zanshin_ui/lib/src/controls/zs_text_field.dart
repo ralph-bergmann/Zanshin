@@ -199,7 +199,7 @@ enum ZsTextFieldSize {
 typedef ZsWellLook = ({Color fill, Color border, Color halo});
 
 /// Routes ↑ ↓ Home End ↩ to an attached field list and Esc to [onEscape]; true from [onEscape] handles the key.
-KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, bool Function() onEscape) {
+KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, ValueGetter<bool> onEscape) {
   if (event is KeyUpEvent) {
     return KeyEventResult.ignored;
   }

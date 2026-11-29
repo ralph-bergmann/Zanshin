@@ -66,6 +66,9 @@ int freeStep(int tPrev, int t, int utcOffsetMin) {
   return pitch;
 }
 
+/// Runs when a timed phase of the layout has ended, so a caller can time each phase.
+typedef LayoutPhaseEnd = void Function();
+
 /// Lays out [input] (docs/graph-layout.md §4) in [mode] and returns the grid buffer [GraphGridView]
 /// reads.
 ///
@@ -85,7 +88,7 @@ Uint8List computeGraphGrid(
   LayoutInput input, {
   required LayoutMode mode,
   StackInput? stacks,
-  void Function()? onPhaseEnd,
+  LayoutPhaseEnd? onPhaseEnd,
 }) {
   validateLayoutInput(input);
   if (stacks != null) {

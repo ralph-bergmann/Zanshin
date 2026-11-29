@@ -108,11 +108,14 @@ typedef DiffCall = ({
   DiffWhitespace whitespace,
 });
 
+/// The `diff` reply to [call].
+typedef DiffReply = Diff Function(DiffCall call);
+
 /// An [OperationChangesSource] answering [opShowReply], [entries] and [diffReply], recording every call; a set
 /// [refuseOpShow] / [refuseShow] / [refuseDiff] is thrown instead.
 class FakeOperationChangesSource implements OperationChangesSource {
   /// A source answering [opShowReply].
-  FakeOperationChangesSource(this.opShowReply, {this.entries = const <ShowEntry>[], Diff Function(DiffCall)? diff})
+  FakeOperationChangesSource(this.opShowReply, {this.entries = const <ShowEntry>[], DiffReply? diff})
     : diffReply = diff ?? ((_) => testDiff(const <String>[]));
 
   /// Every `opShow` operation asked for.
@@ -142,7 +145,7 @@ class FakeOperationChangesSource implements OperationChangesSource {
   List<ShowEntry> entries;
 
   /// The `diff` reply per call.
-  Diff Function(DiffCall call) diffReply;
+  DiffReply diffReply;
 
   /// Thrown by `opShow` while set.
   ZanshinFfiException? refuseOpShow;

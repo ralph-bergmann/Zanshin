@@ -4,6 +4,9 @@ import 'package:flutter/widgets.dart';
 
 import 'immutable_reasons.dart';
 
+/// Builds with the [reason] a change is immutable; null while there is none.
+typedef ImmutableReasonWidgetBuilder = Widget Function(BuildContext context, String? reason);
+
 /// Builds with the reason [commitId] is immutable at [operationId] — null without a scope, before the answer and
 /// when none is known.
 class ImmutableReasonBuilder extends StatelessWidget {
@@ -17,7 +20,7 @@ class ImmutableReasonBuilder extends StatelessWidget {
   final String? commitId;
 
   /// Builds with the reason.
-  final Widget Function(BuildContext context, String? reason) builder;
+  final ImmutableReasonWidgetBuilder builder;
 
   @override
   Widget build(BuildContext context) {

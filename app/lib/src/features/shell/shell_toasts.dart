@@ -161,6 +161,9 @@ enum ShellToastKind {
   graphStaleFailure,
 }
 
+/// Builds a toast; [dismiss] closes it.
+typedef ShellToastBuilder = ZsToast Function(BuildContext context, VoidCallback dismiss);
+
 /// One toast a source shows through [ShellToasts.show] (Story 10.23): its [tone] and how to [build] its [ZsToast] —
 /// rebuilt at each build and whenever [listenable] notifies, so ids and the Undo button follow their model without
 /// showing it again. `dismiss` hides this entry.
@@ -181,7 +184,7 @@ class ShellToastEntry {
   final ShellToastKind? kind;
 
   /// The toast.
-  final ZsToast Function(BuildContext context, VoidCallback dismiss) build;
+  final ShellToastBuilder build;
 
   /// What the toast follows.
   final Listenable? listenable;

@@ -83,6 +83,9 @@ class ZsFieldListRow extends StatelessWidget implements ZsControl {
   );
 }
 
+/// Whether the row at [index] can be the keyboard row.
+typedef ZsRowEnabled = bool Function(int index);
+
 /// The keyboard row of a field-attached list (DS readme.md:137-138; rule 4): focus stays in the field, ↑ ↓ move
 /// the keyboard row, ↩ activates it. A `ZsTextField` or `ZsSearchField` given this controller routes ↑ ↓ Home End ↩
 /// to it while it is [attached]; the first Esc detaches it.
@@ -93,7 +96,7 @@ class ZsFieldListController extends ChangeNotifier {
   static bool _always(int index) => true;
 
   var _count = 0;
-  bool Function(int index) _enabled = _always;
+  ZsRowEnabled _enabled = _always;
   ValueChanged<int>? _onActivate;
   var _active = -1;
   var _attached = false;
@@ -106,7 +109,7 @@ class ZsFieldListController extends ChangeNotifier {
 
   /// Attaches a list of [count] rows; [enabled] tells which can be the keyboard row, [onActivate] runs on ↩.
   /// [active] starts the keyboard row there (else on none).
-  void attach({required int count, bool Function(int index)? enabled, ValueChanged<int>? onActivate, int active = -1}) {
+  void attach({required int count, ZsRowEnabled? enabled, ValueChanged<int>? onActivate, int active = -1}) {
     _attached = true;
     _count = count;
     _enabled = enabled ?? _always;

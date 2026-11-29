@@ -14,6 +14,9 @@ import 'vertical_layout.dart';
 
 const _dayMs = 86400000;
 
+/// The monotone predicate on a y position that `_first` searches for.
+typedef _YTest = bool Function(double y);
+
 /// Free's day axis in plane coordinates (Story 10.2): one label per day bucket and a divider between two days, read
 /// from the layout's buckets through [VerticalLayout] (design graph-layout.jsx:586-603), with its [years] (Story
 /// 10.31). Empty unless the layout is free. A shortened stretch keeps its day and year labels (2026-11-07, no tear).
@@ -79,7 +82,7 @@ class GraphDayAxis {
       (start: _first(ys, (y) => y <= bottom), end: _first(ys, (y) => y < top));
 
   /// The first index of descending [ys] that satisfies the monotone [test].
-  static int _first(Float64List ys, bool Function(double y) test) {
+  static int _first(Float64List ys, _YTest test) {
     var lo = 0;
     int hi = ys.length;
     while (lo < hi) {

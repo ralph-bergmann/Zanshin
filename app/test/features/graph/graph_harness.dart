@@ -238,7 +238,7 @@ class GraphHarness {
   Duration transitionElapsed = Duration.zero;
 
   /// Called before each card is built.
-  void Function()? onCardBuild;
+  VoidCallback? onCardBuild;
 
   /// Both maximum scroll extents by the item 3 and 4 formulas.
   Offset get expectedMax {

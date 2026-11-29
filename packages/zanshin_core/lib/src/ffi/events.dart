@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import '../worker/responses.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
+import 'ffi_buffer.dart' show NativeTokenCallback;
 import 'request_bytes.dart';
 
 final _log = Logger('zanshin.ffi.events');
@@ -99,7 +100,10 @@ ZanshinRawEvent decodeEventEnvelope(Uint8List bytes) {
 // One process-global sink registered by the worker isolate (Story 3.6): the
 // same NativeCallable.listener mechanism serves watcher events AND progress
 // notifications, per project-context's "no special-case channels" rule.
-ffi.NativeCallable<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>? _callable;
+ffi.NativeCallable<NativeTokenCallback>? _callable;
+
+/// Receives each event Rust sends to the worker isolate.
+typedef ZanshinEventSink = void Function(ZanshinRawEvent event);
 
 /// Create the `NativeCallable.listener`, register its native function pointer
 /// as the process-global event sink, and forward every decoded event to
@@ -114,11 +118,11 @@ ffi.NativeCallable<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>? _callable;
 /// replacing `_callable` would orphan the previous `NativeCallable`, and an
 /// unclosed listener keeps its isolate alive forever. Production registers
 /// exactly once per worker; a second call is a programming error.
-void registerEventSink(void Function(ZanshinRawEvent event) onEvent) {
+void registerEventSink(ZanshinEventSink onEvent) {
   if (_callable != null) {
     throw StateError('registerEventSink: a sink is already registered in this isolate — closeEventSink() first');
   }
-  final callable = ffi.NativeCallable<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>.listener(
+  final callable = ffi.NativeCallable<NativeTokenCallback>.listener(
     (ffi.Pointer<ZanshinBuf> token) => _handleNativeEvent(onEvent, token),
   );
   _callable = callable;
@@ -147,7 +151,7 @@ void closeEventSink() {
   _callable = null;
 }
 
-void _handleNativeEvent(void Function(ZanshinRawEvent event) onEvent, ffi.Pointer<ZanshinBuf> token) {
+void _handleNativeEvent(ZanshinEventSink onEvent, ffi.Pointer<ZanshinBuf> token) {
   try {
     final Uint8List bytes = readToken(token);
     onEvent(decodeEventEnvelope(bytes));

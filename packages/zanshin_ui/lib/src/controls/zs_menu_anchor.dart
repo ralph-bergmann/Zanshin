@@ -9,6 +9,9 @@ import 'package:flutter/widgets.dart';
 import 'zs_control.dart';
 import 'zs_menu_panel.dart';
 
+/// Builds a menu's anchor, typically a button that calls `controller.open`.
+typedef ZsMenuAnchorBuilder = Widget Function(BuildContext context, ZsMenuController controller);
+
 /// A command menu over its anchor (DS components/menus/Menu.{d.ts,jsx,prompt.md}; menus.css:1-36), on
 /// `RawMenuAnchor`, the menu material and the menu's entrance and exit (`ZsSurfaceTransition`, `--dur-menu` in,
 /// `--dur-exit` out).
@@ -77,7 +80,7 @@ class ZsMenuAnchor extends StatelessWidget implements ZsControl {
   final double? cmdMaxWidth;
 
   /// Builds the anchor (typically a button that calls `controller.open`).
-  final Widget Function(BuildContext context, ZsMenuController controller) builder;
+  final ZsMenuAnchorBuilder builder;
 
   /// The menu's controller, which its owner creates and disposes.
   final ZsMenuController controller;
@@ -133,6 +136,9 @@ sealed class ZsMenuEntry {
   const ZsMenuEntry();
 }
 
+/// Wraps a built menu [row], for example in a drag source.
+typedef ZsMenuRowWrap = Widget Function(Widget row);
+
 /// An action row: 28 high, the leading 16 px column (an icon, or the check of a check item), the label, and the right
 /// column (the jj [cmd] in mono, a plain-text [shortcut], › for a submenu).
 final class ZsMenuItem extends ZsMenuEntry {
@@ -173,7 +179,7 @@ final class ZsMenuItem extends ZsMenuEntry {
   final ValueChanged<bool>? onHighlight;
 
   /// Wraps the built row (Story 10.10: a bookmark row that is also a drag source); null shows the row as it is.
-  final Widget Function(Widget row)? wrap;
+  final ZsMenuRowWrap? wrap;
 
   /// The action's name.
   final String label;

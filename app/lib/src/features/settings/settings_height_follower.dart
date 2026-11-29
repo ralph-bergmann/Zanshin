@@ -40,10 +40,10 @@ class SettingsHeightFollower extends ChangeNotifier {
       (a.width - b.width).abs() < _tolerance && (a.height - b.height).abs() < _tolerance;
 
   /// Asks the window for a content size.
-  final void Function(Size size) setSize;
+  final ValueChanged<Size> setSize;
 
   /// Sets the window's content constraints.
-  final void Function(BoxConstraints constraints) setConstraints;
+  final ValueChanged<BoxConstraints> setConstraints;
 
   /// The smallest content size at Actual Size.
   final Size minimum;

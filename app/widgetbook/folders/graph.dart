@@ -630,7 +630,7 @@ Widget _withClearance(double clearance, Widget child) => Builder(
 
 /// Each fixture is built once, and checked once in debug builds: a fixture that fails a hard invariant is a recording
 /// or generator bug, never patched in the view.
-RecordedGraphLayout _fixture(String name, RecordedGraphLayout Function() build) => _fixtures.putIfAbsent(name, () {
+RecordedGraphLayout _fixture(String name, ValueGetter<RecordedGraphLayout> build) => _fixtures.putIfAbsent(name, () {
   final RecordedGraphLayout layout = build();
   assert(() {
     final List<LayoutViolation> violations = checkLayoutInvariants(layout);
@@ -940,7 +940,7 @@ class _MinimapDemo extends StatelessWidget {
   final GraphViewOptions options;
 
   /// The layout of a request; the design recordings when null.
-  final GraphLayout Function(GraphRequest request)? layoutOf;
+  final GraphLayoutReply? layoutOf;
 
   @override
   Widget build(BuildContext context) => viewModelFactory(
@@ -962,7 +962,7 @@ class _MinimapDemoModel extends ChangeNotifier {
   /// The minimap demo's shell.
   final shell = ShellController();
   final _model = GraphViewModel();
-  GraphLayout Function(GraphRequest request)? _layoutOf;
+  GraphLayoutReply? _layoutOf;
   // The last layout answered: a given [_MinimapDemo.layoutOf]'s "now" is half a day after its newest day.
   GraphLayout? _last;
   String? _revset;
@@ -979,7 +979,7 @@ class _MinimapDemoModel extends ChangeNotifier {
   GraphViewModel follow({
     required String revset,
     required GraphMode mode,
-    required GraphLayout Function(GraphRequest request)? layoutOf,
+    required GraphLayoutReply? layoutOf,
   }) {
     _layoutOf = layoutOf;
     final String? old = _revset;
@@ -1290,11 +1290,11 @@ class _DemoDetails implements GraphDetails {
   /// A hunk of color-words lines in [_colorWords]' notation; its ranges and counts follow from the lines.
   static Hunk _hunk(List<String> specs, {String? symbol}) {
     final lines = <HunkLine>[for (final String spec in specs) _colorWords(spec)];
-    Set<int> changed(int? Function(HunkLine) side) => <int>{
+    Set<int> changed(HunkLineSide side) => <int>{
       for (final HunkLine line in lines)
         if (line.kind != HunkLineKind.context && side(line) != null) side(line)!,
     };
-    ({int start, int end}) range(int? Function(HunkLine) side) {
+    ({int start, int end}) range(HunkLineSide side) {
       final numbers = <int>[for (final HunkLine line in lines) ?side(line)];
       final int start = numbers.isEmpty ? 0 : numbers.first - 1;
       return (start: start, end: numbers.isEmpty ? start : numbers.reduce(math.max));

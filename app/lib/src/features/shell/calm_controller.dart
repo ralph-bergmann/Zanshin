@@ -28,7 +28,7 @@ class CalmController extends ChangeNotifier implements ValueListenable<CalmPhase
   static const double threshold = 30;
 
   /// Whether a text field inside the inspector has focus, asked once as a phase starts.
-  bool Function()? decideInspectorPinned;
+  ValueGetter<bool>? decideInspectorPinned;
 
   CalmPhase _value = CalmPhase.rest;
   var _sum = 0.0;

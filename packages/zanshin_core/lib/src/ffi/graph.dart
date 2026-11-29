@@ -583,9 +583,12 @@ final class GraphTopologyView {
   }
 }
 
+/// The node at [index] of a list sorted by node.
+typedef _NodeAt = int Function(int index);
+
 /// The first index in `[0, length)` whose node is `>= node` (the list is sorted
 /// by node).
-int _lowerBound(int length, int Function(int) nodeAt, int node) {
+int _lowerBound(int length, _NodeAt nodeAt, int node) {
   var lo = 0;
   var hi = length;
   while (lo < hi) {

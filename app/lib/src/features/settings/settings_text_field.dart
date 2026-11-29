@@ -2,8 +2,18 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
+
+/// Writes [text]; true when it landed.
+typedef SettingsTextCommit = Future<bool> Function(String text);
+
+/// The error of [text], or null when it may be written.
+typedef SettingsTextValidate = Future<String?> Function(String text);
+
+/// Registers [owner]'s pending write, [flush], for the window's close.
+typedef SettingsFlushRegister = void Function(Object owner, AsyncCallback flush);
 
 /// A Settings text field (I1): it writes on ↩ or when it loses focus — only when its text differs from [value], the
 /// last value read, or the last it wrote. [validate] may refuse the text (its error shows, nothing is written). Its
@@ -31,10 +41,10 @@ class SettingsTextField extends StatefulWidget {
   final String? value;
 
   /// Writes the text; true when it landed.
-  final Future<bool> Function(String text) onCommit;
+  final SettingsTextCommit onCommit;
 
   /// The text's error, or null when it may be written.
-  final Future<String?> Function(String text)? validate;
+  final SettingsTextValidate? validate;
 
   /// The last failed write's error.
   final String? error;
@@ -43,10 +53,10 @@ class SettingsTextField extends StatefulWidget {
   final String label;
 
   /// Registers the pending write for the window's close.
-  final void Function(Object owner, Future<void> Function() flush) register;
+  final SettingsFlushRegister register;
 
   /// Removes it again.
-  final void Function(Object owner) unregister;
+  final ValueChanged<Object> unregister;
 
   /// Whether the text is mono.
   final bool mono;
@@ -146,8 +156,8 @@ class _SettingsTextFieldController extends ChangeNotifier {
   /// Writes the text through [onCommit] when it differs from the last value read or written and [validate] (if any)
   /// does not refuse it.
   Future<void> commit({
-    required Future<String?> Function(String text)? validate,
-    required Future<bool> Function(String text) onCommit,
+    required SettingsTextValidate? validate,
+    required SettingsTextCommit onCommit,
   }) async {
     final String draft = text.text;
     if (draft == _last || _committing) {

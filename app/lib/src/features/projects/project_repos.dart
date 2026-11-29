@@ -36,7 +36,7 @@ abstract interface class ProjectRepos {
 /// [progress] and calls [cancel]; the [ProjectRepos] adapter [attach]es the network call to it.
 class CloneTicket extends ChangeNotifier {
   double? _progress;
-  Future<void> Function()? _cancel;
+  AsyncCallback? _cancel;
   var _cancelled = false;
 
   /// The clone's completion in `[0, 1]`, or null before its first progress event.
@@ -46,7 +46,7 @@ class CloneTicket extends ChangeNotifier {
   bool get cancelled => _cancelled;
 
   /// Connects the running call: its [progress] events and its [cancel]. A cancel asked before this runs at once.
-  void attach({required Stream<ProgressEvent> progress, required Future<void> Function() cancel}) {
+  void attach({required Stream<ProgressEvent> progress, required AsyncCallback cancel}) {
     _cancel = cancel;
     progress.listen((event) {
       _progress = event.progress;
@@ -157,8 +157,8 @@ Future<ProjectStatus> statusFrom({
   required ConflictState conflict,
   required bool hasFileChanges,
   required Iterable<TopologyRef> headRefs,
-  required Future<Iterable<Bookmark>> Function() bookmarks,
-  required Future<Iterable<String>> Function() pushRemotes,
+  required ValueGetter<Future<Iterable<Bookmark>>> bookmarks,
+  required ValueGetter<Future<Iterable<String>>> pushRemotes,
 }) async {
   final ProjectStatus local = statusOf(conflict: conflict, hasFileChanges: hasFileChanges);
   if (local != ProjectStatus.clean) {

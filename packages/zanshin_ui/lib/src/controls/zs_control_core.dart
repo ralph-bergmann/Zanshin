@@ -11,6 +11,9 @@ import '../zs_strings.dart';
 import 'zs_focus_ring.dart';
 import 'zs_tooltip.dart';
 
+/// Builds the painted control for its current [status].
+typedef ZsControlStatusBuilder = Widget Function(BuildContext context, ZsControlStatus status);
+
 /// The one state core every Zs control takes its states from (story 11.11 item 1; RC §4): a
 /// `FocusableActionDetector`, a `WidgetStatesController`, a `MouseRegion` and one `Semantics` node, about the 40
 /// lines Material's `WidgetStateMixin` would be, but in the widgets layer.
@@ -67,7 +70,7 @@ class ZsControlCore extends StatefulWidget {
   });
 
   /// Builds the painted control for the current status.
-  final Widget Function(BuildContext context, ZsControlStatus status) builder;
+  final ZsControlStatusBuilder builder;
 
   /// The control's role, label, value and flags; the core adds enabled, the reason, the tooltip and the tap.
   final SemanticsProperties semantics;

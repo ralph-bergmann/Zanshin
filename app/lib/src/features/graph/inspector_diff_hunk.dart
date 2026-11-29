@@ -21,6 +21,15 @@ import 'inspector_check_reveal.dart';
 import 'inspector_diff_view.dart';
 import 'inspector_flat_button.dart';
 
+/// Whether a part of a diff is picked.
+typedef HunkPartPicked = bool Function(HunkKey part);
+
+/// Opens part of the unchanged [gap] as [how] says.
+typedef DiffGapExpandCallback = void Function(DiffUnchangedRow gap, DiffGapExpand how);
+
+/// A right-click on a diff line: its new-side number [line] and the pointer's [global] position.
+typedef DiffLineMenuRequest = void Function(int line, Offset global);
+
 /// One hunk (DS components/content/DiffHunk): its color-words lines (Story 5.10), unified (a left and a right
 /// line-number column) or side by side (two clipped cells per row, each with its number, whole lines rebuilt by
 /// [pairSideBySide]), with no header (Story 10.43). Unified, the lines scroll sideways with the whole file ([pin]): the
@@ -114,7 +123,7 @@ class InspectorDiffHunk extends StatelessWidget {
   final InspectorHunkLifted? lifted;
 
   /// Opens part of an unchanged gap; null: gap rows show their count only.
-  final void Function(DiffUnchangedRow gap, DiffGapExpand how)? onExpand;
+  final DiffGapExpandCallback? onExpand;
 
   /// The unchanged gaps being read, by [DiffUnchangedRow.key]: their controls do nothing meanwhile.
   final Set<int> reading;
@@ -132,7 +141,7 @@ class InspectorDiffHunk extends StatelessWidget {
   final ValueChanged<int?>? onGripPart;
 
   /// A right-click on a line (Story 10.39): its new-side number ([diffNewLineOf]) and the pointer; null: none.
-  final void Function(int line, Offset global)? onLineMenu;
+  final DiffLineMenuRequest? onLineMenu;
 
   /// The hunk.
   final Hunk hunk;
@@ -157,7 +166,7 @@ class InspectorDiffHunk extends StatelessWidget {
   final DiffPin pin;
 
   /// Whether a part is picked; null: no part checkboxes.
-  final bool Function(HunkKey part)? partPicked;
+  final HunkPartPicked? partPicked;
 
   /// Toggles a part's pick.
   final ValueChanged<HunkKey>? onPartToggled;
@@ -228,7 +237,7 @@ class _HunkPicks {
   final List<List<HunkKey>>? parts;
 
   /// Whether a part is picked; null: no part checkboxes.
-  final bool Function(HunkKey part)? partPicked;
+  final HunkPartPicked? partPicked;
 
   /// Toggles a part's pick.
   final ValueChanged<HunkKey>? onPartToggled;

@@ -10,6 +10,9 @@ import 'package:zanshin_shell/zanshin_shell.dart';
 
 final _log = Logger('zanshin.window');
 
+/// Builds the window root from the native [chrome] report, null while there is none.
+typedef WindowChromeWidgetBuilder = Widget Function(BuildContext context, WindowChrome? chrome);
+
 /// Builds its window root with the window's chrome report: full screen and the standard window buttons' block, as
 /// `zanshin_shell` measures them for this widget's Flutter view (Story 11.4).
 ///
@@ -26,7 +29,7 @@ class WindowChromeBuilder extends StatelessWidget {
   final WindowChromeWatch watch;
 
   /// Builds the window root from the report, null while there is none.
-  final Widget Function(BuildContext context, WindowChrome? chrome) builder;
+  final WindowChromeWidgetBuilder builder;
 
   @override
   Widget build(BuildContext context) {

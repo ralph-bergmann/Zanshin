@@ -14,6 +14,9 @@ import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'file_mask_matcher.dart';
 
+/// Builds the file masks anchor; [open] is true while the popover shows.
+typedef FileMasksAnchorBuilder = Widget Function(BuildContext context, bool open);
+
 /// Hosts the masks popover on the widget [builder] returns (the host pattern of the graph's View options):
 /// a [RawMenuAnchor] on [controller] — anyone holding it opens the popover here — 6 below the anchor, left edges
 /// aligned, kept 8 inside the window. Esc and a click outside close it; Esc gives the focus back to what had it when
@@ -40,7 +43,7 @@ class FileMasksAnchor extends StatefulWidget {
   final MenuController controller;
 
   /// The anchor; its `open` is true while the popover shows.
-  final Widget Function(BuildContext context, bool open) builder;
+  final FileMasksAnchorBuilder builder;
 
   @override
   State<FileMasksAnchor> createState() => _FileMasksAnchorState();

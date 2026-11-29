@@ -97,7 +97,7 @@ class GraphMoveSheet extends StatefulWidget {
   final GraphDrops? drops;
 
   /// `jj bookmark list --all-remotes` (or the tags in its shape); without it the list stays reading.
-  final Future<List<Bookmark>> Function()? read;
+  final ValueGetter<Future<List<Bookmark>>>? read;
 
   /// Runs with the picked move.
   final ValueChanged<GraphAction> onConfirm;
@@ -334,7 +334,7 @@ class _MoveSheetController extends ChangeNotifier {
   }
 
   /// Attaches the list, follows it and starts the read through [read].
-  void start(Future<List<Bookmark>> Function()? read) {
+  void start(ValueGetter<Future<List<Bookmark>>>? read) {
     attach();
     list.addListener(_listChanged);
     unawaited(_load(read));
@@ -488,7 +488,7 @@ class _MoveSheetController extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> _load(Future<List<Bookmark>> Function()? read) async {
+  Future<void> _load(ValueGetter<Future<List<Bookmark>>>? read) async {
     if (read == null) {
       return;
     }

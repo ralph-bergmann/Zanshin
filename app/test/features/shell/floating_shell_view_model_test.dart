@@ -2,6 +2,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart';
 import 'package:zanshin/src/features/shell/floating_shell_view_model.dart';
@@ -31,7 +32,7 @@ void main() {
 
   /// Counts the store's changes: `update` notifies synchronously, before its file write, so the assertions never wait
   /// on the disk.
-  int Function() countWrites(SettingsStore settings) {
+  ValueGetter<int> countWrites(SettingsStore settings) {
     var writes = 0;
     void count() => writes++;
     settings.addListener(count);

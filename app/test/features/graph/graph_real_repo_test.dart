@@ -210,7 +210,7 @@ Finder _cardOf(String key) =>
     find.byWidgetPredicate((w) => w is GraphCard && w.layout.keyOf(w.node) == key, skipOffstage: false);
 
 /// Alternates real time and pumps until [done] holds, at most 15 s of real time.
-Future<void> _settle(WidgetTester tester, bool Function() done) async {
+Future<void> _settle(WidgetTester tester, ValueGetter<bool> done) async {
   final watch = Stopwatch()..start();
   while (!done() && watch.elapsed < const Duration(seconds: 15)) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));

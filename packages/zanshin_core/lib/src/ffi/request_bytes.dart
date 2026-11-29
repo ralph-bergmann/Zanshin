@@ -31,6 +31,12 @@ import 'ffi_buffer.dart';
 // change id, revset or path", "a git remote name or URL") lived only in the
 // copies.
 
+/// A call that reads a request's [length] bytes at [bytes], which stay valid only while it runs.
+typedef RequestBytesCall<T> = T Function(ffi.Pointer<ffi.Uint8> bytes, int length);
+
+/// An FFI call on the repository [handle] with a request's [length] bytes at [bytes]; answers the envelope token.
+typedef HandleRequestBytesCall = ffi.Pointer<ZanshinBuf> Function(int handle, ffi.Pointer<ffi.Uint8> bytes, int length);
+
 /// Copy [bytes] into a `malloc`-allocated `Pointer<Uint8>`, invoke [fn] with the
 /// pointer and byte length, and free the pointer afterward.
 ///
@@ -43,7 +49,7 @@ import 'ffi_buffer.dart';
 /// shape and is not something to rely on. Deliberately NOT special-cased to a
 /// `nullptr`: Rust would then answer `ffi.null_pointer`, which is a different
 /// observable outcome.
-T withRequestBytes<T>(Uint8List bytes, T Function(ffi.Pointer<ffi.Uint8>, int) fn) {
+T withRequestBytes<T>(Uint8List bytes, RequestBytesCall<T> fn) {
   final ffi.Pointer<ffi.Uint8> ptr = malloc.allocate<ffi.Uint8>(bytes.length);
   ptr.asTypedList(bytes.length).setAll(0, bytes);
   try {
@@ -109,5 +115,5 @@ Uint8List readToken(ffi.Pointer<ZanshinBuf> token) {
 /// the token before freeing it.
 Uint8List callWithRequest(
   Uint8List request,
-  ffi.Pointer<ZanshinBuf> Function(ffi.Pointer<ffi.Uint8>, int) call,
+  RequestBytesCall<ffi.Pointer<ZanshinBuf>> call,
 ) => withRequestBytes(request, (ptr, len) => readToken(call(ptr, len)));

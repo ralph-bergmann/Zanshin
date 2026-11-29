@@ -1152,6 +1152,9 @@ Iterable<PlatformMenuItem> _all(List<PlatformMenuItem> items) sync* {
   }
 }
 
+/// Builds the sync model over [graph].
+typedef _SyncOf = SyncModel Function(GraphViewModel graph);
+
 class _Rig {
   late final SettingsStore store;
   late final _Session session;
@@ -1258,7 +1261,7 @@ class _Rig {
   Future<void> bindGraph(
     WidgetTester tester, {
     ValueChanged<String>? squash,
-    SyncModel Function(GraphViewModel)? sync,
+    _SyncOf? sync,
   }) async {
     final ScriptedGraphSource source = this.source = ScriptedGraphSource(
       respond: (_) => keysLayout(<String>[_wc, _mid, _base], at: _wc),

@@ -10,6 +10,12 @@ import 'graph_layout.dart';
 
 final _log = Logger('zanshin.graph');
 
+/// Reads the content of [commitIds] at [operationId], keyed by commit id.
+typedef GraphContentFetch = Future<Map<String, GraphCommitContent>> Function(
+  String? operationId,
+  List<String> commitIds,
+);
+
 /// The card content cache and its page loader (Story 10.11), keyed by commit id so it survives reloads: a commit's
 /// content never changes, only which commits a layout shows.
 ///
@@ -20,7 +26,7 @@ class GraphContent extends ChangeNotifier {
   /// A cache filled through `fetch` (`GraphSource.content`).
   GraphContent(this._fetch);
 
-  final Future<Map<String, GraphCommitContent>> Function(String? operationId, List<String> commitIds) _fetch;
+  final GraphContentFetch _fetch;
 
   // shortcut: unbounded — 100k small entries are fine for one session; bound it if sessions grow past that.
   final _cache = <String, GraphCommitContent>{};

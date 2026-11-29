@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -18,7 +19,7 @@ class FakeGraphSearchSource implements GraphSearchSource {
   FakeGraphSearchSource(this.all, {this.latency = const Duration(milliseconds: 250)});
 
   /// The `all()` layout the lookups search.
-  final GraphLayout Function() all;
+  final ValueGetter<GraphLayout> all;
 
   /// How long an answer takes.
   final Duration latency;

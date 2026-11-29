@@ -75,7 +75,7 @@ class GraphSearchController extends ChangeNotifier {
     };
   }
 
-  static Future<T> _read<T>(Future<T> Function() call, T fallback) async {
+  static Future<T> _read<T>(ValueGetter<Future<T>> call, T fallback) async {
     try {
       return await call();
     } on ZanshinFfiException catch (error) {
@@ -133,7 +133,7 @@ class GraphSearchController extends ChangeNotifier {
   var _holding = false;
 
   /// How the field takes focus; the field sets it (null on dispose).
-  bool Function()? fieldFocus;
+  ValueGetter<bool>? fieldFocus;
 
   String? _preparedOp;
   var _bookmarks = const <Bookmark>[];

@@ -346,7 +346,7 @@ void main() {
       final (ProjectSession session, ActiveGraph activeGraph) = await mount(tester, remotes);
       final sync = activeGraph.value!.sync! as SyncModel;
       // The store's writes started in the fake zone: alternate real time and pumps until [done].
-      Future<void> settle(bool Function() done) async {
+      Future<void> settle(ValueGetter<bool> done) async {
         final watch = Stopwatch()..start();
         while (!done() && watch.elapsed < const Duration(seconds: 10)) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));

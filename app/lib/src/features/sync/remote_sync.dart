@@ -217,14 +217,17 @@ class PushRequest {
   );
 }
 
+/// Reads the config value [name]; null when it is not set.
+typedef ConfigValueRead = Future<String?> Function(String name);
+
 /// [RemoteSync] over the open repository's handle; `config` reads one config name's effective value as TOML (the
 /// environment's `configList`).
 class RepoRemoteSync implements RemoteSync {
   /// The remotes of the repository [_open] returns the handle of (read at each call, as the project's handle is).
   RepoRemoteSync(this._open, {required this._config});
 
-  final RepoHandle Function() _open;
-  final Future<String?> Function(String name) _config;
+  final ValueGetter<RepoHandle> _open;
+  final ConfigValueRead _config;
 
   RepoHandle get _handle => _open();
 

@@ -4,6 +4,12 @@ import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 
+/// The count of the revset [expression].
+typedef RevsetCountReply = RevsetCount Function(String expression);
+
+/// The answer to a find of [expression] with at most [limit] changes.
+typedef FoundChangesReply = FoundChanges Function(String expression, int limit);
+
 /// A [GraphSearchSource] a test scripts: counts from [count], finds from [find] (either may throw), and records every
 /// call.
 class FakeGraphSearchSource implements GraphSearchSource {
@@ -17,10 +23,10 @@ class FakeGraphSearchSource implements GraphSearchSource {
   final contentCalls = <List<String>>[];
 
   /// The count of an expression; 0 by default.
-  RevsetCount Function(String expression) count = (_) => const RevsetCount(n: 0, capped: false, error: null);
+  RevsetCountReply count = (_) => const RevsetCount(n: 0, capped: false, error: null);
 
   /// The answer to a find; nothing by default.
-  FoundChanges Function(String expression, int limit) find = (_, _) =>
+  FoundChangesReply find = (_, _) =>
       const FoundChanges(entries: <FoundChange>[], truncated: false, warnings: <ZanshinWarning>[]);
 
   /// The bookmarks.

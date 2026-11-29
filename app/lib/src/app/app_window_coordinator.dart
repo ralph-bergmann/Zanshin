@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
@@ -24,6 +25,12 @@ import 'boot/zanshin_boot_sequence.dart';
 final _log = Logger('zanshin.window');
 
 bool _defaultFolderExists(String path) => Directory(path).existsSync();
+
+/// Builds the Projects window's content, whose `onOpened` is [onOpened].
+typedef ProjectsWindowBuilder = Widget Function(ValueChanged<ProjectOpened> onOpened);
+
+/// Whether a folder exists at [path].
+typedef FolderExists = bool Function(String path);
 
 /// Which window shows when (Story 11.12 item 7; decisions 16.13, 16.15, 16.16, 16.42 f; 11.5's and 11.6's design
 /// updates): the launch window, the switch between Projects and the one project window, the project window's red
@@ -75,21 +82,21 @@ class AppWindowCoordinator implements AppWindowActions {
   final SettingsWindowState settingsState;
 
   /// The project window's content: its root over `HomePage`.
-  final Widget Function() buildProject;
+  final ValueGetter<Widget> buildProject;
 
   /// The Projects window's content: its root over the Projects content, whose `onOpened` is the given callback.
-  final Widget Function(ValueChanged<ProjectOpened> onOpened) buildProjects;
+  final ProjectsWindowBuilder buildProjects;
 
   /// The jj log Configurations window's content (Story 10.22): its root over the window.
-  final Widget Function() buildRevsetConfigs;
+  final ValueGetter<Widget> buildRevsetConfigs;
 
   /// The Push window's content (Story 11.31): its root over the window, showing the project window's Push sheet.
   final ValueGetter<Widget> buildPush;
 
   /// The Settings window's content (Story 11.7): its root over the window, showing [settingsState].
-  final Widget Function() buildSettings;
+  final ValueGetter<Widget> buildSettings;
 
-  final bool Function(String path) _folderExists;
+  final FolderExists _folderExists;
   final MethodChannel _channel;
 
   /// Completes once the first window is up and the coordinator has reconciled.
@@ -295,7 +302,7 @@ class AppWindowCoordinator implements AppWindowActions {
 
   /// Opens the window [key] showing what [build] makes, or brings it forward when it is open. The content is built
   /// once, before the window: the window manager calls a window's builder again whenever any window opens or closes.
-  Future<void> _show(String key, String title, Widget Function() build, {DialogWindowSpec? dialog}) {
+  Future<void> _show(String key, String title, ValueGetter<Widget> build, {DialogWindowSpec? dialog}) {
     // An open window keeps its content; openOrActivate then only brings it forward and never builds.
     final Widget content = windows.isOpen(key) ? const SizedBox.shrink() : build();
     return windows.openOrActivate(key: key, title: title, builder: (_) => content, dialog: dialog);
@@ -316,7 +323,7 @@ class AppWindowCoordinator implements AppWindowActions {
 
   Widget _projectsContent() => AppWindowActionsScope(actions: this, child: buildProjects(_openedInProjects));
 
-  Future<void> _serial(Future<void> Function() task) {
+  Future<void> _serial(AsyncCallback task) {
     final Future<void> result = _queue.then((_) => task());
     // WHY: keep the chain alive after a failure — the error reaches this task's caller through `result`.
     _queue = result.then<void>((_) {}, onError: (Object _) {});

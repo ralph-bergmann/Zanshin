@@ -136,7 +136,7 @@ void main() {
       late BuildContext single;
       late BuildContext nested;
       late BuildContext own;
-      Widget probe(void Function(BuildContext) keep) => Builder(
+      Widget probe(ValueChanged<BuildContext> keep) => Builder(
         builder: (context) {
           keep(context);
           return const SizedBox();

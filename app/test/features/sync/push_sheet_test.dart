@@ -29,7 +29,7 @@ import '../../helpers/shell_host.dart';
 
 /// Story 11.8's island and sheet in a floating shell over a fake port.
 class _Rig {
-  _Rig({void Function(FakeRemoteSync sync)? configure, RemotePollSetting poll = RemotePollSetting.off}) {
+  _Rig({ValueChanged<FakeRemoteSync>? configure, RemotePollSetting poll = RemotePollSetting.off}) {
     configure?.call(sync);
     model = SyncModel(
       sync: sync,
@@ -108,7 +108,7 @@ class _PushWindowStandIn extends StatelessWidget {
 void main() {
   setUpIconRegistry();
 
-  Future<_Rig> open(WidgetTester tester, {void Function(FakeRemoteSync sync)? configure}) async {
+  Future<_Rig> open(WidgetTester tester, {ValueChanged<FakeRemoteSync>? configure}) async {
     useShellWindow(tester);
     final rig = _Rig(
       configure: (sync) {
@@ -453,7 +453,7 @@ void main() {
 
     /// Ralph's repository: `fresh` new (the bare push skips it, naming it pushes it) and `main` beside an untracked
     /// `main@origin` (refused named, too) — tracked once the fake saw the Track.
-    GitPushResult Function(PushRequest) ralph(FakeRemoteSync sync) => (request) {
+    PushAnswer ralph(FakeRemoteSync sync) => (request) {
       final bool tracked = sync.log.contains('track main@origin');
       return pushResult(<String, List<PushRef>>{
         'origin': <PushRef>[

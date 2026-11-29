@@ -45,6 +45,9 @@ Future<GraphHarness> pumpChain(WidgetTester tester, {Offset scroll = const Offse
   return g;
 }
 
+/// The view's insets at the animation value [t].
+typedef _InsetsAt = EdgeInsets Function(double t);
+
 void main() {
   group('(j) anchoring', () {
     testWidgets('a reload that adds a head keeps every card in place, and only entering nodes get a new element', (
@@ -253,7 +256,7 @@ void main() {
   });
 
   group('live insets (2026-10-16)', () {
-    Future<void> drive(WidgetTester tester, GraphHarness g, EdgeInsets Function(double t) insets) async {
+    Future<void> drive(WidgetTester tester, GraphHarness g, _InsetsAt insets) async {
       final Map<String, Offset> before = onScreen(tester, g);
       expect(before, isNotEmpty);
       for (var step = 1; step <= 20; step++) {

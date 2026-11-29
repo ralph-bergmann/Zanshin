@@ -7,6 +7,7 @@
 import 'dart:async';
 import 'dart:ui' show AppExitType;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
@@ -107,8 +108,8 @@ class AppWindows {
   /// way counts for the exit rule.
   final _creating = <String, ({Future<WindowEntry> future, bool keepsAppAlive})>{};
 
-  final _closeHandlers = <String, Future<void> Function()>{};
-  final _guards = <Future<bool> Function()>[];
+  final _closeHandlers = <String, AsyncCallback>{};
+  final _guards = <ValueGetter<Future<bool>>>[];
   final _attached = Completer<void>();
 
   /// The registry [WindowManager] owns — see [attach].
@@ -331,7 +332,7 @@ class AppWindows {
 
   /// Runs [handler] instead of destroying the window [key] when the user asks to close it (the red button); null
   /// restores the default, which destroys it.
-  void setCloseHandler(String key, Future<void> Function()? handler) {
+  void setCloseHandler(String key, AsyncCallback? handler) {
     if (handler == null) {
       _closeHandlers.remove(key);
     } else {
@@ -340,14 +341,14 @@ class AppWindows {
   }
 
   /// Adds [guard] to what [mayClose] asks; the returned callback removes it again.
-  VoidCallback addCloseGuard(Future<bool> Function() guard) {
+  VoidCallback addCloseGuard(ValueGetter<Future<bool>> guard) {
     _guards.add(guard);
     return () => _guards.remove(guard);
   }
 
   /// Asks every close guard in the order they were added and answers false at the first that refuses.
   Future<bool> mayClose() async {
-    for (final guard in List<Future<bool> Function()>.of(_guards)) {
+    for (final guard in List<ValueGetter<Future<bool>>>.of(_guards)) {
       if (!await guard()) {
         return false;
       }

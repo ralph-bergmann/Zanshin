@@ -3,6 +3,13 @@
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/widgets.dart';
 
+/// Builds the child for whether the pointer is over it ([hovered]) and whether it is held down ([pressed]).
+typedef ZsHoverPressWidgetBuilder = Widget Function(
+  BuildContext context, {
+  required bool hovered,
+  required bool pressed,
+});
+
 /// Hands [builder] whether the pointer is over its result (`hovered`) and whether the primary button is down on it
 /// (`pressed`), for rows and small buttons that paint their own hover and press looks; both end with this element.
 ///
@@ -20,7 +27,7 @@ class ZsHoverPressBuilder extends StatefulWidget {
   const ZsHoverPressBuilder({required this.builder, this.cursor = MouseCursor.defer, this.onTap, super.key});
 
   /// Builds the child for the current hover and press.
-  final Widget Function(BuildContext context, {required bool hovered, required bool pressed}) builder;
+  final ZsHoverPressWidgetBuilder builder;
 
   /// The cursor over the child.
   final MouseCursor cursor;

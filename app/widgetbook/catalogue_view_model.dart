@@ -7,7 +7,7 @@ import 'package:inject_flutter/inject_flutter.dart';
 /// A [ViewModelFactory] whose view model [create] makes: the catalogue's stand-in for the factory inject.dart
 /// generates. The [ViewModelBuilder] it returns calls [create] once, when it is first built, and disposes the model
 /// with itself.
-ViewModelFactory<T> catalogueViewModelFactory<T extends ChangeNotifier>(T Function() create) =>
+ViewModelFactory<T> catalogueViewModelFactory<T extends ChangeNotifier>(ValueGetter<T> create) =>
     ({required builder, key, init, loading, error, child}) =>
         // WHY: build_runner does not read app/widgetbook, so the catalogue has no generated factory;
         // no accepted reason, for Ralph.
@@ -27,7 +27,7 @@ ViewModelFactory<T> catalogueViewModelFactory<T extends ChangeNotifier>(T Functi
 class _CatalogueViewModel<T> implements Provider<T> {
   const _CatalogueViewModel(this._create);
 
-  final T Function() _create;
+  final ValueGetter<T> _create;
 
   @override
   T get() => _create();

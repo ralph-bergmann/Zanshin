@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 
+import 'package:flutter/foundation.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:logging/logging.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -25,10 +26,10 @@ typedef BootValues = ({SettingsStore settings, IconRegistry icons, ZanshinWorker
 /// Claude's proposal (Story 11.1).
 Future<BootValues> loadBootValues(
   BootProgress progress, {
-  Future<SettingsStore> Function() openSettings = SettingsStore.open,
-  Future<void> Function() adoptShellEnvironment = _adoptShellEnvironment,
-  Future<IconRegistry> Function() loadIcons = IconRegistry.load,
-  Future<ZanshinWorker> Function() startWorker = ZanshinWorker.start,
+  ValueGetter<Future<SettingsStore>> openSettings = SettingsStore.open,
+  AsyncCallback adoptShellEnvironment = _adoptShellEnvironment,
+  ValueGetter<Future<IconRegistry>> loadIcons = IconRegistry.load,
+  ValueGetter<Future<ZanshinWorker>> startWorker = ZanshinWorker.start,
 }) async {
   final AppLocalizations strings = platformStrings();
   progress.log(strings.bootLoadingSettings);

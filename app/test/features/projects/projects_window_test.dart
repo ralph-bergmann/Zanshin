@@ -2230,7 +2230,7 @@ class _Rig {
   late ProjectSession session;
 
   /// Runs when the content reports an open, after it is recorded in [opened].
-  void Function(ProjectOpened outcome)? whenOpened;
+  ValueChanged<ProjectOpened>? whenOpened;
 
   late Widget _content;
 
@@ -2299,7 +2299,7 @@ class _Rig {
   /// is fsync'd and chained, so under the full gate's parallel load one can take seconds.
   /// The dart:core `Stopwatch` reads real time here: fake_async fakes timers, microtasks and
   /// `package:clock`, not `Stopwatch` (a `clock.stopwatch()` would never advance in this loop).
-  Future<void> settle(bool Function() done) async {
+  Future<void> settle(ValueGetter<bool> done) async {
     final watch = Stopwatch()..start();
     while (!done() && watch.elapsed < _settleBudget) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));

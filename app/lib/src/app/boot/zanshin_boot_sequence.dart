@@ -25,6 +25,9 @@ const splashFadeOut = Duration(milliseconds: 200);
 
 final _log = Logger('zanshin.bootstrap');
 
+/// Boots the app, reporting through [progress], and answers the first window.
+typedef BootRun = Future<BootFirstWindow> Function(BootProgress progress);
+
 /// Runs the asynchronous boot and opens the app's windows around it.
 ///
 /// The boot function given to [run] starts before any window exists and races
@@ -97,13 +100,13 @@ class ZanshinBootSequence implements BootProgress {
 
   /// Starts [boot], which reports through this sequence and answers the first window; completes once the first app
   /// window is up and a splash, if there was one, is gone (the window's `onShown` may still run).
-  Future<void> run(Future<BootFirstWindow> Function(BootProgress progress) boot) {
+  Future<void> run(BootRun boot) {
     _delayTimer = Timer(splashIndicatorDelay, _showSplash);
     unawaited(_boot(boot));
     return _done.future;
   }
 
-  Future<void> _boot(Future<BootFirstWindow> Function(BootProgress progress) boot) async {
+  Future<void> _boot(BootRun boot) async {
     BootFirstWindow first;
     try {
       first = await boot(this);
@@ -191,7 +194,7 @@ class ZanshinBootSequence implements BootProgress {
 
   /// Runs the first window's [onShown] apart from [run], which completes once the window is up; its failure is
   /// logged, the window stays.
-  Future<void> _runOnShown(Future<void> Function() onShown) async {
+  Future<void> _runOnShown(AsyncCallback onShown) async {
     try {
       await onShown();
     } catch (error, stackTrace) {
@@ -223,7 +226,7 @@ class BootFirstWindow {
   final BootWindowKind kind;
 
   /// Runs after the window was presented; null for nothing.
-  final Future<void> Function()? onShown;
+  final AsyncCallback? onShown;
 }
 
 /// The windows [ZanshinBootSequence] drives.

@@ -5,6 +5,10 @@ import 'dart:typed_data';
 
 import 'bindings.dart';
 
+/// The C signature of a function that takes one buffer [token]: `zanshin_buffer_free_token`, and the event sink
+/// Rust calls with each event.
+typedef NativeTokenCallback = ffi.Void Function(ffi.Pointer<ZanshinBuf> token);
+
 /// Dart-side owner of a FlatBuffers buffer that crossed the FFI boundary.
 ///
 /// Rust allocates the buffer and returns a `Pointer<ZanshinBuf>` token via
@@ -52,8 +56,9 @@ final class FfiBuffer implements ffi.Finalizable {
   // bindings.dart makes its address available via the .addressOf getter.
   // We use ffi.Native.addressOf to retrieve it without instantiating a
   // DynamicLibrary.
-  static final ffi.Pointer<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ZanshinBuf>)>> _freeTokenFnPtr =
-      ffi.Native.addressOf(zanshin_buffer_free_token);
+  static final ffi.Pointer<ffi.NativeFunction<NativeTokenCallback>> _freeTokenFnPtr = ffi.Native.addressOf(
+    zanshin_buffer_free_token,
+  );
 
   // One finalizer instance per isolate (static). The token passed to
   // attach() is the raw Pointer<Void> (cast from Pointer<ZanshinBuf>), which

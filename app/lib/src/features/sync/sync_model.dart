@@ -74,9 +74,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final RemoteSync _sync;
   final GraphViewModel _graph;
   final ShellToasts _toasts;
-  final RemotePollSetting Function() _pollSetting;
+  final ValueGetter<RemotePollSetting> _pollSetting;
   final Listenable? _pollChanged;
-  final PushChangeTarget? Function()? _changeTarget;
+  final ValueGetter<PushChangeTarget?>? _changeTarget;
   final SyncRun? _syncing;
   final ProjectRefresh? _refresh;
   // Its toasts that may still show: several can, in the stack.
@@ -451,7 +451,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   );
 
   /// [read]'s names; none when it fails (`jj.not_a_git_repo`, a closed handle).
-  Future<List<String>> _read(String what, Future<List<String>> Function() read) async {
+  Future<List<String>> _read(String what, ValueGetter<Future<List<String>>> read) async {
     try {
       return await read();
     } on ZanshinFfiException catch (error) {
@@ -537,7 +537,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     }
   }
 
-  ShellToastEntry _pushFailedEntry(String Function(AppLocalizations strings) detail) => ShellToastEntry(
+  ShellToastEntry _pushFailedEntry(LocalizedText detail) => ShellToastEntry(
     tone: ZsToastTone.error,
     kind: ShellToastKind.syncPushFailed,
     build: (context, dismiss) {

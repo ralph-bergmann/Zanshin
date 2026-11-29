@@ -49,6 +49,9 @@ class _RecordingWindows extends AppWindows {
   }
 }
 
+/// Wraps a catalogue [window] in what a test needs above it.
+typedef _WindowWrap = Widget Function(Widget window);
+
 void main() {
   setUpIconRegistry();
   late RecordingShell shell;
@@ -66,7 +69,7 @@ void main() {
     String path,
     String button, {
     ActiveWindowTracker? tracker,
-    Widget Function(Widget window)? wrap,
+    _WindowWrap? wrap,
   }) async {
     useCatalogueWindow(tester);
     final windows = _RecordingWindows();

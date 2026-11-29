@@ -98,6 +98,9 @@ abstract interface class MatrixCell {
   T own<T extends ChangeNotifier>(T notifier);
 }
 
+/// Builds the control in a matrix [cell].
+typedef MatrixCellBuilder = Widget Function(MatrixCell cell);
+
 /// One row of the matrix: a variant named [name] ([spec] under it) shown in the [states] it has.
 class MatrixRow {
   /// A row.
@@ -113,7 +116,7 @@ class MatrixRow {
   final List<MatrixState> states;
 
   /// The control in a cell.
-  final Widget Function(MatrixCell cell) build;
+  final MatrixCellBuilder build;
 }
 
 /// The DS state matrix: a 150 px name column, then one column of [columnWidth] per state any row has.
@@ -213,7 +216,7 @@ class _MatrixCell extends StatelessWidget {
   const _MatrixCell({required this.viewModelFactory, required this.builder});
 
   final ViewModelFactory<_MatrixCellModel> viewModelFactory;
-  final Widget Function(MatrixCell cell) builder;
+  final MatrixCellBuilder builder;
 
   @override
   Widget build(BuildContext context) => viewModelFactory(builder: (context, cell, _) => builder(cell));
@@ -254,12 +257,15 @@ Widget _live(Widget child) => Center(
   child: Padding(padding: const EdgeInsets.all(24), child: child),
 );
 
+/// Builds a control from its [value]; [set] changes it.
+typedef _ValueBuilder<T> = Widget Function(T value, ValueChanged<T> set);
+
 /// A control with state of its own: [builder] gets the value and a setter.
 class _Stateful<T> extends StatelessWidget {
   const _Stateful({required this.viewModelFactory, required this.builder, super.key});
 
   final ViewModelFactory<_Value<T>> viewModelFactory;
-  final Widget Function(T value, ValueChanged<T> set) builder;
+  final _ValueBuilder<T> builder;
 
   @override
   Widget build(BuildContext context) =>
@@ -1100,12 +1106,15 @@ class _OpenMenuModel extends ChangeNotifier {
   }
 }
 
+/// Builds a menu anchor that opens [menu].
+typedef _MenuBuilder = Widget Function(ZsMenuController menu);
+
 /// A live control with a menu: [builder] gets the menu's controller.
 class _WithMenu extends StatelessWidget {
   const _WithMenu({required this.viewModelFactory, required this.builder});
 
   final ViewModelFactory<_MenuModel> viewModelFactory;
-  final Widget Function(ZsMenuController menu) builder;
+  final _MenuBuilder builder;
 
   @override
   Widget build(BuildContext context) => viewModelFactory(builder: (context, model, _) => builder(model.menu));

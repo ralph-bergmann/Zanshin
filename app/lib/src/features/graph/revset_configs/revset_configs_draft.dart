@@ -138,7 +138,7 @@ class RevsetConfigsDraft extends ChangeNotifier {
   }
 
   /// Replaces the selected configuration with [change]'s result.
-  void edit(RevsetConfiguration Function(RevsetConfiguration current) change) {
+  void edit(SettingsChange<RevsetConfiguration> change) {
     final int i = currentIndex;
     if (i < 0) {
       return;

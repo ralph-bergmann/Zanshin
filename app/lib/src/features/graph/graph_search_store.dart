@@ -69,7 +69,7 @@ class ProjectSearchStore implements GraphSearchStore {
     _write((p) => p.copyWith(recentSearches: <String>[for (final GraphRecent r in recent) r.encode()]));
   }
 
-  void _write(ProjectEntry Function(ProjectEntry entry) change) => unawaited(
+  void _write(SettingsChange<ProjectEntry> change) => unawaited(
     _store
         .update(
           (s) => s.copyWith(

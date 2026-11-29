@@ -101,13 +101,13 @@ class GraphView extends StatefulWidget {
   final InspectorViewModel? inspectorModel;
 
   /// `jj bookmark list --all-remotes`, read by the bookmark popover for Track / Untrack (Story 10.15).
-  final Future<List<Bookmark>> Function()? bookmarks;
+  final ValueGetter<Future<List<Bookmark>>>? bookmarks;
 
   /// The bookmark popover's Delete through the project's delete flow (Story 10.44).
   final GraphDeleteBookmark? deleteBookmark;
 
   /// `jj tag list --all-remotes` as bookmark-shaped rows, read by the tag popover (Story 10.45).
-  final Future<List<Bookmark>> Function()? tags;
+  final ValueGetter<Future<List<Bookmark>>>? tags;
 
   /// The tag popover's Delete… through the project's delete flow (Story 10.45).
   final GraphDeleteBookmark? deleteTag;

@@ -125,7 +125,7 @@ GraphLayout bookmarkLayout(GraphRequest request, {List<String> extra = const <St
 /// The graph, its search, the delete flow and the list over [source] (a [ListModel.tag] for [RefKind.tag]), wired as
 /// the project window wires them; the flow's pushes land in [pushes].
 class BookmarkRig {
-  BookmarkRig(this.source, {GraphLayout Function(GraphRequest request)? respond, RefKind kind = RefKind.bookmark}) {
+  BookmarkRig(this.source, {GraphLayoutReply? respond, RefKind kind = RefKind.bookmark}) {
     graphSource.respond = respond ?? bookmarkLayout;
     search = GraphSearchController(model: graph, source: FakeGraphSearchSource(), store: store);
     graph.init(graphSource, actions: actions, clock: () => DateTime.utc(2026, 11), revset: search.revset);

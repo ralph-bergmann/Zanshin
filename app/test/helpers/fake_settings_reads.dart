@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -111,7 +112,7 @@ class FakeSettingsReads implements SettingsRepoReads {
   Future<List<RevsetMember>> revsetMembers(String revset) async =>
       members[revset] ?? (throw const ZanshinFfiException('jj.revset_resolution_error', 'unscripted'));
 
-  Future<List<ZanshinWarning>> _verb(String call, void Function() apply, [List<ZanshinWarning>? warnings]) async {
+  Future<List<ZanshinWarning>> _verb(String call, VoidCallback apply, [List<ZanshinWarning>? warnings]) async {
     verbs.add(call);
     await verbGate?.future;
     final ZanshinFfiException? error = verbError;

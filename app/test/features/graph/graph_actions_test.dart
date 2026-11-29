@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
@@ -61,7 +62,7 @@ class _Counting implements GraphSource {
 }
 
 /// Waits (real time) until [done] holds, at most 10 s.
-Future<void> until(bool Function() done) async {
+Future<void> until(ValueGetter<bool> done) async {
   for (var i = 0; i < 500 && !done(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 
-import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
@@ -212,7 +211,7 @@ Uint8List _trackRequest(
   List<String> names,
   List<String> remotes,
   fbs.RequestKind kind,
-  ffi.Pointer<ZanshinBuf> Function(int, ffi.Pointer<ffi.Uint8>, int) wrapper,
+  HandleRequestBytesCall wrapper,
 ) {
   rejectInteriorNuls(names, 'names');
   rejectInteriorNuls(remotes, 'remotes');

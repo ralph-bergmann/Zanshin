@@ -56,15 +56,14 @@ void main() {
   }
 
   /// A widget test on a started rig, torn down before the binding checks its timers.
-  void toastTest(String description, Future<void> Function(WidgetTester tester) body) =>
-      testWidgets(description, (tester) async {
-        await start(tester);
-        await body(tester);
-        await tester.pumpWidget(const SizedBox.shrink());
-        binding.dispose();
-        model.dispose();
-        toasts.dispose();
-      });
+  void toastTest(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+    await start(tester);
+    await body(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    binding.dispose();
+    model.dispose();
+    toasts.dispose();
+  });
 
   /// Runs [action] and lets its toast enter.
   Future<void> run(WidgetTester tester, GraphAction action) async {

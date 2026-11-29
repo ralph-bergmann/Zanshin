@@ -180,8 +180,11 @@ List<String> headLabels(List<RevsetMember> members) {
   return labels.toList();
 }
 
+/// The label of the [count] names left out of a list.
+typedef MoreLabel = String Function(int count);
+
 /// [names] cut to [cap], then [more] of the rest's count as the last item.
-List<String> nameList(List<String> names, int cap, String Function(int count) more) =>
+List<String> nameList(List<String> names, int cap, MoreLabel more) =>
     names.length <= cap ? names : <String>[...names.take(cap), more(names.length - cap)];
 
 /// The text of a TOML string value ([toml] as `jj config list` reads it: a basic `"…"`, a literal `'…'` or a

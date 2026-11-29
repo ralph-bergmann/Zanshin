@@ -23,6 +23,16 @@ import 'inspector_loading_code.dart';
 import 'inspector_path_label.dart';
 import 'project_files.dart' show announceCopied;
 
+/// Builds the context menu of a diff line, given by its new-side number [line].
+typedef DiffLineMenu = List<ZsMenuEntry> Function(BuildContext context, int line);
+
+/// Reads a file's unchanged lines whose left number − 1 lies in [start] to [end] (0-based, half-open), as the diff
+/// prints them as context.
+typedef HunkLinesRead = Future<List<HunkLine>> Function(int start, int end);
+
+/// The number of [line] on one side of the diff; null when the line has none there.
+typedef HunkLineSide = int? Function(HunkLine line);
+
 /// The focused file's diff block (Story 10.24; DS components/content/DiffView, content.css:22-46): the code well with
 /// a bar (the path, the layout toggle, Viewed) over its hunks, the refusal text or a one-line placeholder; a viewed
 /// file folds into one green row whose click unfolds it and clears Viewed. Without [onViewedChanged] there is no Viewed
@@ -94,7 +104,7 @@ class InspectorDiffView extends StatelessWidget {
 
   /// The context menu of a line (Story 10.39), built when it opens for the line's new-side number ([diffNewLineOf]);
   /// null: no menu.
-  final List<ZsMenuEntry> Function(BuildContext context, int line)? lineMenu;
+  final DiffLineMenu? lineMenu;
 
   /// The whitespace mode the menu checks (Story 10.33).
   final DiffWhitespaceSetting whitespace;
@@ -123,14 +133,14 @@ class InspectorDiffView extends StatelessWidget {
 
   /// Reads the file's unchanged lines whose left number − 1 lies in `start` to `end` (0-based, half-open), as the diff
   /// prints them as context (Story 10.43): what a gap row opens. Null: gap rows show their count only.
-  final Future<List<HunkLine>> Function(int start, int end)? readLines;
+  final HunkLinesRead? readLines;
 
   /// The revision [readLines] reads at (the inspector: commit and whitespace mode). When it changes while the diff's
   /// fingerprint and ranges stay, every open gap reads its lines again and stays as far open; null: never changes.
   final Object? linesRevision;
 
   /// Whether a part (a section) is picked; null: no part checkboxes.
-  final bool Function(HunkKey part)? partPicked;
+  final HunkPartPicked? partPicked;
 
   /// Toggles a part's pick.
   final ValueChanged<HunkKey>? onPartToggled;
@@ -619,7 +629,7 @@ List<DiffBlock> diffBlocks(FileDiff exact, FileDiff ignoring) {
       for (var p = 0; p < parts.length; p++)
         for (final int section in parts[p]) section: p,
     };
-    int distinct(int? Function(HunkLine line) side) => <int>{
+    int distinct(HunkLineSide side) => <int>{
       for (final HunkLine line in lines[b])
         if (_isChange(line)) ?side(line),
     }.length;
@@ -1351,11 +1361,11 @@ class _DiffBody extends StatefulWidget {
   final DiffLayoutSetting layout;
   final bool wordMarks;
   final bool bounded;
-  final Future<List<HunkLine>> Function(int start, int end)? readLines;
+  final HunkLinesRead? readLines;
   final Object? linesRevision;
-  final bool Function(HunkKey part)? partPicked;
+  final HunkPartPicked? partPicked;
   final ValueChanged<HunkKey>? onPartToggled;
-  final List<ZsMenuEntry> Function(BuildContext context, int line)? lineMenu;
+  final DiffLineMenu? lineMenu;
   final InspectorPartSource? partSource;
   final InspectorHunkLifted? lifted;
 
@@ -1430,7 +1440,7 @@ class _DiffBodyController extends ChangeNotifier {
     required Object? oldRevision,
     required Object? revision,
     required bool parts,
-    required Future<List<HunkLine>> Function(int start, int end)? read,
+    required HunkLinesRead? read,
   }) {
     // The fingerprint ignores line numbers: a reload that only shifts the hunks moves every gap too.
     final bool moved =
@@ -1501,7 +1511,7 @@ class _DiffBodyController extends ChangeNotifier {
   Future<void> expand(
     DiffUnchangedRow gap,
     DiffGapExpand how,
-    Future<List<HunkLine>> Function(int start, int end) read,
+    HunkLinesRead read,
   ) async {
     if (reading.contains(gap.key)) {
       return;
@@ -1548,7 +1558,7 @@ class _DiffBodyController extends ChangeNotifier {
 
   /// Reads the open gap at [key] again over its range through [read] and keeps its [open] extent; meanwhile its old
   /// lines show and its controls are inert. A refusal, an empty read or no [read] closes it.
-  Future<void> _reread(int key, DiffGapOpen open, Future<List<HunkLine>> Function(int start, int end)? read) async {
+  Future<void> _reread(int key, DiffGapOpen open, HunkLinesRead? read) async {
     final int? end = open.lines.lastOrNull?.left;
     if (read == null || end == null) {
       gaps.remove(key);
@@ -1595,7 +1605,7 @@ int _digitsOf(FileDiff diff, FileDiff? ignoring) {
 void _openLineMenu(
   BuildContext body,
   _DiffBodyController controller,
-  List<ZsMenuEntry> Function(BuildContext context, int line) lineMenu,
+  DiffLineMenu lineMenu,
   int line,
   Offset global,
 ) {

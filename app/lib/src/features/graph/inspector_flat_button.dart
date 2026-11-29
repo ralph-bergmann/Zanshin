@@ -4,6 +4,9 @@ import 'package:flutter/rendering.dart' show SemanticsProperties;
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+/// Paints the button in [status].
+typedef InspectorFlatButtonBuilder = Widget Function(ZsControlStatus status);
+
 /// A flat button on [ZsControlCore]: a click or ↩ / Space runs [onPressed]; [builder] paints it per state.
 class InspectorFlatButton extends StatelessWidget {
   /// The button reading [label].
@@ -27,7 +30,7 @@ class InspectorFlatButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   /// Paints the button in a state.
-  final Widget Function(ZsControlStatus status) builder;
+  final InspectorFlatButtonBuilder builder;
 
   /// A checkbox role with this value; null for a button.
   final bool? checked;

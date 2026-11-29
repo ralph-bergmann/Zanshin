@@ -481,7 +481,7 @@ List<Bookmark> _rows() => <Bookmark>[
   remoteRow('release/1.5.x', 'origin', 'hid', tracked: false, synced: false),
 ];
 
-Future<BookmarkRig> _rig(List<Bookmark> rows, {GraphLayout Function(GraphRequest request)? respond}) async {
+Future<BookmarkRig> _rig(List<Bookmark> rows, {GraphLayoutReply? respond}) async {
   final rig = BookmarkRig(FakeBookmarkListSource(rows), respond: respond);
   addTearDown(rig.dispose);
   await pumpEventQueue();

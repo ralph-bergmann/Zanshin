@@ -12,6 +12,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../features/graph/active_graph.dart';
 import '../../features/graph/graph_actions.dart';
+import '../../features/graph/graph_card_menu.dart' show GraphActionFor;
 import '../../features/graph/graph_layout.dart';
 import '../../features/graph/graph_preferences.dart';
 import '../../features/graph/graph_view_model.dart';
@@ -186,7 +187,7 @@ class AppMenuModel extends ChangeNotifier {
     return focus == null ? null : () => Actions.maybeInvoke(focus, intent);
   }
 
-  static VoidCallback _run(Future<Object?> Function() action) =>
+  static VoidCallback _run(ValueGetter<Future<Object?>> action) =>
       () => unawaited(
         action().catchError((Object error, StackTrace stackTrace) {
           _log.severe('A menu command failed', error, stackTrace);
@@ -281,7 +282,7 @@ class AppMenuModel extends ChangeNotifier {
     final int? atNode = layout?.workingCopyIndex;
     final bool targetIsAt = target != null && atNode != null && layout!.keyOf(atNode) == target;
     final String? named = target == null ? null : targetName(model!, target);
-    VoidCallback? change(GraphAction Function(String id) action, {bool notOnAt = false}) =>
+    VoidCallback? change(GraphActionFor action, {bool notOnAt = false}) =>
         target == null || (notOnAt && targetIsAt) ? null : _run(() => model!.run(action(target)));
 
     // Undo and Redo: a text field first, else Zanshin's own operation.

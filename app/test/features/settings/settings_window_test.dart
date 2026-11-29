@@ -334,7 +334,7 @@ void main() {
 
     // The General tab of [rig]'s window alone, its editors detected by [editors], over a view model of its own: the
     // window's goes with the window, and the editor's choice lives in the view model.
-    Future<void> pumpGeneral(WidgetTester tester, _Rig rig, List<String> Function() editors) async {
+    Future<void> pumpGeneral(WidgetTester tester, _Rig rig, ValueGetter<List<String>> editors) async {
       final SettingsViewModel window = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab)).vm;
       final vm = SettingsViewModel.withReads(
         store: window.store,

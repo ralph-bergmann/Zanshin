@@ -2,6 +2,9 @@
 
 import 'events.dart';
 
+/// Asks the worker to cancel a network call; completes once the worker has processed the request.
+typedef NetworkCancel = Future<void> Function();
+
 /// One running network call — a fetch, clone or push (Story 9.52), or a
 /// remote-change poll (Story 9.24), whose [progress] never emits.
 ///
@@ -27,7 +30,7 @@ final class NetworkOperation<T> {
   /// events (git reports a push's progress mostly as text).
   final Stream<ProgressEvent> progress;
 
-  final Future<void> Function() _cancel;
+  final NetworkCancel _cancel;
 
   /// Asks the worker to cancel the call; completes once the worker has
   /// processed the request. A no-op after [result] completed or after the

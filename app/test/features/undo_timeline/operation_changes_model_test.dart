@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -46,7 +47,7 @@ void main() {
   Future<void> withView(
     WidgetTester tester,
     FakeOperationChangesSource changes,
-    Future<void> Function() body, {
+    AsyncCallback body, {
     int row = 1,
   }) async {
     useShellWindow(tester);

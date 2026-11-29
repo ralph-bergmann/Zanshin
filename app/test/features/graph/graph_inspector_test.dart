@@ -206,7 +206,7 @@ class _Details implements GraphDetails {
   ZanshinFfiException? refuse;
   ActionOutcome squash = _available;
   ActionOutcome absorb = _available;
-  void Function()? onShow;
+  VoidCallback? onShow;
 
   /// The refusal of the reads at `-b` / `-w`.
   ZanshinFfiException? refuseIgnored;
@@ -216,7 +216,7 @@ class _Details implements GraphDetails {
   int? context = 3;
   var contextFromRepo = false;
   ZanshinFfiException? refuseContextWrite;
-  void Function()? afterContextWrite;
+  VoidCallback? afterContextWrite;
 
   /// What `splitLegacyBookmarks` answers; [refuseLegacy] refuses it. [legacyReads] counts the reads.
   bool? legacy = true;
@@ -581,7 +581,7 @@ void main() {
     final Finder copied = find.byWidgetPredicate((w) => w is ZsTooltipBubble && w.message == 'Copied');
 
     /// Answers the clipboard write with [onCopy] (which may throw); null restores the platform channel.
-    void clipboard(WidgetTester tester, void Function(String text)? onCopy) =>
+    void clipboard(WidgetTester tester, ValueChanged<String>? onCopy) =>
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
           onCopy == null

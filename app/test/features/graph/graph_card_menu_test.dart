@@ -499,10 +499,10 @@ void main() {
 
     Future<void> pump(
       WidgetTester tester, {
-      Future<List<Bookmark>> Function()? bookmarks,
+      ValueGetter<Future<List<Bookmark>>>? bookmarks,
       AppWindowActions? windowActions,
       GraphDeleteBookmark? deleteBookmark,
-      Future<List<Bookmark>> Function()? tags,
+      ValueGetter<Future<List<Bookmark>>>? tags,
       GraphDeleteBookmark? deleteTag,
       GraphTagUnsigned? tagUnsigned,
       bool textShortcuts = false,

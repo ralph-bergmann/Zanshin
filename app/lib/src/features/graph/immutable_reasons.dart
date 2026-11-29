@@ -72,7 +72,7 @@ class ImmutableReasons {
   ImmutableReasons({required this.readAlias, required this.counts});
 
   /// The effective `revset-aliases."immutable_heads()"` text, or null when it is unset.
-  final Future<String?> Function() readAlias;
+  final ValueGetter<Future<String?>> readAlias;
 
   /// `revsetCounts` at an operation.
   final ImmutableReasonCounts counts;

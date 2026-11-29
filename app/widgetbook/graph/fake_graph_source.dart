@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -54,7 +55,7 @@ class FakeGraphSource implements GraphSource {
   }
 
   /// The layout of a request.
-  final GraphLayout Function(GraphRequest request) layoutOf;
+  final GraphLayoutReply layoutOf;
 
   /// How long a content page takes.
   final Duration contentLatency;
@@ -64,7 +65,7 @@ class FakeGraphSource implements GraphSource {
 
   /// The layout `show` reads a commit's real parents from (a revset holding them all, e.g. `all()`'s recording); a
   /// commit it lacks, or no [parentsLayout], refuses `jj.not_found`.
-  GraphLayout Function()? parentsLayout;
+  ValueGetter<GraphLayout>? parentsLayout;
 
   @override
   Stream<RepoEvent> get events => const Stream<RepoEvent>.empty();

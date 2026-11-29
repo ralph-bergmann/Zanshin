@@ -402,11 +402,14 @@ List<String> branchFailures(LayoutInput g, GraphGridView r) {
   return fails;
 }
 
+/// Records one invariant: fails with [message] when [ok] is false.
+typedef _Check = void Function(bool ok, String message);
+
 /// §7.3 I5 for `free` (amended 2026-10-01 and 2026-10-31, Story 4.16): `day` buckets only, values
 /// strictly ascending, start ≤ end, end_k + U ≤ start_{k+1} (the band around a divider is
 /// card-free), every non-root node inside the bucket of its clamped T's day, start / end its
 /// members' min / max y, and no bucket iff no non-root node.
-void _freeDayBuckets(LayoutInput g, GraphGridView r, List<int> tt, void Function(bool, String) check) {
+void _freeDayBuckets(LayoutInput g, GraphGridView r, List<int> tt, _Check check) {
   final int count = r.bucketCount;
   for (var b = 0; b < count; b++) {
     check(r.bucketKinds[b] == GraphGridView.bucketKindDay, 'I5 free: bucket $b kind');

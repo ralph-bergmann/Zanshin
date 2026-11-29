@@ -34,11 +34,14 @@ Offset graphGapCalloutPosition(Offset point, Size size, Rect area) {
 int graphGapCommitNode(GraphLayout layout, int node) =>
     layout.isStackNode(node) ? layout.runMembersOf(layout.runOf(node)!).first : node;
 
+/// Reads `jj show` of [commitId].
+typedef GraphShowChange = Future<ShowEntry> Function(String commitId);
+
 /// A stub [gap]'s hidden parents in [layout]: one [show] of its commit, keeping the parents [layout] does not show.
 Future<List<String>> graphGapHiddenParents(
   GraphLayout layout,
   GraphGap gap,
-  Future<ShowEntry> Function(String commitId) show,
+  GraphShowChange show,
 ) {
   final Future<List<String>> hidden = show(layout.commitIdOf(graphGapCommitNode(layout, gap.node))).then(
     (entry) => <String>[

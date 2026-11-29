@@ -2,8 +2,12 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+
+/// What a push of [request] answers.
+typedef PushAnswer = GitPushResult Function(PushRequest request);
 
 /// [RemoteSync] for the sync tests (Story 11.8): scripted remotes, a log of every call (`fetch`, `changes <remote>`,
 /// and each push's command, a dry run with ` --dry-run`), gates that hold a fetch, a poll or a real push, and
@@ -28,7 +32,7 @@ class FakeRemoteSync implements RemoteSync {
   var config = const PushConfig();
 
   /// What a fetch answers.
-  GitFetchResult Function() fetchAnswer = fetchResult;
+  ValueGetter<GitFetchResult> fetchAnswer = fetchResult;
 
   /// While set, a fetch waits for it.
   Completer<void>? fetchGate;
@@ -40,12 +44,12 @@ class FakeRemoteSync implements RemoteSync {
   Completer<void>? changesGate;
 
   /// What a push answers (a dry run too).
-  GitPushResult Function(PushRequest request) pushAnswer = (_) => pushResult(const <String, List<PushRef>>{});
+  PushAnswer pushAnswer = (_) => pushResult(const <String, List<PushRef>>{});
 
   /// While set, a real push waits for it.
   Completer<void>? pushGate;
 
-  late void Function(ProgressEvent event) _emit;
+  late ValueChanged<ProgressEvent> _emit;
 
   /// While set, a track fails with it.
   ZanshinFfiException? trackError;
@@ -147,7 +151,7 @@ class FakeRemoteSync implements RemoteSync {
     });
   }
 
-  NetworkOperation<T> _operation<T>(Future<T> Function() run) {
+  NetworkOperation<T> _operation<T>(ValueGetter<Future<T>> run) {
     final controller = StreamController<ProgressEvent>();
     _emit = controller.add;
     // Not awaited: a progress stream nobody listens to never finishes closing.

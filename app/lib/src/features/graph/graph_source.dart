@@ -8,6 +8,7 @@ import '../projects/project_repos.dart';
 import '../projects/projects_environment.dart';
 import 'backend_graph_layout.dart';
 import 'graph_actions.dart';
+import 'graph_content.dart' show GraphContentFetch;
 import 'graph_layout.dart';
 
 final _log = Logger('zanshin.graph');
@@ -33,6 +34,9 @@ abstract interface class GraphSource {
   /// `jj show <commitId>` (Story 9.6): a gap's real parents (Story 10.19).
   Future<ShowEntry> show(String commitId);
 }
+
+/// Answers a layout [request] with its layout; tests and the catalogue pass one in place of the worker.
+typedef GraphLayoutReply = GraphLayout Function(GraphRequest request);
 
 /// One layout request (Story 10.5 item 2): the revset and the view's mode, plus the jj parameters passed through
 /// explicitly (FR-JJ-17) — `prioritize` and `shortPrefixes` pre-filled from `logDefaults()`, `anchors` from
@@ -410,8 +414,8 @@ class RepoGraphSearchSource implements GraphSearchSource {
   RepoGraphSearchSource(this._repo, {required this._userEmail, required this._content});
 
   final ProjectRepo _repo;
-  final Future<String?> Function() _userEmail;
-  final Future<Map<String, GraphCommitContent>> Function(String? operationId, List<String> commitIds) _content;
+  final ValueGetter<Future<String?>> _userEmail;
+  final GraphContentFetch _content;
 
   @override
   Future<RevsetCounts> revsetCounts(String operationId, List<String> expressions, {required int cap}) =>

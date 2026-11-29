@@ -2,6 +2,9 @@
 
 import 'package:flutter/widgets.dart';
 
+/// Builds a layer; [closing] is true while it leaves.
+typedef ZsPresenceBuilder = Widget Function(BuildContext context, bool closing);
+
 /// Keeps a layer mounted while its exit plays (DS components/controls/Presence.jsx:5-16): while [open] it builds
 /// [builder] with `closing: false`; when [open] turns false it keeps building it with `closing: true` for [exit],
 /// then unmounts it. Opening again within the exit cancels it, and the child stays mounted.
@@ -23,7 +26,7 @@ class ZsPresence extends StatelessWidget {
   final Duration exit;
 
   /// Builds the layer; `closing` is true while it leaves.
-  final Widget Function(BuildContext context, bool closing) builder;
+  final ZsPresenceBuilder builder;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(

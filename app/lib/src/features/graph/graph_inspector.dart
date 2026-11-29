@@ -4300,7 +4300,7 @@ class _ChangesController extends ChangeNotifier {
     KeyEvent event,
     List<InspectorListRow> rows,
     InspectorViewModel model, {
-    required void Function(String path) copy,
+    required ValueChanged<String> copy,
   }) {
     if ((event is! KeyDownEvent && event is! KeyRepeatEvent) || rows.isEmpty) {
       return KeyEventResult.ignored;
@@ -5298,6 +5298,9 @@ class _ComposerController extends ChangeNotifier {
   }
 }
 
+/// Picks one count, added or removed, from a file's line [stat].
+typedef _StatPart = int Function(({int added, int removed}) stat);
+
 /// The composer's content of [data] in [model] for the [composer] controller; [blocked] says why the run is disabled.
 class _ComposerBody extends StatelessWidget {
   const _ComposerBody({
@@ -5345,7 +5348,7 @@ class _ComposerBody extends StatelessWidget {
     // A file's ± in the selected part: its picked sections' (all of it when whole); in the rest: the remainder.
     Widget count(List<String> files, {required bool chosen}) {
       final bool sums = model.hasSummary;
-      int part(String p, int Function(({int added, int removed}) stat) of) {
+      int part(String p, _StatPart of) {
         final FileDiff? file = model.summaryOf(p);
         final int whole = of((added: file?.added ?? 0, removed: file?.removed ?? 0));
         final int picked = all ? whole : of(model.pickedStat(p));

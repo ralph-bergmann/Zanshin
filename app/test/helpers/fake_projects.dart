@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/projects/project_repos.dart';
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
@@ -52,7 +53,7 @@ class FakeProjectRepos implements ProjectRepos {
   Completer<void>? openGate;
 
   /// Runs during each reading, before it answers (a test emits a change from inside one).
-  void Function(FakeProjectRepo repo)? onRead;
+  ValueChanged<FakeProjectRepo>? onRead;
 
   /// While set, a reading waits for it before it answers.
   Completer<void>? readGate;

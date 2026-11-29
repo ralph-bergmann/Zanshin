@@ -114,8 +114,11 @@ void main() {
   });
 }
 
+/// Builds a root, with whatever sits above it, around [probe].
+typedef _RootBuilder = Widget Function(Widget probe);
+
 /// Pumps [root] (with whatever sits above it) and returns a context below the root.
-Future<BuildContext> _probe(WidgetTester tester, Widget Function(Widget probe) root) async {
+Future<BuildContext> _probe(WidgetTester tester, _RootBuilder root) async {
   late BuildContext probe;
   await tester.pumpWidget(
     root(

@@ -71,7 +71,7 @@ class SettingsRig {
   List<String>? codeFamilies = const ['Monaco', 'Menlo'];
 
   /// Reads the families instead of [codeFamilies] when set; set before [pump].
-  Future<List<String>?> Function()? codeFontReader;
+  ValueGetter<Future<List<String>?>>? codeFontReader;
 
   /// The code style a window root would provide (null: none, so `ZsType.code`); set before [pump].
   TextStyle? codeStyle;

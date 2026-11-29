@@ -68,6 +68,12 @@ class _Actions implements AppWindowActions {
   Future<void> openSettings({SettingsTarget? target}) async => settings.add(target);
 }
 
+/// Wraps the [home] page in what a test needs above it.
+typedef _HomeWrap = Widget Function(Widget home);
+
+/// Runs on the [session] before the home page is pumped.
+typedef _BeforeHome = Future<void> Function(ProjectSession session);
+
 void main() {
   setUpIconRegistry();
   setUpTestWorker();
@@ -84,9 +90,9 @@ void main() {
   Future<ProjectSession> pumpHome(
     WidgetTester tester, {
     ZsAppearance appearance = const ZsAppearance(),
-    Widget Function(Widget home)? wrap,
+    _HomeWrap? wrap,
     FakeProjectRepos? repos,
-    Future<void> Function(ProjectSession session)? before,
+    _BeforeHome? before,
     GraphSourceOf? graphSources,
     RefListSourceOf? refListSources,
   }) async {
@@ -112,7 +118,7 @@ void main() {
   /// The wait is bounded by [_settleBudget] of real time, not by a number of polls: each write is fsync'd and
   /// chained, so under the full gate's parallel load one can take seconds. The dart:core `Stopwatch` reads real
   /// time here: fake_async fakes timers, microtasks and `package:clock`, not `Stopwatch`.
-  Future<void> settle(WidgetTester tester, bool Function() done) async {
+  Future<void> settle(WidgetTester tester, ValueGetter<bool> done) async {
     final watch = Stopwatch()..start();
     while (!done() && watch.elapsed < _settleBudget) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));

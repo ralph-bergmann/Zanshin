@@ -96,7 +96,7 @@ void main() {
     Future<void> pump(
       WidgetTester tester, {
       bool tag = false,
-      Future<List<Bookmark>> Function()? read,
+      ValueGetter<Future<List<Bookmark>>>? read,
       GraphDrops? drops,
       String target = _z,
       GraphUnsignedRead? unsigned,
@@ -417,12 +417,15 @@ void main() {
   });
 }
 
+/// The outcome of the move to [name]; null when there is none.
+typedef _OutcomeOf = ActionOutcome? Function(String name);
+
 /// Answers every bookmark move by [answer] for its name; records each call.
 class _Drops implements GraphDrops {
   _Drops(this.answer);
   final calls = <(DropSource, List<DropLocation>)>[];
 
-  ActionOutcome? Function(String name) answer;
+  _OutcomeOf answer;
   Completer<void>? gate;
 
   @override

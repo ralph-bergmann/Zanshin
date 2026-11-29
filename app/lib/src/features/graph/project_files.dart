@@ -197,7 +197,7 @@ class ProjectFiles {
   final StartProcess start;
 
   /// The environment a program starts with, its `PATH` the one searched.
-  final Map<String, String> Function() environment;
+  final ValueGetter<Map<String, String>> environment;
 
   /// The chosen editor: null for none, a launcher of [editorLaunchers], else a custom command.
   String? get editor => settings.value.general.editor;

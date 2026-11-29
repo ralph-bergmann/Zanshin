@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
@@ -198,7 +199,7 @@ class FolderDropDispatcher {
 
   /// Runs a platform call and reports a failure instead of throwing it into
   /// the widget tree.
-  Future<void> _report(String action, int viewId, Future<void> Function() call) async {
+  Future<void> _report(String action, int viewId, AsyncCallback call) async {
     try {
       await call();
     } catch (error, stack) {

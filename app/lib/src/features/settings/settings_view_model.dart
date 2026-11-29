@@ -80,7 +80,7 @@ class SettingsViewModel extends ChangeNotifier {
   /// The Immutable commits page's "Add bookmark" menu.
   final immutableAddMenu = ZsMenuController();
 
-  final _flushes = <Object, Future<void> Function()>{};
+  final _flushes = <Object, AsyncCallback>{};
 
   var _disposed = false;
   ProjectRepo? _repo;
@@ -419,14 +419,14 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   /// Registers [flush], [owner]'s pending write, for the window's close.
-  void registerFlush(Object owner, Future<void> Function() flush) => _flushes[owner] = flush;
+  void registerFlush(Object owner, AsyncCallback flush) => _flushes[owner] = flush;
 
   /// Removes [owner]'s pending write.
   void unregisterFlush(Object owner) => _flushes.remove(owner);
 
   /// Runs every pending write (a valid one writes, an invalid one is dropped).
   Future<void> flushPending() async {
-    for (final flush in List<Future<void> Function()>.of(_flushes.values)) {
+    for (final flush in List<AsyncCallback>.of(_flushes.values)) {
       try {
         await flush();
         // One failing write must not keep the window from closing; it is logged and the others still run.
@@ -437,7 +437,7 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   /// Writes [change] to the store; a failed write keeps the value for the session (the store logs it).
-  void updatePreferences(AppSettings Function(AppSettings settings) change) =>
+  void updatePreferences(SettingsChange<AppSettings> change) =>
       unawaited(store.update(change).onError<Object>((_, _) {}));
 
   /// Persists the theme [mode]; every window's root follows the store, the native window chrome through
@@ -460,7 +460,7 @@ class SettingsViewModel extends ChangeNotifier {
   }
 
   /// The editor launchers [detect] finds; it runs once per page, when the Editor group first builds.
-  List<String> editorsFound(List<String> Function() detect) => _editorsFound ??= detect();
+  List<String> editorsFound(ValueGetter<List<String>> detect) => _editorsFound ??= detect();
 
   /// General's Editor chose Custom ([custom]) or another choice.
   void chooseEditorCustom({required bool custom}) {

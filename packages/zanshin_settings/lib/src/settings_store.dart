@@ -20,6 +20,9 @@ part 'project_states.dart';
 
 final _log = Logger('zanshin.settings');
 
+/// Returns the settings value [current] with one change applied.
+typedef SettingsChange<T> = T Function(T current);
+
 /// In-memory cache of [AppSettings] backed by one JSON file.
 ///
 /// The file is read once in [load]; every [update] replaces the cached value,
@@ -113,7 +116,7 @@ class SettingsStore implements ValueListenable<AppSettings> {
   /// Completes when the write has finished. A failed write completes with the
   /// error while [value] keeps the new settings. A [change] that returns the
   /// current value is a no-op: no notification, no write.
-  Future<void> update(AppSettings Function(AppSettings current) change) {
+  Future<void> update(SettingsChange<AppSettings> change) {
     final AppSettings next = change(_notifier.value);
     if (next == _notifier.value) {
       return Future<void>.value();

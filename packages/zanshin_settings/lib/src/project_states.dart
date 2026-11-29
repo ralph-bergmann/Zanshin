@@ -175,7 +175,7 @@ class ProjectStateStore implements ValueListenable<ProjectState> {
 
   /// Applies [change] to [value], notifies listeners synchronously and queues a write; the returned future completes
   /// when it has finished, never with an error. A [change] that returns the current value is a no-op.
-  Future<void> update(ProjectState Function(ProjectState current) change) {
+  Future<void> update(SettingsChange<ProjectState> change) {
     final ProjectState next = change(_notifier.value);
     if (next == _notifier.value) {
       return Future<void>.value();

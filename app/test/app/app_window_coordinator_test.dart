@@ -171,7 +171,7 @@ class _Rig {
   ///
   /// The wait is bounded by [_untilBudget] of real time, not by a number of polls: each settings write is fsync'd
   /// and chained, so under the full gate's parallel load one can take seconds.
-  Future<void> until(bool Function() done) async {
+  Future<void> until(ValueGetter<bool> done) async {
     final watch = Stopwatch()..start();
     while (!done() && watch.elapsed < _untilBudget) {
       await Future<void>.delayed(const Duration(milliseconds: 5));

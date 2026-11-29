@@ -9,6 +9,9 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import '../../l10n/strings.dart';
 import 'shell_empty_island.dart';
 
+/// Wraps the widget [child] of the top bar's [group].
+typedef TopBarDecorator = Widget Function(TopBarGroup group, Widget child);
+
 /// The top bar Place · View · Action (epics.md Story 11.3 item 3; DS ui_kits/desktop/kit.css:32-33, :62; readme.md:84).
 ///
 /// The caller places it at `--chrome-first-x` … `--chrome-inset` from the right, at `--chrome-bar-y`, `--chrome-h`
@@ -48,7 +51,7 @@ class ShellTopBar extends StatelessWidget {
   final FocusNode? viewFocus;
 
   /// Wraps each group's widget.
-  final Widget Function(TopBarGroup group, Widget child) decorate;
+  final TopBarDecorator decorate;
 
   @override
   Widget build(BuildContext context) {

@@ -64,13 +64,13 @@ class GraphCardMenu extends StatelessWidget {
   final InspectorViewModel? inspector;
 
   /// `jj bookmark list --all-remotes` for the bookmark popover.
-  final Future<List<Bookmark>> Function()? bookmarks;
+  final ValueGetter<Future<List<Bookmark>>>? bookmarks;
 
   /// The project's delete flow for a bookmark.
   final GraphDeleteBookmark? deleteBookmark;
 
   /// `jj tag list --all-remotes` for the tag popover, as bookmark-shaped rows.
-  final Future<List<Bookmark>> Function()? tags;
+  final ValueGetter<Future<List<Bookmark>>>? tags;
 
   /// The project's delete flow for a tag.
   final GraphDeleteBookmark? deleteTag;
@@ -102,6 +102,9 @@ sealed class GraphSheetRequest {
   const GraphSheetRequest();
 }
 
+/// The action for the typed [text] on the change [id].
+typedef GraphTextAction = GraphAction Function(String text, String id);
+
 /// What the name sheet asks for (Story 10.15): its [title], the field's [label], the [confirm] verb, and the [action]
 /// the typed text makes on a change id (the short id for the shown command, the node key to run). With [refName]
 /// (Story 10.46) the field takes a bookmark or tag name: characters git refuses become `_`, and a broken whole-name rule
@@ -128,7 +131,7 @@ class GraphNameRequest extends GraphSheetRequest {
   final String confirm;
 
   /// The action for the typed text on the change `id`.
-  final GraphAction Function(String text, String id) action;
+  final GraphTextAction action;
 
   /// Whether the field takes a ref name (false: a revision, typed as is).
   final bool refName;
@@ -208,6 +211,9 @@ Future<GraphMoveCheck?> graphBookmarkMoveCheck(
   return null;
 }
 
+/// The action on the change [id].
+typedef GraphActionFor = GraphAction Function(String id);
+
 /// The card menu's rows for [node] (Story 10.15), a pure function of the layout: on a mutable change New change on
 /// top, Insert after, Insert before · Edit, Describe…, Squash into parent, Absorb into ancestors, Copy › · Revert,
 /// Abandon; on an immutable
@@ -235,7 +241,7 @@ List<ZsMenuEntry> graphCardMenuEntries(
   ZsMenuItem verb(
     String label,
     String icon,
-    GraphAction Function(String id) action, {
+    GraphActionFor action, {
     required String identifier,
     String? reason,
     bool danger = false,
@@ -419,7 +425,7 @@ List<ZsMenuEntry> graphBookmarkMenuEntries(
     bool mono = false,
     bool danger = false,
     List<ZsMenuEntry>? submenu,
-    Widget Function(Widget row)? wrap,
+    ZsMenuRowWrap? wrap,
   }) {
     final String? why = blocked ?? reason;
     return ZsMenuItem(
@@ -760,6 +766,12 @@ GraphNameRequest _createTagRequest(AppLocalizations strings) => GraphNameRequest
   tag: true,
 );
 
+/// Builds the menu entries of [node] in [layout].
+typedef _MenuEntries = List<ZsMenuEntry> Function(BuildContext context, GraphLayout layout, int node);
+
+/// The menu's subject line for [node] in [layout]; null shows none.
+typedef _MenuSubject = String? Function(BuildContext context, GraphLayout layout, int node);
+
 /// Shows a [ZsMenuAnchor] at a card's anchor box while [popover] shows a card: the shared part of the card menu and the
 /// bookmark popover hosts. The box sits in the host's [stack], whose render box the host resolves the anchor against;
 /// a zero-size box opens at the pointer. The menu's own close (outside press, Esc, a row) clears [open].
@@ -779,8 +791,8 @@ class _MenuHost extends StatelessWidget {
   final GlobalKey stack;
   final ValueNotifier<String?> open;
   final GraphViewModel model;
-  final List<ZsMenuEntry> Function(BuildContext context, GraphLayout layout, int node) entries;
-  final String? Function(BuildContext context, GraphLayout layout, int node)? subject;
+  final _MenuEntries entries;
+  final _MenuSubject? subject;
   final String identifier;
   final String semanticLabel;
 
@@ -856,7 +868,7 @@ class _NameSheetHost extends StatelessWidget {
 
   final _PopoverController popover;
   final GraphViewModel model;
-  final Future<List<Bookmark>> Function()? read;
+  final ValueGetter<Future<List<Bookmark>>>? read;
   final GraphTagUnsigned? tagUnsigned;
   final Widget child;
 
@@ -1032,14 +1044,14 @@ class _PopoverController extends ChangeNotifier {
   }
 
   /// The popover opened on a card: [read] reads the refs again; [kind] names them in the log.
-  void load(Future<List<Bookmark>> Function()? read, String kind) => unawaited(_load(read, kind));
+  void load(ValueGetter<Future<List<Bookmark>>>? read, String kind) => unawaited(_load(read, kind));
 
   /// Delete… on [name] through [delete], with the read's rows (read first through [read] when the read has not landed
   /// yet); [kind] names the refs in the log.
   void delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required Future<List<Bookmark>> Function()? read,
+    required ValueGetter<Future<List<Bookmark>>>? read,
     required String kind,
   }) => unawaited(_delete(name, delete: delete, read: read, kind: kind));
 
@@ -1070,7 +1082,7 @@ class _PopoverController extends ChangeNotifier {
     }
   }
 
-  Future<void> _load(Future<List<Bookmark>> Function()? read, String kind) async {
+  Future<void> _load(ValueGetter<Future<List<Bookmark>>>? read, String kind) async {
     final int serial = ++_serial;
     rows = null;
     readFailed = false;
@@ -1097,7 +1109,7 @@ class _PopoverController extends ChangeNotifier {
   Future<void> _delete(
     String name, {
     required GraphDeleteBookmark? delete,
-    required Future<List<Bookmark>> Function()? read,
+    required ValueGetter<Future<List<Bookmark>>>? read,
     required String kind,
   }) async {
     if (delete == null) {
@@ -1129,10 +1141,10 @@ class _PopoverController extends ChangeNotifier {
 /// mounted while `open` names a card clears it after this frame: its anchor is gone.
 void _attachMenu(
   _PopoverController popover, {
-  required ValueNotifier<String?> Function() open,
-  required Rect? Function() anchor,
-  required RenderBox? Function() box,
-  required bool Function() mounted,
+  required ValueGetter<ValueNotifier<String?>> open,
+  required ValueGetter<Rect?> anchor,
+  required ValueGetter<RenderBox?> box,
+  required ValueGetter<bool> mounted,
   VoidCallback? shown,
 }) {
   popover
@@ -1155,10 +1167,10 @@ void _attachMenu(
 /// tries once more after this frame and clears `open` when it still is not.
 void _placeMenu(
   _PopoverController popover, {
-  required ValueNotifier<String?> Function() open,
-  required Rect? Function() anchor,
-  required RenderBox? Function() box,
-  required bool Function() mounted,
+  required ValueGetter<ValueNotifier<String?>> open,
+  required ValueGetter<Rect?> anchor,
+  required ValueGetter<RenderBox?> box,
+  required ValueGetter<bool> mounted,
   VoidCallback? shown,
 }) {
   final String? key = open().value;
@@ -1344,7 +1356,7 @@ class _BookmarkMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj bookmark list --all-remotes`; without it remote rows stay "Reading bookmarks…".
-  final Future<List<Bookmark>> Function()? bookmarks;
+  final ValueGetter<Future<List<Bookmark>>>? bookmarks;
 
   /// The project's delete flow (Story 10.44) for a bookmark name and the `--all-remotes` rows; without it Delete runs
   /// `jj bookmark delete` at once.
@@ -1395,7 +1407,7 @@ class _TagMenuHost extends StatelessWidget {
   final GraphViewModel model;
 
   /// `jj tag list --all-remotes` as bookmark-shaped rows; without it the rows stay "Reading tags…".
-  final Future<List<Bookmark>> Function()? tags;
+  final ValueGetter<Future<List<Bookmark>>>? tags;
 
   /// The project's delete flow (Story 10.44) for a tag name and the `--all-remotes` rows; without it Delete… runs
   /// `jj tag delete` at once.
@@ -1443,8 +1455,8 @@ typedef _RefMenuState = ({
   ValueChanged<String>? delete,
 });
 
-/// The global rect of the card with the given key, null while it is not laid out.
-typedef _CardRect = Rect? Function(String key);
+/// Builds the ref menu's entries of [node] in [layout] from the menu's [state].
+typedef _RefMenuEntries = List<ZsMenuEntry> Function(GraphLayout layout, int node, _RefMenuState state);
 
 /// A ref popover (bookmarks, tags): [read] on each opening, Delete… through [delete] with the read's rows, the name
 /// sheet for the rows that ask.
@@ -1472,18 +1484,18 @@ class _RefMenuHost extends StatefulWidget {
 
   /// Ticks when the graph moves ([GraphCardController.viewMoves]): the name popover closes.
   final Listenable moves;
-  final Rect? Function() anchor;
+  final ValueGetter<Rect?> anchor;
 
   /// The global rect of the card with the given key, which the name popovers hang beside.
-  final _CardRect cardRect;
+  final GraphCardRect cardRect;
   final GraphViewModel model;
   final String identifier;
   final String semanticLabel;
   final String kind;
-  final Future<List<Bookmark>> Function()? read;
+  final ValueGetter<Future<List<Bookmark>>>? read;
   final GraphDeleteBookmark? delete;
   final GraphTagUnsigned? tagUnsigned;
-  final List<ZsMenuEntry> Function(GraphLayout layout, int node, _RefMenuState state) entries;
+  final _RefMenuEntries entries;
 
   @override
   State<_RefMenuHost> createState() => _RefMenuHostState();

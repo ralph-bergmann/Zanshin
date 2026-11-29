@@ -211,7 +211,7 @@ void main() {
       ),
     );
 
-    Future<void> pump(WidgetTester tester, {int rows = 200, GraphLayout Function()? layout}) async {
+    Future<void> pump(WidgetTester tester, {int rows = 200, ValueGetter<GraphLayout>? layout}) async {
       runs = 0;
       held.clear();
       useShellWindow(tester);

@@ -17,6 +17,7 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/bindings.dart' as bindings;
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
 import 'package:zanshin_core/src/ffi/events.dart';
+import 'package:zanshin_core/src/ffi/ffi_buffer.dart' show NativeTokenCallback;
 import 'package:zanshin_core/src/worker/responses.dart';
 
 void main() {
@@ -122,7 +123,7 @@ void main() {
 
   group('zanshin_events_register/unregister FFI seam (real cdylib)', () {
     test('register then unregister round-trips through the cdylib without throwing', () {
-      final callable = ffi.NativeCallable<ffi.Void Function(ffi.Pointer<bindings.ZanshinBuf>)>.listener(
+      final callable = ffi.NativeCallable<NativeTokenCallback>.listener(
         (ffi.Pointer<bindings.ZanshinBuf> token) {},
       );
       try {

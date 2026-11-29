@@ -69,7 +69,7 @@ class SettingsGeneralTab extends StatelessWidget {
   final SettingsViewModel vm;
 
   /// The editor launchers found on the login shell's `PATH` ([detectedEditors] in the app).
-  final List<String> Function() editors;
+  final ValueGetter<List<String>> editors;
 
   @override
   Widget build(BuildContext context) {
@@ -480,7 +480,7 @@ class _EditorGroup extends StatelessWidget {
 
   final SettingsViewModel vm;
   final String? editor;
-  final List<String> Function() detect;
+  final ValueGetter<List<String>> detect;
 
   @override
   Widget build(BuildContext context) {

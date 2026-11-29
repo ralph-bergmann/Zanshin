@@ -7,6 +7,12 @@ import 'dart:typed_data';
 import 'graph_cuts.dart';
 import 'graph_layout.dart';
 
+/// The content of the recorded [node] with [key]; null leaves the node without content.
+typedef RecordedContentOf = GraphCommitContent? Function(int node, String key);
+
+/// The refs of the recorded [node] with [key].
+typedef RecordedRefsOf = List<GraphRef> Function(int node, String key);
+
 /// An array-backed [GraphLayout]: the recorded layouts (Story 10.1 item 13) and the synthetic scale fixtures.
 ///
 /// It stores what a source computed and never lays anything out itself; the CSR child ranges are an index over the
@@ -117,9 +123,9 @@ class RecordedGraphLayout extends GraphLayout {
   factory RecordedGraphLayout.fromSpec(
     String inputJson,
     String outputJson, {
-    GraphCommitContent? Function(int node, String key)? content,
-    List<GraphRef> Function(int node, String key)? refs,
-    List<GraphRef> Function(int node, String key)? tags,
+    RecordedContentOf? content,
+    RecordedRefsOf? refs,
+    RecordedRefsOf? tags,
     String? operationId,
     int? totalCount,
   }) {

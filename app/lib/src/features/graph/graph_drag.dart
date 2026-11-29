@@ -16,6 +16,15 @@ import 'graph_actions.dart';
 
 final _log = Logger('zanshin.graph.drag');
 
+/// The short id of the target [key] as a command shows it.
+typedef GraphShortId = String Function(String key);
+
+/// Runs a drop row's [action] with the drop [origin].
+typedef GraphDropRun = Future<GraphActionResult> Function(GraphAction action, GraphDropOrigin? origin);
+
+/// Maps a [global] rect into the graph viewport's coordinates.
+typedef GraphToViewport = Rect? Function(Rect global);
+
 /// One graph drag (Story 10.10): the [payload] under the pointer, the target card and its previewed rows, the drop
 /// menu, ⌥ and ↑/↓, Esc, and the drop's verb.
 ///
@@ -39,16 +48,16 @@ class GraphDrag extends ChangeNotifier {
   GraphDrops? drops;
 
   /// The shown layout's operation id: the cache key.
-  String? Function() operationId = () => null;
+  ValueGetter<String?> operationId = () => null;
 
   /// The short id of a target key as a command shows it.
-  String Function(String key) shortOf = (key) => key;
+  GraphShortId shortOf = (key) => key;
 
   /// Whether a drag may start (the actions are enabled).
-  bool Function() enabled = () => true;
+  ValueGetter<bool> enabled = () => true;
 
   /// Runs a row's action with the drop origin.
-  Future<GraphActionResult> Function(GraphAction action, GraphDropOrigin? origin)? run;
+  GraphDropRun? run;
 
   /// Runs a [GraphDropRow.combine] row instead of [run] (Story 10.27): the squash, and its [GraphDropRow.command] as
   /// the squash form shows it; set by the inspector.
@@ -56,10 +65,10 @@ class GraphDrag extends ChangeNotifier {
 
   /// Called each time the pointer settles on a target whose bookmark row is backwards: the ghost's warning is
   /// excluded from semantics, so the canvas announces it; set by the canvas.
-  void Function()? onBackwards;
+  VoidCallback? onBackwards;
 
   /// Maps a global rect into the graph viewport's coordinates; set by the canvas, null outside one.
-  Rect? Function(Rect global)? toViewport;
+  GraphToViewport? toViewport;
 
   GraphDragPayload? _payload;
   Offset _pointer = Offset.zero;

@@ -9,7 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/diff_word_marks.dart';
 import 'package:zanshin/src/features/graph/inspector_check_reveal.dart';
-import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show InspectorPartSource;
+import 'package:zanshin/src/features/graph/inspector_diff_hunk.dart' show HunkPartPicked, InspectorPartSource;
 import 'package:zanshin/src/features/graph/inspector_diff_view.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/features/window/window_zoom_box.dart' show WindowZoomBox;
@@ -261,7 +261,7 @@ void main() {
     FileDiff? diff, {
     DiffLayoutSetting layout = DiffLayoutSetting.unified,
     ZsAppearance appearance = const ZsAppearance(),
-    bool Function(HunkKey part)? partPicked,
+    HunkPartPicked? partPicked,
     bool wordMarks = true,
     TextStyle? codeStyle,
     InspectorPartSource? partSource,
@@ -850,7 +850,7 @@ void main() {
     /// The view of [diff] with [read] as its gap read, the reads in [reads]; inside a reveal scope when [scoped].
     Widget gapView(
       FileDiff diff, {
-      Future<List<HunkLine>> Function(int start, int end)? read,
+      HunkLinesRead? read,
       DiffLayoutSetting layout = DiffLayoutSetting.unified,
       bool scoped = false,
       Object? linesRevision,
@@ -2046,7 +2046,7 @@ void main() {
       ValueChanged<int>? onContext,
       bool picks = true,
       ZsAppearance appearance = const ZsAppearance(),
-      List<ZsMenuEntry> Function(BuildContext context, int line)? lineMenu,
+      DiffLineMenu? lineMenu,
     }) => shellHost(
       appearance: appearance,
       SizedBox(

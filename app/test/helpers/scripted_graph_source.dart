@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
@@ -19,10 +20,13 @@ RecordedGraphLayout keysLayout(List<String> keys, {String? at}) {
   );
 }
 
+/// The answer to a content page of [commitIds] at [operationId], keyed by commit id; it may throw.
+typedef ContentReply = Map<String, GraphCommitContent> Function(String? operationId, List<String> commitIds);
+
 /// A [GraphSource] a test scripts: [respond] answers each layout request (it may throw), or every request waits on
 /// a completer in [held] while [hold] is set; [requests] records them.
 class ScriptedGraphSource implements GraphSource {
-  ScriptedGraphSource({GraphLayout Function(GraphRequest request)? respond})
+  ScriptedGraphSource({GraphLayoutReply? respond})
     : respond = respond ?? ((_) => keysLayout(<String>['a', 'b', 'c'], at: 'a'));
 
   /// The held requests' completers, oldest first.
@@ -43,7 +47,7 @@ class ScriptedGraphSource implements GraphSource {
   final shows = <String>[];
 
   /// The answer to a request.
-  GraphLayout Function(GraphRequest request) respond;
+  GraphLayoutReply respond;
 
   /// The `logDefaults()` answer.
   var defaults = const LogDefaults(
@@ -63,10 +67,10 @@ class ScriptedGraphSource implements GraphSource {
   var defaultsReads = 0;
 
   /// Called on each layout request, before it is answered.
-  void Function(GraphRequest request)? onLayout;
+  ValueChanged<GraphRequest>? onLayout;
 
   /// The `updateStale()` answer.
-  Future<StaleRecovery> Function() update = () async => const StaleRecovery(
+  ValueGetter<Future<StaleRecovery>> update = () async => const StaleRecovery(
     outcome: StaleRecoveryOutcome.updated,
     commitId: null,
     checkout: null,
@@ -79,8 +83,9 @@ class ScriptedGraphSource implements GraphSource {
 
   /// The answer to a content page (it may throw); the default gives each id a subject naming it, so a view's cards
   /// fill before any skeleton shows.
-  Map<String, GraphCommitContent> Function(String? operationId, List<String> commitIds) contentRespond = (_, ids) =>
-      <String, GraphCommitContent>{for (final String id in ids) id: GraphCommitContent(subject: 'about $id')};
+  ContentReply contentRespond = (_, ids) => <String, GraphCommitContent>{
+    for (final String id in ids) id: GraphCommitContent(subject: 'about $id'),
+  };
 
   /// Holds every content page on a completer in [heldContent].
   var holdContent = false;

@@ -1477,12 +1477,15 @@ const _partialDiff = GraphDiffDrag(
   removed: 2,
 );
 
+/// The drop actions for dropping [source] on [target].
+typedef _DropAnswer = DropActions Function(DropSource source, String target);
+
 /// A drop port whose answers a test scripts; each call waits on its own completer while [hold] is set.
 class _Drops implements GraphDrops {
   final calls = <(DropSource, List<DropLocation>)>[];
   final held = <Completer<DropActions>>[];
   var hold = false;
-  DropActions Function(DropSource source, String target) answer = (_, _) => _changeRows(_available);
+  _DropAnswer answer = (_, _) => _changeRows(_available);
 
   @override
   Future<DropActions> dropActions(DropSource source, List<DropLocation> locations) {

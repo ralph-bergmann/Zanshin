@@ -87,6 +87,9 @@ double textWidth(String text) {
   return painter.width;
 }
 
+/// The vertical layout of [layout] in one mode.
+typedef _VerticalOf = VerticalLayout Function(GraphLayout layout);
+
 void main() {
   group('graphDayLabel', () {
     final int now = DateTime.utc(2026, 9, 26, 10).millisecondsSinceEpoch;
@@ -214,13 +217,13 @@ void main() {
     final double h = metrics.cardHeight;
     final RecordedGraphLayout withRoot = handLayout(nodes, unit: 16, buckets: buckets, root: 6);
     final RecordedGraphLayout withoutRoot = handLayout(nodes, unit: 16, buckets: buckets);
-    final verticals = <String, VerticalLayout Function(GraphLayout)>{
+    final verticals = <String, _VerticalOf>{
       'UniformRows': (layout) => UniformRows(layout, metrics),
       'PerNodeTops': (layout) =>
           PerNodeTops(layout, metrics, Float64List.fromList(<double>[50, 320, 320, 330, 360, 500, 700])),
     };
 
-    for (final MapEntry<String, VerticalLayout Function(GraphLayout)>(key: name, value: make) in verticals.entries) {
+    for (final MapEntry<String, _VerticalOf>(key: name, value: make) in verticals.entries) {
       test('on $name: dividers between the days, the oldest label to the root, pushes and the shared row', () {
         final VerticalLayout v = make(withRoot);
         final axis = GraphDayAxis.of(withRoot, v);
@@ -256,12 +259,12 @@ void main() {
       expect(GraphDayAxis.of(empty, UniformRows(empty, metrics)).length, 0);
     });
 
-    final free = <String, RecordedGraphLayout Function()>{
+    final free = <String, ValueGetter<RecordedGraphLayout>>{
       for (final String name in graphRecordingNames)
         if (name.contains(' free ')) name: () => recording(name),
       'synthetic 10k free': () => syntheticLayout(10000, free: true),
     };
-    for (final MapEntry<String, RecordedGraphLayout Function()>(key: name, value: make) in free.entries) {
+    for (final MapEntry<String, ValueGetter<RecordedGraphLayout>>(key: name, value: make) in free.entries) {
       test('$name: one label per bucket, strictly decreasing, at least 22 px apart', () {
         final RecordedGraphLayout layout = make();
         final axis = GraphDayAxis.of(layout, UniformRows(layout, metrics));

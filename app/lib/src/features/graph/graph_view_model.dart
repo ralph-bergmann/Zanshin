@@ -118,7 +118,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   late GraphSource _source;
   GraphContent? _content;
   GraphActions? _actions;
-  DateTime Function() _clock = DateTime.now;
+  ValueGetter<DateTime> _clock = DateTime.now;
   StreamSubscription<RepoEvent>? _events;
   Timer? _tick;
   var _pulseSerial = 0;
@@ -306,7 +306,7 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     GraphSource source, {
     GraphActions? actions,
     GraphDrops? drops,
-    DateTime Function()? clock,
+    ValueGetter<DateTime>? clock,
     GraphMode mode = GraphMode.free,
     bool stacks = false,
     GraphStackStore? stackStore,

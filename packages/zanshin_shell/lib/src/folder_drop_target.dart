@@ -5,6 +5,9 @@ import 'package:flutter/widgets.dart';
 
 import 'folder_drop_dispatcher.dart';
 
+/// Answers whether a drop at the drag position in [details] would be accepted.
+typedef FolderDragUpdate = bool Function(FolderDragDetails details);
+
 /// Accepts folders dragged in from other apps, such as Finder (macOS).
 ///
 /// The target is the innermost [FolderDropTarget] under the pointer, found
@@ -24,7 +27,7 @@ class FolderDropTarget extends StatelessWidget {
   /// Returns whether a drop at [FolderDragDetails.localPosition] would be
   /// accepted, which drives the platform's drop feedback. When null, the
   /// target accepts everywhere.
-  final bool Function(FolderDragDetails details)? onDragUpdate;
+  final FolderDragUpdate? onDragUpdate;
 
   /// Called when the drag leaves this target without dropping on it: it moved
   /// to another target, left the window, or was cancelled.
@@ -98,7 +101,7 @@ class RenderFolderDropTarget extends RenderProxyBoxWithHitTestBehavior {
 
   /// Answers whether a drop at the drag position would be accepted; see
   /// [FolderDropTarget.onDragUpdate]. When null, the target accepts everywhere.
-  bool Function(FolderDragDetails details)? onDragUpdate;
+  FolderDragUpdate? onDragUpdate;
 
   /// Answers the drag leaving this target without a drop; see
   /// [FolderDropTarget.onDragExit].

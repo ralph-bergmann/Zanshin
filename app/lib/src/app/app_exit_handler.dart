@@ -2,6 +2,7 @@
 
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart';
@@ -11,8 +12,8 @@ import '../features/window/app_windows.dart';
 /// What a quit request runs (⌘Q): [mayQuit] first — a refusal cancels the quit and leaves the worker alone —, then
 /// [closeWorker], then the exit.
 Future<AppExitResponse> answerExitRequest({
-  required Future<bool> Function() mayQuit,
-  required Future<void> Function() closeWorker,
+  required ValueGetter<Future<bool>> mayQuit,
+  required AsyncCallback closeWorker,
 }) async {
   if (!await mayQuit()) {
     return AppExitResponse.cancel;

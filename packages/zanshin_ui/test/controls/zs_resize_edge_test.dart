@@ -410,8 +410,11 @@ PaintPattern _line(ZsColors colors) => paints
 
 Future<void> _pumpMs(WidgetTester tester, int ms) => tester.pump(Duration(milliseconds: ms));
 
+/// Builds a resize edge with a focusable box before it that takes [before].
+typedef _EdgeBuilder = Widget Function(FocusNode before);
+
 /// Pumps [edge] built with a focusable box before it, focuses that box and tabs onto the edge.
-Future<void> _tabTo(WidgetTester tester, Widget Function(FocusNode before) edge) async {
+Future<void> _tabTo(WidgetTester tester, _EdgeBuilder edge) async {
   final before = FocusNode();
   addTearDown(before.dispose);
   await tester.pumpWidget(edge(before));

@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -48,7 +49,7 @@ class _Windows extends AppWindows {
 
   final closed = <String>[];
   final activated = <String>[];
-  Future<void> Function()? redButton;
+  AsyncCallback? redButton;
 
   @override
   void close(String key) => closed.add(key);
@@ -57,7 +58,7 @@ class _Windows extends AppWindows {
   void activate(String key) => activated.add(key);
 
   @override
-  void setCloseHandler(String key, Future<void> Function()? handler) {
+  void setCloseHandler(String key, AsyncCallback? handler) {
     redButton = handler;
     super.setCloseHandler(key, handler);
   }
@@ -904,10 +905,12 @@ void main() {
   });
 }
 
+/// A widget test body on a fresh [rig].
+typedef _WindowBody = Future<void> Function(WidgetTester tester, _Rig rig);
+
 /// A widget test over a fresh [_Rig], which it tears down after [body].
-void _testWindow(String description, Future<void> Function(WidgetTester tester, _Rig rig) body) =>
-    testWidgets(description, (tester) async {
-      final rig = _Rig();
-      await body(tester, rig);
-      await rig.done(tester);
-    });
+void _testWindow(String description, _WindowBody body) => testWidgets(description, (tester) async {
+  final rig = _Rig();
+  await body(tester, rig);
+  await rig.done(tester);
+});

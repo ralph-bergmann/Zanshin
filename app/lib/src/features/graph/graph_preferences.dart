@@ -66,7 +66,7 @@ class GraphPreferences extends ChangeNotifier {
     GraphSource source, {
     GraphActions? actions,
     GraphDrops? drops,
-    DateTime Function()? clock,
+    ValueGetter<DateTime>? clock,
     GraphStackStore? stackStore,
     String? revset,
   }) {
@@ -106,7 +106,7 @@ class GraphPreferences extends ChangeNotifier {
     super.dispose();
   }
 
-  void _write(GraphSettings Function(GraphSettings graph) change) => unawaited(
+  void _write(SettingsChange<GraphSettings> change) => unawaited(
     _store.update((s) => s.copyWith(graph: change(s.graph))).onError<FileSystemException>((_, _) {}),
   );
 

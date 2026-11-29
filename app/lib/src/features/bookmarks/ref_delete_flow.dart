@@ -15,6 +15,9 @@ import 'ref_delete_sheet.dart';
 /// remote a deletion is pushed to.
 const _gitRemote = 'git'; // l10n-ignore: jj's remote name
 
+/// Pushes [request]; true when it pushed.
+typedef RefDeletePush = Future<bool> Function(PushRequest request);
+
 /// The one delete flow of a project's bookmarks and tags (Story 10.44): the views' Delete… and the card popover's go
 /// through [delete]. Without a tracked remote the delete runs at once through [graph] (its toast offers Undo);
 /// otherwise [pending] holds the request while [RefDeleteHost]'s sheet asks.
@@ -26,7 +29,7 @@ class RefDeleteFlow extends ChangeNotifier {
   final GraphViewModel graph;
 
   /// `SyncModel.pushNow`: true when it pushed.
-  final Future<bool> Function(PushRequest request)? push;
+  final RefDeletePush? push;
 
   RefDeleteRequest? _pending;
 
@@ -147,12 +150,15 @@ List<String> refDeleteCommands(RefDeleteSteps steps) => <String>[
   ?steps.push?.command,
 ];
 
+/// Runs one [action] of a delete.
+typedef RefDeleteRun = Future<GraphActionResult> Function(GraphAction action);
+
 /// Runs [steps] in order: each action through [run], the push through [push]; a step that does not end
 /// [GraphActionDone] stops the rest. True when every step ran.
 Future<bool> runRefDeleteSteps(
   RefDeleteSteps steps, {
-  required Future<GraphActionResult> Function(GraphAction action) run,
-  Future<bool> Function(PushRequest request)? push,
+  required RefDeleteRun run,
+  RefDeletePush? push,
 }) async {
   for (final GraphAction action in steps.actions) {
     if (await run(action) is! GraphActionDone) {

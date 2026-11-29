@@ -26,6 +26,9 @@ import '../../helpers/shell_host.dart';
 
 final _now = DateTime(2026, 11, 1, 12);
 
+/// A test body on a started timeline [model].
+typedef _ModelBody = Future<void> Function(UndoTimelineModel model);
+
 void main() {
   setUpIconRegistry();
   final AppLocalizations strings = platformStrings();
@@ -44,7 +47,7 @@ void main() {
   Future<void> withTimeline(
     WidgetTester tester,
     FakeTimelineSource source,
-    Future<void> Function(UndoTimelineModel model) body, {
+    _ModelBody body, {
     UndoTimelineActions? actions,
     OperationChangesSource? changes,
     bool preview = false,

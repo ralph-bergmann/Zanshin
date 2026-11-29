@@ -18,7 +18,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart' show GraphFlas
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/vertical_layout.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry, ShowEntry;
+import 'package:zanshin_core/zanshin_core.dart' show RouteGeometry;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../../widgetbook/graph/graph_recordings.g.dart';
@@ -361,7 +361,7 @@ void main() {
       GraphLayout layout, {
       ValueListenable<GraphFlash?>? flash,
       ZsAppearance appearance = const ZsAppearance(),
-      Future<ShowEntry> Function(String commitId)? showChange,
+      GraphShowChange? showChange,
     }) => shellHost(
       GraphCanvas(
         layout: layout,
@@ -378,7 +378,7 @@ void main() {
       GraphLayout? layout,
       ValueListenable<GraphFlash?>? flash,
       ZsAppearance appearance = const ZsAppearance(),
-      Future<ShowEntry> Function(String commitId)? showChange,
+      GraphShowChange? showChange,
     }) async {
       useShellWindow(tester, const Size(800, 600));
       final GraphLayout shownLayout = layout ?? tall();

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart';
 import 'package:zanshin/src/features/sync/remote_sync.dart';
@@ -270,7 +271,7 @@ void main() {
     );
 
     /// A Git switcher's repository: `main` skipped beside an untracked `main@origin` until it is tracked.
-    GitPushResult Function(PushRequest) switcher(bool Function() tracked) =>
+    PushAnswer switcher(ValueGetter<bool> tracked) =>
         (request) => pushResult(
           <String, List<PushRef>>{
             'origin': <PushRef>[
@@ -791,7 +792,7 @@ GitPushResult _plans(PushRequest request) {
 
 /// The sheet over a fake port answering [_plans], with @ as its change row.
 Future<(PushSheetModel, FakeRemoteSync, List<GitPushResult>)> _sheet({
-  void Function(FakeRemoteSync sync)? configure,
+  ValueChanged<FakeRemoteSync>? configure,
 }) async {
   final sync = FakeRemoteSync()..pushAnswer = _plans;
   configure?.call(sync);

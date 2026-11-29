@@ -644,7 +644,7 @@ class PushSheetModel extends ChangeNotifier {
     PushRefKind.tag => _sync.trackTags(<String>[symbol]),
   };
 
-  Future<void> _fix(PushRowKey key, Future<void> Function() run) async {
+  Future<void> _fix(PushRowKey key, AsyncCallback run) async {
     if (_busy) {
       return;
     }

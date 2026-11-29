@@ -438,7 +438,7 @@ class _AreaBody extends StatelessWidget {
 class _HitWhen extends SingleChildRenderObjectWidget {
   const _HitWhen({required this.active, required super.child});
 
-  final bool Function() active;
+  final ValueGetter<bool> active;
 
   @override
   _RenderHitWhen createRenderObject(BuildContext context) => _RenderHitWhen(active);
@@ -450,7 +450,7 @@ class _HitWhen extends SingleChildRenderObjectWidget {
 class _RenderHitWhen extends RenderProxyBox {
   _RenderHitWhen(this.active);
 
-  bool Function() active;
+  ValueGetter<bool> active;
 
   @override
   bool hitTest(BoxHitTestResult result, {required Offset position}) =>
@@ -641,6 +641,9 @@ class _BarDrag {
   double _trackLength(Size size) => _vertical ? size.height : size.width;
 }
 
+/// The thumb's offset and length along a scroll bar's [track] for [position].
+typedef _ThumbOf = (double, double) Function(ScrollPosition position, double track);
+
 class _BarPainter extends CustomPainter {
   _BarPainter({
     required this.axis,
@@ -658,7 +661,7 @@ class _BarPainter extends CustomPainter {
   final double thumbWidth;
   final double gutter;
   final double radius;
-  final (double, double) Function(ScrollPosition position, double track) thumbOf;
+  final _ThumbOf thumbOf;
 
   /// The thumb's distance from the outer edge: 4 at `--scroll-w`, 2 at `--scroll-w-hover`, in step with the width
   /// (DS components/controls/controls.css:118-120).

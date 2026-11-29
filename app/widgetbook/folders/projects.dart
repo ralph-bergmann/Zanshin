@@ -227,8 +227,11 @@ final demoProjects = <ProjectEntry>[
   ),
 ];
 
+/// Whether [text] is the one looked for.
+typedef _TextMatch = bool Function(String text);
+
 /// The global centre of the first [Text] under [root] whose text [matches], or null.
-Offset? _textCentre(BuildContext root, bool Function(String text) matches) {
+Offset? _textCentre(BuildContext root, _TextMatch matches) {
   Offset? found;
   void visit(Element element) {
     if (found != null) {

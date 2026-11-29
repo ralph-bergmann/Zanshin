@@ -68,6 +68,9 @@ enum GraphCardHoverPart {
 /// affordance's `tooltip` (null on the body).
 typedef GraphCardHoverArea = ({GraphCardHoverPart part, Rect rect, String? tooltip});
 
+/// The global rect of the card with [key], while it is laid out.
+typedef GraphCardRect = Rect? Function(String key);
+
 /// The cards' interaction state (Story 10.3): one controller for the whole graph, read by every card through
 /// listeners, so hover, selection, focus, an open menu and the minute tick build no card.
 ///
@@ -147,7 +150,7 @@ class GraphCardController {
 
   /// The global rect of the card with the given key, while it is laid out; set by the canvas, null elsewhere. The
   /// menu keys anchor the card menu at it.
-  Rect? Function(String key)? cardRect;
+  GraphCardRect? cardRect;
 
   /// The graph's drag (Story 10.10): a card body or its legend pill starts it past the drag threshold; null drags
   /// nothing.

@@ -1009,17 +1009,16 @@ void main() {
 }
 
 /// A widget test whose rigs are disposed at its end, before the pending-timer check.
-void _rigTest(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      try {
-        await body(tester);
-      } finally {
-        for (final _Rig rig in _rigs) {
-          rig.dispose();
-        }
-        _rigs.clear();
-      }
-    });
+void _rigTest(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+  try {
+    await body(tester);
+  } finally {
+    for (final _Rig rig in _rigs) {
+      rig.dispose();
+    }
+    _rigs.clear();
+  }
+});
 
 /// The toast showing, built into [tester]'s tree; returns its text.
 Future<String> _toastText(WidgetTester tester, ShellToasts toasts) async {

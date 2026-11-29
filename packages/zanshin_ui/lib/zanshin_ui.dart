@@ -26,7 +26,15 @@ export 'src/controls/zs_icon_button.dart' show ZsIconButton, ZsIconButtonSize;
 export 'src/controls/zs_kbd.dart' show ZsKbd;
 export 'src/controls/zs_link.dart' show ZsLink;
 export 'src/controls/zs_menu_anchor.dart'
-    show ZsMenuAnchor, ZsMenuController, ZsMenuEntry, ZsMenuHeader, ZsMenuItem, ZsMenuNote, ZsMenuSeparator;
+    show
+        ZsMenuAnchor,
+        ZsMenuController,
+        ZsMenuEntry,
+        ZsMenuHeader,
+        ZsMenuItem,
+        ZsMenuNote,
+        ZsMenuRowWrap,
+        ZsMenuSeparator;
 export 'src/controls/zs_option_link.dart' show ZsOptionLink;
 export 'src/controls/zs_option_row.dart' show ZsOptionRow;
 export 'src/controls/zs_popover.dart' show ZsPopover;

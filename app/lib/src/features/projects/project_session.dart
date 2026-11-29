@@ -13,6 +13,9 @@ import 'project_repos.dart';
 
 final _log = Logger('zanshin.projects');
 
+/// Creates a repository at [path].
+typedef _ProjectCreate = Future<ProjectCreation> Function(String path);
+
 /// The project the project window shows (Story 11.5 item 2; Story 11.6): opens, switches, creates and closes
 /// repositories through [ProjectRepos] and keeps the registry's last known state of the open project current.
 ///
@@ -37,7 +40,7 @@ final _log = Logger('zanshin.projects');
 class ProjectSession extends ChangeNotifier {
   /// A session over a [ProjectRegistry] and [ProjectRepos] that asks [mayLeave] before leaving the open project;
   /// [clock] stamps `lastOpened` (UTC is stored).
-  ProjectSession({required this._registry, required this._repos, this.mayLeave, DateTime Function()? clock})
+  ProjectSession({required this._registry, required this._repos, this.mayLeave, ValueGetter<DateTime>? clock})
     : _clock = clock ?? DateTime.now {
     _registry.addListener(notifyListeners);
   }
@@ -48,11 +51,11 @@ class ProjectSession extends ChangeNotifier {
 
   final ProjectRegistry _registry;
   final ProjectRepos _repos;
-  final DateTime Function() _clock;
+  final ValueGetter<DateTime> _clock;
 
   /// Asked before an open or a creation would switch away from an open project (the window close guards, Story
   /// 10.22): false cancels it with [ProjectSwitchCancelled]. Null asks nothing.
-  final Future<bool> Function()? mayLeave;
+  final ValueGetter<Future<bool>>? mayLeave;
 
   final _openReport = ValueNotifier<ProjectOpenReport?>(null);
 
@@ -181,7 +184,7 @@ class ProjectSession extends ChangeNotifier {
   /// Runs the fetch or push [run] of the open project with its dot on [ProjectStatus.syncing] (Story 11.8, I2): the
   /// readings while it runs keep syncing, and one more reading after it writes the real state back. A project
   /// switched away from meanwhile gets its last state back.
-  Future<T> syncing<T>(Future<T> Function() run) async {
+  Future<T> syncing<T>(ValueGetter<Future<T>> run) async {
     final String? path = _path;
     if (path == null) {
       return run();
@@ -331,7 +334,7 @@ class ProjectSession extends ChangeNotifier {
   Future<ProjectOpenOutcome> _create(
     String doing,
     String path,
-    Future<ProjectCreation> Function(String path) create, {
+    _ProjectCreate create, {
     String? group,
     int? index,
   }) async {
@@ -510,7 +513,7 @@ class ProjectSession extends ChangeNotifier {
     }
   }
 
-  Future<T> _serial<T>(Future<T> Function() task) {
+  Future<T> _serial<T>(ValueGetter<Future<T>> task) {
     final Future<T> result = _queue.then((_) => task());
     // WHY: keep the chain alive after a failure — the error reaches this task's caller through `result`.
     _queue = result.then<void>((_) {}, onError: (Object _) {});

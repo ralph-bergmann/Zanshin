@@ -1252,6 +1252,9 @@ class _RasterPainter extends CustomPainter {
       !identical(old.image, image) || old.raster != raster || old.mapping != mapping || old.frame != frame;
 }
 
+/// A laid-out painter for [text] in the style of [kind].
+typedef _TextOf = TextPainter Function(String text, _Text kind);
+
 /// Everything above the out layer (graph-view.jsx:494-537; kit.css:163-172): the in layer clipped to the band, the
 /// selection and @ dots, the hover line, the connector, the day labels and the pills.
 class _OverlayPainter extends CustomPainter {
@@ -1287,7 +1290,7 @@ class _OverlayPainter extends CustomPainter {
   final int? workingCopy;
   final ValueListenable<double?> hover;
   final ZsColors colors;
-  final TextPainter Function(String text, _Text kind) text;
+  final _TextOf text;
 
   @override
   void paint(Canvas canvas, Size size) {

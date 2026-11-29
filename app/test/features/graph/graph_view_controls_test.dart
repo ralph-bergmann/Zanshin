@@ -772,7 +772,7 @@ class _Actions implements GraphActions {
 
 /// The controls in a floating shell over a graph, on a store in a temp folder.
 class _Rig {
-  _Rig(this.store, {bool withActions = true, GraphLayout Function(GraphRequest)? respond}) {
+  _Rig(this.store, {bool withActions = true, GraphLayoutReply? respond}) {
     source.respond = respond ?? (_) => _layout(3, total: 3);
     preferences = GraphPreferences(store)
       ..init(model, source, actions: withActions ? actions : null, clock: () => DateTime.utc(2026, 10, 31));
@@ -874,7 +874,7 @@ Future<_Rig> _start(
   Size window = shellWindow,
   GraphSettings? stored,
   bool withActions = true,
-  GraphLayout Function(GraphRequest)? respond,
+  GraphLayoutReply? respond,
   bool onSettings = false,
   AppWindowActions? actions,
 }) async {
@@ -887,16 +887,15 @@ Future<_Rig> _start(
 
 /// A widget test that unmounts the tree and disposes its rigs at the end of its body: a model's minute timer must not
 /// outlive the test. Each rig's settings writes then reach the disk before the teardown deletes the store's folder.
-void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      await body(tester);
-      await tester.pumpWidget(const SizedBox());
-      for (final _Rig rig in _rigs) {
-        rig.dispose();
-        await settleSettingsWrites(tester, rig.store);
-      }
-      _rigs.clear();
-    });
+void _testWidgets(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+  await body(tester);
+  await tester.pumpWidget(const SizedBox());
+  for (final _Rig rig in _rigs) {
+    rig.dispose();
+    await settleSettingsWrites(tester, rig.store);
+  }
+  _rigs.clear();
+});
 Finder _popover() => find.byType(ZsPopover);
 Finder _optionsButton() => find.byWidgetPredicate((w) => w is ZsIconButton && w.icon == ZI.viewOptions);
 

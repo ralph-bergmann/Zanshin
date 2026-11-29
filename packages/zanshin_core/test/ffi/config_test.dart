@@ -16,6 +16,9 @@ import 'package:zanshin_core/src/worker/responses.dart';
 Uint8List ok(fbs.PayloadTypeId type, Object? data, {fbs.PreconditionObjectBuilder? precondition}) =>
     fbs.EnvelopeObjectBuilder(ok: true, dataType: type, data: data, precondition: precondition).toBytes();
 
+/// Calls one config adapter with a bad argument.
+typedef _AdapterCall = void Function();
+
 void main() {
   test('ConfigScope maps onto the wire enum', () {
     expect(ConfigScope.values.map((s) => s.wire), [
@@ -135,7 +138,7 @@ void main() {
   });
 
   test('the adapters reject an interior NUL before crossing FFI', () {
-    for (final call in <void Function()>[
+    for (final call in <_AdapterCall>[
       () => zanshinConfigList(name: 'a\u0000'),
       () => zanshinConfigGet('a\u0000'),
       () => zanshinConfigPath(ConfigScope.repo, workspaceRoot: '/a\u0000'),

@@ -1221,7 +1221,7 @@ class _Rig {
   late final MemoryGraphSearchStore store;
   late final GraphSearchController search;
 
-  GraphLayout Function(GraphRequest request) respond = (request) => _layout(extra: request.revset == 'all()');
+  GraphLayoutReply respond = (request) => _layout(extra: request.revset == 'all()');
 
   Widget host() => shellHost(
     GraphSearchShortcuts(
@@ -1304,15 +1304,14 @@ Future<_Rig> _start(
   return rig;
 }
 
-void _testWidgets(String description, Future<void> Function(WidgetTester tester) body) =>
-    testWidgets(description, (tester) async {
-      await body(tester);
-      await tester.pumpWidget(const SizedBox());
-      for (final _Rig rig in _rigs) {
-        rig.dispose();
-      }
-      _rigs.clear();
-    });
+void _testWidgets(String description, WidgetTesterCallback body) => testWidgets(description, (tester) async {
+  await body(tester);
+  await tester.pumpWidget(const SizedBox());
+  for (final _Rig rig in _rigs) {
+    rig.dispose();
+  }
+  _rigs.clear();
+});
 
 /// The sentences of a ref row's New change here and Track tooltips, above their commands.
 const _newHereTip = 'Starts an empty change on top of the commit this points at.';
