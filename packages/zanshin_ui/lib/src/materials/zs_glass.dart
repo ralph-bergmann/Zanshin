@@ -76,12 +76,10 @@ class ZsGlass extends StatelessWidget {
       ZsGlassFill.regular => colors.flBg,
       ZsGlassFill.strong => colors.flBgStrong,
     };
-    final Color? tint = this.tint;
     return ZsSurface(
-      // shortcut: the tint is blended into the fill, so it paints under `--fl-sheen` where the DS paints it over
-      // (overlays.css:13); the sheen is a faint top band. Upgrade to a layer of its own in ZsSurface if they differ.
-      fill: tint == null ? base : Color.alphaBlend(tint, base),
+      fill: base,
       sheen: colors.flSheen,
+      tint: tint,
       border: border ?? colors.flBorder,
       shadow: elevation.flShadow,
       radius: radius,

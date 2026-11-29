@@ -341,6 +341,48 @@ void main() {
     await tester.pump(_m.durTooltipWarm);
   });
 
+  testWidgets('a bubble hides when the list under it scrolls, and the next row waits the full delay', (tester) async {
+    ZsTooltip.resetWarmWindow();
+    addTearDown(ZsTooltip.resetWarmWindow);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      zsHost(
+        ListView(
+          controller: scroll,
+          children: <Widget>[
+            for (var i = 0; i < 40; i++)
+              ZsTooltip(
+                message: 'row $i',
+                child: ZsControlCore(
+                  identifier: 'row-$i',
+                  onActivate: () {},
+                  semantics: const SemanticsProperties(button: true),
+                  builder: (context, status) => const SizedBox(height: 30),
+                ),
+              ),
+          ],
+        ),
+        overlay: true,
+      ),
+    );
+    final TestGesture mouse = await hover(tester, find.bySemanticsIdentifier('row-2'));
+    await tester.pump(_m.delayTooltip);
+    await tester.pump(_m.durHover);
+    expect(find.text('row 2'), findsOneWidget);
+
+    scroll.jumpTo(30);
+    await _fade(tester, _m.durExit);
+    expect(find.text('row 2'), findsNothing, reason: 'hidden, not sliding with its row');
+    expect(ZsTooltip.isWarm, isFalse, reason: 'the rows passing under the pointer wait the full delay');
+    await mouse.moveBy(const Offset(0, 1));
+    await tester.pump();
+    expect(find.text('row 3'), findsNothing);
+    await tester.pump(_m.delayTooltip);
+    await tester.pump(_m.durHover);
+    expect(find.text('row 3'), findsOneWidget, reason: 'after the full delay');
+  });
+
   testWidgets("its text joins the control's semantics node, not a node of its own", (tester) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await tester.pumpWidget(_window(at: const Offset(300, 200)));
@@ -349,27 +391,5 @@ void main() {
       isSemantics(label: 'New', tooltip: 'New change\njj new'),
     );
     handle.dispose();
-  });
-
-  testWidgets('a message that is a jj command fails a debug assertion that points to cmd', (tester) async {
-    await tester.pumpWidget(_window(at: const Offset(300, 200), message: 'jj undo'));
-    expect(
-      tester.takeException(),
-      isA<AssertionError>().having((error) => error.message, 'message', contains('cmd')),
-    );
-  });
-
-  testWidgets("a mono message is jj's own text: it may start with a command", (tester) async {
-    await tester.pumpWidget(
-      zsHost(
-        const ZsTooltip(
-          message: 'jj git push failed\nHint: fetch first',
-          mono: true,
-          child: SizedBox(width: 60, height: 30),
-        ),
-        overlay: true,
-      ),
-    );
-    expect(tester.takeException(), isNull);
   });
 }

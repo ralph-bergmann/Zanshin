@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_checkbox.dart';
+import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_appearance.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/design/zs_motion.dart';
@@ -139,6 +140,18 @@ void main() {
       checked,
       isSemantics(hasCheckedState: true, isChecked: true),
     );
+    handle.dispose();
+  });
+
+  testWidgets('the label is the tooltip; without tooltip it stays the VoiceOver name only', (tester) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    await tester.pumpWidget(_box(value: false));
+    expect(find.byType(ZsTooltip), findsOneWidget);
+    await tester.pumpWidget(
+      zsHost(ZsCheckbox(value: false, onChanged: (_) {}, label: 'a/b.dart', tooltip: false, identifier: 'box')),
+    );
+    expect(find.byType(ZsTooltip), findsNothing);
+    expect(tester.getSemantics(find.bySemanticsIdentifier('box')), isSemantics(label: 'a/b.dart'));
     handle.dispose();
   });
 

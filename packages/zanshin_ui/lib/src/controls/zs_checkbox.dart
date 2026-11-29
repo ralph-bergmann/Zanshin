@@ -24,7 +24,7 @@ import 'zs_tooltip.dart';
 /// unchecking clears it at once while the fill fades on `--dur-hover`. Under reduce motion it is simply there.
 ///
 /// [value] null is mixed (only with [tristate]); a click on a mixed box selects all. A Tab stop; Space and ↩ toggle.
-/// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip. A [presentational] box
+/// VoiceOver: a checkbox, "mixed" when partial, named [label], which is also its tooltip unless [tooltip] is false. A [presentational] box
 /// takes no pointer and no focus and is hidden from VoiceOver: the button around it owns the role.
 // WHY: Flutter needs a State as the vsync of ToggleableStateMixin's animation controllers, which draw the mark.
 // ignore: extra_lints/avoid_stateful_widget
@@ -35,6 +35,7 @@ class ZsCheckbox extends StatefulWidget implements ZsControl {
     this.onChanged,
     this.tristate = false,
     this.label,
+    this.tooltip = true,
     this.size = ZsCheckboxSize.md,
     this.tone = ZsCheckboxTone.accent,
     this.presentational = false,
@@ -64,6 +65,9 @@ class ZsCheckbox extends StatefulWidget implements ZsControl {
 
   /// The accessible name and tooltip.
   final String? label;
+
+  /// Whether [label] shows as a tooltip; false where the row around the box has its own.
+  final bool tooltip;
 
   /// md or sm.
   final ZsCheckboxSize size;
@@ -211,7 +215,7 @@ class _ZsCheckboxState extends State<ZsCheckbox> with TickerProviderStateMixin, 
       builder: (context, status) => _Box(checkbox: widget, draw: _draw, status: status),
     );
     final String? label = widget.label;
-    return label == null ? box : ZsTooltip(message: label, child: box);
+    return label == null || !widget.tooltip ? box : ZsTooltip(message: label, child: box);
   }
 }
 

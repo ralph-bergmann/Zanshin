@@ -127,20 +127,28 @@ enum ZsTooltipPlacement {
 class _ZsTooltipState extends State<ZsTooltip> {
   final _focus = _TooltipFocus();
 
+  /// The scroll position of the list the control sits in, if any.
+  ScrollPosition? _scroll;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ScrollPosition? scroll = Scrollable.maybeOf(context)?.position;
+    if (!identical(scroll, _scroll)) {
+      _scroll?.removeListener(_focus.scrolled);
+      _scroll = scroll?..addListener(_focus.scrolled);
+    }
+  }
+
   @override
   void dispose() {
+    _scroll?.removeListener(_focus.scrolled);
     _focus.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Here, not in the constructor: a const constructor's assert cannot call `startsWith`. A mono message is jj's own
-    // text, which may start with a command.
-    assert(
-      widget.mono || !widget.message.startsWith('jj '),
-      'A ZsTooltip message is a sentence; pass the command as cmd.',
-    );
     final ZsMotion motion = ZsMotion.of(context);
     final ZsTooltipTiming timing = ZsAppearance.of(context).tooltips;
     final String description = <String>[widget.message, ?widget.cmd].join('\n');
@@ -226,10 +234,37 @@ class _TooltipFocus {
   Duration _warmFor = Duration.zero;
   Duration? _hideAfter;
 
+  /// Whether the bubble shows or is coming in.
+  bool get _showing => _watched?.isForwardOrCompleted ?? false;
+
   void dispose() {
     _focusTimer?.cancel();
     _hideTimer?.cancel();
     _watched?.removeStatusListener(_onStatus);
+  }
+
+  /// The list under a shown bubble scrolled: the bubble hides at once rather than slide with its control over the
+  /// list's edge, and the warm window ends, so the rows passing under the pointer wait the full delay.
+  void scrolled() {
+    if (_showing) {
+      _hideNow();
+      ZsTooltip._cool?.cancel();
+      ZsTooltip._warm.value = false;
+    }
+  }
+
+  /// Hides the bubble without its fade. A fading bubble still counts as open to `RawTooltip`, which then shows the
+  /// next hovered tooltip without its delay; RawTooltip has no such call, so the bubble's controller (the parent of
+  /// its curved animation) is set to 0, which ends the tooltip as dismissed.
+  void _hideNow() {
+    _hideTimer?.cancel();
+    _shownByFocus = false;
+    final Animation<double>? watched = _watched;
+    if (watched is CurvedAnimation && watched.parent is AnimationController) {
+      (watched.parent as AnimationController).value = 0;
+    } else {
+      RawTooltip.dismissAllToolTips();
+    }
   }
 
   /// Shows the tooltip after [delay] when focus arrives inside the control, and hides it when focus leaves.

@@ -224,7 +224,7 @@ void main() {
     expect(keys.toSet(), hasLength(1));
   });
 
-  testWidgets('a tint is blended over the fill and a border replaces --fl-border', (tester) async {
+  testWidgets('a tint is a layer over the fill and the sheen, and a border replaces --fl-border', (tester) async {
     const tint = Color(0x33FF0000);
     const edge = Color(0x9E00FF00);
     await tester.pumpWidget(
@@ -233,8 +233,16 @@ void main() {
       ),
     );
     final ZsSurface surface = tester.widget(find.byType(ZsSurface));
-    expect(surface.fill, Color.alphaBlend(tint, ZsColors.night.flBgStrong));
+    expect((surface.fill, surface.tint), (ZsColors.night.flBgStrong, tint));
     expect(surface.border, edge);
+    // DS overlays.css:13: `linear-gradient(tint), var(--fl-sheen), var(--fl-bg-strong)`, the tint on top.
+    expect(
+      find.byType(ZsSurface),
+      paints
+        ..rrect(color: ZsColors.night.flBgStrong)
+        ..rrect(hasMaskFilter: false)
+        ..rrect(color: tint),
+    );
   });
 
   testWidgets('glass without a backdrop group still blurs, ungrouped', (tester) async {

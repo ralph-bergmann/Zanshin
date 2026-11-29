@@ -22,7 +22,8 @@ import 'zs_fade.dart';
 /// a [border]) at the radius minus that width. The child is laid out inside the padding box less [padding].
 ///
 /// **Paint order:** [fill] over the outer shape; [sheen] from the padding box's top down, over the outer shape but
-/// nothing above the padding box (the DS's 46 px band keeps its scale in a shorter box); each inset part of
+/// nothing above the padding box (the DS's 46 px band keeps its scale in a shorter box); the [tint] over the outer
+/// shape (a CSS background layer above the sheen, DS overlays.css:13); each inset part of
 /// [shadow] (`--fl-shadow`'s `inset 0 1px 0` becomes a 1 px line along the top that thins along the corner arcs —
 /// Claude's proposal for "painted as a line"); the [border]; the callout [arrow]; the child, clipped to the padding
 /// box when [clip]. The outer parts of [shadow] (11.1's `boxShadows`, σ = blur / 2) paint after the surface, clipped
@@ -57,6 +58,7 @@ class ZsSurface extends StatefulWidget {
     required this.radius,
     required this.child,
     this.sheen,
+    this.tint,
     this.border,
     this.filter,
     this.clip = false,
@@ -73,6 +75,9 @@ class ZsSurface extends StatefulWidget {
 
   /// The sheen over the fill (`--fl-sheen`), or null for none.
   final ZsLinearGradient? sheen;
+
+  /// A colour over the sheen (a warn or error toast's `--warn-bg` / `--rem-bg`, DS overlays.css:13), or null for none.
+  final Color? tint;
 
   /// The border colour, or null for a surface without a border (the window fill).
   final Color? border;
@@ -115,6 +120,7 @@ class _ZsSurfaceState extends State<ZsSurface> {
       key: _box,
       fill: widget.fill,
       sheen: widget.sheen,
+      tint: widget.tint,
       border: widget.border,
       shadow: widget.shadow,
       radius: widget.radius,
@@ -135,7 +141,8 @@ class _ZsSurfaceState extends State<ZsSurface> {
     final ZsGlassFilter? filter = widget.filter;
     if (filter != null && fade > 0) {
       // CSS opacity a over the whole surface: the backdrop's share of what the faded box lets through.
-      final double fill = widget.fill.a;
+      final Color? tint = widget.tint;
+      final double fill = (tint == null ? widget.fill : Color.alphaBlend(tint, widget.fill)).a;
       final double alpha = fade >= 1 ? 1 : fade * (1 - fill) / (1 - fade * fill);
       surface = ClipRRect(
         clipper: _SurfaceClip(widget.radius),
@@ -327,6 +334,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
   const _SurfaceBox({
     required this.fill,
     required this.sheen,
+    required this.tint,
     required this.border,
     required this.shadow,
     required this.radius,
@@ -339,6 +347,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
 
   final Color fill;
   final ZsLinearGradient? sheen;
+  final Color? tint;
   final Color? border;
   final ZsShadowStack shadow;
   final double radius;
@@ -354,6 +363,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
     textDirection: Directionality.maybeOf(context),
     fill: fill,
     sheen: sheen,
+    tint: tint,
     border: border,
     shadow: shadow,
     radius: radius,
@@ -368,6 +378,7 @@ class _SurfaceBox extends SingleChildRenderObjectWidget {
       ..textDirection = Directionality.maybeOf(context)
       ..fill = fill
       ..sheen = sheen
+      ..tint = tint
       ..border = border
       ..shadow = shadow
       ..radius = radius
@@ -382,6 +393,7 @@ class _RenderSurfaceBox extends RenderPadding {
     required super.textDirection,
     required this._fill,
     required this._sheen,
+    required this._tint,
     required this._border,
     required this._shadow,
     required this._radius,
@@ -392,6 +404,7 @@ class _RenderSurfaceBox extends RenderPadding {
   final _clipLayer = LayerHandle<ClipRRectLayer>();
   Color _fill;
   ZsLinearGradient? _sheen;
+  Color? _tint;
   Color? _border;
   ZsShadowStack _shadow;
   double _radius;
@@ -410,6 +423,14 @@ class _RenderSurfaceBox extends RenderPadding {
   set sheen(ZsLinearGradient? value) {
     if (value != _sheen) {
       _sheen = value;
+      markNeedsPaint();
+    }
+  }
+
+  Color? get tint => _tint;
+  set tint(Color? value) {
+    if (value != _tint) {
+      _tint = value;
       markNeedsPaint();
     }
   }
@@ -480,6 +501,10 @@ class _RenderSurfaceBox extends RenderPadding {
         ..clipRect(Rect.fromLTRB(outer.left, inner.top, outer.right, outer.bottom))
         ..drawRRect(outer, Paint()..shader = sheen.createShader(inner.outerRect))
         ..restore();
+    }
+    final Color? tint = _tint;
+    if (tint != null) {
+      canvas.drawRRect(outer, Paint()..color = tint);
     }
     for (final ZsShadow part in _shadow.inset) {
       final RRect hole = inner.shift(Offset(part.dx, part.dy)).deflate(part.spread);

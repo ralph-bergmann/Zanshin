@@ -83,18 +83,18 @@ void main() {
 
   testWidgets('warn and error tint the glass and edge it in their tone at 62 %; success stays plain', (tester) async {
     const ZsColors colors = ZsColors.night;
-    (Color, Color?) paint() {
+    (Color, Color?, Color?) paint() {
       final ZsSurface surface = tester.widget(find.byType(ZsSurface));
-      return (surface.fill, surface.border);
+      return (surface.fill, surface.tint, surface.border);
     }
 
     await tester.pumpWidget(toast());
     expect(tester.widget<ZsGlass>(find.byType(ZsGlass)).tint, isNull);
-    expect(paint(), (colors.flBgStrong, colors.flBorder));
+    expect(paint(), (colors.flBgStrong, null, colors.flBorder));
     await tester.pumpWidget(toast(tone: ZsToastTone.warn));
-    expect(paint(), (Color.alphaBlend(colors.warnBg, colors.flBgStrong), colors.warn.withValues(alpha: .62)));
+    expect(paint(), (colors.flBgStrong, colors.warnBg, colors.warn.withValues(alpha: .62)));
     await tester.pumpWidget(toast(tone: ZsToastTone.error));
-    expect(paint(), (Color.alphaBlend(colors.remBg, colors.flBgStrong), colors.rem.withValues(alpha: .62)));
+    expect(paint(), (colors.flBgStrong, colors.remBg, colors.rem.withValues(alpha: .62)));
   });
 
   group('the stack header', () {
