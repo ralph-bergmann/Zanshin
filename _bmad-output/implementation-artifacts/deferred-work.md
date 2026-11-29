@@ -3592,7 +3592,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 11.34 (bmad-build-auto, 2026-11-28)
 
-- **Push tracks the to-track rows before a commit check the real push may refuse, and the sign-on-push preview leaves their commits out.** Medium.
+- ~~**Push tracks the to-track rows before a commit check the real push may refuse, and the sign-on-push preview leaves their commits out.**~~ — RESOLVED 2026-11-29 (spec-11-34-closing-track-preview-dry-run, commit 2dea1257): the sheet's check is one full dry run that tracks the to-track symbols in the planning transaction first, so commit checks and the sign plan cover those rows before any tracking. Medium.
   - The sheet's check dry-runs the request without the to-track names (`_dryRun`, `app/lib/src/features/sync/push_sheet_model.dart`): a dry run cannot simulate `jj bookmark track` without a non-CLI `GitPushArgs` flag, so a private, undescribed or conflicted commit on such a row fails only at the real push, after the tracking ran and stayed.
   - **Follow-up:** a bridge read that runs the commit checks for a ref as if tracked (or a dry run over a transaction with the track applied), then drop the shortcut.
 - **A row untracked-equal or local-ahead on one chosen remote and new on another is tickable, but after the track the push refuses the new remote ref there.** Medium.

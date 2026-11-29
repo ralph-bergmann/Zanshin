@@ -18,6 +18,8 @@ deferred:
     location: >-
       app/lib/src/features/sync/push_sheet_model.dart (_dryRun, signPlan, push)
     severity: medium
+    resolved: >-
+      2026-11-29 — fixed (spec-11-34-closing-track-preview-dry-run, commit 2dea1257): the sheet's check is now one full dry run that tracks the to-track symbols in the planning transaction first (`GitPushArgs.track_bookmarks` / `track_tags`), so commit checks and the sign plan cover those rows before any tracking runs.
   - summary: >-
       A row untracked-equal or local-ahead on one chosen remote and new on another is tickable, but after the track the push refuses the new remote ref there.
     evidence: |-
