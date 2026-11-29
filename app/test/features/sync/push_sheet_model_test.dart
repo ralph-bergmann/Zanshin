@@ -751,6 +751,26 @@ void main() {
         expect(model.tracks, isEmpty);
       });
 
+      test('equal on origin, new on upstream: the row cannot be ticked, as jj creates no new remote ref once it '
+          'tracks one', () async {
+        final (PushSheetModel model, _, _) = await _sheet(
+          configure: (sync) => sync
+            ..names = <String>['origin', 'upstream']
+            ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
+              'origin': <PushRef>[pushRef('main'), untracked('side', PushUntracked.equal)],
+              'upstream': <PushRef>[pushRef('side', action: 'add to bbbbbbbbbbbb', after: 'b' * 40)],
+            }),
+        );
+        model.toggleRemote('upstream');
+        await pumpEventQueue();
+        expect(model.splitOf(side), (tracked: 'origin', fresh: 'upstream'));
+        expect(model.tickable(side), isFalse);
+        model.toggleRemote('upstream');
+        await pumpEventQueue();
+        expect(model.splitOf(side), isNull, reason: 'one remote at a time');
+        expect(model.tickable(side), isTrue);
+      });
+
       test('a remote whose only row is a local-ahead to-track row is not named as getting nothing', () async {
         final (PushSheetModel model, _) = await sheet(<String, PushUntracked?>{'upstream': PushUntracked.localAhead});
         model.toggle(side);

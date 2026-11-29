@@ -103,7 +103,7 @@ class GraphToasts {
 
   ShellToastEntry _staleFailureEntry(ZanshinFfiException failure) => ShellToastEntry(
     tone: ZsToastTone.error,
-    kind: #graphStaleFailure,
+    kind: ShellToastKind.graphStaleFailure,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -385,10 +385,10 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
       parts = <InlineSpan>[toastMono(colors, '$name@$remote')]; // l10n-ignore: jj's symbol
     case GraphUndo(:final GraphAction of):
       message = strings.toastUndid(s0);
-      parts = <InlineSpan>[toastMono(colors, of.command)];
+      parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
     case GraphRedo(:final GraphAction of):
       message = strings.toastRedid(s0);
-      parts = <InlineSpan>[toastMono(colors, of.command)];
+      parts = <InlineSpan>[toastMono(colors, _shortIds(of.command, layout))];
     case GraphOpRestore(:final String operation):
       message = 'Restored to operation: $s0'; // l10n-ignore: jj's own words (`jj op restore`)
       parts = <InlineSpan>[toastMono(colors, operation)];
@@ -398,6 +398,16 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
   }
   return toastSpan(message, parts);
 }
+
+/// A full change id: jj's 32 letters k–z.
+final _fullChangeId = RegExp(r'\b[k-z]{32}\b');
+
+/// [command] (an op log entry's, which names full change ids) with each full change id cut to the id the graph shows,
+/// max(prefix, 8) characters.
+String _shortIds(String command, GraphLayout? layout) => command.replaceAllMapped(_fullChangeId, (match) {
+  final String id = match[0]!;
+  return id.substring(0, math.max(_prefix(layout, id), 8));
+});
 
 /// jj's shortest unique prefix of [changeId] in [layout]; 2 when the layout lacks it (as the search does).
 int _prefix(GraphLayout? layout, String changeId) {

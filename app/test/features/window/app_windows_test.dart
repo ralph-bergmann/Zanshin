@@ -12,6 +12,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
+import 'package:zanshin/src/features/window/remembered_dialog_window_controller.dart' show FollowsProjectWindow;
 import 'package:zanshin/src/features/window/remembered_window_controller.dart' show windowFramesChannel;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
@@ -410,6 +411,12 @@ void main() {
     await placeRememberedWindowButtons(windows.controllerOf(mainWindowKey)! as WindowController, 30);
 
     expect(calls, isEmpty);
+  });
+
+  test('the real follower moves a dialog that follows the project window', () async {
+    final dialog = _FollowingDialog();
+    await followRememberedDialog(dialog);
+    expect(dialog.follows, 1);
   });
 
   testWidgets('two opens of one key at once make one window', (tester) async {
@@ -845,4 +852,16 @@ void main() {
     projects.setSize(Size.zero);
     expect(projects.contentSize, const Size(850, 550), reason: 'the minimum is 850 × 550');
   });
+}
+
+/// A dialog that follows the project window, standing in for a `RememberedDialogWindowController`, which needs a
+/// native window; only [follow] is used.
+class _FollowingDialog implements DialogWindowController, FollowsProjectWindow {
+  var follows = 0;
+
+  @override
+  Future<void> follow() async => follows++;
+
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

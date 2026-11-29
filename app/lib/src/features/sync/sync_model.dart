@@ -19,12 +19,6 @@ import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
 
-// The failure toasts' kinds: a repeat replaces its earlier toast in the stack. The fetched and pushed results have
-// none, so a later one never removes an earlier one's jj warnings.
-const _reloadReadFailedKind = #syncReloadReadFailed;
-const _fetchFailedKind = #syncFetchFailed;
-const _pushFailedKind = #syncPushFailed;
-
 /// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
 typedef ProjectRefresh = Future<bool> Function();
 
@@ -131,9 +125,9 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// The running fetch's completion in `[0, 1]`, null while unknown.
   double? get fetchProgress => _fetchProgress;
 
-  /// Whether Fetch may run: not while the Push window is open, whose push would race the fetch.
+  /// Whether Fetch may run: also while the Push window is open, whose Push waits for it, but not while that push runs.
   @override
-  bool get canFetch => !_stale && !_fetching && !_pushing && _push == null && _fetchRemotes.isNotEmpty;
+  bool get canFetch => !_stale && !_fetching && !_pushing && !_sheetPushing && _fetchRemotes.isNotEmpty;
 
   /// Whether Push may open its sheet, or bring the open one's window to the front.
   @override
@@ -261,7 +255,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
     tone: ZsToastTone.warn,
     stays: true,
-    kind: _reloadReadFailedKind,
+    kind: ShellToastKind.syncReloadReadFailed,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -299,6 +293,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
     _fetches++;
     _fetching = true;
     _fetchProgress = null;
+    _push?.fetching = true;
     _notify();
     StreamSubscription<ProgressEvent>? progress;
     try {
@@ -320,6 +315,12 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       unawaited(progress?.cancel());
       _fetching = false;
       _fetchProgress = null;
+      // The open Push window checks its preview again: the fetch may have moved remote bookmarks without an operation
+      // the graph would re-plan on.
+      if (_push case final PushSheetModel sheet) {
+        sheet.fetching = false;
+        unawaited(sheet.replan());
+      }
       _notify();
     }
   }
@@ -352,7 +353,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
     tone: ZsToastTone.error,
-    kind: _fetchFailedKind,
+    kind: ShellToastKind.syncFetchFailed,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -458,14 +459,22 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   /// Runs [request] at once, without the sheet (Story 10.44: the delete sheet's "now" choice): the project's dot reads
-  /// syncing while it runs; its result shows in the push toast (Undo while recorded), a failure shows jj's text. Skipped
-  /// while stale, a fetch or another push runs, or the sheet is open — the error toast says why, since the caller's
-  /// verbs before it already ran. True when it pushed without a failure.
+  /// syncing while it runs; its result shows in the push toast (Undo while recorded), a failure shows jj's text. With
+  /// the Push window open it pushes nothing there: the window comes to the front and its preview reads again, so the
+  /// push happens in it. Skipped while stale or a fetch or another push runs — the error toast says why, since the
+  /// caller's verbs before it already ran. True when it pushed without a failure.
   Future<bool> pushNow(PushRequest request) async {
     if (_disposed) {
       return false;
     }
-    if (_stale || _fetching || _pushing || _push != null) {
+    final PushSheetModel? sheet = _push;
+    if (sheet != null && !_stale && !_fetching && !_pushing && !_sheetPushing) {
+      _pushRequests++;
+      _notify();
+      unawaited(sheet.replan());
+      return false;
+    }
+    if (_stale || _fetching || _pushing || sheet != null) {
       final bool stale = _stale;
       _show(_pushFailedEntry((strings) => stale ? strings.staleTitle : strings.toastPushBusy));
       return false;
@@ -502,7 +511,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _pushFailedEntry(String Function(AppLocalizations strings) detail) => ShellToastEntry(
     tone: ZsToastTone.error,
-    kind: _pushFailedKind,
+    kind: ShellToastKind.syncPushFailed,
     build: (context, dismiss) {
       final String text = context.l10n.toastPushFailed(detail(context.l10n));
       return ZsToast(

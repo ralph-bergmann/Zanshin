@@ -668,10 +668,10 @@ abstract class AppLocalizations {
   /// **'The graph could not be loaded ({code}).'**
   String graphLoadFailed(String code);
 
-  /// Tooltip of the top bar's Reload button (the View menu's Reload, its shortcut): reads the project and the graph again.
+  /// Tooltip of the top bar's Reload button (the View menu's Reload), shown beside its shortcut ⌘R.
   ///
   /// In en, this message translates to:
-  /// **'Reload (⌘R)'**
+  /// **'Reads the project and the graph again; your changes stay as they are.'**
   String get graphReloadTooltip;
 
   /// Button that loads the graph again.
@@ -4016,16 +4016,16 @@ abstract class AppLocalizations {
   /// **'Spaces and ~ ^ : ? * [ \\ become _'**
   String get nameSheetReplaced;
 
-  /// Story 11.30: Create tag here… warning when the typed tag would make commits immutable that sign-on-push has not signed; the tag can still be set.
+  /// Story 11.30: Create tag here… warning when the typed tag would make commits immutable that revsets.git-sign-on-push names for signing; the tag can still be set.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Tagging makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then tag.} other{Tagging makes {count} commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then tag.}}'**
+  /// **'{count, plural, =1{Tagging makes 1 commit immutable that revsets.git-sign-on-push names for signing: a later push skips it, so it goes out without the signature. Push first, then tag.} other{Tagging makes {count} commits immutable that revsets.git-sign-on-push names for signing: a later push skips them, so they go out without the signature. Push first, then tag.}}'**
   String nameSheetUnsigned(int count);
 
-  /// Story 11.30: tag move picker warning when the picked tag would make commits immutable that sign-on-push has not signed; the move still runs.
+  /// Story 11.30: tag move picker warning when the picked tag would make commits immutable that revsets.git-sign-on-push names for signing; the move still runs.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{Moving the tag here makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then move the tag.} other{Moving the tag here makes {count} commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then move the tag.}}'**
+  /// **'{count, plural, =1{Moving the tag here makes 1 commit immutable that revsets.git-sign-on-push names for signing: a later push skips it, so it goes out without the signature. Push first, then move the tag.} other{Moving the tag here makes {count} commits immutable that revsets.git-sign-on-push names for signing: a later push skips them, so they go out without the signature. Push first, then move the tag.}}'**
   String moveSheetUnsigned(int count);
 
   /// Bookmark or tag name error: the whole name is this text.
@@ -5822,22 +5822,22 @@ abstract class AppLocalizations {
   /// **'Nothing goes to {remotes}. jj still runs git push there, which fails, and then the push is not recorded.'**
   String pushSheetEmptyRemotes(String remotes);
 
-  /// Note while git.sign-on-push is on, before the dry run tells what it signs.
+  /// Note while revsets.git-sign-on-push is not none(), before the dry run tells what the push signs.
   ///
   /// In en, this message translates to:
-  /// **'git.sign-on-push is on: the push signs the mutable commits it sends and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.'**
+  /// **'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.'**
   String get pushSheetSigning;
 
-  /// Story 11.30: note while git.sign-on-push is on, once the dry run tells how many commits the push signs.
+  /// Story 11.30: note while revsets.git-sign-on-push is not none(), once the dry run tells how many commits the push signs.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =0{Signs nothing: git.sign-on-push is on, but no mutable commit to push needs a signature.} =1{Signs 1 commit: git.sign-on-push signs it and rebases its descendants, so the pushed ids can differ from this preview.} other{Signs {count} commits: git.sign-on-push signs them and rebases their descendants, so the pushed ids can differ from this preview.}}'**
+  /// **'{count, plural, =0{Signs nothing: revsets.git-sign-on-push names no mutable commit to push.} =1{Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed ids can differ from this preview.} other{Signs {count} commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed ids can differ from this preview.}}'**
   String pushSheetSigningPlan(int count);
 
-  /// Story 11.30: warning above the list of commits git.sign-on-push skips because they are immutable.
+  /// Story 11.30: warning above the list of commits revsets.git-sign-on-push names that the push skips because they are immutable.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 commit stays unsigned because it is immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.} other{{count} commits stay unsigned because they are immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.}}'**
+  /// **'{count, plural, =1{1 commit stays unsigned because it is immutable: the push signs only mutable commits of revsets.git-sign-on-push, and a tag or trunk() makes a commit and its ancestors immutable.} other{{count} commits stay unsigned because they are immutable: the push signs only mutable commits of revsets.git-sign-on-push, and a tag or trunk() makes a commit and its ancestors immutable.}}'**
   String pushSheetSigningSkipped(int count);
 
   /// Story 11.30: the last line of the skipped-commits list when it shows only the first ones.
@@ -5881,6 +5881,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Push'**
   String get pushSheetPush;
+
+  /// A Push row's note when the row would be tracked on one chosen remote and is new on another, so it cannot be ticked.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is new on {fresh}: once it tracks {name}@{tracked}, jj won\'t create it on {fresh}. Push to one remote at a time.'**
+  String pushSheetSplitNote(String name, String fresh, String tracked);
+
+  /// Why the Push window's Push button is off while a fetch runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for the fetch to finish; the preview then reads again.'**
+  String get pushSheetWaitFetch;
 
   /// Closes the Push sheet after a push that failed in part.
   ///
@@ -6020,7 +6032,7 @@ abstract class AppLocalizations {
   /// **'jj keeps conflicts inside commits instead of stopping a rebase; resolve them before you share the commit.'**
   String get pushHelpConflicts;
 
-  /// Story 11.22: plain explanation under the git.sign-on-push note of the Push sheet.
+  /// Story 11.22: plain explanation under the revsets.git-sign-on-push note of the Push sheet.
   ///
   /// In en, this message translates to:
   /// **'Like git commit -S, but at push time: jj signs only what you share, so your local work stays unsigned until then.'**
@@ -6151,6 +6163,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Moves this change’s work into its parent, with the description written here.'**
   String get tipSquashWithDescription;
+
+  /// Tooltip of the inspector Squash menu's Absorb into ancestors row (jj absorb).
+  ///
+  /// In en, this message translates to:
+  /// **'Moves each piece of this change’s work into the earlier change that last touched those lines.'**
+  String get tipAbsorb;
 
   /// Tooltip of the composer's Discard, above jj restore.
   ///

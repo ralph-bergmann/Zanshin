@@ -43,6 +43,8 @@ class InspectorCheckGutter extends StatelessWidget {
           tristate: true,
           onChanged: (_) => onPick?.call(),
           label: label,
+          // The row's tooltip shows the path, only while the row cuts it (InspectorCutTooltip).
+          tooltip: false,
           size: ZsCheckboxSize.sm,
           identifier: identifier,
         ),

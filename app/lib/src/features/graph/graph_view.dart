@@ -273,7 +273,7 @@ class _GraphViewController extends ChangeNotifier {
   }
 
   /// Closes an open card menu or bookmark popover.
-  void closeMenus(PointerEvent _) => cards.closeMenus();
+  void closeMenus(PointerEvent _) => cards.viewMoved();
 
   /// The model's drag changed: a starting drag closes the menus and holds the [shell]'s calm scrolling, an ending one
   /// releases it; the ghost comes and goes on [overlay].
@@ -492,7 +492,8 @@ class _GraphBody extends StatelessWidget {
       onKeyEvent: view.onKey,
       child: Listener(
         onPointerDown: view.pointerDown,
-        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15).
+        // A wheel or trackpad scroll over the graph closes an open card menu or bookmark popover (Story 10.15), and a
+        // name popover beside a card.
         onPointerSignal: view.closeMenus,
         onPointerPanZoomStart: view.closeMenus,
         child: Stack(

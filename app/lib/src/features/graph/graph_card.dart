@@ -132,6 +132,9 @@ class GraphCardController {
   /// The key of the card whose tag popover is open (Story 10.45).
   final tagsOpen = ValueNotifier<String?>(null);
 
+  /// Ticks when a wheel, trackpad pan or pinch moves the graph ([viewMoved]): a name popover beside a card closes.
+  final viewMoves = ValueNotifier<int>(0);
+
   /// Where the open tag popover hangs (global): the card's tag pill.
   Rect? tagsAnchor;
 
@@ -282,6 +285,12 @@ class GraphCardController {
     tagsOpen.value = null;
   }
 
+  /// The user pans or pinches the graph: the menus close, and so does a name popover, whose card moves away from it.
+  void viewMoved() {
+    closeMenus();
+    viewMoves.value++;
+  }
+
   /// Releases the notifiers.
   void dispose() {
     _disposed = true;
@@ -295,6 +304,7 @@ class GraphCardController {
     menuOpen.dispose();
     bookmarksOpen.dispose();
     tagsOpen.dispose();
+    viewMoves.dispose();
     dropTarget.dispose();
     dragFrom.dispose();
     now.dispose();

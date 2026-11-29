@@ -1264,6 +1264,27 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('a pan or pinch of the graph closes the name popover, which no longer hangs beside its card', (
+      tester,
+    ) async {
+      await pump(tester);
+      final GraphCardController c = cards(tester)
+        ..openMenu(_side, Rect.fromCenter(center: tester.getCenter(card(_side)), width: 0, height: 0));
+      await settle(tester);
+      await tapRow(tester, 'Create bookmark here…');
+      expect(find.byType(GraphNameSheet), findsOneWidget);
+      await tester.sendEventToBinding(
+        PointerScrollEvent(position: tester.getCenter(card(_side)), scrollDelta: const Offset(0, 40)),
+      );
+      await tester.pump();
+      await tester.pump(m.durExitLg);
+      await tester.pump();
+      expect(find.byType(GraphNameSheet), findsNothing);
+      expect(actions.ran, isEmpty, reason: 'closing creates nothing');
+      expect(c.menuOpen.value, isNull);
+      await finish(tester);
+    });
+
     testWidgets('Story 11.30: Create tag here… warns about the commits the typed tag leaves unsigned; Create still '
         'sets it', (tester) async {
       final reads = <(String, String)>[];

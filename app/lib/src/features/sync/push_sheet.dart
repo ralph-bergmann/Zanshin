@@ -91,7 +91,7 @@ class _PushSheetState extends State<PushSheet> {
                   label: strings.nameSheetNameLabel,
                   confirm: strings.nameSheetRename,
                   action: (text, _) => GraphBookmarkRename(row.name, text),
-                  initialText: row.name,
+                  initialText: _proposedRename(model, row),
                 ),
                 // Beside the row it was asked from.
                 anchor: (card: at, chip: null),
@@ -512,6 +512,8 @@ class _Row extends StatelessWidget {
     final PushRemoteRefusal? explicit = model.explicitRefusalOf(row);
     final PushCommitRejection? rejection = model.rejectionOf(row);
     final PushBlock? blocked = model.blockedOf(row);
+    final PushSplit? split = model.splitOf(row);
+    final String? splitNote = split == null ? null : strings.pushSheetSplitNote(row.name, split.fresh, split.tracked);
     final Map<String, PushUntracked> untracked = model.untrackedOf(row);
     // The row's rect when "Rename mine…" is picked, so the popover hangs beside where the row is then.
     void rename() {
@@ -549,6 +551,7 @@ class _Row extends StatelessWidget {
         ),
       if (blocked != null)
         _Blocked(model: model, row: row, block: blocked, onRename: rename, identifier: '$id-untracked'),
+      if (splitNote != null) _Sub(text: splitNote, tone: _Tone.warn, identifier: '$id-split'),
       if (rejection != null)
         _Rejection(
           model: model,
@@ -570,6 +573,7 @@ class _Row extends StatelessWidget {
         disabledReason:
             explicit?.refusal.message ??
             (blocked == null ? null : _blockNote(strings, row, blocked)) ??
+            splitNote ??
             rejection?.message,
         identifier: '$id-check',
       ),
@@ -722,6 +726,7 @@ class _Blocked extends StatelessWidget {
     final String name = row.name;
     final String kind = row.kind.name;
     final String symbol = remoteBookmarkSymbol(name, block.remote);
+    final String renameCommand = jjCommand(<String>['bookmark', 'rename', name, _proposedRename(model, row)]);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -753,7 +758,7 @@ class _Blocked extends StatelessWidget {
                   model: model,
                   label: strings.pushFixRename,
                   tooltip: strings.pushFixRenameTooltip,
-                  cmd: '${jjCommand(<String>['bookmark', 'rename', name])} …', // l10n-ignore: jj command
+                  cmd: renameCommand,
                   onPressed: onRename,
                   identifier: 'push-rename-$name',
                 ),
@@ -762,6 +767,22 @@ class _Blocked extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// The name "Rename mine…" proposes for [row]: its name with the first `-2`, `-3`, … no bookmark row of the sheet has.
+// shortcut: only the sheet's rows are checked, so a name another local bookmark holds is refused by jj on the row;
+// check all local bookmarks if that shows up.
+String _proposedRename(PushSheetModel model, PushRowKey row) {
+  final taken = <String>{
+    for (final PushRowKey other in model.rows)
+      if (other.kind == PushRefKind.bookmark) other.name,
+  };
+  for (var n = 2; ; n++) {
+    final candidate = '${row.name}-$n';
+    if (!taken.contains(candidate)) {
+      return candidate;
+    }
   }
 }
 
@@ -1179,6 +1200,7 @@ class _Footer extends StatelessWidget {
                     busy: pushing,
                     focusNode: push,
                     identifier: 'push-submit',
+                    disabledReason: model.fetching ? strings.pushSheetWaitFetch : null,
                     onPressed: model.canPush || pushing ? () => unawaited(model.push()) : null,
                   ),
                 ],

@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: MIT
 
 // The windowing API is experimental and only reachable through implementation imports
-// (https://github.com/flutter/flutter/issues/30701): the dialog controller's size, constraints and activation.
-// ignore_for_file: implementation_imports, invalid_use_of_internal_member
+// (https://github.com/flutter/flutter/issues/30701): the dialog controller.
+// ignore_for_file: implementation_imports
 
 import 'dart:async';
-import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/src/widgets/_window.dart' show DialogWindowController;
-import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControllerMacOS;
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_settings/zanshin_settings.dart';
 
 import '../graph/active_graph.dart' show ActiveGraph, GraphMenuSync;
+import '../settings/height_following_window.dart';
 import '../settings/settings_height_follower.dart';
 import '../window/app_windows.dart';
-import '../window/window_zoom_box.dart';
 import 'push_sheet.dart';
 import 'push_sheet_model.dart';
 import 'sync_model.dart';
@@ -101,7 +98,7 @@ class _PushWindowState extends State<PushWindow> {
 /// What the Push window's content does beside showing the sheet: binds the project window's sync and its sheet, closes
 /// the window when either leaves, runs the window's close handler and its height follower. Notifies when the shown
 /// sheet or the following changes.
-class PushWindowController extends ChangeNotifier with WidgetsBindingObserver {
+class PushWindowController extends ChangeNotifier with WidgetsBindingObserver, HeightFollowingWindow {
   /// Binds the sync in `graph`, registers the close handler of `windowKey` with `windows`, and binds the window after
   /// the first frame; `settings` gives the zoom.
   PushWindowController({
@@ -130,40 +127,14 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver {
   final SettingsStore _settings;
   final String _windowKey;
 
-  /// The window calls waiting for a frame to end, in order: a native resize runs the engine's next frame
-  /// synchronously, which asserts inside a frame (the first-frame binding and the content's height arrive in
-  /// post-frame callbacks), so a call there waits, and every call after it waits too.
-  final _waiting = <VoidCallback>[];
-
   SyncModel? _sync;
   PushSheetModel? _sheet;
 
   /// Whether the window was told to close and the sync to drop the sheet.
   var _released = false;
 
-  DialogWindowController? _window;
-  SettingsHeightFollower? _follower;
-
   /// The sheet the window shows; null once it left.
   PushSheetModel? get sheet => _released ? null : _sheet;
-
-  /// Whether the window's height still follows the content (the user has not resized it).
-  bool get following => _follower?.following ?? true;
-
-  /// Whether the content's natural height is measured.
-  bool get measuring => _follower != null && following;
-
-  double get _zoom => zoomScaleOf(_settings.value.appearance.zoom);
-
-  /// The content's natural height, for the follower.
-  void contentHeight(double height) => _follower?.contentHeight(height);
-
-  @override
-  void didChangeViewFocus(ViewFocusEvent event) {
-    if (event.viewId == _window?.rootView.viewId && event.state == ViewFocusState.focused) {
-      _windowChanged();
-    }
-  }
 
   @override
   void dispose() {
@@ -171,12 +142,7 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver {
     _windows.setCloseHandler(_windowKey, null);
     _released = true;
     _unbindSheet();
-    _settings.removeListener(_zoomChanged);
-    _window?.removeListener(_windowChanged);
-    _window = null;
-    _follower?.dispose();
-    _follower = null;
-    WidgetsBinding.instance.removeObserver(this);
+    unbindFollowedWindow();
     super.dispose();
   }
 
@@ -212,73 +178,18 @@ class PushWindowController extends ChangeNotifier with WidgetsBindingObserver {
     sync?.pushSheetClosed();
   }
 
-  /// Runs [call] on [window] now, or once the current frame ended (see [_waiting]); a call for a window no longer bound
-  /// is dropped.
-  void _outsideFrame(DialogWindowController window, VoidCallback call) {
-    if (_waiting.isEmpty && SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-      call();
-      return;
-    }
-    _waiting.add(call);
-    if (_waiting.length == 1) {
-      // A microtask runs once the engine's frame callback has returned, the phase idle again.
-      scheduleMicrotask(() {
-        final calls = List<VoidCallback>.of(_waiting);
-        _waiting.clear();
-        if (identical(_window, window)) {
-          for (final queued in calls) {
-            queued();
-          }
-        }
-      });
-    }
-  }
-
   void _bindWindow() {
-    if (_released || _window != null) {
+    if (_released || windowBound) {
       return;
     }
     if (_windows.controllerOf(_windowKey) case final DialogWindowController window) {
-      _window = window..addListener(_windowChanged);
-      _follower = SettingsHeightFollower(
-        setSize: (size) => _outsideFrame(window, () => window.setSize(size)),
-        setConstraints: (constraints) => _outsideFrame(window, () => window.setConstraints(constraints)),
+      bindFollowedWindow(
+        window,
+        settings: _settings,
         minimum: pushWindowMinimum,
         maxHeight: pushWindowSpec.constraints.maxHeight,
-        zoom: _zoom,
-      )..addListener(_followingChanged);
-      // The window is sized to its content, so its minimum scales here, not in AppWindows (Story 11.20).
-      _settings.addListener(_zoomChanged);
-      WidgetsBinding.instance.addObserver(this);
-      _windowChanged();
+      );
       notifyListeners();
     }
-  }
-
-  void _zoomChanged() => _follower?.zoom = _zoom;
-
-  void _followingChanged() => notifyListeners();
-
-  /// The window notified (a resize, its first frame): the follower learns its size from its first frame on.
-  void _windowChanged() {
-    final DialogWindowController? window = _window;
-    final SettingsHeightFollower? follower = _follower;
-    if (window == null || follower == null || (window is BaseWindowControllerMacOS && window.isDestroyed)) {
-      return;
-    }
-    if (!follower.ready) {
-      if (window.isActivated) {
-        // The window becomes key inside the engine's first-frame callback; the first size sets the minimum, and a
-        // resize in there re-enters that callback and crashes the engine (EXC_BAD_ACCESS in
-        // -[FlutterWindowOwner onFirstFrame]). A microtask still runs inside it, so the first size waits for a task.
-        Timer.run(() {
-          if (identical(_window, window) && identical(_follower, follower) && !follower.ready) {
-            follower.windowSized(window.contentSize);
-          }
-        });
-      }
-      return;
-    }
-    follower.windowSized(window.contentSize);
   }
 }

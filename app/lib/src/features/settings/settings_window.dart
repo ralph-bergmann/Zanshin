@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 
 // The windowing API is experimental and only reachable through implementation imports
-// (https://github.com/flutter/flutter/issues/30701): the dialog controller's size, constraints and activation.
+// (https://github.com/flutter/flutter/issues/30701): the dialog controller.
 // ignore_for_file: implementation_imports, invalid_use_of_internal_member
 
 import 'dart:async';
-import 'dart:ui' show ViewFocusEvent, ViewFocusState;
 
-import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/src/widgets/_window.dart' show DialogWindowController;
-import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControllerMacOS;
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:zanshin_core/zanshin_core.dart' show ConfigScope;
@@ -20,7 +17,7 @@ import '../graph/graph_layout.dart' show jjRefSymbol;
 import '../projects/project_window_title.dart';
 import '../shell/shell_toasts.dart' show toastSlot, toastSpan;
 import '../window/app_windows.dart';
-import '../window/window_zoom_box.dart';
+import 'height_following_window.dart';
 import 'settings_config_file_page.dart';
 import 'settings_general_tab.dart';
 import 'settings_height_follower.dart';
@@ -135,9 +132,8 @@ class SettingsWindowContentState extends State<SettingsWindow> {
       final String? removing = vm.removing;
       final _Discard? asking = controller._asking;
       final String? filePath = onProject ? vm.repoPath : vm.userPath;
-      final SettingsHeightFollower? follower = controller._follower;
       // Until the user resizes the window its height follows the tab; afterwards the body fills it.
-      final bool following = follower?.following ?? true;
+      final bool following = controller.following;
       // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
       // writes into the new project's config. The controller starts the page's choices in the view model over on
       // the same key.
@@ -150,8 +146,8 @@ class SettingsWindowContentState extends State<SettingsWindow> {
           child: KeyedSubtree(
             key: const ValueKey<String>('settings-window'),
             child: NaturalHeight(
-              measuring: follower != null && following,
-              onHeight: (height) => controller._follower?.contentHeight(height),
+              measuring: controller.measuring,
+              onHeight: controller.contentHeight,
               child: Stack(
                 children: <Widget>[
                   ZsWindowScaffold(
@@ -232,7 +228,7 @@ class SettingsWindowContentState extends State<SettingsWindow> {
 /// question, the window's height follower, and the page's choices starting over when the tab, the page or the project
 /// changes. Notifies when the sheet or the follower changes, so the content rebuilds; lives and dies with the content's
 /// [State].
-class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserver {
+class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserver, HeightFollowingWindow {
   /// Starts [viewModel], follows its session, registers the close handler and the close guard of [windowKey] with
   /// [windows], follows [state]'s page, and binds the window after the first frame.
   SettingsWindowController._({
@@ -275,20 +271,11 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   /// The Discard sheet's question while it shows.
   _Discard? _asking;
 
-  /// The window (null without one, as in tests) and its height follower, bound after the first frame.
-  DialogWindowController? _window;
-  SettingsHeightFollower? _follower;
-
-  /// The window calls waiting for a frame to end, in order.
-  final _waiting = <VoidCallback>[];
-
   /// Whether this controller is disposed.
   var _disposed = false;
 
   /// The tab, page and project the content keys its page by.
   (SettingsTab, SettingsPage?, String?) get _pageShown => (state.tab, state.page, viewModel.root);
-
-  double get _zoom => zoomScaleOf(viewModel.store.value.appearance.zoom);
 
   void _sessionChanged() => state.projectOpen = viewModel.session.repo != null;
 
@@ -308,7 +295,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     }
     await viewModel.flushPending();
     state.windowClosed();
-    _unbindWindow();
+    unbindFollowedWindow();
     windows.close(windowKey);
   }
 
@@ -348,89 +335,13 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
   }
 
   void _bindWindow() {
-    if (_disposed || _window != null) {
+    if (_disposed || windowBound) {
       return;
     }
     if (windows.controllerOf(windowKey) case final DialogWindowController window) {
-      _window = window..addListener(_windowChanged);
-      // A native resize runs the engine's next frame synchronously, which asserts inside a frame (the first-frame
-      // binding and the content's height arrive in post-frame callbacks): there it waits for the frame to end, and
-      // every call after it waits too, so the calls keep their order.
-      void outsideFrame(VoidCallback call) {
-        if (_waiting.isEmpty && SchedulerBinding.instance.schedulerPhase == SchedulerPhase.idle) {
-          call();
-          return;
-        }
-        _waiting.add(call);
-        if (_waiting.length == 1) {
-          // A microtask runs once the engine's frame callback has returned, the phase idle again.
-          scheduleMicrotask(() {
-            final calls = List<VoidCallback>.of(_waiting);
-            _waiting.clear();
-            if (identical(_window, window)) {
-              for (final c in calls) {
-                c();
-              }
-            }
-          });
-        }
-      }
-
-      _follower = SettingsHeightFollower(
-        setSize: (size) => outsideFrame(() => window.setSize(size)),
-        setConstraints: (constraints) => outsideFrame(() => window.setConstraints(constraints)),
-        zoom: _zoom,
-      )..addListener(_followingChanged);
-      // The window is sized to its content, so its minimum scales here, not in AppWindows (Story 11.20).
-      viewModel.store.addListener(_zoomChanged);
-      WidgetsBinding.instance.addObserver(this);
-      _windowChanged();
+      bindFollowedWindow(window, settings: viewModel.store);
     }
   }
-
-  void _zoomChanged() => _follower?.zoom = _zoom;
-
-  void _unbindWindow() {
-    viewModel.store.removeListener(_zoomChanged);
-    _window?.removeListener(_windowChanged);
-    _window = null;
-    _follower?.dispose();
-    _follower = null;
-    WidgetsBinding.instance.removeObserver(this);
-  }
-
-  /// The window notified (a resize, a title, its first frame): the follower learns its size — from its first frame
-  /// on, which is when it first became key.
-  void _windowChanged() {
-    final DialogWindowController? window = _window;
-    final SettingsHeightFollower? follower = _follower;
-    if (window == null || follower == null || (window is BaseWindowControllerMacOS && window.isDestroyed)) {
-      return;
-    }
-    if (!follower.ready) {
-      if (window.isActivated) {
-        // The window becomes key inside the engine's first-frame callback; the first size sets the minimum, and a
-        // resize in there re-enters that callback and crashes the engine (EXC_BAD_ACCESS in
-        // -[FlutterWindowOwner onFirstFrame]). A microtask still runs inside it, so the first size waits for a task.
-        Timer.run(() {
-          if (identical(_window, window) && identical(_follower, follower) && !follower.ready) {
-            follower.windowSized(window.contentSize);
-          }
-        });
-      }
-      return;
-    }
-    follower.windowSized(window.contentSize);
-  }
-
-  @override
-  void didChangeViewFocus(ViewFocusEvent event) {
-    if (event.viewId == _window?.rootView.viewId && event.state == ViewFocusState.focused) {
-      _windowChanged();
-    }
-  }
-
-  void _followingChanged() => notifyListeners();
 
   @override
   void dispose() {
@@ -444,7 +355,7 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
     if (_asking case final _Discard asking when !asking.result.isCompleted) {
       asking.result.complete(true);
     }
-    _unbindWindow();
+    unbindFollowedWindow();
     viewModel.dispose();
     _disposed = true;
     super.dispose();

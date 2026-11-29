@@ -51,7 +51,7 @@ class ShellToasts extends ChangeNotifier {
   /// one waits behind "N more" — else in the slot.
   void show(ShellToastEntry entry) {
     if (entry.staysOpen) {
-      final Object? kind = entry.kind;
+      final ShellToastKind? kind = entry.kind;
       final int at = _stack.indexWhere((shown) => identical(shown, entry) || (kind != null && shown.kind == kind));
       if (at >= 0) {
         _order.remove(_stack[at]);
@@ -138,6 +138,29 @@ class ShellToasts extends ChangeNotifier {
   }
 }
 
+/// What a staying toast reports: a newer toast of the same kind replaces it in the stack ([ShellToastEntry.kind]).
+///
+/// Results carrying jj's warnings (fetched, pushed) have no kind, so a later one never removes an earlier one's.
+enum ShellToastKind {
+  /// Reading the repository after an operation failed.
+  syncReloadReadFailed,
+
+  /// A fetch failed.
+  syncFetchFailed,
+
+  /// A push failed.
+  syncPushFailed,
+
+  /// Tracking a project failed.
+  projectTrackFailed,
+
+  /// The project's file watcher did not start.
+  filesStartFailed,
+
+  /// Refreshing a stale graph failed.
+  graphStaleFailure,
+}
+
 /// One toast a source shows through [ShellToasts.show] (Story 10.23): its [tone] and how to [build] its [ZsToast] —
 /// rebuilt at each build and whenever [listenable] notifies, so ids and the Undo button follow their model without
 /// showing it again. `dismiss` hides this entry.
@@ -153,9 +176,9 @@ class ShellToastEntry {
   /// warnings, so they are not missed.
   final bool stays;
 
-  /// What the toast reports, such as a failed fetch: a staying toast replaces the stacked one of an equal kind in
+  /// What the toast reports, such as a failed fetch: a staying toast replaces the stacked one of the same kind in
   /// place. Null for none.
-  final Object? kind;
+  final ShellToastKind? kind;
 
   /// The toast.
   final ZsToast Function(BuildContext context, VoidCallback dismiss) build;
@@ -294,9 +317,16 @@ class _ToastCells extends ChangeNotifier {
   }
 
   void _sync() {
-    stack = _placed(stack, <Object, ShellToastEntry>{
-      for (final ShellToastEntry entry in toasts.shownStack) entry.kind ?? entry: entry,
-    });
+    final List<ShellToastEntry> shown = toasts.shownStack;
+    stack = _placed(
+      stack,
+      <Object, ShellToastEntry>{for (final ShellToastEntry entry in shown) entry.kind ?? entry: entry},
+      // A toast pushed behind "N more" by a newer one is still there: it slips behind the header quietly.
+      hidden: <Object>{
+        for (final ShellToastEntry entry in toasts.stack)
+          if (!shown.contains(entry)) entry.kind ?? entry,
+      },
+    );
     final ShellToastEntry? inSlot = toasts.slot;
     if (inSlot != null) {
       (slot ??= _Cell(_slotKey, inSlot)).entry = inSlot;
@@ -322,6 +352,9 @@ final _slotKey = Object();
 class _ToastColumn extends StatelessWidget {
   const _ToastColumn({required this.cells});
 
+  /// The share of the window's height an expanded stack takes at most before it scrolls.
+  static const expandedShare = .5;
+
   final _ToastCells cells;
 
   @override
@@ -329,6 +362,8 @@ class _ToastColumn extends StatelessWidget {
     final ShellToasts toasts = cells.toasts;
     final bool focused = cells.region.hasFocus;
     final int stacked = toasts.stack.length;
+    final _Cell? slot = cells.slot;
+    final List<_Cell> stack = cells.stack;
     return Focus(
       focusNode: cells.region,
       includeSemantics: false,
@@ -343,14 +378,26 @@ class _ToastColumn extends StatelessWidget {
               onDismissAll: toasts.dismissAll,
               actionFocusSkip: !focused,
             ),
-          for (final _Cell cell in <_Cell>[...cells.stack, ?cells.slot])
-            _ToastCell(
-              key: ValueKey<Object>(cell.key),
-              entry: cell.entry,
-              toasts: toasts,
-              focused: focused,
-              onGone: () => cells.gone(cell),
+          // Claude's proposal: an expanded stack takes at most half the window and scrolls, the newest in view. The
+          // places always sit in the scroll view, so expanding keeps their state; only an expanded stack clips, so the
+          // shadows and the rise stay whole otherwise.
+          if (stack.isNotEmpty)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * expandedShare),
+              child: SingleChildScrollView(
+                key: const ValueKey<String>('toast-stack-scroll'),
+                reverse: true,
+                clipBehavior: toasts.expanded ? Clip.hardEdge : Clip.none,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: <Widget>[
+                    for (final _Cell cell in stack) _ToastCell.at(cell, cells: cells, focused: focused),
+                  ],
+                ),
+              ),
             ),
+          if (slot != null) _ToastCell.at(slot, cells: cells, focused: focused),
         ],
       ),
     );
@@ -361,13 +408,12 @@ class _ToastColumn extends StatelessWidget {
 // WHY: Flutter needs a State for the toast's AnimationControllers (vsync).
 // ignore: extra_lints/avoid_stateful_widget
 class _ToastCell extends StatefulWidget {
-  const _ToastCell({
-    required this.entry,
-    required this.toasts,
-    required this.focused,
-    required this.onGone,
-    super.key,
-  });
+  /// The toast of [cell], one of [cells]' places, keyed by its place.
+  _ToastCell.at(_Cell cell, {required _ToastCells cells, required this.focused})
+    : entry = cell.entry,
+      toasts = cells.toasts,
+      onGone = (() => cells.gone(cell)),
+      super(key: ValueKey<Object>(cell.key));
 
   final ShellToastEntry? entry;
   final ShellToasts toasts;
@@ -787,8 +833,9 @@ InlineSpan toastWithWarnings(ZsColors colors, InlineSpan? text, List<ZanshinWarn
 }
 
 /// The stack's places after [old] for the [shown] entries by key, in order: a place whose key still shows takes its
-/// new entry, a new key gets a place at its index, and a place whose key no longer shows leaves at its index.
-List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown) {
+/// new entry, a new key gets a place at its index, and a place whose key no longer shows leaves at its index — or,
+/// when its key is [hidden] (still stacked, behind "N more"), goes at once, without an exit.
+List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown, {Set<Object> hidden = const <Object>{}}) {
   final byKey = <Object, _Cell>{for (final _Cell cell in old) cell.key: cell};
   final next = <_Cell>[];
   var i = 0;
@@ -796,7 +843,7 @@ List<_Cell> _placed(List<_Cell> old, Map<Object, ShellToastEntry> shown) {
   void leaveUntil(_Cell? stop) {
     while (i < old.length && !identical(old[i], stop)) {
       final _Cell cell = old[i++];
-      if (!shown.containsKey(cell.key)) {
+      if (!shown.containsKey(cell.key) && !hidden.contains(cell.key)) {
         next.add(cell..entry = null);
       }
     }

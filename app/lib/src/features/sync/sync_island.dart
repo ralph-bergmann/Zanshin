@@ -68,6 +68,7 @@ class _ReloadButton extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     return ZsTooltip(
       message: strings.graphReloadTooltip,
+      shortcut: '⌘R',
       child: ZsIconButton(
         icon: ZI.reload,
         label: strings.menuReload,

@@ -598,7 +598,7 @@ void main() {
     expect(sheet.sent((kind: PushRefKind.bookmark, name: 'main')), isTrue);
   });
 
-  _rigTest('with the Push sheet open, Fetch is off and Push stays enabled; Push again keeps the sheet and counts it', (
+  _rigTest('with the Push sheet open, Fetch and Push stay enabled; Push again keeps the sheet and counts it', (
     tester,
   ) async {
     final rig = _Rig();
@@ -608,13 +608,38 @@ void main() {
       await tester.pump();
     }
     final PushSheetModel sheet = rig.model.pushSheet!;
-    expect((rig.model.canFetch, rig.model.canPush, rig.model.pushRequests), (false, true, 1));
+    expect((rig.model.canFetch, rig.model.canPush, rig.model.pushRequests), (true, true, 1));
     rig.model.openPush();
     expect(rig.model.pushSheet, same(sheet));
     expect(rig.model.pushRequests, 2);
     rig.model.pushSheetClosed();
     expect(rig.model.pushSheet, isNull);
-    expect(rig.model.canFetch, isTrue, reason: 'Fetch comes back once the window closed');
+  });
+
+  _rigTest("a fetch beside the open Push sheet holds the sheet's Push, then the sheet checks its preview again", (
+    tester,
+  ) async {
+    final rig = _Rig();
+    await tester.pump();
+    rig.model.openPush();
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    final PushSheetModel sheet = rig.model.pushSheet!;
+    final bool could = sheet.canPush;
+    int dryRuns() => rig.sync.log.where((entry) => entry.endsWith('--dry-run')).length;
+    final int checks = dryRuns();
+    rig.sync.fetchGate = Completer<void>();
+    final Future<void> fetched = rig.model.fetch();
+    await tester.pump();
+    expect((sheet.fetching, sheet.canPush), (true, false), reason: 'the push would race the fetch');
+    rig.sync.fetchGate!.complete();
+    await fetched;
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect((sheet.fetching, sheet.canPush), (false, could));
+    expect(dryRuns(), greaterThan(checks), reason: 'the preview read again after the fetch');
   });
 
   _rigTest('reloadRemotes re-reads an open, idle Push sheet', (tester) async {
@@ -839,6 +864,20 @@ void main() {
         expect(rig.syncs, 0);
         expect(await _toastText(tester, rig.toasts), 'Pushed feat to origin');
         expect(find.bySemanticsIdentifier('sync-toast-undo'), findsOneWidget);
+      });
+
+      _rigTest('with the Push window open it pushes there: the window comes forward, no push and no toast', (
+        tester,
+      ) async {
+        final rig = _Rig();
+        await tester.pump();
+        rig.model.openPush();
+        await tester.pump();
+        final int requests = rig.model.pushRequests;
+        expect(await rig.model.pushNow(request), isFalse, reason: 'nothing pushed here');
+        expect(rig.model.pushRequests, requests + 1, reason: 'the window comes to the front');
+        expect(rig.sync.pushes, isEmpty);
+        expect(rig.toasts.current, isNull, reason: 'no refusal: the push happens in the window');
       });
 
       _rigTest('a failure that recorded nothing shows jj\'s text in the error toast', (tester) async {

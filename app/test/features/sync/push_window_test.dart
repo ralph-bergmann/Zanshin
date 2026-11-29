@@ -202,7 +202,7 @@ void main() {
     await rig.settle(tester);
     expect(rig.windows.closed, isEmpty);
     expect(_id('push-error'), findsOneWidget);
-    expect((rig.model.canPush, rig.model.canFetch), (true, false), reason: 'Push is back; Fetch waits for the window');
+    expect((rig.model.canPush, rig.model.canFetch), (true, true), reason: 'both back; a fetch holds the Push in it');
   });
 
   _testWindow('the project closing (no sync bound) closes the window and drops the sheet', (tester, rig) async {

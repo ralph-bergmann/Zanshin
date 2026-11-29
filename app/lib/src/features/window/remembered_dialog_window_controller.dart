@@ -22,7 +22,7 @@ import 'remembered_window_controller.dart';
 ///
 /// [create] restores the frame with the secondary chrome ([WindowChromeKind.secondary]) before the engine shows the
 /// window, as the project window's controller does.
-class RememberedDialogWindowController extends DialogWindowControllerMacOS {
+class RememberedDialogWindowController extends DialogWindowControllerMacOS implements FollowsProjectWindow {
   RememberedDialogWindowController._({
     required this.key,
     required super.size,
@@ -56,7 +56,14 @@ class RememberedDialogWindowController extends DialogWindowControllerMacOS {
   /// Identifies the remembered frame, e.g. `projects`.
   final String key;
 
+  @override
+  Future<void> follow() => sendFollow(window: windowHandle.address);
+}
+
+/// A dialog window the runner moves over the visible project window ([RememberedDialogWindowController]); an
+/// interface, so a test controller without a native window can stand in for one.
+abstract interface class FollowsProjectWindow {
   /// Asks the runner to move this open window over the visible project window when it sits on another display; on
   /// the project window's display it stays where it is.
-  Future<void> follow() => sendFollow(window: windowHandle.address);
+  Future<void> follow();
 }

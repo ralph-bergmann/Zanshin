@@ -956,7 +956,7 @@ void main() {
       (
         'Squash into parent',
         'jj squash -r mmmmmmmm',
-        null,
+        'Moves this change’s work into its parent (Git: squash, fixup).',
         true,
       ),
     );
@@ -966,7 +966,7 @@ void main() {
       (
         'Absorb into ancestors',
         'jj absorb --from mmmmmmmm',
-        null,
+        'Moves each piece of this change’s work into the earlier change that last touched those lines.',
         true,
       ),
     );

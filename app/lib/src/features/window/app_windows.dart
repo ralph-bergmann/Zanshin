@@ -619,11 +619,11 @@ Future<void> placeRememberedWindowButtons(WindowController window, double button
 /// The seam exists for tests: the real follower ([followRememberedDialog]) needs the runner.
 typedef DialogFollower = Future<void> Function(DialogWindowController dialog);
 
-/// The real [DialogFollower]: tells the runner through a [RememberedDialogWindowController]; any other controller has
-/// no runner frame to move.
+/// The real [DialogFollower]: tells the runner through a [FollowsProjectWindow] (a [RememberedDialogWindowController]);
+/// any other controller has no runner frame to move.
 Future<void> followRememberedDialog(DialogWindowController dialog) async {
-  if (dialog is RememberedDialogWindowController) {
-    await dialog.follow();
+  if (dialog case final FollowsProjectWindow following) {
+    await following.follow();
   }
 }
 

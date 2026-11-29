@@ -363,7 +363,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get graphReloadTooltip => 'Reload (⌘R)';
+  String get graphReloadTooltip => 'Reads the project and the graph again; your changes stay as they are.';
 
   @override
   String get graphRetry => 'Retry';
@@ -2741,8 +2741,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Tagging makes $count commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then tag.',
-      one: 'Tagging makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then tag.',
+          'Tagging makes $count commits immutable that revsets.git-sign-on-push names for signing: a later push skips them, so they go out without the signature. Push first, then tag.',
+      one: 'Tagging makes 1 commit immutable that revsets.git-sign-on-push names for signing: a later push skips it, so it goes out without the signature. Push first, then tag.',
     );
     return '$_temp0';
   }
@@ -2753,8 +2753,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Moving the tag here makes $count commits immutable that git.sign-on-push has not signed yet: a later push skips them, so they go out unsigned. Push first, then move the tag.',
-      one: 'Moving the tag here makes 1 commit immutable that git.sign-on-push has not signed yet: a later push skips it, so it goes out unsigned. Push first, then move the tag.',
+          'Moving the tag here makes $count commits immutable that revsets.git-sign-on-push names for signing: a later push skips them, so they go out without the signature. Push first, then move the tag.',
+      one: 'Moving the tag here makes 1 commit immutable that revsets.git-sign-on-push names for signing: a later push skips it, so it goes out without the signature. Push first, then move the tag.',
     );
     return '$_temp0';
   }
@@ -3924,7 +3924,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetSigning =>
-      'git.sign-on-push is on: the push signs the mutable commits it sends and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.';
+      'revsets.git-sign-on-push names commits to sign: the push signs the mutable commits it sends that the revset names and rebases their descendants, so the pushed ids can differ from this preview; immutable commits go out unsigned.';
 
   @override
   String pushSheetSigningPlan(int count) {
@@ -3932,9 +3932,9 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          'Signs $count commits: git.sign-on-push signs them and rebases their descendants, so the pushed ids can differ from this preview.',
-      one: 'Signs 1 commit: git.sign-on-push signs it and rebases its descendants, so the pushed ids can differ from this preview.',
-      zero: 'Signs nothing: git.sign-on-push is on, but no mutable commit to push needs a signature.',
+          'Signs $count commits: revsets.git-sign-on-push names them, so the push signs them and rebases their descendants, and the pushed ids can differ from this preview.',
+      one: 'Signs 1 commit: revsets.git-sign-on-push names it, so the push signs it and rebases its descendants, and the pushed ids can differ from this preview.',
+      zero: 'Signs nothing: revsets.git-sign-on-push names no mutable commit to push.',
     );
     return '$_temp0';
   }
@@ -3945,8 +3945,8 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other:
-          '$count commits stay unsigned because they are immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.',
-      one: '1 commit stays unsigned because it is immutable: sign-on-push skips immutable commits, and a tag or trunk() makes a commit and its ancestors immutable.',
+          '$count commits stay unsigned because they are immutable: the push signs only mutable commits of revsets.git-sign-on-push, and a tag or trunk() makes a commit and its ancestors immutable.',
+      one: '1 commit stays unsigned because it is immutable: the push signs only mutable commits of revsets.git-sign-on-push, and a tag or trunk() makes a commit and its ancestors immutable.',
     );
     return '$_temp0';
   }
@@ -3973,6 +3973,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetPush => 'Push';
+
+  @override
+  String pushSheetSplitNote(String name, String fresh, String tracked) {
+    return '$name is new on $fresh: once it tracks $name@$tracked, jj won\'t create it on $fresh. Push to one remote at a time.';
+  }
+
+  @override
+  String get pushSheetWaitFetch => 'Waits for the fetch to finish; the preview then reads again.';
 
   @override
   String get pushSheetDone => 'Done';
@@ -4157,6 +4165,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tipSquashWithDescription => 'Moves this change’s work into its parent, with the description written here.';
+
+  @override
+  String get tipAbsorb =>
+      'Moves each piece of this change’s work into the earlier change that last touched those lines.';
 
   @override
   String get tipDiscard => 'Sets the picked work back to the parent’s content (Git: restore).';

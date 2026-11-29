@@ -3907,16 +3907,22 @@ class _Actions extends StatelessWidget {
       _ => null,
     };
 
-    /// A row of the Squash menu: [command] as its hint, its tooltip only the reason it is off.
-    ZsMenuItem row(String label, String command, {required String identifier, String? disabled, VoidCallback? run}) =>
-        ZsMenuItem(
-          label: label,
-          cmd: command,
-          enabled: can && disabled == null,
-          tooltip: disabled,
-          identifier: identifier,
-          onSelected: run,
-        );
+    /// A row of the Squash menu: [command] as its hint, its tooltip what it does ([sentence]) or the reason it is off.
+    ZsMenuItem row(
+      String label,
+      String command, {
+      required String sentence,
+      required String identifier,
+      String? disabled,
+      VoidCallback? run,
+    }) => ZsMenuItem(
+      label: label,
+      cmd: command,
+      enabled: can && disabled == null,
+      tooltip: disabled ?? sentence,
+      identifier: identifier,
+      onSelected: run,
+    );
     final String newCommand = GraphNew(parents: <String>[short]).command;
     // The verbs wrap (`flex-wrap:wrap`, DS kit.css:112); Abandon stays right-aligned beside them.
     final verbs = data.immutable
@@ -3968,6 +3974,7 @@ class _Actions extends StatelessWidget {
                 row(
                   strings.inspectorSquash,
                   squashCommand,
+                  sentence: strings.tipSquash,
                   identifier: 'inspector-squash',
                   disabled: squashDisabled,
                   run: () => unawaited(model.squash(key)),
@@ -3975,6 +3982,7 @@ class _Actions extends StatelessWidget {
                 row(
                   strings.inspectorAbsorb,
                   GraphAbsorb(short).command,
+                  sentence: strings.tipAbsorb,
                   identifier: 'inspector-absorb',
                   disabled: absorbDisabled,
                   run: () => unawaited(graph.run(GraphAbsorb(key))),

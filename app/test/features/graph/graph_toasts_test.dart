@@ -770,6 +770,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(text(tester), 'Undid new empty commit', reason: 'no args tag: the description');
 
+    const full = 'yttyvkxxlmnopqrsyttyvkxxlmnopqrs';
+    await tester.runAsync(
+      () => model.undoOperation(
+        actions.head,
+        GraphLoggedOperation(actions.head, 'squash commit', args: 'jj squash -r $full'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      text(tester),
+      'Undid jj squash -r yttyvkxx',
+      reason: "the op log's full change id, cut as the graph shows it",
+    );
+
     await tester.runAsync(() => model.restoreOperation('1a2b3c4d5e6f'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

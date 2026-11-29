@@ -956,6 +956,8 @@ class _PopoverController extends ChangeNotifier {
   // The menu's close and a read may come after the host is gone.
   var _disposed = false;
 
+  Listenable? _moves;
+
   /// Starts following the host's [open].
   void attach(ValueNotifier<String?> open) => _open = open..addListener(_openChanged);
 
@@ -964,6 +966,14 @@ class _PopoverController extends ChangeNotifier {
     if (!identical(open, _open)) {
       _open.removeListener(_openChanged);
       attach(open);
+    }
+  }
+
+  /// Closes the shown sheet whenever [moves] notifies: the graph moved, and the card the sheet hangs beside with it.
+  void closeOnMove(Listenable moves) {
+    if (!identical(moves, _moves)) {
+      _moves?.removeListener(_moved);
+      _moves = moves..addListener(_moved);
     }
   }
 
@@ -1036,10 +1046,17 @@ class _PopoverController extends ChangeNotifier {
   @override
   void dispose() {
     _open.removeListener(_openChanged);
+    _moves?.removeListener(_moved);
     _disposed = true;
     menu.dispose();
     requests.dispose();
     super.dispose();
+  }
+
+  void _moved() {
+    if (ask != null && !closing) {
+      close();
+    }
   }
 
   void _openChanged() {
@@ -1213,6 +1230,9 @@ class _CardMenuHostState extends State<_CardMenuHost> {
   /// The menu host's stack: the anchor box is resolved against its render box.
   final GlobalKey _stack = GlobalKey();
 
+  /// The graph's moves, which close a shown sheet.
+  Listenable get _moves => widget.cards.viewMoves;
+
   @override
   void initState() {
     super.initState();
@@ -1223,12 +1243,15 @@ class _CardMenuHostState extends State<_CardMenuHost> {
       box: () => _stack.currentContext?.findRenderObject() as RenderBox?,
       mounted: () => mounted,
     );
+    _popover.closeOnMove(_moves);
   }
 
   @override
   void didUpdateWidget(_CardMenuHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _popover.follow(widget.cards.menuOpen);
+    _popover
+      ..follow(widget.cards.menuOpen)
+      ..closeOnMove(_moves);
   }
 
   @override
@@ -1332,6 +1355,7 @@ class _BookmarkMenuHost extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     return _RefMenuHost(
       open: cards.bookmarksOpen,
+      moves: cards.viewMoves,
       anchor: () => cards.bookmarksAnchor,
       cardRect: (key) => cards.cardRect?.call(key),
       model: model,
@@ -1385,6 +1409,7 @@ class _TagMenuHost extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     return _RefMenuHost(
       open: cards.tagsOpen,
+      moves: cards.viewMoves,
       anchor: () => cards.tagsAnchor,
       cardRect: (key) => cards.cardRect?.call(key),
       model: model,
@@ -1430,6 +1455,7 @@ typedef _CardRect = Rect? Function(String key);
 class _RefMenuHost extends StatefulWidget {
   const _RefMenuHost({
     required this.open,
+    required this.moves,
     required this.anchor,
     required this.cardRect,
     required this.model,
@@ -1443,6 +1469,9 @@ class _RefMenuHost extends StatefulWidget {
   });
 
   final ValueNotifier<String?> open;
+
+  /// Ticks when the graph moves ([GraphCardController.viewMoves]): the name popover closes.
+  final Listenable moves;
   final Rect? Function() anchor;
 
   /// The global rect of the card with the given key, which the name popovers hang beside.
@@ -1478,12 +1507,15 @@ class _RefMenuHostState extends State<_RefMenuHost> {
       // Each opening reads the refs again.
       shown: () => _popover.load(widget.read, widget.kind),
     );
+    _popover.closeOnMove(widget.moves);
   }
 
   @override
   void didUpdateWidget(_RefMenuHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _popover.follow(widget.open);
+    _popover
+      ..follow(widget.open)
+      ..closeOnMove(widget.moves);
   }
 
   @override

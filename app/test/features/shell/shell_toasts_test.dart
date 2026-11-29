@@ -21,7 +21,7 @@ ShellToastEntry _entry(
   ZsToastTone tone = ZsToastTone.success,
   List<String>? undos,
   bool stays = false,
-  Object? kind,
+  ShellToastKind? kind,
 }) => ShellToastEntry(
   tone: tone,
   stays: stays,
@@ -289,16 +289,51 @@ void main() {
     expect(toasts.occupied, isTrue);
   });
 
+  testWidgets('a fourth staying toast sends the oldest behind "1 more" at once, without its exit', (tester) async {
+    await pumpShell(tester);
+    for (final name in <String>['one', 'two', 'three']) {
+      toasts.show(_entry('Failed $name', tone: ZsToastTone.error));
+    }
+    await tester.pump();
+    await ms(tester, 400);
+    expect(find.text('Failed one'), findsOneWidget);
+
+    toasts.show(_entry('Failed four', tone: ZsToastTone.error));
+    await tester.pump();
+    expect(find.text('Failed one'), findsNothing, reason: 'it is still stacked, so it plays no dismiss exit');
+    expect(find.text('1 more'), findsOneWidget);
+    await ms(tester, 400);
+    expect(find.text('Failed four'), findsOneWidget);
+  });
+
+  testWidgets('an expanded stack takes at most half the window and scrolls, the newest in view', (tester) async {
+    await pumpShell(tester);
+    for (var i = 1; i <= 14; i++) {
+      toasts.show(_entry('Failed $i', tone: ZsToastTone.error));
+    }
+    await tester.pump();
+    await ms(tester, 400);
+    await tester.tap(find.text('11 more'));
+    await tester.pump();
+    await ms(tester, 400);
+    final Finder scroll = find.byKey(const ValueKey<String>('toast-stack-scroll'));
+    final double window = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(tester.getSize(scroll).height, lessThanOrEqualTo(window / 2));
+    final Rect view = tester.getRect(scroll);
+    expect(view.contains(tester.getCenter(find.text('Failed 14'))), isTrue, reason: 'the newest lowest, in view');
+    expect(view.contains(tester.getCenter(find.text('Failed 1'))), isFalse, reason: 'the oldest scrolled away');
+  });
+
   testWidgets('a repeat of the same kind replaces its earlier toast in place', (tester) async {
     await pumpShell(tester);
     toasts
-      ..show(_entry('Fetch failed: first', tone: ZsToastTone.error, kind: 'fetch'))
+      ..show(_entry('Fetch failed: first', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed))
       ..show(_entry('Push failed', tone: ZsToastTone.error));
     await tester.pump();
     await ms(tester, 400);
     final double first = tester.getCenter(find.text('Fetch failed: first')).dy;
 
-    toasts.show(_entry('Fetch failed: second', tone: ZsToastTone.error, kind: 'fetch'));
+    toasts.show(_entry('Fetch failed: second', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed));
     await tester.pump();
     await ms(tester, 60);
     expect(find.text('Fetch failed: first'), findsOneWidget, reason: 'fading in place');
@@ -310,7 +345,7 @@ void main() {
 
   testWidgets('a repeat of a kind hidden behind "N more" shows at the newest end', (tester) async {
     await pumpShell(tester);
-    toasts.show(_entry('Fetch failed: first', tone: ZsToastTone.error, kind: 'fetch'));
+    toasts.show(_entry('Fetch failed: first', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed));
     for (final name in <String>['one', 'two', 'three']) {
       toasts.show(_entry('Failed $name', tone: ZsToastTone.error));
     }
@@ -318,7 +353,7 @@ void main() {
     await ms(tester, 400);
     expect(find.text('Fetch failed: first'), findsNothing, reason: 'it waits behind "1 more"');
 
-    toasts.show(_entry('Fetch failed: second', tone: ZsToastTone.error, kind: 'fetch'));
+    toasts.show(_entry('Fetch failed: second', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed));
     await tester.pump();
     await ms(tester, 400);
     expect(find.text('Fetch failed: second'), findsOneWidget);
@@ -600,9 +635,9 @@ void main() {
     });
 
     test('an equal kind replaces the stacked toast at its index; a null kind never matches', () {
-      final ShellToastEntry first = _entry('1', tone: ZsToastTone.error, kind: 'fetch');
+      final ShellToastEntry first = _entry('1', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed);
       final ShellToastEntry other = _entry('o', tone: ZsToastTone.error);
-      final ShellToastEntry again = _entry('2', tone: ZsToastTone.error, kind: 'fetch');
+      final ShellToastEntry again = _entry('2', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed);
       final ShellToastEntry plain = _entry('p', tone: ZsToastTone.error);
       toasts
         ..show(first)
@@ -615,16 +650,16 @@ void main() {
     });
 
     test('a repeat of a hidden kind moves to the newest end; a shown one keeps its index', () {
-      final ShellToastEntry first = _entry('1', tone: ZsToastTone.error, kind: 'fetch');
+      final ShellToastEntry first = _entry('1', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed);
       final others = <ShellToastEntry>[for (var i = 0; i < 3; i++) _entry('o$i', tone: ZsToastTone.error)];
-      final ShellToastEntry again = _entry('2', tone: ZsToastTone.error, kind: 'fetch');
+      final ShellToastEntry again = _entry('2', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed);
       toasts.show(first);
       others.forEach(toasts.show);
       toasts.show(again);
       expect(toasts.stack, <ShellToastEntry>[...others, again]);
       expect(toasts.shownStack, contains(again));
 
-      final ShellToastEntry third = _entry('3', tone: ZsToastTone.error, kind: 'fetch');
+      final ShellToastEntry third = _entry('3', tone: ZsToastTone.error, kind: ShellToastKind.syncFetchFailed);
       toasts.show(third);
       expect(toasts.stack.last, third, reason: 'shown, so in place');
       expect(toasts.stack, hasLength(4));

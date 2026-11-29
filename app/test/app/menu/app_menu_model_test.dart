@@ -518,7 +518,7 @@ void main() {
     expect(sheet, isNotNull);
     expect(sync.pushRequests, 1);
     final bool fetchWhileSheetOpen = rig.enabled('Fetch');
-    expect(fetchWhileSheetOpen, isFalse, reason: "a fetch would race the Push window's push");
+    expect(fetchWhileSheetOpen, isTrue, reason: "the Push window's Push waits for a fetch");
     final bool pushWhileSheetOpen = rig.enabled('Push…');
     expect(pushWhileSheetOpen, isTrue, reason: 'Push… brings the window forward');
     rig.select('Push…');
@@ -614,7 +614,7 @@ void main() {
     expect(rig.actions.configurations, 1);
     rig.select('jj Documentation ↗');
     await tester.pump();
-    expect(rig.urls, <Uri>[Uri.parse('https://docs.jj-vcs.dev/v0.47.0/')]);
+    expect(rig.urls, <Uri>[Uri.parse('https://docs.jj-vcs.dev/v0.47.1/')]);
   });
 
   testWidgets("Close Window runs the key window's red-button path: the project window's handler, Projects closes", (

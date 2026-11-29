@@ -87,7 +87,7 @@ class PushSheetModel extends ChangeNotifier {
   /// The chosen remotes.
   List<String> get chosen => _chosen;
 
-  /// `git.sign-on-push` and `revsets.git-push`.
+  /// `revsets.git-sign-on-push` and `revsets.git-push`.
   PushConfig get config => _config;
 
   /// Where the sheet is.
@@ -249,12 +249,23 @@ class PushSheetModel extends ChangeNotifier {
     return empty.length == result.remotes.length ? const <String>[] : empty;
   }
 
-  /// What sign-on-push would sign and skip, from the current command's dry run; null while it is
-  /// still out, or when sign-on-push is off.
+  /// What the push would sign and skip, from the current command's dry run; null while it is still out, or when
+  /// `revsets.git-sign-on-push` does not read.
   PushSignPlan? get signPlan => _currentCheck?.signPlan;
 
-  /// Whether Push may run: ready, something to send, and the command's dry run passed.
-  bool get canPush => !_busy && !empty && _checked == _dryRun && _checkError == null;
+  /// Whether Push may run: ready, something to send, the command's dry run passed, and no fetch runs beside it.
+  bool get canPush => !_busy && !_fetching && !empty && _checked == _dryRun && _checkError == null;
+
+  var _fetching = false;
+
+  /// Whether the project window's fetch runs: Push waits for it, as the push would race the fetch.
+  bool get fetching => _fetching;
+  set fetching(bool value) {
+    if (value != _fetching) {
+      _fetching = value;
+      _notify();
+    }
+  }
 
   /// jj's text for [key]'s failed fix-it; null when its last one did not fail.
   String? fixErrorOf(PushRowKey key) => _fixError?.key == key ? _fixError?.text : null;
@@ -433,12 +444,29 @@ class PushSheetModel extends ChangeNotifier {
     return null;
   }
 
+  /// A chosen remote [key] would be tracked on and another where it is new: once it tracks a remote ref, jj refuses
+  /// to create it on another (`allow_new` is false with a tracked remote ref, `../jj` v0.47.0
+  /// cli/src/commands/git/push.rs), so the row cannot be ticked. Null when it is not split so.
+  PushSplit? splitOf(PushRowKey key) {
+    final String? tracked = _tracksOf(key).firstOrNull?.remote;
+    if (tracked == null) {
+      return null;
+    }
+    for (final String remote in _chosen) {
+      final PushRef? ref = refOn(key, remote);
+      if (remote != tracked && ref != null && ref.untracked == null && ref.before == null && ref.after != null) {
+        return (tracked: tracked, fresh: remote);
+      }
+    }
+    return null;
+  }
+
   bool _allows(PushCommitRejection? rejection) =>
       rejection == null || rejection.reasonKinds.every((reason) => _allow.contains(PushAllow.of(reason)));
 
   /// Whether [key] can be ticked by hand.
   bool tickable(PushRowKey key) =>
-      explicitRefusalOf(key) == null && blockedOf(key) == null && _allows(rejectionOf(key));
+      explicitRefusalOf(key) == null && blockedOf(key) == null && splitOf(key) == null && _allows(rejectionOf(key));
 
   /// Whether [key] is sent: ticked by hand, or pushed by the current mode's plan (a skip for an allowed commit check
   /// included).
@@ -721,6 +749,9 @@ typedef PushRemoteRefusal = ({PushRefusal refusal, String remote});
 
 /// An untracked same-name ref that blocks a row, with its remote.
 typedef PushBlock = ({PushUntracked untracked, String remote});
+
+/// A row tracked on one chosen remote (`tracked`) and new on another (`fresh`), which blocks it.
+typedef PushSplit = ({String tracked, String fresh});
 
 /// One tracking the push runs first: the row, its remote, the `NAME@REMOTE` symbol, and the command the footer shows
 /// for it.

@@ -591,9 +591,12 @@ void main() {
       rig.dispose();
     });
 
-    testWidgets('the git.sign-on-push note explains signing in Git terms', (tester) async {
+    testWidgets('the revsets.git-sign-on-push note explains signing in Git terms', (tester) async {
       final SemanticsHandle semantics = tester.ensureSemantics();
-      final _Rig rig = await open(tester, configure: (sync) => sync.config = const PushConfig(signOnPush: true));
+      final _Rig rig = await open(
+        tester,
+        configure: (sync) => sync.config = const PushConfig(signOnPushRevset: '~signed() & mine()'),
+      );
       expect(find.textContaining('Like git commit -S, but at push time'), findsOneWidget);
       // Story 11.30: a check result without a sign plan keeps the general sentence.
       expect(find.textContaining('signs the mutable commits it sends'), findsOneWidget);
@@ -613,7 +616,7 @@ void main() {
       final _Rig rig = await open(
         tester,
         configure: (sync) => sync
-          ..config = const PushConfig(signOnPush: true)
+          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
           ..pushAnswer = (request) => pushResult(
             <String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main')],
@@ -647,7 +650,7 @@ void main() {
       final _Rig rig = await open(
         tester,
         configure: (sync) => sync
-          ..config = const PushConfig(signOnPush: true)
+          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
           ..pushAnswer = (request) => pushResult(<String, List<PushRef>>{
             'origin': <PushRef>[pushRef('main')],
           }, signPlan: const PushSignPlan(toSign: <UnsignedCommit>[], skipped: <UnsignedCommit>[])),
@@ -665,7 +668,7 @@ void main() {
       final _Rig rig = await open(
         tester,
         configure: (sync) => sync
-          ..config = const PushConfig(signOnPush: true)
+          ..config = const PushConfig(signOnPushRevset: '~signed() & mine()')
           ..pushAnswer = (request) => pushResult(
             <String, List<PushRef>>{
               'origin': <PushRef>[pushRef('main')],
@@ -961,7 +964,10 @@ void main() {
       ));
       expect(checkbox(tester, 'bookmark-fix').enabled, isFalse);
       expect(find.text('diverged'), findsNWidgets(2), reason: 'fix and the tag v1');
-      expect(tipOf(tester, _id('push-rename-fix')), ('Pushes yours under another name.', 'jj bookmark rename fix …'));
+      expect(tipOf(tester, _id('push-rename-fix')), (
+        'Pushes yours under another name.',
+        'jj bookmark rename fix fix-2',
+      ));
       expect(_id('push-rename-v1'), findsNothing, reason: 'a tag has no rename');
       expect(tipOf(tester, _id('push-bring-tag-v1')).$2, 'jj tag track v1@origin');
 
@@ -993,6 +999,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       final Finder sheet = find.byType(GraphNameSheet);
       expect(sheet, findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark rename fix fix-2',
+        reason: 'the proposed name, the one the chip tooltip showed',
+      );
       await tester.enterText(find.descendant(of: sheet, matching: find.byType(EditableText)), 'fix-mine');
       await tester.pump();
       expect(
