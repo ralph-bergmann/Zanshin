@@ -974,7 +974,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newChange => 'New change';
 
   @override
-  String get newChangeTooltip => 'jj new — start a new change on top of @';
+  String get newChangeTooltip => 'Starts an empty change on top of @.';
 
   @override
   String get inspectorLabel => 'Change details';
@@ -3668,7 +3668,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String syncFetchTooltip(String remotes) {
-    return 'Fetch from $remotes';
+    return 'Downloads new commits and bookmarks from $remotes; your own changes stay as they are.';
   }
 
   @override
@@ -3735,12 +3735,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushSheetTo => 'to';
-
-  @override
-  String get pushSheetRemoteDefault => 'A default remote, no flag';
-
-  @override
-  String get pushSheetRemoteFlag => 'Pushed with --remote';
 
   @override
   String get pushSheetBookmarks => 'Bookmarks';
@@ -4119,4 +4113,131 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toastTrackAll => 'Track all';
+
+  @override
+  String get tipUndo => 'Takes back the last operation.';
+
+  @override
+  String get tipRedo => 'Brings back what the last undo took back.';
+
+  @override
+  String get tipRetryFetch => 'Tries again to download new commits and bookmarks from the remotes.';
+
+  @override
+  String get tipUpdateStale => 'Brings the files on disk up to date with the repository’s @.';
+
+  @override
+  String tipTrackOpened(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Keeps your local bookmarks updated from their remotes on future fetches (Git: upstream tracking).',
+      one: 'Keeps your local bookmark updated from the remote on future fetches (Git: upstream tracking).',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get tipNewOnThis => 'Starts an empty change on top of this one.';
+
+  @override
+  String get tipNewHere => 'Starts an empty change on top of the commit this points at.';
+
+  @override
+  String get tipEdit => 'Makes this change your working copy, so your edits go into it (Git: checkout).';
+
+  @override
+  String get tipAbandon => 'Removes this change; its descendants move onto its parent.';
+
+  @override
+  String get tipSquash => 'Moves this change’s work into its parent (Git: squash, fixup).';
+
+  @override
+  String get tipDescribe => 'Sets this change’s description (Git: commit --amend).';
+
+  @override
+  String get tipSquashWithDescription => 'Moves this change’s work into its parent, with the description written here.';
+
+  @override
+  String get tipDiscard => 'Sets the picked work back to the parent’s content (Git: restore).';
+
+  @override
+  String get tipCommit =>
+      'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).';
+
+  @override
+  String get tipCommitAll =>
+      'Records all your work under this description and starts a new, empty @ on top (Git: commit).';
+
+  @override
+  String get tipSplit => 'Splits the picked work off into a change of its own, with this description.';
+
+  @override
+  String get tipRestoreOperation =>
+      'Sets the whole repository back to how it was after this operation; you can undo that too.';
+
+  @override
+  String get tipShowOperation => 'Lists what this operation changed.';
+
+  @override
+  String get tipAddRemote => 'Adds a repository under a name, to fetch from and push to.';
+
+  @override
+  String get tipTrackBookmark =>
+      'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).';
+
+  @override
+  String get tipTrackTag => 'Makes a local tag of this name follow this remote one: a fetch moves it.';
+
+  @override
+  String get tipUntrackBookmark =>
+      'Stops keeping your local bookmark in step with this remote one; both stay where they are.';
+
+  @override
+  String get tipUntrackTag => 'Stops keeping your local tag in step with this remote one; both stay where they are.';
+
+  @override
+  String get tipDeleteBookmark => 'Deletes the bookmark; its commit stays (Git: delete a branch).';
+
+  @override
+  String get tipDeleteTag => 'Deletes the tag; its commit stays.';
+
+  @override
+  String tipPushFixTrack(String symbol) {
+    return 'Keeps your bookmark in step with $symbol, so the push can move it (Git: upstream tracking).';
+  }
+
+  @override
+  String get tipPushFixFetch => 'Downloads the remote’s current state, so jj sees what changed there.';
+
+  @override
+  String get tipPushFixDeleted => 'Deletes on the remote the bookmarks you deleted here.';
+
+  @override
+  String tipPushRemoteDefault(String remote) {
+    return 'Pushes to $remote, a default remote.';
+  }
+
+  @override
+  String tipPushRemoteExtra(String remote) {
+    return 'Pushes to $remote too.';
+  }
+
+  @override
+  String get tipPushAllowEmptyDescription => 'Pushes commits without a description anyway.';
+
+  @override
+  String get tipPushAllowPrivate => 'Pushes private commits anyway.';
+
+  @override
+  String get tipPushAllowConflicts => 'Pushes commits with conflicts anyway.';
+
+  @override
+  String get tipClone => 'Copies the remote repository into the folder and opens it as a project (Git: clone).';
+
+  @override
+  String get tipLogVariant => 'Shows these commits in the graph.';
+
+  @override
+  String get tipFilter => 'Shows only the commits this filter matches.';
 }

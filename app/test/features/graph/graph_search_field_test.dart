@@ -155,6 +155,12 @@ void _testWidgets(String description, Future<void> Function(WidgetTester tester)
     });
 
 Finder _tooltip(String message) => find.byWidgetPredicate((w) => w is ZsTooltip && w.message == message);
+
+/// The sentences of a ref row's New change here and Track tooltips, above their commands.
+const _newHereTip = 'Starts an empty change on top of the commit this points at.';
+const _trackBookmarkTip =
+    'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).';
+const _trackTagTip = 'Makes a local tag of this name follow this remote one: a fetch moves it.';
 Finder _field() => find.descendant(of: find.byType(GraphSearchField), matching: find.byType(TextField));
 String _fieldText(WidgetTester tester) => tester.widget<TextField>(_field()).controller!.text;
 Finder _pill() => find.byWidgetPredicate((w) => w is Semantics && w.properties.identifier == 'graph-search-pill');
@@ -229,8 +235,20 @@ void main() {
       await tester.pump();
       expect(rig.model.stale, isNotNull);
       expect(find.ancestor(of: find.byType(GraphSearchField), matching: find.byType(IgnorePointer)), findsWidgets);
-      expect(_tooltip(rig.model.stale!.message!), findsOneWidget);
+      expect(tester.widget<ZsTooltip>(_tooltip(rig.model.stale!.message!)).cmd, 'jj workspace update-stale');
       expect(rig.search.focusField(), isFalse);
+    });
+
+    _testWidgets('stale without jj\'s message or hint: the tooltip reads the title, with no command line', (
+      tester,
+    ) async {
+      final rig = _Rig()..source.respond = (_) => throw const ZanshinFfiException('jj.stale_working_copy', 'stale');
+      _rigs.add(rig);
+      useShellWindow(tester);
+      await tester.pumpWidget(rig.host());
+      await tester.pump();
+      expect((rig.model.stale?.message, rig.model.stale?.command), (null, ''));
+      expect(tester.widget<ZsTooltip>(_tooltip('Working copy is stale')).cmd, isNull);
     });
 
     _testWidgets('another search handed to the mounted field: the field follows it and lets go of the old one', (
@@ -313,6 +331,15 @@ void main() {
       expect(find.text('Default'), findsOneWidget);
       final List<ZsFieldListRow> rowsOnOpen = _rows(tester);
       expect(rowsOnOpen.where((r) => r.shown).single.identifier, 'graph-search-menu-log');
+      final ZsTooltip allTip = tester.widget<ZsTooltip>(
+        find
+            .ancestor(
+              of: find.byWidgetPredicate((w) => w is ZsFieldListRow && w.identifier == 'graph-search-menu-all'),
+              matching: find.byType(ZsTooltip),
+            )
+            .first,
+      );
+      expect((allTip.message, allTip.cmd), ('Shows these commits in the graph.', "jj log -r 'all()'"));
       expect(_rows(tester).first.active, isTrue, reason: 'the keyboard row starts on the current row');
       expect(calm.held, isTrue);
       await _key(tester, LogicalKeyboardKey.arrowDown);
@@ -441,6 +468,10 @@ void main() {
       await _type(tester, 'lena');
       expect(find.text('Lena König'), findsOneWidget);
       expect(find.text('''jj log -r 'author(exact:"Lena König")\''''), findsOneWidget);
+      expect(
+        tester.widget<ZsTooltip>(_tooltip('Shows only the commits this filter matches.')).cmd,
+        '''jj log -r 'author(exact:"Lena König")\'''',
+      );
       final int before = rig.source.requests.length;
       await _key(tester, LogicalKeyboardKey.enter);
       expect(rig.source.requests, hasLength(before + 1));
@@ -979,7 +1010,7 @@ void main() {
       await mouse.moveTo(tester.getCenter(id('graph-search-row-2')));
       await tester.pump();
       expect(_rows(tester).first.active, isTrue, reason: 'the keyboard row stays on row 0');
-      final String cmd = tester.widget<ZsTooltip>(_tooltip('New change here')).cmd!;
+      final String cmd = tester.widget<ZsTooltip>(_tooltip(_newHereTip)).cmd!;
       expect(cmd, isNot('jj new feature/auth-flow'), reason: "the hovered row's command, not the keyboard row's");
       await tester.tap(id('graph-search-new-2'));
       await tester.pump();
@@ -999,9 +1030,9 @@ void main() {
       expect(find.text('Select'), findsOneWidget);
       expect(find.text('⌘↵'), findsOneWidget);
       expect(find.descendant(of: find.byType(ZsMenuMaterial), matching: find.text('New change here')), findsOneWidget);
-      expect(_tooltip('New change here'), findsOneWidget);
+      expect(_tooltip(_newHereTip), findsOneWidget);
       expect(
-        tester.widget<ZsTooltip>(_tooltip('New change here')).cmd,
+        tester.widget<ZsTooltip>(_tooltip(_newHereTip)).cmd,
         'jj new feature/auth-flow',
         reason: "the button's tooltip carries the command",
       );
@@ -1044,7 +1075,7 @@ void main() {
       await _type(tester, 'b:rel');
       expect(find.text('untracked'), findsOneWidget);
       expect(buttons(tester), <String>['graph-search-track-0', 'graph-search-new-0']);
-      expect(tester.widget<ZsTooltip>(_tooltip('Track')).cmd, 'jj bookmark track release/1.4.x@origin');
+      expect(tester.widget<ZsTooltip>(_tooltip(_trackBookmarkTip)).cmd, 'jj bookmark track release/1.4.x@origin');
       await tester.tap(id('graph-search-track-0'));
       await tester.pump();
       expect(rig.actions.ran.single.command, 'jj bookmark track release/1.4.x@origin');
@@ -1057,8 +1088,8 @@ void main() {
       await tester.tap(_field());
       await tester.pump();
       await _type(tester, 't:v1.5');
-      expect(tester.widget<ZsTooltip>(_tooltip('Track')).cmd, 'jj tag track v1.5.0@origin');
-      expect(tester.widget<ZsTooltip>(_tooltip('New change here')).cmd, 'jj new v1.5.0@origin');
+      expect(tester.widget<ZsTooltip>(_tooltip(_trackTagTip)).cmd, 'jj tag track v1.5.0@origin');
+      expect(tester.widget<ZsTooltip>(_tooltip(_newHereTip)).cmd, 'jj new v1.5.0@origin');
       await tester.tap(id('graph-search-track-0'));
       await tester.pump();
       expect(rig.actions.ran.single.command, 'jj tag track v1.5.0@origin');
@@ -1111,7 +1142,7 @@ void main() {
       await tester.pump();
       expect(_rows(tester).single.icon, ZI.tag);
       expect(buttons(tester), <String>['graph-search-new-0']);
-      expect(tester.widget<ZsTooltip>(_tooltip('New change here')).cmd, 'jj new v1.4.2');
+      expect(tester.widget<ZsTooltip>(_tooltip(_newHereTip)).cmd, 'jj new v1.4.2');
       await _key(tester, LogicalKeyboardKey.enter);
       expect(rig.model.selected, 'k1');
       expect(rig.store.loadRecent().first, const GraphRecentGoTo('k1', bookmark: 'v1.4.2', tag: true));

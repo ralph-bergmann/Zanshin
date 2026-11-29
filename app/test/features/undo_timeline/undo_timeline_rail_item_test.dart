@@ -189,6 +189,8 @@ void main() {
     await withTimeline(tester, source, actions: actions, (model) async {
       expect(_buttonOf(tester, 'undo-timeline-redo').onPressed, isNull);
       expect(_buttonOf(tester, 'undo-timeline-redo').disabledReason, strings.undoTimelineNothingToRedo);
+      final ZsTooltip undoTip = _tooltipOf(tester, 'undo-timeline-undo');
+      expect((undoTip.message, undoTip.cmd), ('Takes back the last operation.', 'jj undo'));
       await tester.tap(_button('undo-timeline-undo'));
       await tester.pump();
       final Matcher oneUndo = hasLength(1);
@@ -200,6 +202,8 @@ void main() {
         ..redoable = const GraphOutcome(GraphUndo(GraphLoggedOperation('x', 'y')))
         ..notifyListeners();
       await tester.pump();
+      final ZsTooltip redoTip = _tooltipOf(tester, 'undo-timeline-redo');
+      expect((redoTip.message, redoTip.cmd), ('Brings back what the last undo took back.', 'jj redo'));
       await tester.tap(_button('undo-timeline-redo'));
       await tester.pump();
       expect(actions.redos, 1);
@@ -257,6 +261,14 @@ void main() {
     await withTimeline(tester, FakeTimelineSource(_log(3)), actions: actions, (model) async {
       expect(_button('undo-timeline-restore-1'), findsNothing);
       await hover(tester, find.text('operation 1'));
+      final ZsTooltip restoreTip = _tooltipOf(tester, 'undo-timeline-restore-1');
+      expect(
+        (restoreTip.message, restoreTip.cmd),
+        (
+          'Sets the whole repository back to how it was after this operation; you can undo that too.',
+          'jj op restore ${shortOperationId(opId(1))}',
+        ),
+      );
       await tester.tap(_button('undo-timeline-restore-1'));
       await tester.pump();
       expect(actions.restored, <String>[shortOperationId(opId(1))]);
@@ -360,7 +372,8 @@ void main() {
       }
       expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, strings.undoTimelineNoRunner);
       expect(_buttonOf(tester, 'undo-timeline-show-1').onPressed, isNotNull, reason: 'Show changes needs no runner');
-      expect(_tooltipOf(tester, 'undo-timeline-show-1').message, 'jj op show $id');
+      final ZsTooltip show = _tooltipOf(tester, 'undo-timeline-show-1');
+      expect((show.message, show.cmd), ('Lists what this operation changed.', 'jj op show $id'));
     });
   });
 

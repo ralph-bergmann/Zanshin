@@ -163,6 +163,13 @@ void main() {
     expect(find.text('https://•••@git.example.com/t.git', findRichText: true), findsOneWidget);
     expect(find.bySemanticsLabel('mirror, https://•••@git.example.com/t.git'), findsOneWidget);
     expect(rig.id('settings-remote-add'), findsOneWidget);
+    // Its tooltip says what Add remote does, over the command; not the row's label.
+    final ZsTooltip addTip = tester.widget(
+      find.ancestor(of: rig.id('settings-remote-add'), matching: find.byType(ZsTooltip)).first,
+    );
+    expect(addTip.message, 'Adds a repository under a name, to fetch from and push to.');
+    expect(addTip.cmd, 'jj git remote add');
+    expect(addTip.message, isNot(contains('Add remote')));
     expect(_texts(tester).where((text) => text.contains('tok')), isEmpty);
     expect(
       tester.widgetList<ZsTooltip>(find.byType(ZsTooltip)).where((tip) => tip.message.contains('tok')),

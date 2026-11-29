@@ -1143,7 +1143,7 @@ Widget _menuInteractive(BuildContext context) {
 
 /// The inspector's Squash menu (Story 10.36): Absorb off when nothing is absorbable.
 const _squashMenu = <ZsMenuEntry>[
-  ZsMenuItem(label: 'Squash into parent', cmd: 'jj squash -r kmnvxoqp', tooltip: 'jj squash -r kmnvxoqp'),
+  ZsMenuItem(label: 'Squash into parent', cmd: 'jj squash -r kmnvxoqp'),
   ZsMenuItem(
     label: 'Absorb into ancestors',
     cmd: 'jj absorb --from kmnvxoqp',
@@ -1309,7 +1309,8 @@ Widget _splitButtonInteractive(BuildContext context) {
         onPressed: () {},
         disabledReason: reason,
         menuDisabledReason: menuReason,
-        tooltip: reason ?? 'jj split -r qkynoyuu',
+        tooltip: reason ?? 'Splits the picked work off into a change of its own, with this description.',
+        cmd: 'jj split -r qkynoyuu',
         identifier: 'split-button',
       ),
     ),
@@ -1413,7 +1414,7 @@ Widget _tooltipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       '${placement.name} · hover the button',
       const <MatrixState>[MatrixState.rest],
       (cell) => ZsTooltip(
-        message: 'Fetch',
+        message: 'Downloads new commits and bookmarks from origin; your own changes stay as they are.',
         cmd: 'jj git fetch',
         shortcut: '⇧⌘F',
         placement: placement,
@@ -1428,7 +1429,7 @@ Widget _tooltipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     (cell) => _OpenTooltip(
       viewModelFactory: catalogueViewModelFactory(_OpenTooltipModel.new),
       child: ZsTooltip(
-        message: 'Fetch',
+        message: 'Downloads new commits and bookmarks from origin; your own changes stay as they are.',
         cmd: 'jj git fetch',
         shortcut: '⇧⌘F',
         child: ZsIconButton(icon: ZI.fetch, label: 'Fetch', badge: 3, onPressed: () {}),
@@ -1482,10 +1483,11 @@ void _showTooltip(Element element) {
 }
 
 Widget _tooltipInteractive(BuildContext context) {
-  final String message = context.knobs.string(label: 'message', initialValue: 'Push');
-  final String? cmd = context.knobs.stringOrNull(label: 'command', initialValue: 'jj git push');
-  final String? shortcut = context.knobs.stringOrNull(label: 'shortcut', initialValue: '⇧⌘P');
-  final ZsTooltipPlacement placement = context.knobs.object.dropdown(
+  final KnobsBuilder knobs = context.knobs;
+  final String message = knobs.string(label: 'message', initialValue: 'Choose what to push to origin.');
+  final String? cmd = knobs.stringOrNull(label: 'command', initialValue: 'jj git push');
+  final String? shortcut = knobs.stringOrNull(label: 'shortcut', initialValue: '⇧⌘P');
+  final ZsTooltipPlacement placement = knobs.object.dropdown(
     label: 'placement',
     options: ZsTooltipPlacement.values,
     labelBuilder: (value) => value.name,
@@ -1497,7 +1499,7 @@ Widget _tooltipInteractive(BuildContext context) {
       shortcut: shortcut,
       placement: placement,
       identifier: 'tooltip',
-      child: ZsButton(icon: ZI.push, label: message, onPressed: () {}),
+      child: ZsButton(icon: ZI.push, label: 'Push', onPressed: () {}),
     ),
   );
 }

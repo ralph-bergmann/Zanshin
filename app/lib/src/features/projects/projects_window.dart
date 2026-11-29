@@ -1298,7 +1298,7 @@ class _CloneForm extends StatelessWidget {
                   ),
                 ),
                 ZsTooltip(
-                  message: strings.cloneSubmit,
+                  message: strings.tipClone,
                   cmd: controller._cloneCommand,
                   child: ZsButton(
                     label: strings.cloneSubmit,

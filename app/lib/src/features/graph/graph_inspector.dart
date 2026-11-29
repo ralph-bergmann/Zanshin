@@ -2830,8 +2830,8 @@ class _DescribeBody extends StatelessWidget {
                   identifier: 'inspector-cancel',
                 ),
                 ZsTooltip(
-                  message: blocked ?? command,
-                  cmd: blocked == null ? null : command,
+                  message: blocked ?? (squash ? strings.tipSquashWithDescription : strings.tipDescribe),
+                  cmd: command,
                   child: ZsButton(
                     label: squash ? strings.inspectorSquashConfirm : strings.inspectorSave,
                     variant: ZsButtonVariant.primary,
@@ -3874,6 +3874,7 @@ class _Actions extends StatelessWidget {
       String label,
       GraphAction action,
       String command, {
+      required String sentence,
       required String identifier,
       ZsButtonVariant variant = ZsButtonVariant.quiet,
       String? icon,
@@ -3882,8 +3883,8 @@ class _Actions extends StatelessWidget {
     }) {
       final String? reason = blocked ?? disabled;
       return ZsTooltip(
-        message: reason ?? command,
-        cmd: reason == null ? null : command,
+        message: reason ?? sentence,
+        cmd: command,
         child: ZsButton(
           label: label,
           variant: variant,
@@ -3906,13 +3907,13 @@ class _Actions extends StatelessWidget {
       _ => null,
     };
 
-    /// A row of the Squash menu: [command] as its hint, its tooltip the reason it is off, else the command.
+    /// A row of the Squash menu: [command] as its hint, its tooltip only the reason it is off.
     ZsMenuItem row(String label, String command, {required String identifier, String? disabled, VoidCallback? run}) =>
         ZsMenuItem(
           label: label,
           cmd: command,
           enabled: can && disabled == null,
-          tooltip: disabled ?? command,
+          tooltip: disabled,
           identifier: identifier,
           onSelected: run,
         );
@@ -3924,6 +3925,7 @@ class _Actions extends StatelessWidget {
               strings.inspectorNewOnTop,
               GraphNew(parents: <String>[key]),
               newCommand,
+              sentence: strings.tipNewOnThis,
               variant: ZsButtonVariant.primary,
               icon: ZI.plus,
               identifier: 'inspector-new',
@@ -3935,6 +3937,7 @@ class _Actions extends StatelessWidget {
                 strings.newChange,
                 GraphNew(parents: <String>[key]),
                 newCommand,
+                sentence: strings.tipNewOnThis,
                 variant: ZsButtonVariant.primary,
                 identifier: 'inspector-new',
               )
@@ -3943,6 +3946,7 @@ class _Actions extends StatelessWidget {
                 strings.inspectorEdit,
                 GraphEdit(key),
                 GraphEdit(short).command,
+                sentence: strings.tipEdit,
                 variant: ZsButtonVariant.primary,
                 icon: ZI.workingCopyAt,
                 identifier: 'inspector-edit',
@@ -3954,8 +3958,8 @@ class _Actions extends StatelessWidget {
               controller: model.squashMenu,
               onPressed: can && squashDisabled == null ? () => unawaited(model.squash(key)) : null,
               disabledReason: blocked ?? squashDisabled,
-              tooltip: blocked ?? squashDisabled ?? squashCommand,
-              cmd: (blocked ?? squashDisabled) == null ? null : squashCommand,
+              tooltip: blocked ?? squashDisabled ?? strings.tipSquash,
+              cmd: squashCommand,
               menuDisabledReason:
                   blocked ??
                   (squashDisabled != null && absorbDisabled != null ? '$squashDisabled\n$absorbDisabled' : null),
@@ -3996,6 +4000,7 @@ class _Actions extends StatelessWidget {
               strings.inspectorAbandon,
               GraphAbandon(<String>[key]),
               GraphAbandon(<String>[short]).command,
+              sentence: strings.tipAbandon,
               variant: ZsButtonVariant.danger,
               identifier: 'inspector-abandon',
             ),
@@ -5515,6 +5520,16 @@ class _ComposerBody extends StatelessWidget {
     void start([ComposerVerb? verb]) => composer.run(model, blocked: blocked, verb: verb);
     String name(ComposerVerb? verb) => verb == ComposerVerb.split ? strings.inspectorSplit : strings.inspectorCommit;
     final String run = all ? strings.inspectorCommitAll : name(verb);
+    final String? runCmd = labelCommand.isEmpty ? null : labelCommand;
+    final String? runTip =
+        blocked ??
+        (runCmd == null
+            ? null
+            : all
+            ? strings.tipCommitAll
+            : verb == ComposerVerb.split
+            ? strings.tipSplit
+            : strings.tipCommit);
     final cancel = ZsButton(
       label: strings.inspectorCancel,
       onPressed: model.clearPicks,
@@ -5523,8 +5538,8 @@ class _ComposerBody extends StatelessWidget {
     final Widget? discard = discardCommand == null
         ? null
         : ZsTooltip(
-            message: blocked ?? discardCommand,
-            cmd: blocked == null ? null : discardCommand,
+            message: blocked ?? strings.tipDiscard,
+            cmd: discardCommand,
             child: ZsButton(
               label: strings.inspectorDiscard,
               variant: ZsButtonVariant.danger,
@@ -5572,8 +5587,8 @@ class _ComposerBody extends StatelessWidget {
             variant: ZsButtonVariant.primary,
             onPressed: ready ? start : null,
             disabledReason: blocked,
-            tooltip: blocked ?? (labelCommand.isEmpty ? null : labelCommand),
-            cmd: blocked == null || labelCommand.isEmpty ? null : labelCommand,
+            tooltip: runTip,
+            cmd: runCmd,
             menuDisabledReason: blocked,
             identifier: 'inspector-composer-run',
             entries: <ZsMenuEntry>[verbRow(verb), verbRow(alternative)],
@@ -5688,10 +5703,10 @@ class _ComposerBody extends StatelessWidget {
                       ),
                       ?discard,
                       if (!isAt) cancel,
-                      if (runButton is ZsButton && (blocked ?? (labelCommand.isEmpty ? null : labelCommand)) != null)
+                      if (runButton is ZsButton && runTip != null)
                         ZsTooltip(
-                          message: blocked ?? labelCommand,
-                          cmd: blocked == null || labelCommand.isEmpty ? null : labelCommand,
+                          message: runTip,
+                          cmd: runCmd,
                           child: runButton,
                         )
                       else

@@ -63,7 +63,8 @@ ZsToast openReportToast(
       if (untracked.isNotEmpty)
         ZsToastAction(
           label: untracked.length == 1 ? strings.toastTrack : strings.toastTrackAll,
-          tooltip: track,
+          tooltip: strings.tipTrackOpened(untracked.length),
+          cmd: track,
           identifier: 'project-toast-track',
           onPressed: onTrack,
         ),

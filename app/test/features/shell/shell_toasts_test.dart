@@ -28,7 +28,13 @@ ShellToastEntry _entry(
     tone: tone,
     message: TextSpan(text: text),
     actions: <ZsToastAction>[
-      ZsToastAction(label: 'Undo', tooltip: 'jj undo', identifier: 'undo', onPressed: () => undos?.add(text)),
+      ZsToastAction(
+        label: 'Undo',
+        tooltip: 'Takes back the last operation.',
+        cmd: 'jj undo',
+        identifier: 'undo',
+        onPressed: () => undos?.add(text),
+      ),
     ],
     onDismiss: dismiss,
   ),

@@ -12,6 +12,7 @@ import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_drag.dart';
 import '../graph/project_files.dart' show announceCopied;
+import '../graph/ref_action_tooltips.dart';
 import '../shell/shell_controller.dart';
 import '../shell/shell_scope.dart';
 import 'list_model.dart';
@@ -503,8 +504,18 @@ String _actionLabel(AppLocalizations strings, BookmarkRow row, RefRowAction acti
         : strings.bookmarksTrack,
 };
 
+/// What [action] on [row] (a [kind] row) does, as the first line of its button's tooltip.
+String _sentence(AppLocalizations strings, BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
+  RefRowAction.newHere => strings.tipNewHere,
+  RefRowAction.track => refActionTooltip(strings, row.trackAction!),
+  RefRowAction.delete => switch (kind) {
+    RefKind.bookmark => strings.tipDeleteBookmark,
+    RefKind.tag => strings.tipDeleteTag,
+  },
+};
+
 /// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
-/// each tooltip carries its command, and while the runner cannot run they are disabled with the reason.
+/// each tooltip says what it does over its command, and while the runner cannot run they are disabled with the reason.
 class _RowButtons extends StatelessWidget {
   const _RowButtons({required this.row, required this.model, required this.index});
 
@@ -526,7 +537,7 @@ class _RowButtons extends StatelessWidget {
       children: <Widget>[
         for (final RefRowAction action in _actions(row, model))
           ZsTooltip(
-            message: reason ?? _actionLabel(strings, row, action),
+            message: reason ?? _sentence(strings, row, model.kind, action),
             cmd: _command(row, model.kind, action),
             child: switch (action) {
               RefRowAction.track => ZsButton(

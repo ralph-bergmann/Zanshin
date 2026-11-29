@@ -7,6 +7,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_actions.dart';
+import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_view_model.dart';
 
@@ -36,6 +37,9 @@ class NewChangeButton extends StatelessWidget {
         final bool enabled = parent != null && model.hasActions && model.actionsEnabled;
         return ZsTooltip(
           message: context.l10n.newChangeTooltip,
+          cmd: at == null
+              ? 'jj new' // l10n-ignore: jj command
+              : GraphNew(parents: <String>[graphShortId(layout!, at)]).command,
           child: ZsButton(
             label: context.l10n.newChange,
             variant: ZsButtonVariant.primary,

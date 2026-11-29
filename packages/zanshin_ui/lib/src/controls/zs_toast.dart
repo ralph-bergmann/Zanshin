@@ -85,14 +85,23 @@ enum ZsToastTone {
 /// One of a toast's quiet pill buttons (Undo, Redo, Retry).
 @immutable
 class ZsToastAction {
-  /// A button labelled [label] whose tooltip is [tooltip], the jj command it runs.
-  const ZsToastAction({required this.label, required this.tooltip, required this.onPressed, this.identifier});
+  /// A button labelled [label] whose tooltip says what it does ([tooltip]) over the jj command it runs ([cmd]).
+  const ZsToastAction({
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+    this.cmd,
+    this.identifier,
+  });
 
   /// The verb.
   final String label;
 
-  /// The jj command it runs.
+  /// What the action does to the user's work, as one plain sentence.
   final String tooltip;
+
+  /// The jj command it runs, shown under [tooltip].
+  final String? cmd;
 
   /// Runs on activation.
   final VoidCallback onPressed;
@@ -224,6 +233,7 @@ class _ActionButton extends StatelessWidget {
     final metrics = ZsMetrics.of(context);
     return ZsTooltip(
       message: action.tooltip,
+      cmd: action.cmd,
       placement: ZsTooltipPlacement.above,
       child: ZsControlCore(
         identifier: action.identifier,

@@ -841,7 +841,9 @@ void main() {
       await tester.pump();
       expect(find.text('New change'), findsOneWidget);
       expect(
-        find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'jj new — start a new change on top of @'),
+        find.byWidgetPredicate(
+          (w) => w is ZsTooltip && w.message == 'Starts an empty change on top of @.' && w.cmd == 'jj new k0',
+        ),
         findsOneWidget,
       );
       final ZsButton button = tester.widget<ZsButton>(
@@ -912,7 +914,9 @@ void main() {
       final ZsButton narrow = newChange(tester);
       expect(narrow.iconOnly, isTrue);
       expect(
-        find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'jj new — start a new change on top of @'),
+        find.byWidgetPredicate(
+          (w) => w is ZsTooltip && w.message == 'Starts an empty change on top of @.' && w.cmd == 'jj new k0',
+        ),
         findsOneWidget,
       );
       tester.view.physicalSize = const Size(921, 900);

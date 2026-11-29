@@ -336,7 +336,8 @@ class _AddRow extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     return ZsTooltip(
-      message: 'jj git remote add', // l10n-ignore: jj command
+      message: s.tipAddRemote,
+      cmd: 'jj git remote add', // l10n-ignore: jj command
       child: ZsControlCore(
         identifier: 'settings-remote-add',
         focusNode: group.add,

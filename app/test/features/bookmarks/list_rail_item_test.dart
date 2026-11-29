@@ -474,7 +474,14 @@ void main() {
         reason: 'the buttons take the state\'s place',
       );
       expect(tester.widget<ZsButton>(_button('bookmark-track-4')).label, 'Track');
-      expect(_tooltipOf(tester, _button('bookmark-track-4')).cmd, 'jj bookmark track release/1.5.x@origin');
+      final ZsTooltip trackTip = _tooltipOf(tester, _button('bookmark-track-4'));
+      expect(trackTip.cmd, 'jj bookmark track release/1.5.x@origin');
+      // What Track does, not its label again.
+      expect(
+        trackTip.message,
+        'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).',
+      );
+      expect(trackTip.message, isNot(contains('Track')));
       // The shown command is the one that runs: jj new on the ref's name.
       expect(_tooltipOf(tester, _iconButton('bookmark-row-new-4')).cmd, 'jj new release/1.5.x@origin');
       expect(_iconButton('bookmark-row-delete-4'), findsNothing);
@@ -492,7 +499,14 @@ void main() {
       await hover(tester, _text('main'));
       expect(_button('bookmark-track-2'), findsNothing);
       expect(_tooltipOf(tester, _iconButton('bookmark-row-new-2')).cmd, 'jj new main');
-      expect(_tooltipOf(tester, _iconButton('bookmark-row-delete-2')).cmd, 'jj bookmark delete main');
+      final ZsTooltip deleteTip = _tooltipOf(tester, _iconButton('bookmark-row-delete-2'));
+      expect(
+        (deleteTip.message, deleteTip.cmd),
+        (
+          'Deletes the bookmark; its commit stays (Git: delete a branch).',
+          'jj bookmark delete main',
+        ),
+      );
       await tester.tap(_iconButton('bookmark-row-new-2'));
       await tester.pump();
       expect(
@@ -726,13 +740,28 @@ void main() {
 
         await hover(tester, _text('v1.5.0@origin'));
         expect(tester.widget<ZsButton>(_button('tag-track-1')).label, 'Untrack');
-        expect(_tooltipOf(tester, _button('tag-track-1')).cmd, 'jj tag untrack v1.5.0@origin');
+        final ZsTooltip untrackTip = _tooltipOf(tester, _button('tag-track-1'));
+        expect(
+          (untrackTip.message, untrackTip.cmd),
+          (
+            'Stops keeping your local tag in step with this remote one; both stay where they are.',
+            'jj tag untrack v1.5.0@origin',
+          ),
+        );
         await hover(tester, _text('nightly@origin'));
         expect(tester.widget<ZsButton>(_button('tag-track-4')).label, 'Track');
-        expect(_tooltipOf(tester, _button('tag-track-4')).cmd, 'jj tag track nightly@origin');
+        final ZsTooltip trackTip = _tooltipOf(tester, _button('tag-track-4'));
+        expect(
+          (trackTip.message, trackTip.cmd),
+          (
+            'Makes a local tag of this name follow this remote one: a fetch moves it.',
+            'jj tag track nightly@origin',
+          ),
+        );
 
         await hover(tester, _text('v1.5.0'));
-        expect(_tooltipOf(tester, _iconButton('tag-row-delete-0')).cmd, 'jj tag delete v1.5.0');
+        final ZsTooltip deleteTip = _tooltipOf(tester, _iconButton('tag-row-delete-0'));
+        expect((deleteTip.message, deleteTip.cmd), ('Deletes the tag; its commit stays.', 'jj tag delete v1.5.0'));
         await tester.tap(_iconButton('tag-row-delete-0'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));

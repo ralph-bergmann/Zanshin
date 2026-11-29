@@ -265,7 +265,7 @@ class _Remotes extends StatelessWidget {
     Widget remoteChip(String remote) {
       final bool isDefault = model.defaultRemotes.contains(remote);
       return ZsTooltip(
-        message: isDefault ? strings.pushSheetRemoteDefault : strings.pushSheetRemoteFlag,
+        message: isDefault ? strings.tipPushRemoteDefault(remote) : strings.tipPushRemoteExtra(remote),
         cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
         child: ZsChip(
           label: remote,
@@ -642,7 +642,7 @@ class _Refused extends StatelessWidget {
               runSpacing: 6,
               children: <Widget>[
                 ZsTooltip(
-                  message: fix.label,
+                  message: fix.tip,
                   cmd: fix.command,
                   child: ZsChip(
                     label: fix.label,
@@ -659,28 +659,31 @@ class _Refused extends StatelessWidget {
   }
 }
 
-/// A fix-it chip's label, the command its tooltip shows, and what it runs.
-typedef _Fix = ({String label, String command, VoidCallback run});
+/// A fix-it chip's label, its tooltip's sentence and command, and what it runs.
+typedef _Fix = ({String label, String tip, String command, VoidCallback run});
 
 /// The fix-it for a refusal of [kind] on [remote] (Story 11.22; DS PushDialog.prompt.md "Help for Git switchers"):
 /// Track for a non-tracking or new remote bookmark, Fetch for a conflicted remote ref, Push with --deleted for a deleted
-/// ref the mode skips; none otherwise. Its tooltip is the command it runs.
+/// ref the mode skips; none otherwise. Its tooltip says what it does over the command it runs.
 _Fix? _fixFor(AppLocalizations strings, PushSheetModel model, PushRowKey row, PushRefusalKind kind, String remote) {
   final String symbol = remoteBookmarkSymbol(row.name, remote);
   final bookmark = row.kind == PushRefKind.bookmark;
   return switch (kind) {
     PushRefusalKind.remoteUntracked || PushRefusalKind.newRemote when bookmark => (
       label: strings.pushFixTrack(symbol),
+      tip: strings.tipPushFixTrack(symbol),
       command: jjCommand(<String>['bookmark', 'track', symbol]), // l10n-ignore: jj command
       run: () => unawaited(model.track(row, symbol)),
     ),
     PushRefusalKind.remoteConflicted => (
       label: strings.pushFixFetch,
+      tip: strings.tipPushFixFetch,
       command: jjCommand(<String>['git', 'fetch']), // l10n-ignore: jj command
       run: () => unawaited(model.fetchAndReplan(row)),
     ),
     PushRefusalKind.deleted when model.mode != PushMode.deleted => (
       label: strings.pushFixDeleted,
+      tip: strings.tipPushFixDeleted,
       command: jjCommand(<String>['git', 'push', '--deleted']), // l10n-ignore: jj command
       run: () => model.setMode(PushMode.deleted),
     ),
@@ -879,7 +882,11 @@ class _AllowChip extends StatelessWidget {
       PushAllow.conflicts => strings.pushSheetAllowConflicts,
     };
     return ZsTooltip(
-      message: long,
+      message: switch (flag) {
+        PushAllow.emptyDescription => strings.tipPushAllowEmptyDescription,
+        PushAllow.private => strings.tipPushAllowPrivate,
+        PushAllow.conflicts => strings.tipPushAllowConflicts,
+      },
       cmd: flag.flag,
       child: ZsChip(
         label: short ? strings.pushSheetAllow : long,

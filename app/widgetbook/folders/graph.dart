@@ -2053,7 +2053,12 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       ),
     ],
   );
-  final undo = ZsToastAction(label: 'Undo', tooltip: 'jj undo', onPressed: dismiss);
+  final undo = ZsToastAction(
+    label: 'Undo',
+    tooltip: 'Takes back the last operation.',
+    cmd: 'jj undo',
+    onPressed: dismiss,
+  );
   return switch (i % 4) {
     0 => ZsToast(
       message: TextSpan(
@@ -2092,7 +2097,12 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       tone: ZsToastTone.error,
       message: const TextSpan(text: 'Updating the working copy failed — jj.io_error'),
       actions: <ZsToastAction>[
-        ZsToastAction(label: 'Retry', tooltip: 'jj workspace update-stale', onPressed: dismiss),
+        ZsToastAction(
+          label: 'Retry',
+          tooltip: 'Brings the files on disk up to date with the repository’s @.',
+          cmd: 'jj workspace update-stale',
+          onPressed: dismiss,
+        ),
       ],
       onDismiss: dismiss,
     ),

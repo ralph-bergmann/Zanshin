@@ -31,7 +31,14 @@ void main() {
           TextSpan(text: 'ovknlmro'),
         ],
       ),
-      actions: <ZsToastAction>[ZsToastAction(label: 'Undo', tooltip: 'jj undo', onPressed: () => undos++)],
+      actions: <ZsToastAction>[
+        ZsToastAction(
+          label: 'Undo',
+          tooltip: 'Takes back the last operation.',
+          cmd: 'jj undo',
+          onPressed: () => undos++,
+        ),
+      ],
       onDismiss: () => dismisses++,
     ),
     overlay: true,
@@ -72,7 +79,8 @@ void main() {
     expect(errorIcon.color, ZsColors.night.rem);
   });
 
-  testWidgets("Undo and × run their callbacks; Undo's tooltip is its command, × is labelled Dismiss", (tester) async {
+  testWidgets("Undo and × run their callbacks; Undo's tooltip says what it does over its command, × is labelled "
+      'Dismiss', (tester) async {
     await tester.pumpWidget(toast());
     final Finder undo = find.text('Undo');
     await tester.tap(undo);
@@ -80,7 +88,8 @@ void main() {
     expect(undos, 1);
     expect(dismisses, 1);
     final ZsTooltip tip = tester.widget(find.ancestor(of: undo, matching: find.byType(ZsTooltip)).first);
-    expect(tip.message, 'jj undo');
+    expect(tip.message, 'Takes back the last operation.');
+    expect(tip.cmd, 'jj undo');
   });
 
   testWidgets('success and warn are a live region, error an alert; the label is the plain text', (tester) async {
@@ -99,7 +108,9 @@ void main() {
     Widget skipping(bool skip) => zsHost(
       ZsToast(
         message: const TextSpan(text: 'Abandoned'),
-        actions: <ZsToastAction>[ZsToastAction(label: 'Undo', tooltip: 'jj undo', onPressed: () {})],
+        actions: <ZsToastAction>[
+          ZsToastAction(label: 'Undo', tooltip: 'Takes back the last operation.', cmd: 'jj undo', onPressed: () {}),
+        ],
         onDismiss: () {},
         actionFocusSkip: skip,
       ),

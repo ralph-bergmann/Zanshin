@@ -97,23 +97,27 @@ class GraphToasts {
 
   ShellToastEntry _staleFailureEntry(ZanshinFfiException failure) => ShellToastEntry(
     tone: ZsToastTone.error,
-    build: (context, dismiss) => ZsToast(
-      tone: ZsToastTone.error,
-      message: TextSpan(text: context.l10n.toastStaleUpdateFailed(failure.context ?? failure.code)),
-      actions: <ZsToastAction>[
-        ZsToastAction(
-          label: context.l10n.toastRetry,
-          tooltip: 'jj workspace update-stale', // l10n-ignore: jj command
-          identifier: 'graph-toast-retry',
-          onPressed: () {
-            dismiss();
-            unawaited(model.updateStale());
-          },
-        ),
-      ],
-      onDismiss: dismiss,
-      identifier: 'graph-toast',
-    ),
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      return ZsToast(
+        tone: ZsToastTone.error,
+        message: TextSpan(text: strings.toastStaleUpdateFailed(failure.context ?? failure.code)),
+        actions: <ZsToastAction>[
+          ZsToastAction(
+            label: strings.toastRetry,
+            tooltip: strings.tipUpdateStale,
+            cmd: 'jj workspace update-stale', // l10n-ignore: jj command
+            identifier: 'graph-toast-retry',
+            onPressed: () {
+              dismiss();
+              unawaited(model.updateStale());
+            },
+          ),
+        ],
+        onDismiss: dismiss,
+        identifier: 'graph-toast',
+      );
+    },
   );
 
   /// Stops listening and hides its toast if it still shows: its Undo, Redo or Retry would run on a disposed model.
@@ -194,7 +198,8 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
           if (undo)
             ZsToastAction(
               label: strings.toastUndo,
-              tooltip: 'jj undo', // l10n-ignore: jj command
+              tooltip: strings.tipUndo,
+              cmd: 'jj undo', // l10n-ignore: jj command
               identifier: 'graph-toast-undo',
               onPressed: () {
                 dismiss();
@@ -204,7 +209,8 @@ ShellToastEntry? graphOutcomeEntry(GraphOutcome outcome, {required GraphViewMode
           if (redo)
             ZsToastAction(
               label: strings.toastRedo,
-              tooltip: 'jj redo', // l10n-ignore: jj command
+              tooltip: strings.tipRedo,
+              cmd: 'jj redo', // l10n-ignore: jj command
               identifier: 'graph-toast-redo',
               onPressed: () {
                 dismiss();

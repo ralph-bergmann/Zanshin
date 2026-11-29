@@ -344,28 +344,33 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
     tone: ZsToastTone.error,
-    build: (context, dismiss) => ZsToast(
-      tone: ZsToastTone.error,
-      message: TextSpan(text: <String>[error.context ?? error.code, ...error.hints].join('\n')),
-      // The toast draws one line: jj's further lines (a `Caused by:` diagram, the hints) show in its tooltip, in mono.
-      tooltip: error.hints.isEmpty && !(error.context ?? '').contains('\n')
-          ? null
-          : <String>[error.context ?? error.code, ...error.hints].join('\n'),
-      tooltipMono: true,
-      actions: <ZsToastAction>[
-        ZsToastAction(
-          label: context.l10n.toastRetry,
-          tooltip: 'jj git fetch', // l10n-ignore: jj command
-          identifier: 'sync-toast-retry',
-          onPressed: () {
-            dismiss();
-            unawaited(fetch());
-          },
-        ),
-      ],
-      onDismiss: dismiss,
-      identifier: 'sync-toast',
-    ),
+    build: (context, dismiss) {
+      final AppLocalizations strings = context.l10n;
+      return ZsToast(
+        tone: ZsToastTone.error,
+        message: TextSpan(text: <String>[error.context ?? error.code, ...error.hints].join('\n')),
+        // The toast draws one line: jj's further lines (a `Caused by:` diagram, the hints) show in its tooltip, in
+        // mono.
+        tooltip: error.hints.isEmpty && !(error.context ?? '').contains('\n')
+            ? null
+            : <String>[error.context ?? error.code, ...error.hints].join('\n'),
+        tooltipMono: true,
+        actions: <ZsToastAction>[
+          ZsToastAction(
+            label: strings.toastRetry,
+            tooltip: strings.tipRetryFetch,
+            cmd: 'jj git fetch', // l10n-ignore: jj command
+            identifier: 'sync-toast-retry',
+            onPressed: () {
+              dismiss();
+              unawaited(fetch());
+            },
+          ),
+        ],
+        onDismiss: dismiss,
+        identifier: 'sync-toast',
+      );
+    },
   );
 
   void _schedule() {
@@ -557,7 +562,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
             if (undo)
               ZsToastAction(
                 label: strings.toastUndo,
-                tooltip: 'jj undo', // l10n-ignore: jj command
+                tooltip: strings.tipUndo,
+                cmd: 'jj undo', // l10n-ignore: jj command
                 identifier: 'sync-toast-undo',
                 onPressed: () {
                   dismiss();

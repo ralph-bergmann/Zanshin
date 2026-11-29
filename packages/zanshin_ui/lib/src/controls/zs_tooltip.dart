@@ -81,14 +81,15 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
     _warm.value = false;
   }
 
-  /// The label: the action's name or a disabled control's reason.
+  /// The first line: on a control that runs a jj command, one plain sentence about what happens to the user's
+  /// work, or a disabled control's reason (DS Tooltip, "What it says"). Never the command: that goes in [cmd].
   final String message;
 
   /// The [message] is jj's own text, shown verbatim in mono so its column layout (a `Caused by:` caret diagram)
   /// lines up (DS Tooltip `mono`).
   final bool mono;
 
-  /// The exact jj command, shown in mono on the second line.
+  /// The exact jj command the control runs, shown in mono under [message].
   final String? cmd;
 
   /// A plain-text shortcut right of the label ("⌘N").
@@ -134,6 +135,12 @@ class _ZsTooltipState extends State<ZsTooltip> {
 
   @override
   Widget build(BuildContext context) {
+    // Here, not in the constructor: a const constructor's assert cannot call `startsWith`. A mono message is jj's own
+    // text, which may start with a command.
+    assert(
+      widget.mono || !widget.message.startsWith('jj '),
+      'A ZsTooltip message is a sentence; pass the command as cmd.',
+    );
     final ZsMotion motion = ZsMotion.of(context);
     final ZsTooltipTiming timing = ZsAppearance.of(context).tooltips;
     final String description = <String>[widget.message, ?widget.cmd].join('\n');

@@ -350,4 +350,26 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('a message that is a jj command fails a debug assertion that points to cmd', (tester) async {
+    await tester.pumpWidget(_window(at: const Offset(300, 200), message: 'jj undo'));
+    expect(
+      tester.takeException(),
+      isA<AssertionError>().having((error) => error.message, 'message', contains('cmd')),
+    );
+  });
+
+  testWidgets("a mono message is jj's own text: it may start with a command", (tester) async {
+    await tester.pumpWidget(
+      zsHost(
+        const ZsTooltip(
+          message: 'jj git push failed\nHint: fetch first',
+          mono: true,
+          child: SizedBox(width: 60, height: 30),
+        ),
+        overlay: true,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

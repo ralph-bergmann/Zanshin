@@ -166,7 +166,10 @@ void main() {
     await run(tester, const GraphAbandon(<String>[_a]));
     expect(text(tester), 'Abandoned ovknlmro');
     expect(buttons(tester), <String>['Undo']);
-    expect(shown(tester)!.actions.single.tooltip, 'jj undo');
+    final ZsToastAction undo = shown(tester)!.actions.single;
+    expect(undo.tooltip, 'Takes back the last operation.');
+    expect(undo.cmd, 'jj undo');
+    expect(undo.tooltip, isNot(contains(undo.label)));
     final TextSpan bold = leaves(tester).firstWhere((span) => span.text == 'ovk');
     expect(bold.style?.fontWeight, FontWeight.w600);
     expect(bold.style?.fontFamily, ZsType.monoFamily);
@@ -329,7 +332,8 @@ void main() {
     expect(actions.ran.whereType<GraphUndo>(), once);
     expect(text(tester), 'Undid jj abandon ovknlmrozz');
     expect(buttons(tester), <String>['Redo']);
-    expect(shown(tester)!.actions.single.tooltip, 'jj redo');
+    expect(shown(tester)!.actions.single.tooltip, 'Brings back what the last undo took back.');
+    expect(shown(tester)!.actions.single.cmd, 'jj redo');
 
     await tester.tap(find.text('Redo'));
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -649,7 +653,8 @@ void main() {
     expect(shown(tester)!.tone, ZsToastTone.error);
     expect(text(tester), 'Updating the working copy failed — disk full');
     expect(buttons(tester), <String>['Retry']);
-    expect(shown(tester)!.actions.single.tooltip, 'jj workspace update-stale');
+    expect(shown(tester)!.actions.single.tooltip, 'Brings the files on disk up to date with the repository’s @.');
+    expect(shown(tester)!.actions.single.cmd, 'jj workspace update-stale');
     await tester.pump(const Duration(seconds: 20));
     expect(toasts.current, isNotNull, reason: 'an error stays');
 

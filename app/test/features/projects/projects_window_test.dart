@@ -2108,6 +2108,10 @@ void main() {
         find.ancestor(of: submit, matching: find.byType(ZsTooltip)).first,
       );
       expect(tooltip.cmd, "jj git clone --no-colocate 'https://example.com/team/repo.git' '${rig.home}/repo'");
+      expect(
+        tooltip.message,
+        'Copies the remote repository into the folder and opens it as a project (Git: clone).',
+      );
 
       rig.repos.cloneGate = Completer<void>();
       await tester.tap(submit);

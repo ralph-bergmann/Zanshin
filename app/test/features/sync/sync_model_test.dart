@@ -179,6 +179,14 @@ void main() {
       final int? badgeAfterFailure = rig.model.badge;
       expect(badgeAfterFailure, 1, reason: 'nothing else changes');
       expect(await _toastText(tester, rig.toasts), 'Could not resolve host');
+      final ZsToastAction retry = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single;
+      expect(
+        (retry.tooltip, retry.cmd),
+        (
+          'Tries again to download new commits and bookmarks from the remotes.',
+          'jj git fetch',
+        ),
+      );
       rig.sync.fetchAnswer = fetchResult;
       await tester.tap(find.bySemanticsIdentifier('sync-toast-retry'));
       await tester.pump();
@@ -658,6 +666,8 @@ void main() {
       );
       expect(rig.toasts.current?.tone, ZsToastTone.success);
       expect(await _toastText(tester, rig.toasts), 'Pushed main to origin');
+      final ZsToastAction undo = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single;
+      expect((undo.tooltip, undo.cmd), ('Takes back the last operation.', 'jj undo'));
       await tester.tap(find.bySemanticsIdentifier('sync-toast-undo'));
       await tester.pump();
       expect(rig.graph.undos.single.$1, 'pushop');

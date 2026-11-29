@@ -22,6 +22,7 @@ import 'graph_search_controller.dart';
 import 'graph_search_index.dart';
 import 'graph_shown_view.dart';
 import 'graph_view_model.dart';
+import 'ref_action_tooltips.dart';
 import 'revset_configs/revset_config_expression.dart';
 
 // The graph search field (Story 10.21 item 2; DS components/search/search.css; design/graph-search.jsx:470-491): the
@@ -956,9 +957,10 @@ class _SearchWell extends StatelessWidget {
       child: CompositedTransformTarget(link: field._link, child: well),
     );
     if (stale != null) {
-      final String reason = stale.message ?? stale.command;
+      final String reason = stale.message ?? s.staleTitle;
       well = ZsTooltip(
         message: reason,
+        cmd: stale.command.isEmpty ? null : stale.command,
         child: Semantics(
           hint: reason,
           child: IgnorePointer(
@@ -1226,8 +1228,12 @@ class _MenuList extends StatelessWidget {
         child: child,
       );
       return switch (r.variant) {
-        revsetDefaultLog => ZsTooltip(message: _jjLog, child: built),
-        final String v => ZsTooltip(message: jjLogCommand(field._variantRevset(v)), child: built),
+        revsetDefaultLog => ZsTooltip(message: s.tipLogVariant, cmd: _jjLog, child: built),
+        final String v => ZsTooltip(
+          message: s.tipLogVariant,
+          cmd: jjLogCommand(field._variantRevset(v)),
+          child: built,
+        ),
         null when disabled => Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: built),
         null => built,
       };
@@ -1681,7 +1687,7 @@ class _RefButtons extends StatelessWidget {
         children: <Widget>[
           if (track != null)
             ZsTooltip(
-              message: reason ?? s.bookmarksTrack,
+              message: reason ?? refActionTooltip(s, track),
               cmd: track.command,
               child: ZsButton(
                 label: s.bookmarksTrack,
@@ -1692,7 +1698,7 @@ class _RefButtons extends StatelessWidget {
             ),
           if (add != null)
             ZsTooltip(
-              message: reason ?? s.refsNewHere,
+              message: reason ?? s.tipNewHere,
               cmd: add.command,
               child: ZsIconButton(
                 icon: ZI.plus,
@@ -1738,7 +1744,7 @@ class _SuggestionFooter extends StatelessWidget {
         lead = _PlainText(s.graphSearchSwitches(GraphAllView.expression), text);
         key = s.graphSearchKeyShow;
       case GraphFilterRow(:final GraphFilter filter):
-        lead = ZsTooltip(message: filter.command, child: _PlainText(filter.command, code));
+        lead = ZsTooltip(message: s.tipFilter, cmd: filter.command, child: _PlainText(filter.command, code));
         key = s.graphSearchKeyFilter;
       case GraphRefusalRow(:final String message):
         lead = _PlainText(message, text);

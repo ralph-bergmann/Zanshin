@@ -377,7 +377,11 @@ void main() {
     expect(gitToast.tone, ZsToastTone.warn);
     final ZsToastAction track = gitToast.actions.single;
     expect(track.label, 'Track');
-    expect(track.tooltip, 'jj bookmark track main@origin');
+    expect(
+      track.tooltip,
+      'Keeps your local bookmark updated from the remote on future fetches (Git: upstream tracking).',
+    );
+    expect(track.cmd, 'jj bookmark track main@origin');
     expect(
       gitToast.tooltip,
       contains("The following remote bookmarks aren't associated with the existing local bookmarks:\n  main@origin"),
@@ -392,7 +396,11 @@ void main() {
     expect(twoToast.message.toPlainText(), "Opened two · 2 remote bookmarks aren't tracked");
     final ZsToastAction trackAll = twoToast.actions.single;
     expect(trackAll.label, 'Track all');
-    expect(trackAll.tooltip, 'jj bookmark track main@origin dev@origin');
+    expect(
+      trackAll.tooltip,
+      'Keeps your local bookmarks updated from their remotes on future fetches (Git: upstream tracking).',
+    );
+    expect(trackAll.cmd, 'jj bookmark track main@origin dev@origin');
     await tester.pump(const Duration(seconds: 7));
     await tester.pump(const Duration(milliseconds: 300));
   });

@@ -267,6 +267,15 @@ void main() {
     tester,
   ) async {
     final _Rig rig = await open(tester, configure: (sync) => sync.names = <String>['origin', 'upstream']);
+    (String, String?) chipTip(String remote) {
+      final ZsTooltip tip = tester.widget<ZsTooltip>(
+        find.ancestor(of: _id('push-remote-$remote'), matching: find.byType(ZsTooltip)).first,
+      );
+      return (tip.message, tip.cmd);
+    }
+
+    expect(chipTip('origin'), ('Pushes to origin, a default remote.', null));
+    expect(chipTip('upstream'), ('Pushes to upstream too.', '--remote upstream'));
     await tester.tap(_id('push-remote-upstream'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
@@ -424,6 +433,16 @@ void main() {
     expect(_id('push-allow-emptyDescription'), findsOneWidget);
     expect(_id('push-allow-conflicts'), findsOneWidget);
     expect(find.text('Allow empty descriptions'), findsOneWidget);
+    final ZsTooltip allowTip = tester.widget<ZsTooltip>(
+      find.ancestor(of: _id('push-allow-emptyDescription'), matching: find.byType(ZsTooltip)).first,
+    );
+    expect(
+      (allowTip.message, allowTip.cmd),
+      (
+        'Pushes commits without a description anyway.',
+        '--allow-empty-description',
+      ),
+    );
     expect(find.text('Allow'), findsNothing, reason: 'no short inline chip with two reasons');
     expect(find.text('push-ovknlmro'), findsOneWidget, reason: 'the name field stays below');
     rig.dispose();
@@ -478,6 +497,10 @@ void main() {
         find.ancestor(of: _id('push-fix-bookmark-main'), matching: find.byType(ZsTooltip)).first,
       );
       expect(tip.cmd, 'jj bookmark track main@origin');
+      expect(
+        tip.message,
+        'Keeps your bookmark in step with main@origin, so the push can move it (Git: upstream tracking).',
+      );
 
       await tester.tap(find.text('Track main@origin'));
       await tester.pump();
@@ -1143,7 +1166,10 @@ void main() {
     final ZsIconButton fetchAfterPoll = button('sync-fetch');
     expect(fetchAfterPoll.badge, 2);
     final ZsTooltip tipAfterPoll = tip('sync-fetch');
-    expect(tipAfterPoll.message, 'Fetch from origin\nmain, x changed on origin');
+    expect(
+      tipAfterPoll.message,
+      'Downloads new commits and bookmarks from origin; your own changes stay as they are.\nmain, x changed on origin',
+    );
 
     rig.sync.fetchGate = Completer<void>();
     final Future<void> fetch = rig.model.fetch();

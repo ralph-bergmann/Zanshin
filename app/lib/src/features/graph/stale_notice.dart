@@ -89,7 +89,8 @@ class StaleNotice extends StatelessWidget {
               const SizedBox(width: 13),
               if (onUpdate != null)
                 ZsTooltip(
-                  message: updateCommand,
+                  message: strings.tipUpdateStale,
+                  cmd: updateCommand,
                   child: ZsButton(
                     label: strings.staleUpdate,
                     icon: ZI.fetch,

@@ -473,6 +473,7 @@ class _OperationButtons extends StatelessWidget {
     final int n = row.index;
     final Widget show = _Action(
       label: strings.undoTimelineShowChanges,
+      sentence: strings.tipShowOperation,
       command: jjOpShowCommand(short),
       identifier: 'undo-timeline-show-$n',
       reason: null,
@@ -501,6 +502,7 @@ class _OperationButtons extends StatelessWidget {
       buttons = <Widget>[
         _Action(
           label: strings.undoTimelineUndo,
+          sentence: strings.tipUndo,
           command: GraphUndo(undone).command,
           identifier: 'undo-timeline-undo',
           reason: undo,
@@ -508,6 +510,7 @@ class _OperationButtons extends StatelessWidget {
         ),
         _Action(
           label: strings.undoTimelineRedo,
+          sentence: strings.tipRedo,
           command: GraphRedo(undone).command,
           identifier: 'undo-timeline-redo',
           reason: redo,
@@ -524,6 +527,7 @@ class _OperationButtons extends StatelessWidget {
         if (!operation.rootOp)
           _Action(
             label: strings.undoTimelineRestore,
+            sentence: strings.tipRestoreOperation,
             command: GraphOpRestore(short).command,
             identifier: 'undo-timeline-restore-$n',
             reason: runner,
@@ -539,10 +543,12 @@ class _OperationButtons extends StatelessWidget {
   }
 }
 
-/// A Zs button; disabled with [reason], its tooltip then the reason over the jj [command] (decisions 16.39, 16.44).
+/// A Zs button whose tooltip is [sentence] over the jj [command]; disabled with [reason], the reason replaces the
+/// sentence (decisions 16.39, 16.44).
 class _Action extends StatelessWidget {
   const _Action({
     required this.label,
+    required this.sentence,
     required this.command,
     required this.identifier,
     required this.reason,
@@ -550,6 +556,7 @@ class _Action extends StatelessWidget {
   });
 
   final String label;
+  final String sentence;
   final String command;
   final String identifier;
   final String? reason;
@@ -559,8 +566,8 @@ class _Action extends StatelessWidget {
   Widget build(BuildContext context) {
     final String? reason = this.reason;
     return ZsTooltip(
-      message: reason ?? command,
-      cmd: reason == null ? null : command,
+      message: reason ?? sentence,
+      cmd: command,
       child: ZsButton(
         label: label,
         onPressed: reason == null ? onPressed : null,

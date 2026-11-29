@@ -550,8 +550,13 @@ Finder _gripOf(int i) => find
 Finder _button(String identifier) =>
     find.byWidgetPredicate((widget) => widget is ZsButton && widget.identifier == identifier);
 
-String _tooltipOf(WidgetTester tester, String identifier) =>
-    tester.widget<ZsTooltip>(find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first).message;
+/// The tooltip over button [identifier]: its sentence (or disabled reason) and its command.
+(String, String?) _tooltipOf(WidgetTester tester, String identifier) {
+  final ZsTooltip tip = tester.widget<ZsTooltip>(
+    find.ancestor(of: _button(identifier), matching: find.byType(ZsTooltip)).first,
+  );
+  return (tip.message, tip.cmd);
+}
 
 /// A split button's part by its identifier: the label (`inspector-squash-button`) or the chevron (`…-more`).
 Finder _part(String identifier) =>
@@ -919,9 +924,14 @@ void main() {
     });
   });
 
-  testWidgets('a mutable change: Edit, the Squash split button, Abandon; tooltips are the commands', (tester) async {
+  testWidgets('a mutable change: Edit, the Squash split button, Abandon; tooltips say what they do over the commands', (
+    tester,
+  ) async {
     await pump(tester);
-    expect(_tooltipOf(tester, 'inspector-edit'), 'jj edit mmmmmmmm');
+    expect(_tooltipOf(tester, 'inspector-edit'), (
+      'Makes this change your working copy, so your edits go into it (Git: checkout).',
+      'jj edit mmmmmmmm',
+    ));
     final Finder editButton = _button('inspector-edit');
     final ZsButton edit = tester.widget<ZsButton>(editButton);
     expect(edit.variant, ZsButtonVariant.primary);
@@ -929,8 +939,15 @@ void main() {
     final ZsSplitButton split = tester.widget<ZsSplitButton>(_squashMenu);
     expect(
       (split.variant, split.tooltip, split.cmd, split.disabledReason, split.menuDisabledReason),
-      (ZsButtonVariant.quiet, 'jj squash -r mmmmmmmm', null, null, null),
+      (
+        ZsButtonVariant.quiet,
+        'Moves this change’s work into its parent (Git: squash, fixup).',
+        'jj squash -r mmmmmmmm',
+        null,
+        null,
+      ),
     );
+    expect(split.tooltip, isNot(contains(split.label)), reason: 'the sentence, not the label again');
     expect(split.onPressed, isNotNull);
     expect(find.descendant(of: _squashMenu, matching: find.text('Squash')), findsOneWidget);
     final ZsMenuItem squash = _squashRow(tester, 'inspector-squash');
@@ -939,7 +956,7 @@ void main() {
       (
         'Squash into parent',
         'jj squash -r mmmmmmmm',
-        'jj squash -r mmmmmmmm',
+        null,
         true,
       ),
     );
@@ -949,11 +966,14 @@ void main() {
       (
         'Absorb into ancestors',
         'jj absorb --from mmmmmmmm',
-        'jj absorb --from mmmmmmmm',
+        null,
         true,
       ),
     );
-    expect(_tooltipOf(tester, 'inspector-abandon'), 'jj abandon mmmmmmmm');
+    expect(_tooltipOf(tester, 'inspector-abandon'), (
+      'Removes this change; its descendants move onto its parent.',
+      'jj abandon mmmmmmmm',
+    ));
     expect(_button('inspector-new'), findsNothing);
     await tester.tap(editButton);
     await tester.pump();
@@ -1119,7 +1139,7 @@ void main() {
     expect(find.text('No changes yet — whatever you edit in your editor lands here.'), findsOneWidget);
     final Finder newButton = _button('inspector-new');
     expect(find.descendant(of: newButton, matching: find.text('New change')), findsOneWidget);
-    expect(_tooltipOf(tester, 'inspector-new'), 'jj new wwwwwwww');
+    expect(_tooltipOf(tester, 'inspector-new'), ('Starts an empty change on top of this one.', 'jj new wwwwwwww'));
     expect(_squashMenu, findsOneWidget);
     expect(_button('inspector-abandon'), findsOneWidget);
     expect(_button('inspector-edit'), findsNothing);
@@ -1138,7 +1158,7 @@ void main() {
     expect(find.textContaining('◆'), findsNothing);
     expect(_id('inspector-title'), findsNothing);
     expect(find.descendant(of: _button('inspector-new'), matching: find.text('New change on top')), findsOneWidget);
-    expect(_tooltipOf(tester, 'inspector-new'), 'jj new pppppppp');
+    expect(_tooltipOf(tester, 'inspector-new'), ('Starts an empty change on top of this one.', 'jj new pppppppp'));
     expect(_button('inspector-edit'), findsNothing);
     expect(_button('inspector-abandon'), findsNothing);
     expect(details.previews, isEmpty, reason: 'no verb previews for an immutable change');
@@ -1864,6 +1884,10 @@ void main() {
     await tester.enterText(find.descendant(of: _id('inspector-details'), matching: editable), 'D');
     await tester.pump();
     expect(find.text('jj describe mmmmmmmmmmmm -m S -m D'), findsOneWidget, reason: 'the footer shows the command');
+    expect(_tooltipOf(tester, 'inspector-save'), (
+      'Sets this change’s description (Git: commit --amend).',
+      'jj describe mmmmmmmmmmmm -m S -m D',
+    ));
     await tester.tap(save);
     await tester.pump();
     await tester.pump();
@@ -3045,6 +3069,10 @@ void main() {
       expect(composer, findsOneWidget);
       expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit all')), findsOneWidget);
       expect(shown(tester), "jj commit -m ''");
+      expect(_tooltipOf(tester, 'inspector-composer-run'), (
+        'Records all your work under this description and starts a new, empty @ on top (Git: commit).',
+        "jj commit -m ''",
+      ));
       expect(_button('inspector-composer-cancel'), findsNothing, reason: 'Cancel only on split');
       expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
       for (final text in <String>['New working copy', 'empty', 'stays here to keep working', 'Selected']) {
@@ -3126,7 +3154,15 @@ void main() {
         expect(shown(tester), 'jj split -r wwwwwwww -m Fix root:a.txt');
         expect((inspector.composerVerb, inspector.composerAlternative), (ComposerVerb.split, ComposerVerb.commit));
         final ZsSplitButton run = tester.widget<ZsSplitButton>(_split('inspector-composer-run'));
-        expect((run.label, run.variant, run.tooltip), ('Split', ZsButtonVariant.primary, shown(tester)));
+        expect(
+          (run.label, run.variant, run.tooltip, run.cmd),
+          (
+            'Split',
+            ZsButtonVariant.primary,
+            'Splits the picked work off into a change of its own, with this description.',
+            shown(tester),
+          ),
+        );
         expect(
           run.entries.whereType<ZsMenuItem>().map((row) => (row.label, row.cmd)),
           <(String, String?)>[('Split', 'jj split -r wwwwwwww'), ('Commit', 'jj commit')],
@@ -3218,7 +3254,10 @@ void main() {
         expect(discard, findsOneWidget);
         expect(tester.widget<ZsButton>(discard).variant, ZsButtonVariant.danger);
         expect(tester.getCenter(discard).dx, lessThan(tester.getCenter(_part('inspector-composer-run')).dx));
-        expect(_tooltipOf(tester, 'inspector-composer-discard'), 'jj restore root:a.txt');
+        expect(_tooltipOf(tester, 'inspector-composer-discard'), (
+          'Sets the picked work back to the parent’s content (Git: restore).',
+          'jj restore root:a.txt',
+        ));
         expect(inspector.discardCommand, 'jj restore root:a.txt');
 
         final TestGesture mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -3380,7 +3419,7 @@ void main() {
         expect(shown(tester), 'jj commit -m Fix root:a.txt');
         expect(tester.widget<ZsTextField>(_id('inspector-composer-summary')).placeholder, 'Summary of what you did');
         expect(
-          tester.widget<ZsSplitButton>(_split('inspector-composer-run')).tooltip,
+          tester.widget<ZsSplitButton>(_split('inspector-composer-run')).cmd,
           'jj split -r wwwwwwww -m Fix root:a.txt',
           reason: "the run tooltip names the label's verb",
         );
@@ -3432,6 +3471,10 @@ void main() {
         await tester.pump();
         expect(_split('inspector-composer-run'), findsNothing);
         expect(find.descendant(of: _button('inspector-composer-run'), matching: find.text('Commit')), findsOneWidget);
+        expect(_tooltipOf(tester, 'inspector-composer-run'), (
+          'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).',
+          inspector.composerCommand,
+        ));
         expect(chip('selected', 'feature'), findsOneWidget);
         await unmount(tester);
       });
@@ -3722,7 +3765,7 @@ void main() {
         ),
       );
       expect(paragraph.didExceedMaxLines, isFalse, reason: 'the cut line fits without an end ellipsis');
-      expect(_tooltipOf(tester, 'inspector-composer-run'), full, reason: 'the tooltip keeps the full command');
+      expect(_tooltipOf(tester, 'inspector-composer-run').$2, full, reason: 'the tooltip keeps the full command');
       await unmount(tester);
     });
 
@@ -5121,6 +5164,10 @@ void main() {
       );
       expect(find.descendant(of: save, matching: find.text('Squash')), findsOneWidget);
       expect(find.text('jj squash -r mmmmmmmm'), findsOneWidget);
+      expect(_tooltipOf(tester, 'inspector-save'), (
+        'Moves this change’s work into its parent, with the description written here.',
+        'jj squash -r mmmmmmmm',
+      ));
       expect(actions.ran, isEmpty);
       await tester.tap(save);
       await tester.pump();

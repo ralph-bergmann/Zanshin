@@ -31,7 +31,15 @@ void main() {
     expect(find.text('·'), findsOneWidget);
     expect(find.text('jj op integrate aaaaaaaaaaaa'), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == _message), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is ZsTooltip && w.message == 'jj workspace update-stale'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is ZsTooltip &&
+            w.message == 'Brings the files on disk up to date with the repository’s @.' &&
+            w.cmd == 'jj workspace update-stale',
+      ),
+      findsOneWidget,
+    );
     expect(tester.getSize(find.byType(ZsGlass)).height, 44);
     await tester.tap(find.text('Update working copy'));
     expect(updates, 1);

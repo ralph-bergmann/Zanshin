@@ -1448,10 +1448,10 @@ abstract class AppLocalizations {
   /// **'New change'**
   String get newChange;
 
-  /// Tooltip of the New change button; 'jj new' is jj's command, @ the working copy.
+  /// Tooltip of the top bar's New change button, above the command jj new; @ is the working copy.
   ///
   /// In en, this message translates to:
-  /// **'jj new — start a new change on top of @'**
+  /// **'Starts an empty change on top of @.'**
   String get newChangeTooltip;
 
   /// VoiceOver name of the inspector panel showing the selected change.
@@ -5504,10 +5504,10 @@ abstract class AppLocalizations {
   /// **'Reset to jj’s default'**
   String get settingsImmutableReset;
 
-  /// Fetch button tooltip above the jj command; remotes are the default fetch remotes, comma-separated.
+  /// Fetch button tooltip above the jj command (jj git fetch): what a fetch does; remotes are the default fetch remotes, comma-separated.
   ///
   /// In en, this message translates to:
-  /// **'Fetch from {remotes}'**
+  /// **'Downloads new commits and bookmarks from {remotes}; your own changes stay as they are.'**
   String syncFetchTooltip(String remotes);
 
   /// Fetch button tooltip line per remote while the poll found changed bookmarks.
@@ -5605,18 +5605,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'to'**
   String get pushSheetTo;
-
-  /// Tooltip of a remote chip jj git push uses without --remote.
-  ///
-  /// In en, this message translates to:
-  /// **'A default remote, no flag'**
-  String get pushSheetRemoteDefault;
-
-  /// Tooltip of a remote chip that is not a default remote.
-  ///
-  /// In en, this message translates to:
-  /// **'Pushed with --remote'**
-  String get pushSheetRemoteFlag;
 
   /// The Push sheet's list heading without tags.
   ///
@@ -6091,6 +6079,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Track all'**
   String get toastTrackAll;
+
+  /// Tooltip of an Undo button (toast, Undo timeline), above the command jj undo: what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Takes back the last operation.'**
+  String get tipUndo;
+
+  /// Tooltip of a Redo button (toast, Undo timeline), above the command jj redo: what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Brings back what the last undo took back.'**
+  String get tipRedo;
+
+  /// Tooltip of the failed-fetch toast's Retry button, above the command jj git fetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Tries again to download new commits and bookmarks from the remotes.'**
+  String get tipRetryFetch;
+
+  /// Tooltip of Update working copy and of its failure toast's Retry, above jj workspace update-stale; @ is the working copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Brings the files on disk up to date with the repository’s @.'**
+  String get tipUpdateStale;
+
+  /// Tooltip of the Opened toast's Track / Track all button, above jj bookmark track; count is the number of untracked remote bookmarks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{Keeps your local bookmark updated from the remote on future fetches (Git: upstream tracking).} other{Keeps your local bookmarks updated from their remotes on future fetches (Git: upstream tracking).}}'**
+  String tipTrackOpened(int count);
+
+  /// Tooltip of the inspector's New change / New change on top, above jj new.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts an empty change on top of this one.'**
+  String get tipNewOnThis;
+
+  /// Tooltip of a bookmark's or tag's New change here, above jj new; 'this' is the bookmark or tag.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts an empty change on top of the commit this points at.'**
+  String get tipNewHere;
+
+  /// Tooltip of the inspector's Edit, above jj edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Makes this change your working copy, so your edits go into it (Git: checkout).'**
+  String get tipEdit;
+
+  /// Tooltip of the inspector's Abandon, above jj abandon.
+  ///
+  /// In en, this message translates to:
+  /// **'Removes this change; its descendants move onto its parent.'**
+  String get tipAbandon;
+
+  /// Tooltip of the inspector's Squash split button, above jj squash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moves this change’s work into its parent (Git: squash, fixup).'**
+  String get tipSquash;
+
+  /// Tooltip of the inspector's describe form Save, above jj describe.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets this change’s description (Git: commit --amend).'**
+  String get tipDescribe;
+
+  /// Tooltip of the inspector's squash form confirm button, above jj squash.
+  ///
+  /// In en, this message translates to:
+  /// **'Moves this change’s work into its parent, with the description written here.'**
+  String get tipSquashWithDescription;
+
+  /// Tooltip of the composer's Discard, above jj restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets the picked work back to the parent’s content (Git: restore).'**
+  String get tipDiscard;
+
+  /// Tooltip of the composer's Commit, above jj commit; @ is the working copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Puts the picked work into a change with this description; the rest stays in a new @ (Git: commit).'**
+  String get tipCommit;
+
+  /// Tooltip of the composer's Commit all, above jj commit; @ is the working copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Records all your work under this description and starts a new, empty @ on top (Git: commit).'**
+  String get tipCommitAll;
+
+  /// Tooltip of the composer's Split, above jj split.
+  ///
+  /// In en, this message translates to:
+  /// **'Splits the picked work off into a change of its own, with this description.'**
+  String get tipSplit;
+
+  /// Tooltip of an Undo timeline row's Restore to here, above jj op restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets the whole repository back to how it was after this operation; you can undo that too.'**
+  String get tipRestoreOperation;
+
+  /// Tooltip of an Undo timeline row's Show changes, above jj op show.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists what this operation changed.'**
+  String get tipShowOperation;
+
+  /// Tooltip of Settings › Remotes' Add remote row, above jj git remote add.
+  ///
+  /// In en, this message translates to:
+  /// **'Adds a repository under a name, to fetch from and push to.'**
+  String get tipAddRemote;
+
+  /// Tooltip of Track on a remote bookmark, above jj bookmark track.
+  ///
+  /// In en, this message translates to:
+  /// **'Makes a local bookmark of this name follow this remote one: a fetch moves it (Git: upstream tracking).'**
+  String get tipTrackBookmark;
+
+  /// Tooltip of Track on a remote tag, above jj tag track.
+  ///
+  /// In en, this message translates to:
+  /// **'Makes a local tag of this name follow this remote one: a fetch moves it.'**
+  String get tipTrackTag;
+
+  /// Tooltip of Untrack on a tracked remote bookmark, above jj bookmark untrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops keeping your local bookmark in step with this remote one; both stay where they are.'**
+  String get tipUntrackBookmark;
+
+  /// Tooltip of Untrack on a tracked remote tag, above jj tag untrack.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops keeping your local tag in step with this remote one; both stay where they are.'**
+  String get tipUntrackTag;
+
+  /// Tooltip of Delete… on a local bookmark, above jj bookmark delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the bookmark; its commit stays (Git: delete a branch).'**
+  String get tipDeleteBookmark;
+
+  /// Tooltip of Delete… on a local tag, above jj tag delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes the tag; its commit stays.'**
+  String get tipDeleteTag;
+
+  /// Tooltip of the Push sheet's Track fix-it, above jj bookmark track; symbol is the remote bookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps your bookmark in step with {symbol}, so the push can move it (Git: upstream tracking).'**
+  String tipPushFixTrack(String symbol);
+
+  /// Tooltip of the Push sheet's Fetch fix-it, above jj git fetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads the remote’s current state, so jj sees what changed there.'**
+  String get tipPushFixFetch;
+
+  /// Tooltip of the Push sheet's Push with --deleted fix-it, above jj git push --deleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes on the remote the bookmarks you deleted here.'**
+  String get tipPushFixDeleted;
+
+  /// Tooltip of a Push sheet remote chip jj git push uses without --remote.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes to {remote}, a default remote.'**
+  String tipPushRemoteDefault(String remote);
+
+  /// Tooltip of a Push sheet remote chip that is not a default remote, above its --remote flag.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes to {remote} too.'**
+  String tipPushRemoteExtra(String remote);
+
+  /// Tooltip of the Push sheet's Allow chip, above --allow-empty-description.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes commits without a description anyway.'**
+  String get tipPushAllowEmptyDescription;
+
+  /// Tooltip of the Push sheet's Allow chip, above --allow-private.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes private commits anyway.'**
+  String get tipPushAllowPrivate;
+
+  /// Tooltip of the Push sheet's Allow chip, above --allow-conflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushes commits with conflicts anyway.'**
+  String get tipPushAllowConflicts;
+
+  /// Tooltip of the Projects window's Clone button, above jj git clone.
+  ///
+  /// In en, this message translates to:
+  /// **'Copies the remote repository into the folder and opens it as a project (Git: clone).'**
+  String get tipClone;
+
+  /// Tooltip of a graph search menu's view row, above the jj log command it shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows these commits in the graph.'**
+  String get tipLogVariant;
+
+  /// Tooltip of the graph search's filter footer, above the jj log command of the filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows only the commits this filter matches.'**
+  String get tipFilter;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
