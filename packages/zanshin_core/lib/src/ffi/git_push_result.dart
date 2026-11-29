@@ -56,15 +56,7 @@ Uint8List zanshinGitPush(
   List<String> trackBookmarks = const [],
   List<String> trackTags = const [],
 }) {
-  rejectInteriorNuls(remotes ?? const [], 'remotes');
-  rejectInteriorNuls(bookmarks, 'bookmarks');
-  rejectInteriorNuls(tags, 'tags');
-  rejectInteriorNuls(revisions, 'revisions');
-  rejectInteriorNuls(changes, 'changes');
-  rejectInteriorNuls(named, 'named');
-  rejectInteriorNuls(options, 'options');
-  rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
-  rejectInteriorNuls(trackTags, 'trackTags');
+  _rejectGitPushNuls(remotes, bookmarks, tags, revisions, changes, named, options, trackBookmarks, trackTags);
   final Uint8List request = fbs.GitPushRequestObjectBuilder(
     kind: fbs.RequestKind.GitPush,
     remotes: remotes,
@@ -552,6 +544,30 @@ List<UnsignedCommit> decodeUnsignedCommitsInternal(List<fbs.UnsignedCommit>? com
       changePrefixLen: commit.changePrefixLen,
     ),
 ];
+
+/// [zanshinGitPush]'s interior-NUL backstop, one list after the other in the parameters' order, so
+/// the first offending list names the error.
+void _rejectGitPushNuls(
+  List<String>? remotes,
+  List<String> bookmarks,
+  List<String> tags,
+  List<String> revisions,
+  List<String> changes,
+  List<String> named,
+  List<String> options,
+  List<String> trackBookmarks,
+  List<String> trackTags,
+) {
+  rejectInteriorNuls(remotes ?? const [], 'remotes');
+  rejectInteriorNuls(bookmarks, 'bookmarks');
+  rejectInteriorNuls(tags, 'tags');
+  rejectInteriorNuls(revisions, 'revisions');
+  rejectInteriorNuls(changes, 'changes');
+  rejectInteriorNuls(named, 'named');
+  rejectInteriorNuls(options, 'options');
+  rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
+  rejectInteriorNuls(trackTags, 'trackTags');
+}
 
 PushRemote _remote(fbs.PushRemote remote) => PushRemote(
   name: remote.name ?? _missing('remotes.name'),

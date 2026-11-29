@@ -422,27 +422,9 @@ Uint8List _envelope({
       parentCount: field('parent_count', parentCount ?? [3, 2, 0]),
       edgeStart: field('edge_start', [0, 3, 5, 5]),
       edgeTarget: field('edge_target', edgeTarget ?? [1, 1, -1, -1, 2]),
-      edgeKind: field('edge_kind', [
-        fbs.GraphEdgeKind.Direct,
-        fbs.GraphEdgeKind.Indirect,
-        fbs.GraphEdgeKind.Missing,
-        fbs.GraphEdgeKind.Missing,
-        fbs.GraphEdgeKind.Direct,
-      ]),
+      edgeKind: field('edge_kind', _envelopeEdgeKinds),
       timestamps: timestamps,
-      refs: field('refs', [
-        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Bookmark, name: 'feature', synced: true),
-        fbs.TopologyRefObjectBuilder(
-          node: 0,
-          kind: fbs.TopologyRefKind.Bookmark,
-          name: 'feature',
-          remote: 'origin',
-          conflicted: true,
-          tracked: true,
-        ),
-        fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Tag, name: 'v1', synced: true),
-        fbs.TopologyRefObjectBuilder(node: 1, kind: fbs.TopologyRefKind.Tag, name: 'v0', synced: true),
-      ]),
+      refs: field('refs', _envelopeRefs()),
       workingCopies: field('working_copies', [
         fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'default'),
         fbs.TopologyWorkingCopyObjectBuilder(node: 0, workspace: 'second'),
@@ -453,6 +435,30 @@ Uint8List _envelope({
     ),
   ).toBytes();
 }
+
+/// [_envelope]'s edge kinds: A's Direct, Indirect and Missing edge, B's Missing and Direct edge.
+const List<fbs.GraphEdgeKind> _envelopeEdgeKinds = [
+  fbs.GraphEdgeKind.Direct,
+  fbs.GraphEdgeKind.Indirect,
+  fbs.GraphEdgeKind.Missing,
+  fbs.GraphEdgeKind.Missing,
+  fbs.GraphEdgeKind.Direct,
+];
+
+/// [_envelope]'s refs: A's local and remote bookmark and its tag, B's tag.
+List<fbs.TopologyRefObjectBuilder> _envelopeRefs() => [
+  fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Bookmark, name: 'feature', synced: true),
+  fbs.TopologyRefObjectBuilder(
+    node: 0,
+    kind: fbs.TopologyRefKind.Bookmark,
+    name: 'feature',
+    remote: 'origin',
+    conflicted: true,
+    tracked: true,
+  ),
+  fbs.TopologyRefObjectBuilder(node: 0, kind: fbs.TopologyRefKind.Tag, name: 'v1', synced: true),
+  fbs.TopologyRefObjectBuilder(node: 1, kind: fbs.TopologyRefKind.Tag, name: 'v0', synced: true),
+];
 
 const _hex = '0123456789abcdef';
 const _reverseHex = 'zyxwvutsrqponmlk';
@@ -478,27 +484,8 @@ void _expectMatchesAccessors(GraphTopologyView view, Uint8List bytes) {
   expect(view.operationId, payload.operationId);
   expect(view.extraOperationIds, payload.extraOperationIds);
   expect(view.allCount, payload.allCount);
-  final int cs = payload.commitIdStride;
-  final int hs = payload.changeIdStride;
   for (var i = 0; i < n; i++) {
-    final int flags = payload.flags![i];
-    expect(view.commitId(i), _format(payload.commitIds!.sublist(i * cs, (i + 1) * cs), _hex));
-    expect(view.changeId(i), _format(payload.changeIds!.sublist(i * hs, (i + 1) * hs), _reverseHex));
-    expect(view.commitIdPrefixLength(i), payload.commitIdPrefixLen![i]);
-    expect(view.changeIdPrefixLength(i), payload.changeIdPrefixLen![i]);
-    expect(view.flags[i], flags);
-    expect(view.isWorkingCopy(i), flags & 1 != 0);
-    expect(view.isImmutable(i), flags & 2 != 0);
-    expect(view.isHidden(i), flags & 4 != 0);
-    expect(view.isDivergent(i), flags & 8 != 0);
-    expect(view.isRoot(i), flags & 16 != 0);
-    expect(view.changeOffset(i), flags & 32 != 0 ? payload.changeOffset![i] : null);
-    expect(view.parentCount(i), payload.parentCount![i]);
-    expect(view.parentCounts[i], payload.parentCount![i]);
-    expect(view.edgeStart(i), payload.edgeStart![i]);
-    expect(view.edgeEnd(i), payload.edgeStart![i + 1]);
-    final List<int>? timestamps = payload.timestamps;
-    expect(view.timestamp(i), timestamps == null || flags & 16 != 0 ? null : timestamps[i]);
+    _expectNodeMatchesAccessors(view, payload, i);
   }
   final List<fbs.GraphEdgeKind> kinds = payload.edgeKind!;
   for (var e = 0; e < kinds.length; e++) {
@@ -524,6 +511,30 @@ void _expectMatchesAccessors(GraphTopologyView view, Uint8List bytes) {
   expect(view.anchorStarts, starts);
   expect(view.anchorNodesFlat, payload.anchorNode);
   expect(view.edgeStarts, payload.edgeStart);
+}
+
+/// Asserts every value [view] reads for node [i] equals the generated accessors' value.
+void _expectNodeMatchesAccessors(GraphTopologyView view, fbs.GraphTopology payload, int i) {
+  final int cs = payload.commitIdStride;
+  final int hs = payload.changeIdStride;
+  final int flags = payload.flags![i];
+  expect(view.commitId(i), _format(payload.commitIds!.sublist(i * cs, (i + 1) * cs), _hex));
+  expect(view.changeId(i), _format(payload.changeIds!.sublist(i * hs, (i + 1) * hs), _reverseHex));
+  expect(view.commitIdPrefixLength(i), payload.commitIdPrefixLen![i]);
+  expect(view.changeIdPrefixLength(i), payload.changeIdPrefixLen![i]);
+  expect(view.flags[i], flags);
+  expect(view.isWorkingCopy(i), flags & 1 != 0);
+  expect(view.isImmutable(i), flags & 2 != 0);
+  expect(view.isHidden(i), flags & 4 != 0);
+  expect(view.isDivergent(i), flags & 8 != 0);
+  expect(view.isRoot(i), flags & 16 != 0);
+  expect(view.changeOffset(i), flags & 32 != 0 ? payload.changeOffset![i] : null);
+  expect(view.parentCount(i), payload.parentCount![i]);
+  expect(view.parentCounts[i], payload.parentCount![i]);
+  expect(view.edgeStart(i), payload.edgeStart![i]);
+  expect(view.edgeEnd(i), payload.edgeStart![i + 1]);
+  final List<int>? timestamps = payload.timestamps;
+  expect(view.timestamp(i), timestamps == null || flags & 16 != 0 ? null : timestamps[i]);
 }
 
 Matcher _throwsUnknown(String context) => throwsA(

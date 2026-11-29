@@ -38,21 +38,8 @@ LayoutInput randomGraph(Random rnd, int n, {bool branchy = false}) {
   int t = now + 5 * minute;
   for (var i = 0; i < n; i++) {
     t -= i < n ~/ 3 ? rnd.nextInt(30 * minute) : rnd.nextInt(2 * day);
-    ts.add(rnd.nextInt(25) == 0 ? null : (rnd.nextInt(10) == 0 ? t + rnd.nextInt(4 * day) - 2 * day : t));
-    final ps = <Object?>[];
-    final used = <int>{};
-    final int count = i == n - 1 ? 0 : const [0, 1, 1, 1, 1, 1, 2, 2, 3][rnd.nextInt(9)];
-    for (var k = 0; k < count; k++) {
-      final span = branchy ? 40 : (rnd.nextInt(8) == 0 ? n : 6);
-      final int idx = i + 1 + rnd.nextInt(min(span, n - i - 1));
-      if (!used.add(idx)) {
-        continue;
-      }
-      ps.add(rnd.nextInt(10) == 0 ? Ind(idx) : idx);
-    }
-    if (rnd.nextInt(15) == 0) {
-      ps.insert(rnd.nextInt(ps.length + 1), null);
-    }
+    ts.add(_randomTimestamp(rnd, t));
+    final List<Object?> ps = _randomParents(rnd, n, i, branchy: branchy);
     if (ps.isEmpty && rnd.nextInt(20) == 0) {
       roots.add(i);
     }
@@ -77,35 +64,8 @@ LayoutInput randomGraph(Random rnd, int n, {bool branchy = false}) {
 /// the root's slot 0); 0–3 anchors of up to 3 nodes each. Returns the envelope and every node's
 /// edges as the envelope lists them.
 ({Uint8List envelope, List<List<(int, fbs.GraphEdgeKind)>> edges}) randomTopology(Random rnd, int n) {
-  const List<fbs.GraphEdgeKind> kinds = [
-    fbs.GraphEdgeKind.Direct,
-    fbs.GraphEdgeKind.Direct,
-    fbs.GraphEdgeKind.Indirect,
-  ];
-  final edges = <List<(int, fbs.GraphEdgeKind)>>[];
-  for (var i = 0; i < n; i++) {
-    final e = <(int, fbs.GraphEdgeKind)>[];
-    final int count = i == n - 1 ? 0 : const [0, 1, 1, 1, 2, 2, 3, 4][rnd.nextInt(8)];
-    for (var k = 0; k < count; k++) {
-      final span = rnd.nextInt(6) == 0 ? n : 6;
-      e.add((i + 1 + rnd.nextInt(min(span, n - i - 1)), kinds[rnd.nextInt(kinds.length)]));
-      if (rnd.nextInt(3) == 0) {
-        // A repeated target, as jj-lib yields for a merge whose hidden parent reaches a visible one.
-        e.insert(rnd.nextInt(e.length + 1), (e[rnd.nextInt(e.length)].$1, kinds[rnd.nextInt(kinds.length)]));
-      }
-    }
-    while (rnd.nextInt(8) == 0) {
-      e.insert(rnd.nextInt(e.length + 1), (-1, fbs.GraphEdgeKind.Missing));
-    }
-    edges.add(e);
-  }
-  int t = now;
-  final List<int>? timestamps = rnd.nextBool()
-      ? [
-          for (var i = 0; i < n; i++)
-            if (i == n - 1) 0 else (t -= rnd.nextInt(2 * day)) + (rnd.nextInt(10) == 0 ? day : 0),
-        ]
-      : null;
+  final List<List<(int, fbs.GraphEdgeKind)>> edges = [for (var i = 0; i < n; i++) _randomEdges(rnd, n, i)];
+  final List<int>? timestamps = _randomTimestamps(rnd, n);
   final List<List<int>> anchors = [
     for (var a = rnd.nextInt(4); a > 0; a--)
       ({for (var k = rnd.nextInt(4); k > 0 && n > 0; k--) rnd.nextInt(n)}.toList()..sort()),
@@ -177,52 +137,17 @@ List<String> invariantFailures(LayoutInput g, GraphGridView r) {
   }
   check(u == unitOf(r.mode), 'unit');
   final List<List<int>> lp = layoutParents(g);
-  var e = 0;
-  for (var i = 0; i < n; i++) {
-    var pos = 0;
-    for (int k = g.parStart[i]; k < g.parStart[i + 1]; k++) {
-      final int p = g.parIdx[k];
-      if (p < 0) {
-        continue;
-      }
-      if (e >= r.edgeCount) {
-        check(false, 'too few edges');
-        return fails;
-      }
-      check(r.edgeFroms[e] == p && r.edgeTos[e] == i, 'edge $e is not $p→$i');
-      check(r.edgeKinds[e] == g.parKind[k], 'edge $e kind');
-      check(y[i] >= y[p] + u, 'I1 edge $p→$i');
-      final int route = r.edgeRoutes[e];
-      final blocked = r.edgeBlocked[e] != 0;
-      final same = r.nodeLanes[p] == r.nodeLanes[i];
-      check((route == routeStraight) == same, 'I3 straight ⇔ same lane, $p→$i');
-      check(route != routeMerge || (pos >= 1 && !blocked), 'I3 merge, $p→$i');
-      check(!blocked || !same, 'I3 blocked ⇒ lanes differ, $p→$i');
-      pos++;
-      e++;
-    }
+  if (!_checkEdges(g, r, check)) {
+    return fails;
   }
-  check(e == r.edgeCount, 'edge count');
-  // I2: in one column, consecutive cards by y keep at least U.
-  final byLane = <int, List<int>>{};
-  for (var i = 0; i < n; i++) {
-    (byLane[r.nodeLanes[i]] ??= []).add(i);
-  }
-  for (final List<int> nodes in byLane.values) {
-    nodes.sort((a, b) => y[a].compareTo(y[b]));
-    for (var k = 1; k < nodes.length; k++) {
-      final int lo = nodes[k - 1];
-      final int hi = nodes[k];
-      check(y[hi] - y[lo] >= u, 'I2 column ${r.nodeLanes[lo]}: nodes $lo, $hi');
-    }
-  }
+  final int columnCount = _checkColumns(r, check);
   // I4: col = lane.
   for (var i = 0; i < n; i++) {
     check(r.nodeCols[i] == r.nodeLanes[i], 'I4 col = lane, node $i');
   }
   check(r.rows == (n == 0 ? 0 : y.reduce(max) + u), 'rows');
   check(r.lanes == (n == 0 ? 0 : r.nodeLanes.reduce(max) + 1), 'lanes');
-  check(byLane.length == r.lanes, 'no column is empty');
+  check(columnCount == r.lanes, 'no column is empty');
   final List<int> days = clampedT(g, lp);
   for (var i = 0; i < n; i++) {
     final int want = g.isRoot[i] != 0 ? GraphGridView.noDay : dayKey(days[i], g.utcOffsetMin);
@@ -234,12 +159,7 @@ List<String> invariantFailures(LayoutInput g, GraphGridView r) {
     case LayoutMode.free:
       final List<int> tt = clampedT(g, lp);
       _freeDayBuckets(g, r, tt, check);
-      // I6: y never decreases in (T asc, i desc) order.
-      final List<int> order = List.generate(n, (i) => i)
-        ..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
-      for (var k = 1; k < n; k++) {
-        check(y[order[k]] >= y[order[k - 1]], 'I6 at node ${order[k]}');
-      }
+      _freeWalkOrder(r, tt, check);
   }
   return fails;
 }
@@ -292,14 +212,7 @@ List<int> naiveContinuations(LayoutInput g, List<List<int>> lp) {
       hi[branchOf[p]] = max(hi[branchOf[p]], y[i] - u);
     }
   }
-  var best = -1;
-  for (var i = 0; i < n; i++) {
-    final bool better =
-        best < 0 || g.priority[i] < g.priority[best] || (g.priority[i] == g.priority[best] && y[i] <= y[best]);
-    if (better) {
-      best = i;
-    }
-  }
+  final int best = _mainBranchNode(g, y);
   return (branchOf: branchOf, bottom: bottom, lo: lo, hi: hi, main: best < 0 ? -1 : branchOf[best]);
 }
 
@@ -307,64 +220,16 @@ List<int> naiveContinuations(LayoutInput g, List<List<int>> lp) {
 /// lists, a library sort, every candidate column scanned. Returns every node's column.
 List<int> naiveBranchColumns(LayoutInput g, List<int> y, int u, List<int> cont) {
   final List<List<int>> lp = layoutParents(g);
-  final (:List<int> branchOf, :List<int> bottom, :List<int> lo, :List<int> hi, :int main) = naiveBranches(
-    g,
-    y,
-    u,
-    cont,
-  );
-  final int count = bottom.length;
+  final _Branches branches = naiveBranches(g, y, u, cont);
+  final (:List<int> branchOf, :List<int> bottom, lo: _, hi: _, :int main) = branches;
   final List<int> from = [
     for (final int b in bottom)
       if (lp[b].isNotEmpty) branchOf[lp[b].first] else main,
   ];
-  // A branch merges elsewhere if a card of it is a non-first parent of a card outside the branch it
-  // forks from (the lab's `elsewhere`).
-  final List<bool> elsewhere = List.filled(count, false);
-  for (var i = 0; i < g.n; i++) {
-    for (final int p in lp[i].skip(1)) {
-      if (branchOf[i] != from[branchOf[p]]) {
-        elsewhere[branchOf[p]] = true;
-      }
-    }
-  }
-  int depth(int b) => b == main ? 0 : (from[b] == main || elsewhere[b] ? 1 : depth(from[b]) + 1);
-  final List<int> order = List.generate(count, (b) => b)
-    ..sort((a, b) {
-      for (final (int x, int z) in [
-        (depth(a), depth(b)),
-        (hi[a], hi[b]),
-        (hi[a] - lo[a], hi[b] - lo[b]),
-        (y[bottom[a]], y[bottom[b]]),
-        (g.priority[bottom[a]], g.priority[bottom[b]]),
-        (bottom[a], bottom[b]),
-      ]) {
-        if (x != z) {
-          return x.compareTo(z);
-        }
-      }
-      return 0;
-    });
-  final List<int> columnOf = List.filled(count, -1);
-  final columns = <int, List<int>>{};
-  bool free(int column, int b) =>
-      (columns[column] ?? const <int>[]).every((o) => lo[o] >= hi[b] + u || lo[b] >= hi[o] + u);
-  for (final b in order) {
-    var column = 0;
-    if (b != main) {
-      final int dock = from[b] == main || elsewhere[b] ? 0 : columnOf[from[b]];
-      column = -1;
-      for (var d = 0; column < 0; d++) {
-        if (dock - d >= 1 && free(dock - d, b)) {
-          column = dock - d;
-        } else if (d > 0 && free(dock + d, b)) {
-          column = dock + d;
-        }
-      }
-    }
-    columnOf[b] = column;
-    (columns[column] ??= []).add(b);
-  }
+  final List<bool> elsewhere = _mergesElsewhere(g, lp, branchOf, from);
+  final List<int> order = List.generate(bottom.length, (b) => b)
+    ..sort((a, b) => _compareBranches(a, b, g, y, branches, from, elsewhere));
+  final List<int> columnOf = _branchColumns(order, branches, from, elsewhere, u);
   return [for (var i = 0; i < g.n; i++) columnOf[branchOf[i]]];
 }
 
@@ -381,14 +246,7 @@ List<String> branchFailures(LayoutInput g, GraphGridView r) {
     cont,
   );
   final fails = <String>[];
-  final List<int> columnOf = List.filled(bottom.length, -1);
-  for (var i = 0; i < g.n; i++) {
-    final int b = branchOf[i];
-    if (columnOf[b] >= 0 && columnOf[b] != r.nodeCols[i] && fails.length < 8) {
-      fails.add('branch $b has columns ${columnOf[b]} and ${r.nodeCols[i]}');
-    }
-    columnOf[b] = r.nodeCols[i];
-  }
+  final List<int> columnOf = _columnPerBranch(r, branchOf, bottom.length, fails);
   for (var b = 0; b < bottom.length && fails.length < 8; b++) {
     if ((columnOf[b] == 0) != (b == main)) {
       fails.add('branch $b ${b == main ? 'is the main branch but not in' : 'shares'} column 0');
@@ -404,6 +262,9 @@ List<String> branchFailures(LayoutInput g, GraphGridView r) {
 
 /// Records one invariant: fails with [message] when [ok] is false.
 typedef _Check = void Function(bool ok, String message);
+
+/// [naiveBranches]'s result.
+typedef _Branches = ({List<int> branchOf, List<int> bottom, List<int> lo, List<int> hi, int main});
 
 /// §7.3 I5 for `free` (amended 2026-10-01 and 2026-10-31, Story 4.16): `day` buckets only, values
 /// strictly ascending, start ≤ end, end_k + U ≤ start_{k+1} (the band around a divider is
@@ -439,4 +300,238 @@ void _freeDayBuckets(LayoutInput g, GraphGridView r, List<int> tt, _Check check)
   for (var b = 0; b < count; b++) {
     check(r.bucketStarts[b] == lo[b] && r.bucketEnds[b] == hi[b], 'I5 free: bucket $b start / end');
   }
+}
+
+/// A random node's timestamp at the walk's time [t]: null now and then, else [t] or, now and then,
+/// up to two days off it.
+int? _randomTimestamp(Random rnd, int t) =>
+    rnd.nextInt(25) == 0 ? null : (rnd.nextInt(10) == 0 ? t + rnd.nextInt(4 * day) - 2 * day : t);
+
+/// Node [i]'s random parents among the later nodes of an [n]-node graph: no repeated target, an
+/// Indirect one now and then, and now and then a missing one anywhere among them.
+List<Object?> _randomParents(Random rnd, int n, int i, {required bool branchy}) {
+  final ps = <Object?>[];
+  final used = <int>{};
+  final int count = i == n - 1 ? 0 : const [0, 1, 1, 1, 1, 1, 2, 2, 3][rnd.nextInt(9)];
+  for (var k = 0; k < count; k++) {
+    final span = branchy ? 40 : (rnd.nextInt(8) == 0 ? n : 6);
+    final int idx = i + 1 + rnd.nextInt(min(span, n - i - 1));
+    if (!used.add(idx)) {
+      continue;
+    }
+    ps.add(rnd.nextInt(10) == 0 ? Ind(idx) : idx);
+  }
+  if (rnd.nextInt(15) == 0) {
+    ps.insert(rnd.nextInt(ps.length + 1), null);
+  }
+  return ps;
+}
+
+/// Node [i]'s random edges in [randomTopology]'s [n]-node envelope.
+List<(int, fbs.GraphEdgeKind)> _randomEdges(Random rnd, int n, int i) {
+  const List<fbs.GraphEdgeKind> kinds = [
+    fbs.GraphEdgeKind.Direct,
+    fbs.GraphEdgeKind.Direct,
+    fbs.GraphEdgeKind.Indirect,
+  ];
+  final e = <(int, fbs.GraphEdgeKind)>[];
+  final int count = i == n - 1 ? 0 : const [0, 1, 1, 1, 2, 2, 3, 4][rnd.nextInt(8)];
+  for (var k = 0; k < count; k++) {
+    final span = rnd.nextInt(6) == 0 ? n : 6;
+    e.add((i + 1 + rnd.nextInt(min(span, n - i - 1)), kinds[rnd.nextInt(kinds.length)]));
+    if (rnd.nextInt(3) == 0) {
+      // A repeated target, as jj-lib yields for a merge whose hidden parent reaches a visible one.
+      e.insert(rnd.nextInt(e.length + 1), (e[rnd.nextInt(e.length)].$1, kinds[rnd.nextInt(kinds.length)]));
+    }
+  }
+  while (rnd.nextInt(8) == 0) {
+    e.insert(rnd.nextInt(e.length + 1), (-1, fbs.GraphEdgeKind.Missing));
+  }
+  return e;
+}
+
+/// [randomTopology]'s timestamps of [n] nodes half of the time, else null.
+List<int>? _randomTimestamps(Random rnd, int n) {
+  int t = now;
+  return rnd.nextBool()
+      ? [
+          for (var i = 0; i < n; i++)
+            if (i == n - 1) 0 else (t -= rnd.nextInt(2 * day)) + (rnd.nextInt(10) == 0 ? day : 0),
+        ]
+      : null;
+}
+
+/// §3's edge order and kinds, I1 and I3 for every edge of the grid [r] laid out from [g]; false when
+/// [r] has too few edges to go on.
+bool _checkEdges(LayoutInput g, GraphGridView r, _Check check) {
+  final int u = r.unit;
+  final Int32List y = r.nodeRows;
+  var e = 0;
+  for (var i = 0; i < g.n; i++) {
+    var pos = 0;
+    for (int k = g.parStart[i]; k < g.parStart[i + 1]; k++) {
+      final int p = g.parIdx[k];
+      if (p < 0) {
+        continue;
+      }
+      if (e >= r.edgeCount) {
+        check(false, 'too few edges');
+        return false;
+      }
+      check(r.edgeFroms[e] == p && r.edgeTos[e] == i, 'edge $e is not $p→$i');
+      check(r.edgeKinds[e] == g.parKind[k], 'edge $e kind');
+      check(y[i] >= y[p] + u, 'I1 edge $p→$i');
+      final int route = r.edgeRoutes[e];
+      final blocked = r.edgeBlocked[e] != 0;
+      final same = r.nodeLanes[p] == r.nodeLanes[i];
+      check((route == routeStraight) == same, 'I3 straight ⇔ same lane, $p→$i');
+      check(route != routeMerge || (pos >= 1 && !blocked), 'I3 merge, $p→$i');
+      check(!blocked || !same, 'I3 blocked ⇒ lanes differ, $p→$i');
+      pos++;
+      e++;
+    }
+  }
+  check(e == r.edgeCount, 'edge count');
+  return true;
+}
+
+/// I2 for the grid [r]: in one column, consecutive cards by y keep at least U. Returns the number of
+/// columns that hold a card.
+int _checkColumns(GraphGridView r, _Check check) {
+  final int u = r.unit;
+  final Int32List y = r.nodeRows;
+  final byLane = <int, List<int>>{};
+  for (var i = 0; i < r.nodeCount; i++) {
+    (byLane[r.nodeLanes[i]] ??= []).add(i);
+  }
+  for (final List<int> nodes in byLane.values) {
+    nodes.sort((a, b) => y[a].compareTo(y[b]));
+    for (var k = 1; k < nodes.length; k++) {
+      final int lo = nodes[k - 1];
+      final int hi = nodes[k];
+      check(y[hi] - y[lo] >= u, 'I2 column ${r.nodeLanes[lo]}: nodes $lo, $hi');
+    }
+  }
+  return byLane.length;
+}
+
+/// I6 for the `free` grid [r]: y never decreases in (T asc, i desc) order of the clamped T [tt].
+void _freeWalkOrder(GraphGridView r, List<int> tt, _Check check) {
+  final Int32List y = r.nodeRows;
+  final int n = r.nodeCount;
+  final List<int> order = List.generate(n, (i) => i)..sort((a, b) => tt[a] != tt[b] ? tt[a].compareTo(tt[b]) : b - a);
+  for (var k = 1; k < n; k++) {
+    check(y[order[k]] >= y[order[k - 1]], 'I6 at node ${order[k]}');
+  }
+}
+
+/// The node of [g] that names the main branch on the rows [y]: the least (priority, y) with the
+/// last such node winning a tie; −1 without a node.
+int _mainBranchNode(LayoutInput g, List<int> y) {
+  var best = -1;
+  for (var i = 0; i < g.n; i++) {
+    final bool better =
+        best < 0 || g.priority[i] < g.priority[best] || (g.priority[i] == g.priority[best] && y[i] <= y[best]);
+    if (better) {
+      best = i;
+    }
+  }
+  return best;
+}
+
+/// Per branch whether it merges elsewhere: a card of it is a non-first parent of a card outside the
+/// branch it forks from (the lab's `elsewhere`); [from] holds every branch's fork branch.
+List<bool> _mergesElsewhere(LayoutInput g, List<List<int>> lp, List<int> branchOf, List<int> from) {
+  final List<bool> elsewhere = List.filled(from.length, false);
+  for (var i = 0; i < g.n; i++) {
+    for (final int p in lp[i].skip(1)) {
+      if (branchOf[i] != from[branchOf[p]]) {
+        elsewhere[branchOf[p]] = true;
+      }
+    }
+  }
+  return elsewhere;
+}
+
+/// Branch [b]'s depth below the main branch [main]: 1 for a branch that forks from it or merges
+/// elsewhere, else one more than the branch it forks from.
+int _branchDepth(int b, int main, List<int> from, List<bool> elsewhere) =>
+    b == main ? 0 : (from[b] == main || elsewhere[b] ? 1 : _branchDepth(from[b], main, from, elsewhere) + 1);
+
+/// §4.3's branch order: depth, top row, height, bottom row, the bottom card's priority and index.
+int _compareBranches(
+  int a,
+  int b,
+  LayoutInput g,
+  List<int> y,
+  _Branches branches,
+  List<int> from,
+  List<bool> elsewhere,
+) {
+  final (:List<int> bottom, :List<int> lo, :List<int> hi, :int main, branchOf: _) = branches;
+  for (final (int x, int z) in [
+    (_branchDepth(a, main, from, elsewhere), _branchDepth(b, main, from, elsewhere)),
+    (hi[a], hi[b]),
+    (hi[a] - lo[a], hi[b] - lo[b]),
+    (y[bottom[a]], y[bottom[b]]),
+    (g.priority[bottom[a]], g.priority[bottom[b]]),
+    (bottom[a], bottom[b]),
+  ]) {
+    if (x != z) {
+      return x.compareTo(z);
+    }
+  }
+  return 0;
+}
+
+/// Every branch's column, the branches placed in [order]: the main branch in column 0, any other
+/// in the free column nearest its dock.
+List<int> _branchColumns(List<int> order, _Branches branches, List<int> from, List<bool> elsewhere, int u) {
+  final int main = branches.main;
+  final List<int> columnOf = List.filled(branches.bottom.length, -1);
+  final columns = <int, List<int>>{};
+  for (final b in order) {
+    var column = 0;
+    if (b != main) {
+      final int dock = from[b] == main || elsewhere[b] ? 0 : columnOf[from[b]];
+      column = _nearestFreeColumn(columns, dock, b, branches, u);
+    }
+    columnOf[b] = column;
+    (columns[column] ??= []).add(b);
+  }
+  return columnOf;
+}
+
+/// The column nearest [dock] that keeps one pitch between branch [b] and every branch of [columns]
+/// in it: `dock − d` (never column 0) before `dock + d`, d counting up from 0.
+int _nearestFreeColumn(Map<int, List<int>> columns, int dock, int b, _Branches branches, int u) {
+  var column = -1;
+  for (var d = 0; column < 0; d++) {
+    if (dock - d >= 1 && _columnFree(columns, dock - d, b, branches, u)) {
+      column = dock - d;
+    } else if (d > 0 && _columnFree(columns, dock + d, b, branches, u)) {
+      column = dock + d;
+    }
+  }
+  return column;
+}
+
+/// Whether branch [b] keeps one pitch from every branch of [columns] in [column].
+bool _columnFree(Map<int, List<int>> columns, int column, int b, _Branches branches, int u) {
+  final (:List<int> lo, :List<int> hi, branchOf: _, bottom: _, main: _) = branches;
+  return (columns[column] ?? const <int>[]).every((o) => lo[o] >= hi[b] + u || lo[b] >= hi[o] + u);
+}
+
+/// Every branch's column in the grid [r], one of the [count] branches [branchOf] names per node;
+/// adds a failure to [fails] for a branch whose cards sit in two columns.
+List<int> _columnPerBranch(GraphGridView r, List<int> branchOf, int count, List<String> fails) {
+  final List<int> columnOf = List.filled(count, -1);
+  for (var i = 0; i < branchOf.length; i++) {
+    final int b = branchOf[i];
+    if (columnOf[b] >= 0 && columnOf[b] != r.nodeCols[i] && fails.length < 8) {
+      fails.add('branch $b has columns ${columnOf[b]} and ${r.nodeCols[i]}');
+    }
+    columnOf[b] = r.nodeCols[i];
+  }
+  return columnOf;
 }

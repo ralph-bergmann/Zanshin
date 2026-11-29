@@ -180,13 +180,7 @@ final class GraphTopologyView {
   /// host assumed (macOS).
   factory GraphTopologyView.fromEnvelope(Uint8List bytes) {
     final env = fbs.Envelope(bytes);
-    if (!env.ok) {
-      throw decodeEnvelopeErrorInternal(env);
-    }
-    final Object? payload = env.data;
-    if (payload is! fbs.GraphTopology) {
-      throw ZanshinFfiException('ffi.unknown', 'expected GraphTopology payload, got ${env.dataType}');
-    }
+    final fbs.GraphTopology payload = _topologyPayload(env);
     final String operationId = payload.operationId ?? (throw _missing('operation_id'));
     final List<fbs.TopologyRef> wireRefs = payload.refs ?? (throw _missing('refs'));
     final List<fbs.TopologyWorkingCopy> wireWorkingCopies = payload.workingCopies ?? (throw _missing('working_copies'));
@@ -194,13 +188,7 @@ final class GraphTopologyView {
     final vectors = _Vectors(bytes);
     final Uint8List flags = vectors.uint8(_flagsField, 'flags');
     final int n = flags.length;
-    final int commitIdStride = payload.commitIdStride;
-    final int changeIdStride = payload.changeIdStride;
-    if (n > 0 && (commitIdStride == 0 || changeIdStride == 0)) {
-      throw const ZanshinFfiException('ffi.unknown', 'GraphTopology has nodes but a zero id stride');
-    }
-    final Uint8List commitIds = vectors.uint8(_commitIdsField, 'commit_ids', n * commitIdStride);
-    final Uint8List changeIds = vectors.uint8(_changeIdsField, 'change_ids', n * changeIdStride);
+    final (Uint8List commitIds, Uint8List changeIds) = _idColumns(vectors, payload, n);
     final Uint32List changeOffsets = vectors.uint32(_changeOffsetField, 'change_offset', n);
     final Uint8List changePrefix = vectors.uint8(_changeIdPrefixLenField, 'change_id_prefix_len', n);
     final Uint8List commitPrefix = vectors.uint8(_commitIdPrefixLenField, 'commit_id_prefix_len', n);
@@ -210,13 +198,7 @@ final class GraphTopologyView {
     final Int32List edgeTargets = vectors.int32(_edgeTargetField, 'edge_target', edgeCount);
     final Int8List edgeKinds = vectors.int8(_edgeKindField, 'edge_kind', edgeCount);
     final Int64List? timestamps = vectors.int64OrNull(_timestampsField, 'timestamps', n);
-    final Uint32List anchorStarts = vectors.uint32(_anchorStartField, 'anchor_start');
-    if (anchorStarts.isEmpty) {
-      throw const ZanshinFfiException(
-        'ffi.unknown',
-        'GraphTopology.anchor_start is empty, expected anchors + 1 entries',
-      );
-    }
+    final Uint32List anchorStarts = _readAnchorStarts(vectors);
     final Uint32List anchorNodes = vectors.uint32(_anchorNodeField, 'anchor_node', anchorStarts.last);
     return GraphTopologyView._(
       bytes: bytes.asUnmodifiableView(),
@@ -228,9 +210,9 @@ final class GraphTopologyView {
       wireRefs: wireRefs,
       wireWorkingCopies: wireWorkingCopies,
       commitIds: commitIds,
-      commitIdStride: commitIdStride,
+      commitIdStride: payload.commitIdStride,
       changeIds: changeIds,
-      changeIdStride: changeIdStride,
+      changeIdStride: payload.changeIdStride,
       flags: flags,
       changeOffsets: changeOffsets,
       changeIdPrefixLengths: changePrefix,
@@ -623,6 +605,42 @@ TopologyWorkingCopy _mapWorkingCopy(fbs.TopologyWorkingCopy w) =>
 /// A structurally required field Rust always writes is absent: a malformed
 /// buffer, not a modellable state — never a `?? ''` / `?? []` coercion.
 ZanshinFfiException _missing(String field) => ZanshinFfiException('ffi.unknown', 'GraphTopology is missing its $field');
+
+/// The `GraphTopology` payload of [env]: its error arm throws the decoded error, another payload
+/// `ffi.unknown`.
+fbs.GraphTopology _topologyPayload(fbs.Envelope env) {
+  if (!env.ok) {
+    throw decodeEnvelopeErrorInternal(env);
+  }
+  final Object? payload = env.data;
+  if (payload is! fbs.GraphTopology) {
+    throw ZanshinFfiException('ffi.unknown', 'expected GraphTopology payload, got ${env.dataType}');
+  }
+  return payload;
+}
+
+/// The commit-id and change-id columns of [n] nodes, after refusing a zero id stride when there are
+/// nodes to read ids for.
+(Uint8List, Uint8List) _idColumns(_Vectors vectors, fbs.GraphTopology payload, int n) {
+  final int commitIdStride = payload.commitIdStride;
+  final int changeIdStride = payload.changeIdStride;
+  if (n > 0 && (commitIdStride == 0 || changeIdStride == 0)) {
+    throw const ZanshinFfiException('ffi.unknown', 'GraphTopology has nodes but a zero id stride');
+  }
+  return (
+    vectors.uint8(_commitIdsField, 'commit_ids', n * commitIdStride),
+    vectors.uint8(_changeIdsField, 'change_ids', n * changeIdStride),
+  );
+}
+
+/// The `anchor_start` vector, which always holds anchors + 1 entries.
+Uint32List _readAnchorStarts(_Vectors vectors) {
+  final Uint32List anchorStarts = vectors.uint32(_anchorStartField, 'anchor_start');
+  if (anchorStarts.isEmpty) {
+    throw const ZanshinFfiException('ffi.unknown', 'GraphTopology.anchor_start is empty, expected anchors + 1 entries');
+  }
+  return anchorStarts;
+}
 
 /// Locates the payload's scalar vectors by hand and hands out typed-data views.
 final class _Vectors {

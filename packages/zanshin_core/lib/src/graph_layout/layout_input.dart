@@ -127,22 +127,7 @@ void validateStackInput(StackInput stacks, int n) {
           '${workingCopy.length} entries for $n nodes',
     );
   }
-  var self = -1;
-  for (var i = 0; i < n; i++) {
-    final int code = workingCopy[i];
-    if (code > workingCopyThis) {
-      throw LayoutContractException('V5', 'node $i: working-copy code $code is unknown');
-    }
-    if (code == workingCopyThis) {
-      if (self >= 0) {
-        throw LayoutContractException('V5', 'nodes $self and $i are both this workspace\'s working copy');
-      }
-      self = i;
-    }
-    if (parentCount[i] < 0) {
-      throw LayoutContractException('V5', 'node $i: parent count ${parentCount[i]} is negative');
-    }
-  }
+  _validateStackNodeFacts(workingCopy, parentCount, n);
   for (final (name, nodes) in [
     ('expanded', stacks.expandedNodes),
     ('collapsed', stacks.collapsedNodes),
@@ -181,25 +166,52 @@ void validateLayoutInput(LayoutInput input) {
     if (priority[i] < 0) {
       throw LayoutContractException('V4', 'node $i: priority ${priority[i]} is not within [0, 2^31)');
     }
-    for (int k = parStart[i]; k < parStart[i + 1]; k++) {
-      final int idx = parIdx[k];
-      final int kind = parKind[k];
-      if (kind > parentMissing) {
-        throw LayoutContractException('V1', 'node $i: parent $k has the unknown kind $kind');
-      }
-      if ((idx == -1) != (kind == parentMissing)) {
-        throw LayoutContractException('V1', 'node $i: parent $k has target $idx with kind $kind');
-      }
-      if (idx == -1) {
-        continue;
-      }
-      if (idx <= i || idx >= n) {
-        throw LayoutContractException('V2', 'node $i: parent target $idx is not in ($i, $n)');
-      }
-      if (seen[idx] == i + 1) {
-        throw LayoutContractException('V3', 'node $i: parent target $idx is repeated');
-      }
-      seen[idx] = i + 1;
+    _validateParents(i, parStart, parIdx, parKind, seen);
+  }
+}
+
+/// The per-node part of [validateStackInput]: working-copy codes and parent counts, in node order.
+void _validateStackNodeFacts(Uint8List workingCopy, Int32List parentCount, int n) {
+  var self = -1;
+  for (var i = 0; i < n; i++) {
+    final int code = workingCopy[i];
+    if (code > workingCopyThis) {
+      throw LayoutContractException('V5', 'node $i: working-copy code $code is unknown');
     }
+    if (code == workingCopyThis) {
+      if (self >= 0) {
+        throw LayoutContractException('V5', 'nodes $self and $i are both this workspace\'s working copy');
+      }
+      self = i;
+    }
+    if (parentCount[i] < 0) {
+      throw LayoutContractException('V5', 'node $i: parent count ${parentCount[i]} is negative');
+    }
+  }
+}
+
+/// Checks node [i]'s parents in order against V1, V2 and V3; [seen] holds `i + 1` at each parent
+/// target node [i] already has.
+void _validateParents(int i, Int32List parStart, Int32List parIdx, Uint8List parKind, Int32List seen) {
+  final int n = seen.length;
+  for (int k = parStart[i]; k < parStart[i + 1]; k++) {
+    final int idx = parIdx[k];
+    final int kind = parKind[k];
+    if (kind > parentMissing) {
+      throw LayoutContractException('V1', 'node $i: parent $k has the unknown kind $kind');
+    }
+    if ((idx == -1) != (kind == parentMissing)) {
+      throw LayoutContractException('V1', 'node $i: parent $k has target $idx with kind $kind');
+    }
+    if (idx == -1) {
+      continue;
+    }
+    if (idx <= i || idx >= n) {
+      throw LayoutContractException('V2', 'node $i: parent target $idx is not in ($i, $n)');
+    }
+    if (seen[idx] == i + 1) {
+      throw LayoutContractException('V3', 'node $i: parent target $idx is repeated');
+    }
+    seen[idx] = i + 1;
   }
 }

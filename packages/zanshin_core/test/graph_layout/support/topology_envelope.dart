@@ -28,14 +28,6 @@ Uint8List topologyEnvelope(
   Map<int, int> changeIds = const {},
 }) {
   final int n = edges.length;
-  final edgeStart = <int>[0];
-  for (final e in edges) {
-    edgeStart.add(edgeStart.last + e.length);
-  }
-  final anchorStart = <int>[0];
-  for (final a in anchors) {
-    anchorStart.add(anchorStart.last + a.length);
-  }
   return fbs.EnvelopeObjectBuilder(
     ok: true,
     dataType: fbs.PayloadTypeId.GraphTopology,
@@ -46,14 +38,12 @@ Uint8List topologyEnvelope(
       changeIds: [for (var i = 0; i < n; i++) ...List.filled(16, (changeIds[i] ?? i) & 0xFF)],
       commitIdStride: 20,
       changeIdStride: 16,
-      flags: [
-        for (var i = 0; i < n; i++) (roots.contains(i) ? GraphTopologyView.flagRoot : 0) | (flags[i] ?? 0),
-      ],
+      flags: _flags(n, roots, flags),
       changeOffset: List.filled(n, 0),
       changeIdPrefixLen: List.filled(n, 1),
       commitIdPrefixLen: List.filled(n, 1),
       parentCount: [for (var i = 0; i < n; i++) parentCounts[i] ?? edges[i].length],
-      edgeStart: edgeStart,
+      edgeStart: _starts(edges),
       edgeTarget: [
         for (final List<(int, fbs.GraphEdgeKind)> e in edges)
           for (final (int target, _) in e) target,
@@ -63,15 +53,12 @@ Uint8List topologyEnvelope(
           for (final (_, fbs.GraphEdgeKind kind) in e) kind,
       ],
       timestamps: timestamps,
-      refs: [
-        for (final (int node, fbs.TopologyRefKind kind, String? remote) in refs)
-          fbs.TopologyRefObjectBuilder(node: node, kind: kind, name: 'ref$node', remote: remote, synced: true),
-      ],
+      refs: _refBuilders(refs),
       workingCopies: [
         for (final (int node, String workspace) in workingCopies)
           fbs.TopologyWorkingCopyObjectBuilder(node: node, workspace: workspace),
       ],
-      anchorStart: anchorStart,
+      anchorStart: _starts(anchors),
       anchorNode: [for (final List<int> a in anchors) ...a],
       extraOperationIds: const [],
     ),
@@ -81,4 +68,24 @@ Uint8List topologyEnvelope(
 /// Node [i]'s parents in [input] as `(idx, kind)` pairs.
 List<(int, int)> parentsOf(LayoutInput input, int i) => [
   for (int k = input.parStart[i]; k < input.parStart[i + 1]; k++) (input.parIdx[k], input.parKind[k]),
+];
+
+/// The CSR offsets of [lists]: one more entry than lists, starting at 0.
+List<int> _starts<T>(List<List<T>> lists) {
+  final starts = <int>[0];
+  for (final list in lists) {
+    starts.add(starts.last + list.length);
+  }
+  return starts;
+}
+
+/// Every node's flags byte: the root flag for [roots] plus the extra [flags].
+List<int> _flags(int n, Set<int> roots, Map<int, int> flags) => [
+  for (var i = 0; i < n; i++) (roots.contains(i) ? GraphTopologyView.flagRoot : 0) | (flags[i] ?? 0),
+];
+
+/// The ref builders of the `(node, kind, remote)` [refs], each named `ref<node>`.
+List<fbs.TopologyRefObjectBuilder> _refBuilders(List<(int, fbs.TopologyRefKind, String?)> refs) => [
+  for (final (int node, fbs.TopologyRefKind kind, String? remote) in refs)
+    fbs.TopologyRefObjectBuilder(node: node, kind: kind, name: 'ref$node', remote: remote, synced: true),
 ];

@@ -137,28 +137,67 @@ class ZanshinWorker {
     @visibleForTesting bool failBeforeHandshake = false,
     @visibleForTesting bool throwAsyncErrorAfterHandshake = false,
   }) async {
-    final bootstrap = ReceivePort();
-    final responsePort = ReceivePort();
-    final eventPort = ReceivePort();
-    final exitPort = ReceivePort();
-    final errorPort = ReceivePort();
+    final ports = _StartupPorts();
+    final Isolate isolate = await _spawn(ports, failBeforeHandshake, throwAsyncErrorAfterHandshake);
 
-    void closeAllPorts() {
-      bootstrap.close();
-      responsePort.close();
-      eventPort.close();
-      exitPort.close();
-      errorPort.close();
+    // Resolve the handshake by racing the worker's command-port message against
+    // early worker death (exit/error) and a timeout. Without the race, a crash
+    // before `bootstrapSP.send` would leave `bootstrap` with no message and
+    // hang start() — and therefore app boot — forever.
+    final handshake = Completer<SendPort>();
+    final ReceivePort bootstrap = ports.bootstrap;
+    final StreamSubscription<dynamic> bootstrapSub = bootstrap.listen((msg) {
+      if (!handshake.isCompleted) {
+        handshake.complete(msg! as SendPort);
+      }
+    });
+    final StreamSubscription<dynamic> exitSub = ports.exit.listen((_) {
+      if (!handshake.isCompleted) {
+        handshake.completeError(
+          StateError('Worker isolate exited before handshake'),
+        );
+      }
+    });
+    final StreamSubscription<dynamic> errorSub = ports.error.listen((msg) {
+      if (!handshake.isCompleted) {
+        handshake.completeError(
+          StateError('Worker isolate error before handshake: ${_workerError(msg)}'),
+        );
+      }
+    });
+
+    final SendPort commandPort;
+    try {
+      commandPort = await handshake.future.timeout(_handshakeTimeout);
+    } catch (e, st) {
+      await _abortStartup(isolate, ports, [bootstrapSub, exitSub, errorSub], e, st);
+      rethrow;
     }
 
+    // Handshake done. Drop the bootstrap channel and repoint the exit/error
+    // subscriptions at the permanent death handler. ReceivePort is
+    // single-subscription, so we swap onData rather than re-listen. No await
+    // between here and the repoint, so no death event can slip past the stale
+    // handshake handlers.
+    unawaited(bootstrapSub.cancel());
+    bootstrap.close();
+    return _wireUp(commandPort, ports, isolate, exitSub, errorSub);
+  }
+
+  /// Spawns the worker isolate and attaches its exit and error listeners.
+  static Future<Isolate> _spawn(
+    _StartupPorts ports,
+    bool failBeforeHandshake,
+    bool throwAsyncErrorAfterHandshake,
+  ) async {
     final Isolate isolate;
     try {
       isolate = await Isolate.spawn<_WorkerInit>(
         _workerEntry,
         (
-          bootstrap.sendPort,
-          responsePort.sendPort,
-          eventPort.sendPort,
+          ports.bootstrap.sendPort,
+          ports.response.sendPort,
+          ports.event.sendPort,
           failBeforeHandshake,
           throwAsyncErrorAfterHandshake,
         ),
@@ -166,7 +205,7 @@ class ZanshinWorker {
         errorsAreFatal: false,
       );
     } catch (e, st) {
-      closeAllPorts();
+      ports.closeAll();
       developer.log(
         'ZanshinWorker: Isolate.spawn failed: $e',
         name: 'zanshin.worker',
@@ -180,67 +219,49 @@ class ZanshinWorker {
     // addOnExitListener routes a clean early exit. Attach both before the
     // handshake so neither can be missed.
     isolate
-      ..addOnExitListener(exitPort.sendPort)
-      ..addErrorListener(errorPort.sendPort);
+      ..addOnExitListener(ports.exit.sendPort)
+      ..addErrorListener(ports.error.sendPort);
+    return isolate;
+  }
 
-    // Resolve the handshake by racing the worker's command-port message against
-    // early worker death (exit/error) and a timeout. Without the race, a crash
-    // before `bootstrapSP.send` would leave `bootstrap` with no message and
-    // hang start() — and therefore app boot — forever.
-    final handshake = Completer<SendPort>();
-    final StreamSubscription<dynamic> bootstrapSub = bootstrap.listen((msg) {
-      if (!handshake.isCompleted) {
-        handshake.complete(msg! as SendPort);
-      }
-    });
-    final StreamSubscription<dynamic> exitSub = exitPort.listen((_) {
-      if (!handshake.isCompleted) {
-        handshake.completeError(
-          StateError('Worker isolate exited before handshake'),
-        );
-      }
-    });
-    final StreamSubscription<dynamic> errorSub = errorPort.listen((msg) {
-      if (!handshake.isCompleted) {
-        handshake.completeError(
-          StateError('Worker isolate error before handshake: ${_workerError(msg)}'),
-        );
-      }
-    });
-
-    final SendPort commandPort;
-    try {
-      commandPort = await handshake.future.timeout(_handshakeTimeout);
-    } catch (e, st) {
-      await bootstrapSub.cancel();
-      await exitSub.cancel();
-      await errorSub.cancel();
-      isolate.kill(priority: Isolate.immediate);
-      closeAllPorts();
-      developer.log(
-        'ZanshinWorker: worker failed during startup: $e',
-        name: 'zanshin.worker',
-        error: e,
-        stackTrace: st,
-      );
-      rethrow;
+  /// Tears a failed startup down: cancels [subscriptions] in order, kills the
+  /// isolate and closes every port.
+  static Future<void> _abortStartup(
+    Isolate isolate,
+    _StartupPorts ports,
+    List<StreamSubscription<dynamic>> subscriptions,
+    Object e,
+    StackTrace st,
+  ) async {
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
     }
+    isolate.kill(priority: Isolate.immediate);
+    ports.closeAll();
+    developer.log(
+      'ZanshinWorker: worker failed during startup: $e',
+      name: 'zanshin.worker',
+      error: e,
+      stackTrace: st,
+    );
+  }
 
-    // Handshake done. Drop the bootstrap channel and repoint the exit/error
-    // subscriptions at the permanent death handler. ReceivePort is
-    // single-subscription, so we swap onData rather than re-listen. No await
-    // between here and the repoint, so no death event can slip past the stale
-    // handshake handlers.
-    unawaited(bootstrapSub.cancel());
-    bootstrap.close();
-
+  /// Builds the live worker on the handshaken [commandPort] and repoints the
+  /// exit/error subscriptions at its death handler.
+  static ZanshinWorker _wireUp(
+    SendPort commandPort,
+    _StartupPorts ports,
+    Isolate isolate,
+    StreamSubscription<dynamic> exitSub,
+    StreamSubscription<dynamic> errorSub,
+  ) {
     final correlator = CommandCorrelator();
     final worker = ZanshinWorker._(
       commandPort: commandPort,
-      responsePort: responsePort,
-      eventPort: eventPort,
-      exitPort: exitPort,
-      errorPort: errorPort,
+      responsePort: ports.response,
+      eventPort: ports.event,
+      exitPort: ports.exit,
+      errorPort: ports.error,
       isolate: isolate,
       correlator: correlator,
     );
@@ -254,8 +275,8 @@ class ZanshinWorker {
       );
     });
     worker
-      .._responseSub = responsePort.listen(worker._onResponse)
-      .._eventSub = eventPort.listen(worker._onEvent)
+      .._responseSub = ports.response.listen(worker._onResponse)
+      .._eventSub = ports.event.listen(worker._onEvent)
       .._exitSub = exitSub
       .._errorSub = errorSub;
 
@@ -273,6 +294,29 @@ class ZanshinWorker {
     if (offset != null && offset < 0) {
       throw ArgumentError.value(offset, 'offset', 'must not be negative');
     }
+  }
+
+  /// The calling-side interior-NUL guard of [gitPush].
+  static void _rejectPushNuls(
+    List<String>? remotes,
+    List<String> bookmarks,
+    List<String> tags,
+    List<String> revisions,
+    List<String> changes,
+    List<String> named,
+    List<String> options,
+    List<String> trackBookmarks,
+    List<String> trackTags,
+  ) {
+    rejectInteriorNuls(remotes ?? const [], 'remotes');
+    rejectInteriorNuls(bookmarks, 'bookmarks');
+    rejectInteriorNuls(tags, 'tags');
+    rejectInteriorNuls(revisions, 'revisions');
+    rejectInteriorNuls(changes, 'changes');
+    rejectInteriorNuls(named, 'named');
+    rejectInteriorNuls(options, 'options');
+    rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
+    rejectInteriorNuls(trackTags, 'trackTags');
   }
 
   /// The calling-side interior-NUL guard of [squash] and [squashPlan].
@@ -1249,15 +1293,7 @@ class ZanshinWorker {
     List<String> trackTags = const [],
   }) {
     // See [bookmarkCreate] for why this guard is on the calling side.
-    rejectInteriorNuls(remotes ?? const [], 'remotes');
-    rejectInteriorNuls(bookmarks, 'bookmarks');
-    rejectInteriorNuls(tags, 'tags');
-    rejectInteriorNuls(revisions, 'revisions');
-    rejectInteriorNuls(changes, 'changes');
-    rejectInteriorNuls(named, 'named');
-    rejectInteriorNuls(options, 'options');
-    rejectInteriorNuls(trackBookmarks, 'trackBookmarks');
-    rejectInteriorNuls(trackTags, 'trackTags');
+    _rejectPushNuls(remotes, bookmarks, tags, revisions, changes, named, options, trackBookmarks, trackTags);
     final int commandId = _correlator.allocateId();
     return _networkOperation(
       commandId: commandId,
@@ -3835,12 +3871,31 @@ class ZanshinWorker {
   }
 }
 
+/// The five ports [ZanshinWorker.start] opens on the main isolate, created in
+/// this order.
+final class _StartupPorts {
+  final bootstrap = ReceivePort();
+  final response = ReceivePort();
+  final event = ReceivePort();
+  final exit = ReceivePort();
+  final error = ReceivePort();
+
+  void closeAll() {
+    bootstrap.close();
+    response.close();
+    event.close();
+    exit.close();
+    error.close();
+  }
+}
+
 // ─── Worker entry point ───────────────────────────────────────────────────────
 
-/// Top-level worker-isolate entry point (AR-AD-4, Story 3.9).
+/// Top-level worker-isolate entry point (AR-AD-4).
 ///
-/// Owns the handle table (`handleId → rawHandle`). Raw `*mut Repo` pointers
-/// are extracted from FFI envelopes here and never forwarded to main (Model A).
+/// The [_WorkerDispatcher] it creates owns the handle table
+/// (`handleId → rawHandle`). Raw `*mut Repo` pointers are extracted from FFI
+/// envelopes there and never forwarded to main (Model A).
 ///
 /// [init] carries (bootstrapSP, responseSP, eventSP, failBeforeHandshake,
 /// throwAsyncErrorAfterHandshake) as a positional record; the last two are
@@ -3864,38 +3919,15 @@ void _workerEntry(_WorkerInit init) {
   // Init log forwarding in the worker. zanshin_log is handle-free and
   // tracing's global subscriber is thread-safe (AR-P-5) — safe from any isolate.
   initLogForwarding(level: Level.ALL);
-  final log = Logger('zanshin.worker.isolate');
-
-  final commandPort = ReceivePort();
-
-  // Handle table: dense worker-side id → raw u64 (the Rust `*mut RepoSession`
-  // value), plus the session-id → handleId map for event demux (Story 3.6;
-  // keyed by the process-unique session id since 2026-07-04 — the raw address
-  // was ABA-unsafe across close→reopen). Only this function ever extracts a
-  // raw pointer from an FFI envelope.
-  final Map<int, int> handles = {};
-  final Map<int, int> sessionToId = {};
-  var nextHandleId = 0;
+  final dispatcher = _WorkerDispatcher(responseSP, eventSP);
 
   // Registration happens BEFORE the handshake send, so a registration
   // failure surfaces through start()'s existing death/timeout race — this is
   // the first worker-side init code that can fail (Story 3.9 review).
-  registerEventSink((raw) {
-    final int? id = sessionToId[raw.sessionId];
-    if (id == null) {
-      // Benign close race: the session closed (and left sessionToId) between
-      // the Rust dispatch thread reading the event and this handler running.
-      // Session ids are process-unique and never reused, so a stale event can
-      // ONLY land here (dropped) — never be misattributed to a later session
-      // (the former rawToId ABA race, resolved 2026-07-04).
-      log.fine('Worker: event for unknown session ${raw.sessionId} — dropped');
-      return;
-    }
-    eventSP.send(_rawEventToRepoEvent(id, raw));
-  });
+  registerEventSink(dispatcher.forwardEvent);
 
   // Handshake: send the command port back so main can start sending commands.
-  bootstrapSP.send(commandPort.sendPort);
+  bootstrapSP.send(dispatcher.commandSendPort);
 
   if (throwAsyncErrorAfterHandshake) {
     // AC 15b regression test: an uncaught async error after the handshake
@@ -3905,1827 +3937,1453 @@ void _workerEntry(_WorkerInit init) {
     scheduleMicrotask(() => throw StateError('throwAsyncErrorAfterHandshake test injection'));
   }
 
-  // Story 9.52: network calls run on helper isolates; the scheduler keeps every
-  // call on one handle serialized while this event loop keeps serving the rest.
-  late final _NetworkScheduler scheduler;
+  dispatcher.listen();
+}
 
-  void dispatch(WorkerCommand msg) {
-    final int commandId = msg.commandId;
+/// Runs a handle-scoped FFI call on the live raw handle and returns its reply bytes.
+typedef _HandleCall = Uint8List Function(int raw);
 
+/// The worker isolate's command loop: the handle table, the event demux and
+/// one handler per command.
+///
+/// Every command family has its own exhaustive `switch`, so a new command
+/// fails to compile until it has a handler.
+final class _WorkerDispatcher {
+  _WorkerDispatcher(this._responseSP, this._eventSP);
+
+  final SendPort _responseSP;
+  final SendPort _eventSP;
+  final _log = Logger('zanshin.worker.isolate');
+  final _commandPort = ReceivePort();
+
+  // Handle table: dense worker-side id → raw u64 (the Rust `*mut RepoSession`
+  // value), plus the session-id → handleId map for event demux (keyed by the
+  // process-unique session id since 2026-07-04 — the raw address was
+  // ABA-unsafe across close→reopen). Only this class ever extracts a raw
+  // pointer from an FFI envelope.
+  final Map<int, int> _handles = {};
+  final Map<int, int> _sessionToId = {};
+
+  // Network calls run on helper isolates; the scheduler keeps every call on
+  // one handle serialized while this event loop keeps serving the rest.
+  late final _scheduler = _NetworkScheduler(_dispatch, _answerNetworkError);
+  var _nextHandleId = 0;
+
+  /// The port main sends its commands to.
+  SendPort get commandSendPort => _commandPort.sendPort;
+
+  /// Forwards a Rust event to main under its session's handle id.
+  void forwardEvent(ZanshinRawEvent raw) {
+    final int? id = _sessionToId[raw.sessionId];
+    if (id == null) {
+      // Benign close race: the session closed (and left sessionToId) between
+      // the Rust dispatch thread reading the event and this handler running.
+      // Session ids are process-unique and never reused, so a stale event can
+      // ONLY land here (dropped) — never be misattributed to a later session
+      // (the former rawToId ABA race, resolved 2026-07-04).
+      _log.fine('Worker: event for unknown session ${raw.sessionId} — dropped');
+      return;
+    }
+    _eventSP.send(_rawEventToRepoEvent(id, raw));
+  }
+
+  /// Starts serving the commands main sends.
+  void listen() {
+    _commandPort.listen((msg) {
+      if (msg is! WorkerCommand) {
+        _log.warning('Worker: received unexpected message type');
+        return;
+      }
+      _scheduler.accept(msg);
+    });
+  }
+
+  void _dispatch(WorkerCommand msg) {
     try {
       switch (msg) {
-        case OpenRepoCommand(:final String path):
-          final Uint8List bytes = repo_ffi.zanshinRepoOpen(path);
-          _replyRepoOp(bytes, commandId, handles, sessionToId, responseSP, log, () => nextHandleId++);
-
-        case InitRepoCommand(
-          :final String path,
-          :final int backend,
-          :final bool colocate,
-          :final bool noColocate,
-          :final repo_ffi.ObjectHash? objectHash,
-        ):
-          final Uint8List bytes = repo_ffi.zanshinRepoInit(
-            path,
-            backend: backend,
-            colocate: colocate,
-            noColocate: noColocate,
-            objectHash: objectHash,
-          );
-          _replyRepoOp(bytes, commandId, handles, sessionToId, responseSP, log, () => nextHandleId++);
-
-        case final CloneRepoCommand clone:
-          // The handle id is reserved and the clone's session id (its token)
-          // mapped BEFORE the helper runs, so its progress reaches main live.
-          final int reserved = nextHandleId++;
-          scheduler.run(
-            commandId: commandId,
-            handleId: null,
-            call: (token) {
-              sessionToId[token] = reserved;
-              eventSP.send(_NetworkHandleAnnouncement(commandId, reserved));
-              return _cloneOnHelper(clone, token);
-            },
-            reply: (bytes, token) {
-              final env = fbs.Envelope(bytes);
-              if (env.ok && env.dataType == fbs.PayloadTypeId.RepoHandle) {
-                final rh = env.data as fbs.RepoHandle;
-                handles[reserved] = rh.handle;
-                sessionToId[rh.sessionId] = reserved;
-                log.fine('Worker: repo cloned session=${rh.sessionId} → handleId=$reserved');
-                responseSP.send((commandId, HandleResult(reserved, bytes)));
-              } else {
-                sessionToId.remove(token);
-                responseSP.send((commandId, BufferResult(bytes)));
-              }
-            },
-            fail: (e, token) {
-              sessionToId.remove(token);
-              log.warning('Worker: clone helper failed for command $commandId: $e');
-              responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-            },
-          );
-
-        case CloseRepoCommand(:final int handleId):
-          final int? raw = handles.remove(handleId);
-          sessionToId.removeWhere((_, id) => id == handleId);
-          if (raw == null) {
-            log.warning('Worker: CloseRepoCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi.zanshinRepoClose(raw);
-            log.fine('Worker: closed handleId $handleId');
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case StatusCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: StatusCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_status.zanshinStatus(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GetChangeCommand(:final int handleId, :final String changeId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GetChangeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_change.zanshinChange(raw, changeId);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GraphTopologyCommand(
-          :final int handleId,
-          :final String revset,
-          :final String prioritize,
-          :final String shortPrefixes,
-          :final List<String> anchors,
-          :final bool withTimestamps,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GraphTopologyCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final FfiBuffer buf = repo_ffi_graph.zanshinGraphTopology(
-              raw,
-              revset: revset,
-              prioritize: prioritize,
-              shortPrefixes: shortPrefixes,
-              anchors: anchors,
-              withTimestamps: withTimestamps,
-            );
-            // The ONE copy across the isolate boundary (Story 4.12): out of the native
-            // buffer straight into the transferable, then the native buffer is freed.
-            final TransferableTypedData data;
-            try {
-              data = TransferableTypedData.fromList([buf.bytes]);
-            } finally {
-              buf.dispose();
-            }
-            responseSP.send((commandId, TransferResult(data)));
-          }
-
-        case GraphLayoutCommand(
-          :final int handleId,
-          :final String revset,
-          :final String prioritize,
-          :final String shortPrefixes,
-          :final List<String> anchors,
-          :final LayoutMode mode,
-          :final int utcOffsetMin,
-          :final bool stacks,
-          :final List<String> expandedKeys,
-          :final List<String> collapsedKeys,
-          :final List<String> keepOpenKeys,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GraphLayoutCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final FfiBuffer buf = repo_ffi_graph.zanshinGraphTopology(
-              raw,
-              revset: revset,
-              prioritize: prioritize,
-              shortPrefixes: shortPrefixes,
-              anchors: anchors,
-              // Every request: every node's day key needs its time, in both modes.
-              withTimestamps: true,
-            );
-            final TransferableTypedData topology;
-            final ({Uint8List? grid, LayoutContractException? violation}) layout;
-            try {
-              // The ONE copy of the topology across the isolate boundary (Story 4.12's rule), and
-              // the layout over the same native bytes — before the native buffer is freed.
-              topology = TransferableTypedData.fromList([buf.bytes]);
-              layout = layOutTopology(
-                buf.bytes,
-                mode: mode,
-                utcOffsetMin: utcOffsetMin,
-                stacks: stacks,
-                expandedKeys: expandedKeys,
-                collapsedKeys: collapsedKeys,
-                keepOpenKeys: keepOpenKeys,
-              );
-            } finally {
-              buf.dispose();
-            }
-            final Uint8List? grid = layout.grid;
-            responseSP.send((
-              commandId,
-              GraphLayoutResult(
-                topology: topology,
-                grid: grid == null ? null : TransferableTypedData.fromList([grid]),
-                violation: layout.violation,
-              ),
-            ));
-          }
-
-        case OpLogCommand(:final int handleId, :final int limit):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpLogCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpLog(raw, limit);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarksCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final List<String> revisions,
-          :final List<String> remotes,
-          :final bool allRemotes,
-          :final bool tracked,
-          :final bool conflicted,
-          :final List<repo_ffi_bookmarks.BookmarkSortKey> sort,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarksCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmarks.zanshinBookmarks(
-              raw,
-              names: names,
-              revisions: revisions,
-              remotes: remotes,
-              allRemotes: allRemotes,
-              tracked: tracked,
-              conflicted: conflicted,
-              sort: sort,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case RemotesCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RemotesCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_remotes.zanshinRemotes(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitPushRemotesCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitPushRemotesCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_remotes.zanshinGitPushRemotes(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitFetchRemotesCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitFetchRemotesCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_remotes.zanshinGitFetchRemotes(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case LogDefaultsCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: LogDefaultsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_log_defaults.zanshinLogDefaults(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DetectRepoCommand(:final String path):
-          final Uint8List bytes = repo_ffi.zanshinRepoDetect(path);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConvertRepoCommand(:final String path):
-          final Uint8List bytes = repo_ffi.zanshinRepoConvert(path);
-          _replyRepoOp(bytes, commandId, handles, sessionToId, responseSP, log, () => nextHandleId++);
-
-        case DescribeCommand(:final int handleId, :final String changeId, :final String description):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DescribeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinDescribe(raw, changeId, description);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case NewChangeCommand(
-          :final int handleId,
-          :final List<String> parents,
-          :final List<String> insertAfter,
-          :final List<String> insertBefore,
-          :final List<String> revsets,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: NewChangeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinNewChange(
-              raw,
-              parents,
-              insertAfter: insertAfter,
-              insertBefore: insertBefore,
-              revsets: revsets,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case EditCommand(:final int handleId, :final String changeId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: EditCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinEdit(raw, changeId);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case AbandonCommand(:final int handleId, :final List<String> changeIds):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: AbandonCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinAbandon(raw, changeIds);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case RedoCommand(:final int handleId, :final bool allowCrossWorkspace):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RedoCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinRedo(raw, allowCrossWorkspace: allowCrossWorkspace);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpShowCommand(:final int handleId, :final String? operation, :final String? showChangesIn):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpShowCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpShow(
-              raw,
-              operation: operation,
-              showChangesIn: showChangesIn,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpDiffCommand(
-          :final int handleId,
-          :final String? operation,
-          :final String? from,
-          :final String? to,
-          :final String? showChangesIn,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpDiffCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpDiff(
-              raw,
-              operation: operation,
-              from: from,
-              to: to,
-              showChangesIn: showChangesIn,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpAbandonCommand(:final int handleId, :final String operation):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpAbandonCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpAbandon(raw, operation);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpRestoreCommand(
-          :final int handleId,
-          :final String operation,
-          :final List<repo_ffi_op_log.RestoreWhat> what,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpRestoreCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpRestore(raw, operation, what: what);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpRevertCommand(
-          :final int handleId,
-          :final String operation,
-          :final List<repo_ffi_op_log.RestoreWhat> what,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpRevertCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpRevert(raw, operation, what: what);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case OpIntegrateCommand(:final int handleId, :final String operation):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: OpIntegrateCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_op_log.zanshinOpIntegrate(raw, operation);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case UndoCommand(:final int handleId, :final bool allowCrossWorkspace):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: UndoCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinUndo(
-              raw,
-              allowCrossWorkspace: allowCrossWorkspace,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case final GitFetchCommand fetch:
-          final int handleId = fetch.handleId;
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitFetchCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            scheduler.run(
-              commandId: commandId,
-              handleId: handleId,
-              call: (token) {
-                eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
-                return _fetchOnHelper(raw, fetch, token);
-              },
-              reply: (bytes, _) => responseSP.send((commandId, BufferResult(bytes))),
-              fail: (e, _) {
-                log.warning('Worker: fetch helper failed for command $commandId: $e');
-                responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-              },
-            );
-          }
-
-        case GitRemoteChangesCommand(:final int handleId, :final String remoteName):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitRemoteChangesCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            scheduler.run(
-              commandId: commandId,
-              handleId: handleId,
-              call: (token) {
-                eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
-                return _remoteChangesOnHelper(raw, remoteName, token);
-              },
-              reply: (bytes, _) => responseSP.send((commandId, BufferResult(bytes))),
-              fail: (e, _) {
-                log.warning('Worker: remote-changes helper failed for command $commandId: $e');
-                responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-              },
-            );
-          }
-
-        case final GitPushCommand push:
-          final int handleId = push.handleId;
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitPushCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            scheduler.run(
-              commandId: commandId,
-              handleId: handleId,
-              call: (token) {
-                eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
-                return _pushOnHelper(raw, push, token);
-              },
-              reply: (bytes, _) => responseSP.send((commandId, BufferResult(bytes))),
-              fail: (e, _) {
-                log.warning('Worker: push helper failed for command $commandId: $e');
-                responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-              },
-            );
-          }
-
-        case RestoreCommand(
-          :final int handleId,
-          :final String? from,
-          :final String? into,
-          :final String? changesIn,
-          :final List<String> paths,
-          :final bool restoreDescendants,
-          :final repo_ffi_select_tree.TreeSelection? tree,
-          :final List<String> right,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RestoreCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinRestore(
-              raw,
-              from: from,
-              into: into,
-              changesIn: changesIn,
-              paths: paths,
-              restoreDescendants: restoreDescendants,
-              tree: tree,
-              right: right,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case AbsorbCommand(
-          :final int handleId,
-          :final String? from,
-          :final String? into,
-          :final List<String> paths,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: AbsorbCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_mutate.zanshinAbsorb(raw, from: from, into: into, paths: paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case RebaseCommand(
-          :final int handleId,
-          :final List<String> branch,
-          :final List<String> source,
-          :final List<String> revisions,
-          :final List<String> onto,
-          :final List<String> insertAfter,
-          :final List<String> insertBefore,
-          :final bool skipEmptied,
-          :final bool keepDivergent,
-          :final bool simplifyParents,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RebaseCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_rebase.zanshinRebase(
-              raw,
-              branch: branch,
-              source: source,
-              revisions: revisions,
-              onto: onto,
-              insertAfter: insertAfter,
-              insertBefore: insertBefore,
-              skipEmptied: skipEmptied,
-              keepDivergent: keepDivergent,
-              simplifyParents: simplifyParents,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ParallelizeCommand(:final int handleId, :final List<String> changeIds):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ParallelizeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_rebase.zanshinParallelize(raw, changeIds);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ArrangeCommand(
-          :final int handleId,
-          :final List<String> revisions,
-          :final List<repo_ffi_rebase.ArrangeAction> actions,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ArrangeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_rebase.zanshinArrange(raw, revisions: revisions, actions: actions);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case SimplifyParentsCommand(
-          :final int handleId,
-          :final List<String> source,
-          :final List<String> revisions,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SimplifyParentsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_rebase.zanshinSimplifyParents(raw, source: source, revisions: revisions);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case MetaeditCommand(
-          :final int handleId,
-          :final List<String> revisions,
-          :final bool updateChangeId,
-          :final List<String>? message,
-          :final bool updateAuthorTimestamp,
-          :final bool updateAuthor,
-          :final String? author,
-          :final String? authorTimestamp,
-          :final bool forceRewrite,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: MetaeditCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_metaedit_duplicate_fix.zanshinMetaedit(
-              raw,
-              revisions: revisions,
-              updateChangeId: updateChangeId,
-              message: message,
-              updateAuthorTimestamp: updateAuthorTimestamp,
-              updateAuthor: updateAuthor,
-              author: author,
-              authorTimestamp: authorTimestamp,
-              forceRewrite: forceRewrite,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case MoveWorkingCopyCommand(
-          :final int handleId,
-          :final repo_ffi_movement.MovementDirection direction,
-          :final int? offset,
-          :final bool edit,
-          :final bool noEdit,
-          :final bool conflict,
-          :final String? target,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: MoveWorkingCopyCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_movement.zanshinMoveWorkingCopy(
-              raw,
-              direction: direction,
-              offset: offset,
-              edit: edit,
-              noEdit: noEdit,
-              conflict: conflict,
-              target: target,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case MovementTargetsCommand(
-          :final int handleId,
-          :final repo_ffi_movement.MovementDirection direction,
-          :final int? offset,
-          :final bool edit,
-          :final bool noEdit,
-          :final bool conflict,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: MovementTargetsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_movement.zanshinMovementTargets(
-              raw,
-              direction: direction,
-              offset: offset,
-              edit: edit,
-              noEdit: noEdit,
-              conflict: conflict,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DuplicateCommand(
-          :final int handleId,
-          :final List<String> revisions,
-          :final List<String> onto,
-          :final List<String> insertAfter,
-          :final List<String> insertBefore,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DuplicateCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_metaedit_duplicate_fix.zanshinDuplicate(
-              raw,
-              revisions: revisions,
-              onto: onto,
-              insertAfter: insertAfter,
-              insertBefore: insertBefore,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case RevertCommand(
-          :final int handleId,
-          :final List<String> revisions,
-          :final List<String> onto,
-          :final List<String> insertAfter,
-          :final List<String> insertBefore,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RevertCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_revert.zanshinRevert(
-              raw,
-              revisions: revisions,
-              onto: onto,
-              insertAfter: insertAfter,
-              insertBefore: insertBefore,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case final FixCommand fix:
-          final int handleId = fix.handleId;
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FixCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            scheduler.run(
-              commandId: commandId,
-              handleId: handleId,
-              call: (token) {
-                eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
-                return _fixOnHelper(raw, fix, token);
-              },
-              reply: (bytes, _) => responseSP.send((commandId, BufferResult(bytes))),
-              fail: (e, _) {
-                log.warning('Worker: fix helper failed for command $commandId: $e');
-                responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-              },
-            );
-          }
-
-        case SquashCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> from,
-          :final String? into,
-          :final List<String> paths,
-          :final List<String>? message,
-          :final bool useDestinationMessage,
-          :final bool keepEmptied,
-          :final String? editedDescription,
-          :final List<repo_ffi_select_tree.SourceTree> trees,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SquashCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_squash_split.zanshinSquash(
-              raw,
-              revision: revision,
-              from: from,
-              into: into,
-              paths: paths,
-              message: message,
-              useDestinationMessage: useDestinationMessage,
-              keepEmptied: keepEmptied,
-              editedDescription: editedDescription,
-              trees: trees,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case SquashPlanCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> from,
-          :final String? into,
-          :final List<String> paths,
-          :final List<String>? message,
-          :final bool useDestinationMessage,
-          :final bool keepEmptied,
-          :final List<repo_ffi_select_tree.SourceTree> trees,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SquashPlanCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_squash_split.zanshinSquashPlan(
-              raw,
-              revision: revision,
-              from: from,
-              into: into,
-              paths: paths,
-              message: message,
-              useDestinationMessage: useDestinationMessage,
-              keepEmptied: keepEmptied,
-              trees: trees,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DropActionsCommand(
-          :final int handleId,
-          :final repo_ffi_drop_actions.DropSource source,
-          :final List<repo_ffi_drop_actions.DropLocation> locations,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DropActionsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_drop_actions.zanshinDropActions(raw, source, locations);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ChangeActionsCommand(:final int handleId, :final String changeId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ChangeActionsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_drop_actions.zanshinChangeActions(raw, changeId);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case SplitCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> paths,
-          :final List<String>? message,
-          :final bool parallel,
-          :final List<String>? onto,
-          :final List<String>? insertAfter,
-          :final List<String>? insertBefore,
-          :final String? editedSelectedDescription,
-          :final String? editedRemainingDescription,
-          :final repo_ffi_select_tree.TreeSelection? tree,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SplitCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_squash_split.zanshinSplit(
-              raw,
-              revision: revision,
-              paths: paths,
-              message: message,
-              parallel: parallel,
-              onto: onto,
-              insertAfter: insertAfter,
-              insertBefore: insertBefore,
-              editedSelectedDescription: editedSelectedDescription,
-              editedRemainingDescription: editedRemainingDescription,
-              tree: tree,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case CommitCommand(
-          :final int handleId,
-          :final List<String> paths,
-          :final List<String> message,
-          :final repo_ffi_select_tree.TreeSelection? tree,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: CommitCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_commit.zanshinCommit(raw, message: message, paths: paths, tree: tree);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case SelectTreeCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> left,
-          :final List<repo_ffi_select_tree.FileSelection> files,
-          :final String? from,
-          :final repo_ffi_select_tree.SelectTreeVerb? verb,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SelectTreeCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_select_tree.zanshinSelectTree(
-              raw,
-              revision: revision,
-              left: left,
-              files: files,
-              from: from,
-              verb: verb,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DiffCommand(
-          :final int handleId,
-          :final String? revision,
-          :final String? from,
-          :final String? to,
-          :final List<String> paths,
-          :final int? context,
-          :final repo_ffi_diff.DiffWhitespace whitespace,
-          :final bool summary,
-          :final bool interdiff,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DiffCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_diff.zanshinDiff(
-              raw,
-              revision: revision,
-              from: from,
-              to: to,
-              paths: paths,
-              context: context,
-              whitespace: whitespace,
-              summary: summary,
-              interdiff: interdiff,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DiffLinesCommand(
-          :final int handleId,
-          :final String? revision,
-          :final String? from,
-          :final String? to,
-          :final bool interdiff,
-          :final String path,
-          :final repo_ffi_diff.DiffWhitespace whitespace,
-          :final int start,
-          :final int end,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DiffLinesCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_diff.zanshinDiffLines(
-              raw,
-              revision: revision,
-              from: from,
-              to: to,
-              interdiff: interdiff,
-              path: path,
-              whitespace: whitespace,
-              start: start,
-              end: end,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ResolveListCommand(:final int handleId, :final String? revision, :final List<String> paths):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ResolveListCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_resolve.zanshinResolveList(raw, revision: revision, paths: paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ResolveCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> paths,
-          :final repo_ffi_resolve.ResolveTool tool,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ResolveCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_resolve.zanshinResolve(raw, revision: revision, paths: paths, tool: tool);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case DiffeditCommand(
-          :final int handleId,
-          :final repo_ffi_select_tree.TreeSelection tree,
-          :final List<String> right,
-          :final String? revision,
-          :final String? from,
-          :final String? to,
-          :final bool restoreDescendants,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: DiffeditCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_diffedit.zanshinDiffedit(
-              raw,
-              tree: tree,
-              right: right,
-              revision: revision,
-              from: from,
-              to: to,
-              restoreDescendants: restoreDescendants,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileListCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> paths,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileListCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file.zanshinFileList(raw, revision: revision, paths: paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileShowCommand(
-          :final int handleId,
-          :final String? revision,
-          :final List<String> paths,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileShowCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file.zanshinFileShow(raw, revision: revision, paths: paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileAnnotateCommand(
-          :final int handleId,
-          :final String? revision,
-          :final String path,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileAnnotateCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file.zanshinFileAnnotate(raw, path: path, revision: revision);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileSearchCommand(
-          :final int handleId,
-          :final String? revision,
-          :final String pattern,
-          :final List<String> paths,
-          :final bool nameOnly,
-          :final repo_ffi_file.FileSearchBinary binary,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileSearchCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file.zanshinFileSearch(
-              raw,
-              pattern: pattern,
-              revision: revision,
-              paths: paths,
-              nameOnly: nameOnly,
-              binary: binary,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitImportCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitImportCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitImport(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitExportCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitExportCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitExport(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitColocationStatusCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitColocationStatusCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            responseSP.send((commandId, BufferResult(repo_ffi_git.zanshinGitColocationStatus(raw))));
-          }
-
-        case GitColocationEnableCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitColocationEnableCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            responseSP.send((commandId, BufferResult(repo_ffi_git.zanshinGitColocationEnable(raw))));
-          }
-
-        case GitColocationDisableCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitColocationDisableCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            responseSP.send((commandId, BufferResult(repo_ffi_git.zanshinGitColocationDisable(raw))));
-          }
-
-        case GitRemoteAddCommand(
-          :final int handleId,
-          :final String name,
-          :final String url,
-          :final String? pushUrl,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitRemoteAddCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitRemoteAdd(raw, name: name, url: url, pushUrl: pushUrl);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitRemoteRemoveCommand(:final int handleId, :final String name):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitRemoteRemoveCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitRemoteRemove(raw, name);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitRemoteRenameCommand(:final int handleId, :final String oldName, :final String newName):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitRemoteRenameCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitRemoteRename(raw, oldName, newName);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case GitRemoteSetUrlCommand(
-          :final int handleId,
-          :final String name,
-          :final String? url,
-          :final String? pushUrl,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: GitRemoteSetUrlCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_git.zanshinGitRemoteSetUrl(raw, name: name, url: url, pushUrl: pushUrl);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ShowCommand(:final int handleId, :final String? revset, :final int? limit):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: ShowCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_commit_views.zanshinShow(raw, revset: revset, limit: limit);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case EvologCommand(:final int handleId, :final String? revset, :final int? limit):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: EvologCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_commit_views.zanshinEvolog(raw, revset: revset, limit: limit);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case InterdiffCommand(
-          :final int handleId,
-          :final repo_ffi_commit_views.RevisionRef? from,
-          :final repo_ffi_commit_views.RevisionRef? to,
-          :final List<String> paths,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: InterdiffCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_commit_views.zanshinInterdiff(raw, from: from, to: to, paths: paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceListCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceListCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_workspace.zanshinWorkspaceList(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceRootCommand(:final int handleId, :final String? name):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceRootCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_workspace.zanshinWorkspaceRoot(raw, name: name);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceAddCommand(
-          :final int handleId,
-          :final String destination,
-          :final String? name,
-          :final List<String> revisions,
-          :final List<String> messageParagraphs,
-          :final bool? colocate,
-          :final repo_ffi_workspace.SparseInheritance sparse,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceAddCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_workspace.zanshinWorkspaceAdd(
-              raw,
-              destination: destination,
-              name: name,
-              revisions: revisions,
-              messageParagraphs: messageParagraphs,
-              colocate: colocate,
-              sparse: sparse,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceUpdateStaleCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceUpdateStaleCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_workspace.zanshinWorkspaceUpdateStale(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceRemoveCommand(:final int handleId, :final List<String> names, :final bool remove):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceRemoveCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = remove
-                ? repo_ffi_workspace.zanshinWorkspaceRemove(raw, names)
-                : repo_ffi_workspace.zanshinWorkspaceForget(raw, names);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case WorkspaceRenameCommand(:final int handleId, :final String newName):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: WorkspaceRenameCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_workspace.zanshinWorkspaceRename(raw, newName);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case CommitContentsCommand(
-          :final int handleId,
-          :final String operationId,
-          :final List<String> commitIds,
-          :final List<String> extraOperationIds,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: CommitContentsCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_commit_contents.zanshinCommitContents(
-              raw,
-              operationId: operationId,
-              extraOperationIds: extraOperationIds,
-              commitIds: commitIds,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case RevsetCountsCommand(
-          :final int handleId,
-          :final String operationId,
-          :final List<String> expressions,
-          :final int cap,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: RevsetCountsCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            final Uint8List bytes = repo_ffi_revset_search.zanshinRevsetCounts(
-              raw,
-              operationId: operationId,
-              expressions: expressions,
-              cap: cap,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FindChangesCommand(
-          :final int handleId,
-          :final String operationId,
-          :final String expression,
-          :final int limit,
-          :final String shortPrefixes,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FindChangesCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            final Uint8List bytes = repo_ffi_revset_search.zanshinFindChanges(
-              raw,
-              operationId: operationId,
-              expression: expression,
-              limit: limit,
-              shortPrefixes: shortPrefixes,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkCreateCommand(:final int handleId, :final List<String> names, :final String? revision):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkCreateCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkCreate(raw, names, revision: revision);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkDeleteCommand(:final int handleId, :final List<String> names):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkDeleteCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkDelete(raw, names);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkMoveCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final List<String> from,
-          :final String? to,
-          :final bool allowBackwards,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkMoveCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkMove(
-              raw,
-              names,
-              from: from,
-              to: to,
-              allowBackwards: allowBackwards,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkAdvanceCommand(:final int handleId, :final List<String> names, :final String? to):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkAdvanceCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkAdvance(raw, names: names, to: to);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkRenameCommand(
-          :final int handleId,
-          :final String oldName,
-          :final String newName,
-          :final bool overwriteExisting,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkRenameCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkRename(
-              raw,
-              oldName,
-              newName,
-              overwriteExisting: overwriteExisting,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkSetCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final String? revision,
-          :final bool allowBackwards,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkSetCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkSet(
-              raw,
-              names,
-              revision: revision,
-              allowBackwards: allowBackwards,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkForgetCommand(:final int handleId, :final List<String> names, :final bool includeRemotes):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkForgetCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_bookmark_ops.zanshinBookmarkForget(
-              raw,
-              names,
-              includeRemotes: includeRemotes,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case BookmarkTrackCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final List<String> remotes,
-          :final bool untrack,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: BookmarkTrackCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = untrack
-                ? repo_ffi_bookmark_ops.zanshinBookmarkUntrack(raw, names, remotes: remotes)
-                : repo_ffi_bookmark_ops.zanshinBookmarkTrack(raw, names, remotes: remotes);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case TagsCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: TagsCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            responseSP.send((commandId, BufferResult(repo_ffi_tags.zanshinTags(raw))));
-          }
-
-        case TagSetCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final String? revision,
-          :final bool allowMove,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: TagSetCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            final Uint8List bytes = repo_ffi_tags.zanshinTagSet(raw, names, revision: revision, allowMove: allowMove);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case TagUnsignedCommand(:final int handleId, :final String name, :final String? revision):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: TagUnsignedCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            final Uint8List bytes = repo_ffi_tags.zanshinTagUnsigned(raw, name, revision: revision);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case TagDeleteCommand(:final int handleId, :final List<String> names):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: TagDeleteCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            responseSP.send((commandId, BufferResult(repo_ffi_tags.zanshinTagDelete(raw, names))));
-          }
-
-        case TagTrackCommand(
-          :final int handleId,
-          :final List<String> names,
-          :final List<String> remotes,
-          :final bool untrack,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: TagTrackCommand for unknown handleId $handleId');
-            responseSP.send((commandId, BufferResult(_invalidHandleEnvelope(handleId))));
-          } else {
-            final Uint8List bytes = untrack
-                ? repo_ffi_tags.zanshinTagUntrack(raw, names, remotes: remotes)
-                : repo_ffi_tags.zanshinTagTrack(raw, names, remotes: remotes);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileTrackCommand(:final int handleId, :final List<String> paths, :final bool includeIgnored):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileTrackCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file_ops.zanshinFileTrack(raw, paths, includeIgnored: includeIgnored);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileUntrackCommand(:final int handleId, :final List<String> paths):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileUntrackCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file_ops.zanshinFileUntrack(raw, paths);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileChmodCommand(
-          :final int handleId,
-          :final List<String> paths,
-          :final bool executable,
-          :final String? revision,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileChmodCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file_ops.zanshinFileChmod(
-              raw,
-              paths,
-              executable: executable,
-              revision: revision,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileEditCommand(
-          :final int handleId,
-          :final String path,
-          :final Uint8List content,
-          :final String? revision,
-          :final bool restoreDescendants,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileEditCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file_ops.zanshinFileEdit(
-              raw,
-              path,
-              content,
-              revision: revision,
-              restoreDescendants: restoreDescendants,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case FileDeleteCommand(
-          :final int handleId,
-          :final List<String> paths,
-          :final String? revision,
-          :final bool restoreDescendants,
-        ):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: FileDeleteCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_file_ops.zanshinFileDelete(
-              raw,
-              paths,
-              revision: revision,
-              restoreDescendants: restoreDescendants,
-            );
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case SnapshotCommand(:final int handleId):
-          final int? raw = handles[handleId]; // lookup — never remove
-          if (raw == null) {
-            log.warning('Worker: SnapshotCommand for unknown handleId $handleId');
-            final Uint8List errorBytes = _invalidHandleEnvelope(handleId);
-            responseSP.send((commandId, BufferResult(errorBytes)));
-          } else {
-            final Uint8List bytes = repo_ffi_precondition.zanshinSnapshot(raw);
-            responseSP.send((commandId, BufferResult(bytes)));
-          }
-
-        case ConfigListCommand(
-          :final String? workspaceRoot,
-          :final String? name,
-          :final repo_ffi_config.ConfigScope? scope,
-          :final bool includeDefaults,
-          :final bool includeOverridden,
-        ):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigList(
-            workspaceRoot: workspaceRoot,
-            name: name,
-            scope: scope,
-            includeDefaults: includeDefaults,
-            includeOverridden: includeOverridden,
-          );
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigGetCommand(:final String? workspaceRoot, :final String name):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigGet(name, workspaceRoot: workspaceRoot);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigPathCommand(:final String? workspaceRoot, :final repo_ffi_config.ConfigScope scope):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigPath(scope, workspaceRoot: workspaceRoot);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigSetCommand(
-          :final String? workspaceRoot,
-          :final repo_ffi_config.ConfigTarget target,
-          :final String name,
-          :final String value,
-        ):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigSet(
-            target,
-            name,
-            value,
-            workspaceRoot: workspaceRoot,
-          );
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigUnsetCommand(
-          :final String? workspaceRoot,
-          :final repo_ffi_config.ConfigTarget target,
-          :final String name,
-        ):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigUnset(target, name, workspaceRoot: workspaceRoot);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigFileReadCommand(:final String? workspaceRoot, :final repo_ffi_config.ConfigTarget target):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigFileRead(target, workspaceRoot: workspaceRoot);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigFileWriteCommand(:final String? workspaceRoot, :final String path, :final String text):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigFileWrite(path, text, workspaceRoot: workspaceRoot);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigGcListCommand():
-          final Uint8List bytes = repo_ffi_config.zanshinConfigGcList();
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case ConfigGcDeleteCommand(:final List<String> configDirs):
-          final Uint8List bytes = repo_ffi_config.zanshinConfigGcDelete(configDirs);
-          responseSP.send((commandId, BufferResult(bytes)));
-
-        case NetworkCancelCommand(:final int targetCommandId):
-          scheduler.cancel(targetCommandId);
-          responseSP.send((commandId, BufferResult(fbs.EnvelopeObjectBuilder(ok: true).toBytes())));
-
-        case ShutdownCommand():
-          // Story 9.52: every network call is cancelled first, and the repos
-          // are closed only once no helper isolate still uses a session.
-          scheduler.shutDown(() {
-            // Close every repo left open: each join()s its Rust dispatch thread
-            // (AC 8) before the loop below unregisters the sink. Best-effort —
-            // an individual close failure must not abort the shutdown.
-            for (final int raw in handles.values) {
-              try {
-                repo_ffi.zanshinRepoClose(raw);
-              } catch (e) {
-                log.warning('Worker: zanshinRepoClose failed during shutdown: $e');
-              }
-            }
-            handles.clear();
-            sessionToId.clear();
-            closeEventSink();
-            responseSP.send((commandId, BufferResult(fbs.EnvelopeObjectBuilder(ok: true).toBytes())));
-            commandPort.close();
-          });
+        case final RepoLifecycleCommand command:
+          _repoLifecycle(command);
+        case final WorkerControlCommand command:
+          _workerControl(command);
+        case final GraphCommand command:
+          _graph(command);
+        case final RepoViewCommand command:
+          _repoView(command);
+        case final DiffAndResolveCommand command:
+          _diffAndResolve(command);
+        case final OperationLogCommand command:
+          _operationLog(command);
+        case final ChangeMutationCommand command:
+          _changeMutation(command);
+        case final HistoryRewriteCommand command:
+          _historyRewrite(command);
+        case final TreeSelectionCommand command:
+          _treeSelection(command);
+        case final RepoFileCommand command:
+          _repoFile(command);
+        case final GitInteropCommand command:
+          _gitInterop(command);
+        case final NetworkCommand command:
+          _network(command);
+        case final WorkspaceCommand command:
+          _workspace(command);
+        case final BookmarkOpsCommand command:
+          _bookmarkOps(command);
+        case final TagOpsCommand command:
+          _tagOps(command);
+        case final ConfigCommand command:
+          _config(command);
       }
     } catch (e, st) {
-      log.warning('Worker: dispatch error for command $commandId: $e\n$st');
-      responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
+      final int commandId = msg.commandId;
+      _log.warning('Worker: dispatch error for command $commandId: $e\n$st');
+      _reply(commandId, _dispatchErrorEnvelope(e));
     }
   }
 
-  scheduler = _NetworkScheduler(dispatch, (commandId, e) {
-    log.warning('Worker: answering network command $commandId failed: $e');
-    responseSP.send((commandId, BufferResult(_dispatchErrorEnvelope(e))));
-  });
-  commandPort.listen((msg) {
-    if (msg is! WorkerCommand) {
-      log.warning('Worker: received unexpected message type');
+  void _repoLifecycle(RepoLifecycleCommand command) {
+    switch (command) {
+      case final OpenRepoCommand c:
+        _openRepo(c);
+      case final InitRepoCommand c:
+        _initRepo(c);
+      case final CloneRepoCommand c:
+        _cloneRepo(c);
+      case final CloseRepoCommand c:
+        _closeRepo(c);
+      case final DetectRepoCommand c:
+        _detectRepo(c);
+      case final ConvertRepoCommand c:
+        _convertRepo(c);
+    }
+  }
+
+  void _workerControl(WorkerControlCommand command) {
+    switch (command) {
+      case final NetworkCancelCommand c:
+        _networkCancel(c);
+      case final ShutdownCommand c:
+        _shutdown(c);
+    }
+  }
+
+  void _graph(GraphCommand command) {
+    switch (command) {
+      case final GraphTopologyCommand c:
+        _graphTopology(c);
+      case final GraphLayoutCommand c:
+        _graphLayout(c);
+    }
+  }
+
+  void _repoView(RepoViewCommand command) {
+    switch (command) {
+      case final StatusCommand c:
+        _status(c);
+      case final GetChangeCommand c:
+        _getChange(c);
+      case final LogDefaultsCommand c:
+        _logDefaults(c);
+      case final SnapshotCommand c:
+        _snapshot(c);
+      case final CommitContentsCommand c:
+        _commitContents(c);
+      case final RevsetCountsCommand c:
+        _revsetCounts(c);
+      case final FindChangesCommand c:
+        _findChanges(c);
+      case final ShowCommand c:
+        _show(c);
+      case final EvologCommand c:
+        _evolog(c);
+      case final InterdiffCommand c:
+        _interdiff(c);
+    }
+  }
+
+  void _diffAndResolve(DiffAndResolveCommand command) {
+    switch (command) {
+      case final DiffCommand c:
+        _diff(c);
+      case final DiffLinesCommand c:
+        _diffLines(c);
+      case final ResolveListCommand c:
+        _resolveList(c);
+      case final ResolveCommand c:
+        _resolve(c);
+    }
+  }
+
+  void _operationLog(OperationLogCommand command) {
+    switch (command) {
+      case final OpLogCommand c:
+        _opLog(c);
+      case final OpShowCommand c:
+        _opShow(c);
+      case final OpDiffCommand c:
+        _opDiff(c);
+      case final OpAbandonCommand c:
+        _opAbandon(c);
+      case final OpRestoreCommand c:
+        _opRestore(c);
+      case final OpRevertCommand c:
+        _opRevert(c);
+      case final OpIntegrateCommand c:
+        _opIntegrate(c);
+    }
+  }
+
+  void _changeMutation(ChangeMutationCommand command) {
+    switch (command) {
+      case final DescribeCommand c:
+        _describe(c);
+      case final NewChangeCommand c:
+        _newChange(c);
+      case final EditCommand c:
+        _edit(c);
+      case final AbandonCommand c:
+        _abandon(c);
+      case final RedoCommand c:
+        _redo(c);
+      case final UndoCommand c:
+        _undo(c);
+      case final AbsorbCommand c:
+        _absorb(c);
+    }
+  }
+
+  void _historyRewrite(HistoryRewriteCommand command) {
+    switch (command) {
+      case final RebaseCommand c:
+        _rebase(c);
+      case final ParallelizeCommand c:
+        _parallelize(c);
+      case final ArrangeCommand c:
+        _arrange(c);
+      case final SimplifyParentsCommand c:
+        _simplifyParents(c);
+      case final MetaeditCommand c:
+        _metaedit(c);
+      case final DuplicateCommand c:
+        _duplicate(c);
+      case final RevertCommand c:
+        _revert(c);
+      case final DropActionsCommand c:
+        _dropActions(c);
+      case final ChangeActionsCommand c:
+        _changeActions(c);
+      case final MoveWorkingCopyCommand c:
+        _moveWorkingCopy(c);
+      case final MovementTargetsCommand c:
+        _movementTargets(c);
+    }
+  }
+
+  void _treeSelection(TreeSelectionCommand command) {
+    switch (command) {
+      case final RestoreCommand c:
+        _restore(c);
+      case final SquashCommand c:
+        _squash(c);
+      case final SquashPlanCommand c:
+        _squashPlan(c);
+      case final SplitCommand c:
+        _split(c);
+      case final CommitCommand c:
+        _commit(c);
+      case final SelectTreeCommand c:
+        _selectTree(c);
+      case final DiffeditCommand c:
+        _diffedit(c);
+    }
+  }
+
+  void _repoFile(RepoFileCommand command) {
+    switch (command) {
+      case final FileListCommand c:
+        _fileList(c);
+      case final FileShowCommand c:
+        _fileShow(c);
+      case final FileAnnotateCommand c:
+        _fileAnnotate(c);
+      case final FileSearchCommand c:
+        _fileSearch(c);
+      case final FileTrackCommand c:
+        _fileTrack(c);
+      case final FileUntrackCommand c:
+        _fileUntrack(c);
+      case final FileChmodCommand c:
+        _fileChmod(c);
+      case final FileEditCommand c:
+        _fileEdit(c);
+      case final FileDeleteCommand c:
+        _fileDelete(c);
+    }
+  }
+
+  void _gitInterop(GitInteropCommand command) {
+    switch (command) {
+      case final GitImportCommand c:
+        _gitImport(c);
+      case final GitExportCommand c:
+        _gitExport(c);
+      case final GitColocationStatusCommand c:
+        _gitColocationStatus(c);
+      case final GitColocationEnableCommand c:
+        _gitColocationEnable(c);
+      case final GitColocationDisableCommand c:
+        _gitColocationDisable(c);
+      case final GitRemoteAddCommand c:
+        _gitRemoteAdd(c);
+      case final GitRemoteRemoveCommand c:
+        _gitRemoteRemove(c);
+      case final GitRemoteRenameCommand c:
+        _gitRemoteRename(c);
+      case final GitRemoteSetUrlCommand c:
+        _gitRemoteSetUrl(c);
+      case final RemotesCommand c:
+        _remotes(c);
+      case final GitPushRemotesCommand c:
+        _gitPushRemotes(c);
+      case final GitFetchRemotesCommand c:
+        _gitFetchRemotes(c);
+    }
+  }
+
+  void _network(NetworkCommand command) {
+    switch (command) {
+      case final GitFetchCommand c:
+        _gitFetch(c);
+      case final GitRemoteChangesCommand c:
+        _gitRemoteChanges(c);
+      case final GitPushCommand c:
+        _gitPush(c);
+      case final FixCommand c:
+        _fix(c);
+    }
+  }
+
+  void _workspace(WorkspaceCommand command) {
+    switch (command) {
+      case final WorkspaceListCommand c:
+        _workspaceList(c);
+      case final WorkspaceRootCommand c:
+        _workspaceRoot(c);
+      case final WorkspaceAddCommand c:
+        _workspaceAdd(c);
+      case final WorkspaceUpdateStaleCommand c:
+        _workspaceUpdateStale(c);
+      case final WorkspaceRemoveCommand c:
+        _workspaceRemove(c);
+      case final WorkspaceRenameCommand c:
+        _workspaceRename(c);
+    }
+  }
+
+  void _bookmarkOps(BookmarkOpsCommand command) {
+    switch (command) {
+      case final BookmarksCommand c:
+        _bookmarks(c);
+      case final BookmarkCreateCommand c:
+        _bookmarkCreate(c);
+      case final BookmarkDeleteCommand c:
+        _bookmarkDelete(c);
+      case final BookmarkMoveCommand c:
+        _bookmarkMove(c);
+      case final BookmarkAdvanceCommand c:
+        _bookmarkAdvance(c);
+      case final BookmarkRenameCommand c:
+        _bookmarkRename(c);
+      case final BookmarkSetCommand c:
+        _bookmarkSet(c);
+      case final BookmarkForgetCommand c:
+        _bookmarkForget(c);
+      case final BookmarkTrackCommand c:
+        _bookmarkTrack(c);
+    }
+  }
+
+  void _tagOps(TagOpsCommand command) {
+    switch (command) {
+      case final TagsCommand c:
+        _tags(c);
+      case final TagSetCommand c:
+        _tagSet(c);
+      case final TagUnsignedCommand c:
+        _tagUnsigned(c);
+      case final TagDeleteCommand c:
+        _tagDelete(c);
+      case final TagTrackCommand c:
+        _tagTrack(c);
+    }
+  }
+
+  void _config(ConfigCommand command) {
+    switch (command) {
+      case final ConfigListCommand c:
+        _configList(c);
+      case final ConfigGetCommand c:
+        _configGet(c);
+      case final ConfigPathCommand c:
+        _configPath(c);
+      case final ConfigSetCommand c:
+        _configSet(c);
+      case final ConfigUnsetCommand c:
+        _configUnset(c);
+      case final ConfigFileReadCommand c:
+        _configFileRead(c);
+      case final ConfigFileWriteCommand c:
+        _configFileWrite(c);
+      case final ConfigGcListCommand c:
+        _configGcList(c);
+      case final ConfigGcDeleteCommand c:
+        _configGcDelete(c);
+    }
+  }
+
+  /// Answers [commandId] with [bytes] as a [BufferResult].
+  void _reply(int commandId, Uint8List bytes) => _responseSP.send((commandId, BufferResult(bytes)));
+
+  void _answerNetworkError(int commandId, Object e) {
+    _log.warning('Worker: answering network command $commandId failed: $e');
+    _reply(commandId, _dispatchErrorEnvelope(e));
+  }
+
+  /// The raw handle of [handleId], or `null` after answering [commandId] with
+  /// `ffi.invalid_handle`; [command] names the command in the warning.
+  int? _lookUp(int commandId, int handleId, String command) {
+    final int? raw = _handles[handleId]; // lookup — never remove
+    if (raw == null) {
+      _log.warning('Worker: $command for unknown handleId $handleId');
+      _reply(commandId, _invalidHandleEnvelope(handleId));
+    }
+    return raw;
+  }
+
+  /// Runs [call] on the raw handle of [handleId] and answers [commandId] with
+  /// its bytes, or with `ffi.invalid_handle` when the handle is unknown.
+  void _withHandle(int commandId, int handleId, String command, _HandleCall call) {
+    final int? raw = _lookUp(commandId, handleId, command);
+    if (raw != null) {
+      _reply(commandId, call(raw));
+    }
+  }
+
+  void _answerRepoOp(int commandId, Uint8List bytes) =>
+      _replyRepoOp(bytes, commandId, _handles, _sessionToId, _responseSP, _log, () => _nextHandleId++);
+
+  void _openRepo(OpenRepoCommand c) => _answerRepoOp(c.commandId, repo_ffi.zanshinRepoOpen(c.path));
+
+  void _detectRepo(DetectRepoCommand c) => _reply(c.commandId, repo_ffi.zanshinRepoDetect(c.path));
+
+  void _convertRepo(ConvertRepoCommand c) => _answerRepoOp(c.commandId, repo_ffi.zanshinRepoConvert(c.path));
+
+  void _initRepo(InitRepoCommand c) => _answerRepoOp(
+    c.commandId,
+    repo_ffi.zanshinRepoInit(
+      c.path,
+      backend: c.backend,
+      colocate: c.colocate,
+      noColocate: c.noColocate,
+      objectHash: c.objectHash,
+    ),
+  );
+
+  void _cloneRepo(CloneRepoCommand clone) {
+    final int commandId = clone.commandId;
+    // The handle id is reserved and the clone's session id (its token)
+    // mapped BEFORE the helper runs, so its progress reaches main live.
+    final int reserved = _nextHandleId++;
+    _scheduler.run(
+      commandId: commandId,
+      handleId: null,
+      call: (token) {
+        _sessionToId[token] = reserved;
+        _eventSP.send(_NetworkHandleAnnouncement(commandId, reserved));
+        return _cloneOnHelper(clone, token);
+      },
+      reply: (bytes, token) => _answerClone(commandId, reserved, bytes, token),
+      fail: (e, token) {
+        _sessionToId.remove(token);
+        _log.warning('Worker: clone helper failed for command $commandId: $e');
+        _reply(commandId, _dispatchErrorEnvelope(e));
+      },
+    );
+  }
+
+  void _answerClone(int commandId, int reserved, Uint8List bytes, int token) {
+    final env = fbs.Envelope(bytes);
+    if (env.ok && env.dataType == fbs.PayloadTypeId.RepoHandle) {
+      final rh = env.data as fbs.RepoHandle;
+      _handles[reserved] = rh.handle;
+      _sessionToId[rh.sessionId] = reserved;
+      _log.fine('Worker: repo cloned session=${rh.sessionId} → handleId=$reserved');
+      _responseSP.send((commandId, HandleResult(reserved, bytes)));
+    } else {
+      _sessionToId.remove(token);
+      _reply(commandId, bytes);
+    }
+  }
+
+  void _closeRepo(CloseRepoCommand c) {
+    final int commandId = c.commandId;
+    final int handleId = c.handleId;
+    final int? raw = _handles.remove(handleId);
+    _sessionToId.removeWhere((_, id) => id == handleId);
+    if (raw == null) {
+      _log.warning('Worker: CloseRepoCommand for unknown handleId $handleId');
+      _reply(commandId, _invalidHandleEnvelope(handleId));
+    } else {
+      final Uint8List bytes = repo_ffi.zanshinRepoClose(raw);
+      _log.fine('Worker: closed handleId $handleId');
+      _reply(commandId, bytes);
+    }
+  }
+
+  void _networkCancel(NetworkCancelCommand c) {
+    _scheduler.cancel(c.targetCommandId);
+    _reply(c.commandId, fbs.EnvelopeObjectBuilder(ok: true).toBytes());
+  }
+
+  // Story 9.52: every network call is cancelled first, and the repos
+  // are closed only once no helper isolate still uses a session.
+  void _shutdown(ShutdownCommand c) => _scheduler.shutDown(() => _closeEverything(c.commandId));
+
+  void _closeEverything(int commandId) {
+    // Close every repo left open: each join()s its Rust dispatch thread
+    // (AC 8) before the loop below unregisters the sink. Best-effort —
+    // an individual close failure must not abort the shutdown.
+    for (final int raw in _handles.values) {
+      try {
+        repo_ffi.zanshinRepoClose(raw);
+      } catch (e) {
+        _log.warning('Worker: zanshinRepoClose failed during shutdown: $e');
+      }
+    }
+    _handles.clear();
+    _sessionToId.clear();
+    closeEventSink();
+    _reply(commandId, fbs.EnvelopeObjectBuilder(ok: true).toBytes());
+    _commandPort.close();
+  }
+
+  void _graphTopology(GraphTopologyCommand c) {
+    final int commandId = c.commandId;
+    final int? raw = _lookUp(commandId, c.handleId, 'GraphTopologyCommand');
+    if (raw == null) {
       return;
     }
-    scheduler.accept(msg);
-  });
+    final FfiBuffer buf = repo_ffi_graph.zanshinGraphTopology(
+      raw,
+      revset: c.revset,
+      prioritize: c.prioritize,
+      shortPrefixes: c.shortPrefixes,
+      anchors: c.anchors,
+      withTimestamps: c.withTimestamps,
+    );
+    // The ONE copy across the isolate boundary (Story 4.12): out of the native
+    // buffer straight into the transferable, then the native buffer is freed.
+    final TransferableTypedData data;
+    try {
+      data = TransferableTypedData.fromList([buf.bytes]);
+    } finally {
+      buf.dispose();
+    }
+    _responseSP.send((commandId, TransferResult(data)));
+  }
+
+  void _graphLayout(GraphLayoutCommand c) {
+    final int commandId = c.commandId;
+    final int? raw = _lookUp(commandId, c.handleId, 'GraphLayoutCommand');
+    if (raw == null) {
+      return;
+    }
+    final FfiBuffer buf = repo_ffi_graph.zanshinGraphTopology(
+      raw,
+      revset: c.revset,
+      prioritize: c.prioritize,
+      shortPrefixes: c.shortPrefixes,
+      anchors: c.anchors,
+      // Every request: every node's day key needs its time, in both modes.
+      withTimestamps: true,
+    );
+    final TransferableTypedData topology;
+    final ({Uint8List? grid, LayoutContractException? violation}) layout;
+    try {
+      // The ONE copy of the topology across the isolate boundary (Story 4.12's rule), and
+      // the layout over the same native bytes — before the native buffer is freed.
+      topology = TransferableTypedData.fromList([buf.bytes]);
+      layout = layOutTopology(
+        buf.bytes,
+        mode: c.mode,
+        utcOffsetMin: c.utcOffsetMin,
+        stacks: c.stacks,
+        expandedKeys: c.expandedKeys,
+        collapsedKeys: c.collapsedKeys,
+        keepOpenKeys: c.keepOpenKeys,
+      );
+    } finally {
+      buf.dispose();
+    }
+    final Uint8List? grid = layout.grid;
+    _responseSP.send((
+      commandId,
+      GraphLayoutResult(
+        topology: topology,
+        grid: grid == null ? null : TransferableTypedData.fromList([grid]),
+        violation: layout.violation,
+      ),
+    ));
+  }
+
+  /// Runs a network call of [commandId] that holds [handleId] on a helper
+  /// isolate; [what] names the call in the failure warning.
+  void _runOnHelper(int commandId, int handleId, String what, _NetworkCall helper) {
+    _scheduler.run(
+      commandId: commandId,
+      handleId: handleId,
+      call: (token) {
+        _eventSP.send(_NetworkHandleAnnouncement(commandId, handleId));
+        return helper(token);
+      },
+      reply: (bytes, _) => _reply(commandId, bytes),
+      fail: (e, _) {
+        _log.warning('Worker: $what helper failed for command $commandId: $e');
+        _reply(commandId, _dispatchErrorEnvelope(e));
+      },
+    );
+  }
+
+  void _gitFetch(GitFetchCommand fetch) {
+    final int commandId = fetch.commandId;
+    final int handleId = fetch.handleId;
+    final int? raw = _lookUp(commandId, handleId, 'GitFetchCommand');
+    if (raw != null) {
+      _runOnHelper(commandId, handleId, 'fetch', (token) => _fetchOnHelper(raw, fetch, token));
+    }
+  }
+
+  void _gitRemoteChanges(GitRemoteChangesCommand c) {
+    final int commandId = c.commandId;
+    final int handleId = c.handleId;
+    final int? raw = _lookUp(commandId, handleId, 'GitRemoteChangesCommand');
+    if (raw != null) {
+      _runOnHelper(commandId, handleId, 'remote-changes', (token) => _remoteChangesOnHelper(raw, c.remoteName, token));
+    }
+  }
+
+  void _gitPush(GitPushCommand push) {
+    final int commandId = push.commandId;
+    final int handleId = push.handleId;
+    final int? raw = _lookUp(commandId, handleId, 'GitPushCommand');
+    if (raw != null) {
+      _runOnHelper(commandId, handleId, 'push', (token) => _pushOnHelper(raw, push, token));
+    }
+  }
+
+  void _fix(FixCommand fix) {
+    final int commandId = fix.commandId;
+    final int handleId = fix.handleId;
+    final int? raw = _lookUp(commandId, handleId, 'FixCommand');
+    if (raw != null) {
+      _runOnHelper(commandId, handleId, 'fix', (token) => _fixOnHelper(raw, fix, token));
+    }
+  }
+
+  void _configList(ConfigListCommand c) => _reply(
+    c.commandId,
+    repo_ffi_config.zanshinConfigList(
+      workspaceRoot: c.workspaceRoot,
+      name: c.name,
+      scope: c.scope,
+      includeDefaults: c.includeDefaults,
+      includeOverridden: c.includeOverridden,
+    ),
+  );
+
+  void _configSet(ConfigSetCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigSet(c.target, c.name, c.value, workspaceRoot: c.workspaceRoot));
+
+  void _configGet(ConfigGetCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigGet(c.name, workspaceRoot: c.workspaceRoot));
+
+  void _configPath(ConfigPathCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigPath(c.scope, workspaceRoot: c.workspaceRoot));
+
+  void _configUnset(ConfigUnsetCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigUnset(c.target, c.name, workspaceRoot: c.workspaceRoot));
+
+  void _configFileRead(ConfigFileReadCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigFileRead(c.target, workspaceRoot: c.workspaceRoot));
+
+  void _configFileWrite(ConfigFileWriteCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigFileWrite(c.path, c.text, workspaceRoot: c.workspaceRoot));
+
+  void _configGcList(ConfigGcListCommand c) => _reply(c.commandId, repo_ffi_config.zanshinConfigGcList());
+
+  void _configGcDelete(ConfigGcDeleteCommand c) =>
+      _reply(c.commandId, repo_ffi_config.zanshinConfigGcDelete(c.configDirs));
+
+  void _abandon(AbandonCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'AbandonCommand', (raw) => repo_ffi_mutate.zanshinAbandon(raw, c.changeIds));
+
+  void _absorb(AbsorbCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'AbsorbCommand',
+    (raw) => repo_ffi_mutate.zanshinAbsorb(raw, from: c.from, into: c.into, paths: c.paths),
+  );
+
+  void _arrange(ArrangeCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ArrangeCommand',
+    (raw) => repo_ffi_rebase.zanshinArrange(raw, revisions: c.revisions, actions: c.actions),
+  );
+
+  void _bookmarkAdvance(BookmarkAdvanceCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkAdvanceCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkAdvance(raw, names: c.names, to: c.to),
+  );
+
+  void _bookmarkCreate(BookmarkCreateCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkCreateCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkCreate(raw, c.names, revision: c.revision),
+  );
+
+  void _bookmarkDelete(BookmarkDeleteCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkDeleteCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkDelete(raw, c.names),
+  );
+
+  void _bookmarkForget(BookmarkForgetCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkForgetCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkForget(
+      raw,
+      c.names,
+      includeRemotes: c.includeRemotes,
+    ),
+  );
+
+  void _bookmarkMove(BookmarkMoveCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkMoveCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkMove(
+      raw,
+      c.names,
+      from: c.from,
+      to: c.to,
+      allowBackwards: c.allowBackwards,
+    ),
+  );
+
+  void _bookmarkRename(BookmarkRenameCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkRenameCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkRename(
+      raw,
+      c.oldName,
+      c.newName,
+      overwriteExisting: c.overwriteExisting,
+    ),
+  );
+
+  void _bookmarkSet(BookmarkSetCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkSetCommand',
+    (raw) => repo_ffi_bookmark_ops.zanshinBookmarkSet(
+      raw,
+      c.names,
+      revision: c.revision,
+      allowBackwards: c.allowBackwards,
+    ),
+  );
+
+  void _bookmarkTrack(BookmarkTrackCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarkTrackCommand',
+    (raw) => c.untrack
+        ? repo_ffi_bookmark_ops.zanshinBookmarkUntrack(raw, c.names, remotes: c.remotes)
+        : repo_ffi_bookmark_ops.zanshinBookmarkTrack(raw, c.names, remotes: c.remotes),
+  );
+
+  void _bookmarks(BookmarksCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'BookmarksCommand',
+    (raw) => repo_ffi_bookmarks.zanshinBookmarks(
+      raw,
+      names: c.names,
+      revisions: c.revisions,
+      remotes: c.remotes,
+      allRemotes: c.allRemotes,
+      tracked: c.tracked,
+      conflicted: c.conflicted,
+      sort: c.sort,
+    ),
+  );
+
+  void _changeActions(ChangeActionsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ChangeActionsCommand',
+    (raw) => repo_ffi_drop_actions.zanshinChangeActions(raw, c.changeId),
+  );
+
+  void _commit(CommitCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'CommitCommand',
+    (raw) => repo_ffi_commit.zanshinCommit(raw, message: c.message, paths: c.paths, tree: c.tree),
+  );
+
+  void _commitContents(CommitContentsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'CommitContentsCommand',
+    (raw) => repo_ffi_commit_contents.zanshinCommitContents(
+      raw,
+      operationId: c.operationId,
+      extraOperationIds: c.extraOperationIds,
+      commitIds: c.commitIds,
+    ),
+  );
+
+  void _describe(DescribeCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DescribeCommand',
+    (raw) => repo_ffi_mutate.zanshinDescribe(raw, c.changeId, c.description),
+  );
+
+  void _diff(DiffCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DiffCommand',
+    (raw) => repo_ffi_diff.zanshinDiff(
+      raw,
+      revision: c.revision,
+      from: c.from,
+      to: c.to,
+      paths: c.paths,
+      context: c.context,
+      whitespace: c.whitespace,
+      summary: c.summary,
+      interdiff: c.interdiff,
+    ),
+  );
+
+  void _diffLines(DiffLinesCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DiffLinesCommand',
+    (raw) => repo_ffi_diff.zanshinDiffLines(
+      raw,
+      revision: c.revision,
+      from: c.from,
+      to: c.to,
+      interdiff: c.interdiff,
+      path: c.path,
+      whitespace: c.whitespace,
+      start: c.start,
+      end: c.end,
+    ),
+  );
+
+  void _diffedit(DiffeditCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DiffeditCommand',
+    (raw) => repo_ffi_diffedit.zanshinDiffedit(
+      raw,
+      tree: c.tree,
+      right: c.right,
+      revision: c.revision,
+      from: c.from,
+      to: c.to,
+      restoreDescendants: c.restoreDescendants,
+    ),
+  );
+
+  void _dropActions(DropActionsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DropActionsCommand',
+    (raw) => repo_ffi_drop_actions.zanshinDropActions(raw, c.source, c.locations),
+  );
+
+  void _duplicate(DuplicateCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'DuplicateCommand',
+    (raw) => repo_ffi_metaedit_duplicate_fix.zanshinDuplicate(
+      raw,
+      revisions: c.revisions,
+      onto: c.onto,
+      insertAfter: c.insertAfter,
+      insertBefore: c.insertBefore,
+    ),
+  );
+
+  void _edit(EditCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'EditCommand', (raw) => repo_ffi_mutate.zanshinEdit(raw, c.changeId));
+
+  void _evolog(EvologCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'EvologCommand',
+    (raw) => repo_ffi_commit_views.zanshinEvolog(raw, revset: c.revset, limit: c.limit),
+  );
+
+  void _fileAnnotate(FileAnnotateCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileAnnotateCommand',
+    (raw) => repo_ffi_file.zanshinFileAnnotate(raw, path: c.path, revision: c.revision),
+  );
+
+  void _fileChmod(FileChmodCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileChmodCommand',
+    (raw) => repo_ffi_file_ops.zanshinFileChmod(
+      raw,
+      c.paths,
+      executable: c.executable,
+      revision: c.revision,
+    ),
+  );
+
+  void _fileDelete(FileDeleteCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileDeleteCommand',
+    (raw) => repo_ffi_file_ops.zanshinFileDelete(
+      raw,
+      c.paths,
+      revision: c.revision,
+      restoreDescendants: c.restoreDescendants,
+    ),
+  );
+
+  void _fileEdit(FileEditCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileEditCommand',
+    (raw) => repo_ffi_file_ops.zanshinFileEdit(
+      raw,
+      c.path,
+      c.content,
+      revision: c.revision,
+      restoreDescendants: c.restoreDescendants,
+    ),
+  );
+
+  void _fileList(FileListCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileListCommand',
+    (raw) => repo_ffi_file.zanshinFileList(raw, revision: c.revision, paths: c.paths),
+  );
+
+  void _fileSearch(FileSearchCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileSearchCommand',
+    (raw) => repo_ffi_file.zanshinFileSearch(
+      raw,
+      pattern: c.pattern,
+      revision: c.revision,
+      paths: c.paths,
+      nameOnly: c.nameOnly,
+      binary: c.binary,
+    ),
+  );
+
+  void _fileShow(FileShowCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileShowCommand',
+    (raw) => repo_ffi_file.zanshinFileShow(raw, revision: c.revision, paths: c.paths),
+  );
+
+  void _fileTrack(FileTrackCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileTrackCommand',
+    (raw) => repo_ffi_file_ops.zanshinFileTrack(raw, c.paths, includeIgnored: c.includeIgnored),
+  );
+
+  void _fileUntrack(FileUntrackCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FileUntrackCommand',
+    (raw) => repo_ffi_file_ops.zanshinFileUntrack(raw, c.paths),
+  );
+
+  void _findChanges(FindChangesCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'FindChangesCommand',
+    (raw) => repo_ffi_revset_search.zanshinFindChanges(
+      raw,
+      operationId: c.operationId,
+      expression: c.expression,
+      limit: c.limit,
+      shortPrefixes: c.shortPrefixes,
+    ),
+  );
+
+  void _getChange(GetChangeCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GetChangeCommand', (raw) => repo_ffi_change.zanshinChange(raw, c.changeId));
+
+  void _gitColocationDisable(GitColocationDisableCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitColocationDisableCommand', repo_ffi_git.zanshinGitColocationDisable);
+
+  void _gitColocationEnable(GitColocationEnableCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitColocationEnableCommand', repo_ffi_git.zanshinGitColocationEnable);
+
+  void _gitColocationStatus(GitColocationStatusCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitColocationStatusCommand', repo_ffi_git.zanshinGitColocationStatus);
+
+  void _gitExport(GitExportCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitExportCommand', repo_ffi_git.zanshinGitExport);
+
+  void _gitFetchRemotes(GitFetchRemotesCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitFetchRemotesCommand', repo_ffi_remotes.zanshinGitFetchRemotes);
+
+  void _gitImport(GitImportCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitImportCommand', repo_ffi_git.zanshinGitImport);
+
+  void _gitPushRemotes(GitPushRemotesCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'GitPushRemotesCommand', repo_ffi_remotes.zanshinGitPushRemotes);
+
+  void _gitRemoteAdd(GitRemoteAddCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'GitRemoteAddCommand',
+    (raw) => repo_ffi_git.zanshinGitRemoteAdd(raw, name: c.name, url: c.url, pushUrl: c.pushUrl),
+  );
+
+  void _gitRemoteRemove(GitRemoteRemoveCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'GitRemoteRemoveCommand',
+    (raw) => repo_ffi_git.zanshinGitRemoteRemove(raw, c.name),
+  );
+
+  void _gitRemoteRename(GitRemoteRenameCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'GitRemoteRenameCommand',
+    (raw) => repo_ffi_git.zanshinGitRemoteRename(raw, c.oldName, c.newName),
+  );
+
+  void _gitRemoteSetUrl(GitRemoteSetUrlCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'GitRemoteSetUrlCommand',
+    (raw) => repo_ffi_git.zanshinGitRemoteSetUrl(raw, name: c.name, url: c.url, pushUrl: c.pushUrl),
+  );
+
+  void _interdiff(InterdiffCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'InterdiffCommand',
+    (raw) => repo_ffi_commit_views.zanshinInterdiff(raw, from: c.from, to: c.to, paths: c.paths),
+  );
+
+  void _logDefaults(LogDefaultsCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'LogDefaultsCommand', repo_ffi_log_defaults.zanshinLogDefaults);
+
+  void _metaedit(MetaeditCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'MetaeditCommand',
+    (raw) => repo_ffi_metaedit_duplicate_fix.zanshinMetaedit(
+      raw,
+      revisions: c.revisions,
+      updateChangeId: c.updateChangeId,
+      message: c.message,
+      updateAuthorTimestamp: c.updateAuthorTimestamp,
+      updateAuthor: c.updateAuthor,
+      author: c.author,
+      authorTimestamp: c.authorTimestamp,
+      forceRewrite: c.forceRewrite,
+    ),
+  );
+
+  void _moveWorkingCopy(MoveWorkingCopyCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'MoveWorkingCopyCommand',
+    (raw) => repo_ffi_movement.zanshinMoveWorkingCopy(
+      raw,
+      direction: c.direction,
+      offset: c.offset,
+      edit: c.edit,
+      noEdit: c.noEdit,
+      conflict: c.conflict,
+      target: c.target,
+    ),
+  );
+
+  void _movementTargets(MovementTargetsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'MovementTargetsCommand',
+    (raw) => repo_ffi_movement.zanshinMovementTargets(
+      raw,
+      direction: c.direction,
+      offset: c.offset,
+      edit: c.edit,
+      noEdit: c.noEdit,
+      conflict: c.conflict,
+    ),
+  );
+
+  void _newChange(NewChangeCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'NewChangeCommand',
+    (raw) => repo_ffi_mutate.zanshinNewChange(
+      raw,
+      c.parents,
+      insertAfter: c.insertAfter,
+      insertBefore: c.insertBefore,
+      revsets: c.revsets,
+    ),
+  );
+
+  void _opAbandon(OpAbandonCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpAbandonCommand',
+    (raw) => repo_ffi_op_log.zanshinOpAbandon(raw, c.operation),
+  );
+
+  void _opDiff(OpDiffCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpDiffCommand',
+    (raw) => repo_ffi_op_log.zanshinOpDiff(
+      raw,
+      operation: c.operation,
+      from: c.from,
+      to: c.to,
+      showChangesIn: c.showChangesIn,
+    ),
+  );
+
+  void _opIntegrate(OpIntegrateCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpIntegrateCommand',
+    (raw) => repo_ffi_op_log.zanshinOpIntegrate(raw, c.operation),
+  );
+
+  void _opLog(OpLogCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'OpLogCommand', (raw) => repo_ffi_op_log.zanshinOpLog(raw, c.limit));
+
+  void _opRestore(OpRestoreCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpRestoreCommand',
+    (raw) => repo_ffi_op_log.zanshinOpRestore(raw, c.operation, what: c.what),
+  );
+
+  void _opRevert(OpRevertCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpRevertCommand',
+    (raw) => repo_ffi_op_log.zanshinOpRevert(raw, c.operation, what: c.what),
+  );
+
+  void _opShow(OpShowCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'OpShowCommand',
+    (raw) => repo_ffi_op_log.zanshinOpShow(
+      raw,
+      operation: c.operation,
+      showChangesIn: c.showChangesIn,
+    ),
+  );
+
+  void _parallelize(ParallelizeCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ParallelizeCommand',
+    (raw) => repo_ffi_rebase.zanshinParallelize(raw, c.changeIds),
+  );
+
+  void _rebase(RebaseCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'RebaseCommand',
+    (raw) => repo_ffi_rebase.zanshinRebase(
+      raw,
+      branch: c.branch,
+      source: c.source,
+      revisions: c.revisions,
+      onto: c.onto,
+      insertAfter: c.insertAfter,
+      insertBefore: c.insertBefore,
+      skipEmptied: c.skipEmptied,
+      keepDivergent: c.keepDivergent,
+      simplifyParents: c.simplifyParents,
+    ),
+  );
+
+  void _redo(RedoCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'RedoCommand',
+    (raw) => repo_ffi_mutate.zanshinRedo(raw, allowCrossWorkspace: c.allowCrossWorkspace),
+  );
+
+  void _remotes(RemotesCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'RemotesCommand', repo_ffi_remotes.zanshinRemotes);
+
+  void _resolve(ResolveCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ResolveCommand',
+    (raw) => repo_ffi_resolve.zanshinResolve(raw, revision: c.revision, paths: c.paths, tool: c.tool),
+  );
+
+  void _resolveList(ResolveListCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ResolveListCommand',
+    (raw) => repo_ffi_resolve.zanshinResolveList(raw, revision: c.revision, paths: c.paths),
+  );
+
+  void _restore(RestoreCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'RestoreCommand',
+    (raw) => repo_ffi_mutate.zanshinRestore(
+      raw,
+      from: c.from,
+      into: c.into,
+      changesIn: c.changesIn,
+      paths: c.paths,
+      restoreDescendants: c.restoreDescendants,
+      tree: c.tree,
+      right: c.right,
+    ),
+  );
+
+  void _revert(RevertCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'RevertCommand',
+    (raw) => repo_ffi_revert.zanshinRevert(
+      raw,
+      revisions: c.revisions,
+      onto: c.onto,
+      insertAfter: c.insertAfter,
+      insertBefore: c.insertBefore,
+    ),
+  );
+
+  void _revsetCounts(RevsetCountsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'RevsetCountsCommand',
+    (raw) => repo_ffi_revset_search.zanshinRevsetCounts(
+      raw,
+      operationId: c.operationId,
+      expressions: c.expressions,
+      cap: c.cap,
+    ),
+  );
+
+  void _selectTree(SelectTreeCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'SelectTreeCommand',
+    (raw) => repo_ffi_select_tree.zanshinSelectTree(
+      raw,
+      revision: c.revision,
+      left: c.left,
+      files: c.files,
+      from: c.from,
+      verb: c.verb,
+    ),
+  );
+
+  void _show(ShowCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'ShowCommand',
+    (raw) => repo_ffi_commit_views.zanshinShow(raw, revset: c.revset, limit: c.limit),
+  );
+
+  void _simplifyParents(SimplifyParentsCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'SimplifyParentsCommand',
+    (raw) => repo_ffi_rebase.zanshinSimplifyParents(raw, source: c.source, revisions: c.revisions),
+  );
+
+  void _snapshot(SnapshotCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'SnapshotCommand', repo_ffi_precondition.zanshinSnapshot);
+
+  void _split(SplitCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'SplitCommand',
+    (raw) => repo_ffi_squash_split.zanshinSplit(
+      raw,
+      revision: c.revision,
+      paths: c.paths,
+      message: c.message,
+      parallel: c.parallel,
+      onto: c.onto,
+      insertAfter: c.insertAfter,
+      insertBefore: c.insertBefore,
+      editedSelectedDescription: c.editedSelectedDescription,
+      editedRemainingDescription: c.editedRemainingDescription,
+      tree: c.tree,
+    ),
+  );
+
+  void _squash(SquashCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'SquashCommand',
+    (raw) => repo_ffi_squash_split.zanshinSquash(
+      raw,
+      revision: c.revision,
+      from: c.from,
+      into: c.into,
+      paths: c.paths,
+      message: c.message,
+      useDestinationMessage: c.useDestinationMessage,
+      keepEmptied: c.keepEmptied,
+      editedDescription: c.editedDescription,
+      trees: c.trees,
+    ),
+  );
+
+  void _squashPlan(SquashPlanCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'SquashPlanCommand',
+    (raw) => repo_ffi_squash_split.zanshinSquashPlan(
+      raw,
+      revision: c.revision,
+      from: c.from,
+      into: c.into,
+      paths: c.paths,
+      message: c.message,
+      useDestinationMessage: c.useDestinationMessage,
+      keepEmptied: c.keepEmptied,
+      trees: c.trees,
+    ),
+  );
+
+  void _status(StatusCommand c) => _withHandle(c.commandId, c.handleId, 'StatusCommand', repo_ffi_status.zanshinStatus);
+
+  void _tagDelete(TagDeleteCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'TagDeleteCommand', (raw) => repo_ffi_tags.zanshinTagDelete(raw, c.names));
+
+  void _tagSet(TagSetCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'TagSetCommand',
+    (raw) => repo_ffi_tags.zanshinTagSet(raw, c.names, revision: c.revision, allowMove: c.allowMove),
+  );
+
+  void _tagTrack(TagTrackCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'TagTrackCommand',
+    (raw) => c.untrack
+        ? repo_ffi_tags.zanshinTagUntrack(raw, c.names, remotes: c.remotes)
+        : repo_ffi_tags.zanshinTagTrack(raw, c.names, remotes: c.remotes),
+  );
+
+  void _tagUnsigned(TagUnsignedCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'TagUnsignedCommand',
+    (raw) => repo_ffi_tags.zanshinTagUnsigned(raw, c.name, revision: c.revision),
+  );
+
+  void _tags(TagsCommand c) => _withHandle(c.commandId, c.handleId, 'TagsCommand', repo_ffi_tags.zanshinTags);
+
+  void _undo(UndoCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'UndoCommand',
+    (raw) => repo_ffi_mutate.zanshinUndo(
+      raw,
+      allowCrossWorkspace: c.allowCrossWorkspace,
+    ),
+  );
+
+  void _workspaceAdd(WorkspaceAddCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'WorkspaceAddCommand',
+    (raw) => repo_ffi_workspace.zanshinWorkspaceAdd(
+      raw,
+      destination: c.destination,
+      name: c.name,
+      revisions: c.revisions,
+      messageParagraphs: c.messageParagraphs,
+      colocate: c.colocate,
+      sparse: c.sparse,
+    ),
+  );
+
+  void _workspaceList(WorkspaceListCommand c) =>
+      _withHandle(c.commandId, c.handleId, 'WorkspaceListCommand', repo_ffi_workspace.zanshinWorkspaceList);
+
+  void _workspaceRemove(WorkspaceRemoveCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'WorkspaceRemoveCommand',
+    (raw) => c.remove
+        ? repo_ffi_workspace.zanshinWorkspaceRemove(raw, c.names)
+        : repo_ffi_workspace.zanshinWorkspaceForget(raw, c.names),
+  );
+
+  void _workspaceRename(WorkspaceRenameCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'WorkspaceRenameCommand',
+    (raw) => repo_ffi_workspace.zanshinWorkspaceRename(raw, c.newName),
+  );
+
+  void _workspaceRoot(WorkspaceRootCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'WorkspaceRootCommand',
+    (raw) => repo_ffi_workspace.zanshinWorkspaceRoot(raw, name: c.name),
+  );
+
+  void _workspaceUpdateStale(WorkspaceUpdateStaleCommand c) => _withHandle(
+    c.commandId,
+    c.handleId,
+    'WorkspaceUpdateStaleCommand',
+    repo_ffi_workspace.zanshinWorkspaceUpdateStale,
+  );
 }
 
 /// The `internal.dispatch_error` envelope the worker answers a command with

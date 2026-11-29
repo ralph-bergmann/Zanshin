@@ -46,8 +46,88 @@ abstract interface class HandleScopedCommand {
   int get handleId;
 }
 
+/// Opens, creates, detects, converts or closes a repository (`ffi/repo.dart`).
+sealed class RepoLifecycleCommand extends WorkerCommand {
+  const RepoLifecycleCommand({required super.commandId});
+}
+
+/// Controls the worker itself: cancels a network call or shuts the worker down.
+sealed class WorkerControlCommand extends WorkerCommand {
+  const WorkerControlCommand({required super.commandId});
+}
+
+/// Reads the commit graph and lays it out (`ffi/graph_topology_view.dart`).
+sealed class GraphCommand extends WorkerCommand {
+  const GraphCommand({required super.commandId});
+}
+
+/// Reads a view of the repository: status, a change, commits, revset searches and log defaults.
+sealed class RepoViewCommand extends WorkerCommand {
+  const RepoViewCommand({required super.commandId});
+}
+
+/// Diffs trees and lists or resolves conflicts (`ffi/diff.dart`, `ffi/resolve_list.dart`).
+sealed class DiffAndResolveCommand extends WorkerCommand {
+  const DiffAndResolveCommand({required super.commandId});
+}
+
+/// Reads or changes the operation log (`ffi/operation.dart`).
+sealed class OperationLogCommand extends WorkerCommand {
+  const OperationLogCommand({required super.commandId});
+}
+
+/// Describes, creates, edits or abandons changes, or undoes and redoes operations (`ffi/mutation_result.dart`).
+sealed class ChangeMutationCommand extends WorkerCommand {
+  const ChangeMutationCommand({required super.commandId});
+}
+
+/// Rewrites history: rebase, metaedit, duplicate, revert, drop and movement verbs.
+sealed class HistoryRewriteCommand extends WorkerCommand {
+  const HistoryRewriteCommand({required super.commandId});
+}
+
+/// Moves a selection of a tree between commits: restore, squash, split, commit, diffedit (`ffi/selected_tree.dart`).
+sealed class TreeSelectionCommand extends WorkerCommand {
+  const TreeSelectionCommand({required super.commandId});
+}
+
+/// Reads or changes files in a revision (`ffi/file.dart`, `ffi/file_ops.dart`).
+sealed class RepoFileCommand extends WorkerCommand {
+  const RepoFileCommand({required super.commandId});
+}
+
+/// Imports, exports and colocates git state, and lists or edits git remotes (`ffi/git.dart`, `ffi/remote.dart`).
+sealed class GitInteropCommand extends WorkerCommand {
+  const GitInteropCommand({required super.commandId});
+}
+
+/// Runs on a helper isolate, holding its handle until it finishes: fetch, push, the remote-change poll and `fix`.
+sealed class NetworkCommand extends WorkerCommand {
+  const NetworkCommand({required super.commandId});
+}
+
+/// Lists, adds, updates, removes or renames workspaces (`ffi/workspace.dart`).
+sealed class WorkspaceCommand extends WorkerCommand {
+  const WorkspaceCommand({required super.commandId});
+}
+
+/// Lists or changes bookmarks (`ffi/bookmark.dart`, `ffi/bookmark_ops.dart`).
+sealed class BookmarkOpsCommand extends WorkerCommand {
+  const BookmarkOpsCommand({required super.commandId});
+}
+
+/// Lists or changes tags (`ffi/tag.dart`).
+sealed class TagOpsCommand extends WorkerCommand {
+  const TagOpsCommand({required super.commandId});
+}
+
+/// Reads or writes jj configuration; needs no open repository (`ffi/config.dart`).
+sealed class ConfigCommand extends WorkerCommand {
+  const ConfigCommand({required super.commandId});
+}
+
 /// Open an existing jj repository at [path].
-final class OpenRepoCommand extends WorkerCommand {
+final class OpenRepoCommand extends RepoLifecycleCommand {
   const OpenRepoCommand({required super.commandId, required this.path});
 
   /// Filesystem path of the jj repository root.
@@ -56,7 +136,7 @@ final class OpenRepoCommand extends WorkerCommand {
 
 /// Initialise a new jj repository at [path] — `jj git init` for [backend]
 /// `1`, a native workspace for `0` (Story 9.20 adds the CLI's flags).
-final class InitRepoCommand extends WorkerCommand {
+final class InitRepoCommand extends RepoLifecycleCommand {
   const InitRepoCommand({
     required super.commandId,
     required this.path,
@@ -84,7 +164,7 @@ final class InitRepoCommand extends WorkerCommand {
 
 /// Clone the Git repository at [source] into [destination] — the CLI's
 /// `jj git clone` (Story 9.20).
-final class CloneRepoCommand extends WorkerCommand {
+final class CloneRepoCommand extends RepoLifecycleCommand {
   const CloneRepoCommand({
     required super.commandId,
     required this.source,
@@ -130,7 +210,7 @@ final class CloneRepoCommand extends WorkerCommand {
 ///
 /// An unknown or already-closed [handleId] is rejected by the worker as
 /// `ffi.invalid_handle` (Model A — no use-after-free is possible).
-final class CloseRepoCommand extends WorkerCommand implements HandleScopedCommand {
+final class CloseRepoCommand extends RepoLifecycleCommand implements HandleScopedCommand {
   const CloseRepoCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id previously assigned by the worker on open/init/clone.
@@ -143,7 +223,7 @@ final class CloseRepoCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_status`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<Status>` bytes.
-final class StatusCommand extends WorkerCommand implements HandleScopedCommand {
+final class StatusCommand extends RepoViewCommand implements HandleScopedCommand {
   const StatusCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -157,7 +237,7 @@ final class StatusCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinBookmarks(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<Bookmarks>` bytes.
-final class BookmarksCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarksCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarksCommand({
     required super.commandId,
     required this.handleId,
@@ -201,7 +281,7 @@ final class BookmarksCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_remotes(handle)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<Remotes>` bytes.
-final class RemotesCommand extends WorkerCommand implements HandleScopedCommand {
+final class RemotesCommand extends GitInteropCommand implements HandleScopedCommand {
   const RemotesCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -215,7 +295,7 @@ final class RemotesCommand extends WorkerCommand implements HandleScopedCommand 
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_git_push_remotes(handle)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<GitPushRemotes>` bytes.
-final class GitPushRemotesCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitPushRemotesCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitPushRemotesCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -229,7 +309,7 @@ final class GitPushRemotesCommand extends WorkerCommand implements HandleScopedC
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_git_fetch_remotes(handle)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<GitFetchRemotes>` bytes.
-final class GitFetchRemotesCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitFetchRemotesCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitFetchRemotesCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -243,7 +323,7 @@ final class GitFetchRemotesCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_log_defaults(handle)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<LogDefaults>` bytes.
-final class LogDefaultsCommand extends WorkerCommand implements HandleScopedCommand {
+final class LogDefaultsCommand extends RepoViewCommand implements HandleScopedCommand {
   const LogDefaultsCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -256,7 +336,7 @@ final class LogDefaultsCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_op_log(handle, limit)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<OpLog>` bytes.
-final class OpLogCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpLogCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpLogCommand({
     required super.commandId,
     required this.handleId,
@@ -277,7 +357,7 @@ final class OpLogCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshin_change`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<Change>` bytes.
-final class GetChangeCommand extends WorkerCommand implements HandleScopedCommand {
+final class GetChangeCommand extends RepoViewCommand implements HandleScopedCommand {
   const GetChangeCommand({
     required super.commandId,
     required this.handleId,
@@ -300,7 +380,7 @@ final class GetChangeCommand extends WorkerCommand implements HandleScopedComman
 /// envelope ONCE into a `TransferableTypedData`, frees the native buffer, and
 /// replies with a `TransferResult` — the one command whose reply is not a
 /// `BufferResult` copy (an unknown handle still replies `BufferResult`).
-final class GraphTopologyCommand extends WorkerCommand implements HandleScopedCommand {
+final class GraphTopologyCommand extends GraphCommand implements HandleScopedCommand {
   const GraphTopologyCommand({
     required super.commandId,
     required this.handleId,
@@ -343,7 +423,7 @@ final class GraphTopologyCommand extends WorkerCommand implements HandleScopedCo
 /// the grid ONCE each into a `TransferableTypedData`, frees the native buffer, and replies with a
 /// `GraphLayoutResult` (an unknown handle still replies `BufferResult`). Nothing is kept in the
 /// worker between commands (ADR-0002).
-final class GraphLayoutCommand extends WorkerCommand implements HandleScopedCommand {
+final class GraphLayoutCommand extends GraphCommand implements HandleScopedCommand {
   const GraphLayoutCommand({
     required super.commandId,
     required this.handleId,
@@ -400,7 +480,7 @@ final class GraphLayoutCommand extends WorkerCommand implements HandleScopedComm
 ///
 /// Handle-free: the worker calls `zanshinRepoDetect` directly and replies with
 /// a `BufferResult` carrying the FlatBuffers `Envelope<RepoDetect>` bytes.
-final class DetectRepoCommand extends WorkerCommand {
+final class DetectRepoCommand extends RepoLifecycleCommand {
   const DetectRepoCommand({required super.commandId, required this.path});
 
   /// Filesystem path to classify.
@@ -413,7 +493,7 @@ final class DetectRepoCommand extends WorkerCommand {
 /// the returned handle in its Model-A table and replies with a `HandleResult`.
 /// A failed conversion is not rolled back; its error names what it left
 /// (Story 9.57).
-final class ConvertRepoCommand extends WorkerCommand {
+final class ConvertRepoCommand extends RepoLifecycleCommand {
   const ConvertRepoCommand({required super.commandId, required this.path});
 
   /// Filesystem path of the Git repository to convert.
@@ -426,7 +506,7 @@ final class ConvertRepoCommand extends WorkerCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinDescribe(raw, changeId, description)`, and replies
 /// with a `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class DescribeCommand extends WorkerCommand implements HandleScopedCommand {
+final class DescribeCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const DescribeCommand({
     required super.commandId,
     required this.handleId,
@@ -455,7 +535,7 @@ final class DescribeCommand extends WorkerCommand implements HandleScopedCommand
 /// remove), calls `zanshinNewChange(raw, parents, insertAfter:, insertBefore:,
 /// revsets:)`, and replies with a `BufferResult` carrying the FlatBuffers
 /// `Envelope<MutationResult>` bytes.
-final class NewChangeCommand extends WorkerCommand implements HandleScopedCommand {
+final class NewChangeCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const NewChangeCommand({
     required super.commandId,
     required this.handleId,
@@ -489,7 +569,7 @@ final class NewChangeCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinEdit(raw, changeId)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class EditCommand extends WorkerCommand implements HandleScopedCommand {
+final class EditCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const EditCommand({
     required super.commandId,
     required this.handleId,
@@ -509,7 +589,7 @@ final class EditCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinAbandon(raw, changeIds)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class AbandonCommand extends WorkerCommand implements HandleScopedCommand {
+final class AbandonCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const AbandonCommand({
     required super.commandId,
     required this.handleId,
@@ -530,7 +610,7 @@ final class AbandonCommand extends WorkerCommand implements HandleScopedCommand 
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinUndo(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class UndoCommand extends WorkerCommand implements HandleScopedCommand {
+final class UndoCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const UndoCommand({
     required super.commandId,
     required this.handleId,
@@ -552,7 +632,7 @@ final class UndoCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinRedo(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class RedoCommand extends WorkerCommand implements HandleScopedCommand {
+final class RedoCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const RedoCommand({required super.commandId, required this.handleId, required this.allowCrossWorkspace});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -569,7 +649,7 @@ final class RedoCommand extends WorkerCommand implements HandleScopedCommand {
 ///
 /// The worker calls `zanshinOpShow(raw, …)` and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<OpShow>` bytes.
-final class OpShowCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpShowCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpShowCommand({
     required super.commandId,
     required this.handleId,
@@ -593,7 +673,7 @@ final class OpShowCommand extends WorkerCommand implements HandleScopedCommand {
 ///
 /// The worker calls `zanshinOpDiff(raw, …)` and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<OpDiffResult>` bytes.
-final class OpDiffCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpDiffCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpDiffCommand({
     required super.commandId,
     required this.handleId,
@@ -625,7 +705,7 @@ final class OpDiffCommand extends WorkerCommand implements HandleScopedCommand {
 ///
 /// The worker calls `zanshinOpAbandon(raw, …)` and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<OpAbandonResult>` bytes.
-final class OpAbandonCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpAbandonCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpAbandonCommand({required super.commandId, required this.handleId, required this.operation});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -641,7 +721,7 @@ final class OpAbandonCommand extends WorkerCommand implements HandleScopedComman
 ///
 /// The worker calls `zanshinOpRestore(raw, …)` and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class OpRestoreCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpRestoreCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpRestoreCommand({
     required super.commandId,
     required this.handleId,
@@ -665,7 +745,7 @@ final class OpRestoreCommand extends WorkerCommand implements HandleScopedComman
 ///
 /// The worker calls `zanshinOpRevert(raw, …)` and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class OpRevertCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpRevertCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpRevertCommand({
     required super.commandId,
     required this.handleId,
@@ -689,7 +769,7 @@ final class OpRevertCommand extends WorkerCommand implements HandleScopedCommand
 ///
 /// The worker calls `zanshinOpIntegrate(raw, …)` and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<OpIntegrateResult>` bytes.
-final class OpIntegrateCommand extends WorkerCommand implements HandleScopedCommand {
+final class OpIntegrateCommand extends OperationLogCommand implements HandleScopedCommand {
   const OpIntegrateCommand({required super.commandId, required this.handleId, required this.operation});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -710,7 +790,7 @@ final class OpIntegrateCommand extends WorkerCommand implements HandleScopedComm
 /// `Envelope<GitFetchResult>` bytes.
 /// Progress rides the same process-global event sink `WatcherEvent` already
 /// uses, tagged with the handle's `session_id`.
-final class GitFetchCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitFetchCommand extends NetworkCommand implements HandleScopedCommand {
   const GitFetchCommand({
     required super.commandId,
     required this.handleId,
@@ -738,7 +818,7 @@ final class GitFetchCommand extends WorkerCommand implements HandleScopedCommand
 /// a helper isolate (Story 9.52) while later commands for the same handle wait,
 /// and replies with a `BufferResult` carrying the FlatBuffers
 /// `Envelope<RemoteChanges>` bytes. No snapshot, no operation, no progress.
-final class GitRemoteChangesCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitRemoteChangesCommand extends NetworkCommand implements HandleScopedCommand {
   const GitRemoteChangesCommand({
     required super.commandId,
     required this.handleId,
@@ -761,7 +841,7 @@ final class GitRemoteChangesCommand extends WorkerCommand implements HandleScope
 /// remove), runs `zanshinGitPush(raw, …)` on a helper isolate (Story 9.52)
 /// while later commands for the same handle wait, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<GitPushResult>` bytes.
-final class GitPushCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitPushCommand extends NetworkCommand implements HandleScopedCommand {
   const GitPushCommand({
     required super.commandId,
     required this.handleId,
@@ -842,7 +922,7 @@ final class GitPushCommand extends WorkerCommand implements HandleScopedCommand 
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinRestore(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class RestoreCommand extends WorkerCommand implements HandleScopedCommand {
+final class RestoreCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const RestoreCommand({
     required super.commandId,
     required this.handleId,
@@ -891,7 +971,7 @@ final class RestoreCommand extends WorkerCommand implements HandleScopedCommand 
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinAbsorb(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<AbsorbResult>` bytes.
-final class AbsorbCommand extends WorkerCommand implements HandleScopedCommand {
+final class AbsorbCommand extends ChangeMutationCommand implements HandleScopedCommand {
   const AbsorbCommand({
     required super.commandId,
     required this.handleId,
@@ -921,7 +1001,7 @@ final class AbsorbCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinFileList(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<FileList>` bytes.
-final class FileListCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileListCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileListCommand({
     required super.commandId,
     required this.handleId,
@@ -947,7 +1027,7 @@ final class FileListCommand extends WorkerCommand implements HandleScopedCommand
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinFileShow(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<FileContents>` bytes.
-final class FileShowCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileShowCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileShowCommand({
     required super.commandId,
     required this.handleId,
@@ -973,7 +1053,7 @@ final class FileShowCommand extends WorkerCommand implements HandleScopedCommand
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinFileAnnotate(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<FileAnnotation>` bytes.
-final class FileAnnotateCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileAnnotateCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileAnnotateCommand({
     required super.commandId,
     required this.handleId,
@@ -998,7 +1078,7 @@ final class FileAnnotateCommand extends WorkerCommand implements HandleScopedCom
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinFileSearch(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<FileSearch>` bytes.
-final class FileSearchCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileSearchCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileSearchCommand({
     required super.commandId,
     required this.handleId,
@@ -1036,7 +1116,7 @@ final class FileSearchCommand extends WorkerCommand implements HandleScopedComma
 /// calls `zanshinGitImport(raw)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<GitImportResult>` bytes. Takes no arguments — the CLI's
 /// own `jj git import` has none either.
-final class GitImportCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitImportCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitImportCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1050,7 +1130,7 @@ final class GitImportCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinGitExport(raw)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<GitExportResult>` bytes.
-final class GitExportCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitExportCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitExportCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1063,7 +1143,7 @@ final class GitExportCommand extends WorkerCommand implements HandleScopedComman
 ///
 /// The worker calls `zanshinGitColocationStatus(raw)` and replies with a
 /// `BufferResult` carrying the `Envelope<GitColocationStatus>` bytes.
-final class GitColocationStatusCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitColocationStatusCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitColocationStatusCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1076,7 +1156,7 @@ final class GitColocationStatusCommand extends WorkerCommand implements HandleSc
 ///
 /// The worker calls `zanshinGitColocationEnable(raw)` and replies with a
 /// `BufferResult` carrying the `Envelope<GitColocationResult>` bytes.
-final class GitColocationEnableCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitColocationEnableCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitColocationEnableCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1089,7 +1169,7 @@ final class GitColocationEnableCommand extends WorkerCommand implements HandleSc
 ///
 /// The worker calls `zanshinGitColocationDisable(raw)` and replies with a
 /// `BufferResult` carrying the `Envelope<GitColocationResult>` bytes.
-final class GitColocationDisableCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitColocationDisableCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitColocationDisableCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1103,7 +1183,7 @@ final class GitColocationDisableCommand extends WorkerCommand implements HandleS
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinGitRemoteAdd(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<MutationResult>` bytes.
-final class GitRemoteAddCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitRemoteAddCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitRemoteAddCommand({
     required super.commandId,
     required this.handleId,
@@ -1132,7 +1212,7 @@ final class GitRemoteAddCommand extends WorkerCommand implements HandleScopedCom
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinGitRemoteRemove(raw, name)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class GitRemoteRemoveCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitRemoteRemoveCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitRemoteRemoveCommand({
     required super.commandId,
     required this.handleId,
@@ -1154,7 +1234,7 @@ final class GitRemoteRemoveCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinGitRemoteRename(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class GitRemoteRenameCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitRemoteRenameCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitRemoteRenameCommand({
     required super.commandId,
     required this.handleId,
@@ -1181,7 +1261,7 @@ final class GitRemoteRenameCommand extends WorkerCommand implements HandleScoped
 /// calls `zanshinGitRemoteSetUrl(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes. This verb never
 /// writes an operation.
-final class GitRemoteSetUrlCommand extends WorkerCommand implements HandleScopedCommand {
+final class GitRemoteSetUrlCommand extends GitInteropCommand implements HandleScopedCommand {
   const GitRemoteSetUrlCommand({
     required super.commandId,
     required this.handleId,
@@ -1210,7 +1290,7 @@ final class GitRemoteSetUrlCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinShow(raw, …)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<ShowView>` bytes.
-final class ShowCommand extends WorkerCommand implements HandleScopedCommand {
+final class ShowCommand extends RepoViewCommand implements HandleScopedCommand {
   const ShowCommand({
     required super.commandId,
     required this.handleId,
@@ -1238,7 +1318,7 @@ final class ShowCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinEvolog(raw, …)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<EvologView>` bytes.
-final class EvologCommand extends WorkerCommand implements HandleScopedCommand {
+final class EvologCommand extends RepoViewCommand implements HandleScopedCommand {
   const EvologCommand({
     required super.commandId,
     required this.handleId,
@@ -1265,7 +1345,7 @@ final class EvologCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinInterdiff(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<InterdiffView>` bytes.
-final class InterdiffCommand extends WorkerCommand implements HandleScopedCommand {
+final class InterdiffCommand extends RepoViewCommand implements HandleScopedCommand {
   const InterdiffCommand({
     required super.commandId,
     required this.handleId,
@@ -1301,7 +1381,7 @@ final class InterdiffCommand extends WorkerCommand implements HandleScopedComman
 /// calls `zanshinWorkspaceList(raw)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<WorkspaceList>` bytes. No argument field: the CLI
 /// verb takes none.
-final class WorkspaceListCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceListCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceListCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1315,7 +1395,7 @@ final class WorkspaceListCommand extends WorkerCommand implements HandleScopedCo
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinWorkspaceRoot(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<WorkspaceRoot>` bytes.
-final class WorkspaceRootCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceRootCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceRootCommand({
     required super.commandId,
     required this.handleId,
@@ -1338,7 +1418,7 @@ final class WorkspaceRootCommand extends WorkerCommand implements HandleScopedCo
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinWorkspaceAdd(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<WorkspaceAddResult>` bytes.
-final class WorkspaceAddCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceAddCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceAddCommand({
     required super.commandId,
     required this.handleId,
@@ -1381,7 +1461,7 @@ final class WorkspaceAddCommand extends WorkerCommand implements HandleScopedCom
 /// calls `zanshinWorkspaceForget` or `zanshinWorkspaceRemove`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<WorkspaceRemoveResult>`
 /// bytes.
-final class WorkspaceRemoveCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceRemoveCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceRemoveCommand({
     required super.commandId,
     required this.handleId,
@@ -1406,7 +1486,7 @@ final class WorkspaceRemoveCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinWorkspaceRename(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class WorkspaceRenameCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceRenameCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceRenameCommand({
     required super.commandId,
     required this.handleId,
@@ -1428,7 +1508,7 @@ final class WorkspaceRenameCommand extends WorkerCommand implements HandleScoped
 /// calls `zanshinWorkspaceUpdateStale(raw)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<StaleRecovery>` bytes. No argument field:
 /// the CLI verb takes none.
-final class WorkspaceUpdateStaleCommand extends WorkerCommand implements HandleScopedCommand {
+final class WorkspaceUpdateStaleCommand extends WorkspaceCommand implements HandleScopedCommand {
   const WorkspaceUpdateStaleCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1444,7 +1524,7 @@ final class WorkspaceUpdateStaleCommand extends WorkerCommand implements HandleS
 /// calls `zanshinCommitContents(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<CommitContents>` bytes. It runs no pre-verb
 /// snapshot, so `lastPrecondition` is left untouched.
-final class CommitContentsCommand extends WorkerCommand implements HandleScopedCommand {
+final class CommitContentsCommand extends RepoViewCommand implements HandleScopedCommand {
   const CommitContentsCommand({
     required super.commandId,
     required this.handleId,
@@ -1475,7 +1555,7 @@ final class CommitContentsCommand extends WorkerCommand implements HandleScopedC
 /// `zanshinRevsetCounts(raw, …)`, and replies with a `BufferResult` carrying
 /// the `Envelope<RevsetCounts>` bytes. It runs no pre-verb snapshot, so
 /// `lastPrecondition` is left untouched.
-final class RevsetCountsCommand extends WorkerCommand implements HandleScopedCommand {
+final class RevsetCountsCommand extends RepoViewCommand implements HandleScopedCommand {
   const RevsetCountsCommand({
     required super.commandId,
     required this.handleId,
@@ -1505,7 +1585,7 @@ final class RevsetCountsCommand extends WorkerCommand implements HandleScopedCom
 /// `zanshinFindChanges(raw, …)`, and replies with a `BufferResult` carrying
 /// the `Envelope<FoundChanges>` bytes. It runs no pre-verb snapshot, so
 /// `lastPrecondition` is left untouched.
-final class FindChangesCommand extends WorkerCommand implements HandleScopedCommand {
+final class FindChangesCommand extends RepoViewCommand implements HandleScopedCommand {
   const FindChangesCommand({
     required super.commandId,
     required this.handleId,
@@ -1538,7 +1618,7 @@ final class FindChangesCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkCreate(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkCreateCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkCreateCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkCreateCommand({
     required super.commandId,
     required this.handleId,
@@ -1566,7 +1646,7 @@ final class BookmarkCreateCommand extends WorkerCommand implements HandleScopedC
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkDelete(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkDeleteCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkDeleteCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkDeleteCommand({
     required super.commandId,
     required this.handleId,
@@ -1589,7 +1669,7 @@ final class BookmarkDeleteCommand extends WorkerCommand implements HandleScopedC
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkMove(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkMoveCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkMoveCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkMoveCommand({
     required super.commandId,
     required this.handleId,
@@ -1622,7 +1702,7 @@ final class BookmarkMoveCommand extends WorkerCommand implements HandleScopedCom
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkAdvance(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkAdvanceCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkAdvanceCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkAdvanceCommand({
     required super.commandId,
     required this.handleId,
@@ -1647,7 +1727,7 @@ final class BookmarkAdvanceCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkRename(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkRenameCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkRenameCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkRenameCommand({
     required super.commandId,
     required this.handleId,
@@ -1676,7 +1756,7 @@ final class BookmarkRenameCommand extends WorkerCommand implements HandleScopedC
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkSet(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkSetCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkSetCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkSetCommand({
     required super.commandId,
     required this.handleId,
@@ -1705,7 +1785,7 @@ final class BookmarkSetCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkForget(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkForgetCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkForgetCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkForgetCommand({
     required super.commandId,
     required this.handleId,
@@ -1731,7 +1811,7 @@ final class BookmarkForgetCommand extends WorkerCommand implements HandleScopedC
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinBookmarkTrack` or `zanshinBookmarkUntrack`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class BookmarkTrackCommand extends WorkerCommand implements HandleScopedCommand {
+final class BookmarkTrackCommand extends BookmarkOpsCommand implements HandleScopedCommand {
   const BookmarkTrackCommand({
     required super.commandId,
     required this.handleId,
@@ -1760,7 +1840,7 @@ final class BookmarkTrackCommand extends WorkerCommand implements HandleScopedCo
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTags(raw)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<Tags>` bytes.
-final class TagsCommand extends WorkerCommand implements HandleScopedCommand {
+final class TagsCommand extends TagOpsCommand implements HandleScopedCommand {
   const TagsCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1774,7 +1854,7 @@ final class TagsCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTagSet(raw, …)`, and replies with a `BufferResult` carrying the
 /// FlatBuffers `Envelope<MutationResult>` bytes.
-final class TagSetCommand extends WorkerCommand implements HandleScopedCommand {
+final class TagSetCommand extends TagOpsCommand implements HandleScopedCommand {
   const TagSetCommand({
     required super.commandId,
     required this.handleId,
@@ -1804,7 +1884,7 @@ final class TagSetCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTagUnsigned(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<UnsignedCommits>` bytes.
-final class TagUnsignedCommand extends WorkerCommand implements HandleScopedCommand {
+final class TagUnsignedCommand extends TagOpsCommand implements HandleScopedCommand {
   const TagUnsignedCommand({
     required super.commandId,
     required this.handleId,
@@ -1829,7 +1909,7 @@ final class TagUnsignedCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTagDelete(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<MutationResult>` bytes.
-final class TagDeleteCommand extends WorkerCommand implements HandleScopedCommand {
+final class TagDeleteCommand extends TagOpsCommand implements HandleScopedCommand {
   const TagDeleteCommand({required super.commandId, required this.handleId, required this.names});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -1847,7 +1927,7 @@ final class TagDeleteCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinTagTrack` or `zanshinTagUntrack`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class TagTrackCommand extends WorkerCommand implements HandleScopedCommand {
+final class TagTrackCommand extends TagOpsCommand implements HandleScopedCommand {
   const TagTrackCommand({
     required super.commandId,
     required this.handleId,
@@ -1876,7 +1956,7 @@ final class TagTrackCommand extends WorkerCommand implements HandleScopedCommand
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinFileTrack(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<TrackResult>` bytes.
-final class FileTrackCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileTrackCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileTrackCommand({
     required super.commandId,
     required this.handleId,
@@ -1902,7 +1982,7 @@ final class FileTrackCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinFileUntrack(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<UntrackResult>` bytes.
-final class FileUntrackCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileUntrackCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileUntrackCommand({
     required super.commandId,
     required this.handleId,
@@ -1924,7 +2004,7 @@ final class FileUntrackCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinFileChmod(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<MutationResult>` bytes.
-final class FileChmodCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileChmodCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileChmodCommand({
     required super.commandId,
     required this.handleId,
@@ -1953,7 +2033,7 @@ final class FileChmodCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinFileEdit(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<MutationResult>` bytes.
-final class FileEditCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileEditCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileEditCommand({
     required super.commandId,
     required this.handleId,
@@ -1987,7 +2067,7 @@ final class FileEditCommand extends WorkerCommand implements HandleScopedCommand
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinFileDelete(raw, …)`, and replies with a `BufferResult` carrying
 /// the FlatBuffers `Envelope<MutationResult>` bytes.
-final class FileDeleteCommand extends WorkerCommand implements HandleScopedCommand {
+final class FileDeleteCommand extends RepoFileCommand implements HandleScopedCommand {
   const FileDeleteCommand({
     required super.commandId,
     required this.handleId,
@@ -2017,7 +2097,7 @@ final class FileDeleteCommand extends WorkerCommand implements HandleScopedComma
 /// The worker looks up the raw handle in its Model-A table (read — never remove),
 /// calls `zanshinSnapshot(raw)`, and replies with a `BufferResult` carrying an
 /// ok `Envelope` with NO `data` and the report in `Envelope.precondition`.
-final class SnapshotCommand extends WorkerCommand implements HandleScopedCommand {
+final class SnapshotCommand extends RepoViewCommand implements HandleScopedCommand {
   const SnapshotCommand({required super.commandId, required this.handleId});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -2033,7 +2113,7 @@ final class SnapshotCommand extends WorkerCommand implements HandleScopedCommand
 // adapter and replies with a `BufferResult` carrying the envelope bytes.
 
 /// `jj config list` — see `ZanshinWorker.configList`.
-final class ConfigListCommand extends WorkerCommand {
+final class ConfigListCommand extends ConfigCommand {
   const ConfigListCommand({
     required super.commandId,
     required this.workspaceRoot,
@@ -2060,7 +2140,7 @@ final class ConfigListCommand extends WorkerCommand {
 }
 
 /// `jj config get NAME` — see `ZanshinWorker.configGet`.
-final class ConfigGetCommand extends WorkerCommand {
+final class ConfigGetCommand extends ConfigCommand {
   const ConfigGetCommand({required super.commandId, required this.workspaceRoot, required this.name});
 
   /// The workspace root; `null` = no workspace.
@@ -2071,7 +2151,7 @@ final class ConfigGetCommand extends WorkerCommand {
 }
 
 /// `jj config path` — see `ZanshinWorker.configPath`.
-final class ConfigPathCommand extends WorkerCommand {
+final class ConfigPathCommand extends ConfigCommand {
   const ConfigPathCommand({required super.commandId, required this.workspaceRoot, required this.scope});
 
   /// The workspace root; `null` = no workspace.
@@ -2082,7 +2162,7 @@ final class ConfigPathCommand extends WorkerCommand {
 }
 
 /// `jj config set` — see `ZanshinWorker.configSet`.
-final class ConfigSetCommand extends WorkerCommand {
+final class ConfigSetCommand extends ConfigCommand {
   const ConfigSetCommand({
     required super.commandId,
     required this.workspaceRoot,
@@ -2105,7 +2185,7 @@ final class ConfigSetCommand extends WorkerCommand {
 }
 
 /// `jj config unset` — see `ZanshinWorker.configUnset`.
-final class ConfigUnsetCommand extends WorkerCommand {
+final class ConfigUnsetCommand extends ConfigCommand {
   const ConfigUnsetCommand({
     required super.commandId,
     required this.workspaceRoot,
@@ -2124,7 +2204,7 @@ final class ConfigUnsetCommand extends WorkerCommand {
 }
 
 /// `jj config edit`, half 1 — see `ZanshinWorker.configFileRead`.
-final class ConfigFileReadCommand extends WorkerCommand {
+final class ConfigFileReadCommand extends ConfigCommand {
   const ConfigFileReadCommand({
     required super.commandId,
     required this.workspaceRoot,
@@ -2139,7 +2219,7 @@ final class ConfigFileReadCommand extends WorkerCommand {
 }
 
 /// `jj config edit`, half 2 — see `ZanshinWorker.configFileWrite`.
-final class ConfigFileWriteCommand extends WorkerCommand {
+final class ConfigFileWriteCommand extends ConfigCommand {
   const ConfigFileWriteCommand({
     required super.commandId,
     required this.workspaceRoot,
@@ -2158,12 +2238,12 @@ final class ConfigFileWriteCommand extends WorkerCommand {
 }
 
 /// `jj config gc`, half 1 — see `ZanshinWorker.configGcList`.
-final class ConfigGcListCommand extends WorkerCommand {
+final class ConfigGcListCommand extends ConfigCommand {
   const ConfigGcListCommand({required super.commandId});
 }
 
 /// `jj config gc`, half 2 — see `ZanshinWorker.configGcDelete`.
-final class ConfigGcDeleteCommand extends WorkerCommand {
+final class ConfigGcDeleteCommand extends ConfigCommand {
   const ConfigGcDeleteCommand({required super.commandId, required this.configDirs});
 
   /// The config directories to delete.
@@ -2176,7 +2256,7 @@ final class ConfigGcDeleteCommand extends WorkerCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinSquash(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class SquashCommand extends WorkerCommand implements HandleScopedCommand {
+final class SquashCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const SquashCommand({
     required super.commandId,
     required this.handleId,
@@ -2231,7 +2311,7 @@ final class SquashCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinSquashPlan(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<SquashPlan>` bytes.
-final class SquashPlanCommand extends WorkerCommand implements HandleScopedCommand {
+final class SquashPlanCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const SquashPlanCommand({
     required super.commandId,
     required this.handleId,
@@ -2281,7 +2361,7 @@ final class SquashPlanCommand extends WorkerCommand implements HandleScopedComma
 /// remove), calls `zanshinDropActions(raw, source, locations)`, and replies
 /// with a `BufferResult` carrying the FlatBuffers `Envelope<DropActions>`
 /// bytes.
-final class DropActionsCommand extends WorkerCommand implements HandleScopedCommand {
+final class DropActionsCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const DropActionsCommand({
     required super.commandId,
     required this.handleId,
@@ -2306,7 +2386,7 @@ final class DropActionsCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinChangeActions(raw, changeId)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<ChangeActions>` bytes.
-final class ChangeActionsCommand extends WorkerCommand implements HandleScopedCommand {
+final class ChangeActionsCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const ChangeActionsCommand({
     required super.commandId,
     required this.handleId,
@@ -2327,7 +2407,7 @@ final class ChangeActionsCommand extends WorkerCommand implements HandleScopedCo
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinSplit(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<SplitResult>` bytes.
-final class SplitCommand extends WorkerCommand implements HandleScopedCommand {
+final class SplitCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const SplitCommand({
     required super.commandId,
     required this.handleId,
@@ -2386,7 +2466,7 @@ final class SplitCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinCommit(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class CommitCommand extends WorkerCommand implements HandleScopedCommand {
+final class CommitCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const CommitCommand({
     required super.commandId,
     required this.handleId,
@@ -2417,7 +2497,7 @@ final class CommitCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinSelectTree(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<SelectedTree>` bytes.
-final class SelectTreeCommand extends WorkerCommand implements HandleScopedCommand {
+final class SelectTreeCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const SelectTreeCommand({
     required super.commandId,
     required this.handleId,
@@ -2457,7 +2537,7 @@ final class SelectTreeCommand extends WorkerCommand implements HandleScopedComma
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinDiff(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<Diff>` bytes.
-final class DiffCommand extends WorkerCommand implements HandleScopedCommand {
+final class DiffCommand extends DiffAndResolveCommand implements HandleScopedCommand {
   const DiffCommand({
     required super.commandId,
     required this.handleId,
@@ -2508,7 +2588,7 @@ final class DiffCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinDiffLines(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<DiffLines>` bytes.
-final class DiffLinesCommand extends WorkerCommand implements HandleScopedCommand {
+final class DiffLinesCommand extends DiffAndResolveCommand implements HandleScopedCommand {
   const DiffLinesCommand({
     required super.commandId,
     required this.handleId,
@@ -2557,7 +2637,7 @@ final class DiffLinesCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinResolveList(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<ResolveList>` bytes.
-final class ResolveListCommand extends WorkerCommand implements HandleScopedCommand {
+final class ResolveListCommand extends DiffAndResolveCommand implements HandleScopedCommand {
   const ResolveListCommand({
     required super.commandId,
     required this.handleId,
@@ -2582,7 +2662,7 @@ final class ResolveListCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinResolve(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class ResolveCommand extends WorkerCommand implements HandleScopedCommand {
+final class ResolveCommand extends DiffAndResolveCommand implements HandleScopedCommand {
   const ResolveCommand({
     required super.commandId,
     required this.handleId,
@@ -2612,7 +2692,7 @@ final class ResolveCommand extends WorkerCommand implements HandleScopedCommand 
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinDiffedit(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class DiffeditCommand extends WorkerCommand implements HandleScopedCommand {
+final class DiffeditCommand extends TreeSelectionCommand implements HandleScopedCommand {
   const DiffeditCommand({
     required super.commandId,
     required this.handleId,
@@ -2654,7 +2734,7 @@ final class DiffeditCommand extends WorkerCommand implements HandleScopedCommand
 /// call still queued behind its handle starts with a cancelled token, and a
 /// finished or unknown target is a no-op. The worker acks with an ok envelope
 /// once it has processed the cancel.
-final class NetworkCancelCommand extends WorkerCommand {
+final class NetworkCancelCommand extends WorkerControlCommand {
   const NetworkCancelCommand({required super.commandId, required this.targetCommandId});
 
   /// The `commandId` of the network call to cancel.
@@ -2667,7 +2747,7 @@ final class NetworkCancelCommand extends WorkerCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinRebase(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class RebaseCommand extends WorkerCommand implements HandleScopedCommand {
+final class RebaseCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const RebaseCommand({
     required super.commandId,
     required this.handleId,
@@ -2720,7 +2800,7 @@ final class RebaseCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinParallelize(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class ParallelizeCommand extends WorkerCommand implements HandleScopedCommand {
+final class ParallelizeCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const ParallelizeCommand({required super.commandId, required this.handleId, required this.changeIds});
 
   /// Opaque dense handle id assigned by the worker on open/init/clone.
@@ -2737,7 +2817,7 @@ final class ParallelizeCommand extends WorkerCommand implements HandleScopedComm
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinArrange(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class ArrangeCommand extends WorkerCommand implements HandleScopedCommand {
+final class ArrangeCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const ArrangeCommand({
     required super.commandId,
     required this.handleId,
@@ -2763,7 +2843,7 @@ final class ArrangeCommand extends WorkerCommand implements HandleScopedCommand 
 /// remove), calls `zanshinSimplifyParents(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<SimplifyParentsResult>`
 /// bytes.
-final class SimplifyParentsCommand extends WorkerCommand implements HandleScopedCommand {
+final class SimplifyParentsCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const SimplifyParentsCommand({
     required super.commandId,
     required this.handleId,
@@ -2789,7 +2869,7 @@ final class SimplifyParentsCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinMetaedit(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class MetaeditCommand extends WorkerCommand implements HandleScopedCommand {
+final class MetaeditCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const MetaeditCommand({
     required super.commandId,
     required this.handleId,
@@ -2838,7 +2918,7 @@ final class MetaeditCommand extends WorkerCommand implements HandleScopedCommand
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinMoveWorkingCopy(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class MoveWorkingCopyCommand extends WorkerCommand implements HandleScopedCommand {
+final class MoveWorkingCopyCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const MoveWorkingCopyCommand({
     required super.commandId,
     required this.handleId,
@@ -2879,7 +2959,7 @@ final class MoveWorkingCopyCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinMovementTargets(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MovementTargets>` bytes.
-final class MovementTargetsCommand extends WorkerCommand implements HandleScopedCommand {
+final class MovementTargetsCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const MovementTargetsCommand({
     required super.commandId,
     required this.handleId,
@@ -2916,7 +2996,7 @@ final class MovementTargetsCommand extends WorkerCommand implements HandleScoped
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinDuplicate(raw, …)`, and replies with a
 /// `BufferResult` carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class DuplicateCommand extends WorkerCommand implements HandleScopedCommand {
+final class DuplicateCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const DuplicateCommand({
     required super.commandId,
     required this.handleId,
@@ -2949,7 +3029,7 @@ final class DuplicateCommand extends WorkerCommand implements HandleScopedComman
 /// The worker looks up the raw handle in its Model-A table (read — never
 /// remove), calls `zanshinRevert(raw, …)`, and replies with a `BufferResult`
 /// carrying the FlatBuffers `Envelope<MutationResult>` bytes.
-final class RevertCommand extends WorkerCommand implements HandleScopedCommand {
+final class RevertCommand extends HistoryRewriteCommand implements HandleScopedCommand {
   const RevertCommand({
     required super.commandId,
     required this.handleId,
@@ -2984,7 +3064,7 @@ final class RevertCommand extends WorkerCommand implements HandleScopedCommand {
 /// like the network calls (a tool may run long; `NetworkCancelCommand` cancels
 /// it), and replies with a `BufferResult` carrying the FlatBuffers
 /// `Envelope<FixResult>` bytes. Later commands for [handleId] wait for it.
-final class FixCommand extends WorkerCommand implements HandleScopedCommand {
+final class FixCommand extends NetworkCommand implements HandleScopedCommand {
   const FixCommand({
     required super.commandId,
     required this.handleId,
@@ -3016,6 +3096,6 @@ final class FixCommand extends WorkerCommand implements HandleScopedCommand {
 /// The worker closes every repo left in its handle table (joining each
 /// session's Rust dispatch thread), unregisters the event sink, closes the
 /// `NativeCallable`, and acks — in that order (see `ZanshinWorker.close`).
-final class ShutdownCommand extends WorkerCommand {
+final class ShutdownCommand extends WorkerControlCommand {
   const ShutdownCommand({required super.commandId});
 }

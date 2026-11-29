@@ -358,15 +358,42 @@ void main() {
   group('adapter argument guards', () {
     test('every string argument of the push adapter is checked before the FFI call', () {
       const nul = 'a\u0000b';
-      expect(() => zanshinGitPush(0, remotes: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, bookmarks: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, tags: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, revisions: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, changes: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, named: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, options: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, trackBookmarks: const [nul]), throwsArgumentError);
-      expect(() => zanshinGitPush(0, trackTags: const [nul]), throwsArgumentError);
+      expect(
+        () => zanshinGitPush(0, remotes: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'remotes')),
+      );
+      expect(
+        () => zanshinGitPush(0, bookmarks: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'bookmarks')),
+      );
+      expect(
+        () => zanshinGitPush(0, tags: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'tags')),
+      );
+      expect(
+        () => zanshinGitPush(0, revisions: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'revisions')),
+      );
+      expect(
+        () => zanshinGitPush(0, changes: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'changes')),
+      );
+      expect(
+        () => zanshinGitPush(0, named: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'named')),
+      );
+      expect(
+        () => zanshinGitPush(0, options: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'options')),
+      );
+      expect(
+        () => zanshinGitPush(0, trackBookmarks: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'trackBookmarks')),
+      );
+      expect(
+        () => zanshinGitPush(0, trackTags: const [nul]),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'trackTags')),
+      );
     });
 
     test('init and clone check their arguments before the FFI call', () {

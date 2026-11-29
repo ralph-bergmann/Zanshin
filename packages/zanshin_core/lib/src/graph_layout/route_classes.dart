@@ -46,6 +46,253 @@ double _min(double a, double b) => a < b ? a : b;
 
 double _max(double a, double b) => a > b ? a : b;
 
+/// The indexes 0 ..< [length], in order.
+Int32List _identity(int length) {
+  final out = Int32List(length);
+  for (var i = 0; i < length; i++) {
+    out[i] = i;
+  }
+  return out;
+}
+
+/// Throws [ArgumentError] when the node arrays or the edge arrays differ in length or [unit] ≤ 0.
+void _checkLengths(
+  Int32List nodeRows,
+  Int32List nodeCols,
+  int unit,
+  Int32List edgeFroms,
+  Int32List edgeTos,
+  Uint8List edgeKinds,
+) {
+  final int n = nodeRows.length;
+  final int e = edgeFroms.length;
+  if (nodeCols.length != n) {
+    throw ArgumentError('nodeCols has ${nodeCols.length} entries, nodeRows $n');
+  }
+  if (edgeTos.length != e || edgeKinds.length != e) {
+    throw ArgumentError('edge arrays differ in length: ${edgeFroms.length}, ${edgeTos.length}, ${edgeKinds.length}');
+  }
+  if (unit <= 0) {
+    throw ArgumentError.value(unit, 'unit', 'must be positive');
+  }
+}
+
+/// The largest visible row (0 for none) and column (−1 for none); throws [ArgumentError] for a visible node with a
+/// negative column.
+(int, int) _visibleExtent(Int32List nodeRows, Int32List nodeCols) {
+  var maxRow = 0;
+  var maxCol = -1;
+  for (var i = 0; i < nodeRows.length; i++) {
+    final int row = nodeRows[i];
+    if (row < 0) {
+      continue;
+    }
+    final int col = nodeCols[i];
+    if (col < 0) {
+      throw ArgumentError('node $i is visible (row $row) with column $col');
+    }
+    if (row > maxRow) {
+      maxRow = row;
+    }
+    if (col > maxCol) {
+      maxCol = col;
+    }
+  }
+  return (maxRow, maxCol);
+}
+
+/// Throws [ArgumentError] when an edge names a node out of range or a hidden one.
+void _checkEdges(Int32List nodeRows, Int32List edgeFroms, Int32List edgeTos) {
+  final int n = nodeRows.length;
+  for (var k = 0; k < edgeFroms.length; k++) {
+    final int p = edgeFroms[k];
+    final int c = edgeTos[k];
+    if (p < 0 || p >= n || c < 0 || c >= n) {
+      throw ArgumentError('edge $k ($p → $c) names a node outside [0, $n)');
+    }
+    if (nodeRows[p] < 0 || nodeRows[c] < 0) {
+      throw ArgumentError('edge $k ($p → $c) touches a hidden node');
+    }
+  }
+}
+
+/// The column CSR offsets ([columns] + 1) of the visible nodes; the last one is the number of visible nodes.
+Int32List _columnStarts(Int32List nodeRows, Int32List nodeCols, int columns) {
+  final columnStarts = Int32List(columns + 1);
+  for (var i = 0; i < nodeRows.length; i++) {
+    if (nodeRows[i] >= 0) {
+      columnStarts[nodeCols[i] + 1]++;
+    }
+  }
+  for (var c = 0; c < columns; c++) {
+    columnStarts[c + 1] += columnStarts[c];
+  }
+  return columnStarts;
+}
+
+/// Every one of the [visible] nodes, by column, then by row ascending.
+Int32List _columnNodes(Int32List nodeRows, Int32List nodeCols, int visible) {
+  final int n = nodeRows.length;
+  final columnNodes = Int32List(visible);
+  final colKey = Int64List(n);
+  var v = 0;
+  for (var i = 0; i < n; i++) {
+    if (nodeRows[i] >= 0) {
+      columnNodes[v++] = i;
+      colKey[i] = nodeCols[i];
+    }
+  }
+  sortIndicesStable(columnNodes, colKey, second: nodeRows);
+  return columnNodes;
+}
+
+/// The CSR offsets (one per node, + 1) of the edges per node, where [ends] names each edge's node.
+Int32List _edgeStarts(Int32List ends, int n) {
+  final starts = Int32List(n + 1);
+  for (var k = 0; k < ends.length; k++) {
+    starts[ends[k] + 1]++;
+  }
+  for (var i = 0; i < n; i++) {
+    starts[i + 1] += starts[i];
+  }
+  return starts;
+}
+
+/// The edges per node in edge order, for the CSR offsets [starts] of [_edgeStarts] over [ends].
+Int32List _edgesByNode(Int32List ends, Int32List starts) {
+  final edges = Int32List(ends.length);
+  final fill = Int32List.fromList(starts);
+  for (var k = 0; k < ends.length; k++) {
+    edges[fill[ends[k]]++] = k;
+  }
+  return edges;
+}
+
+/// Sets [firstParents] for each edge that is its child's first in-edge, and [goesOn] for its parent where that
+/// child sits in the parent's column.
+void _markFirstParents(
+  Int32List edgeFroms,
+  Int32List edgeTos,
+  Int32List nodeCols,
+  Int32List inStarts,
+  Int32List inEdges,
+  Uint8List firstParents,
+  Uint8List goesOn,
+) {
+  for (var k = 0; k < edgeFroms.length; k++) {
+    if (inEdges[inStarts[edgeTos[k]]] == k) {
+      firstParents[k] = 1;
+      if (nodeCols[edgeFroms[k]] == nodeCols[edgeTos[k]]) {
+        goesOn[edgeFroms[k]] = 1;
+      }
+    }
+  }
+}
+
+/// Per node in [columnNodes] (of [n] nodes), its index there.
+Int32List _positionsIn(Int32List columnNodes, int n) {
+  final columnPos = Int32List(n);
+  for (var q = 0; q < columnNodes.length; q++) {
+    columnPos[columnNodes[q]] = q;
+  }
+  return columnPos;
+}
+
+/// Each edge's entry slot and `deep` flag: the Indirect edges into a single-parent node (by [parentCounts]; a node at
+/// or past its length is not) with ≥ 2 of them share one.
+(Int32List, Uint8List) _entrySlots(
+  Int32List parentCounts,
+  int n,
+  Int32List inStarts,
+  Int32List inEdges,
+  Uint8List edgeKinds,
+) {
+  final Int32List slots = _identity(inEdges.length);
+  final deep = Uint8List(inEdges.length);
+  final int counted = parentCounts.length < n ? parentCounts.length : n;
+  for (var c = 0; c < counted; c++) {
+    if (parentCounts[c] == 1) {
+      _shareIndirectSlot(c, inStarts, inEdges, edgeKinds, slots, deep);
+    }
+  }
+  return (slots, deep);
+}
+
+/// Gives the Indirect in-edges of node [c] one shared slot (its first one's) and the `deep` flag, when it has ≥ 2.
+void _shareIndirectSlot(
+  int c,
+  Int32List inStarts,
+  Int32List inEdges,
+  Uint8List edgeKinds,
+  Int32List slots,
+  Uint8List deep,
+) {
+  var rep = -1;
+  var indirect = 0;
+  for (int q = inStarts[c]; q < inStarts[c + 1]; q++) {
+    final int k = inEdges[q];
+    if (edgeKinds[k] == GraphGridView.edgeKindIndirect) {
+      if (rep < 0) {
+        rep = k;
+      }
+      indirect++;
+    }
+  }
+  if (indirect < 2) {
+    return;
+  }
+  for (int q = inStarts[c]; q < inStarts[c + 1]; q++) {
+    final int k = inEdges[q];
+    if (edgeKinds[k] == GraphGridView.edgeKindIndirect) {
+      slots[k] = rep;
+      deep[k] = 1;
+    }
+  }
+}
+
+/// Finds the root of run [r] in the union-find forest [root], compressing the path to it.
+int _findRoot(Int32List root, int r) {
+  var x = r;
+  while (root[x] != x) {
+    x = root[x];
+  }
+  final top = x;
+  x = r;
+  while (root[x] != top) {
+    final int next = root[x];
+    root[x] = top;
+    x = next;
+  }
+  return top;
+}
+
+/// Joins the trees of runs [s] and [other] in the union-find forest [root].
+void _union(Int32List root, int s, int other) {
+  final int rs = _findRoot(root, s);
+  final int ro = _findRoot(root, other);
+  if (rs != ro) {
+    root[rs] = ro;
+  }
+}
+
+/// The [values] at the indexes [order], in that order.
+Float64List _floatsByOrder(Float64List values, Int32List order) {
+  final out = Float64List(order.length);
+  for (var q = 0; q < order.length; q++) {
+    out[q] = values[order[q]];
+  }
+  return out;
+}
+
+/// The [values] at the indexes [order], in that order.
+Int32List _intsByOrder(Int32List values, Int32List order) {
+  final out = Int32List(order.length);
+  for (var q = 0; q < order.length; q++) {
+    out[q] = values[order[q]];
+  }
+  return out;
+}
+
 /// The per-layout stage of the line router (docs/graph-layout.md §14.2), in grid units with no card
 /// size: per column its visible nodes by row, per node its place in that list and whether its branch
 /// goes on, per layout edge its entry slot, its `deep` flag and whether it is its child's first
@@ -94,138 +341,30 @@ final class RouteClasses {
     required Uint8List edgeKinds,
     required Int32List parentCounts,
   }) {
+    _checkLengths(nodeRows, nodeCols, unit, edgeFroms, edgeTos, edgeKinds);
     final int n = nodeRows.length;
     final int e = edgeFroms.length;
-    if (nodeCols.length != n) {
-      throw ArgumentError('nodeCols has ${nodeCols.length} entries, nodeRows $n');
-    }
-    if (edgeTos.length != e || edgeKinds.length != e) {
-      throw ArgumentError('edge arrays differ in length: ${edgeFroms.length}, ${edgeTos.length}, ${edgeKinds.length}');
-    }
-    if (unit <= 0) {
-      throw ArgumentError.value(unit, 'unit', 'must be positive');
-    }
-    var maxRow = 0;
-    var maxCol = -1;
-    for (var i = 0; i < n; i++) {
-      final int row = nodeRows[i];
-      if (row < 0) {
-        continue;
-      }
-      final int col = nodeCols[i];
-      if (col < 0) {
-        throw ArgumentError('node $i is visible (row $row) with column $col');
-      }
-      if (row > maxRow) {
-        maxRow = row;
-      }
-      if (col > maxCol) {
-        maxCol = col;
-      }
-    }
-    for (var k = 0; k < e; k++) {
-      final int p = edgeFroms[k];
-      final int c = edgeTos[k];
-      if (p < 0 || p >= n || c < 0 || c >= n) {
-        throw ArgumentError('edge $k ($p → $c) names a node outside [0, $n)');
-      }
-      if (nodeRows[p] < 0 || nodeRows[c] < 0) {
-        throw ArgumentError('edge $k ($p → $c) touches a hidden node');
-      }
-    }
+    final (int maxRow, int maxCol) = _visibleExtent(nodeRows, nodeCols);
+    _checkEdges(nodeRows, edgeFroms, edgeTos);
     final int columns = maxCol + 1;
 
     // Per column its visible nodes by row (a CSR over columns).
-    final columnStarts = Int32List(columns + 1);
-    var visible = 0;
-    for (var i = 0; i < n; i++) {
-      if (nodeRows[i] >= 0) {
-        columnStarts[nodeCols[i] + 1]++;
-        visible++;
-      }
-    }
-    for (var c = 0; c < columns; c++) {
-      columnStarts[c + 1] += columnStarts[c];
-    }
-    final columnNodes = Int32List(visible);
-    final colKey = Int64List(n);
-    var v = 0;
-    for (var i = 0; i < n; i++) {
-      if (nodeRows[i] >= 0) {
-        columnNodes[v++] = i;
-        colKey[i] = nodeCols[i];
-      }
-    }
-    sortIndicesStable(columnNodes, colKey, second: nodeRows);
-    final columnPos = Int32List(n);
-    for (var q = 0; q < visible; q++) {
-      columnPos[columnNodes[q]] = q;
-    }
+    final Int32List columnStarts = _columnStarts(nodeRows, nodeCols, columns);
+    final int visible = columnStarts[columns];
+    final Int32List columnNodes = _columnNodes(nodeRows, nodeCols, visible);
+    final Int32List columnPos = _positionsIn(columnNodes, n);
 
     // In- and out-edges per node, in edge order (CSR).
-    final inStarts = Int32List(n + 1);
-    final outStarts = Int32List(n + 1);
-    for (var k = 0; k < e; k++) {
-      inStarts[edgeTos[k] + 1]++;
-      outStarts[edgeFroms[k] + 1]++;
-    }
-    for (var i = 0; i < n; i++) {
-      inStarts[i + 1] += inStarts[i];
-      outStarts[i + 1] += outStarts[i];
-    }
-    final inEdges = Int32List(e);
-    final outEdges = Int32List(e);
-    final inFill = Int32List.fromList(inStarts);
-    final outFill = Int32List.fromList(outStarts);
-    for (var k = 0; k < e; k++) {
-      inEdges[inFill[edgeTos[k]]++] = k;
-      outEdges[outFill[edgeFroms[k]]++] = k;
-    }
+    final Int32List inStarts = _edgeStarts(edgeTos, n);
+    final Int32List outStarts = _edgeStarts(edgeFroms, n);
+    final Int32List inEdges = _edgesByNode(edgeTos, inStarts);
+    final Int32List outEdges = _edgesByNode(edgeFroms, outStarts);
 
     final firstParents = Uint8List(e);
     final goesOn = Uint8List(n);
-    for (var k = 0; k < e; k++) {
-      if (inEdges[inStarts[edgeTos[k]]] == k) {
-        firstParents[k] = 1;
-        if (nodeCols[edgeFroms[k]] == nodeCols[edgeTos[k]]) {
-          goesOn[edgeFroms[k]] = 1;
-        }
-      }
-    }
+    _markFirstParents(edgeFroms, edgeTos, nodeCols, inStarts, inEdges, firstParents, goesOn);
 
-    // Entry slots: the Indirect edges into a single-parent node with ≥ 2 of them share one.
-    final slots = Int32List(e);
-    final deep = Uint8List(e);
-    for (var k = 0; k < e; k++) {
-      slots[k] = k;
-    }
-    final int counted = parentCounts.length < n ? parentCounts.length : n;
-    for (var c = 0; c < counted; c++) {
-      if (parentCounts[c] != 1) {
-        continue;
-      }
-      var rep = -1;
-      var indirect = 0;
-      for (int q = inStarts[c]; q < inStarts[c + 1]; q++) {
-        final int k = inEdges[q];
-        if (edgeKinds[k] == GraphGridView.edgeKindIndirect) {
-          if (rep < 0) {
-            rep = k;
-          }
-          indirect++;
-        }
-      }
-      if (indirect < 2) {
-        continue;
-      }
-      for (int q = inStarts[c]; q < inStarts[c + 1]; q++) {
-        final int k = inEdges[q];
-        if (edgeKinds[k] == GraphGridView.edgeKindIndirect) {
-          slots[k] = rep;
-          deep[k] = 1;
-        }
-      }
-    }
+    final (Int32List slots, Uint8List deep) = _entrySlots(parentCounts, n, inStarts, inEdges, edgeKinds);
 
     return RouteClasses._(
       nodeRows: nodeRows,
@@ -472,28 +611,33 @@ final class RouteGeometry {
       }
     }
     for (var h = hFrom; h < hTo; h++) {
-      final double hy = horizontalYs[h];
-      final double ha = horizontalLefts[h];
-      final double hb = horizontalRights[h];
-      final int he = horizontalEdges[h];
-      for (var c = 0; c < count; c++) {
-        final int q = candidates[c];
-        final double vx = verticalXs[q];
-        final double va = verticalTops[q];
-        final double vb = verticalBottoms[q];
-        if (!(vx > ha + _crossMargin && vx < hb - _crossMargin && hy > va + _crossMargin && hy < vb - _crossMargin)) {
-          continue;
-        }
-        final int ve = verticalEdges[q];
-        if (he == ve) {
-          continue;
-        }
-        final double hRoom = _min(vx - _cutHalf - ha, hb - vx - _cutHalf);
-        final double vRoom = _min(hy - _cutHalf - va, vb - hy - _cutHalf);
-        out.add(vx, hy, he, ve, vertical: hRoom < _clear && vRoom > hRoom);
-      }
+      _addBridgesOf(h, candidates, count, out);
     }
     return out.finish();
+  }
+
+  /// Adds the bridges of horizontal run [h] with the vertical runs `candidates[0 ..< count]` to [out].
+  void _addBridgesOf(int h, Int32List candidates, int count, _BridgeBuffer out) {
+    final double hy = horizontalYs[h];
+    final double ha = horizontalLefts[h];
+    final double hb = horizontalRights[h];
+    final int he = horizontalEdges[h];
+    for (var c = 0; c < count; c++) {
+      final int q = candidates[c];
+      final double vx = verticalXs[q];
+      final double va = verticalTops[q];
+      final double vb = verticalBottoms[q];
+      if (!(vx > ha + _crossMargin && vx < hb - _crossMargin && hy > va + _crossMargin && hy < vb - _crossMargin)) {
+        continue;
+      }
+      final int ve = verticalEdges[q];
+      if (he == ve) {
+        continue;
+      }
+      final double hRoom = _min(vx - _cutHalf - ha, hb - vx - _cutHalf);
+      final double vRoom = _min(hy - _cutHalf - va, vb - hy - _cutHalf);
+      out.add(vx, hy, he, ve, vertical: hRoom < _clear && vRoom > hRoom);
+    }
   }
 }
 
@@ -695,50 +839,20 @@ final class _CrossingIndex {
         hr[nh++] = shape.hRight[h];
       }
     }
-    // Filling a position's list in ascending order of the whole set leaves it sorted.
-    final hOrder = Int32List(nh);
-    for (var r = 0; r < nh; r++) {
-      hOrder[r] = r;
-    }
-    sortIndicesStableByDouble(hOrder, hy);
-    for (var r = 0; r < nh; r++) {
-      for (int q = hl[r] + 1; q < hr[r]; q++) {
-        hStarts[q + 1]++;
-      }
-    }
-    for (var q = 0; q < size; q++) {
-      hStarts[q + 1] += hStarts[q];
-    }
-    hYs = Float64List(hStarts[size]);
-    final hFill = Int32List.fromList(hStarts);
-    for (var o = 0; o < nh; o++) {
-      final int r = hOrder[o];
-      for (int q = hl[r] + 1; q < hr[r]; q++) {
-        hYs[hFill[q]++] = hy[r];
-      }
-    }
-    for (var r = 0; r < nv; r++) {
-      vStarts[vq[r] + 1]++;
-    }
-    for (var q = 0; q < size; q++) {
-      vStarts[q + 1] += vStarts[q];
-    }
-    vTops = Float64List(nv);
-    vBottoms = Float64List(nv);
-    void fill(Float64List keys, Float64List out) {
-      final order = Int32List(nv);
-      for (var r = 0; r < nv; r++) {
-        order[r] = r;
-      }
-      sortIndicesStableByDouble(order, keys);
-      final at = Int32List.fromList(vStarts);
-      for (var o = 0; o < nv; o++) {
-        out[at[vq[order[o]]]++] = keys[order[o]];
-      }
-    }
+    _indexHorizontals(hy, hl, hr, nh, size);
+    _indexVerticals(vq, vt, vb, nv, size);
+  }
 
-    fill(vt, vTops);
-    fill(vb, vBottoms);
+  /// The [keys] of the first [nv] vertical runs (at doubled positions [vq]) sorted per position of [starts].
+  static Float64List _byPosition(Float64List keys, Int32List vq, int nv, Int32List starts) {
+    final out = Float64List(nv);
+    final Int32List order = _identity(nv);
+    sortIndicesStableByDouble(order, keys);
+    final at = Int32List.fromList(starts);
+    for (var o = 0; o < nv; o++) {
+      out[at[vq[order[o]]]++] = keys[order[o]];
+    }
+    return out;
   }
 
   /// The first index in [from, to) of the ascending [list] whose value is ≥ [x] (> [x] with [orEqual]).
@@ -781,6 +895,43 @@ final class _CrossingIndex {
       }
     }
     return total;
+  }
+
+  /// Fills [hStarts] and [hYs] from the first [nh] horizontal runs (y [hy], left [hl], right [hr]) over [size]
+  /// doubled positions.
+  void _indexHorizontals(Float64List hy, Int32List hl, Int32List hr, int nh, int size) {
+    // Filling a position's list in ascending order of the whole set leaves it sorted.
+    final Int32List hOrder = _identity(nh);
+    sortIndicesStableByDouble(hOrder, hy);
+    for (var r = 0; r < nh; r++) {
+      for (int q = hl[r] + 1; q < hr[r]; q++) {
+        hStarts[q + 1]++;
+      }
+    }
+    for (var q = 0; q < size; q++) {
+      hStarts[q + 1] += hStarts[q];
+    }
+    hYs = Float64List(hStarts[size]);
+    final hFill = Int32List.fromList(hStarts);
+    for (var o = 0; o < nh; o++) {
+      final int r = hOrder[o];
+      for (int q = hl[r] + 1; q < hr[r]; q++) {
+        hYs[hFill[q]++] = hy[r];
+      }
+    }
+  }
+
+  /// Fills [vStarts], [vTops] and [vBottoms] from the first [nv] vertical runs (doubled position [vq], top [vt],
+  /// bottom [vb]) over [size] doubled positions.
+  void _indexVerticals(Int32List vq, Float64List vt, Float64List vb, int nv, int size) {
+    for (var r = 0; r < nv; r++) {
+      vStarts[vq[r] + 1]++;
+    }
+    for (var q = 0; q < size; q++) {
+      vStarts[q + 1] += vStarts[q];
+    }
+    vTops = _byPosition(vt, vq, nv, vStarts);
+    vBottoms = _byPosition(vb, vq, nv, vStarts);
   }
 }
 
@@ -1024,22 +1175,15 @@ final class _GeometryBuilder {
   /// The level nearest to [start], between [start] and [end] (either order), at which a run over the columns
   /// [c0] … [c1] keeps [_cardClear] from every card but [p] and [ch]; NaN without one.
   double _freeLevel(int c0, int c1, double start, double end, int p, int ch) {
-    final Int32List nodes = c.columnNodes;
     final bool down = end > start;
     var level = start;
     for (var moved = true; moved;) {
       moved = false;
       for (var col = c0; col <= c1; col++) {
-        int q = _firstAbove(col, -_cardClear, level);
-        final int to = c.columnStarts[col + 1];
-        // The same two expressions as the jump below: a level on a card's edge must count as free of it.
-        while (q < to && tops[q] + h + _cardClear > level) {
-          if (nodes[q] != p && nodes[q] != ch) {
-            level = down ? tops[q] + h + _cardClear : tops[q] - _cardClear;
-            moved = true;
-            break;
-          }
-          q++;
+        final double past = _levelPast(col, level, p, ch, down: down);
+        if (!past.isNaN) {
+          level = past;
+          moved = true;
         }
       }
       if (down ? level > end : level < end) {
@@ -1047,6 +1191,22 @@ final class _GeometryBuilder {
       }
     }
     return level;
+  }
+
+  /// The level just past the first card of column [col] other than [p] and [ch] that a run at [level] keeps less
+  /// than [_cardClear] from, on its way [down] or up; NaN without one.
+  double _levelPast(int col, double level, int p, int ch, {required bool down}) {
+    final Int32List nodes = c.columnNodes;
+    int q = _firstAbove(col, -_cardClear, level);
+    final int to = c.columnStarts[col + 1];
+    // The same two expressions as the jump below: a level on a card's edge must count as free of it.
+    while (q < to && tops[q] + h + _cardClear > level) {
+      if (nodes[q] != p && nodes[q] != ch) {
+        return down ? tops[q] + h + _cardClear : tops[q] - _cardClear;
+      }
+      q++;
+    }
+    return double.nan;
   }
 
   /// A level for a run over the columns [c0] … [c1] in the room between [upper] and [lower], keeping [_cardClear]
@@ -1249,19 +1409,25 @@ final class _GeometryBuilder {
     // Where the child's column is taken, the line can bend at the parent all the same and climb the gutter next to
     // the child's column. Whether it does is decided in phase 3, once every line has its usual shape.
     if (goesOn && !atParent) {
-      final double at = _seek(c0, c1, ay - lift, upper, ay, p, ch, up: true);
-      // Between two neighbouring rows the detour would be a zigzag.
-      if (!at.isNaN && at - below >= h + gy) {
-        _band(c0, c1, at, upper, ay, p, ch);
-        final double floor = below + _cardClear;
-        final double lo = _bandLo > floor ? _bandLo : floor;
-        final int gutter = cq - side;
-        _detourEdges.add(k);
-        _detourRuns.add(runs.count);
-        _detourGutters.add(gutter);
-        _addRun(k, pq, gutter, at, lo, _bandHi, merge: false);
-        _belowRun(k, p, ch, gutter, 1, 0, double.infinity);
-      }
+      _offerDetour(k, p, ch, c0, c1, upper, below, cq - side);
+    }
+  }
+
+  /// Records the detour of merge edge [k] ([p] → [ch]) that bends at the parent and climbs the gutter at [gutter],
+  /// when the columns [c0] … [c1] leave room for it between [upper] and the parent, high enough above [below].
+  void _offerDetour(int k, int p, int ch, int c0, int c1, double upper, double below, int gutter) {
+    final double ay = y[p];
+    final double at = _seek(c0, c1, ay - lift, upper, ay, p, ch, up: true);
+    // Between two neighbouring rows the detour would be a zigzag.
+    if (!at.isNaN && at - below >= h + gy) {
+      _band(c0, c1, at, upper, ay, p, ch);
+      final double floor = below + _cardClear;
+      final double lo = _bandLo > floor ? _bandLo : floor;
+      _detourEdges.add(k);
+      _detourRuns.add(runs.count);
+      _detourGutters.add(gutter);
+      _addRun(k, 2 * c.nodeCols[p], gutter, at, lo, _bandHi, merge: false);
+      _belowRun(k, p, ch, gutter, 1, 0, double.infinity);
     }
   }
 
@@ -1285,72 +1451,87 @@ final class _GeometryBuilder {
     final taken = <int>[];
     final shape = _ShapeRuns();
     final other = _ShapeRuns();
-    // Crossings of [shape] with every other line, in the first shapes plus the detours taken so far.
-    int crossings(int d) {
-      final int k = _detourEdges[d];
-      int total = index.count(shape);
-      shapeRuns(k, firstPoints[d], firstRuns[d], firstGutters[d], other);
-      total -= shape.crossings(other);
-      for (final t in taken) {
-        final int edge = _detourEdges[t];
-        shapeRuns(edge, 6, _detourRuns[t], _detourGutters[t], other);
-        total += shape.crossings(other);
-        shapeRuns(edge, firstPoints[t], firstRuns[t], firstGutters[t], other);
-        total -= shape.crossings(other);
-      }
-      return total;
-    }
-
-    void take(int d) {
-      final int k = _detourEdges[d];
-      shapePoints[k] = 6;
-      shapeRun[k] = _detourRuns[d];
-      shapeGutter[k] = _detourGutters[d];
-    }
-
     final open = <int>[];
     for (var d = 0; d < detours; d++) {
       final int k = _detourEdges[d];
       shapeRuns(k, 6, _detourRuns[d], _detourGutters[d], shape);
-      final int withDetour = crossings(d);
+      final int withDetour = _detourCrossings(d, index, shape, other, taken, firstPoints, firstRuns, firstGutters);
       shapeRuns(k, firstPoints[d], firstRuns[d], firstGutters[d], shape);
-      if (withDetour < crossings(d)) {
-        take(d);
+      if (withDetour < _detourCrossings(d, index, shape, other, taken, firstPoints, firstRuns, firstGutters)) {
+        _takeDetour(d);
         taken.add(d);
       } else {
         open.add(d);
       }
     }
+    _takeOutOfOrder(open);
+  }
 
-    // The ports of a card edge follow how far each line runs straight: the longest innermost. So a line is out of
-    // column order if a line of its card to the same side goes to a nearer column but turns nearer to the card.
-    double firstBend(int k) => shapePoints[k] == 2 ? y[c.edgeTos[k]] + h : runs.level[shapeRun[k]];
-    bool outOfOrder(int k) {
-      final int p = c.edgeFroms[k];
-      final int pc = c.nodeCols[p];
-      final int far = c.nodeCols[c.edgeTos[k]] - pc;
-      for (int q = c._outStarts[p]; q < c._outStarts[p + 1]; q++) {
-        final int j = c._outEdges[q];
-        final int near = c.nodeCols[c.edgeTos[j]] - pc;
-        if (near.sign == far.sign && near.abs() < far.abs() && firstBend(j) > firstBend(k)) {
-          return true;
-        }
-      }
-      return false;
+  /// Crossings of [shape] (detour [d]'s line) with every other line, in the first shapes ([index], and the first
+  /// shape [firstPoints], [firstRuns], [firstGutters] per detour) plus the detours [taken] so far; [other] is scratch.
+  int _detourCrossings(
+    int d,
+    _CrossingIndex index,
+    _ShapeRuns shape,
+    _ShapeRuns other,
+    List<int> taken,
+    Uint8List firstPoints,
+    Int32List firstRuns,
+    Int32List firstGutters,
+  ) {
+    final int k = _detourEdges[d];
+    int total = index.count(shape);
+    shapeRuns(k, firstPoints[d], firstRuns[d], firstGutters[d], other);
+    total -= shape.crossings(other);
+    for (final t in taken) {
+      final int edge = _detourEdges[t];
+      shapeRuns(edge, 6, _detourRuns[t], _detourGutters[t], other);
+      total += shape.crossings(other);
+      shapeRuns(edge, firstPoints[t], firstRuns[t], firstGutters[t], other);
+      total -= shape.crossings(other);
     }
+    return total;
+  }
 
-    // Taking a detour changes where its line turns, so the pass repeats until nothing moves.
+  void _takeDetour(int d) {
+    final int k = _detourEdges[d];
+    shapePoints[k] = 6;
+    shapeRun[k] = _detourRuns[d];
+    shapeGutter[k] = _detourGutters[d];
+  }
+
+  /// Takes each detour of [open] whose line is out of column order; a taken one becomes −1 in [open]. Taking a detour
+  /// changes where its line turns, so the pass repeats until nothing moves.
+  void _takeOutOfOrder(List<int> open) {
     for (var moved = true; moved;) {
       moved = false;
       for (var o = 0; o < open.length; o++) {
         final int d = open[o];
-        if (d >= 0 && outOfOrder(_detourEdges[d])) {
-          take(d);
+        if (d >= 0 && _outOfOrder(_detourEdges[d])) {
+          _takeDetour(d);
           open[o] = -1;
           moved = true;
         }
       }
     }
+  }
+
+  // The ports of a card edge follow how far each line runs straight: the longest innermost. So a line is out of
+  // column order if a line of its card to the same side goes to a nearer column but turns nearer to the card.
+  double _firstBend(int k) => shapePoints[k] == 2 ? y[c.edgeTos[k]] + h : runs.level[shapeRun[k]];
+
+  bool _outOfOrder(int k) {
+    final int p = c.edgeFroms[k];
+    final int pc = c.nodeCols[p];
+    final int far = c.nodeCols[c.edgeTos[k]] - pc;
+    for (int q = c._outStarts[p]; q < c._outStarts[p + 1]; q++) {
+      final int j = c._outEdges[q];
+      final int near = c.nodeCols[c.edgeTos[j]] - pc;
+      if (near.sign == far.sign && near.abs() < far.abs() && _firstBend(j) > _firstBend(k)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The runs of the final shapes, in edge order, as flat arrays.
@@ -1396,31 +1577,19 @@ final class _GeometryBuilder {
     if (count == 0) {
       return;
     }
-    final root = Int32List(count);
-    final order = Int32List(count);
-    for (var r = 0; r < count; r++) {
-      root[r] = r;
-      order[r] = r;
-    }
-    int find(int r) {
-      var x = r;
-      while (root[x] != x) {
-        x = root[x];
-      }
-      final top = x;
-      x = r;
-      while (root[x] != top) {
-        final int next = root[x];
-        root[x] = top;
-        x = next;
-      }
-      return top;
-    }
-
+    final Int32List root = _identity(count);
+    final Int32List order = _identity(count);
     sortIndicesStableByDouble(order, runLo);
+    _joinSideBySide(root, order);
+    _placeClusters(root);
+  }
+
+  /// Joins in the union-find forest [root] every two runs that pass side by side through each other's band, sweeping
+  /// the runs in [order] (by band top).
+  void _joinSideBySide(Int32List root, Int32List order) {
     var active = Int32List(16);
     var live = 0;
-    for (var o = 0; o < count; o++) {
+    for (var o = 0; o < order.length; o++) {
       final int s = order[o];
       final double top = runLo[s];
       final double level = runLevel[s];
@@ -1433,14 +1602,8 @@ final class _GeometryBuilder {
           continue;
         }
         active[kept++] = other;
-        if (left < runRight[other] &&
-            runLeft[other] < right &&
-            ((runLo[other] < level && level < runHi[other]) || (top < runLevel[other] && runLevel[other] < runHi[s]))) {
-          final int rs = find(s);
-          final int ro = find(other);
-          if (rs != ro) {
-            root[rs] = ro;
-          }
+        if (_sideBySide(s, other, top, level, left, right)) {
+          _union(root, s, other);
         }
       }
       live = kept;
@@ -1449,11 +1612,23 @@ final class _GeometryBuilder {
       }
       active[live++] = s;
     }
+  }
+
+  /// Whether run [s] (band top [top], level [level], positions [left] … [right]) and run [other] pass side by side,
+  /// each through the other's band.
+  bool _sideBySide(int s, int other, double top, double level, int left, int right) =>
+      left < runRight[other] &&
+      runLeft[other] < right &&
+      ((runLo[other] < level && level < runHi[other]) || (top < runLevel[other] && runLevel[other] < runHi[s]));
+
+  /// Places each cluster of the union-find forest [root].
+  void _placeClusters(Int32List root) {
+    final int count = root.length;
     // Members per cluster, ascending (a CSR over the roots): by edge, then from the parent's end.
     final starts = Int32List(count + 1);
     final rootOf = Int32List(count);
     for (var r = 0; r < count; r++) {
-      rootOf[r] = find(r);
+      rootOf[r] = _findRoot(root, r);
       starts[rootOf[r] + 1]++;
     }
     for (var r = 0; r < count; r++) {
@@ -1517,13 +1692,8 @@ final class _GeometryBuilder {
     final int size = to - from;
     _ensureScratch(size);
     final Int32List rest = _rest;
-    final Int32List order = _order;
     final Int32List blocked = _blocked;
     final Uint8List done = _done;
-    final Float64List share = _share;
-    final Float64List tight = _tight;
-    final Float64List levels = _levels;
-    final Int32List fan = _members;
     for (var i = 0; i < size; i++) {
       rest[i] = members[from + i];
       blocked[i] = 0;
@@ -1533,6 +1703,24 @@ final class _GeometryBuilder {
       // Stable, so runs of equal wish stay by edge and run order.
       sortIndicesStableByDouble(Int32List.sublistView(rest, 0, size), runWish);
     }
+    _countBlocks(size);
+    _orderCluster(size);
+    _evenShares(size);
+    // A fan with more lines than its room holds at 6 px shares that room evenly instead of lying on one level.
+    for (var k = 0; k < size; k++) {
+      _squeezeFan(k);
+    }
+    _countTightFans(size);
+    // Every run sits where it wants to, unless the order pushes it: first down, then back up.
+    _pushDown(size);
+    _pushUp(size);
+  }
+
+  /// Per run of the first [size] of `_rest`, in `_blocked`, how many others must lie above it; a pair that each
+  /// must lie above the other counts as an unavoidable crossing instead.
+  void _countBlocks(int size) {
+    final Int32List rest = _rest;
+    final Int32List blocked = _blocked;
     for (var i = 0; i < size; i++) {
       for (int j = i + 1; j < size; j++) {
         final bool ij = _above(rest[i], rest[j]);
@@ -1546,36 +1734,55 @@ final class _GeometryBuilder {
         }
       }
     }
-    // Always the first run that no other remaining run must lie above; in a cycle the run that wants to sit highest.
+  }
+
+  /// Orders the first [size] runs of `_rest` into `_order`: always the first run that no other remaining run must lie
+  /// above; in a cycle the run that wants to sit highest.
+  void _orderCluster(int size) {
+    final Int32List rest = _rest;
+    final Int32List blocked = _blocked;
+    final Uint8List done = _done;
     for (var step = 0; step < size; step++) {
-      var pick = -1;
-      var fallback = -1;
-      for (var i = 0; i < size; i++) {
-        if (done[i] != 0) {
-          continue;
-        }
-        if (fallback < 0) {
-          fallback = i;
-        }
-        if (blocked[i] == 0) {
-          pick = i;
-          break;
-        }
-      }
-      if (pick < 0) {
-        pick = fallback;
-      }
+      final int pick = _nextInOrder(size);
       done[pick] = 1;
       final int run = rest[pick];
-      order[step] = run;
+      _order[step] = run;
       for (var j = 0; j < size; j++) {
         if (done[j] == 0 && _above(run, rest[j]) && !_above(rest[j], run)) {
           blocked[j]--;
         }
       }
     }
+  }
 
-    // A run's even share of its band: the band over the runs it meets, plus one. At most `lift`.
+  /// The first of the first [size] runs not yet `_done` that no remaining run blocks, else the first not yet done.
+  int _nextInOrder(int size) {
+    final Int32List blocked = _blocked;
+    final Uint8List done = _done;
+    var pick = -1;
+    var fallback = -1;
+    for (var i = 0; i < size; i++) {
+      if (done[i] != 0) {
+        continue;
+      }
+      if (fallback < 0) {
+        fallback = i;
+      }
+      if (blocked[i] == 0) {
+        pick = i;
+        break;
+      }
+    }
+    if (pick < 0) {
+      pick = fallback;
+    }
+    return pick;
+  }
+
+  /// A run's even share of its band: the band over the runs it meets, plus one. At most `lift`. Into `_share`, with
+  /// `_tight` reset to the track distance, for the first [size] runs of `_order`.
+  void _evenShares(int size) {
+    final Int32List order = _order;
     for (var k = 0; k < size; k++) {
       final int a = order[k];
       var others = 0;
@@ -1585,34 +1792,45 @@ final class _GeometryBuilder {
         }
       }
       final double even = (runHi[a] - runLo[a]) / (others + 2);
-      share[k] = even < lift ? even : lift;
-      tight[k] = _track;
+      _share[k] = even < lift ? even : lift;
+      _tight[k] = _track;
     }
-    // A fan with more lines than its room holds at 6 px shares that room evenly instead of lying on one level. The
-    // room of a line and the lines of its fan above it ends at the lowest of their band tops.
-    for (var k = 0; k < size; k++) {
-      final int run = order[k];
-      var count = 0;
-      for (var j = 0; j < k; j++) {
-        if (_siblings(order[j], run) && _meet(order[j], run)) {
-          fan[count++] = j;
-        }
+  }
+
+  /// Squeezes `_tight` of run [k] of `_order` and the lines of its fan above it where they do not fit at 6 px. Their
+  /// room ends at the lowest of their band tops.
+  void _squeezeFan(int k) {
+    final Int32List order = _order;
+    final Int32List fan = _members;
+    final Float64List tight = _tight;
+    final int run = order[k];
+    var count = 0;
+    for (var j = 0; j < k; j++) {
+      if (_siblings(order[j], run) && _meet(order[j], run)) {
+        fan[count++] = j;
       }
-      fan[count++] = k;
-      double top = runLo[run];
+    }
+    fan[count++] = k;
+    double top = runLo[run];
+    for (var i = 0; i < count; i++) {
+      final double lo = runLo[order[fan[i]]];
+      top = lo > top ? lo : top;
+    }
+    final double room = runHi[run] - top - 2;
+    if (room > 0 && (count - 1) * _track + _share[k] > room) {
+      final double fair = room / count;
       for (var i = 0; i < count; i++) {
-        final double lo = runLo[order[fan[i]]];
-        top = lo > top ? lo : top;
-      }
-      final double room = runHi[run] - top - 2;
-      if (room > 0 && (count - 1) * _track + share[k] > room) {
-        final double fair = room / count;
-        for (var i = 0; i < count; i++) {
-          final int j = fan[i];
-          tight[j] = fair < tight[j] ? fair : tight[j];
-        }
+        final int j = fan[i];
+        tight[j] = fair < tight[j] ? fair : tight[j];
       }
     }
+  }
+
+  /// Caps `_share` at `_tight` for the first [size] runs of `_order` and counts the fans tighter than 2 px.
+  void _countTightFans(int size) {
+    final Int32List order = _order;
+    final Float64List share = _share;
+    final Float64List tight = _tight;
     for (var k = 0; k < size; k++) {
       share[k] = tight[k] < share[k] ? tight[k] : share[k];
       if (tight[k] < 2) {
@@ -1625,11 +1843,15 @@ final class _GeometryBuilder {
         }
       }
     }
+  }
 
-    // Every run sits where it wants to, unless the order pushes it: first down, then back up.
+  /// Puts each of the first [size] runs of `_order` at its wish, pushed down below the runs before it, into `_levels`.
+  void _pushDown(int size) {
+    final Int32List order = _order;
+    final Float64List levels = _levels;
     for (var k = 0; k < size; k++) {
       final int run = order[k];
-      final double floor = runLo[run] + share[k];
+      final double floor = runLo[run] + _share[k];
       double yy = runWish[run] > floor ? runWish[run] : floor;
       for (var j = 0; j < k; j++) {
         if (_meet(order[j], run)) {
@@ -1641,9 +1863,16 @@ final class _GeometryBuilder {
       }
       levels[k] = yy;
     }
+  }
+
+  /// Pushes each of the first [size] runs of `_order` back up above the runs after it, keeps it in its band, and sets
+  /// its final level.
+  void _pushUp(int size) {
+    final Int32List order = _order;
+    final Float64List levels = _levels;
     for (int k = size - 1; k >= 0; k--) {
       final int run = order[k];
-      final double ceiling = runHi[run] - share[k];
+      final double ceiling = runHi[run] - _share[k];
       double yy = levels[k] < ceiling ? levels[k] : ceiling;
       for (int j = k + 1; j < size; j++) {
         if (_meet(run, order[j])) {
@@ -1653,13 +1882,19 @@ final class _GeometryBuilder {
           }
         }
       }
-      // Whatever the pushes did, a run never leaves its band: there it passes no card.
-      if (runHi[run] - runLo[run] > 4) {
-        yy = yy < runLo[run] + 2 ? runLo[run] + 2 : (yy > runHi[run] - 2 ? runHi[run] - 2 : yy);
-      }
+      yy = _keepInBand(run, yy);
       levels[k] = yy;
       runY[run] = yy;
     }
+  }
+
+  /// Whatever the pushes did, a run never leaves its band: there it passes no card. Level [yy] for [run], clamped 2 px
+  /// inside its band when the band is wider than 4 px.
+  double _keepInBand(int run, double yy) {
+    if (runHi[run] - runLo[run] > 4) {
+      return yy < runLo[run] + 2 ? runLo[run] + 2 : (yy > runHi[run] - 2 ? runHi[run] - 2 : yy);
+    }
+    return yy;
   }
 
   double _sep(Int32List order, int j, int k) {
@@ -1736,6 +1971,17 @@ final class _GeometryBuilder {
     Uint8List banned,
     Uint8List extra,
   ) {
+    final int centre = _centreLine(from, count, reach, banned);
+    if (centre >= 0) {
+      out[centre] = mid;
+    }
+    for (var s = -1; s <= 1; s += 2) {
+      _placeSide(s, from, count, centre, mid, out, reach, toward, tie, extra);
+    }
+  }
+
+  /// The line of `scratch[from ..< from + count]` that takes the centre ([_place]'s rules), −1 for none.
+  int _centreLine(int from, int count, Float64List reach, Uint8List banned) {
     var centre = -1;
     for (var q = from; q < from + count; q++) {
       final int k = scratch[q];
@@ -1743,31 +1989,43 @@ final class _GeometryBuilder {
         centre = k;
       }
     }
-    if (centre >= 0) {
-      out[centre] = mid;
-    }
-    for (var s = -1; s <= 1; s += 2) {
-      var sideCount = 0;
-      var slotCount = 0;
-      for (var q = from; q < from + count; q++) {
-        final int k = scratch[q];
-        if (k == centre || (toward[k] < mid ? -1 : 1) != s) {
-          continue;
-        }
-        key1[k] = reach[k] >= gy ? -reach[k] : (toward[k] - mid).abs();
-        sideScratch[from + sideCount++] = k;
-        slotCount += 1 + extra[k];
-      }
-      if (sideCount == 0) {
+    return centre;
+  }
+
+  /// Fans the lines of `scratch[from ..< from + count]` other than [centre] that turn to side [s] (−1 left, 1 right)
+  /// out from [mid] ([_place]'s rules).
+  void _placeSide(
+    int s,
+    int from,
+    int count,
+    int centre,
+    double mid,
+    Float64List out,
+    Float64List reach,
+    Float64List toward,
+    Float64List tie,
+    Uint8List extra,
+  ) {
+    var sideCount = 0;
+    var slotCount = 0;
+    for (var q = from; q < from + count; q++) {
+      final int k = scratch[q];
+      if (k == centre || (toward[k] < mid ? -1 : 1) != s) {
         continue;
       }
-      final list = Int32List.sublistView(sideScratch, from, from + sideCount);
-      sortIndicesStableByDouble(list, key1, second: tie);
-      var slot = 0;
-      for (var q = 0; q < sideCount; q++) {
-        slot += extra[list[q]];
-        out[list[q]] = mid + s * _portFan(slotCount, slot++);
-      }
+      key1[k] = reach[k] >= gy ? -reach[k] : (toward[k] - mid).abs();
+      sideScratch[from + sideCount++] = k;
+      slotCount += 1 + extra[k];
+    }
+    if (sideCount == 0) {
+      return;
+    }
+    final list = Int32List.sublistView(sideScratch, from, from + sideCount);
+    sortIndicesStableByDouble(list, key1, second: tie);
+    var slot = 0;
+    for (var q = 0; q < sideCount; q++) {
+      slot += extra[list[q]];
+      out[list[q]] = mid + s * _portFan(slotCount, slot++);
     }
   }
 
@@ -1820,6 +2078,38 @@ final class _GeometryBuilder {
   /// slots only accumulate across passes, never reset, so the passes terminate. Returns how many lines moved (the
   /// ports are then placed again); with [apply] false it only counts the collisions and moves nothing.
   int _banCollisions({bool apply = true}) {
+    final claimEdge = Int32List(2 * e);
+    final claimIn = Uint8List(2 * e);
+    final at = Float64List(2 * e);
+    final lo = Float64List(2 * e);
+    final hi = Float64List(2 * e);
+    final len = Float64List(2 * e);
+    final int count = _claims(claimEdge, claimIn, at, lo, hi, len);
+    final Int32List order = _identity(count);
+    sortIndicesStableByDouble(order, at, second: lo);
+    final movedIn = Uint8List(e);
+    final movedOut = Uint8List(e);
+    var moved = 0;
+    for (var i = 0; i < count; i++) {
+      final int a = order[i];
+      for (int j = i + 1; j < count && at[order[j]] == at[a] && lo[order[j]] < hi[a]; j++) {
+        final int b = order[j];
+        final int ka = claimEdge[a];
+        final int kb = claimEdge[b];
+        if (_exemptPair(a, b, ka, kb, claimIn, movedIn, movedOut)) {
+          continue; // a line that moves this pass is checked again on the next
+        }
+        final loser = len[a] < len[b] || len[a] == len[b] && ka > kb ? a : b;
+        _moveLoser(claimEdge[loser], at[loser], movedIn, movedOut, entry: claimIn[loser] == 1, apply: apply);
+        moved++;
+      }
+    }
+    return moved;
+  }
+
+  /// The upright stretches every line claims at its card edges ([_banCollisions]): per claim its line (the slot's
+  /// owner at an entry), whether it is an entry, its x, its top and bottom and its length. Returns how many there are.
+  int _claims(Int32List claimEdge, Uint8List claimIn, Float64List at, Float64List lo, Float64List hi, Float64List len) {
     final Int32List froms = c.edgeFroms;
     final Int32List tos = c.edgeTos;
     final slotStraight = Uint8List(e);
@@ -1828,12 +2118,6 @@ final class _GeometryBuilder {
         slotStraight[c.slots[k]] = 1;
       }
     }
-    final claimEdge = Int32List(2 * e);
-    final claimIn = Uint8List(2 * e);
-    final at = Float64List(2 * e);
-    final lo = Float64List(2 * e);
-    final hi = Float64List(2 * e);
-    final len = Float64List(2 * e);
     var count = 0;
     for (var k = 0; k < e; k++) {
       final double top = y[froms[k]];
@@ -1853,43 +2137,33 @@ final class _GeometryBuilder {
         len[count++] = reachIn[k];
       }
     }
-    final order = Int32List(count);
-    for (var q = 0; q < count; q++) {
-      order[q] = q;
-    }
-    sortIndicesStableByDouble(order, at, second: lo);
-    final movedIn = Uint8List(e);
-    final movedOut = Uint8List(e);
-    var moved = 0;
-    for (var i = 0; i < count; i++) {
-      final int a = order[i];
-      for (int j = i + 1; j < count && at[order[j]] == at[a] && lo[order[j]] < hi[a]; j++) {
-        final int b = order[j];
-        final int ka = claimEdge[a];
-        final int kb = claimEdge[b];
-        final bool sameEdge =
-            claimIn[a] == claimIn[b] && (claimIn[a] == 1 ? tos : froms)[ka] == (claimIn[a] == 1 ? tos : froms)[kb];
-        if (ka == kb ||
-            sameEdge || // one card edge's own lines (a shared outermost port)
-            (claimIn[a] == 1 ? movedIn : movedOut)[ka] != 0 ||
-            (claimIn[b] == 1 ? movedIn : movedOut)[kb] != 0) {
-          continue; // a line that moves this pass is checked again on the next
-        }
-        final loser = len[a] < len[b] || len[a] == len[b] && ka > kb ? a : b;
-        final int k = claimEdge[loser];
-        final entry = claimIn[loser] == 1;
-        if (apply) {
-          if (at[loser] == cx[entry ? tos[k] : froms[k]]) {
-            (entry ? noCentreIn : noCentreOut)[k] = 1;
-          } else {
-            (entry ? extraIn : extraOut)[k]++;
-          }
-        }
-        (entry ? movedIn : movedOut)[k] = 1;
-        moved++;
+    return count;
+  }
+
+  /// Whether claims [a] and [b] (lines [ka] and [kb]) never collide: one line, one card edge's own lines (a shared
+  /// outermost port), or a line that already moves this pass.
+  bool _exemptPair(int a, int b, int ka, int kb, Uint8List claimIn, Uint8List movedIn, Uint8List movedOut) {
+    final Int32List froms = c.edgeFroms;
+    final Int32List tos = c.edgeTos;
+    final bool sameEdge =
+        claimIn[a] == claimIn[b] && (claimIn[a] == 1 ? tos : froms)[ka] == (claimIn[a] == 1 ? tos : froms)[kb];
+    return ka == kb ||
+        sameEdge ||
+        (claimIn[a] == 1 ? movedIn : movedOut)[ka] != 0 ||
+        (claimIn[b] == 1 ? movedIn : movedOut)[kb] != 0;
+  }
+
+  /// Moves line [k], the loser of a collision at its [entry] or exit with x [at]: it leaves the centre, or sits one
+  /// fan slot further out (only with [apply]); either way it moves this pass.
+  void _moveLoser(int k, double at, Uint8List movedIn, Uint8List movedOut, {required bool entry, required bool apply}) {
+    if (apply) {
+      if (at == cx[entry ? c.edgeTos[k] : c.edgeFroms[k]]) {
+        (entry ? noCentreIn : noCentreOut)[k] = 1;
+      } else {
+        (entry ? extraIn : extraOut)[k]++;
       }
     }
-    return moved;
+    (entry ? movedIn : movedOut)[k] = 1;
   }
 
   /// The distinct entry ports per child, in entry order.
@@ -1946,6 +2220,13 @@ final class _GeometryBuilder {
       }
     }
     sortIndicesStableByDouble(list, gutter, second: top);
+    _shiftIntoSlots(list, top, bottom);
+  }
+
+  /// Shifts each gutter line of [list] (sorted by gutter, then by [top]) by its slot: the first slot of its gutter
+  /// whose last stretch it no longer overlaps; its own stretch, [top] to [bottom], then is that slot's last.
+  void _shiftIntoSlots(Int32List list, Float64List top, Float64List bottom) {
+    final int count = list.length;
     var slotBottoms = Float64List(16);
     var slots = 0;
     var current = -1;
@@ -2020,6 +2301,39 @@ final class _GeometryBuilder {
     Float64List portXs,
     int unsettledPorts,
   ) {
+    final (int verticals, int horizontals) = _runCounts(pointStarts, points);
+    final vx = Float64List(verticals);
+    final vTop = Float64List(verticals);
+    final vBottom = Float64List(verticals);
+    final vEdge = Int32List(verticals);
+    final hy = Float64List(horizontals);
+    final hLeft = Float64List(horizontals);
+    final hRight = Float64List(horizontals);
+    final hEdge = Int32List(horizontals);
+    _collectRuns(pointStarts, points, vx, vTop, vBottom, vEdge, hy, hLeft, hRight, hEdge);
+    final Int32List vOrder = _identity(verticals);
+    sortIndicesStableByDouble(vOrder, vx);
+    final Int32List hOrder = _identity(horizontals);
+    sortIndicesStableByDouble(hOrder, hy);
+    return _assemble(
+      pointStarts,
+      points,
+      portStarts,
+      portXs,
+      unsettledPorts,
+      verticalXs: _floatsByOrder(vx, vOrder),
+      verticalTops: _floatsByOrder(vTop, vOrder),
+      verticalBottoms: _floatsByOrder(vBottom, vOrder),
+      verticalEdges: _intsByOrder(vEdge, vOrder),
+      horizontalYs: _floatsByOrder(hy, hOrder),
+      horizontalLefts: _floatsByOrder(hLeft, hOrder),
+      horizontalRights: _floatsByOrder(hRight, hOrder),
+      horizontalEdges: _intsByOrder(hEdge, hOrder),
+    );
+  }
+
+  /// How many vertical and horizontal runs the polylines ([pointStarts], [points]) have, skipping empty stretches.
+  (int, int) _runCounts(Int32List pointStarts, Float64List points) {
     var verticals = 0;
     var horizontals = 0;
     for (var k = 0; k < e; k++) {
@@ -2038,14 +2352,23 @@ final class _GeometryBuilder {
         }
       }
     }
-    final vx = Float64List(verticals);
-    final vTop = Float64List(verticals);
-    final vBottom = Float64List(verticals);
-    final vEdge = Int32List(verticals);
-    final hy = Float64List(horizontals);
-    final hLeft = Float64List(horizontals);
-    final hRight = Float64List(horizontals);
-    final hEdge = Int32List(horizontals);
+    return (verticals, horizontals);
+  }
+
+  /// Fills the vertical runs (x [vx], [vTop], [vBottom], edge [vEdge]) and the horizontal runs (y [hy], [hLeft],
+  /// [hRight], edge [hEdge]) of the polylines ([pointStarts], [points]) in polyline order, skipping empty stretches.
+  void _collectRuns(
+    Int32List pointStarts,
+    Float64List points,
+    Float64List vx,
+    Float64List vTop,
+    Float64List vBottom,
+    Int32List vEdge,
+    Float64List hy,
+    Float64List hLeft,
+    Float64List hRight,
+    Int32List hEdge,
+  ) {
     var nv = 0;
     var nh = 0;
     for (var k = 0; k < e; k++) {
@@ -2070,41 +2393,24 @@ final class _GeometryBuilder {
         }
       }
     }
-    final vOrder = Int32List(verticals);
-    for (var q = 0; q < verticals; q++) {
-      vOrder[q] = q;
-    }
-    sortIndicesStableByDouble(vOrder, vx);
-    final hOrder = Int32List(horizontals);
-    for (var q = 0; q < horizontals; q++) {
-      hOrder[q] = q;
-    }
-    sortIndicesStableByDouble(hOrder, hy);
-    Float64List byOrder(Float64List values, Int32List order) {
-      final out = Float64List(order.length);
-      for (var q = 0; q < order.length; q++) {
-        out[q] = values[order[q]];
-      }
-      return out;
-    }
+  }
 
-    Int32List edgesByOrder(Int32List values, Int32List order) {
-      final out = Int32List(order.length);
-      for (var q = 0; q < order.length; q++) {
-        out[q] = values[order[q]];
-      }
-      return out;
-    }
-
-    final Float64List verticalXs = byOrder(vx, vOrder);
-    final Float64List verticalTops = byOrder(vTop, vOrder);
-    final Float64List verticalBottoms = byOrder(vBottom, vOrder);
-    final Int32List verticalEdges = edgesByOrder(vEdge, vOrder);
-    final Float64List horizontalYs = byOrder(hy, hOrder);
-    final Float64List horizontalLefts = byOrder(hLeft, hOrder);
-    final Float64List horizontalRights = byOrder(hRight, hOrder);
-    final Int32List horizontalEdges = edgesByOrder(hEdge, hOrder);
-
+  /// The geometry from the polylines, the ports and the run indexes, with its reports.
+  RouteGeometry _assemble(
+    Int32List pointStarts,
+    Float64List points,
+    Int32List portStarts,
+    Float64List portXs,
+    int unsettledPorts, {
+    required Float64List verticalXs,
+    required Float64List verticalTops,
+    required Float64List verticalBottoms,
+    required Int32List verticalEdges,
+    required Float64List horizontalYs,
+    required Float64List horizontalLefts,
+    required Float64List horizontalRights,
+    required Int32List horizontalEdges,
+  }) {
     final behindEdges = Uint8List(e);
     final int behindCards = _behind(pointStarts, points, behindEdges);
     final sharedEdges = Uint8List(e);
@@ -2212,10 +2518,7 @@ final class _GeometryBuilder {
   /// ends: every overlapping pair is seen once.
   int _shared(Float64List at, Float64List from, Float64List to, Int32List edges, Uint8List flags) {
     final int runCount = at.length;
-    final order = Int32List(runCount);
-    for (var r = 0; r < runCount; r++) {
-      order[r] = r;
-    }
+    final Int32List order = _identity(runCount);
     var count = 0;
     var i = 0;
     while (i < runCount) {
@@ -2224,21 +2527,36 @@ final class _GeometryBuilder {
         end++;
       }
       if (end - i > 1) {
-        sortIndicesStableByDouble(Int32List.sublistView(order, i, end), from);
-        for (var a = i; a < end; a++) {
-          final int ra = order[a];
-          for (int b = a + 1; b < end && from[order[b]] < to[ra] - 1; b++) {
-            final int rb = order[b];
-            final double overlap = (to[ra] < to[rb] ? to[ra] : to[rb]) - from[rb];
-            if (overlap > 1 && edges[ra] != edges[rb] && !_sharesPort(edges[ra], edges[rb])) {
-              count++;
-              flags[edges[ra]] = 1;
-              flags[edges[rb]] = 1;
-            }
-          }
-        }
+        count += _sharedOnOneAt(order, i, end, from, to, edges, flags);
       }
       i = end;
+    }
+    return count;
+  }
+
+  /// [_shared] for the runs `order[i ..< end]` on one at: sorts them by [from], then counts and flags the pairs.
+  int _sharedOnOneAt(
+    Int32List order,
+    int i,
+    int end,
+    Float64List from,
+    Float64List to,
+    Int32List edges,
+    Uint8List flags,
+  ) {
+    var count = 0;
+    sortIndicesStableByDouble(Int32List.sublistView(order, i, end), from);
+    for (var a = i; a < end; a++) {
+      final int ra = order[a];
+      for (int b = a + 1; b < end && from[order[b]] < to[ra] - 1; b++) {
+        final int rb = order[b];
+        final double overlap = (to[ra] < to[rb] ? to[ra] : to[rb]) - from[rb];
+        if (overlap > 1 && edges[ra] != edges[rb] && !_sharesPort(edges[ra], edges[rb])) {
+          count++;
+          flags[edges[ra]] = 1;
+          flags[edges[rb]] = 1;
+        }
+      }
     }
     return count;
   }

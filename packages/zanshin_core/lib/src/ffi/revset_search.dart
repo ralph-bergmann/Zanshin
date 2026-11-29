@@ -280,7 +280,22 @@ FoundChanges decodeFoundChangesEnvelopeInternal(Uint8List bytes) {
   );
 }
 
+/// The resolution kinds here, the parse kinds in [_parseKind].
 RevsetErrorKind _kind(fbs.RevsetErrorKind kind) => switch (kind) {
+  fbs.RevsetErrorKind.NoSuchRevision => RevsetErrorKind.noSuchRevision,
+  fbs.RevsetErrorKind.WorkspaceMissingWorkingCopy => RevsetErrorKind.workspaceMissingWorkingCopy,
+  fbs.RevsetErrorKind.EmptyString => RevsetErrorKind.emptyString,
+  fbs.RevsetErrorKind.AmbiguousCommitIdPrefix => RevsetErrorKind.ambiguousCommitIdPrefix,
+  fbs.RevsetErrorKind.AmbiguousChangeIdPrefix => RevsetErrorKind.ambiguousChangeIdPrefix,
+  fbs.RevsetErrorKind.DivergentChangeId => RevsetErrorKind.divergentChangeId,
+  fbs.RevsetErrorKind.ConflictedRef => RevsetErrorKind.conflictedRef,
+  fbs.RevsetErrorKind.Backend => RevsetErrorKind.backend,
+  fbs.RevsetErrorKind.Other => RevsetErrorKind.other,
+  _ => _parseKind(kind),
+};
+
+/// jj-lib's parse kinds; [_kind] maps every other kind before it calls this.
+RevsetErrorKind _parseKind(fbs.RevsetErrorKind kind) => switch (kind) {
   fbs.RevsetErrorKind.SyntaxError => RevsetErrorKind.syntaxError,
   fbs.RevsetErrorKind.NotPostfixOperator => RevsetErrorKind.notPostfixOperator,
   fbs.RevsetErrorKind.NotInfixOperator => RevsetErrorKind.notInfixOperator,
@@ -293,15 +308,7 @@ RevsetErrorKind _kind(fbs.RevsetErrorKind kind) => switch (kind) {
   fbs.RevsetErrorKind.InAliasExpansion => RevsetErrorKind.inAliasExpansion,
   fbs.RevsetErrorKind.InParameterExpansion => RevsetErrorKind.inParameterExpansion,
   fbs.RevsetErrorKind.RecursiveAlias => RevsetErrorKind.recursiveAlias,
-  fbs.RevsetErrorKind.NoSuchRevision => RevsetErrorKind.noSuchRevision,
-  fbs.RevsetErrorKind.WorkspaceMissingWorkingCopy => RevsetErrorKind.workspaceMissingWorkingCopy,
-  fbs.RevsetErrorKind.EmptyString => RevsetErrorKind.emptyString,
-  fbs.RevsetErrorKind.AmbiguousCommitIdPrefix => RevsetErrorKind.ambiguousCommitIdPrefix,
-  fbs.RevsetErrorKind.AmbiguousChangeIdPrefix => RevsetErrorKind.ambiguousChangeIdPrefix,
-  fbs.RevsetErrorKind.DivergentChangeId => RevsetErrorKind.divergentChangeId,
-  fbs.RevsetErrorKind.ConflictedRef => RevsetErrorKind.conflictedRef,
-  fbs.RevsetErrorKind.Backend => RevsetErrorKind.backend,
-  fbs.RevsetErrorKind.Other => RevsetErrorKind.other,
+  _ => throw StateError('$kind is not mapped to a RevsetErrorKind'),
 };
 
 RevsetCount _count(fbs.RevsetCount count) {

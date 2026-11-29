@@ -177,43 +177,12 @@ final class StackLayout {
 
   /// Steps 1–2: the candidates, the links and the runs, numbered by newest member ascending.
   void _runs() {
-    final LayoutInput input = engine.input;
-    final Uint8List isRoot = input.isRoot;
-    final Int32List parStart = input.parStart;
-    final Uint8List parKind = input.parKind;
-    final Int32List chStart = engine.chStart;
-    final Int32List chIdx = engine.chIdx;
     final Int32List fp = engine.fp;
-    final Uint8List immutable = stacks.immutable;
-    final Int32List parentCount = stacks.parentCount;
-    final Uint8List hasRef = stacks.hasRef;
-    final Uint8List workingCopy = stacks.workingCopy;
-
-    final cand = Uint8List(n);
-    for (var i = 0; i < n; i++) {
-      if (isRoot[i] == 0 &&
-          workingCopy[i] == workingCopyNone &&
-          hasRef[i] == 0 &&
-          parentCount[i] == 1 &&
-          parStart[i + 1] - parStart[i] == 1 &&
-          parKind[parStart[i]] == parentDirect &&
-          chStart[i + 1] - chStart[i] == 1) {
-        cand[i] = 1;
-      }
-    }
+    final Uint8List cand = _candidates();
     // link(i) = c; linked[c] = 1 ⇔ c is some node's link, whose only layout parent is then fp(c).
     final next = Int32List(n)..fillRange(0, n, -1);
     final linked = Uint8List(n);
-    for (var i = 0; i < n; i++) {
-      if (cand[i] == 0) {
-        continue;
-      }
-      final int c = chIdx[chStart[i]];
-      if (cand[c] != 0 && (immutable[c] != 0) == (immutable[i] != 0)) {
-        next[i] = c;
-        linked[c] = 1;
-      }
-    }
+    _link(cand, next, linked);
     // A run's newest member is linked and links on to nothing: ascending i numbers the runs.
     var runCount = 0;
     var memberCount = 0;
@@ -230,6 +199,60 @@ final class StackLayout {
     final runStart = Int32List(runCount + 1);
     final runMembers = Int32List(memberCount);
     final nodeRun = Int32List(n)..fillRange(0, n, -1);
+    runStart[runCount] = _fillRuns(next, linked, runStart, runMembers, nodeRun);
+    this.runCount = runCount;
+    this.runStart = runStart;
+    this.runMembers = runMembers;
+    this.nodeRun = nodeRun;
+  }
+
+  /// Step 1: 1 for each candidate — a non-root node in no working copy and without refs, with one
+  /// direct parent and one child.
+  Uint8List _candidates() {
+    final LayoutInput input = engine.input;
+    final Uint8List isRoot = input.isRoot;
+    final Int32List parStart = input.parStart;
+    final Uint8List parKind = input.parKind;
+    final Int32List chStart = engine.chStart;
+    final Int32List parentCount = stacks.parentCount;
+    final Uint8List hasRef = stacks.hasRef;
+    final Uint8List workingCopy = stacks.workingCopy;
+    final cand = Uint8List(n);
+    for (var i = 0; i < n; i++) {
+      if (isRoot[i] == 0 &&
+          workingCopy[i] == workingCopyNone &&
+          hasRef[i] == 0 &&
+          parentCount[i] == 1 &&
+          parStart[i + 1] - parStart[i] == 1 &&
+          parKind[parStart[i]] == parentDirect &&
+          chStart[i + 1] - chStart[i] == 1) {
+        cand[i] = 1;
+      }
+    }
+    return cand;
+  }
+
+  /// Step 2's links: [next] holds each candidate's link, [linked] marks each linked node.
+  void _link(Uint8List cand, Int32List next, Uint8List linked) {
+    final Int32List chStart = engine.chStart;
+    final Int32List chIdx = engine.chIdx;
+    final Uint8List immutable = stacks.immutable;
+    for (var i = 0; i < n; i++) {
+      if (cand[i] == 0) {
+        continue;
+      }
+      final int c = chIdx[chStart[i]];
+      if (cand[c] != 0 && (immutable[c] != 0) == (immutable[i] != 0)) {
+        next[i] = c;
+        linked[c] = 1;
+      }
+    }
+  }
+
+  /// Fills the runs' member CSR and [nodeRun], runs by newest member ascending; returns the member
+  /// count.
+  int _fillRuns(Int32List next, Uint8List linked, Int32List runStart, Int32List runMembers, Int32List nodeRun) {
+    final Int32List fp = engine.fp;
     var r = 0;
     var m = 0;
     for (var i = 0; i < n; i++) {
@@ -251,51 +274,13 @@ final class StackLayout {
       m += k;
       r++;
     }
-    runStart[runCount] = m;
-    this.runCount = runCount;
-    this.runStart = runStart;
-    this.runMembers = runMembers;
-    this.nodeRun = nodeRun;
+    return m;
   }
 
   /// Step 3: every run's state from the request and the default, the stack nodes and img.
   void _state() {
-    final Int32List lpStart = engine.lpStart;
-    final Int32List edgeParent = engine.edgeParent;
-    final Uint8List immutable = stacks.immutable;
-    final Uint8List workingCopy = stacks.workingCopy;
-
-    // A: this workspace's @ and every node reached from it through mutable layout parents.
-    final inA = Uint8List(n);
-    final work = Int32List(n);
-    var top = 0;
-    for (var i = 0; i < n; i++) {
-      if (workingCopy[i] == workingCopyThis) {
-        inA[i] = 1;
-        work[top++] = i;
-      }
-    }
-    while (top > 0) {
-      final int v = work[--top];
-      for (int e = lpStart[v]; e < lpStart[v + 1]; e++) {
-        final int p = edgeParent[e];
-        if (inA[p] == 0 && immutable[p] == 0) {
-          inA[p] = 1;
-          work[top++] = p;
-        }
-      }
-    }
-    final marks = Uint8List(n);
-    for (final int v in stacks.expandedNodes) {
-      marks[v] |= _markExpanded;
-    }
-    for (final int v in stacks.collapsedNodes) {
-      marks[v] |= _markCollapsed;
-    }
-    for (final int v in stacks.keepOpenNodes) {
-      marks[v] |= _markKeepOpen;
-    }
-
+    final Uint8List inA = _reachableFromWorkingCopy();
+    final Uint8List marks = _requestMarks();
     final runState = Uint8List(runCount);
     final runNode = Int32List(runCount)..fillRange(0, runCount, -1);
     final hidden = Uint8List(n);
@@ -305,21 +290,7 @@ final class StackLayout {
     }
     var stackCount = 0;
     for (var r = 0; r < runCount; r++) {
-      final int m1 = runMembers[runStart[r]];
-      var expanded = false;
-      for (int j = runStart[r]; j < runStart[r + 1]; j++) {
-        if (marks[runMembers[j]] & _markKeepOpen != 0) {
-          expanded = true;
-        }
-      }
-      if (!expanded) {
-        if (marks[m1] & _markExpanded != 0) {
-          expanded = true;
-        } else if (marks[m1] & _markCollapsed == 0) {
-          expanded = inA[_newest(r)] != 0;
-        }
-      }
-      if (expanded) {
+      if (_isExpanded(r, marks, inA)) {
         runState[r] = GraphGridView.runExpanded;
         continue;
       }
@@ -345,26 +316,119 @@ final class StackLayout {
     this.stackRun = stackRun;
   }
 
-  /// Steps 4–5: the grouped edges in §3's order, their children, and the fixed columns.
-  void _graph() {
+  /// A: 1 for this workspace's @ and every node reached from it through mutable layout parents.
+  Uint8List _reachableFromWorkingCopy() {
     final Int32List lpStart = engine.lpStart;
     final Int32List edgeParent = engine.edgeParent;
-    final Uint8List kinds = engine.edgeKind;
-    final Int32List fp = engine.fp;
-    final Int32List lane = engine.lane;
-    final Int32List col = engine.col;
-    final int total = n + stackCount;
+    final Uint8List immutable = stacks.immutable;
+    final Uint8List workingCopy = stacks.workingCopy;
+    final inA = Uint8List(n);
+    final work = Int32List(n);
+    var top = 0;
+    for (var i = 0; i < n; i++) {
+      if (workingCopy[i] == workingCopyThis) {
+        inA[i] = 1;
+        work[top++] = i;
+      }
+    }
+    while (top > 0) {
+      final int v = work[--top];
+      for (int e = lpStart[v]; e < lpStart[v + 1]; e++) {
+        final int p = edgeParent[e];
+        if (inA[p] == 0 && immutable[p] == 0) {
+          inA[p] = 1;
+          work[top++] = p;
+        }
+      }
+    }
+    return inA;
+  }
 
+  /// The request bits of every node.
+  Uint8List _requestMarks() {
+    final marks = Uint8List(n);
+    for (final int v in stacks.expandedNodes) {
+      marks[v] |= _markExpanded;
+    }
+    for (final int v in stacks.collapsedNodes) {
+      marks[v] |= _markCollapsed;
+    }
+    for (final int v in stacks.keepOpenNodes) {
+      marks[v] |= _markKeepOpen;
+    }
+    return marks;
+  }
+
+  /// Whether run [r] stays expanded: a member is kept open, else m_1 is named expanded, else — when
+  /// m_1 is not named collapsed — its newest member is in [inA].
+  bool _isExpanded(int r, Uint8List marks, Uint8List inA) {
+    final int m1 = runMembers[runStart[r]];
+    var expanded = false;
+    for (int j = runStart[r]; j < runStart[r + 1]; j++) {
+      if (marks[runMembers[j]] & _markKeepOpen != 0) {
+        expanded = true;
+      }
+    }
+    if (!expanded) {
+      if (marks[m1] & _markExpanded != 0) {
+        expanded = true;
+      } else if (marks[m1] & _markCollapsed == 0) {
+        expanded = inA[_newest(r)] != 0;
+      }
+    }
+    return expanded;
+  }
+
+  /// Steps 4–5: the grouped edges in §3's order, their children, and the fixed columns.
+  void _graph() {
+    final int total = n + stackCount;
+    final int edgeTotal = _groupedEdgeCount();
+    final edgeStart = Int32List(total + 1);
+    final edgeFrom = Int32List(edgeTotal);
+    final edgeTo = Int32List(edgeTotal);
+    final edgeKind = Uint8List(edgeTotal);
+    _fillGroupedEdges(edgeStart, edgeFrom, edgeTo, edgeKind);
+
+    // Children CSR: a scan over the edges, which are ordered by child, keeps every list ascending.
+    final childStart = Int32List(total + 1);
+    final childIdx = Int32List(edgeTotal);
+    final childPos = Int32List(edgeTotal);
+    _fillGroupedChildren(edgeStart, edgeFrom, edgeTo, childStart, childIdx, childPos);
+
+    final laneOf = Int32List(total);
+    final colOf = Int32List(total);
+    _fixColumns(laneOf, colOf);
+    nodeTotal = total;
+    this.edgeStart = edgeStart;
+    this.edgeFrom = edgeFrom;
+    this.edgeTo = edgeTo;
+    this.edgeKind = edgeKind;
+    this.childStart = childStart;
+    this.childIdx = childIdx;
+    this.childPos = childPos;
+    this.laneOf = laneOf;
+    this.colOf = colOf;
+  }
+
+  /// The number of grouped edges: every visible node's layout edges and one per stack node.
+  int _groupedEdgeCount() {
+    final Int32List lpStart = engine.lpStart;
     int edgeTotal = stackCount;
     for (var v = 0; v < n; v++) {
       if (hidden[v] == 0) {
         edgeTotal += lpStart[v + 1] - lpStart[v];
       }
     }
-    final edgeStart = Int32List(total + 1);
-    final edgeFrom = Int32List(edgeTotal);
-    final edgeTo = Int32List(edgeTotal);
-    final edgeKind = Uint8List(edgeTotal);
+    return edgeTotal;
+  }
+
+  /// Fills the grouped edges in §3's order: a visible node's layout edges with their parents
+  /// through img, then each stack node's edge to img(fp(m_1)).
+  void _fillGroupedEdges(Int32List edgeStart, Int32List edgeFrom, Int32List edgeTo, Uint8List edgeKind) {
+    final Int32List lpStart = engine.lpStart;
+    final Int32List edgeParent = engine.edgeParent;
+    final Uint8List kinds = engine.edgeKind;
+    final Int32List fp = engine.fp;
     var e = 0;
     for (var v = 0; v < n; v++) {
       edgeStart[v] = e;
@@ -386,10 +450,20 @@ final class StackLayout {
       edgeKind[e] = parentDirect;
       e++;
     }
-    edgeStart[total] = e;
+    edgeStart[n + stackCount] = e;
+  }
 
-    // Children CSR: a scan over the edges, which are ordered by child, keeps every list ascending.
-    final childStart = Int32List(total + 1);
+  /// Fills the grouped children's CSR and each child entry's position among its child's parents.
+  void _fillGroupedChildren(
+    Int32List edgeStart,
+    Int32List edgeFrom,
+    Int32List edgeTo,
+    Int32List childStart,
+    Int32List childIdx,
+    Int32List childPos,
+  ) {
+    final int edgeTotal = edgeFrom.length;
+    final int total = childStart.length - 1;
     for (var k = 0; k < edgeTotal; k++) {
       childStart[edgeFrom[k] + 1]++;
     }
@@ -397,16 +471,17 @@ final class StackLayout {
       childStart[v + 1] += childStart[v];
     }
     final cursor = Int32List.fromList(childStart);
-    final childIdx = Int32List(edgeTotal);
-    final childPos = Int32List(edgeTotal);
     for (var k = 0; k < edgeTotal; k++) {
       final int slot = cursor[edgeFrom[k]]++;
       childIdx[slot] = edgeTo[k];
       childPos[slot] = k - edgeStart[edgeTo[k]];
     }
+  }
 
-    final laneOf = Int32List(total);
-    final colOf = Int32List(total);
+  /// Step 5: the ungrouped lanes and columns, −1 for a hidden node, a stack node its newest member's.
+  void _fixColumns(Int32List laneOf, Int32List colOf) {
+    final Int32List lane = engine.lane;
+    final Int32List col = engine.col;
     for (var v = 0; v < n; v++) {
       laneOf[v] = hidden[v] != 0 ? -1 : lane[v];
       colOf[v] = hidden[v] != 0 ? -1 : col[v];
@@ -416,28 +491,59 @@ final class StackLayout {
       laneOf[n + s] = lane[newest];
       colOf[n + s] = col[newest];
     }
-    nodeTotal = total;
-    this.edgeStart = edgeStart;
-    this.edgeFrom = edgeFrom;
-    this.edgeTo = edgeTo;
-    this.edgeKind = edgeKind;
-    this.childStart = childStart;
-    this.childIdx = childIdx;
-    this.childPos = childPos;
-    this.laneOf = laneOf;
-    this.colOf = colOf;
   }
 
   /// Step 6: the least rows y′ under (E), (F) and (C), level by level in Y.
   void _rows() {
     final int total = nodeTotal;
-    final Int64List y = engine.y;
-    final Int32List visitOrder = engine.visitOrder;
 
     // Y, and the visit order through img (ascending in Y): every grouped node once — the n + S
     // indices less the hidden ones.
     final level = Int64List(total);
     final visit = Int32List(total);
+    final order = Int32List.sublistView(visit, 0, _levels(level, visit));
+    levelOrder = order;
+    _buildColumnConstraints(order);
+
+    // (F), `free` only: each node's predecessor in W′ and the summed gaps of the ungrouped walk.
+    final walkPrev = Int32List(total)..fillRange(0, total, -1);
+    final walkDelta = Int64List(total);
+    _walkPredecessors(walkPrev, walkDelta);
+
+    // The least solution, one group of equal Y at a time; within a group, passes until nothing
+    // changes (the direction alternates: it changes only the number of passes, never the result).
+    // A (C) constraint with δ = −U can have its source above its target, which one sweep cannot
+    // honour, so the sweeps repeat until (C) holds; values only rise and stay ≤ Y (§4.8, amended
+    // 2026-11-10).
+    final rowOf = Int64List(total)..fillRange(0, total, -1);
+    var sweeps = 0;
+    do {
+      sweeps++;
+      _sweep(order, level, rowOf, walkPrev, walkDelta);
+    } while (_unmetColumnConstraint(rowOf));
+    this.sweeps = sweeps;
+    var maxRow = 0;
+    for (var v = 0; v < total; v++) {
+      if (rowOf[v] > maxRow) {
+        maxRow = rowOf[v];
+      }
+    }
+    var maxLane = 0;
+    for (var i = 0; i < n; i++) {
+      if (engine.lane[i] > maxLane) {
+        maxLane = engine.lane[i];
+      }
+    }
+    this.rowOf = rowOf;
+    rows = n == 0 ? 0 : maxRow + unit;
+    lanes = n == 0 ? 0 : maxLane + 1;
+  }
+
+  /// Fills [level] with each grouped node's Y and [visit] with the grouped nodes in the ungrouped
+  /// visit order through img; returns how many it visited.
+  int _levels(Int64List level, Int32List visit) {
+    final Int64List y = engine.y;
+    final Int32List visitOrder = engine.visitOrder;
     var k = 0;
     for (var j = 0; j < n; j++) {
       final int v = visitOrder[j];
@@ -450,11 +556,14 @@ final class StackLayout {
         visit[k++] = s;
       }
     }
-    final order = Int32List.sublistView(visit, 0, k);
-    levelOrder = order;
-    final int count = order.length;
+    return k;
+  }
 
-    // (C): the grouped nodes per column, ascending in Y (a counting sort of [order] by column).
+  /// Builds (C)'s constraints by target over the grouped nodes per column, ascending in Y (a
+  /// counting sort of [order] by column): one pass counts them, one fills them.
+  void _buildColumnConstraints(Int32List order) {
+    final int total = nodeTotal;
+    final int count = order.length;
     var columns = 0;
     for (var v = 0; v < total; v++) {
       if (colOf[v] >= columns) {
@@ -484,10 +593,11 @@ final class StackLayout {
     _cDelta = Int64List(_cStart[total]);
     _cCursor = Int32List.fromList(_cStart);
     _segmentConstraints(colStart, colNodes);
+  }
 
-    // (F), `free` only: each node's predecessor in W′ and the summed gaps of the ungrouped walk.
-    final walkPrev = Int32List(total)..fillRange(0, total, -1);
-    final walkDelta = Int64List(total);
+  /// (F), `free` only: fills [walkPrev] with each grouped node's predecessor in W′ and [walkDelta]
+  /// with the summed gaps of the ungrouped walk since it.
+  void _walkPredecessors(Int32List walkPrev, Int64List walkDelta) {
     final Int32List? walk = engine.freeOrder;
     final Int64List? t = engine.freeT;
     if (walk != null && t != null) {
@@ -511,64 +621,55 @@ final class StackLayout {
         prevX = x;
       }
     }
+  }
 
-    // The least solution, one group of equal Y at a time; within a group, passes until nothing
-    // changes (the direction alternates: it changes only the number of passes, never the result).
-    // A (C) constraint with δ = −U can have its source above its target, which one sweep cannot
-    // honour, so the sweeps repeat until (C) holds; values only rise and stay ≤ Y (§4.8, amended
-    // 2026-11-10).
-    final rowOf = Int64List(total)..fillRange(0, total, -1);
-    var sweeps = 0;
-    do {
-      sweeps++;
-      var start = 0;
-      while (start < count) {
-        final int y0 = level[order[start]];
-        int end = start + 1;
-        while (end < count && level[order[end]] == y0) {
-          end++;
-        }
-        var forward = true;
-        var changed = true;
-        var passes = 0;
-        while (changed) {
-          // §4.8 step 6: at most |group| + 1 passes (only constraints with δ ≤ 0 inside a group).
-          assert(++passes <= end - start + 1, 'a group of equal Y did not settle');
-          changed = false;
-          for (var j = 0; j < end - start; j++) {
-            final int v = order[forward ? start + j : end - 1 - j];
-            final int value = _least(v, rowOf, walkPrev, walkDelta);
-            if (value != rowOf[v]) {
-              // Y solves every constraint on branch columns, so y′ never exceeds Y. A larger value means the
-              // columns were built some other way, and these sweeps would never end.
-              if (value > level[v]) {
-                throw StateError('§4.8 (C) has no solution: node $v exceeds Y, so the columns are not branch columns');
-              }
-              rowOf[v] = value;
-              changed = true;
-            }
+  /// One sweep of step 6 over [order]: each group of equal Y in turn, until it settles.
+  void _sweep(Int32List order, Int64List level, Int64List rowOf, Int32List walkPrev, Int64List walkDelta) {
+    final int count = order.length;
+    var start = 0;
+    while (start < count) {
+      final int y0 = level[order[start]];
+      int end = start + 1;
+      while (end < count && level[order[end]] == y0) {
+        end++;
+      }
+      _settleGroup(start, end, order, level, rowOf, walkPrev, walkDelta);
+      start = end;
+    }
+  }
+
+  /// Passes over the group `order[start ..< end]`, alternating direction, until no value changes.
+  void _settleGroup(
+    int start,
+    int end,
+    Int32List order,
+    Int64List level,
+    Int64List rowOf,
+    Int32List walkPrev,
+    Int64List walkDelta,
+  ) {
+    var forward = true;
+    var changed = true;
+    var passes = 0;
+    while (changed) {
+      // §4.8 step 6: at most |group| + 1 passes (only constraints with δ ≤ 0 inside a group).
+      assert(++passes <= end - start + 1, 'a group of equal Y did not settle');
+      changed = false;
+      for (var j = 0; j < end - start; j++) {
+        final int v = order[forward ? start + j : end - 1 - j];
+        final int value = _least(v, rowOf, walkPrev, walkDelta);
+        if (value != rowOf[v]) {
+          // Y solves every constraint on branch columns, so y′ never exceeds Y. A larger value means the
+          // columns were built some other way, and these sweeps would never end.
+          if (value > level[v]) {
+            throw StateError('§4.8 (C) has no solution: node $v exceeds Y, so the columns are not branch columns');
           }
-          forward = !forward;
+          rowOf[v] = value;
+          changed = true;
         }
-        start = end;
       }
-    } while (_unmetColumnConstraint(rowOf));
-    this.sweeps = sweeps;
-    var maxRow = 0;
-    for (var v = 0; v < total; v++) {
-      if (rowOf[v] > maxRow) {
-        maxRow = rowOf[v];
-      }
+      forward = !forward;
     }
-    var maxLane = 0;
-    for (var i = 0; i < n; i++) {
-      if (engine.lane[i] > maxLane) {
-        maxLane = engine.lane[i];
-      }
-    }
-    this.rowOf = rowOf;
-    rows = n == 0 ? 0 : maxRow + unit;
-    lanes = n == 0 ? 0 : maxLane + 1;
   }
 
   /// The value of [v] in one pass: the maximum of 0 and of y′(source) + δ over every constraint on
@@ -621,19 +722,25 @@ final class StackLayout {
         if (parent == colNodes[j - 1]) {
           continue;
         }
-        final target = parent < 0 ? h : parent;
-        final int below = parent < 0 ? unit : 0;
-        final int merges = parent < 0 ? 0 : -unit;
-        _addConstraint(target, colNodes[j - 1], below);
-        for (var x = segment; x < j; x++) {
-          final int node = colNodes[x];
-          for (int s = childStart[node]; s < childStart[node + 1]; s++) {
-            if (childPos[s] >= 1) {
-              _addConstraint(target, childIdx[s], merges);
-            }
-          }
-        }
+        _addSegmentConstraints(h, parent, colNodes, segment, j);
         segment = j;
+      }
+    }
+  }
+
+  /// (C) between the segment `colNodes[segment ..< j]` below and the segment above, whose lowest
+  /// node is `h = colNodes[j]` with t = [parent] (−1 without t).
+  void _addSegmentConstraints(int h, int parent, Int32List colNodes, int segment, int j) {
+    final target = parent < 0 ? h : parent;
+    final int below = parent < 0 ? unit : 0;
+    final int merges = parent < 0 ? 0 : -unit;
+    _addConstraint(target, colNodes[j - 1], below);
+    for (var x = segment; x < j; x++) {
+      final int node = colNodes[x];
+      for (int s = childStart[node]; s < childStart[node + 1]; s++) {
+        if (childPos[s] >= 1) {
+          _addConstraint(target, childIdx[s], merges);
+        }
       }
     }
   }
@@ -651,6 +758,32 @@ final class StackLayout {
 
   /// Step 7: §4.4 `blocked` over per-lane y′ lists and §4.5 routes on G′, with the fixed lanes.
   void _route() {
+    final (Int32List laneYStart, Int64List laneYs) = _laneYLists();
+    final int edgeTotal = edgeFrom.length;
+    final blocked = Uint8List(edgeTotal);
+    final routes = Uint8List(edgeTotal);
+    for (var e = 0; e < edgeTotal; e++) {
+      final int p = edgeFrom[e];
+      final int i = edgeTo[e];
+      final int lp = laneOf[p];
+      if (laneOf[i] == lp) {
+        routes[e] = routeStraight;
+        continue;
+      }
+      // First y′ > y′(p) in lane(p)'s list.
+      final int end = laneYStart[lp + 1];
+      final int lo = _firstAbove(laneYs, laneYStart[lp], end, rowOf[p]);
+      if (lo < end && laneYs[lo] <= rowOf[i]) {
+        blocked[e] = 1;
+      }
+      routes[e] = e - edgeStart[i] >= 1 && blocked[e] == 0 ? routeMerge : routeBranchOff;
+    }
+    this.blocked = blocked;
+    this.routes = routes;
+  }
+
+  /// The per-lane y′ lists in CSR, each ascending.
+  (Int32List, Int64List) _laneYLists() {
     final int total = nodeTotal;
     final Int32List order = levelOrder;
     final int count = order.length;
@@ -674,37 +807,23 @@ final class StackLayout {
       final int v = order[j];
       laneYs[cursor[laneOf[v]]++] = rowOf[v];
     }
-    final int edgeTotal = edgeFrom.length;
-    final blocked = Uint8List(edgeTotal);
-    final routes = Uint8List(edgeTotal);
-    for (var e = 0; e < edgeTotal; e++) {
-      final int p = edgeFrom[e];
-      final int i = edgeTo[e];
-      final int lp = laneOf[p];
-      if (laneOf[i] == lp) {
-        routes[e] = routeStraight;
-        continue;
+    return (laneYStart, laneYs);
+  }
+
+  /// The first index in `laneYs[from ..< to]`, which ascends, whose value is above [yp]; [to] when
+  /// there is none.
+  int _firstAbove(Int64List laneYs, int from, int to, int yp) {
+    var lo = from;
+    var hi = to;
+    while (lo < hi) {
+      final int mid = (lo + hi) >> 1;
+      if (laneYs[mid] <= yp) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
       }
-      // First y′ > y′(p) in lane(p)'s list.
-      final int yp = rowOf[p];
-      int lo = laneYStart[lp];
-      int hi = laneYStart[lp + 1];
-      final end = hi;
-      while (lo < hi) {
-        final int mid = (lo + hi) >> 1;
-        if (laneYs[mid] <= yp) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
-        }
-      }
-      if (lo < end && laneYs[lo] <= rowOf[i]) {
-        blocked[e] = 1;
-      }
-      routes[e] = e - edgeStart[i] >= 1 && blocked[e] == 0 ? routeMerge : routeBranchOff;
     }
-    this.blocked = blocked;
-    this.routes = routes;
+    return lo;
   }
 
   /// Step 7, `free` only: §4.2 step 4's day buckets over W′ — the visible non-root nodes and the
@@ -722,7 +841,7 @@ final class StackLayout {
     var last = 0;
     for (var j = 0; j < n; j++) {
       final int w = walk[j];
-      if (isRoot[w] != 0 || (hidden[w] != 0 && _newest(nodeRun[w]) != w)) {
+      if (_offGroupedWalk(w, isRoot)) {
         continue;
       }
       final int key = dayKey(t[w], utcOffsetMin);
@@ -737,7 +856,7 @@ final class StackLayout {
     var b = -1;
     for (var j = 0; j < n; j++) {
       final int w = walk[j];
-      if (isRoot[w] != 0 || (hidden[w] != 0 && _newest(nodeRun[w]) != w)) {
+      if (_offGroupedWalk(w, isRoot)) {
         continue;
       }
       final int key = dayKey(t[w], utcOffsetMin);
@@ -753,6 +872,10 @@ final class StackLayout {
     this.bucketStart = bucketStart;
     this.bucketEnd = bucketEnd;
   }
+
+  /// Whether walk node [w] has no place in W′: a root, or a hidden node other than its run's newest
+  /// member.
+  bool _offGroupedWalk(int w, Uint8List isRoot) => isRoot[w] != 0 || (hidden[w] != 0 && _newest(nodeRun[w]) != w);
 
   /// The day key of every grouped node (Story 4.14): an input node's own — hidden ones included —
   /// and a stack node its newest member's.

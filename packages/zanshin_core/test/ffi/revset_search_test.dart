@@ -94,6 +94,25 @@ void main() {
       expect(detail?.message, isNull);
     });
 
+    test('every wire kind decodes to the kind of the same name', () {
+      for (final fbs.RevsetErrorKind kind in fbs.RevsetErrorKind.values) {
+        final RevsetCounts counts = decodeRevsetCountsEnvelope(
+          countsEnvelope([
+            fbs.RevsetCountObjectBuilder(
+              error: revsetError(revset: fbs.RevsetErrorDetailObjectBuilder(kind: kind)),
+            ),
+          ]),
+        );
+
+        final String name = kind.name;
+        expect(
+          counts.single.error?.revsetError?.kind,
+          RevsetErrorKind.values.byName(name[0].toLowerCase() + name.substring(1)),
+          reason: '$kind',
+        );
+      }
+    });
+
     test('a missing counts vector or error code throws ffi.unknown', () {
       for (final Uint8List bytes in [
         countsEnvelope(null),

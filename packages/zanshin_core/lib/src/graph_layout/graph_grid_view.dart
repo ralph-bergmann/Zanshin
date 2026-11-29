@@ -177,98 +177,33 @@ final class GraphGridView {
   factory GraphGridView.fromBytes(Uint8List bytes) {
     final copy = bytes.offsetInBytes % 8 != 0;
     final data = copy ? Uint8List.fromList(bytes) : bytes;
-    if (data.length < _headerBytes) {
-      throw FormatException('a grid buffer needs its $_headerBytes-byte header, got ${data.length} bytes');
-    }
+    return GraphGridView._located(data, _checkHeader(data), copy: copy);
+  }
+
+  /// The views over [data], a buffer whose header [_checkHeader] accepted with [headerBytes] header
+  /// bytes, after each array's offset, count and bounds are checked.
+  factory GraphGridView._located(Uint8List data, int headerBytes, {required bool copy}) {
     final header = ByteData.sublistView(data);
-    int slot(int k) => header.getInt32(4 * k, Endian.little);
-
-    final int version = slot(_slotVersion);
-    if (version != formatVersion && version != stackFormatVersion) {
-      throw FormatException('grid format version $version, expected $formatVersion or $stackFormatVersion');
-    }
-    final stacked = version == stackFormatVersion;
-    final int headerBytes = stacked ? _stackHeaderBytes : _headerBytes;
-    if (data.length < headerBytes) {
-      throw FormatException(
-        'a version-$version grid buffer needs its $headerBytes-byte header, got ${data.length} bytes',
-      );
-    }
-    final int modeCode = slot(_slotMode);
-    if (modeCode < 0 || modeCode >= LayoutMode.values.length) {
-      throw FormatException('unknown grid mode code $modeCode');
-    }
-    final LayoutMode mode = LayoutMode.values[modeCode];
-    final int retired = slot(_slotOrder);
-    if (retired != 0) {
-      throw FormatException('grid header slot $_slotOrder is $retired, expected 0');
-    }
-    final int unit = slot(_slotUnit);
-    if (unit != (mode == LayoutMode.free ? 16 : 1)) {
-      throw FormatException('grid unit $unit does not belong to mode ${mode.name}');
-    }
-    final int n = slot(_slotNodes);
-    final int e = slot(_slotEdges);
-    final int b = slot(_slotBuckets);
-    final int rows = slot(_slotRows);
-    final int lanes = slot(_slotLanes);
-    if (n < 0 || e < 0 || b < 0 || rows < 0 || lanes < 0) {
-      throw FormatException('negative grid count: n $n, E $e, B $b, rows $rows, lanes $lanes');
-    }
-    final int s = stacked ? slot(_slotStacks) : 0;
-    final int r = stacked ? slot(_slotRuns) : 0;
-    final int m = stacked ? slot(_slotMembers) : 0;
-    if (s < 0 || r < 0 || m < 0) {
-      throw FormatException('negative grid stack count: S $s, R $r, M $m');
-    }
+    final stacked = headerBytes == _stackHeaderBytes;
+    final int n = _slot(header, _slotNodes);
+    final int e = _slot(header, _slotEdges);
+    final int b = _slot(header, _slotBuckets);
+    final int s = stacked ? _slot(header, _slotStacks) : 0;
+    final int r = stacked ? _slot(header, _slotRuns) : 0;
+    final int m = stacked ? _slot(header, _slotMembers) : 0;
     final ByteBuffer buffer = data.buffer;
-    final int base = data.offsetInBytes;
-    int locate(String name, int offsetSlot, int count, int expected, int elementSize) {
-      final int offset = slot(offsetSlot);
-      if (count != expected) {
-        throw FormatException('grid $name array has $count entries, expected $expected');
-      }
-      if (offset % 8 != 0) {
-        throw FormatException('grid $name array starts at byte $offset, which is not 8-aligned');
-      }
-      if (offset < headerBytes || offset + count * elementSize > data.length) {
-        throw FormatException('grid $name array at byte $offset runs outside the ${data.length}-byte buffer');
-      }
-      return base + offset;
-    }
-
-    final offsets = Int32List(_arrayCount);
-    for (var k = 0; k < _arrayCount; k++) {
-      final int expected = k <= _nodeCol || k == _nodeDay ? n + s : (k <= _edgeBlocked ? e : b);
-      offsets[k] = locate(
-        _arrayNames[k],
-        _slotArrays + 2 * k,
-        slot(_slotArrays + 2 * k + 1),
-        expected,
-        _elementSizes[k],
-      );
-    }
-    final stackOffsets = Int32List(_stackArrayCount);
-    if (stacked) {
-      final expected = <int>[n, r, r, r + 1, m];
-      for (var k = 0; k < _stackArrayCount; k++) {
-        stackOffsets[k] = locate(
-          _stackArrayNames[k],
-          _slotStackArrays + 2 * k,
-          slot(_slotStackArrays + 2 * k + 1),
-          expected[k],
-          _stackElementSizes[k],
-        );
-      }
-    }
     final int nodes = n + s;
+    final Int32List offsets = _locateArrays(data, header, headerBytes, nodes, e, b);
+    final Int32List stackOffsets = stacked
+        ? _locateStackArrays(data, header, headerBytes, n, r, m)
+        : Int32List(_stackArrayCount);
     return GraphGridView._(
       bytes: data.asUnmodifiableView(),
       copied: copy,
-      mode: mode,
-      unit: unit,
-      rows: rows,
-      lanes: lanes,
+      mode: LayoutMode.values[_slot(header, _slotMode)],
+      unit: _slot(header, _slotUnit),
+      rows: _slot(header, _slotRows),
+      lanes: _slot(header, _slotLanes),
       nodeCount: n,
       edgeCount: e,
       bucketCount: b,
@@ -329,6 +264,132 @@ final class GraphGridView {
   /// A bucket kind: a calendar day at the fixed UTC offset. (0 and 1 are §3's `root` and `age`,
   /// which only the unported `time` mode emits.)
   static const bucketKindDay = 2;
+
+  /// Header slot [k] of [header].
+  static int _slot(ByteData header, int k) => header.getInt32(4 * k, Endian.little);
+
+  /// Checks [data]'s header up to the array slots (see [GraphGridView.fromBytes]) and returns its
+  /// size in bytes: 140 for [formatVersion], 192 for [stackFormatVersion].
+  static int _checkHeader(Uint8List data) {
+    if (data.length < _headerBytes) {
+      throw FormatException('a grid buffer needs its $_headerBytes-byte header, got ${data.length} bytes');
+    }
+    final header = ByteData.sublistView(data);
+    final int version = _slot(header, _slotVersion);
+    if (version != formatVersion && version != stackFormatVersion) {
+      throw FormatException('grid format version $version, expected $formatVersion or $stackFormatVersion');
+    }
+    final int headerBytes = version == stackFormatVersion ? _stackHeaderBytes : _headerBytes;
+    if (data.length < headerBytes) {
+      throw FormatException(
+        'a version-$version grid buffer needs its $headerBytes-byte header, got ${data.length} bytes',
+      );
+    }
+    _checkMode(header);
+    _checkCounts(header, version);
+    return headerBytes;
+  }
+
+  /// Checks the header's mode code, its retired slot 2 and its unit.
+  static void _checkMode(ByteData header) {
+    final int modeCode = _slot(header, _slotMode);
+    if (modeCode < 0 || modeCode >= LayoutMode.values.length) {
+      throw FormatException('unknown grid mode code $modeCode');
+    }
+    final LayoutMode mode = LayoutMode.values[modeCode];
+    final int retired = _slot(header, _slotOrder);
+    if (retired != 0) {
+      throw FormatException('grid header slot $_slotOrder is $retired, expected 0');
+    }
+    final int unit = _slot(header, _slotUnit);
+    if (unit != (mode == LayoutMode.free ? 16 : 1)) {
+      throw FormatException('grid unit $unit does not belong to mode ${mode.name}');
+    }
+  }
+
+  /// Checks that no count of the header is negative; the stack counts only for [stackFormatVersion].
+  static void _checkCounts(ByteData header, int version) {
+    final int n = _slot(header, _slotNodes);
+    final int e = _slot(header, _slotEdges);
+    final int b = _slot(header, _slotBuckets);
+    final int rows = _slot(header, _slotRows);
+    final int lanes = _slot(header, _slotLanes);
+    if (n < 0 || e < 0 || b < 0 || rows < 0 || lanes < 0) {
+      throw FormatException('negative grid count: n $n, E $e, B $b, rows $rows, lanes $lanes');
+    }
+    final stacked = version == stackFormatVersion;
+    final int s = stacked ? _slot(header, _slotStacks) : 0;
+    final int r = stacked ? _slot(header, _slotRuns) : 0;
+    final int m = stacked ? _slot(header, _slotMembers) : 0;
+    if (s < 0 || r < 0 || m < 0) {
+      throw FormatException('negative grid stack count: S $s, R $r, M $m');
+    }
+  }
+
+  /// The absolute byte offsets of the thirteen arrays, each checked by [_locate] against its count:
+  /// [nodes] for the node arrays, [e] for the edge arrays, [b] for the bucket arrays.
+  static Int32List _locateArrays(Uint8List data, ByteData header, int headerBytes, int nodes, int e, int b) {
+    final offsets = Int32List(_arrayCount);
+    for (var k = 0; k < _arrayCount; k++) {
+      final expected = k <= _nodeCol || k == _nodeDay ? nodes : (k <= _edgeBlocked ? e : b);
+      offsets[k] = _locate(
+        data,
+        header,
+        headerBytes,
+        _arrayNames[k],
+        _slotArrays + 2 * k,
+        _slot(header, _slotArrays + 2 * k + 1),
+        expected,
+        _elementSizes[k],
+      );
+    }
+    return offsets;
+  }
+
+  /// The absolute byte offsets of the five run arrays, each checked by [_locate] against its count.
+  static Int32List _locateStackArrays(Uint8List data, ByteData header, int headerBytes, int n, int r, int m) {
+    final stackOffsets = Int32List(_stackArrayCount);
+    final expected = <int>[n, r, r, r + 1, m];
+    for (var k = 0; k < _stackArrayCount; k++) {
+      stackOffsets[k] = _locate(
+        data,
+        header,
+        headerBytes,
+        _stackArrayNames[k],
+        _slotStackArrays + 2 * k,
+        _slot(header, _slotStackArrays + 2 * k + 1),
+        expected[k],
+        _stackElementSizes[k],
+      );
+    }
+    return stackOffsets;
+  }
+
+  /// The absolute byte offset in [data]'s buffer of the array [name] whose offset is in header slot
+  /// [offsetSlot]; throws [FormatException] when its [count] is not [expected], or its offset is not
+  /// 8-aligned, lies inside the [headerBytes] header or runs past [data].
+  static int _locate(
+    Uint8List data,
+    ByteData header,
+    int headerBytes,
+    String name,
+    int offsetSlot,
+    int count,
+    int expected,
+    int elementSize,
+  ) {
+    final int offset = _slot(header, offsetSlot);
+    if (count != expected) {
+      throw FormatException('grid $name array has $count entries, expected $expected');
+    }
+    if (offset % 8 != 0) {
+      throw FormatException('grid $name array starts at byte $offset, which is not 8-aligned');
+    }
+    if (offset < headerBytes || offset + count * elementSize > data.length) {
+      throw FormatException('grid $name array at byte $offset runs outside the ${data.length}-byte buffer');
+    }
+    return data.offsetInBytes + offset;
+  }
 
   /// The buffer every view reads, unmodifiable.
   final Uint8List bytes;
@@ -470,57 +531,15 @@ Uint8List writeGraphGrid({
   required Int64List bucketEnds,
 }) {
   final int n = nodeLanes.length;
-  final int e = edgeFroms.length;
-  final int b = bucketValues.length;
+  final List<int> counts = _arrayCounts(n, edgeFroms.length, bucketValues.length);
   final offsets = Int32List(_arrayCount);
-  int end = _headerBytes;
-  for (var k = 0; k < _arrayCount; k++) {
-    final count = k <= _nodeCol || k == _nodeDay ? n : (k <= _edgeBlocked ? e : b);
-    final int start = (end + 7) & ~7;
-    offsets[k] = start;
-    end = start + count * _elementSizes[k];
-  }
-  final bytes = Uint8List(end);
-  final ByteBuffer buffer = bytes.buffer;
-  final header = ByteData.sublistView(bytes, 0, _headerBytes)
-    ..setInt32(4 * _slotVersion, GraphGridView.formatVersion, Endian.little)
-    ..setInt32(4 * _slotMode, mode.index, Endian.little)
-    ..setInt32(4 * _slotOrder, 0, Endian.little)
-    ..setInt32(4 * _slotUnit, unit, Endian.little)
-    ..setInt32(4 * _slotRows, rows, Endian.little)
-    ..setInt32(4 * _slotLanes, lanes, Endian.little)
-    ..setInt32(4 * _slotNodes, n, Endian.little)
-    ..setInt32(4 * _slotEdges, e, Endian.little)
-    ..setInt32(4 * _slotBuckets, b, Endian.little);
-  for (var k = 0; k < _arrayCount; k++) {
-    header
-      ..setInt32(4 * (_slotArrays + 2 * k), offsets[k], Endian.little)
-      ..setInt32(
-        4 * (_slotArrays + 2 * k + 1),
-        k <= _nodeCol || k == _nodeDay ? n : (k <= _edgeBlocked ? e : b),
-        Endian.little,
-      );
-  }
-  final Int32List row = buffer.asInt32List(offsets[_nodeRow], n);
-  for (var i = 0; i < n; i++) {
-    row[i] = nodeRows[i];
-  }
-  buffer.asInt32List(offsets[_nodeLane], n).setAll(0, nodeLanes);
-  buffer.asInt32List(offsets[_nodeCol], n).setAll(0, nodeCols);
-  buffer.asInt32List(offsets[_edgeFrom], e).setAll(0, edgeFroms);
-  buffer.asInt32List(offsets[_edgeTo], e).setAll(0, edgeTos);
-  buffer.asUint8List(offsets[_edgeKind], e).setAll(0, edgeKinds);
-  buffer.asUint8List(offsets[_edgeRoute], e).setAll(0, edgeRoutes);
-  buffer.asUint8List(offsets[_edgeBlocked], e).setAll(0, edgeBlocked);
-  buffer.asUint8List(offsets[_bucketKind], b).fillRange(0, b, GraphGridView.bucketKindDay);
-  buffer.asInt64List(offsets[_bucketValue], b).setAll(0, bucketValues);
-  final Int32List start = buffer.asInt32List(offsets[_bucketStart], b);
-  final Int32List bucketEnd = buffer.asInt32List(offsets[_bucketEnd], b);
-  for (var k = 0; k < b; k++) {
-    start[k] = bucketStarts[k];
-    bucketEnd[k] = bucketEnds[k];
-  }
-  buffer.asInt64List(offsets[_nodeDay], n).setAll(0, nodeDays);
+  final bytes = Uint8List(_placeArrays(offsets, counts, _elementSizes, _headerBytes));
+  final header = ByteData.sublistView(bytes, 0, _headerBytes);
+  _writeHeader(header, GraphGridView.formatVersion, mode, unit, rows, lanes, n, offsets, counts);
+  _writeNodeArrays(bytes, offsets, nodeRows, nodeLanes, nodeCols);
+  _writeEdgeArrays(bytes, offsets, edgeFroms, edgeTos, edgeKinds, edgeRoutes, edgeBlocked);
+  _writeBucketArrays(bytes, offsets, bucketValues, bucketStarts, bucketEnds);
+  bytes.buffer.asInt64List(offsets[_nodeDay], n).setAll(0, nodeDays);
   return bytes;
 }
 
@@ -555,61 +574,121 @@ Uint8List writeStackGrid({
 }) {
   final int nodes = nodeLanes.length;
   final int n = nodeRuns.length;
-  final int e = edgeFroms.length;
-  final int b = bucketValues.length;
   final int r = runStates.length;
   final int m = runMembers.length;
-  final counts = <int>[nodes, nodes, nodes, e, e, e, e, e, b, b, b, b, nodes];
+  final List<int> counts = _arrayCounts(nodes, edgeFroms.length, bucketValues.length);
   final stackCounts = <int>[n, r, r, r + 1, m];
   final offsets = Int32List(_arrayCount);
   final stackOffsets = Int32List(_stackArrayCount);
-  int end = _stackHeaderBytes;
-  for (var k = 0; k < _arrayCount; k++) {
-    final int start = (end + 7) & ~7;
-    offsets[k] = start;
-    end = start + counts[k] * _elementSizes[k];
+  final int arraysEnd = _placeArrays(offsets, counts, _elementSizes, _stackHeaderBytes);
+  final bytes = Uint8List(_placeArrays(stackOffsets, stackCounts, _stackElementSizes, arraysEnd));
+  final header = ByteData.sublistView(bytes, 0, _stackHeaderBytes);
+  _writeHeader(header, GraphGridView.stackFormatVersion, mode, unit, rows, lanes, n, offsets, counts);
+  header
+    ..setInt32(4 * _slotStacks, nodes - n, Endian.little)
+    ..setInt32(4 * _slotRuns, r, Endian.little)
+    ..setInt32(4 * _slotMembers, m, Endian.little);
+  _writeArraySlots(header, _slotStackArrays, stackOffsets, stackCounts);
+  _writeNodeArrays(bytes, offsets, nodeRows, nodeLanes, nodeCols);
+  _writeEdgeArrays(bytes, offsets, edgeFroms, edgeTos, edgeKinds, edgeRoutes, edgeBlocked);
+  _writeBucketArrays(bytes, offsets, bucketValues, bucketStarts, bucketEnds);
+  bytes.buffer.asInt64List(offsets[_nodeDay], nodes).setAll(0, nodeDays);
+  _writeRunArrays(bytes, stackOffsets, nodeRuns, runStates, runNodes, runStarts, runMembers);
+  return bytes;
+}
+
+/// The element counts of the thirteen arrays for [nodes] node entries, [e] edges and [b] buckets.
+List<int> _arrayCounts(int nodes, int e, int b) => <int>[nodes, nodes, nodes, e, e, e, e, e, b, b, b, b, nodes];
+
+/// Places each array of [counts] elements of [elementSizes] bytes at the next multiple of 8 from
+/// byte [start] on, stores the starts in [offsets] and returns the byte after the last array.
+int _placeArrays(Int32List offsets, List<int> counts, List<int> elementSizes, int start) {
+  var end = start;
+  for (var k = 0; k < offsets.length; k++) {
+    final int arrayStart = (end + 7) & ~7;
+    offsets[k] = arrayStart;
+    end = arrayStart + counts[k] * elementSizes[k];
   }
-  for (var k = 0; k < _stackArrayCount; k++) {
-    final int start = (end + 7) & ~7;
-    stackOffsets[k] = start;
-    end = start + stackCounts[k] * _stackElementSizes[k];
-  }
-  final bytes = Uint8List(end);
-  final ByteBuffer buffer = bytes.buffer;
-  final header = ByteData.sublistView(bytes, 0, _stackHeaderBytes)
-    ..setInt32(4 * _slotVersion, GraphGridView.stackFormatVersion, Endian.little)
+  return end;
+}
+
+/// Writes the header slots both grid versions share: the version, mode, unit and counts, and the
+/// offset and count of each of the thirteen arrays.
+void _writeHeader(
+  ByteData header,
+  int version,
+  LayoutMode mode,
+  int unit,
+  int rows,
+  int lanes,
+  int n,
+  Int32List offsets,
+  List<int> counts,
+) {
+  header
+    ..setInt32(4 * _slotVersion, version, Endian.little)
     ..setInt32(4 * _slotMode, mode.index, Endian.little)
     ..setInt32(4 * _slotOrder, 0, Endian.little)
     ..setInt32(4 * _slotUnit, unit, Endian.little)
     ..setInt32(4 * _slotRows, rows, Endian.little)
     ..setInt32(4 * _slotLanes, lanes, Endian.little)
     ..setInt32(4 * _slotNodes, n, Endian.little)
-    ..setInt32(4 * _slotEdges, e, Endian.little)
-    ..setInt32(4 * _slotBuckets, b, Endian.little)
-    ..setInt32(4 * _slotStacks, nodes - n, Endian.little)
-    ..setInt32(4 * _slotRuns, r, Endian.little)
-    ..setInt32(4 * _slotMembers, m, Endian.little);
-  for (var k = 0; k < _arrayCount; k++) {
+    ..setInt32(4 * _slotEdges, counts[_edgeFrom], Endian.little)
+    ..setInt32(4 * _slotBuckets, counts[_bucketKind], Endian.little);
+  _writeArraySlots(header, _slotArrays, offsets, counts);
+}
+
+/// Writes each array's offset and count into the header slot pairs from [firstSlot] on.
+void _writeArraySlots(ByteData header, int firstSlot, Int32List offsets, List<int> counts) {
+  for (var k = 0; k < offsets.length; k++) {
     header
-      ..setInt32(4 * (_slotArrays + 2 * k), offsets[k], Endian.little)
-      ..setInt32(4 * (_slotArrays + 2 * k + 1), counts[k], Endian.little);
+      ..setInt32(4 * (firstSlot + 2 * k), offsets[k], Endian.little)
+      ..setInt32(4 * (firstSlot + 2 * k + 1), counts[k], Endian.little);
   }
-  for (var k = 0; k < _stackArrayCount; k++) {
-    header
-      ..setInt32(4 * (_slotStackArrays + 2 * k), stackOffsets[k], Endian.little)
-      ..setInt32(4 * (_slotStackArrays + 2 * k + 1), stackCounts[k], Endian.little);
-  }
+}
+
+/// Copies the node row, lane and col arrays into [bytes] at [offsets]; rows are narrowed to int32.
+void _writeNodeArrays(Uint8List bytes, Int32List offsets, Int64List nodeRows, Int32List nodeLanes, Int32List nodeCols) {
+  final ByteBuffer buffer = bytes.buffer;
+  final int nodes = nodeLanes.length;
   final Int32List row = buffer.asInt32List(offsets[_nodeRow], nodes);
   for (var i = 0; i < nodes; i++) {
     row[i] = nodeRows[i];
   }
   buffer.asInt32List(offsets[_nodeLane], nodes).setAll(0, nodeLanes);
   buffer.asInt32List(offsets[_nodeCol], nodes).setAll(0, nodeCols);
+}
+
+/// Copies the five edge arrays into [bytes] at [offsets].
+void _writeEdgeArrays(
+  Uint8List bytes,
+  Int32List offsets,
+  Int32List edgeFroms,
+  Int32List edgeTos,
+  Uint8List edgeKinds,
+  Uint8List edgeRoutes,
+  Uint8List edgeBlocked,
+) {
+  final ByteBuffer buffer = bytes.buffer;
+  final int e = edgeFroms.length;
   buffer.asInt32List(offsets[_edgeFrom], e).setAll(0, edgeFroms);
   buffer.asInt32List(offsets[_edgeTo], e).setAll(0, edgeTos);
   buffer.asUint8List(offsets[_edgeKind], e).setAll(0, edgeKinds);
   buffer.asUint8List(offsets[_edgeRoute], e).setAll(0, edgeRoutes);
   buffer.asUint8List(offsets[_edgeBlocked], e).setAll(0, edgeBlocked);
+}
+
+/// Copies the four bucket arrays into [bytes] at [offsets]: every bucket a `day` bucket, starts and
+/// ends narrowed to int32.
+void _writeBucketArrays(
+  Uint8List bytes,
+  Int32List offsets,
+  Int64List bucketValues,
+  Int64List bucketStarts,
+  Int64List bucketEnds,
+) {
+  final ByteBuffer buffer = bytes.buffer;
+  final int b = bucketValues.length;
   buffer.asUint8List(offsets[_bucketKind], b).fillRange(0, b, GraphGridView.bucketKindDay);
   buffer.asInt64List(offsets[_bucketValue], b).setAll(0, bucketValues);
   final Int32List start = buffer.asInt32List(offsets[_bucketStart], b);
@@ -618,11 +697,23 @@ Uint8List writeStackGrid({
     start[k] = bucketStarts[k];
     bucketEnd[k] = bucketEnds[k];
   }
-  buffer.asInt64List(offsets[_nodeDay], nodes).setAll(0, nodeDays);
-  buffer.asInt32List(stackOffsets[_nodeRun], n).setAll(0, nodeRuns);
+}
+
+/// Copies the five run arrays into [bytes] at [stackOffsets].
+void _writeRunArrays(
+  Uint8List bytes,
+  Int32List stackOffsets,
+  Int32List nodeRuns,
+  Uint8List runStates,
+  Int32List runNodes,
+  Int32List runStarts,
+  Int32List runMembers,
+) {
+  final ByteBuffer buffer = bytes.buffer;
+  final int r = runStates.length;
+  buffer.asInt32List(stackOffsets[_nodeRun], nodeRuns.length).setAll(0, nodeRuns);
   buffer.asUint8List(stackOffsets[_runState], r).setAll(0, runStates);
   buffer.asInt32List(stackOffsets[_runNode], r).setAll(0, runNodes);
   buffer.asInt32List(stackOffsets[_runStart], r + 1).setAll(0, runStarts);
-  buffer.asInt32List(stackOffsets[_runMember], m).setAll(0, runMembers);
-  return bytes;
+  buffer.asInt32List(stackOffsets[_runMember], runMembers.length).setAll(0, runMembers);
 }

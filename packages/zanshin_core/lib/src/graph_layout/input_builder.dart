@@ -54,26 +54,7 @@ LayoutInput buildLayoutInput(GraphTopologyView topology, {required int utcOffset
   var k = 0;
   for (var i = 0; i < n; i++) {
     parStart[i] = k;
-    for (int e = edgeStarts[i]; e < edgeStarts[i + 1]; e++) {
-      final int kind = edgeKinds[e];
-      if (kind < parentDirect || kind > parentMissing) {
-        throw ZanshinFfiException('ffi.unknown', 'GraphTopology.edge_kind[$e] is $kind');
-      }
-      final int target = edgeTargets[e];
-      if (kind != parentMissing && target >= 0 && target < n) {
-        if (stamp[target] == i + 1) {
-          if (kind == parentDirect) {
-            parKind[at[target]] = parentDirect;
-          }
-          continue;
-        }
-        stamp[target] = i + 1;
-        at[target] = k;
-      }
-      parIdx[k] = target;
-      parKind[k] = kind;
-      k++;
-    }
+    k = _keepNodeParents(i, k, edgeStarts, edgeTargets, edgeKinds, stamp, at, parIdx, parKind);
   }
   parStart[n] = k;
 
@@ -133,17 +114,7 @@ StackInput buildStackInput(
     }
     hasRef[ref.node] = 1;
   }
-  for (final TopologyWorkingCopy copy in topology.workingCopies) {
-    if (copy.node < 0 || copy.node >= n) {
-      throw ZanshinFfiException(
-        'ffi.unknown',
-        'GraphTopology.working_copies entry ${copy.workspace} is node ${copy.node}, beyond $n nodes',
-      );
-    }
-    if (workingCopy[copy.node] == workingCopyNone) {
-      workingCopy[copy.node] = workingCopyOther;
-    }
-  }
+  _markOtherWorkingCopies(topology, workingCopy);
   return StackInput(
     immutable: immutable,
     parentCount: parentCount,
@@ -175,18 +146,77 @@ Int32List _priorities(GraphTopologyView topology, Int32List parStart, Int32List 
       var cur = node;
       while (cur >= 0 && cur < n && priority[cur] > a) {
         priority[cur] = a;
-        var next = -1;
-        for (int p = parStart[cur]; p < parStart[cur + 1]; p++) {
-          if (parKind[p] != parentMissing) {
-            next = parIdx[p];
-            break;
-          }
-        }
-        cur = next;
+        cur = _firstParent(cur, parStart, parIdx, parKind);
       }
     }
   }
   return priority;
+}
+
+/// Keeps node [i]'s edges as parents from index [k] of [parIdx] and [parKind] under the
+/// repeated-target rule (see [buildLayoutInput]) and returns the index after the last one kept.
+/// `stamp[t] == i + 1` ⇔ node [i] already kept a parent with target t, at index `at[t]`.
+int _keepNodeParents(
+  int i,
+  int k,
+  Uint32List edgeStarts,
+  Int32List edgeTargets,
+  Int8List edgeKinds,
+  Int32List stamp,
+  Int32List at,
+  Int32List parIdx,
+  Uint8List parKind,
+) {
+  final int n = stamp.length;
+  var next = k;
+  for (int e = edgeStarts[i]; e < edgeStarts[i + 1]; e++) {
+    final int kind = edgeKinds[e];
+    if (kind < parentDirect || kind > parentMissing) {
+      throw ZanshinFfiException('ffi.unknown', 'GraphTopology.edge_kind[$e] is $kind');
+    }
+    final int target = edgeTargets[e];
+    if (kind != parentMissing && target >= 0 && target < n) {
+      if (stamp[target] == i + 1) {
+        if (kind == parentDirect) {
+          parKind[at[target]] = parentDirect;
+        }
+        continue;
+      }
+      stamp[target] = i + 1;
+      at[target] = next;
+    }
+    parIdx[next] = target;
+    parKind[next] = kind;
+    next++;
+  }
+  return next;
+}
+
+/// Marks each node another workspace's working copy is with [workingCopyOther], unless [workingCopy]
+/// already holds this workspace's code for it.
+void _markOtherWorkingCopies(GraphTopologyView topology, Uint8List workingCopy) {
+  final int n = workingCopy.length;
+  for (final TopologyWorkingCopy copy in topology.workingCopies) {
+    if (copy.node < 0 || copy.node >= n) {
+      throw ZanshinFfiException(
+        'ffi.unknown',
+        'GraphTopology.working_copies entry ${copy.workspace} is node ${copy.node}, beyond $n nodes',
+      );
+    }
+    if (workingCopy[copy.node] == workingCopyNone) {
+      workingCopy[copy.node] = workingCopyOther;
+    }
+  }
+}
+
+/// The target of node [cur]'s first non-missing parent, or -1 when it has none.
+int _firstParent(int cur, Int32List parStart, Int32List parIdx, Uint8List parKind) {
+  for (int p = parStart[cur]; p < parStart[cur + 1]; p++) {
+    if (parKind[p] != parentMissing) {
+      return parIdx[p];
+    }
+  }
+  return -1;
 }
 
 /// The nodes [keys] name by Story 10.1's key rule (see [buildStackInput]); unresolved keys dropped.

@@ -108,18 +108,7 @@ final class SpecStackFacts {
 /// (Story 4.13) the nodes' stack facts, which are then required. Throws [SpecInputError] for
 /// malformed JSON and malformed facts and `LayoutContractException` for V1–V4.
 ({LayoutInput input, int nowMs, SpecStackFacts? facts}) parseSpecInput(Uint8List bytes, {bool stacks = false}) {
-  if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
-    throw SpecInputError('invalid JSON: leading byte order mark');
-  }
-  final Object? doc;
-  try {
-    doc = _decoder.convert(bytes);
-  } on FormatException catch (e) {
-    throw SpecInputError('invalid JSON: ${e.message}');
-  }
-  if (doc is! Map<String, Object?>) {
-    throw SpecInputError('top level: expected an object');
-  }
+  final Map<String, Object?> doc = _decodeSpecObject(bytes);
   final int nowMs = _topInt(doc, 'now_ms');
   final int utcOffsetMin = _topInt(doc, 'utc_offset_min');
   final Object? nodes = doc['nodes'];
@@ -127,18 +116,7 @@ final class SpecStackFacts {
     throw SpecInputError('top level: "nodes" must be an array');
   }
   final int n = nodes.length;
-  var total = 0;
-  for (var i = 0; i < n; i++) {
-    final Object? node = nodes[i];
-    if (node is! Map<String, Object?>) {
-      throw SpecInputError('node $i: expected an object');
-    }
-    final Object? parents = node['parents'];
-    if (parents is! List<Object?>) {
-      throw SpecInputError('node $i: "parents" must be an array');
-    }
-    total += parents.length;
-  }
+  final int total = _parentEntryCount(nodes);
 
   final ts = Int64List(n);
   final hasTs = Uint8List(n);
@@ -151,51 +129,10 @@ final class SpecStackFacts {
   var k = 0;
   for (var i = 0; i < n; i++) {
     final node = nodes[i]! as Map<String, Object?>;
-    final Object? tsValue = node['ts_ms'];
-    if (tsValue != null) {
-      if (!_isSafeInt(tsValue)) {
-        throw SpecInputError('node $i: "ts_ms" must be an integer within ±2^53 or null');
-      }
-      ts[i] = tsValue as int;
-      hasTs[i] = 1;
-    } else if (!node.containsKey('ts_ms')) {
-      throw SpecInputError('node $i: missing "ts_ms"');
-    }
-    final Object? root = node['is_root'];
-    if (root is! bool) {
-      throw SpecInputError('node $i: "is_root" must be a boolean');
-    }
-    isRoot[i] = root ? 1 : 0;
-    final Object? prio = node['priority'];
-    if (prio is! int || prio < 0 || prio >= 0x80000000) {
-      throw SpecInputError('node $i: "priority" must be an integer in [0, 2^31)');
-    }
-    priority[i] = prio;
+    _readNodeFields(i, node, ts, hasTs, isRoot, priority);
     facts?._read(i, node);
     parStart[i] = k;
-    for (final parent in node['parents']! as List<Object?>) {
-      if (parent is! Map<String, Object?>) {
-        throw SpecInputError('node $i: every parent must be an object');
-      }
-      parKind[k] = switch (parent['kind']) {
-        'direct' => parentDirect,
-        'indirect' => parentIndirect,
-        'missing' => parentMissing,
-        _ => throw SpecInputError('node $i: parent "kind" must be "direct", "indirect" or "missing"'),
-      };
-      final Object? idx = parent['idx'];
-      if (idx == null) {
-        if (!parent.containsKey('idx')) {
-          throw SpecInputError('node $i: parent without "idx"');
-        }
-        parIdx[k] = -1;
-      } else if (idx is! int || idx < 0 || idx > 0x7FFFFFFF) {
-        throw SpecInputError('node $i: parent "idx" must be a node index or null');
-      } else {
-        parIdx[k] = idx;
-      }
-      k++;
-    }
+    k = _readParents(i, node, k, parIdx, parKind);
   }
   parStart[n] = k;
   final input = LayoutInput(
@@ -309,85 +246,13 @@ String canonicalOutput(GraphGridView grid) {
     ..write(',"lanes":')
     ..write(grid.lanes)
     ..write(',"nodes":[');
-  // With stacks the node arrays hold n + S entries, a hidden member as null (§3, amended).
-  for (var i = 0; i < grid.nodeRows.length; i++) {
-    if (i > 0) {
-      out.write(',');
-    }
-    if (grid.isHidden(i)) {
-      out.write('null');
-      continue;
-    }
-    out
-      ..write('{"row":')
-      ..write(grid.nodeRows[i])
-      ..write(',"lane":')
-      ..write(grid.nodeLanes[i])
-      ..write(',"col":')
-      ..write(grid.nodeCols[i])
-      ..write('}');
-  }
+  _writeNodes(out, grid);
   out.write('],"edges":[');
-  for (var e = 0; e < grid.edgeCount; e++) {
-    if (e > 0) {
-      out.write(',');
-    }
-    out
-      ..write('{"from":')
-      ..write(grid.edgeFroms[e])
-      ..write(',"to":')
-      ..write(grid.edgeTos[e])
-      ..write(',"kind":"')
-      ..write(_edgeKinds[grid.edgeKinds[e]])
-      ..write('","route":"')
-      ..write(_routes[grid.edgeRoutes[e]])
-      ..write('","blocked":')
-      ..write(grid.edgeBlocked[e] != 0)
-      ..write('}');
-  }
+  _writeEdges(out, grid);
   out.write('],"buckets":[');
-  for (var b = 0; b < grid.bucketCount; b++) {
-    if (b > 0) {
-      out.write(',');
-    }
-    out
-      ..write('{"kind":"')
-      ..write(_bucketKinds[grid.bucketKinds[b]])
-      ..write('","value":')
-      ..write(grid.bucketValues[b])
-      ..write(',"start":')
-      ..write(grid.bucketStarts[b])
-      ..write(',"end":')
-      ..write(grid.bucketEnds[b])
-      ..write('}');
-  }
+  _writeBuckets(out, grid);
   out.write(']');
-  final Int32List? runStarts = grid.runStarts;
-  final Int32List? runMembers = grid.runMembers;
-  final Uint8List? runStates = grid.runStates;
-  final Int32List? runNodes = grid.runNodes;
-  if (runStarts != null && runMembers != null && runStates != null && runNodes != null) {
-    out.write(',"runs":[');
-    for (var k = 0; k < grid.runCount; k++) {
-      if (k > 0) {
-        out.write(',');
-      }
-      out.write('{"members":[');
-      for (int j = runStarts[k]; j < runStarts[k + 1]; j++) {
-        if (j > runStarts[k]) {
-          out.write(',');
-        }
-        out.write(runMembers[j]);
-      }
-      out
-        ..write('],"state":"')
-        ..write(runStates[k] == GraphGridView.runCollapsed ? 'collapsed' : 'expanded')
-        ..write('","node":')
-        ..write(runNodes[k] < 0 ? 'null' : runNodes[k])
-        ..write('}');
-    }
-    out.write(']');
-  }
+  _writeRuns(out, grid);
   out.write('}\n');
   return out.toString();
 }
@@ -541,3 +406,203 @@ int _topInt(Map<String, Object?> map, String key) {
 }
 
 bool _isSafeInt(Object? value) => value is int && value <= maxSafeInt && value >= -maxSafeInt;
+
+/// The top-level object of the §2 input [bytes]: no byte-order mark, valid JSON, an object.
+Map<String, Object?> _decodeSpecObject(Uint8List bytes) {
+  if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
+    throw SpecInputError('invalid JSON: leading byte order mark');
+  }
+  final Object? doc;
+  try {
+    doc = _decoder.convert(bytes);
+  } on FormatException catch (e) {
+    throw SpecInputError('invalid JSON: ${e.message}');
+  }
+  if (doc is! Map<String, Object?>) {
+    throw SpecInputError('top level: expected an object');
+  }
+  return doc;
+}
+
+/// The number of parent entries of all [nodes]; checks that each node is an object with a
+/// `parents` array.
+int _parentEntryCount(List<Object?> nodes) {
+  var total = 0;
+  for (var i = 0; i < nodes.length; i++) {
+    final Object? node = nodes[i];
+    if (node is! Map<String, Object?>) {
+      throw SpecInputError('node $i: expected an object');
+    }
+    final Object? parents = node['parents'];
+    if (parents is! List<Object?>) {
+      throw SpecInputError('node $i: "parents" must be an array');
+    }
+    total += parents.length;
+  }
+  return total;
+}
+
+/// Reads node [i]'s `ts_ms`, `is_root` and `priority` from [node] into the typed arrays.
+void _readNodeFields(
+  int i,
+  Map<String, Object?> node,
+  Int64List ts,
+  Uint8List hasTs,
+  Uint8List isRoot,
+  Int32List priority,
+) {
+  final Object? tsValue = node['ts_ms'];
+  if (tsValue != null) {
+    if (!_isSafeInt(tsValue)) {
+      throw SpecInputError('node $i: "ts_ms" must be an integer within ±2^53 or null');
+    }
+    ts[i] = tsValue as int;
+    hasTs[i] = 1;
+  } else if (!node.containsKey('ts_ms')) {
+    throw SpecInputError('node $i: missing "ts_ms"');
+  }
+  final Object? root = node['is_root'];
+  if (root is! bool) {
+    throw SpecInputError('node $i: "is_root" must be a boolean');
+  }
+  isRoot[i] = root ? 1 : 0;
+  final Object? prio = node['priority'];
+  if (prio is! int || prio < 0 || prio >= 0x80000000) {
+    throw SpecInputError('node $i: "priority" must be an integer in [0, 2^31)');
+  }
+  priority[i] = prio;
+}
+
+/// Reads node [i]'s parents from [node] into [parIdx] and [parKind] from slot [k] on; returns the
+/// next free slot.
+int _readParents(int i, Map<String, Object?> node, int k, Int32List parIdx, Uint8List parKind) {
+  var slot = k;
+  for (final parent in node['parents']! as List<Object?>) {
+    if (parent is! Map<String, Object?>) {
+      throw SpecInputError('node $i: every parent must be an object');
+    }
+    parKind[slot] = switch (parent['kind']) {
+      'direct' => parentDirect,
+      'indirect' => parentIndirect,
+      'missing' => parentMissing,
+      _ => throw SpecInputError('node $i: parent "kind" must be "direct", "indirect" or "missing"'),
+    };
+    final Object? idx = parent['idx'];
+    if (idx == null) {
+      if (!parent.containsKey('idx')) {
+        throw SpecInputError('node $i: parent without "idx"');
+      }
+      parIdx[slot] = -1;
+    } else if (idx is! int || idx < 0 || idx > 0x7FFFFFFF) {
+      throw SpecInputError('node $i: parent "idx" must be a node index or null');
+    } else {
+      parIdx[slot] = idx;
+    }
+    slot++;
+  }
+  return slot;
+}
+
+/// Writes [grid]'s nodes of §3: with stacks the node arrays hold n + S entries, a hidden member as
+/// null (§3, amended).
+void _writeNodes(StringBuffer out, GraphGridView grid) {
+  for (var i = 0; i < grid.nodeRows.length; i++) {
+    if (i > 0) {
+      out.write(',');
+    }
+    if (grid.isHidden(i)) {
+      out.write('null');
+      continue;
+    }
+    out
+      ..write('{"row":')
+      ..write(grid.nodeRows[i])
+      ..write(',"lane":')
+      ..write(grid.nodeLanes[i])
+      ..write(',"col":')
+      ..write(grid.nodeCols[i])
+      ..write('}');
+  }
+}
+
+/// Writes [grid]'s edges of §3.
+void _writeEdges(StringBuffer out, GraphGridView grid) {
+  for (var e = 0; e < grid.edgeCount; e++) {
+    if (e > 0) {
+      out.write(',');
+    }
+    out
+      ..write('{"from":')
+      ..write(grid.edgeFroms[e])
+      ..write(',"to":')
+      ..write(grid.edgeTos[e])
+      ..write(',"kind":"')
+      ..write(_edgeKinds[grid.edgeKinds[e]])
+      ..write('","route":"')
+      ..write(_routes[grid.edgeRoutes[e]])
+      ..write('","blocked":')
+      ..write(grid.edgeBlocked[e] != 0)
+      ..write('}');
+  }
+}
+
+/// Writes [grid]'s buckets of §3.
+void _writeBuckets(StringBuffer out, GraphGridView grid) {
+  for (var b = 0; b < grid.bucketCount; b++) {
+    if (b > 0) {
+      out.write(',');
+    }
+    out
+      ..write('{"kind":"')
+      ..write(_bucketKinds[grid.bucketKinds[b]])
+      ..write('","value":')
+      ..write(grid.bucketValues[b])
+      ..write(',"start":')
+      ..write(grid.bucketStarts[b])
+      ..write(',"end":')
+      ..write(grid.bucketEnds[b])
+      ..write('}');
+  }
+}
+
+/// Writes [grid]'s `runs` member of §3 (amended), which only a grid with stacks has.
+void _writeRuns(StringBuffer out, GraphGridView grid) {
+  final Int32List? runStarts = grid.runStarts;
+  final Int32List? runMembers = grid.runMembers;
+  final Uint8List? runStates = grid.runStates;
+  final Int32List? runNodes = grid.runNodes;
+  if (runStarts != null && runMembers != null && runStates != null && runNodes != null) {
+    out.write(',"runs":[');
+    for (var k = 0; k < grid.runCount; k++) {
+      if (k > 0) {
+        out.write(',');
+      }
+      _writeRun(out, k, runStarts, runMembers, runStates, runNodes);
+    }
+    out.write(']');
+  }
+}
+
+/// Writes run [k]: its members, its state and its stack node.
+void _writeRun(
+  StringBuffer out,
+  int k,
+  Int32List runStarts,
+  Int32List runMembers,
+  Uint8List runStates,
+  Int32List runNodes,
+) {
+  out.write('{"members":[');
+  for (int j = runStarts[k]; j < runStarts[k + 1]; j++) {
+    if (j > runStarts[k]) {
+      out.write(',');
+    }
+    out.write(runMembers[j]);
+  }
+  out
+    ..write('],"state":"')
+    ..write(runStates[k] == GraphGridView.runCollapsed ? 'collapsed' : 'expanded')
+    ..write('","node":')
+    ..write(runNodes[k] < 0 ? 'null' : runNodes[k])
+    ..write('}');
+}

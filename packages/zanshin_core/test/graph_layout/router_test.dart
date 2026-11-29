@@ -753,41 +753,72 @@ int _compareBridges(_Bridge a, _Bridge b) {
 /// node; the router bridges them too since 2026-11-07).
 List<_Bridge> _allPairs(RouteGeometry g) {
   final RouteClasses c = g.classes;
-  final segs = <List<(bool, double, double, double)>>[];
-  for (var k = 0; k < c.edgeCount; k++) {
-    final s = <(bool, double, double, double)>[];
-    final List<(double, double)> pts = _points(g, k);
-    for (var q = 1; q < pts.length; q++) {
-      final (double x1, double y1) = pts[q - 1];
-      final (double x2, double y2) = pts[q];
-      if (x1 == x2 && y1 == y2) {
-        continue;
-      }
-      s.add(y1 == y2 ? (true, y1, min(x1, x2), max(x1, x2)) : (false, x1, min(y1, y2), max(y1, y2)));
-    }
-    segs.add(s);
-  }
+  final List<List<(bool, double, double, double)>> segs = [for (var k = 0; k < c.edgeCount; k++) _segments(g, k)];
   final out = <_Bridge>[];
   for (var i = 0; i < c.edgeCount; i++) {
     for (int j = i + 1; j < c.edgeCount; j++) {
-      for (final (bool, double, double, double) s in segs[i]) {
-        for (final (bool, double, double, double) t in segs[j]) {
-          if (s.$1 == t.$1) {
-            continue;
-          }
-          final ((bool, double, double, double) h, (bool, double, double, double) v, int he, int ve) = s.$1
-              ? (s, t, i, j)
-              : (t, s, j, i);
-          if (v.$2 > h.$3 + 1 && v.$2 < h.$4 - 1 && h.$2 > v.$3 + 1 && h.$2 < v.$4 - 1) {
-            final double hRoom = min(v.$2 - 6 - h.$3, h.$4 - v.$2 - 6);
-            final double vRoom = min(h.$2 - 6 - v.$3, v.$4 - h.$2 - 6);
-            out.add((v.$2, h.$2, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
-          }
-        }
-      }
+      _addPairCrossings(out, segs[i], segs[j], i, j);
     }
   }
   return out;
+}
+
+/// Adds to [out] every crossing of a segment [si] of edge [i] with a segment [sj] of edge [j].
+void _addPairCrossings(
+  List<_Bridge> out,
+  List<(bool, double, double, double)> si,
+  List<(bool, double, double, double)> sj,
+  int i,
+  int j,
+) {
+  for (final s in si) {
+    for (final t in sj) {
+      final _Bridge? bridge = _segmentCrossing(s, t, i, j);
+      if (bridge != null) {
+        out.add(bridge);
+      }
+    }
+  }
+}
+
+/// Edge [k]'s non-empty segments as GL keeps them: `(true, y, left, right)` for a horizontal one,
+/// `(false, x, top, bottom)` for a vertical one.
+List<(bool, double, double, double)> _segments(RouteGeometry g, int k) {
+  final s = <(bool, double, double, double)>[];
+  final List<(double, double)> pts = _points(g, k);
+  for (var q = 1; q < pts.length; q++) {
+    final (double x1, double y1) = pts[q - 1];
+    final (double x2, double y2) = pts[q];
+    if (x1 == x2 && y1 == y2) {
+      continue;
+    }
+    s.add(y1 == y2 ? (true, y1, min(x1, x2), max(x1, x2)) : (false, x1, min(y1, y2), max(y1, y2)));
+  }
+  return s;
+}
+
+/// The bridge where segment [s] of edge [i] and segment [t] of edge [j] cross, or null when both
+/// run the same way or do not cross.
+_Bridge? _segmentCrossing((bool, double, double, double) s, (bool, double, double, double) t, int i, int j) {
+  if (s.$1 == t.$1) {
+    return null;
+  }
+  final ((bool, double, double, double) h, (bool, double, double, double) v, int he, int ve) = s.$1
+      ? (s, t, i, j)
+      : (t, s, j, i);
+  return _bridgeAt(v.$2, h.$2, he, ve, h.$3, h.$4, v.$3, v.$4);
+}
+
+/// The bridge where the horizontal run of edge [he] (at [hy], from [ha] to [hb]) crosses the
+/// vertical run of edge [ve] (at [vx], from [va] to [vb]), or null when they do not cross strictly
+/// inside both (1 px margin).
+_Bridge? _bridgeAt(double vx, double hy, int he, int ve, double ha, double hb, double va, double vb) {
+  if (vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1) {
+    final double hRoom = min(vx - 6 - ha, hb - vx - 6);
+    final double vRoom = min(hy - 6 - va, vb - hy - 6);
+    return (vx, hy, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0);
+  }
+  return null;
 }
 
 /// The bridges of a window in the documented order — every horizontal run by index, then every
@@ -799,28 +830,38 @@ List<_Bridge> _byRunOrder(RouteGeometry g, double x0, double y0, double x1, doub
     if (hy < y0 || hy >= y1) {
       continue;
     }
-    for (var v = 0; v < g.verticalXs.length; v++) {
-      final double vx = g.verticalXs[v];
-      if (vx < x0 || vx >= x1) {
-        continue;
-      }
-      final int he = g.horizontalEdges[h];
-      final int ve = g.verticalEdges[v];
-      if (he == ve) {
-        continue;
-      }
-      final double ha = g.horizontalLefts[h];
-      final double hb = g.horizontalRights[h];
-      final double va = g.verticalTops[v];
-      final double vb = g.verticalBottoms[v];
-      if (vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1) {
-        final double hRoom = min(vx - 6 - ha, hb - vx - 6);
-        final double vRoom = min(hy - 6 - va, vb - hy - 6);
-        out.add((vx, hy, he, ve, hRoom < 12 && vRoom > hRoom ? 1 : 0));
-      }
-    }
+    _addRunBridges(out, g, h, x0, x1);
   }
   return out;
+}
+
+/// Adds to [out] the bridges of horizontal run [h] with every vertical run, by index, whose x is in
+/// `[x0, x1)`.
+void _addRunBridges(List<_Bridge> out, RouteGeometry g, int h, double x0, double x1) {
+  for (var v = 0; v < g.verticalXs.length; v++) {
+    final double vx = g.verticalXs[v];
+    if (vx < x0 || vx >= x1) {
+      continue;
+    }
+    final int he = g.horizontalEdges[h];
+    final int ve = g.verticalEdges[v];
+    if (he == ve) {
+      continue;
+    }
+    final _Bridge? bridge = _bridgeAt(
+      vx,
+      g.horizontalYs[h],
+      he,
+      ve,
+      g.horizontalLefts[h],
+      g.horizontalRights[h],
+      g.verticalTops[v],
+      g.verticalBottoms[v],
+    );
+    if (bridge != null) {
+      out.add(bridge);
+    }
+  }
 }
 
 /// The recording inputs, laid out by the product engine, ready to route.
@@ -834,26 +875,32 @@ int _strictCrossings(RouteGeometry g, List<int> edges) {
       if (a == b) {
         continue;
       }
-      final List<(double, double)> pa = _points(g, a);
-      final List<(double, double)> pb = _points(g, b);
-      for (var i = 1; i < pa.length; i++) {
-        if (pa[i - 1].$2 != pa[i].$2) {
-          continue; // a's horizontals against b's verticals
-        }
-        final double hy = pa[i].$2;
-        final double h0 = min(pa[i - 1].$1, pa[i].$1);
-        final double h1 = max(pa[i - 1].$1, pa[i].$1);
-        for (var j = 1; j < pb.length; j++) {
-          if (pb[j - 1].$1 != pb[j].$1 || pb[j - 1].$2 == pb[j].$2) {
-            continue;
-          }
-          final double vx = pb[j].$1;
-          final double v0 = min(pb[j - 1].$2, pb[j].$2);
-          final double v1 = max(pb[j - 1].$2, pb[j].$2);
-          if (vx > h0 + 1 && vx < h1 - 1 && hy > v0 + 1 && hy < v1 - 1) {
-            count++;
-          }
-        }
+      count += _strictCrossingsOf(_points(g, a), _points(g, b));
+    }
+  }
+  return count;
+}
+
+/// How many horizontals of the polyline [pa] cross verticals of the polyline [pb] strictly inside
+/// both (1 px margin).
+int _strictCrossingsOf(List<(double, double)> pa, List<(double, double)> pb) {
+  var count = 0;
+  for (var i = 1; i < pa.length; i++) {
+    if (pa[i - 1].$2 != pa[i].$2) {
+      continue; // a's horizontals against b's verticals
+    }
+    final double hy = pa[i].$2;
+    final double h0 = min(pa[i - 1].$1, pa[i].$1);
+    final double h1 = max(pa[i - 1].$1, pa[i].$1);
+    for (var j = 1; j < pb.length; j++) {
+      if (pb[j - 1].$1 != pb[j].$1 || pb[j - 1].$2 == pb[j].$2) {
+        continue;
+      }
+      final double vx = pb[j].$1;
+      final double v0 = min(pb[j - 1].$2, pb[j].$2);
+      final double v1 = max(pb[j - 1].$2, pb[j].$2);
+      if (vx > h0 + 1 && vx < h1 - 1 && hy > v0 + 1 && hy < v1 - 1) {
+        count++;
       }
     }
   }
