@@ -6,17 +6,31 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal, decodeErrorHintsInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.31's two queries: the
 // `zanshin_drop_actions` / `zanshin_change_actions` adapters, their arguments,
 // the `DropActions` / `ChangeActions` models and their decoders. `dart:ffi`
 // stays inside `ffi/` — only the worker isolate calls the adapters.
+
+// ── Dart models ──────────────────────────────────────────────────────────────
+
+/// `RepoHandle.dropActions`' answer (mirrors `zanshin_jj::DropActions`).
+final class DropActions {
+  const DropActions({required this.actions, this.warnings = const []});
+
+  /// Every location's rows, in location order.
+  final List<DropAction> actions;
+
+  /// The call's warnings — the pre-verb snapshot's only; empty when there were
+  /// none.
+  final List<ZanshinWarning> warnings;
+}
 
 // ── Arguments ────────────────────────────────────────────────────────────────
 
@@ -264,18 +278,6 @@ final class DropAction {
   final ActionOutcome outcome;
 }
 
-/// `RepoHandle.dropActions`' answer (mirrors `zanshin_jj::DropActions`).
-final class DropActions {
-  const DropActions({required this.actions, this.warnings = const []});
-
-  /// Every location's rows, in location order.
-  final List<DropAction> actions;
-
-  /// The call's warnings — the pre-verb snapshot's only; empty when there were
-  /// none.
-  final List<ZanshinWarning> warnings;
-}
-
 /// `RepoHandle.changeActions`' answer: the card menu's verbs for one change
 /// `X` (mirrors `zanshin_jj::ChangeActions`).
 final class ChangeActions {
@@ -329,7 +331,7 @@ final class ChangeActions {
 @visibleForTesting
 DropActions decodeDropActionsEnvelope(Uint8List bytes) => decodeDropActionsEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 DropActions decodeDropActionsEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -352,7 +354,7 @@ DropActions decodeDropActionsEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 ChangeActions decodeChangeActionsEnvelope(Uint8List bytes) => decodeChangeActionsEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 ChangeActions decodeChangeActionsEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;

@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'responses.dart';
+import 'worker_response.dart';
 
 /// Correlates in-flight worker commands with their awaiting callers.
 ///

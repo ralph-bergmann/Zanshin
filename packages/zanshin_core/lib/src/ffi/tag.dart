@@ -4,19 +4,19 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
+import 'git_push_result.dart' show UnsignedCommit, decodeUnsignedCommitsInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
-import 'push.dart' show UnsignedCommit, decodeUnsignedCommitsInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of the tags (Story 9.59): the list adapter, its
 // `Tag` model and decoder, and the request builders and adapters of the four tag
 // verbs (`set`, `delete`, `track`, `untrack`). `dart:ffi` stays inside `ffi/` —
 // only the worker isolate calls these adapters. The verbs return the shipped
-// `MutationResult`, decoded in `isolate.dart` by `mutate.dart`'s decoder.
+// `MutationResult`, decoded in `zanshin_worker.dart` by `mutation_result.dart`'s decoder.
 //
 // The `rejectInteriorNul(s)` calls are the DIRECT-CALLER backstop; the primary
 // guard lives on the calling side, in `ZanshinWorker` and `RepoHandle`.
@@ -91,31 +91,6 @@ Uint8List zanshinTagUntrack(int rawHandle, List<String> names, {List<String> rem
 
 // ── Dart models ───────────────────────────────────────────────────────────────
 
-/// Whether a tag row is the local tag or a remote one (tracked or not).
-///
-/// Sealed so that a [RemoteTag] without a remote name is unrepresentable.
-sealed class TagKind {
-  const TagKind();
-}
-
-/// The tag local to this repository.
-final class LocalTag extends TagKind {
-  const LocalTag();
-}
-
-/// A tag on [remoteName], tracked by the local tag or not.
-final class RemoteTag extends TagKind {
-  const RemoteTag(this.remoteName, {required this.tracked});
-
-  /// The remote this tag lives on (e.g. `"origin"`). Always present for a
-  /// `Remote` entry — an absent wire field is rejected as `ffi.unknown`
-  /// corruption. Never `git`: the list leaves that remote out.
-  final String remoteName;
-
-  /// Whether the local tag tracks this remote tag.
-  final bool tracked;
-}
-
 /// One row of `jj tag list --all-remotes` (Story 9.59). A tag that is both local
 /// and on a remote appears as one [LocalTag] row and one [RemoteTag] row per
 /// remote.
@@ -148,6 +123,31 @@ final class Tag {
   final TagKind kind;
 }
 
+/// Whether a tag row is the local tag or a remote one (tracked or not).
+///
+/// Sealed so that a [RemoteTag] without a remote name is unrepresentable.
+sealed class TagKind {
+  const TagKind();
+}
+
+/// The tag local to this repository.
+final class LocalTag extends TagKind {
+  const LocalTag();
+}
+
+/// A tag on [remoteName], tracked by the local tag or not.
+final class RemoteTag extends TagKind {
+  const RemoteTag(this.remoteName, {required this.tracked});
+
+  /// The remote this tag lives on (e.g. `"origin"`). Always present for a
+  /// `Remote` entry — an absent wire field is rejected as `ffi.unknown`
+  /// corruption. Never `git`: the list leaves that remote out.
+  final String remoteName;
+
+  /// Whether the local tag tracks this remote tag.
+  final bool tracked;
+}
+
 // ── Decoder ───────────────────────────────────────────────────────────────────
 
 /// Decode a `Tags` `Envelope` buffer into a list of [Tag]s that also carries the
@@ -155,7 +155,7 @@ final class Tag {
 @visibleForTesting
 WarnedList<Tag> decodeTagsEnvelope(Uint8List bytes) => _decodeTagsEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<Tag> decodeTagsEnvelopeInternal(Uint8List bytes) => _decodeTagsEnvelope(bytes);
 
 /// Decode an `UnsignedCommits` `Envelope` buffer (Story 11.30) into its
@@ -163,7 +163,7 @@ WarnedList<Tag> decodeTagsEnvelopeInternal(Uint8List bytes) => _decodeTagsEnvelo
 @visibleForTesting
 WarnedList<UnsignedCommit> decodeTagUnsignedEnvelope(Uint8List bytes) => decodeTagUnsignedEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<UnsignedCommit> decodeTagUnsignedEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

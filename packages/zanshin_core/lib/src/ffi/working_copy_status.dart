@@ -4,12 +4,12 @@ import 'dart:typed_data'; // explicit for Uint8List clarity
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -94,7 +94,7 @@ enum FileChangeKind {
 @visibleForTesting
 WorkingCopyStatus decodeStatusEnvelope(Uint8List bytes) => _decodeStatusEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WorkingCopyStatus decodeStatusEnvelopeInternal(Uint8List bytes) => _decodeStatusEnvelope(bytes);
 
 /// Map a generated `FileChange` TABLE into the Dart model.

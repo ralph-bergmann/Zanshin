@@ -19,8 +19,8 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/bookmark_ops.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/mutate.dart' show decodeMutationResultEnvelope, zanshinNewChange;
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart' show decodeMutationResultEnvelope, zanshinNewChange;
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 /// An error envelope carrying [code].
 Uint8List errorEnvelope(String code, String context) => fbs.EnvelopeObjectBuilder(

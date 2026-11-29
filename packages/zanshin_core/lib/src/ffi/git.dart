@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the git import/export/remote add/remove/rename/set-url/colocation adapters;
+// its first type, `GitRefUpdateKind`, is only a part of import's answer, so a file named after it
+// would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
-import 'mutate.dart' show MutationResult, decodeMutationResultEnvelopeInternal, decodeMutationResultInternal;
-import 'op_log.dart' show OpRefTarget, decodeOpRefTargetInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultEnvelopeInternal, decodeMutationResultInternal;
+import 'operation.dart' show OpRefTarget, decodeOpRefTargetInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.5's six `jj git` sync + remote-config
 // verbs: the adapters (import/export/remote add/remove/rename/set-url), the two
@@ -27,7 +32,7 @@ import 'warning.dart';
 // set-url, `url`) and cross as FlatBuffers REQUEST buffers.
 //
 // The four remote verbs return a plain `MutationResult`, so they reuse
-// `mutate.dart`'s model and decoder rather than defining a second one.
+// `mutation_result.dart`'s model and decoder rather than defining a second one.
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
 
@@ -346,7 +351,7 @@ final class GitColocationResult {
 @visibleForTesting
 GitImportResult decodeGitImportResultEnvelope(Uint8List bytes) => _decodeGitImportResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitImportResult decodeGitImportResultEnvelopeInternal(Uint8List bytes) => _decodeGitImportResultEnvelope(bytes);
 
 /// Rebuild a [GitImportResult] from its table — shared by `gitImport` and the
@@ -372,14 +377,14 @@ GitImportResult decodeGitImportResultInternal(
 @visibleForTesting
 GitExportResult decodeGitExportResultEnvelope(Uint8List bytes) => _decodeGitExportResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitExportResult decodeGitExportResultEnvelopeInternal(Uint8List bytes) => _decodeGitExportResultEnvelope(bytes);
 
 /// Decode a `GitColocationStatus` `Envelope` buffer into a [GitColocationStatus].
 @visibleForTesting
 GitColocationStatus decodeGitColocationStatusEnvelope(Uint8List bytes) => _decodeGitColocationStatusEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitColocationStatus decodeGitColocationStatusEnvelopeInternal(Uint8List bytes) =>
     _decodeGitColocationStatusEnvelope(bytes);
 
@@ -387,7 +392,7 @@ GitColocationStatus decodeGitColocationStatusEnvelopeInternal(Uint8List bytes) =
 @visibleForTesting
 GitColocationResult decodeGitColocationResultEnvelope(Uint8List bytes) => _decodeGitColocationResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitColocationResult decodeGitColocationResultEnvelopeInternal(Uint8List bytes) =>
     _decodeGitColocationResultEnvelope(bytes);
 

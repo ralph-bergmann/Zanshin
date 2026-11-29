@@ -10,8 +10,8 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/op_log.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/operation.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('decodeOpLogEnvelope decode contract', () {
@@ -368,7 +368,7 @@ void main() {
 
   // ── Adapter guards (no cdylib call; mirrors mutate_test.dart) ──────────────
 
-  group('op_log.dart adapters reject an interior NUL', () {
+  group('operation.dart adapters reject an interior NUL', () {
     const nul = 'a\u0000b';
 
     test('zanshinOpShow_rejects_interior_nul_in_every_string', () {

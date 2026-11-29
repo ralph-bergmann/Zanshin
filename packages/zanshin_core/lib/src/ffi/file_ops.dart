@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the file track/untrack/chmod/edit/delete adapters; its first type,
+// `UntrackedReason`, is only a part of track's answer, so a file named after it would hide the
+// adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'git.dart' show GitExportFailure, decodeExportFailuresInternal;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.22's two working-copy tracking verbs:
 // the request builders and adapters (fileTrack / fileUntrack), the payload models
@@ -238,7 +243,7 @@ final class UntrackResult {
 @visibleForTesting
 TrackResult decodeTrackResultEnvelope(Uint8List bytes) => _decodeTrackResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 TrackResult decodeTrackResultEnvelopeInternal(Uint8List bytes) => _decodeTrackResultEnvelope(bytes);
 
 /// Decode an `UntrackResult` `Envelope` buffer into an [UntrackResult].
@@ -248,7 +253,7 @@ TrackResult decodeTrackResultEnvelopeInternal(Uint8List bytes) => _decodeTrackRe
 @visibleForTesting
 UntrackResult decodeUntrackResultEnvelope(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 UntrackResult decodeUntrackResultEnvelopeInternal(Uint8List bytes) => _decodeUntrackResultEnvelope(bytes);
 
 /// Rebuild a [SnapshotStats]; an absent table is empty stats, not a crash.

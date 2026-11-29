@@ -11,7 +11,7 @@ import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 
 import 'support/spec_json.dart';
 import 'support/topology_envelope.dart';

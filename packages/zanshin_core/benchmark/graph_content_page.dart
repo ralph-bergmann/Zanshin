@@ -16,12 +16,12 @@
 
 import 'dart:io';
 
-import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/ffi/log_defaults.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 import 'package:zanshin_core/src/void_callback.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 const _warmup = 1;
 const _runs = 5;

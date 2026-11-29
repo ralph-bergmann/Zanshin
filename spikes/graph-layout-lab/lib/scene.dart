@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
-import 'package:zanshin_core/src/graph_layout/router.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
+import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 
 import 'data.dart';
 import 'engine.dart';

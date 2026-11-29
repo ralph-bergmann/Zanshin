@@ -6,7 +6,7 @@
 import 'dart:typed_data';
 
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
 
 /// A synthetic `GraphTopology` envelope of `edges.length` nodes: node i's edges are `edges[i]`,

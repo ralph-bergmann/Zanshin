@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'request_bytes.dart';
-import 'select_tree.dart' show TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
+import 'selected_tree.dart' show TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
 
 // This file owns the Dart half of Story 9.49's `commit`: the request builder
 // and the adapter. It answers the shared `MutationResult`, decoded through
-// `mutate.dart`'s one spelling (`decodeMutationResultEnvelopeInternal`).
+// `mutation_result.dart`'s one spelling (`decodeMutationResultEnvelopeInternal`).
 // `dart:ffi` stays inside `ffi/` — only the worker isolate calls this adapter.
 
 /// Call `zanshin_commit` with the raw `u64` handle and a `CommitRequest`

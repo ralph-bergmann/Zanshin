@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import '../void_callback.dart';
-import 'events.dart';
+import 'repo_event.dart';
 
 /// Asks the worker to cancel a network call; completes once the worker has processed the request.
 typedef NetworkCancel = AsyncCallback;

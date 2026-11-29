@@ -9,14 +9,14 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/input_builder.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 import 'package:zanshin_core/src/graph_layout/layout_reply.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 import 'support/topology_envelope.dart';
 

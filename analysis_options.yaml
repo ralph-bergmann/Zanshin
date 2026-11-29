@@ -78,11 +78,14 @@ inject_lints:
 extra_lints:
   rules:
     # WHY: a test file cannot match (`x_test.dart` holds no class `XTest`), and a catalogue folder file
-    # exports a `WidgetbookFolder` variable and only private classes.
+    # exports a `WidgetbookFolder` variable and only private classes. `MainComponent` stays in
+    # `app/lib/main.dart`: moving the component to another file is a non-goal, and `main.inject.dart`
+    # is generated next to it.
     prefer_match_file_name:
       exclude:
         - "**/test/**"
         - "**/integration_test/**"
+        - app/lib/main.dart
         - app/widgetbook/folders/**
     # WHY: a repeated `pumpAndSettle` in a test is an action, not a value to keep. A catalogue use case
     # reads each knob once, where it is used. `ZsType` holds only static constants, which cost nothing

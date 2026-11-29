@@ -22,10 +22,10 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/push.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/git_push_result.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   group('RepoHandle.gitPush round-trips (real cdylib)', () {

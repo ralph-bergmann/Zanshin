@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:logging/logging.dart';
 
 import '../void_callback.dart';
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'ffi_buffer.dart' show NativeTokenCallback;
@@ -20,7 +20,7 @@ final _log = Logger('zanshin.ffi.events');
 /// constructing the public [RepoEvent][] sent to main (Model A holds — raw
 /// handles never reach main).
 ///
-/// [RepoEvent]: package:zanshin_core/src/worker/events.dart
+/// [RepoEvent]: package:zanshin_core/src/worker/repo_event.dart
 sealed class ZanshinRawEvent {
   const ZanshinRawEvent(this.sessionId);
 
@@ -74,7 +74,7 @@ final class RawProgressEvent extends ZanshinRawEvent {
 ///
 /// Event envelopes are always `ok == true` (a degraded watch is data, not a
 /// failed call — R5); this only decodes the payload, matching the established
-/// discriminant-guard idiom (`status.dart`/`repo_detect.dart`).
+/// discriminant-guard idiom (`working_copy_status.dart`/`repo_detect_result.dart`).
 ///
 /// Throws [ZanshinFfiException] (`ffi.unknown`) for any other payload.
 ZanshinRawEvent decodeEventEnvelope(Uint8List bytes) {
@@ -110,7 +110,7 @@ ffi.NativeCallable<NativeTokenCallback>? _callable;
 /// Must be called from the isolate that will also call [closeEventSink] — the
 /// callable keeps that isolate alive until closed (`NativeCallable.listener`
 /// contract, api.dart.dev), which is precisely why graceful worker shutdown
-/// needs the `ShutdownCommand` handshake (see `worker/isolate.dart`).
+/// needs the `ShutdownCommand` handshake (see `worker/zanshin_worker.dart`).
 ///
 /// Throws [StateError] if this isolate already registered a sink: silently
 /// replacing `_callable` would orphan the previous `NativeCallable`, and an

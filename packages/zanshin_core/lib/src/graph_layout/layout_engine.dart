@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import '../void_callback.dart';
 import 'graph_grid_view.dart';
 import 'layout_input.dart';
-import 'layout_request.dart';
+import 'layout_mode.dart';
 import 'sort.dart';
-import 'stacks.dart';
+import 'stack_layout.dart';
 
 // The product layout engine: docs/graph-layout.md §4 for the shipped scope. The rows are §4.2's,
 // and the columns are §4.3's branch columns (amended 2026-11-10): the graph layout lab's rule

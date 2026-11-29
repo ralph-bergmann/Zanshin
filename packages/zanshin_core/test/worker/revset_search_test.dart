@@ -21,14 +21,14 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/change.dart';
 import 'package:zanshin_core/src/ffi/commit_views.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
 import 'package:zanshin_core/src/ffi/precondition.dart';
 import 'package:zanshin_core/src/ffi/revset_search.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/revset_text.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   group('ZanshinWorker revset searches (real cdylib)', () {

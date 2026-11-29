@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the revset counts and change search adapters; its first type,
+// `RevsetErrorKind`, is the kind of the shared `RevsetErrorDetail` that every refused revset
+// carries, so a file named after it would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal, decodeErrorHintsInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.25's graph search backend: the two
 // op-pinned searches (revsetCounts, findChanges) — adapters, models and
@@ -229,7 +234,7 @@ RevsetErrorDetail? decodeRevsetErrorDetailInternal(fbs.RevsetErrorDetail? detail
 @visibleForTesting
 RevsetCounts decodeRevsetCountsEnvelope(Uint8List bytes) => decodeRevsetCountsEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 RevsetCounts decodeRevsetCountsEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -253,7 +258,7 @@ RevsetCounts decodeRevsetCountsEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 FoundChanges decodeFoundChangesEnvelope(Uint8List bytes) => decodeFoundChangesEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 FoundChanges decodeFoundChangesEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

@@ -16,12 +16,12 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart' show ConfigScope, ConfigScopeTarget;
-import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
-import 'package:zanshin_core/src/ffi/push.dart' show UnsignedCommit;
-import 'package:zanshin_core/src/ffi/tags.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/git_push_result.dart' show UnsignedCommit;
+import 'package:zanshin_core/src/ffi/mutation_result.dart' show MutationResult;
+import 'package:zanshin_core/src/ffi/tag.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 Future<String> head(RepoHandle handle) async => (await handle.opLog(limit: 1)).single.id;
 

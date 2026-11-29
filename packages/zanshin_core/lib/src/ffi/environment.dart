@@ -8,7 +8,7 @@ import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
 
 // This file owns the FFI half of Story 9.36: handing the login shell's
-// environment — read by `environment/login_shell.dart` — to Rust
+// environment — read by `environment/login_shell_environment_result.dart` — to Rust
 // (`zanshin_environment_adopt`), which keeps it for every jj environment read.
 // HANDLE-LESS and cheap (Rust only stores the map), so it runs on the calling
 // isolate at start-up, before any worker or repo exists. `dart:ffi` stays inside

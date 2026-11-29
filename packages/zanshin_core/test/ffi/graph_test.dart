@@ -15,9 +15,9 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 /// Node 0's commit id bytes (`00 11 … ee ff 01 23 45 67`), node 1's (`ff ee … 98`), the
 /// root's (all zero).

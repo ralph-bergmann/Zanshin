@@ -20,12 +20,12 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/bookmarks.dart' show Bookmark, LocalBookmark, RemoteBookmark;
+import 'package:zanshin_core/src/ffi/bookmark.dart' show Bookmark, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_core/src/ffi/config.dart';
-import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart' show MutationResult;
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 /// The three [MutationResult] fields neither bookmark verb ever fills, checked all the way
 /// through the decoder — `newOpId` is otherwise the only one any test in this suite reads.

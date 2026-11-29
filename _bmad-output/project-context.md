@@ -794,7 +794,7 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   discipline rule still applies; code-review catches it.
 - **NEVER use `Isolate.run` for repeated work** in Dart. Send the work as a
   `WorkerCommand` on the existing worker bus. The only `Isolate.run` is the worker's
-  once-per-call helper for the network calls (Story 9.52, `isolate.dart`
+  once-per-call helper for the network calls (Story 9.52, `zanshin_worker.dart`
   `_fetchOnHelper` / `_pushOnHelper` / `_cloneOnHelper`, Story 9.24's
   `_remoteChangesOnHelper`, and `_fixOnHelper`).
 - **NEVER put JSON on the FFI wire, and NEVER invent alternative envelope shapes.**

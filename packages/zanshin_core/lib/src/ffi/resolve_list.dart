@@ -4,21 +4,33 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.17's `resolve`: the models
 // (`ResolveTool`, `ResolvedFile`, `ResolveList`, `ConflictedFile`,
 // `ConflictHunk`), the `resolveList` / `resolve` adapters and the
 // `ResolveList` decoder. `resolve` answers the shared `MutationResult`,
-// decoded through `mutate.dart`. `dart:ffi` stays inside `ffi/` — only the
+// decoded through `mutation_result.dart`. `dart:ffi` stays inside `ffi/` — only the
 // worker isolate calls the adapters.
 
 // ── Models ───────────────────────────────────────────────────────────────────
+
+/// `resolveList`'s answer (mirrors `zanshin_jj::ResolveList`).
+final class ResolveList {
+  const ResolveList({required this.files, this.warnings = const []});
+
+  /// The matched conflicts, in tree order.
+  final List<ConflictedFile> files;
+
+  /// The call's warnings (`jj.paths_unmatched`, the snapshot's); empty when
+  /// there were none.
+  final List<ZanshinWarning> warnings;
+}
 
 /// What `resolve` resolves with (mirrors `zanshin_jj::ResolveTool`).
 sealed class ResolveTool {
@@ -111,18 +123,6 @@ final class ConflictedFile {
   final List<String?> termIds;
 }
 
-/// `resolveList`'s answer (mirrors `zanshin_jj::ResolveList`).
-final class ResolveList {
-  const ResolveList({required this.files, this.warnings = const []});
-
-  /// The matched conflicts, in tree order.
-  final List<ConflictedFile> files;
-
-  /// The call's warnings (`jj.paths_unmatched`, the snapshot's); empty when
-  /// there were none.
-  final List<ZanshinWarning> warnings;
-}
-
 // ── FFI adapters ─────────────────────────────────────────────────────────────
 
 /// Call `zanshin_resolve_list` with the raw `u64` handle and a
@@ -191,7 +191,7 @@ Uint8List zanshinResolve(int rawHandle, {required ResolveTool tool, String? revi
 @visibleForTesting
 ResolveList decodeResolveListEnvelope(Uint8List bytes) => decodeResolveListEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 ResolveList decodeResolveListEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

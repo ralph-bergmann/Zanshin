@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the workspace list/root/add/update-stale/forget/rename/remove adapters; its
+// first type, `SparseInheritance`, is only add's argument, so a file named after it would hide the
+// adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'file_ops.dart' show SnapshotStats, decodeSnapshotStatsInternal;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.7's two workspace READ verbs: the
 // adapters (workspaceList / workspaceRoot), the list-row model, and the two
@@ -312,7 +317,7 @@ final class WorkspaceEntry {
 
   /// Hex commit id of that workspace's working-copy commit — the entry jj's
   /// `View::wc_commit_ids()` holds for this workspace name. For the CURRENT
-  /// workspace it is the commit whose change id `status.dart`'s
+  /// workspace it is the commit whose change id `working_copy_status.dart`'s
   /// `WorkingCopyStatus.workingCopyChangeId` reports.
   final String wcCommitId;
 
@@ -346,7 +351,7 @@ final class WorkspaceRootResult {
 @visibleForTesting
 WarnedList<WorkspaceEntry> decodeWorkspaceListEnvelope(Uint8List bytes) => _decodeWorkspaceListEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<WorkspaceEntry> decodeWorkspaceListEnvelopeInternal(Uint8List bytes) => _decodeWorkspaceListEnvelope(bytes);
 
 /// Decode a `WorkspaceRoot` `Envelope` buffer into the absolute root path and
@@ -357,7 +362,7 @@ WarnedList<WorkspaceEntry> decodeWorkspaceListEnvelopeInternal(Uint8List bytes) 
 @visibleForTesting
 WorkspaceRootResult decodeWorkspaceRootEnvelope(Uint8List bytes) => _decodeWorkspaceRootEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WorkspaceRootResult decodeWorkspaceRootEnvelopeInternal(Uint8List bytes) => _decodeWorkspaceRootEnvelope(bytes);
 
 /// Decode a `WorkspaceAddResult` `Envelope` buffer into a [WorkspaceAddResult].
@@ -367,7 +372,7 @@ WorkspaceRootResult decodeWorkspaceRootEnvelopeInternal(Uint8List bytes) => _dec
 @visibleForTesting
 WorkspaceAddResult decodeWorkspaceAddEnvelope(Uint8List bytes) => decodeWorkspaceAddEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WorkspaceAddResult decodeWorkspaceAddEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -394,7 +399,7 @@ WorkspaceAddResult decodeWorkspaceAddEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 WorkspaceRemoveResult decodeWorkspaceRemoveEnvelope(Uint8List bytes) => decodeWorkspaceRemoveEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WorkspaceRemoveResult decodeWorkspaceRemoveEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -417,7 +422,7 @@ WorkspaceRemoveResult decodeWorkspaceRemoveEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 StaleRecovery decodeStaleRecoveryEnvelope(Uint8List bytes) => decodeStaleRecoveryEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 StaleRecovery decodeStaleRecoveryEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;

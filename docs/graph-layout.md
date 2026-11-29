@@ -1716,7 +1716,7 @@ copy each). A contract violation crosses as the `LayoutContractException` itself
 topology, whose own errors (and its precondition and warnings) reach the caller first.
 
 *Amended 2026-10-01, Story 4.13: stacks (§4.8).*
-- **Engine.** `stacks.dart` joins the engine core (same imports rule). `computeGraphGrid` takes an
+- **Engine.** `stack_layout.dart` joins the engine core (same imports rule). `computeGraphGrid` takes an
   optional `StackInput` (`layout_input.dart`): per node `immutable`, `parentCount`, `hasRef` and a
   `workingCopy` code (0 none, 1 another workspace's, 2 this workspace's `@`), plus the request as
   three node-index lists (`expandedNodes`, `collapsedNodes`, `keepOpenNodes`); the engine never
@@ -1810,7 +1810,7 @@ unchanged. Where a sentence of §14 still names GL, the export is that sentence'
 
 ### 14.1 Home and input
 
-`packages/zanshin_core/lib/src/graph_layout/router.dart`, engine core (§13's import rule: only
+`packages/zanshin_core/lib/src/graph_layout/route_classes.dart`, engine core (§13's import rule: only
 `dart:typed_data`, `package:meta` and engine files; no isolate). Exported from
 `lib/zanshin_core.dart` (`RouteClasses`, `RouteMetrics`, `RouteGeometry`, `RouteBridges`,
 `routeSyncNodeLimit`; no other engine type).

@@ -14,9 +14,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/worker/events.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
+import 'package:zanshin_core/src/worker/repo_event.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 // Generous timeout so these tests aren't flaky on a loaded CI host — arrival
 // is what's asserted, never a tight latency bound (R7).

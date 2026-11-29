@@ -14,9 +14,9 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 Future<void> git(List<String> args, String dir) async {
   final ProcessResult result = await Process.run('git', ['-C', dir, ...args]);

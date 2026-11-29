@@ -6,12 +6,11 @@
 /// rather than reaching into `src/` directly. Internal files stay under `src/`.
 library;
 
-export 'src/environment/login_shell.dart'
+export 'src/environment/login_shell_environment_result.dart'
     show LoginShellEnvironmentResult, adoptLoginShellEnvironment, adoptedLoginShellEnvironment;
-export 'src/ffi/bookmarks.dart'
-    show Bookmark, BookmarkKind, BookmarkSortKey, LocalBookmark, RefDistance, RemoteBookmark;
+export 'src/ffi/bookmark.dart' show Bookmark, BookmarkKind, BookmarkSortKey, LocalBookmark, RefDistance, RemoteBookmark;
 export 'src/ffi/change.dart' show Change, ConflictState, Signature;
-export 'src/ffi/commit_contents.dart' show CommitContent;
+export 'src/ffi/commit_content.dart' show CommitContent;
 export 'src/ffi/commit_views.dart' show ChangeIdRef, CommitIdRef, RevisionRef, ShowEntry;
 export 'src/ffi/config.dart'
     show
@@ -47,7 +46,11 @@ export 'src/ffi/drop_actions.dart'
         DropSource,
         DropVerb,
         SelectionDropSource;
-export 'src/ffi/fetch.dart'
+export 'src/ffi/file.dart' show FileEntry, FileSearchBinary;
+export 'src/ffi/file_ops.dart' show FileNotAutoTracked, FileTooLarge, SnapshotStats, UntrackedPath, UntrackedReason;
+export 'src/ffi/git.dart'
+    show GitColocationResult, GitColocationStatus, GitExportFailure, GitRefUpdate, GitRefUpdateKind;
+export 'src/ffi/git_fetch_result.dart'
     show
         AllFetchRemotes,
         DefaultFetchRefs,
@@ -58,34 +61,7 @@ export 'src/ffi/fetch.dart'
         NamedFetchRemotes,
         PatternFetchRefs,
         TrackedFetchRefs;
-export 'src/ffi/file.dart' show FileEntry, FileSearchBinary;
-export 'src/ffi/file_ops.dart' show FileNotAutoTracked, FileTooLarge, SnapshotStats, UntrackedPath, UntrackedReason;
-export 'src/ffi/git.dart'
-    show GitColocationResult, GitColocationStatus, GitExportFailure, GitRefUpdate, GitRefUpdateKind;
-export 'src/ffi/graph.dart' show GraphTopologyView, TopologyRef, TopologyRefKind, defaultGraphAnchors;
-export 'src/ffi/log_defaults.dart' show LogDefaults;
-export 'src/ffi/log_forwarder.dart' show forwardLogRecord, initLogForwarding;
-export 'src/ffi/metaedit_duplicate_fix.dart' show FixResult, FixToolStderr;
-export 'src/ffi/movement.dart' show MovementDirection, MovementTarget, MovementTargets;
-export 'src/ffi/mutate.dart' show AbsorbResult, MutationResult, SkippedPath;
-export 'src/ffi/op_log.dart'
-    show
-        OpAbandonResult,
-        OpChangedCommit,
-        OpCommitsDiff,
-        OpDiff,
-        OpDiffResult,
-        OpIntegrateResult,
-        OpRefChange,
-        OpRefTarget,
-        OpRemoteRefChange,
-        OpShow,
-        OpWorkingCopyChange,
-        Operation,
-        OperationTag,
-        RestoreWhat;
-export 'src/ffi/precondition.dart' show FinishFacts, Precondition;
-export 'src/ffi/push.dart'
+export 'src/ffi/git_push_result.dart'
     show
         GitPushResult,
         PushCommitRejection,
@@ -105,20 +81,43 @@ export 'src/ffi/push.dart'
         PushSigning,
         PushUntracked,
         UnsignedCommit;
+export 'src/ffi/graph_topology_view.dart' show GraphTopologyView, TopologyRef, TopologyRefKind, defaultGraphAnchors;
+export 'src/ffi/log_defaults.dart' show LogDefaults;
+export 'src/ffi/log_forwarder.dart' show forwardLogRecord, initLogForwarding;
+export 'src/ffi/metaedit_duplicate_fix.dart' show FixResult, FixToolStderr;
+export 'src/ffi/movement_targets.dart' show MovementDirection, MovementTarget, MovementTargets;
+export 'src/ffi/mutation_result.dart' show AbsorbResult, MutationResult, SkippedPath;
+export 'src/ffi/operation.dart'
+    show
+        OpAbandonResult,
+        OpChangedCommit,
+        OpCommitsDiff,
+        OpDiff,
+        OpDiffResult,
+        OpIntegrateResult,
+        OpRefChange,
+        OpRefTarget,
+        OpRemoteRefChange,
+        OpShow,
+        OpWorkingCopyChange,
+        Operation,
+        OperationTag,
+        RestoreWhat;
+export 'src/ffi/precondition.dart' show FinishFacts, Precondition;
 export 'src/ffi/rebase.dart'
     show AbandonAction, ArrangeAction, KeepAction, SimplifyParentsResult, SwapDownAction, SwapUpAction;
-export 'src/ffi/remotes.dart' show Remote, RemoteRefChange, RemoteRefChangeKind, RemoteRefKind;
+export 'src/ffi/remote.dart' show Remote, RemoteRefChange, RemoteRefChangeKind, RemoteRefKind;
 export 'src/ffi/repo.dart' show ObjectHash;
-export 'src/ffi/repo_detect.dart' show RepoDetectResult, RepoKind;
-export 'src/ffi/resolve.dart'
+export 'src/ffi/repo_detect_result.dart' show RepoDetectResult, RepoKind;
+export 'src/ffi/resolve_list.dart'
     show ConflictHunk, ConflictedFile, ResolveFiles, ResolveList, ResolveOurs, ResolveTheirs, ResolveTool, ResolvedFile;
 export 'src/ffi/revset_search.dart'
     show FoundChange, FoundChanges, RevsetCount, RevsetCounts, RevsetErrorDetail, RevsetErrorKind, RevsetSpan;
-export 'src/ffi/select_tree.dart' show FileSelection, HunkKey, SelectTreeVerb, SelectedTree, SourceTree, TreeSelection;
+export 'src/ffi/selected_tree.dart'
+    show FileSelection, HunkKey, SelectTreeVerb, SelectedTree, SourceTree, TreeSelection;
 export 'src/ffi/squash_split.dart' show SplitResult, SquashPlan;
-export 'src/ffi/status.dart' show FileChange, FileChangeKind, WorkingCopyStatus;
-export 'src/ffi/tags.dart' show LocalTag, RemoteTag, Tag, TagKind;
-export 'src/ffi/warning.dart' show WarnedList, ZanshinWarning, ZanshinWarningCode;
+export 'src/ffi/tag.dart' show LocalTag, RemoteTag, Tag, TagKind;
+export 'src/ffi/working_copy_status.dart' show FileChange, FileChangeKind, WorkingCopyStatus;
 export 'src/ffi/workspace.dart'
     show
         CheckoutStats,
@@ -129,9 +128,11 @@ export 'src/ffi/workspace.dart'
         WorkspaceRemoveResult,
         WorkspaceRootResult;
 export 'src/ffi/zanshin_version.dart' show zanshinFfiVersion;
+export 'src/ffi/zanshin_warning.dart' show WarnedList, ZanshinWarning, ZanshinWarningCode;
 export 'src/graph_layout/graph_grid_view.dart' show GraphGridView;
-export 'src/graph_layout/layout_request.dart' show LayoutContractException, LayoutMode, defaultLayoutMode;
-export 'src/graph_layout/router.dart' show RouteBridges, RouteClasses, RouteGeometry, RouteMetrics, routeSyncNodeLimit;
+export 'src/graph_layout/layout_mode.dart' show LayoutContractException, LayoutMode, defaultLayoutMode;
+export 'src/graph_layout/route_classes.dart'
+    show RouteBridges, RouteClasses, RouteGeometry, RouteMetrics, routeSyncNodeLimit;
 export 'src/revset_text.dart'
     show
         RevsetPathPattern,
@@ -147,9 +148,9 @@ export 'src/revset_text.dart'
         revsetSpanUtf16,
         revsetStringLiteral,
         subjectRevset;
-export 'src/worker/events.dart'
-    show OpHeadsChangedEvent, ProgressEvent, RepoEvent, WatchErrorEvent, WorkingCopyHeartbeatEvent;
-export 'src/worker/handle.dart' show CreatedRepoHandle, OpenedRepoHandle, RepoHandle;
-export 'src/worker/isolate.dart' show ZanshinWorker;
 export 'src/worker/network_operation.dart' show NetworkCancel, NetworkOperation;
-export 'src/worker/responses.dart' show ZanshinFfiException;
+export 'src/worker/repo_event.dart'
+    show OpHeadsChangedEvent, ProgressEvent, RepoEvent, WatchErrorEvent, WorkingCopyHeartbeatEvent;
+export 'src/worker/repo_handle.dart' show CreatedRepoHandle, OpenedRepoHandle, RepoHandle;
+export 'src/worker/worker_response.dart' show ZanshinFfiException;
+export 'src/worker/zanshin_worker.dart' show ZanshinWorker;

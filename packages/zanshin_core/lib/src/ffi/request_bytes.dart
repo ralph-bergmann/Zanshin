@@ -25,7 +25,7 @@ import 'ffi_buffer.dart';
 //   - `readToken` is used by every adapter that returns an envelope, request
 //     buffer or not — fourteen files as of the 2026-09-05 closing dedupe;
 //   - the NUL guards reach one layer further up, into
-//     `worker/isolate.dart`'s calling-side checks.
+//     `worker/zanshin_worker.dart`'s calling-side checks.
 //
 // The docs below are deliberately noun-agnostic; the per-noun wording ("a jj
 // change id, revset or path", "a git remote name or URL") lived only in the
@@ -98,7 +98,7 @@ void rejectInteriorNuls(Iterable<String> values, String name) {
 /// token is a cdylib bug, not a refusal path a caller can handle. Every
 /// `extern "C"` wrapper returns a real token, including on its error arms.
 /// The one caller whose token is not an `extern "C"` return value is
-/// `events.dart`'s native-event handler, which receives it as the argument of a
+/// `zanshin_raw_event.dart`'s native-event handler, which receives it as the argument of a
 /// `NativeCallable` invoked from Rust; the same guarantee holds there — Rust
 /// only posts a real token — and that handler's own `try`/`catch` is what keeps
 /// a violation from unwinding into the callback.

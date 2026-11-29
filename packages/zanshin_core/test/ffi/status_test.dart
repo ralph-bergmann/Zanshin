@@ -10,8 +10,8 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/status.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/working_copy_status.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('decodeStatusEnvelope decode contract', () {

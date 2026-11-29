@@ -13,8 +13,8 @@ import 'request_bytes.dart';
 // `ffi/` — only the worker isolate calls these adapters.
 //
 // There is deliberately NO model and NO decoder here: every verb returns the
-// shipped `MutationResult`, so `isolate.dart` decodes their envelopes with
-// `mutate.dart`'s own `decodeMutationResultEnvelopeInternal`. A second spelling
+// shipped `MutationResult`, so `zanshin_worker.dart` decodes their envelopes with
+// `mutation_result.dart`'s own `decodeMutationResultEnvelopeInternal`. A second spelling
 // of that decoder would be a second thing to keep in sync with one wire table.
 //
 // The two `names` fields look alike and mean different things — a create name is

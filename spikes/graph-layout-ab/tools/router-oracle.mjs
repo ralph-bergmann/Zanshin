@@ -5,7 +5,7 @@
 // and this tool no longer runs. The reference for the lines is spikes/graph-layout-lab.
 //
 // Story 4.15 — the router oracle (docs/graph-layout.md §7.2, amended 2026-10-27; §14): the
-// product's line router B (packages/zanshin_core/lib/src/graph_layout/router.dart) against the
+// product's line router B (packages/zanshin_core/lib/src/graph_layout/route_classes.dart) against the
 // export's own routeAll (graph-layout.jsx = GL at e74ced3) on GL's own grids, so differences in lane
 // order never leak in.
 //

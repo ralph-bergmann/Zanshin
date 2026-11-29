@@ -8,7 +8,7 @@ import 'layout.dart';
 // Commit stacks (Story 4.13): docs/graph-layout.md §4.8 over a finished ungrouped layout — linear
 // runs grouped into stack nodes, the columns kept, only the rows recomputed. Dart-only, like the
 // `compact` order: the Rust reference has no stacks. The product engine
-// (packages/zanshin_core/lib/src/graph_layout/stacks.dart) is the same code. Flat typed arrays and
+// (packages/zanshin_core/lib/src/graph_layout/stack_layout.dart) is the same code. Flat typed arrays and
 // CSR, no per-node objects, and no sort: every order comes from the ungrouped visit order or the
 // free walk.
 

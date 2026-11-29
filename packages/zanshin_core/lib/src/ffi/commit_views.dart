@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the show/evolog/interdiff adapters; its first type, `RevisionRef`, is only
+// interdiff's argument, so a file named after it would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'change.dart' show Change, mapChangeTable;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'status.dart' show FileChange, mapFileChangeTable;
-import 'warning.dart';
+import 'working_copy_status.dart' show FileChange, mapFileChangeTable;
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.6's three commit READ views: the
 // adapters (show/evolog/interdiff), their models, and their decoders.
@@ -23,7 +27,7 @@ import 'warning.dart';
 // and `show` and `evolog` additionally carry an optional scalar limit.
 //
 // The two nested shapes — a `Change` and a `[FileChange]` — are decoded through
-// `change.dart`'s and `status.dart`'s shared table mappers, never a second
+// `change.dart`'s and `working_copy_status.dart`'s shared table mappers, never a second
 // spelling: a field added to either must reach every payload that carries it.
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
@@ -304,7 +308,7 @@ final class EvologEntry {
 @visibleForTesting
 WarnedList<ShowEntry> decodeShowViewEnvelope(Uint8List bytes) => _decodeShowViewEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<ShowEntry> decodeShowViewEnvelopeInternal(Uint8List bytes) => _decodeShowViewEnvelope(bytes);
 
 /// Decode an `EvologView` `Envelope` buffer into a `List<EvologEntry>` that also
@@ -315,7 +319,7 @@ WarnedList<ShowEntry> decodeShowViewEnvelopeInternal(Uint8List bytes) => _decode
 @visibleForTesting
 WarnedList<EvologEntry> decodeEvologViewEnvelope(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<EvologEntry> decodeEvologViewEnvelopeInternal(Uint8List bytes) => _decodeEvologViewEnvelope(bytes);
 
 /// Decode an `InterdiffView` `Envelope` buffer into an [InterdiffView].
@@ -325,7 +329,7 @@ WarnedList<EvologEntry> decodeEvologViewEnvelopeInternal(Uint8List bytes) => _de
 @visibleForTesting
 InterdiffView decodeInterdiffViewEnvelope(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 InterdiffView decodeInterdiffViewEnvelopeInternal(Uint8List bytes) => _decodeInterdiffViewEnvelope(bytes);
 
 WarnedList<ShowEntry> _decodeShowViewEnvelope(Uint8List bytes) {

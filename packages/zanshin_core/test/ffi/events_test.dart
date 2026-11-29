@@ -16,9 +16,9 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/bindings.dart' as bindings;
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/events.dart';
 import 'package:zanshin_core/src/ffi/ffi_buffer.dart' show NativeTokenCallback;
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/zanshin_raw_event.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('decodeEventEnvelope decode contract', () {

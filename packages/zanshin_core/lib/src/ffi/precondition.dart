@@ -4,15 +4,15 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'file_ops.dart' show SnapshotStats, decodeSnapshotStatsInternal;
 import 'git.dart' show GitExportFailure, GitImportResult, decodeExportFailuresInternal, decodeGitImportResultInternal;
 import 'request_bytes.dart';
 import 'revset_search.dart' show decodeRevsetErrorDetailInternal;
-import 'warning.dart';
 import 'workspace.dart' show StaleRecovery, decodeStaleRecoveryInternal;
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.26's implicit pre-verb snapshot: the
 // `zanshin_snapshot` adapter (the CLI's `jj util snapshot`), the `Precondition` /
@@ -28,22 +28,6 @@ import 'workspace.dart' show StaleRecovery, decodeStaleRecoveryInternal;
 Uint8List zanshinSnapshot(int rawHandle) => readToken(zanshin_snapshot(rawHandle));
 
 // ── Dart models ──────────────────────────────────────────────────────────────
-
-/// The refs the colocated Git export could not write when the jj CLI finished a
-/// transaction (mirrors `zanshin_jj::FinishFacts`) — a warning there, never an
-/// error; also reported as `jj.git_export_failed` warnings.
-final class FinishFacts {
-  const FinishFacts({
-    required this.exportFailedBookmarks,
-    required this.exportFailedTags,
-  });
-
-  /// Bookmarks the colocated export could not write to Git.
-  final List<GitExportFailure> exportFailedBookmarks;
-
-  /// Tags the colocated export could not write to Git.
-  final List<GitExportFailure> exportFailedTags;
-}
 
 /// What the implicit pre-verb snapshot did (mirrors `zanshin_jj::Precondition`)
 /// — the facts the jj CLI prints before a command runs, as typed fields.
@@ -113,6 +97,22 @@ final class Precondition {
   final List<ZanshinWarning> warnings;
 }
 
+/// The refs the colocated Git export could not write when the jj CLI finished a
+/// transaction (mirrors `zanshin_jj::FinishFacts`) — a warning there, never an
+/// error; also reported as `jj.git_export_failed` warnings.
+final class FinishFacts {
+  const FinishFacts({
+    required this.exportFailedBookmarks,
+    required this.exportFailedTags,
+  });
+
+  /// Bookmarks the colocated export could not write to Git.
+  final List<GitExportFailure> exportFailedBookmarks;
+
+  /// Tags the colocated export could not write to Git.
+  final List<GitExportFailure> exportFailedTags;
+}
+
 // ── Decoders ─────────────────────────────────────────────────────────────────
 
 /// Rebuild a [FinishFacts]; an ABSENT table is `null` (null for absence).
@@ -153,7 +153,7 @@ Precondition? decodePreconditionInternal(fbs.Precondition? p, {List<ZanshinWarni
 @visibleForTesting
 Precondition? decodeEnvelopePrecondition(Uint8List bytes) => decodeEnvelopePreconditionInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 Precondition? decodeEnvelopePreconditionInternal(Uint8List bytes) =>
     decodePreconditionInternal(fbs.Envelope(bytes).precondition);
 
@@ -174,7 +174,7 @@ typedef CreationReport = ({
   List<String> trackableRemoteBookmarks,
 });
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 CreationReport decodeCreationReportInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   final Object? data = env.data;
@@ -221,7 +221,7 @@ List<String> decodeErrorHintsInternal(fbs.FfiError? error) => _decodeStrings(err
 @visibleForTesting
 Precondition decodeSnapshotEnvelope(Uint8List bytes) => decodeSnapshotEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 Precondition decodeSnapshotEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

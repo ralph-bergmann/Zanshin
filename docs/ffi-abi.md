@@ -1013,7 +1013,7 @@ invoking the callback — the token transfers to Dart exactly like a
 synchronous return value:
 
 ```dart
-// packages/zanshin_core/lib/src/ffi/events.dart:104
+// packages/zanshin_core/lib/src/ffi/zanshin_raw_event.dart
 void _handleNativeEvent(
   void Function(ZanshinRawEvent event) onEvent,
   ffi.Pointer<ZanshinBuf> token,
@@ -1093,7 +1093,7 @@ from a monotonic counter when the session is armed (starts at 1; 0 is never
 issued) and returned to the worker alongside the raw handle in the `RepoHandle`
 payload (`RepoHandle { handle, session_id }`). The lookup lives in the
 `registerEventSink` closure the worker installs
-(`packages/zanshin_core/lib/src/worker/isolate.dart:1349-1352`): it reads
+(`packages/zanshin_core/lib/src/worker/zanshin_worker.dart`): it reads
 `sessionToId[raw.sessionId]` to recover the small dense `handleId` before
 constructing the public `RepoEvent` sent to main; an unknown session id (a benign
 close race) is logged and dropped, never thrown. Raw pointers still never reach
@@ -1113,14 +1113,14 @@ from Story 6-4a during the 3-10 code review (Ralph, 2026-07-04); Story 6-4a's
 
 ### Dart worker integration
 
-- `lib/src/ffi/events.dart` — owns the `NativeCallable.listener`, the
+- `lib/src/ffi/zanshin_raw_event.dart` — owns the `NativeCallable.listener`, the
   try/catch-wrapped native handler, and `registerEventSink` / `closeEventSink` /
   `unregisterEventSink`. It is **not** the only file that imports `dart:ffi`;
   every adapter under `lib/src/ffi/` does. The invariant is the layer boundary:
   **`dart:ffi` never reaches `lib/src/worker/`** — the worker deals in raw `int`
   handles and `Uint8List` envelopes only, which is what keeps `Pointer` out of
   the isolate seam.
-- `lib/src/worker/events.dart` — pure Dart `RepoEvent` sealed family
+- `lib/src/worker/repo_event.dart` — pure Dart `RepoEvent` sealed family
   (`OpHeadsChangedEvent` / `WorkingCopyHeartbeatEvent` / `WatchErrorEvent` /
   `ProgressEvent`), exported from `zanshin_core.dart`.
 - `ZanshinWorker.events` — a broadcast `Stream<RepoEvent>` fed by the
@@ -1400,7 +1400,7 @@ An error envelope never carries a partial payload.
 - `GraphTopologyCommand(handleId, revset, prioritize, shortPrefixes, anchors,
   withTimestamps)` — the worker looks up the raw handle (unknown id → `ffi.invalid_handle`
   envelope as a `BufferResult`), calls `zanshinGraphTopology(raw, …)`
-  (`lib/src/ffi/graph.dart`, which returns the `FfiBuffer` WITHOUT `readToken`'s copy) and
+  (`lib/src/ffi/graph_topology_view.dart`, which returns the `FfiBuffer` WITHOUT `readToken`'s copy) and
   replies with the one-copy `TransferResult` above.
 - `ZanshinWorker.graphTopology(handleId, {revset, prioritize, shortPrefixes, anchors,
   withTimestamps})` → `GraphTopologyView`; the interior-NUL guards run on the calling side
@@ -1681,7 +1681,7 @@ parents and, for a merge, merges their trees.
 - `CommitContentsCommand(handleId, operationId, commitIds, extraOperationIds)` — worker
   looks up the raw handle (unknown id → `ffi.invalid_handle` envelope built Dart-side),
   calls `zanshinCommitContents(raw, operationId:, commitIds:, extraOperationIds:)`
-  (`lib/src/ffi/commit_contents.dart`), and replies `BufferResult`.
+  (`lib/src/ffi/commit_content.dart`), and replies `BufferResult`.
 - `ZanshinWorker.commitContents(handleId, operationId:, commitIds:, extraOperationIds:)` →
   `WarnedList<CommitContent>` (its `warnings` always empty) via
   `decodeCommitContentsEnvelopeInternal`; interior-NUL guards run on the calling side
@@ -1692,7 +1692,7 @@ parents and, for a merge, merges their trees.
   non-`CommitContents` union variant, an absent `contents` vector (Rust always writes it,
   an empty one included), or an entry missing a required string →
   `ZanshinFfiException('ffi.unknown', …)` — no `?? ''` / `?? const []` coercion.
-- `defaultGraphAnchors` (`['trunk()', 'present(@)']`, `lib/src/ffi/graph.dart`) is the
+- `defaultGraphAnchors` (`['trunk()', 'present(@)']`, `lib/src/ffi/graph_topology_view.dart`) is the
   editable pre-fill for the topology call's required `anchors`
   (`RepoHandle.graphTopology`, Story 4.12); nothing applies it on its own.
 
@@ -1791,7 +1791,7 @@ The read is local (last-fetched remote targets, no network) and runs in the same
 as the listing; a failing distance revset is `jj.jj_lib_error`. Dart: `Bookmark.target` is
 `String?`, `conflicted`/`synced` sit on `Bookmark`, `tracked`/`ahead`/`behind` on `RemoteBookmark`,
 and `RefDistance.upper` is null when `has_upper` is false
-(`packages/zanshin_core/lib/src/ffi/bookmarks.dart`).
+(`packages/zanshin_core/lib/src/ffi/bookmark.dart`).
 
 ## Bookmark set, forget, track and untrack (Story 9.11)
 
@@ -1831,7 +1831,7 @@ remote ref — in the same order, sorted by `ui.tag-list-sort-keys` (default `["
 the `git` ref. Each `Tag` table carries `name`, `target`, `kind`, `conflicted` and `synced` as a
 `Bookmark` row does, and on a `Remote` row `remote_name` and `tracked`; there are no ahead/behind
 distances. Dart: `Tag.target` is `String?`, `tracked` sits on `RemoteTag`
-(`packages/zanshin_core/lib/src/ffi/tags.dart`).
+(`packages/zanshin_core/lib/src/ffi/tag.dart`).
 
 The four verbs port `jj tag set` / `delete` / `track` / `untrack` at v0.47.0 and return the shipped
 `MutationResult`; a call that changes nothing writes no operation and `new_op_id` is the pre-call head.
@@ -2271,7 +2271,7 @@ Warnings: `jj.push_remotes_unmatched`, `jj.push_bookmarks_unmatched`, `jj.push_t
 `jj.push_signing_skipped_immutable`, `jj.push_refs_moved_on_remote`, `jj.push_remote_rejected`,
 plus the finish's. Dart: `RepoHandle.gitPush(...)` →
 `NetworkOperation<GitPushResult>` (Story 9.52; `GitPushResult` in
-`packages/zanshin_core/lib/src/ffi/push.dart`).
+`packages/zanshin_core/lib/src/ffi/git_push_result.dart`).
 
 `zanshin_repo_init` (`RepoInitRequest`: `path`, `backend`, `colocate` / `no_colocate`,
 `object_hash`) and `zanshin_repo_clone` (`RepoCloneRequest`: `source`, `destination`,
@@ -2651,11 +2651,11 @@ Segment  { kind: SegmentKind (Equal | Added | Removed), text }             // St
   `SegmentKind`'s member order is the wire value — append only.
 
 Dart: `decodeDiffEnvelopeInternal` (`packages/zanshin_core/lib/src/ffi/diff.dart`) → `Diff`
-(with `operationId` / `commitId` / `fromCommitId`), `FileDiff` (`kind` as `status.dart`'s
+(with `operationId` / `commitId` / `fromCommitId`), `FileDiff` (`kind` as `working_copy_status.dart`'s
 `FileChangeKind`, `fromPath`, `removed`, `added`, `fingerprint`), `Hunk` (ranges as
 `({int start, int end})` records), `HunkLine` (`segments`, Story 5.2, an absent vector decoding
 as `[]`; `left` / `right`, Story 5.10, `null` for 0), `HunkLineKind`, `Segment`, `SegmentKind`;
-keys are `select_tree.dart`'s `HunkKey`. `FileDiff.leftLineCount` (Story 10.43, default 0).
+keys are `selected_tree.dart`'s `HunkKey`. `FileDiff.leftLineCount` (Story 10.43, default 0).
 Exported from `zanshin_core.dart` since Story 5.8 (`Diff`, `DiffWhitespace`, `FileDiff`, `Hunk`,
 `HunkLine`, `HunkLineKind`; `Segment` and `SegmentKind` since Story 5.2).
 

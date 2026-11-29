@@ -5,13 +5,13 @@ import 'dart:typed_data';
 import 'package:flat_buffers/flat_buffers.dart' as fb;
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'ffi_buffer.dart';
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of the GraphTopology wire contract (Story 4.12):
 // the `zanshin_graph_topology` FFI adapter, the editable pre-fills, and
@@ -102,107 +102,7 @@ FfiBuffer zanshinGraphTopology(
   return withRequestBytes(request, (ptr, len) => FfiBuffer.fromToken(zanshin_graph_topology(rawHandle, ptr, len)));
 }
 
-// ── Dart models ───────────────────────────────────────────────────────────────
-
-/// How a graph edge's target was classified by jj's revset-graph stream
-/// (mirrors `zanshin_jj::GraphEdgeKind` and the wire's `GraphEdgeKind`).
-enum GraphEdgeKind {
-  /// The parent is in the revset.
-  direct,
-
-  /// The direct parent was elided from the revset; the edge points at the
-  /// closest in-set ancestor. Renderers may draw it dashed.
-  indirect,
-
-  /// The edge leads outside the revset; it has no target node. Renderers may
-  /// draw it as a stub.
-  missing,
-}
-
-/// Whether a [TopologyRef] is a bookmark or a tag.
-enum TopologyRefKind {
-  /// A bookmark entry.
-  bookmark,
-
-  /// A tag entry.
-  tag,
-}
-
-/// One bookmark or tag entry of a graph topology node (mirrors
-/// `zanshin_jj::CommitRef`, plus the node it belongs to).
-///
-/// The CLI renders [name], then `@remote` for a remote entry, then `??` when
-/// [conflicted] or `*` when a local entry is not [synced]. Which glyph (if any)
-/// is drawn is the UI's decision.
-final class TopologyRef {
-  const TopologyRef({
-    required this.node,
-    required this.kind,
-    required this.name,
-    required this.remote,
-    required this.synced,
-    required this.conflicted,
-    required this.tracked,
-  });
-
-  /// The node index this entry belongs to.
-  final int node;
-
-  /// Bookmark or tag.
-  final TopologyRefKind kind;
-
-  /// Bookmark or tag name.
-  final String name;
-
-  /// The remote this entry belongs to; `null` for the local entry.
-  final String? remote;
-
-  /// Local entry: every tracking remote agrees with the local target. Remote
-  /// entry: the remote is tracked AND agrees with the local target.
-  final bool synced;
-
-  /// This entry's ref target is a conflict (more than one added commit).
-  final bool conflicted;
-
-  /// The CLI's `tracked` keyword: a remote entry whose remote ref is tracked;
-  /// always `false` for the local entry.
-  final bool tracked;
-}
-
-/// One workspace whose working-copy commit is a graph topology node.
-final class TopologyWorkingCopy {
-  const TopologyWorkingCopy({required this.node, required this.workspace});
-
-  /// The node index.
-  final int node;
-
-  /// The workspace name.
-  final String workspace;
-}
-
 // ── The lazy view ─────────────────────────────────────────────────────────────
-
-// Field indices of `table GraphTopology` (schemas/envelope.fbs) whose scalar
-// vectors this view locates by hand; a field's vtable offset is 4 + 2 × index.
-const _commitIdsField = 2;
-const _changeIdsField = 3;
-const _flagsField = 6;
-const _changeOffsetField = 7;
-const _changeIdPrefixLenField = 8;
-const _commitIdPrefixLenField = 9;
-const _parentCountField = 10;
-const _edgeStartField = 11;
-const _edgeTargetField = 12;
-const _edgeKindField = 13;
-const _timestampsField = 14;
-const _anchorStartField = 17;
-const _anchorNodeField = 18;
-
-/// `Envelope.data`'s vtable offset (fields `ok`, `error`, `data_type`, `data`).
-const _envelopeDataVTableOffset = 10;
-
-final _hexDigits = Uint8List.fromList('0123456789abcdef'.codeUnits);
-final _reverseHexDigits = Uint8List.fromList('zyxwvutsrqponmlk'.codeUnits);
 
 /// The whole revset's index-only graph topology at one operation (Story 4.12),
 /// read lazily from the `zanshin_graph_topology` envelope bytes.
@@ -582,6 +482,108 @@ final class GraphTopologyView {
     return String.fromCharCodes(scratch);
   }
 }
+
+// ── Dart models ───────────────────────────────────────────────────────────────
+
+/// How a graph edge's target was classified by jj's revset-graph stream
+/// (mirrors `zanshin_jj::GraphEdgeKind` and the wire's `GraphEdgeKind`).
+enum GraphEdgeKind {
+  /// The parent is in the revset.
+  direct,
+
+  /// The direct parent was elided from the revset; the edge points at the
+  /// closest in-set ancestor. Renderers may draw it dashed.
+  indirect,
+
+  /// The edge leads outside the revset; it has no target node. Renderers may
+  /// draw it as a stub.
+  missing,
+}
+
+/// Whether a [TopologyRef] is a bookmark or a tag.
+enum TopologyRefKind {
+  /// A bookmark entry.
+  bookmark,
+
+  /// A tag entry.
+  tag,
+}
+
+/// One bookmark or tag entry of a graph topology node (mirrors
+/// `zanshin_jj::CommitRef`, plus the node it belongs to).
+///
+/// The CLI renders [name], then `@remote` for a remote entry, then `??` when
+/// [conflicted] or `*` when a local entry is not [synced]. Which glyph (if any)
+/// is drawn is the UI's decision.
+final class TopologyRef {
+  const TopologyRef({
+    required this.node,
+    required this.kind,
+    required this.name,
+    required this.remote,
+    required this.synced,
+    required this.conflicted,
+    required this.tracked,
+  });
+
+  /// The node index this entry belongs to.
+  final int node;
+
+  /// Bookmark or tag.
+  final TopologyRefKind kind;
+
+  /// Bookmark or tag name.
+  final String name;
+
+  /// The remote this entry belongs to; `null` for the local entry.
+  final String? remote;
+
+  /// Local entry: every tracking remote agrees with the local target. Remote
+  /// entry: the remote is tracked AND agrees with the local target.
+  final bool synced;
+
+  /// This entry's ref target is a conflict (more than one added commit).
+  final bool conflicted;
+
+  /// The CLI's `tracked` keyword: a remote entry whose remote ref is tracked;
+  /// always `false` for the local entry.
+  final bool tracked;
+}
+
+/// One workspace whose working-copy commit is a graph topology node.
+final class TopologyWorkingCopy {
+  const TopologyWorkingCopy({required this.node, required this.workspace});
+
+  /// The node index.
+  final int node;
+
+  /// The workspace name.
+  final String workspace;
+}
+
+// ── The lazy view ─────────────────────────────────────────────────────────────
+
+// Field indices of `table GraphTopology` (schemas/envelope.fbs) whose scalar
+// vectors this view locates by hand; a field's vtable offset is 4 + 2 × index.
+const _commitIdsField = 2;
+const _changeIdsField = 3;
+const _flagsField = 6;
+const _changeOffsetField = 7;
+const _changeIdPrefixLenField = 8;
+const _commitIdPrefixLenField = 9;
+const _parentCountField = 10;
+const _edgeStartField = 11;
+const _edgeTargetField = 12;
+const _edgeKindField = 13;
+const _timestampsField = 14;
+const _anchorStartField = 17;
+const _anchorNodeField = 18;
+
+/// `Envelope.data`'s vtable offset (fields `ok`, `error`, `data_type`, `data`).
+const _envelopeDataVTableOffset = 10;
+
+final _hexDigits = Uint8List.fromList('0123456789abcdef'.codeUnits);
+final _reverseHexDigits = Uint8List.fromList('zyxwvutsrqponmlk'.codeUnits);
 
 /// The node at [index] of a list sorted by node.
 typedef _NodeAt = int Function(int index);

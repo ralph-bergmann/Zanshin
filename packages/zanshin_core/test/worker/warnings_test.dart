@@ -20,17 +20,17 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/bookmarks.dart';
+import 'package:zanshin_core/src/ffi/bookmark.dart';
 import 'package:zanshin_core/src/ffi/commit_views.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
 import 'package:zanshin_core/src/ffi/file.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/ffi/mutate.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart';
 import 'package:zanshin_core/src/ffi/precondition.dart';
-import 'package:zanshin_core/src/ffi/status.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
+import 'package:zanshin_core/src/ffi/working_copy_status.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   group('Story 9.32 warnings (real cdylib)', () {

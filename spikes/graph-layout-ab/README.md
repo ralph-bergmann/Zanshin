@@ -89,7 +89,7 @@ viewer/       throwaway HTML viewer (index.html, viewer.js, viewer.css); viewer/
    writes every product golden from the Dart binary with `--columns joint`; `compare.mjs --core`
    compares the product CLI with that binary and checks I8.
 12. **Done (2026-10-27, Story 4.15):** line router B, [`docs/graph-layout.md`](../../docs/graph-layout.md)
-   §14 — product-only (`packages/zanshin_core/lib/src/graph_layout/router.dart`), no spike reference.
+   §14 — product-only (`packages/zanshin_core/lib/src/graph_layout/route_classes.dart`), no spike reference.
    *(History since 2026-11-10, Story 4.18: the oracle retired with router B; the reference for the
    lines is `spikes/graph-layout-lab`.)*
    `tools/router-oracle.mjs` checks it against the export's own `routeAll` on GL's own grids (the
@@ -657,7 +657,7 @@ equivalent spellings, so every test stays green.
 **The worker-isolate claim, checked.** "A Dart layout change in the worker isolate only takes
 effect on hot *restart*" is **false** for Zanshin's worker.
 - **The worker is in the UI isolate's group.** `ZanshinWorker` is started with `Isolate.spawn`
-  (`packages/zanshin_core/lib/src/worker/isolate.dart`). Such isolates share the spawner's code
+  (`packages/zanshin_core/lib/src/worker/zanshin_worker.dart`). Such isolates share the spawner's code
   and isolate group. On spawn, the SDK's `Isolate.spawn` doc says "shares the same code"; the
   [Dart docs](https://dart.dev/language/concurrency) say "the same isolate group".
 - **A reload covers the whole group.** `package:vm_service`'s `reloadSources` doc says it

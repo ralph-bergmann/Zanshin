@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 
 import '../lib/data.dart';
 import '../lib/scene.dart';

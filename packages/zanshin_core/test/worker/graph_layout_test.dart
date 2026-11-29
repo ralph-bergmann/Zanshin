@@ -17,17 +17,17 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
-import 'package:zanshin_core/src/ffi/warning.dart' show ZanshinWarningCode;
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart' show MutationResult;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart' show ZanshinWarningCode;
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/input_builder.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
-import 'package:zanshin_core/src/worker/commands.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_command.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 import '../graph_layout/support/spec_json.dart';
 

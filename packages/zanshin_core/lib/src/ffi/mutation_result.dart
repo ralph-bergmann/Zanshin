@@ -6,13 +6,13 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show FinishFacts, decodeEnvelopeErrorInternal, decodeFinishFactsInternal;
 import 'request_bytes.dart';
-import 'select_tree.dart' show SelectTreeVerb, TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
-import 'warning.dart';
+import 'selected_tree.dart' show SelectTreeVerb, TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of the whole mutation surface: the Story 6.5
 // adapters (describe/new_change/edit/abandon/undo/git_fetch), Story 9.3's two
@@ -320,7 +320,7 @@ final class AbsorbResult {
 @visibleForTesting
 MutationResult decodeMutationResultEnvelope(Uint8List bytes) => _decodeMutationResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 MutationResult decodeMutationResultEnvelopeInternal(Uint8List bytes) => _decodeMutationResultEnvelope(bytes);
 
 /// Decode an `AbsorbResult` `Envelope` buffer into an [AbsorbResult].
@@ -330,7 +330,7 @@ MutationResult decodeMutationResultEnvelopeInternal(Uint8List bytes) => _decodeM
 @visibleForTesting
 AbsorbResult decodeAbsorbResultEnvelope(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 AbsorbResult decodeAbsorbResultEnvelopeInternal(Uint8List bytes) => _decodeAbsorbResultEnvelope(bytes);
 
 MutationResult _decodeMutationResultEnvelope(Uint8List bytes) {

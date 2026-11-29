@@ -4,14 +4,14 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'select_tree.dart' show HunkKey;
-import 'status.dart' show FileChangeKind, mapChangeKind;
-import 'warning.dart';
+import 'selected_tree.dart' show HunkKey;
+import 'working_copy_status.dart' show FileChangeKind, mapChangeKind;
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 5.5's line-level `Diff` payload: the
 // models mirroring `zanshin_jj::RevisionDiff` / `FileDiff` / `Hunk` /
@@ -22,6 +22,42 @@ import 'warning.dart';
 // only the worker isolate calls the adapter.
 
 // ── Models ───────────────────────────────────────────────────────────────────
+
+/// A line-level diff between two revisions: `diff`'s files, in order, pinned
+/// to the operation and commit(s) it was computed at.
+final class Diff {
+  const Diff({
+    required this.files,
+    required this.operationId,
+    required this.commitIds,
+    this.fromCommitId,
+    this.description,
+    this.warnings = const [],
+  });
+
+  /// The changed files, in order.
+  final List<FileDiff> files;
+
+  /// The operation the diff was read at, full hex.
+  final String operationId;
+
+  /// The right side's commits, full hex: the `-r` set's heads in revset order
+  /// (empty for an empty set) or `[to]` (`--from`/`--to`).
+  final List<String> commitIds;
+
+  /// `from` for `--from`/`--to`; null for the revision form.
+  final String? fromCommitId;
+
+  /// The inter-diff forms' description block (Story 10.29 closing run): the
+  /// CLI's `JJ-COMMIT-DESCRIPTION` pseudo-file — the from description (`''`
+  /// for a created commit) against the commit's, kind modified, no sections.
+  /// Never path-filtered; keeps its hunks in summary mode. Null when the
+  /// descriptions are equal and for `jj diff`'s forms.
+  final FileDiff? description;
+
+  /// The call's warnings; empty when there were none.
+  final List<ZanshinWarning> warnings;
+}
 
 /// How a diff compares lines (mirrors `zanshin_jj::Whitespace`).
 enum DiffWhitespace {
@@ -241,42 +277,6 @@ final class FileDiff {
   /// is binary, the left side is absent or empty, or a conflicted side diffs
   /// as `diff.color-words.conflict = "pair"`. Kept in summary mode.
   final int leftLineCount;
-}
-
-/// A line-level diff between two revisions: `diff`'s files, in order, pinned
-/// to the operation and commit(s) it was computed at.
-final class Diff {
-  const Diff({
-    required this.files,
-    required this.operationId,
-    required this.commitIds,
-    this.fromCommitId,
-    this.description,
-    this.warnings = const [],
-  });
-
-  /// The changed files, in order.
-  final List<FileDiff> files;
-
-  /// The operation the diff was read at, full hex.
-  final String operationId;
-
-  /// The right side's commits, full hex: the `-r` set's heads in revset order
-  /// (empty for an empty set) or `[to]` (`--from`/`--to`).
-  final List<String> commitIds;
-
-  /// `from` for `--from`/`--to`; null for the revision form.
-  final String? fromCommitId;
-
-  /// The inter-diff forms' description block (Story 10.29 closing run): the
-  /// CLI's `JJ-COMMIT-DESCRIPTION` pseudo-file — the from description (`''`
-  /// for a created commit) against the commit's, kind modified, no sections.
-  /// Never path-filtered; keeps its hunks in summary mode. Null when the
-  /// descriptions are equal and for `jj diff`'s forms.
-  final FileDiff? description;
-
-  /// The call's warnings; empty when there were none.
-  final List<ZanshinWarning> warnings;
 }
 
 // ── FFI adapter ──────────────────────────────────────────────────────────────

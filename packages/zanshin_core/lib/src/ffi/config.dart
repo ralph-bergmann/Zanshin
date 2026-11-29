@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the config list/get/path/set/unset/file read/write/gc adapters with a result
+// each; its first type, `ConfigScope`, is only the level argument of some of them, so a file named
+// after it would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show Precondition, decodeEnvelopeErrorInternal, decodeEnvelopePreconditionInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.28's config surface — the CLI's
 // `jj config list/get/path/set/unset/edit/gc`: the nine request builders and
@@ -383,7 +388,7 @@ Uint8List zanshinConfigGcDelete(List<String> configDirs) {
 @visibleForTesting
 WarnedList<ConfigEntry> decodeConfigListEnvelope(Uint8List bytes) => decodeConfigListEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<ConfigEntry> decodeConfigListEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final fbs.ConfigListResult p = _payload<fbs.ConfigListResult>(env);
@@ -427,7 +432,7 @@ WarnedList<String> decodeConfigPathEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 ConfigSetResult decodeConfigSetEnvelope(Uint8List bytes) => decodeConfigSetEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 ConfigSetResult decodeConfigSetEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final fbs.ConfigSetResult p = _payload<fbs.ConfigSetResult>(env);

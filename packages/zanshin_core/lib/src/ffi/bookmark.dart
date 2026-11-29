@@ -4,12 +4,49 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
+
+// ── Dart models ───────────────────────────────────────────────────────────────
+
+/// One row of `jj bookmark list` (FR-JJ-8, Stories 9.29 and 9.19).
+///
+/// A bookmark that is both local and on a remote appears as separate [Bookmark]
+/// entries — one [LocalBookmark] and one [RemoteBookmark] per listed remote.
+final class Bookmark {
+  const Bookmark({
+    required this.name,
+    required this.target,
+    required this.kind,
+    required this.conflicted,
+    required this.synced,
+  });
+
+  /// Bookmark name (UTF-8).
+  final String name;
+
+  /// Target change id in jj reverse-hex form (stable across rebases); for a
+  /// conflicted target the first added commit's. Null when the row's target is
+  /// absent: a local bookmark deleted while still tracking a remote (the CLI's
+  /// `(deleted)`), or a tracked remote bookmark not pushed yet (`(not created
+  /// yet)`).
+  final String? target;
+
+  /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
+  final bool conflicted;
+
+  /// Local row: every tracked remote bookmark of this name points where the
+  /// local one does (true when none is tracked). Remote row: tracked and
+  /// pointing where the local one does.
+  final bool synced;
+
+  /// Whether this entry is the local bookmark or a remote one.
+  final BookmarkKind kind;
+}
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -149,41 +186,6 @@ final class RefDistance {
   final int? upper;
 }
 
-/// One row of `jj bookmark list` (FR-JJ-8, Stories 9.29 and 9.19).
-///
-/// A bookmark that is both local and on a remote appears as separate [Bookmark]
-/// entries — one [LocalBookmark] and one [RemoteBookmark] per listed remote.
-final class Bookmark {
-  const Bookmark({
-    required this.name,
-    required this.target,
-    required this.kind,
-    required this.conflicted,
-    required this.synced,
-  });
-
-  /// Bookmark name (UTF-8).
-  final String name;
-
-  /// Target change id in jj reverse-hex form (stable across rebases); for a
-  /// conflicted target the first added commit's. Null when the row's target is
-  /// absent: a local bookmark deleted while still tracking a remote (the CLI's
-  /// `(deleted)`), or a tracked remote bookmark not pushed yet (`(not created
-  /// yet)`).
-  final String? target;
-
-  /// The target is an unresolved conflict (`!RefTarget::is_resolved`).
-  final bool conflicted;
-
-  /// Local row: every tracked remote bookmark of this name points where the
-  /// local one does (true when none is tracked). Remote row: tracked and
-  /// pointing where the local one does.
-  final bool synced;
-
-  /// Whether this entry is the local bookmark or a remote one.
-  final BookmarkKind kind;
-}
-
 // ── Decoder ───────────────────────────────────────────────────────────────────
 
 /// Decode a `Bookmarks` `Envelope` buffer into a list of [Bookmark]s that also
@@ -194,7 +196,7 @@ final class Bookmark {
 @visibleForTesting
 WarnedList<Bookmark> decodeBookmarksEnvelope(Uint8List bytes) => _decodeBookmarksEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<Bookmark> decodeBookmarksEnvelopeInternal(Uint8List bytes) => _decodeBookmarksEnvelope(bytes);
 
 WarnedList<Bookmark> _decodeBookmarksEnvelope(Uint8List bytes) {

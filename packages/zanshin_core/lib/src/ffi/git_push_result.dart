@@ -4,12 +4,12 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.20's push: the `zanshin_git_push`
 // adapter, the `GitPushResult` model and its decoder. `dart:ffi` stays inside
@@ -89,6 +89,63 @@ Uint8List zanshinGitPush(
 }
 
 // ── Dart models ──────────────────────────────────────────────────────────────
+
+/// Outcome of `gitPush` (mirrors `zanshin_jj::GitPushOutcome`). A push that
+/// fails once the network is involved is DATA here ([failure]), not an error.
+final class GitPushResult {
+  const GitPushResult({
+    required this.remotes,
+    required this.createdBookmarks,
+    required this.hints,
+    required this.nothingChanged,
+    required this.dryRun,
+    required this.recorded,
+    required this.newOpId,
+    this.signing,
+    this.signPlan,
+    this.description,
+    this.failure,
+    this.warnings = const [],
+  });
+
+  /// One entry per matched remote, sorted by name.
+  final List<PushRemote> remotes;
+
+  /// The bookmarks `--change` created.
+  final List<PushCreatedBookmark> createdBookmarks;
+
+  /// Hints to show verbatim.
+  final List<String> hints;
+
+  /// What signing before the push did; `null` when it signed nothing.
+  final PushSigning? signing;
+
+  /// What the real push would sign and skip; only on a dry run with an update
+  /// to push, no abort and a `revsets.git-sign-on-push` that reads, parses and
+  /// evaluates (empty lists for the default `none()`), else `null`.
+  final PushSignPlan? signPlan;
+
+  /// The CLI's "Nothing changed."
+  final bool nothingChanged;
+
+  /// This was a plan.
+  final bool dryRun;
+
+  /// An operation was written.
+  final bool recorded;
+
+  /// The operation's description; `null` when nothing changed.
+  final String? description;
+
+  /// The operation-log head after the call.
+  final String newOpId;
+
+  /// The failure; `null` on full success.
+  final PushFailure? failure;
+
+  /// The call's warnings; empty when there were none.
+  final List<ZanshinWarning> warnings;
+}
 
 /// Which kind of ref a push row moves.
 enum PushRefKind {
@@ -427,63 +484,6 @@ final class PushFailure {
   final String? hint;
 }
 
-/// Outcome of `gitPush` (mirrors `zanshin_jj::GitPushOutcome`). A push that
-/// fails once the network is involved is DATA here ([failure]), not an error.
-final class GitPushResult {
-  const GitPushResult({
-    required this.remotes,
-    required this.createdBookmarks,
-    required this.hints,
-    required this.nothingChanged,
-    required this.dryRun,
-    required this.recorded,
-    required this.newOpId,
-    this.signing,
-    this.signPlan,
-    this.description,
-    this.failure,
-    this.warnings = const [],
-  });
-
-  /// One entry per matched remote, sorted by name.
-  final List<PushRemote> remotes;
-
-  /// The bookmarks `--change` created.
-  final List<PushCreatedBookmark> createdBookmarks;
-
-  /// Hints to show verbatim.
-  final List<String> hints;
-
-  /// What signing before the push did; `null` when it signed nothing.
-  final PushSigning? signing;
-
-  /// What the real push would sign and skip; only on a dry run with an update
-  /// to push, no abort and a `revsets.git-sign-on-push` that reads, parses and
-  /// evaluates (empty lists for the default `none()`), else `null`.
-  final PushSignPlan? signPlan;
-
-  /// The CLI's "Nothing changed."
-  final bool nothingChanged;
-
-  /// This was a plan.
-  final bool dryRun;
-
-  /// An operation was written.
-  final bool recorded;
-
-  /// The operation's description; `null` when nothing changed.
-  final String? description;
-
-  /// The operation-log head after the call.
-  final String newOpId;
-
-  /// The failure; `null` on full success.
-  final PushFailure? failure;
-
-  /// The call's warnings; empty when there were none.
-  final List<ZanshinWarning> warnings;
-}
-
 // ── Decoder ──────────────────────────────────────────────────────────────────
 
 /// Decode a `GitPushResult` `Envelope` buffer into a [GitPushResult].
@@ -493,7 +493,7 @@ final class GitPushResult {
 @visibleForTesting
 GitPushResult decodeGitPushResultEnvelope(Uint8List bytes) => decodeGitPushResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitPushResult decodeGitPushResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

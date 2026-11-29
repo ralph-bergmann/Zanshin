@@ -2,9 +2,9 @@
 
 import 'dart:typed_data';
 
-import '../ffi/bookmarks.dart' show Bookmark, BookmarkSortKey;
+import '../ffi/bookmark.dart' show Bookmark, BookmarkSortKey;
 import '../ffi/change.dart' show Change;
-import '../ffi/commit_contents.dart' show CommitContent;
+import '../ffi/commit_content.dart' show CommitContent;
 import '../ffi/commit_views.dart' show ChangeIdRef, CommitIdRef, EvologEntry, InterdiffView, RevisionRef, ShowEntry;
 import '../ffi/diff.dart' show Diff, DiffWhitespace, FileDiff, HunkLine, HunkLineKind;
 import '../ffi/drop_actions.dart'
@@ -16,28 +16,28 @@ import '../ffi/drop_actions.dart'
         DropLocation,
         DropSource,
         SelectionDropSource;
-import '../ffi/fetch.dart' show DefaultFetchRefs, DefaultFetchRemotes, FetchRefs, FetchRemotes, GitFetchResult;
 import '../ffi/file.dart' show AnnotationLine, FileContents, FileEntry, FileSearch, FileSearchBinary;
 import '../ffi/file_ops.dart' show TrackResult, UntrackResult;
 import '../ffi/git.dart' show GitColocationResult, GitColocationStatus, GitExportResult, GitImportResult;
-import '../ffi/graph.dart'
+import '../ffi/git_fetch_result.dart'
+    show DefaultFetchRefs, DefaultFetchRemotes, FetchRefs, FetchRemotes, GitFetchResult;
+import '../ffi/git_push_result.dart' show GitPushResult, UnsignedCommit;
+import '../ffi/graph_topology_view.dart'
     show GraphTopologyView, defaultGraphAnchors, defaultGraphPrioritize, defaultLogRevset, defaultShortPrefixes;
 import '../ffi/log_defaults.dart' show LogDefaults;
 import '../ffi/metaedit_duplicate_fix.dart' show FixResult;
-import '../ffi/movement.dart' show MovementDirection, MovementTargets;
-import '../ffi/mutate.dart' show AbsorbResult, MutationResult;
-import '../ffi/op_log.dart' show OpAbandonResult, OpDiffResult, OpIntegrateResult, OpShow, Operation, RestoreWhat;
+import '../ffi/movement_targets.dart' show MovementDirection, MovementTargets;
+import '../ffi/mutation_result.dart' show AbsorbResult, MutationResult;
+import '../ffi/operation.dart' show OpAbandonResult, OpDiffResult, OpIntegrateResult, OpShow, Operation, RestoreWhat;
 import '../ffi/precondition.dart' show Precondition;
-import '../ffi/push.dart' show GitPushResult, UnsignedCommit;
 import '../ffi/rebase.dart' show ArrangeAction, SimplifyParentsResult, SwapDownAction, SwapUpAction;
-import '../ffi/remotes.dart' show Remote, RemoteRefChange;
-import '../ffi/resolve.dart' show ResolveFiles, ResolveList, ResolveOurs, ResolveTheirs, ResolveTool;
+import '../ffi/remote.dart' show Remote, RemoteRefChange;
+import '../ffi/resolve_list.dart' show ResolveFiles, ResolveList, ResolveOurs, ResolveTheirs, ResolveTool;
 import '../ffi/revset_search.dart' show FoundChanges, RevsetCount, RevsetCounts;
-import '../ffi/select_tree.dart' show FileSelection, SelectTreeVerb, SelectedTree, SourceTree, TreeSelection;
+import '../ffi/selected_tree.dart' show FileSelection, SelectTreeVerb, SelectedTree, SourceTree, TreeSelection;
 import '../ffi/squash_split.dart' show SplitResult, SquashPlan;
-import '../ffi/status.dart' show WorkingCopyStatus;
-import '../ffi/tags.dart' show Tag;
-import '../ffi/warning.dart' show WarnedList, ZanshinWarning;
+import '../ffi/tag.dart' show Tag;
+import '../ffi/working_copy_status.dart' show WorkingCopyStatus;
 import '../ffi/workspace.dart'
     show
         SparseInheritance,
@@ -46,11 +46,12 @@ import '../ffi/workspace.dart'
         WorkspaceEntry,
         WorkspaceRemoveResult,
         WorkspaceRootResult;
+import '../ffi/zanshin_warning.dart' show WarnedList, ZanshinWarning;
 import '../graph_layout/graph_grid_view.dart' show GraphGridView;
-import '../graph_layout/layout_request.dart' show LayoutContractException, LayoutMode, defaultLayoutMode;
-import 'isolate.dart';
+import '../graph_layout/layout_mode.dart' show LayoutContractException, LayoutMode, defaultLayoutMode;
 import 'network_operation.dart';
-import 'responses.dart';
+import 'worker_response.dart';
+import 'zanshin_worker.dart';
 
 /// Main-isolate wrapper around an open jj repository (Model A, Story 3.9).
 ///

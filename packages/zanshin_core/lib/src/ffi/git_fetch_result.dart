@@ -4,18 +4,69 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'git.dart' show GitRefUpdate, decodeRefUpdatesInternal;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.30's fetch: the `zanshin_git_fetch`
 // adapter, its arguments, the `GitFetchResult` model and its decoder. `dart:ffi`
 // stays inside `ffi/` — only the worker isolate calls the adapter.
+
+// ── Dart model ───────────────────────────────────────────────────────────────
+
+/// Outcome of `gitFetch` (mirrors `zanshin_jj::GitFetchOutcome`).
+final class GitFetchResult {
+  const GitFetchResult({
+    required this.mutation,
+    required this.remotes,
+    required this.hints,
+    required this.failedRefNames,
+    required this.changedBookmarks,
+    required this.changedTags,
+    required this.numRewritten,
+    this.warnings = const [],
+  });
+
+  /// The shared mutation contract. A fetch that changed nothing writes no
+  /// operation, and `newOpId` is the pre-call head (the CLI's "Nothing
+  /// changed."). Its `abandonedChangeIds` are the commits the import
+  /// abandoned because they became unreachable in git (what
+  /// `git.abandon-unreachable-commits` governs); `newChangeIds` is always
+  /// empty. The nested result carries no warnings of its own.
+  final MutationResult mutation;
+
+  /// The remotes fetched from, in remote-name order.
+  final List<String> remotes;
+
+  /// The CLI's hints, verbatim: `Fetching from the only existing remote: R`
+  /// when the default resolution picked a single remote R other than `origin`.
+  final List<String> hints;
+
+  /// The Git refs the import could not read — what `jj.git_import_failed`
+  /// lists.
+  final List<String> failedRefNames;
+
+  /// Remote bookmarks the import changed, as `GitImportResult.changedBookmarks`
+  /// reports them — what the CLI prints after a fetch.
+  final List<GitRefUpdate> changedBookmarks;
+
+  /// Remote tags the import changed, as `GitImportResult.changedTags`.
+  final List<GitRefUpdate> changedTags;
+
+  /// How many commits the import rewrote (the CLI's "Updated {n} rewritten
+  /// commits."); it saturates at 4294967295.
+  final int numRewritten;
+
+  /// The call's warnings (Story 9.32), in the CLI's print order:
+  /// `jj.fetch_remotes_unmatched`, `jj.fetch_refspec_ignored`,
+  /// `jj.git_import_failed`, `jj.fetch_branches_unmatched`, then the finish's.
+  final List<ZanshinWarning> warnings;
+}
 
 // ── Arguments ────────────────────────────────────────────────────────────────
 
@@ -128,57 +179,6 @@ Uint8List gitFetchRequestBytes({required FetchRemotes remotes, required FetchRef
   ).toBytes();
 }
 
-// ── Dart model ───────────────────────────────────────────────────────────────
-
-/// Outcome of `gitFetch` (mirrors `zanshin_jj::GitFetchOutcome`).
-final class GitFetchResult {
-  const GitFetchResult({
-    required this.mutation,
-    required this.remotes,
-    required this.hints,
-    required this.failedRefNames,
-    required this.changedBookmarks,
-    required this.changedTags,
-    required this.numRewritten,
-    this.warnings = const [],
-  });
-
-  /// The shared mutation contract. A fetch that changed nothing writes no
-  /// operation, and `newOpId` is the pre-call head (the CLI's "Nothing
-  /// changed."). Its `abandonedChangeIds` are the commits the import
-  /// abandoned because they became unreachable in git (what
-  /// `git.abandon-unreachable-commits` governs); `newChangeIds` is always
-  /// empty. The nested result carries no warnings of its own.
-  final MutationResult mutation;
-
-  /// The remotes fetched from, in remote-name order.
-  final List<String> remotes;
-
-  /// The CLI's hints, verbatim: `Fetching from the only existing remote: R`
-  /// when the default resolution picked a single remote R other than `origin`.
-  final List<String> hints;
-
-  /// The Git refs the import could not read — what `jj.git_import_failed`
-  /// lists.
-  final List<String> failedRefNames;
-
-  /// Remote bookmarks the import changed, as `GitImportResult.changedBookmarks`
-  /// reports them — what the CLI prints after a fetch.
-  final List<GitRefUpdate> changedBookmarks;
-
-  /// Remote tags the import changed, as `GitImportResult.changedTags`.
-  final List<GitRefUpdate> changedTags;
-
-  /// How many commits the import rewrote (the CLI's "Updated {n} rewritten
-  /// commits."); it saturates at 4294967295.
-  final int numRewritten;
-
-  /// The call's warnings (Story 9.32), in the CLI's print order:
-  /// `jj.fetch_remotes_unmatched`, `jj.fetch_refspec_ignored`,
-  /// `jj.git_import_failed`, `jj.fetch_branches_unmatched`, then the finish's.
-  final List<ZanshinWarning> warnings;
-}
-
 // ── Decoder ──────────────────────────────────────────────────────────────────
 
 /// Decode a `GitFetchResult` `Envelope` buffer into a [GitFetchResult].
@@ -188,7 +188,7 @@ final class GitFetchResult {
 @visibleForTesting
 GitFetchResult decodeGitFetchResultEnvelope(Uint8List bytes) => decodeGitFetchResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 GitFetchResult decodeGitFetchResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

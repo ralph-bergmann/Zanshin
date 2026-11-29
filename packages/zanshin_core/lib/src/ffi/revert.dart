@@ -7,7 +7,7 @@ import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'request_bytes.dart';
 
 // This file owns the Dart half of Story 9.18's `revert` adapter. It answers
-// the shared `MutationResult`, decoded through `mutate.dart`. `dart:ffi` stays
+// the shared `MutationResult`, decoded through `mutation_result.dart`. `dart:ffi` stays
 // inside `ffi/` — only the worker isolate calls the adapter.
 
 /// Reject an interior NUL in any of `revert`'s id lists.

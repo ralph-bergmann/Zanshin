@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the file list/show/annotate/search adapters; its first type, `FileType`, is
+// only a field of the list row, so a file named after it would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
-import 'mutate.dart' show SkippedPath;
+import 'mutation_result.dart' show SkippedPath;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.4's four `jj file` READ verbs: the
 // adapters (list/show/annotate/search), their models, and their decoders.
@@ -294,7 +298,7 @@ final class FileSearch {
 @visibleForTesting
 WarnedList<FileEntry> decodeFileListEnvelope(Uint8List bytes) => _decodeFileListEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<FileEntry> decodeFileListEnvelopeInternal(Uint8List bytes) => _decodeFileListEnvelope(bytes);
 
 /// Decode a `FileContents` `Envelope` buffer into a [FileContents].
@@ -304,7 +308,7 @@ WarnedList<FileEntry> decodeFileListEnvelopeInternal(Uint8List bytes) => _decode
 @visibleForTesting
 FileContents decodeFileContentsEnvelope(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 FileContents decodeFileContentsEnvelopeInternal(Uint8List bytes) => _decodeFileContentsEnvelope(bytes);
 
 /// Decode a `FileAnnotation` `Envelope` buffer into a `List<AnnotationLine>`
@@ -315,7 +319,7 @@ FileContents decodeFileContentsEnvelopeInternal(Uint8List bytes) => _decodeFileC
 @visibleForTesting
 WarnedList<AnnotationLine> decodeFileAnnotationEnvelope(Uint8List bytes) => _decodeFileAnnotationEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<AnnotationLine> decodeFileAnnotationEnvelopeInternal(Uint8List bytes) =>
     _decodeFileAnnotationEnvelope(bytes);
 
@@ -326,7 +330,7 @@ WarnedList<AnnotationLine> decodeFileAnnotationEnvelopeInternal(Uint8List bytes)
 @visibleForTesting
 FileSearch decodeFileSearchEnvelope(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 FileSearch decodeFileSearchEnvelopeInternal(Uint8List bytes) => _decodeFileSearchEnvelope(bytes);
 
 WarnedList<FileEntry> _decodeFileListEnvelope(Uint8List bytes) {

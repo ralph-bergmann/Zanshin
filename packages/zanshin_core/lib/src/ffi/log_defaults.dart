@@ -4,12 +4,12 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -29,7 +29,7 @@ Uint8List zanshinLogDefaults(int rawHandle) => readToken(zanshin_log_defaults(ra
 /// These are pre-fills for `RepoHandle.graphTopology`'s `revset` / `prioritize`
 /// / `shortPrefixes` pass-throughs (FR-JJ-17), never applied silently — the UI
 /// shows them and the user edits them. The compile-time constants in
-/// `graph.dart` (`defaultLogRevset`, `defaultGraphPrioritize`,
+/// `graph_topology_view.dart` (`defaultLogRevset`, `defaultGraphPrioritize`,
 /// `defaultShortPrefixes`) are the *builtin* values and stay available for a
 /// pre-config pre-fill; this model is the config-resolved source the UI should
 /// prefer.
@@ -72,7 +72,7 @@ final class LogDefaults {
 @visibleForTesting
 LogDefaults decodeLogDefaultsEnvelope(Uint8List bytes) => _decodeLogDefaultsEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 LogDefaults decodeLogDefaultsEnvelopeInternal(Uint8List bytes) => _decodeLogDefaultsEnvelope(bytes);
 
 LogDefaults _decodeLogDefaultsEnvelope(Uint8List bytes) {

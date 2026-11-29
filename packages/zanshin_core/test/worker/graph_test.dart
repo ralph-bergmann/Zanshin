@@ -24,16 +24,16 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/change.dart' show Change;
-import 'package:zanshin_core/src/ffi/commit_contents.dart' show CommitContent;
+import 'package:zanshin_core/src/ffi/commit_content.dart' show CommitContent;
 import 'package:zanshin_core/src/ffi/ffi_buffer.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/ffi/op_log.dart' show Operation;
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/operation.dart' show Operation;
 import 'package:zanshin_core/src/ffi/revset_search.dart' show RevsetErrorKind;
-import 'package:zanshin_core/src/ffi/warning.dart' show WarnedList;
-import 'package:zanshin_core/src/worker/commands.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart' show WarnedList;
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_command.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 const _nul = '\u0000';
 

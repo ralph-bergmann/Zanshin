@@ -7,10 +7,10 @@
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/diff.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/select_tree.dart' show HunkKey;
-import 'package:zanshin_core/src/ffi/status.dart' show FileChangeKind;
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/selected_tree.dart' show HunkKey;
+import 'package:zanshin_core/src/ffi/working_copy_status.dart' show FileChangeKind;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   test('a diff decodes field by field', () {

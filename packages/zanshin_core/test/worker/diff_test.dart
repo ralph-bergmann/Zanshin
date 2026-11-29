@@ -22,12 +22,12 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/commit_views.dart' show ShowEntry;
 import 'package:zanshin_core/src/ffi/diff.dart';
-import 'package:zanshin_core/src/ffi/select_tree.dart';
-import 'package:zanshin_core/src/ffi/status.dart' show FileChangeKind;
-import 'package:zanshin_core/src/ffi/warning.dart' show ZanshinWarningCode;
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/selected_tree.dart';
+import 'package:zanshin_core/src/ffi/working_copy_status.dart' show FileChangeKind;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart' show ZanshinWarningCode;
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   group('RepoHandle diff round-trips (real cdylib)', () {

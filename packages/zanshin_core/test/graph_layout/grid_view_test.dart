@@ -9,7 +9,7 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 
 const _day = 86400000;
 

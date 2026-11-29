@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the rebase/parallelize/arrange/simplify-parents adapters; its first type,
+// `ArrangeAction`, is only the arrange verb's argument, so a file named after it would hide the
+// other adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.16's three calls: the adapters
 // (rebase / parallelize / arrange) and the `ArrangeAction` model. All three
-// answer the shared `MutationResult`, decoded through `mutate.dart`'s one
+// answer the shared `MutationResult`, decoded through `mutation_result.dart`'s one
 // spelling. It also owns Story 9.14's `simplify-parents`: its adapter, the
 // `SimplifyParentsResult` model and its decoder. `dart:ffi` stays inside
 // `ffi/` — only the worker isolate calls these adapters.
@@ -198,7 +203,7 @@ final class SimplifyParentsResult {
   final List<ZanshinWarning> warnings;
 }
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 SimplifyParentsResult decodeSimplifyParentsResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

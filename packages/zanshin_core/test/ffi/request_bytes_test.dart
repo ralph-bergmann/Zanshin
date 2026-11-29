@@ -4,8 +4,8 @@
 // [rejectInteriorNuls] — since the 2026-09-05 closing dedupe the single producer
 // of the interior-NUL [ArgumentError] anywhere in the package. Every caller-
 // supplied string that crosses the FFI now routes through them: the
-// request-buffer adapters (graph.dart's among them since Story 4.12),
-// mutate.dart's C-string ones, and `worker/isolate.dart`'s calling-side guards
+// request-buffer adapters (graph_topology_view.dart's among them since Story 4.12),
+// mutation_result.dart's C-string ones, and `worker/zanshin_worker.dart`'s calling-side guards
 // one layer up.
 //
 // Every OTHER NUL test in this package matches on the `throwsArgumentError` TYPE

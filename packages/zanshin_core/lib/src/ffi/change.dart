@@ -6,12 +6,12 @@ import 'dart:typed_data'; // explicit for Uint8List clarity
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -37,34 +37,6 @@ Uint8List zanshinChange(int rawHandle, String changeId) {
 }
 
 // ── Dart models ───────────────────────────────────────────────────────────────
-
-/// Whether a change is conflict-free.
-enum ConflictState {
-  clean,
-  conflicted,
-}
-
-/// Who authored or committed a change, and when.
-final class Signature {
-  const Signature({
-    required this.name,
-    required this.email,
-    required this.timestampMillis,
-    required this.tzOffsetMinutes,
-  });
-
-  /// Author/committer name (jj allows empty).
-  final String name;
-
-  /// Author/committer email (jj allows empty).
-  final String email;
-
-  /// Milliseconds since the Unix epoch (raw jj timestamp).
-  final int timestampMillis;
-
-  /// Timezone offset in minutes east of UTC (raw jj convention).
-  final int tzOffsetMinutes;
-}
 
 /// Full metadata for one jj change (FR-JJ-6).
 ///
@@ -129,6 +101,34 @@ final class Change {
   int get committedAt => committer.timestampMillis;
 }
 
+/// Whether a change is conflict-free.
+enum ConflictState {
+  clean,
+  conflicted,
+}
+
+/// Who authored or committed a change, and when.
+final class Signature {
+  const Signature({
+    required this.name,
+    required this.email,
+    required this.timestampMillis,
+    required this.tzOffsetMinutes,
+  });
+
+  /// Author/committer name (jj allows empty).
+  final String name;
+
+  /// Author/committer email (jj allows empty).
+  final String email;
+
+  /// Milliseconds since the Unix epoch (raw jj timestamp).
+  final int timestampMillis;
+
+  /// Timezone offset in minutes east of UTC (raw jj convention).
+  final int tzOffsetMinutes;
+}
+
 // ── Decoder ───────────────────────────────────────────────────────────────────
 
 /// Decode a `Change` `Envelope` buffer into a [Change].
@@ -143,7 +143,7 @@ final class Change {
 @visibleForTesting
 Change decodeChangeEnvelope(Uint8List bytes) => _decodeChangeEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 Change decodeChangeEnvelopeInternal(Uint8List bytes) => _decodeChangeEnvelope(bytes);
 
 /// Map a generated `Change` TABLE into the Dart model.

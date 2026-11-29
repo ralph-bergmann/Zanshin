@@ -91,8 +91,8 @@ import 'package:zanshin/src/features/window/zanshin_window_root.dart' as _i16;
 import 'package:zanshin/src/links.dart' as _i35;
 import 'package:zanshin_core/src/ffi/config.dart' as _i59;
 import 'package:zanshin_core/src/ffi/diagnostics.dart' as _i2;
-import 'package:zanshin_core/src/ffi/op_log.dart' as _i37;
-import 'package:zanshin_core/src/worker/isolate.dart' as _i69;
+import 'package:zanshin_core/src/ffi/operation.dart' as _i37;
+import 'package:zanshin_core/src/worker/zanshin_worker.dart' as _i69;
 import 'package:zanshin_settings/src/settings_store.dart' as _i9;
 import 'package:zanshin_ui/src/icons/icon_registry.dart' as _i33;
 

@@ -12,7 +12,7 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/bookmarks.dart' show decodeBookmarksEnvelope;
+import 'package:zanshin_core/src/ffi/bookmark.dart' show decodeBookmarksEnvelope;
 import 'package:zanshin_core/src/ffi/change.dart' show decodeChangeEnvelope;
 import 'package:zanshin_core/src/ffi/commit_views.dart'
     show decodeEvologViewEnvelope, decodeInterdiffViewEnvelope, decodeShowViewEnvelope;
@@ -34,24 +34,25 @@ import 'package:zanshin_core/src/ffi/file.dart'
 import 'package:zanshin_core/src/ffi/file_ops.dart' show decodeTrackResultEnvelope, decodeUntrackResultEnvelope;
 import 'package:zanshin_core/src/ffi/git.dart'
     show decodeGitExportResultEnvelope, decodeGitImportResultEnvelope, decodeGitRemoteEnvelopeInternal;
-import 'package:zanshin_core/src/ffi/graph.dart' show GraphTopologyView;
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart' show GraphTopologyView;
 import 'package:zanshin_core/src/ffi/log_defaults.dart' show decodeLogDefaultsEnvelope;
-import 'package:zanshin_core/src/ffi/mutate.dart' show decodeAbsorbResultEnvelope, decodeMutationResultEnvelope;
-import 'package:zanshin_core/src/ffi/op_log.dart'
+import 'package:zanshin_core/src/ffi/mutation_result.dart'
+    show decodeAbsorbResultEnvelope, decodeMutationResultEnvelope;
+import 'package:zanshin_core/src/ffi/operation.dart'
     show decodeOpAbandonResultEnvelope, decodeOpDiffResultEnvelope, decodeOpLogEnvelope, decodeOpShowEnvelope;
 import 'package:zanshin_core/src/ffi/precondition.dart' show Precondition, decodeCreationReport, decodeSnapshotEnvelope;
-import 'package:zanshin_core/src/ffi/remotes.dart' show decodeRemotesEnvelope;
-import 'package:zanshin_core/src/ffi/repo_detect.dart' show decodeRepoDetectEnvelope;
-import 'package:zanshin_core/src/ffi/status.dart' show decodeStatusEnvelope;
-import 'package:zanshin_core/src/ffi/warning.dart';
+import 'package:zanshin_core/src/ffi/remote.dart' show decodeRemotesEnvelope;
+import 'package:zanshin_core/src/ffi/repo_detect_result.dart' show decodeRepoDetectEnvelope;
+import 'package:zanshin_core/src/ffi/working_copy_status.dart' show decodeStatusEnvelope;
 import 'package:zanshin_core/src/ffi/workspace.dart'
     show
         decodeStaleRecoveryEnvelope,
         decodeWorkspaceAddEnvelope,
         decodeWorkspaceListEnvelope,
         decodeWorkspaceRootEnvelope;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 import 'package:zanshin_core/src/void_callback.dart';
-import 'package:zanshin_core/src/worker/responses.dart' show ZanshinFfiException;
+import 'package:zanshin_core/src/worker/worker_response.dart' show ZanshinFfiException;
 
 /// The two warnings every "carries them" case puts on the wire, in this order.
 const _expected = [

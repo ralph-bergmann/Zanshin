@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import 'layout_request.dart';
+import 'layout_mode.dart';
 
 /// The grid header: 35 little-endian int32 slots at byte 0.
 const _headerSlots = 35;

@@ -12,7 +12,7 @@ import 'dart:typed_data';
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 
 import 'invariants.dart' show clampedT, layoutParents, naiveBranches, naiveContinuations;
 import 'support/spec_json.dart';

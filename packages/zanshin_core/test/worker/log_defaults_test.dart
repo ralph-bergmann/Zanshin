@@ -19,11 +19,12 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/graph.dart' show defaultGraphPrioritize, defaultLogRevset, defaultShortPrefixes;
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart'
+    show defaultGraphPrioritize, defaultLogRevset, defaultShortPrefixes;
 import 'package:zanshin_core/src/ffi/log_defaults.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   // ── Round-trip ────────────────────────────────────────────────────────────
@@ -50,7 +51,7 @@ void main() {
       final LogDefaults defaults = await handle.logDefaults();
 
       // With no config anywhere the effective values are the builtin layer —
-      // i.e. exactly the compile-time constants graph.dart pre-fills.
+      // i.e. exactly the compile-time constants graph_topology_view.dart pre-fills.
       expect(defaults.log, equals(defaultLogRevset));
       expect(defaults.logGraphPrioritize, equals(defaultGraphPrioritize));
       expect(

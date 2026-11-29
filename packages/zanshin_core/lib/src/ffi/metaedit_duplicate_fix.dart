@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the metaedit/duplicate/fix adapters; its first type, `FixToolStderr`, is
+// only a part of fix's answer, so a file named after it would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.9's three calls: the adapters
 // (metaedit / duplicate / fix), the `FixResult` / `FixToolStderr` models and
 // the fix decoder. `metaedit` and `duplicate` answer the shared
-// `MutationResult`, decoded through `mutate.dart`'s one spelling. `dart:ffi`
+// `MutationResult`, decoded through `mutation_result.dart`'s one spelling. `dart:ffi`
 // stays inside `ffi/` — only the worker isolate calls these adapters.
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
@@ -169,7 +173,7 @@ final class FixResult {
 @visibleForTesting
 FixResult decodeFixResultEnvelope(Uint8List bytes) => decodeFixResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 FixResult decodeFixResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

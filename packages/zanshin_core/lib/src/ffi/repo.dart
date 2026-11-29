@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the repo open/init/clone/close/detect/convert adapters and the network
+// token; its only type, `ObjectHash`, is init's hash-kind argument, so a file named after it
+// would hide the adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
@@ -156,7 +161,7 @@ Uint8List zanshinRepoClose(int rawHandle) => readToken(zanshin_repo_close(rawHan
 /// Detects the repository kind at [path].
 ///
 /// Returns the raw FlatBuffers `Envelope<RepoDetect>` bytes. Decode with
-/// `decodeRepoDetectEnvelope` from `repo_detect.dart`.
+/// `decodeRepoDetectEnvelope` from `repo_detect_result.dart`.
 ///
 /// Success values: `RepoKind.Jj`, `.Git`, `.Neither`, `.PathNotFound`.
 /// Errors: `jj.detect_failed` (filesystem I/O failure only).

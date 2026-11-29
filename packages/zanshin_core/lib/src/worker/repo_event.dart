@@ -2,7 +2,7 @@
 
 /// Public event family surfaced on `ZanshinWorker.events` (Story 3.6).
 ///
-/// Demuxed from the raw FFI-side `ZanshinRawEvent` (`ffi/events.dart`) by the
+/// Demuxed from the raw FFI-side `ZanshinRawEvent` (`ffi/zanshin_raw_event.dart`) by the
 /// worker: `rawRepoHandle` is mapped to the small dense `handleId` the main
 /// isolate already knows (Model A — raw pointers never reach main). Every
 /// field is `int`/`String`/`List<String>`/`double` — sendable across the

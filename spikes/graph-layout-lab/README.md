@@ -545,7 +545,7 @@ exception. The tight fan stays under watch; it may need another idea.
 ## Step 14: the rules live in the product
 
 Ralph on 2026-11-10: the lab's line rules move into the engine (Story 4.18, docs/graph-layout.md
-§14). `packages/zanshin_core/lib/src/graph_layout/router.dart` is now a port of `labLines` with every
+§14). `packages/zanshin_core/lib/src/graph_layout/route_classes.dart` is now a port of `labLines` with every
 switch on, and `App today` on the page is that router.
 
 - `bin/lab_check.dart` runs its line rules on the product's lines too (`appLines` in `lib/scene.dart`);

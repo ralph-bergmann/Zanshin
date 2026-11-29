@@ -3,7 +3,7 @@
 // Checks over a router geometry for the tests and the router CLI: the polyline segments that pass
 // through a card that is neither of their ends, and the line gate (the `line gate` group of router_test.dart).
 
-import 'package:zanshin_core/src/graph_layout/router.dart';
+import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 
 /// One polyline segment inside a card that is neither of its edge's ends.
 typedef CardHit = ({int edge, int segment, int node, bool vertical});

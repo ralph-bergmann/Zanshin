@@ -9,10 +9,10 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/push.dart' show UnsignedCommit;
-import 'package:zanshin_core/src/ffi/tags.dart';
-import 'package:zanshin_core/src/ffi/warning.dart' show WarnedList;
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/git_push_result.dart' show UnsignedCommit;
+import 'package:zanshin_core/src/ffi/tag.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart' show WarnedList;
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('request wire shapes', () {

@@ -6,13 +6,13 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
-import 'bookmarks.dart' show RefDistance;
+import 'bookmark.dart' show RefDistance;
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -109,23 +109,6 @@ Uint8List zanshinOpIntegrate(int rawHandle, String operation) {
 
 // ── Dart models ───────────────────────────────────────────────────────────────
 
-/// One `--what` value of `jj op restore` / `jj op revert` (Story 9.12) — the
-/// CLI's `RevertWhatToRestore`. An empty list is the flag absent: both.
-enum RestoreWhat {
-  /// `repo`: the jj repo state and local bookmarks — heads, local bookmarks
-  /// and tags, the working-copy commits.
-  repo(fbs.RestoreWhat.Repo),
-
-  /// `remote-tracking`: the remote-tracking bookmarks. The CLI's advice: "Do
-  /// not restore these if you'd like to push after the undo".
-  remoteTracking(fbs.RestoreWhat.RemoteTracking);
-
-  const RestoreWhat(this.wire);
-
-  /// The wire value.
-  final fbs.RestoreWhat wire;
-}
-
 /// One entry in jj's operation log (FR-JJ-7).
 ///
 /// `user`/`host` are UTF-8 by construction (jj-lib guarantees it).
@@ -178,6 +161,23 @@ final class Operation {
   /// The operation's tags (jj's operation attributes), sorted by key — Story
   /// 9.21.
   final List<OperationTag> tags;
+}
+
+/// One `--what` value of `jj op restore` / `jj op revert` (Story 9.12) — the
+/// CLI's `RevertWhatToRestore`. An empty list is the flag absent: both.
+enum RestoreWhat {
+  /// `repo`: the jj repo state and local bookmarks — heads, local bookmarks
+  /// and tags, the working-copy commits.
+  repo(fbs.RestoreWhat.Repo),
+
+  /// `remote-tracking`: the remote-tracking bookmarks. The CLI's advice: "Do
+  /// not restore these if you'd like to push after the undo".
+  remoteTracking(fbs.RestoreWhat.RemoteTracking);
+
+  const RestoreWhat(this.wire);
+
+  /// The wire value.
+  final fbs.RestoreWhat wire;
 }
 
 /// One tag of an [Operation] (Story 9.21).
@@ -430,7 +430,7 @@ final class OpIntegrateResult {
 @visibleForTesting
 WarnedList<Operation> decodeOpLogEnvelope(Uint8List bytes) => _decodeOpLogEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<Operation> decodeOpLogEnvelopeInternal(Uint8List bytes) => _decodeOpLogEnvelope(bytes);
 
 /// Decode an `OpShow` `Envelope` buffer into an [OpShow] (Story 9.21).
@@ -440,7 +440,7 @@ WarnedList<Operation> decodeOpLogEnvelopeInternal(Uint8List bytes) => _decodeOpL
 @visibleForTesting
 OpShow decodeOpShowEnvelope(Uint8List bytes) => decodeOpShowEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 OpShow decodeOpShowEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -465,7 +465,7 @@ OpShow decodeOpShowEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 OpDiffResult decodeOpDiffResultEnvelope(Uint8List bytes) => decodeOpDiffResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 OpDiffResult decodeOpDiffResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -492,7 +492,7 @@ OpDiffResult decodeOpDiffResultEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 OpAbandonResult decodeOpAbandonResultEnvelope(Uint8List bytes) => decodeOpAbandonResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 OpAbandonResult decodeOpAbandonResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -516,7 +516,7 @@ OpAbandonResult decodeOpAbandonResultEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 OpIntegrateResult decodeOpIntegrateResultEnvelope(Uint8List bytes) => decodeOpIntegrateResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 OpIntegrateResult decodeOpIntegrateResultEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

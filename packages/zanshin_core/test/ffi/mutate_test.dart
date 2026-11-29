@@ -13,10 +13,10 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/fetch.dart';
-import 'package:zanshin_core/src/ffi/mutate.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/git_fetch_result.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('decodeMutationResultEnvelope decode contract', () {
@@ -260,7 +260,7 @@ void main() {
 
   // ── Adapter guards (no cdylib call; mirrors graph_test.dart) ──────────────
 
-  group('mutate.dart adapters reject an interior NUL', () {
+  group('mutation_result.dart adapters reject an interior NUL', () {
     test('zanshinDescribe_rejects_interior_nul_in_changeId', () {
       expect(
         () => zanshinDescribe(0, 'qpv${String.fromCharCode(0)}x', 'desc'),

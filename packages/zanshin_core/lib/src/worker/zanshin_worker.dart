@@ -9,19 +9,46 @@ import 'dart:typed_data';
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 
+import '../ffi/bookmark.dart' as repo_ffi_bookmarks;
 import '../ffi/bookmark_ops.dart' as repo_ffi_bookmark_ops;
-import '../ffi/bookmarks.dart' as repo_ffi_bookmarks;
 import '../ffi/change.dart' as repo_ffi_change;
 import '../ffi/commit.dart' as repo_ffi_commit;
-import '../ffi/commit_contents.dart' as repo_ffi_commit_contents;
+import '../ffi/commit_content.dart' as repo_ffi_commit_contents;
 import '../ffi/commit_views.dart' as repo_ffi_commit_views;
 import '../ffi/config.dart' as repo_ffi_config;
 import '../ffi/diff.dart' as repo_ffi_diff;
 import '../ffi/diffedit.dart' as repo_ffi_diffedit;
 import '../ffi/drop_actions.dart' as repo_ffi_drop_actions;
-// Alias avoids name collision with handle.dart's RepoHandle wrapper.
+// Alias avoids name collision with repo_handle.dart's RepoHandle wrapper.
 import '../ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import '../ffi/events.dart'
+import '../ffi/ffi_buffer.dart' show FfiBuffer;
+import '../ffi/file.dart' as repo_ffi_file;
+import '../ffi/file_ops.dart' as repo_ffi_file_ops;
+import '../ffi/git.dart' as repo_ffi_git;
+import '../ffi/git_fetch_result.dart' as repo_ffi_fetch;
+import '../ffi/git_push_result.dart' as repo_ffi_push;
+import '../ffi/graph_topology_view.dart' as repo_ffi_graph;
+import '../ffi/log_defaults.dart' as repo_ffi_log_defaults;
+import '../ffi/log_forwarder.dart';
+import '../ffi/metaedit_duplicate_fix.dart' as repo_ffi_metaedit_duplicate_fix;
+import '../ffi/movement_targets.dart' as repo_ffi_movement;
+import '../ffi/mutation_result.dart' as repo_ffi_mutate;
+import '../ffi/operation.dart' as repo_ffi_op_log;
+import '../ffi/precondition.dart' as repo_ffi_precondition;
+import '../ffi/rebase.dart' as repo_ffi_rebase;
+import '../ffi/remote.dart' as repo_ffi_remotes;
+import '../ffi/repo.dart' as repo_ffi;
+import '../ffi/repo_detect_result.dart' as repo_ffi_detect;
+import '../ffi/request_bytes.dart';
+import '../ffi/resolve_list.dart' as repo_ffi_resolve;
+import '../ffi/revert.dart' as repo_ffi_revert;
+import '../ffi/revset_search.dart' as repo_ffi_revset_search;
+import '../ffi/selected_tree.dart' as repo_ffi_select_tree;
+import '../ffi/squash_split.dart' as repo_ffi_squash_split;
+import '../ffi/tag.dart' as repo_ffi_tags;
+import '../ffi/working_copy_status.dart' as repo_ffi_status;
+import '../ffi/workspace.dart' as repo_ffi_workspace;
+import '../ffi/zanshin_raw_event.dart'
     show
         RawOpHeadsChangedEvent,
         RawProgressEvent,
@@ -31,46 +58,19 @@ import '../ffi/events.dart'
         closeEventSink,
         registerEventSink,
         unregisterEventSink;
-import '../ffi/fetch.dart' as repo_ffi_fetch;
-import '../ffi/ffi_buffer.dart' show FfiBuffer;
-import '../ffi/file.dart' as repo_ffi_file;
-import '../ffi/file_ops.dart' as repo_ffi_file_ops;
-import '../ffi/git.dart' as repo_ffi_git;
-import '../ffi/graph.dart' as repo_ffi_graph;
-import '../ffi/log_defaults.dart' as repo_ffi_log_defaults;
-import '../ffi/log_forwarder.dart';
-import '../ffi/metaedit_duplicate_fix.dart' as repo_ffi_metaedit_duplicate_fix;
-import '../ffi/movement.dart' as repo_ffi_movement;
-import '../ffi/mutate.dart' as repo_ffi_mutate;
-import '../ffi/op_log.dart' as repo_ffi_op_log;
-import '../ffi/precondition.dart' as repo_ffi_precondition;
-import '../ffi/push.dart' as repo_ffi_push;
-import '../ffi/rebase.dart' as repo_ffi_rebase;
-import '../ffi/remotes.dart' as repo_ffi_remotes;
-import '../ffi/repo.dart' as repo_ffi;
-import '../ffi/repo_detect.dart' as repo_ffi_detect;
-import '../ffi/request_bytes.dart';
-import '../ffi/resolve.dart' as repo_ffi_resolve;
-import '../ffi/revert.dart' as repo_ffi_revert;
-import '../ffi/revset_search.dart' as repo_ffi_revset_search;
-import '../ffi/select_tree.dart' as repo_ffi_select_tree;
-import '../ffi/squash_split.dart' as repo_ffi_squash_split;
-import '../ffi/status.dart' as repo_ffi_status;
-import '../ffi/tags.dart' as repo_ffi_tags;
-import '../ffi/warning.dart';
-import '../ffi/workspace.dart' as repo_ffi_workspace;
+import '../ffi/zanshin_warning.dart';
 import '../graph_layout/graph_grid_view.dart' show GraphGridView;
 import '../graph_layout/layout_input.dart' show maxUtcOffsetMin;
+import '../graph_layout/layout_mode.dart' show LayoutContractException, LayoutMode;
 import '../graph_layout/layout_reply.dart' show decodeGraphLayoutReplyInternal, layOutTopology;
-import '../graph_layout/layout_request.dart' show LayoutContractException, LayoutMode;
 import '../void_callback.dart';
 
-import 'commands.dart';
-import 'correlation.dart';
-import 'events.dart';
-import 'handle.dart';
+import 'command_correlator.dart';
 import 'network_operation.dart';
-import 'responses.dart';
+import 'repo_event.dart';
+import 'repo_handle.dart';
+import 'worker_command.dart';
+import 'worker_response.dart';
 
 final _log = Logger('zanshin.worker');
 

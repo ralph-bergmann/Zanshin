@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the squash/squash-plan/split adapters; its first type, `SquashPlan`, answers
+// only the plan query, so a file named after it would hide the other adapters.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
-import 'mutate.dart' show MutationResult, decodeMutationResultInternal;
+import 'mutation_result.dart' show MutationResult, decodeMutationResultInternal;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'select_tree.dart'
+import 'selected_tree.dart'
     show
         SourceTree,
         TreeSelection,
@@ -18,12 +22,12 @@ import 'select_tree.dart'
         rejectTreeSelectionNuls,
         sourceTreeBuilders,
         treeSelectionBuilder;
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.15's three calls: the adapters
 // (squash / squashPlan / split), the `SquashPlan` and `SplitResult` models and
 // their decoders. `squash` answers the shared `MutationResult`, decoded through
-// `mutate.dart`'s one spelling. `dart:ffi` stays inside `ffi/` — only the
+// `mutation_result.dart`'s one spelling. `dart:ffi` stays inside `ffi/` — only the
 // worker isolate calls these adapters.
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
@@ -208,7 +212,7 @@ final class SplitResult {
 @visibleForTesting
 SquashPlan decodeSquashPlanEnvelope(Uint8List bytes) => decodeSquashPlanEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 SquashPlan decodeSquashPlanEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;
@@ -226,7 +230,7 @@ SquashPlan decodeSquashPlanEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 SplitResult decodeSplitResultEnvelope(Uint8List bytes) => decodeSplitResultEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 SplitResult decodeSplitResultEnvelopeInternal(Uint8List bytes) {
   final fbs.Envelope env = _okEnvelope(bytes);
   final Object? payload = env.data;

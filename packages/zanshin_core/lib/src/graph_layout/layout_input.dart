@@ -2,7 +2,7 @@
 
 import 'dart:typed_data';
 
-import 'layout_request.dart';
+import 'layout_mode.dart';
 
 /// A `direct` parent in [LayoutInput.parKind] (docs/graph-layout.md §2).
 const parentDirect = 0;

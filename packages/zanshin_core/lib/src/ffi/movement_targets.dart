@@ -4,21 +4,38 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.10's two calls: the adapters
 // (moveWorkingCopy / movementTargets), the `MovementDirection`,
 // `MovementTargets` and `MovementTarget` models and the targets decoder. The
-// move answers the shared `MutationResult`, decoded through `mutate.dart`'s one
+// move answers the shared `MutationResult`, decoded through `mutation_result.dart`'s one
 // spelling. `dart:ffi` stays inside `ffi/` — only the worker isolate calls
 // these adapters.
 
 // ── Dart models ──────────────────────────────────────────────────────────────
+
+/// What `movementTargets` found (mirrors `zanshin_jj::MovementTargets`): the
+/// candidates the CLI's prompt would list.
+final class MovementTargets {
+  const MovementTargets({required this.edit, required this.targets, this.warnings = const []});
+
+  /// Whether the move edits its target (`edit`, or `ui.movement.edit` without
+  /// `noEdit`) rather than creating a new working-copy commit on it.
+  final bool edit;
+
+  /// The candidates in the CLI's prompt order; never empty. More than one is
+  /// where the CLI prompts.
+  final List<MovementTarget> targets;
+
+  /// The call's warnings (the pre-verb snapshot's); empty when there were none.
+  final List<ZanshinWarning> warnings;
+}
 
 /// Which way a working-copy move goes: `jj next` or `jj prev` (mirrors
 /// `zanshin_jj::Direction`).
@@ -40,23 +57,6 @@ final class MovementTarget {
 
   /// The reverse-hex change id.
   final String changeId;
-}
-
-/// What `movementTargets` found (mirrors `zanshin_jj::MovementTargets`): the
-/// candidates the CLI's prompt would list.
-final class MovementTargets {
-  const MovementTargets({required this.edit, required this.targets, this.warnings = const []});
-
-  /// Whether the move edits its target (`edit`, or `ui.movement.edit` without
-  /// `noEdit`) rather than creating a new working-copy commit on it.
-  final bool edit;
-
-  /// The candidates in the CLI's prompt order; never empty. More than one is
-  /// where the CLI prompts.
-  final List<MovementTarget> targets;
-
-  /// The call's warnings (the pre-verb snapshot's); empty when there were none.
-  final List<ZanshinWarning> warnings;
 }
 
 // ── FFI adapters ─────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ Uint8List zanshinMovementTargets(
 @visibleForTesting
 MovementTargets decodeMovementTargetsEnvelope(Uint8List bytes) => decodeMovementTargetsEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 MovementTargets decodeMovementTargetsEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

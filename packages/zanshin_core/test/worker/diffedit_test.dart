@@ -22,11 +22,11 @@ import 'dart:io';
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/commit_views.dart' show ShowEntry;
 import 'package:zanshin_core/src/ffi/file.dart' show FileContents;
-import 'package:zanshin_core/src/ffi/mutate.dart' show MutationResult;
-import 'package:zanshin_core/src/ffi/select_tree.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart' show MutationResult;
+import 'package:zanshin_core/src/ffi/selected_tree.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 const fLeft = 'a\nb\nc\nd\ne\n';
 const fRight = 'A\nb\nC\nd\nE\n';

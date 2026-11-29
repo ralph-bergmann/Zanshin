@@ -2,8 +2,8 @@
 
 import 'dart:typed_data';
 
-import '../ffi/graph.dart' show GraphTopologyView, TopologyRef, TopologyWorkingCopy;
-import '../worker/responses.dart' show ZanshinFfiException;
+import '../ffi/graph_topology_view.dart' show GraphTopologyView, TopologyRef, TopologyWorkingCopy;
+import '../worker/worker_response.dart' show ZanshinFfiException;
 import 'layout_input.dart';
 
 /// The layout engine's input (docs/graph-layout.md §2, §13) built from the graph [topology] of

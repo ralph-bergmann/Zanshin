@@ -1,4 +1,4 @@
-import 'package:zanshin_core/src/graph_layout/router.dart';
+import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 
 import 'scene.dart';
 

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 
+// WHY: this file holds the revset text builders (`authorRevset`, `descriptionRevset`, ...); its
+// first type, `RevsetTextPattern`, is only the match-mode argument of some of them, so a file
+// named after it would hide the builders.
+// ignore_for_file: extra_lints/prefer_match_file_name
+
 import 'ffi/revset_search.dart' show RevsetSpan;
 
 // The one owner of revset text a UI composes for structured filters (Story 10.21 item 7; 10.22 reuses it): every

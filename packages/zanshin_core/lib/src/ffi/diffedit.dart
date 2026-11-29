@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'request_bytes.dart';
-import 'select_tree.dart' show TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
+import 'selected_tree.dart' show TreeSelection, rejectTreeSelectionNuls, treeSelectionBuilder;
 
 // This file owns the Dart half of Story 9.17's `diffedit` adapter. It answers
-// the shared `MutationResult`, decoded through `mutate.dart`; its tree is a
-// `select_tree.dart` `TreeSelection`. `dart:ffi` stays inside `ffi/` — only the
+// the shared `MutationResult`, decoded through `mutation_result.dart`; its tree is a
+// `selected_tree.dart` `TreeSelection`. `dart:ffi` stays inside `ffi/` — only the
 // worker isolate calls the adapter.
 
 /// Reject an interior NUL in an id, in [tree] or in [right].

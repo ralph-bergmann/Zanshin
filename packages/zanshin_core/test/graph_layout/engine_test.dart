@@ -13,8 +13,8 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/graph_layout/graph_grid_view.dart';
 import 'package:zanshin_core/src/graph_layout/layout_engine.dart';
 import 'package:zanshin_core/src/graph_layout/layout_input.dart';
-import 'package:zanshin_core/src/graph_layout/layout_request.dart';
-import 'package:zanshin_core/src/graph_layout/router.dart';
+import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
+import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 
 import 'invariants.dart';
 import 'support/spec_json.dart';

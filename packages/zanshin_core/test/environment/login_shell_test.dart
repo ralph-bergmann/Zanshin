@@ -14,9 +14,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/environment/login_shell.dart';
+import 'package:zanshin_core/src/environment/login_shell_environment_result.dart';
 import 'package:zanshin_core/src/ffi/environment.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
 
 /// A shell that cannot even start.
 const _missingShell = '/nonexistent/zanshin-shell';

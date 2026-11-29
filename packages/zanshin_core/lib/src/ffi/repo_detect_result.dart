@@ -2,27 +2,10 @@
 
 import 'dart:typed_data';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
-import 'warning.dart';
-
-/// Dart-domain classification returned by [decodeRepoDetectEnvelope].
-///
-/// Order mirrors `zanshin_jj::RepoKind` and `fbs.RepoKind` — do not reorder.
-enum RepoKind {
-  /// Path is a jj workspace (`.jj/` present).
-  jj,
-
-  /// Path is a plain Git repository (`.git/` present, no `.jj/`).
-  git,
-
-  /// Path exists but contains neither a jj nor a Git repository.
-  neither,
-
-  /// Path does not exist on disk.
-  pathNotFound,
-}
+import 'zanshin_warning.dart';
 
 /// Result of a `zanshin_repo_detect` call (FR-JJ-17).
 ///
@@ -46,6 +29,23 @@ class RepoDetectResult {
   /// The call's warnings (Story 9.32), in the CLI's print order; empty when
   /// there were none.
   final List<ZanshinWarning> warnings;
+}
+
+/// Dart-domain classification returned by [decodeRepoDetectEnvelope].
+///
+/// Order mirrors `zanshin_jj::RepoKind` and `fbs.RepoKind` — do not reorder.
+enum RepoKind {
+  /// Path is a jj workspace (`.jj/` present).
+  jj,
+
+  /// Path is a plain Git repository (`.git/` present, no `.jj/`).
+  git,
+
+  /// Path exists but contains neither a jj nor a Git repository.
+  neither,
+
+  /// Path does not exist on disk.
+  pathNotFound,
 }
 
 /// Decodes a raw `Envelope<RepoDetect>` buffer into a [RepoDetectResult].

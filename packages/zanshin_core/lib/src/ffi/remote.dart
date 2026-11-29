@@ -6,12 +6,12 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // ── FFI adapter ───────────────────────────────────────────────────────────────
 
@@ -154,7 +154,7 @@ final class RemoteRefChange {
 @visibleForTesting
 WarnedList<Remote> decodeRemotesEnvelope(Uint8List bytes) => _decodeRemotesEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<Remote> decodeRemotesEnvelopeInternal(Uint8List bytes) => _decodeRemotesEnvelope(bytes);
 
 /// Decode a `GitPushRemotes` `Envelope` buffer into the remote names, in
@@ -165,7 +165,7 @@ WarnedList<Remote> decodeRemotesEnvelopeInternal(Uint8List bytes) => _decodeRemo
 @visibleForTesting
 WarnedList<String> decodeGitPushRemotesEnvelope(Uint8List bytes) => decodeGitPushRemotesEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<String> decodeGitPushRemotesEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -192,7 +192,7 @@ WarnedList<String> decodeGitPushRemotesEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 WarnedList<String> decodeGitFetchRemotesEnvelope(Uint8List bytes) => decodeGitFetchRemotesEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<String> decodeGitFetchRemotesEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {
@@ -220,7 +220,7 @@ WarnedList<String> decodeGitFetchRemotesEnvelopeInternal(Uint8List bytes) {
 @visibleForTesting
 WarnedList<RemoteRefChange> decodeRemoteChangesEnvelope(Uint8List bytes) => decodeRemoteChangesEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<RemoteRefChange> decodeRemoteChangesEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

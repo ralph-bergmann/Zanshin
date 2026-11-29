@@ -13,10 +13,10 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
 import 'package:zanshin_core/src/ffi/file_ops.dart' show FileTooLarge;
 import 'package:zanshin_core/src/ffi/git.dart' show GitRefUpdateKind;
-import 'package:zanshin_core/src/ffi/mutate.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart';
 import 'package:zanshin_core/src/ffi/precondition.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 fbs.FinishFactsObjectBuilder finishFacts() => fbs.FinishFactsObjectBuilder(
   exportFailedBookmarks: [fbs.GitExportFailureObjectBuilder(name: 'foo', remote: 'git', reason: 'Failed to set')],

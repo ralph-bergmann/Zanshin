@@ -3,7 +3,7 @@
 // Decode-contract tests for Story 9.49's `commit`, using synthetic FlatBuffers
 // buffers built via the generated `*ObjectBuilder`s. No real cdylib required.
 // `zanshin_commit` answers the shared `MutationResult`, decoded through
-// `mutate.dart`'s one decoder (whose own contract test/ffi/mutate_test.dart
+// `mutation_result.dart`'s one decoder (whose own contract test/ffi/mutate_test.dart
 // owns): these tests pin that a commit envelope — the new `@`, the
 // `jj.commit_paths_unmatched` warning, a refusal — decodes through it.
 //
@@ -15,9 +15,9 @@
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/commit.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
-import 'package:zanshin_core/src/ffi/mutate.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/mutation_result.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 void main() {
   group('a commit envelope decodes as the shared MutationResult', () {

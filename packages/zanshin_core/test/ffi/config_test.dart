@@ -12,7 +12,7 @@ import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart';
 import 'package:zanshin_core/src/ffi/envelope_zanshin.ffi_generated.dart' as fbs;
 import 'package:zanshin_core/src/void_callback.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
 
 Uint8List ok(fbs.PayloadTypeId type, Object? data, {fbs.PreconditionObjectBuilder? precondition}) =>
     fbs.EnvelopeObjectBuilder(ok: true, dataType: type, data: data, precondition: precondition).toBytes();

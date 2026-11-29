@@ -6,7 +6,7 @@ import 'package:inject_annotation/inject_annotation.dart';
 import 'package:meta/meta.dart';
 
 import '../void_callback.dart';
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
@@ -62,7 +62,7 @@ class ZanshinDiagnosticsModule {
 ///
 /// Throws [ZanshinFfiException] on `!ok`, or when the payload is not a
 /// `Diagnostics` table — guarding the union discriminant before the cast, the
-/// same way `worker/isolate.dart` guards `dataType` before reading a
+/// same way `worker/zanshin_worker.dart` guards `dataType` before reading a
 /// `RepoHandle`. A non-`Diagnostics` or absent payload yields the `ffi.unknown`
 /// sentinel (the FFI returned something the seam cannot interpret) rather than a
 /// raw `TypeError`. Exposed for decode-contract tests with synthetic buffers;

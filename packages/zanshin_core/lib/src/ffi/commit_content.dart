@@ -4,12 +4,12 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 4.10's op-pinned batch content lookup:
 // the adapter (commitContents), the model and the decoder. `dart:ffi` stays
@@ -110,7 +110,7 @@ final class CommitContent {
 @visibleForTesting
 WarnedList<CommitContent> decodeCommitContentsEnvelope(Uint8List bytes) => _decodeCommitContentsEnvelope(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 WarnedList<CommitContent> decodeCommitContentsEnvelopeInternal(Uint8List bytes) => _decodeCommitContentsEnvelope(bytes);
 
 WarnedList<CommitContent> _decodeCommitContentsEnvelope(Uint8List bytes) {

@@ -18,13 +18,13 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 import 'package:zanshin_core/src/ffi/config.dart' show ConfigScope, ConfigScopeTarget;
-import 'package:zanshin_core/src/ffi/fetch.dart' show NamedFetchRemotes;
-import 'package:zanshin_core/src/ffi/mutate.dart';
-import 'package:zanshin_core/src/ffi/status.dart' show WorkingCopyStatus;
-import 'package:zanshin_core/src/ffi/warning.dart' show WarnedList, ZanshinWarningCode;
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/git_fetch_result.dart' show NamedFetchRemotes;
+import 'package:zanshin_core/src/ffi/mutation_result.dart';
+import 'package:zanshin_core/src/ffi/working_copy_status.dart' show WorkingCopyStatus;
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart' show WarnedList, ZanshinWarningCode;
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 void main() {
   group('ZanshinWorker mutation round-trips (real cdylib)', () {

@@ -18,11 +18,11 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/op_log.dart' show Operation;
+import 'package:zanshin_core/src/ffi/operation.dart' show Operation;
 import 'package:zanshin_core/src/ffi/precondition.dart' show Precondition;
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 /// Descriptions of every operation, newest first.
 Future<List<String>> opDescriptions(RepoHandle handle) async {

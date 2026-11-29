@@ -22,14 +22,14 @@
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:zanshin_core/src/ffi/commit_contents.dart';
-import 'package:zanshin_core/src/ffi/graph.dart';
-import 'package:zanshin_core/src/ffi/op_log.dart';
+import 'package:zanshin_core/src/ffi/commit_content.dart';
+import 'package:zanshin_core/src/ffi/graph_topology_view.dart';
+import 'package:zanshin_core/src/ffi/operation.dart';
 import 'package:zanshin_core/src/ffi/precondition.dart';
-import 'package:zanshin_core/src/ffi/warning.dart';
-import 'package:zanshin_core/src/worker/handle.dart';
-import 'package:zanshin_core/src/worker/isolate.dart';
-import 'package:zanshin_core/src/worker/responses.dart';
+import 'package:zanshin_core/src/ffi/zanshin_warning.dart';
+import 'package:zanshin_core/src/worker/repo_handle.dart';
+import 'package:zanshin_core/src/worker/worker_response.dart';
+import 'package:zanshin_core/src/worker/zanshin_worker.dart';
 
 /// The head operation's full id (the op log runs the pre-verb snapshot, which
 /// writes nothing on an unchanged tree).

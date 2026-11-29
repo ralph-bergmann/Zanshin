@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 import '../ffi/precondition.dart' show Precondition;
 import '../ffi/revset_search.dart' show RevsetErrorDetail, RevsetSpan;
-import '../ffi/warning.dart' show ZanshinWarning;
-import '../graph_layout/layout_request.dart' show LayoutContractException;
+import '../ffi/zanshin_warning.dart' show ZanshinWarning;
+import '../graph_layout/layout_mode.dart' show LayoutContractException;
 
 /// Typed response hierarchy sent from the worker isolate to the main isolate.
 ///

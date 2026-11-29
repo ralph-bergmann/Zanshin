@@ -2,21 +2,21 @@
 
 import 'dart:typed_data';
 
-import '../ffi/bookmarks.dart' show BookmarkSortKey;
+import '../ffi/bookmark.dart' show BookmarkSortKey;
 import '../ffi/commit_views.dart' show ChangeIdRef, CommitIdRef, RevisionRef;
 import '../ffi/config.dart' show ConfigScope, ConfigTarget;
 import '../ffi/diff.dart' show DiffWhitespace;
 import '../ffi/drop_actions.dart' show DropLocation, DropSource;
-import '../ffi/fetch.dart' show FetchRefs, FetchRemotes;
 import '../ffi/file.dart' show FileSearchBinary;
-import '../ffi/movement.dart' show MovementDirection;
-import '../ffi/op_log.dart' show RestoreWhat;
+import '../ffi/git_fetch_result.dart' show FetchRefs, FetchRemotes;
+import '../ffi/movement_targets.dart' show MovementDirection;
+import '../ffi/operation.dart' show RestoreWhat;
 import '../ffi/rebase.dart' show ArrangeAction;
 import '../ffi/repo.dart' show ObjectHash;
-import '../ffi/resolve.dart' show ResolveFiles, ResolveTool;
-import '../ffi/select_tree.dart' show FileSelection, SelectTreeVerb, SourceTree, TreeSelection;
+import '../ffi/resolve_list.dart' show ResolveFiles, ResolveTool;
+import '../ffi/selected_tree.dart' show FileSelection, SelectTreeVerb, SourceTree, TreeSelection;
 import '../ffi/workspace.dart' show SparseInheritance;
-import '../graph_layout/layout_request.dart' show LayoutMode;
+import '../graph_layout/layout_mode.dart' show LayoutMode;
 
 /// Typed command hierarchy for the Zanshin worker isolate (AR-AD-4).
 ///

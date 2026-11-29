@@ -5,13 +5,13 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../ffi/graph.dart' show GraphTopologyView;
-import '../worker/responses.dart' show GraphLayoutResult, ZanshinFfiException;
+import '../ffi/graph_topology_view.dart' show GraphTopologyView;
+import '../worker/worker_response.dart' show GraphLayoutResult, ZanshinFfiException;
 import 'graph_grid_view.dart';
 import 'input_builder.dart';
 import 'layout_engine.dart';
 import 'layout_input.dart';
-import 'layout_request.dart';
+import 'layout_mode.dart';
 
 // The glue between the worker's `GraphLayoutCommand` and the engine (Story 4.11): the worker
 // side lays out the topology envelope it has; the caller side turns the reply into the topology
@@ -69,7 +69,7 @@ import 'layout_request.dart';
   GraphLayoutResult reply,
 ) => decodeGraphLayoutReplyInternal(topologyBytes, reply);
 
-/// Internal decoder used by production code in `isolate.dart`; see [decodeGraphLayoutReply].
+/// Internal decoder used by production code in `zanshin_worker.dart`; see [decodeGraphLayoutReply].
 ({GraphTopologyView topology, GraphGridView grid}) decodeGraphLayoutReplyInternal(
   Uint8List topologyBytes,
   GraphLayoutResult reply,

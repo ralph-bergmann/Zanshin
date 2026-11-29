@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import '../ffi/environment.dart';
 import '../ffi/request_bytes.dart' show rejectInteriorNul;
-import '../ffi/warning.dart';
+import '../ffi/zanshin_warning.dart';
 
 // Story 9.36: a Zanshin started from Finder or the Dock inherits launchd's
 // minimal environment, not the one a terminal `jj` gets from the user's login
@@ -43,6 +43,17 @@ const _noEnvironment = 'it printed no environment';
 /// The largest timeout accepted, in milliseconds.
 const _maxTimeoutMs = 0xFFFFFFFF;
 
+/// The result of [adoptLoginShellEnvironment] — the call returns nothing else,
+/// so only its warnings: empty when the login shell's environment was adopted
+/// (or one already had been), one `env.login_shell_unresolved` when it could not
+/// be read and the environment Zanshin was started with stays in effect.
+final class LoginShellEnvironmentResult {
+  const LoginShellEnvironmentResult({this.warnings = const []});
+
+  /// The call's warnings; empty when the environment was adopted.
+  final List<ZanshinWarning> warnings;
+}
+
 /// What [readLoginShellEnvironment] found: the login shell's variables, or the
 /// warning that says why they could not be read.
 sealed class LoginShellRead {
@@ -63,17 +74,6 @@ final class LoginShellUnresolved extends LoginShellRead {
 
   /// The one `env.login_shell_unresolved` warning that says why.
   final ZanshinWarning warning;
-}
-
-/// The result of [adoptLoginShellEnvironment] — the call returns nothing else,
-/// so only its warnings: empty when the login shell's environment was adopted
-/// (or one already had been), one `env.login_shell_unresolved` when it could not
-/// be read and the environment Zanshin was started with stays in effect.
-final class LoginShellEnvironmentResult {
-  const LoginShellEnvironmentResult({this.warnings = const []});
-
-  /// The call's warnings; empty when the environment was adopted.
-  final List<ZanshinWarning> warnings;
 }
 
 /// Adopts the login shell's environment for every jj environment read (Story

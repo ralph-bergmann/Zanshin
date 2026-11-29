@@ -2952,7 +2952,7 @@ So that the resulting rows correctly position commits in lanes for GitKraken/Sou
 
 > **Transport reconciled to FlatBuffers (2026-06-20):** This story's premise — `serde`-JSON output validated against `schemas/graph.v1.schema.json` with `jsonschema`/`json_schema`, `additionalProperties:false`, and minor-version bumps — predates [ADR-0001](../../docs/adr/0001-ffi-data-transport-flatbuffers.md) and is superseded. The graph crosses the FFI boundary as a FlatBuffers `GraphSlice` table (rows with `change_id`, `lane`, `edges_below`, `color_idx`, `parents`, plus `total_rows`) added to `schemas/envelope.fbs`'s `Payload` union — defined in `schemas/*.fbs`, **not** JSON Schema; no `schema_version`, no `.v1` infix, no version-bump rule (WIP: edit in place, regenerate via `cargo make codegen`, callers update). Drop `serde::Serialize`; the wire contract is the typed FlatBuffers accessors + the `Verifier` (compile-time wrong-shape detection). The < 5 MB / < 200 ms numbers remain soft design targets (perf-gate deferred). This story effectively merges into the FlatBuffers schema work consumed by Story 4.6.
 
-> **Delivered standalone (2026-08-22, Story 4.2 done):** shipped as its own story, not merged into 4.6. The wire shape follows Story 4.1's `Row`/`RowEdge` (commit-id keyed, merged edges — **not** the `change_id` / `edges_below` / `parents` columns named above): `GraphEdgeKind : byte { Direct, Indirect, Missing }`, `GraphRowEdge { target, target_lane: uint, kind }` (`target_lane` is meaningful only when `kind != Missing` — `flatc 25.12.19` rejects optional scalars for Dart, so Rust writes `0` and the Dart model exposes `int?` null), `GraphRow { commit_id, lane, color_idx, edges: [GraphRowEdge] }`, `GraphSlice { rows, total_rows }` appended last to `Payload` in `schemas/envelope.fbs`. Rust builder `zanshin_ffi::graph::graph_slice_to_envelope(&[Row]) -> Vec<u8>` in `crates/zanshin-ffi/src/graph.rs` (no `zanshin-graph/src/output.rs`; `zanshin-graph` stays FlatBuffers-free), Dart models + decoder in `packages/zanshin_core/lib/src/ffi/graph.dart`; round-trip / decode-contract tests on both sides. The extern fn + worker command remain Story 4.6. Spec: `_bmad-output/implementation-artifacts/spec-4-2-graph-slice-flatbuffers-payload.md`; ABI: `docs/ffi-abi.md` § "GraphSlice payload (Story 4.2)".
+> **Delivered standalone (2026-08-22, Story 4.2 done):** shipped as its own story, not merged into 4.6. The wire shape follows Story 4.1's `Row`/`RowEdge` (commit-id keyed, merged edges — **not** the `change_id` / `edges_below` / `parents` columns named above): `GraphEdgeKind : byte { Direct, Indirect, Missing }`, `GraphRowEdge { target, target_lane: uint, kind }` (`target_lane` is meaningful only when `kind != Missing` — `flatc 25.12.19` rejects optional scalars for Dart, so Rust writes `0` and the Dart model exposes `int?` null), `GraphRow { commit_id, lane, color_idx, edges: [GraphRowEdge] }`, `GraphSlice { rows, total_rows }` appended last to `Payload` in `schemas/envelope.fbs`. Rust builder `zanshin_ffi::graph::graph_slice_to_envelope(&[Row]) -> Vec<u8>` in `crates/zanshin-ffi/src/graph.rs` (no `zanshin-graph/src/output.rs`; `zanshin-graph` stays FlatBuffers-free), Dart models + decoder in `packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`; round-trip / decode-contract tests on both sides. The extern fn + worker command remain Story 4.6. Spec: `_bmad-output/implementation-artifacts/spec-4-2-graph-slice-flatbuffers-payload.md`; ABI: `docs/ffi-abi.md` § "GraphSlice payload (Story 4.2)".
 
 As a Rust developer producing serializable output,
 I want `crates/zanshin-graph/src/output.rs` serializing rows to JSON conforming to `schemas/graph.v1.schema.json`,
@@ -3535,7 +3535,7 @@ So that a user who has customized `trunk()` or `immutable_heads()` — or define
      - the `docs/rust-error-codes.md` "also emitted" clauses, plus the new code row and its `envelope.rs` constant if open question 5 says so.
    - **Content call, Dart:**
      - `ZanshinWorker` / `RepoHandle.commitContents(...)`, with a worker command and a `CommitContent` model;
-     - a decoder that throws on a missing required field instead of reintroducing the `?? ''` coercions (`graph.dart:406`, `:413`, `:418-419`, `:432`);
+     - a decoder that throws on a missing required field instead of reintroducing the `?? ''` coercions (`graph_topology_view.dart`);
      - interior-NUL guards, like every list argument.
    - **Topology: Rust API only.** `Repo::graph_topology` reaches the FFI and Dart in 4.12. Until then `zanshin_graph_slice` is the FFI graph path, unchanged.
    - **The one-call path stays until 4.12, unused by the view.** The commit-graph view composes the topology call with `commit_contents` at the returned operation. `app/lib` and `crates/zanshin-mcp` call neither `graphSlice` nor `collect_lanes` (verified). A test oracle that wants the CLI's full row composes the two calls the same way.
@@ -3714,7 +3714,7 @@ So that a user who has customized `trunk()` or `immutable_heads()` — or define
   - `large-10k` takes 0.9–2.5 ms, and jj's own 15.5k-commit history 1.5–5.9 ms;
   - only `optimized` at 100k synthetic nodes with ~170 lanes exceeds 100 ms, and the ordering budget caps it.
 - **Iteration decides.** The row model, the bucket ladder, the gap curve and the ordering are all still open (10.13). *(2026-09-27: the row model (Free) and the ordering (`compact`) are decided, and the bucket ladder is moot; the gap curve and Free's other constants stay open.)*
-  - A Dart layout change hot-reloads into the running app. The worker is started with `Isolate.spawn` (`packages/zanshin_core/lib/src/worker/isolate.dart:160`), so it shares the UI isolate's group, and a reload reaches it (VM probe: 32 ms). Flutter's own reload cycle on Zanshin is unmeasured (spike Review §8); the manual check under Tests closes that.
+  - A Dart layout change hot-reloads into the running app. The worker is started with `Isolate.spawn` (`packages/zanshin_core/lib/src/worker/zanshin_worker.dart:160`), so it shares the UI isolate's group, and a reload reaches it (VM probe: 32 ms). Flutter's own reload cycle on Zanshin is unmeasured (spike Review §8); the manual check under Tests closes that.
   - A Rust change costs a ~6 s release rebuild of `zanshin-ffi`, plus a full app restart.
 - **Rust keeps the jj data:** 4.10's topology, view facts and timestamps, over 4.12's wire.
 
@@ -3820,7 +3820,7 @@ So that a user who has customized `trunk()` or `immutable_heads()` — or define
      - The result arrays share one backing buffer and cross as one `TransferableTypedData`. That is one copy, and `materialize()` on the UI side is zero-copy, so the UI reads typed-data views.
      - The topology crosses in the same reply, under 4.12's one-copy rule.
      - No per-node objects exist on either side.
-   - **Worker occupancy.** The worker is one isolate. It runs every command of every open handle in one `commandPort.listen` switch (`isolate.dart:1699-1708`; `project-context.md:230-231`, "one isolate serializes all access"), and it forwards the watcher events on the same event loop (`registerEventSink`, `:1674-1686`). A layout request is synchronous FFI plus synchronous Dart. For its whole duration it delays content pages (10.11), every other repo's verbs and every `OpHeadsChanged` delivery (head-of-line):
+   - **Worker occupancy.** The worker is one isolate. It runs every command of every open handle in one `commandPort.listen` switch (`zanshin_worker.dart:1699-1708`; `project-context.md:230-231`, "one isolate serializes all access"), and it forwards the watcher events on the same event loop (`registerEventSink`, `:1674-1686`). A layout request is synchronous FFI plus synchronous Dart. For its whole duration it delays content pages (10.11), every other repo's verbs and every `OpHeadsChanged` delivery (head-of-line):
      - greedy: up to 28 ms (Dart AOT) at 100k synthetic nodes;
      - optimized: 74–125 ms at 50k–100k, capped by the budget;
      - the first layout after a hot reload runs cold JIT code: 21–52 ms at 10k (spike, cold-start table);
@@ -3944,9 +3944,9 @@ Which modes the product exposes is 10.13's question. It does not gate this story
   - That is O(rows × width) tables, plus lanes the view no longer draws.
   - A FlatBuffers `GraphSlice` costs ~175 B per node (1.75 MB at 10k), mostly id and summary strings (`spikes/ffi-payload-bench`, as the layout spike's README cites it).
   - The layout spike's fixed-width estimate for the topology is ≈ 22 B per node plus the ids (`spikes/graph-layout-ab/tools/payload.mjs`). That estimate includes `priority` (u32) and `ts` (i64), which this wire drops or makes optional, and lacks the prefix lengths, `change_offset` and `parent_count` it adds. Item 1 re-measures.
-- **Eager decode.** Dart decodes all of it up front (`packages/zanshin_core/lib/src/ffi/graph.dart:373-433`: `.map(...).toList()` for every row, edge, lane and meta).
+- **Eager decode.** Dart decodes all of it up front (`packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`: `.map(...).toList()` for every row, edge, lane and meta).
 - **Two copies.**
-  - The worker copies the native buffer (`request_bytes.dart:99-106`, `Uint8List.fromList`), and the `BufferResult` send copies it again (`worker/isolate.dart:1756-1777` → `:619-637`).
+  - The worker copies the native buffer (`request_bytes.dart:99-106`, `Uint8List.fromList`), and the `BufferResult` send copies it again (`worker/zanshin_worker.dart:1756-1777` → `:619-637`).
   - No `TransferableTypedData` is used anywhere in `packages/zanshin_core/lib`.
   - So `docs/ffi-abi.md:951-954`'s "copied once into Dart" is wrong.
 
@@ -3995,7 +3995,7 @@ Which modes the product exposes is 10.13's question. It does not gate this story
      - the refs (a binary search over the sorted `node` column), the working copies, and the anchors.
    - No per-node objects are allocated up front.
    - Typed-data views over the aligned scalar vectors (FlatBuffers aligns scalar vectors to their element size). Where a vector is not aligned, a copy of that one vector. Measured.
-   - A structurally required field missing on the wire is corruption and throws, instead of today's `?? ''` coercions (`graph.dart:393`, `:438`).
+   - A structurally required field missing on the wire is corruption and throws, instead of today's `?? ''` coercions (`graph_topology_view.dart`).
    - 4.11's input builder reads these views, and 10.12 backs `GraphLayout`'s view facts with them.
 
 5. **At most one copy across the isolate boundary.**
@@ -4033,11 +4033,11 @@ Which modes the product exposes is 10.13's question. It does not gate this story
 8. **Docs.**
    - `docs/ffi-abi.md`: rewrite the graph section. It covers the topology payload, the kind-gated target, null for absence (timestamps not requested, the root's timestamp, a local ref's remote, `change_offset`), both copy counts, and the extern's error list.
    - `docs/rust-error-codes.md`'s "also emitted" clauses follow.
-   - The `schemas/envelope.fbs` table docs and the `graph.dart` model docs.
+   - The `schemas/envelope.fbs` table docs and the `graph_topology_view.dart` model docs.
    - **The slice's windowing statements** (moved here from 4.10). They are false since the PRD amendment of 2026-09-26 (FR-GR-4 / NFR-P-2: no windowing). They go with the slice docs if item 7 lands, and are corrected in place otherwise:
      - `schemas/envelope.fbs:814-815` (the `GraphSlice.total_rows` doc);
      - `docs/ffi-abi.md:890`, `:951-954` and `:1081-1084`;
-     - `packages/zanshin_core/lib/src/ffi/graph.dart:344`;
+     - `packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`;
      - `crates/zanshin-ffi/src/graph.rs:193-197` and `:229-231`;
      - `crates/zanshin-graph/src/slice.rs:7-9`;
      - `_bmad-output/implementation-artifacts/epic-4-context.md:28`.
@@ -4201,7 +4201,7 @@ The view never computes rows (Epic 10's house rules), and a stack changes rows. 
 >
 > - **SPEC.** `docs/graph-layout.md` §4.8 "Stacks" (new): the run rule, the state, the fixed columns (a split run stacks in its newest member's column), the grouped graph, the rows as the least solution of the edge / `free` walk / per-column segment constraints with the level-sweep procedure and its termination argument, `free`'s buckets, D11, and the design sample's compaction by hand; dated §2 (stack facts, the request file, V5), §3 (the output with stacks), §6 (`--stacks`), §7.3 (I7, I1–I6 on the grouped layout, y′ ≤ y), §9 (D11), §13 amendments.
 > - **Oracle.** The design's gap walk at `e243dd2` yields jj-lib 0.44's edges on both revsets (`tools/stacks.mjs` re-checks it), so its `groupStacks` is the run-rule oracle: 6 runs (default) and 7 (all), equal to the engine's. The hand-built gap cases are tests.
-> - **Engine.** `stacks.dart` in the spike's Dart reference and in `packages/zanshin_core/lib/src/graph_layout/` (the same code, byte-identical via goldens); `StackInput` + V5; the input builder's facts and key resolution (10.1's key rule); grid format version 2 only with stacks (version 1, byte for byte, without). Request fields `stacks` / `expandedKeys` / `collapsedKeys` / `keepOpenKeys` on `RepoHandle.graphLayout`, default off.
+> - **Engine.** `stacks.dart` in the spike's Dart reference and `stack_layout.dart` in `packages/zanshin_core/lib/src/graph_layout/` (the same code, byte-identical via goldens); `StackInput` + V5; the input builder's facts and key resolution (10.1's key rule); grid format version 2 only with stacks (version 1, byte for byte, without). Request fields `stacks` / `expandedKeys` / `collapsedKeys` / `keepOpenKeys` on `RepoHandle.graphLayout`, default off.
 > - **Compaction** on the design sample, `compact` / greedy, every run collapsed: all 19 → 15, default 9 → 8 (a column constraint binds; the planning estimate 9 → 7 missed it).
 > - **Measured** (spec § Measurements): the `stacks` phase costs 0.3–0.45 ms at large-10k and ~9–11 ms at synth-100k (AOT warm).
 
@@ -4279,7 +4279,7 @@ The view never computes rows (Epic 10's house rules), and a stack changes rows. 
 
 ### Story 4.15: Line router B — one line per parent → child pair, as a `zanshin_core` library [bridge]
 *(2026-11-10, Ralph: superseded in part by Story 4.18 — the lab's line rules replace router B's classes and tracks when 4.18 lands. The output arrays, the ports, shared entries and bridges stay.)*
-> **Delivered (2026-11-10, Story 4.18 done):** router B's classes, gutter budget, unit rule and hooks are gone; the lab's line rules live in `router.dart` (`docs/graph-layout.md` §14, amended). The output arrays, the ports, shared entries and bridges stay.
+> **Delivered (2026-11-10, Story 4.18 done):** router B's classes, gutter budget, unit rule and hooks are gone; the lab's line rules live in `route_classes.dart` (`docs/graph-layout.md` §14, amended). The output arrays, the ports, shared entries and bridges stay.
 *(Added 2026-10-14, Ralph — console session on the floating-client export `e74ced3` (the Lines Study's variant B, SYNC #7; the Epic 10 header's design update 2026-10-14, decisions (a1) and (g)). Bridge scope: pure Dart in `packages/zanshin_core`, exported for the view. Refined enough to build from; ACs to be written when scheduled.)*
 
 **Motivation.**
@@ -4300,7 +4300,7 @@ The view never computes rows (Epic 10's house rules), and a stack changes rows. 
 - In the export everything is one call: `computeLayout` lays out, routes, and places bridges, markers and stubs (GL:408-426, :584). GV only paints (GV:1047-1130).
 
 **Scope.**
-1. **Home.** `packages/zanshin_core/lib/src/graph_layout/router.dart`.
+1. **Home.** `packages/zanshin_core/lib/src/graph_layout/route_classes.dart`.
    - Pure Dart, under the engine core's import rule (GLD §13), with no isolate dependency.
    - Exported from `zanshin_core.dart` with its result view; this is the story's bridge part.
    - A dated GLD section "Routing" replaces §4.5's geometry text and §12's planned top-centre exit.
@@ -4382,7 +4382,7 @@ The view never computes rows (Epic 10's house rules), and a stack changes rows. 
 > **Delivered (2026-10-27, Story 4.15 done):** spec at `_bmad-output/implementation-artifacts/spec-4-15-line-router-b-library.md` (decisions in `decisions-review-4-10-to-4-13.md` under `### 4.15`).
 >
 > - **SPEC.** New GLD §14 "Routing" (home and input, the class stage with the unit rule and its derivation, the geometry stage, the bridge query, where it runs, differences from GL); dated amendments of §4.5 (its symbolic geometry and D9 superseded; `route` / `blocked` stay), §7.2 (the router oracle) and §12 (the planned top-centre exit replaced).
-> - **Library.** `packages/zanshin_core/lib/src/graph_layout/router.dart`, engine core, exported from the barrel (`RouteClasses`, `RouteMetrics`, `RouteGeometry`, `RouteBridges`, `routeSyncNodeLimit`). Class stage per layout from the grid's raw arrays + `parentCount` (no W/H); geometry stage per metrics in typed arrays (polyline CSR, entry-port CSR, verticals by x, horizontals by y); `bridges(x0, y0, x1, y1)` per window. Reports: direct fallbacks, overfull gutters, overfull clusters, unavoidable crossings (counts; per-edge flags for the fallbacks and the overfull clusters). The engine, grid format and goldens are unchanged.
+> - **Library.** `packages/zanshin_core/lib/src/graph_layout/route_classes.dart`, engine core, exported from the barrel (`RouteClasses`, `RouteMetrics`, `RouteGeometry`, `RouteBridges`, `routeSyncNodeLimit`). Class stage per layout from the grid's raw arrays + `parentCount` (no W/H); geometry stage per metrics in typed arrays (polyline CSR, entry-port CSR, verticals by x, horizontals by y); `bridges(x0, y0, x1, y1)` per window. Reports: direct fallbacks, overfull gutters, overfull clusters, unavoidable crossings (counts; per-edge flags for the fallbacks and the overfull clusters). The engine, grid format and goldens are unchanged.
 > - **Oracle.** `spikes/graph-layout-ab/tools/router-oracle.mjs` against GL's own `routeAll` on GL's own grids: all 132 cases (sample + the Lines Study's PRESETS × FAN, three widths, two heights, both modes) equal — kinds, polylines to ±1e-6, bridges; no unit-rule or shared-entry difference (I2: rule kept). GL's grids hold no gutter line; gutters are witnessed by the hand-built tests and the scale checks.
 > - **Gate.** No line behind a card in Compact on every recording input × both orders × W 160 / 240 / 400 (except on a reported overfull gutter); in Free every hit is reported. synth-10k's 229 blocked merges (compact, greedy): 26 gutter lines, 0 segments behind a card (defect 2 fixed).
 > - **Measured** (I1, item 4): class + geometry 1.5 ms at fixture-large-all, 3.8 ms (free) at synth-10k, 40.7 ms (free) / 27.9 ms (compact) at synth-100k, AOT; a bridge window ≤ 20 µs → **`routeSyncNodeLimit` = 20,000** (synchronous up to it, `Isolate.run` above; never a worker request). I3: overfull gutters only on the synthetic inputs (up to 28 at 100k); reported, the budget is not widened.
@@ -7585,7 +7585,7 @@ Port the per-commit reverse-3-way-merge + sequential chaining + child-rebase fro
 >   - `redo` as in the CLI: it redoes only while the current operation is an undo operation, or a redo whose restored operation is one, else "Nothing to redo" (redo.rs:108–130 @ v0.46.0), and it refuses another workspace's undo unless `--allow-cross-workspace` is passed (redo.rs:132–144; the refinement above);
 >   - the head operation id on every result, and op entries with id, parents, description and workspace name (the refinement's last sentence).
 >   The Redo button in that toast and ⇧⌘Z wait for this story (decision 16.46).
-> - **Item 2 (new), no Undo after `jj op abandon ..@-`.** That command abandons every operation before the current one and reparents the current one directly onto the root operation (abandon.rs:33–35, :69–80, :107–114 @ v0.46.0). A later `jj undo` does not refuse: it refuses only when the operation to undo is the root itself (undo.rs:158–160). So it would restore the root operation's view, an empty repo. Undo is therefore off — ⌘Z, the toast and the Undo Timeline — while the current operation's parent is the root (V2 §4). The op entries already carry what that check needs: `parentIds` and `rootOp` (`packages/zanshin_core/lib/src/ffi/op_log.dart:45`, `:63`). 10.9, 10.23, 11.9 and 11.13 read it.
+> - **Item 2 (new), no Undo after `jj op abandon ..@-`.** That command abandons every operation before the current one and reparents the current one directly onto the root operation (abandon.rs:33–35, :69–80, :107–114 @ v0.46.0). A later `jj undo` does not refuse: it refuses only when the operation to undo is the root itself (undo.rs:158–160). So it would restore the root operation's view, an empty repo. Undo is therefore off — ⌘Z, the toast and the Undo Timeline — while the current operation's parent is the root (V2 §4). The op entries already carry what that check needs: `parentIds` and `rootOp` (`packages/zanshin_core/lib/src/ffi/operation.dart`). 10.9, 10.23, 11.9 and 11.13 read it.
 > - **Item 3 (new), `op abandon`'s results.** `op abandon` writes no operation; it rewrites the op heads (abandon.rs:131–135). So it cannot be undone, which is why its UI is a ConfirmDialog (DS components/controls/ConfirmDialog.prompt.md:1, :4). The result carries jj's facts: "Abandoned N operations and reparented M descendant operations." (abandon.rs:127), "Nothing changed." (:122), and the warning that the working-copy operation is not updated (:146). The refusals are "Cannot abandon the current operation …" with the hint "Run `jj undo` to revert the current operation, then use `jj op abandon`" (:98, :102), "Cannot abandon the root operation" (:86) and "Cannot abandon a merge operation" (:88). The hint is result data, as in 9.20 item 4; 9.32 item 2's "hints are not ported" stays for warnings.
 > - **Item 4 (new), the ConfirmDialog body** (a record for the UI that offers `op abandon` later; 11.9 keeps it a non-goal). The DS body says "`jj undo` and the Undo Timeline can't go back past this point" (ConfirmDialog.prompt.md:5). That misleads: `jj undo` goes back to an empty repo (item 2). The body names what is really lost: earlier versions of changes (evolog predecessors) are discarded once they are unreachable (abandon.rs:40–43). It also matters for other workspaces: `op abandon` remaps only the current workspace's operation (abandon.rs:136–152), and a workspace whose operation was abandoned is stale until `jj workspace update-stale` runs; once `jj util gc` has removed that operation, update-stale creates a recovery commit (abandon.rs:40–43; cli_util.rs:751–762; `docs/working-copy.md:122–125` @ v0.46.0; 9.23).
 > - **Item 5 (new), Redo's tooltip** is `jj redo` (decision 16.39), set through the action's own title (10.23, 11.9).
@@ -7642,7 +7642,7 @@ Port the per-commit reverse-3-way-merge + sequential chaining + child-rebase fro
 - **Changes outside the shown view.**
   - Go-to matches change-id prefixes, commit-id prefixes, subjects and descriptions in all commits. Hits outside the view carry `not in view` (SR:116-126, :347).
   - The topology knows only the view's nodes, by full id (4.12).
-  - `show(revset, limit)` (9.6) resolves a revset, but pays a tree diff per entry (`packages/zanshin_core/lib/src/worker/handle.dart:794-813`).
+  - `show(revset, limit)` (9.6) resolves a revset, but pays a tree diff per entry (`packages/zanshin_core/lib/src/worker/repo_handle.dart:794-813`).
 - **Where a revset fails.** A configuration's regex, a typed glob or a broken `revsets.log` fails with a flattened string (`RevsetError::ParseError { reason }`). The UI cannot point at the failing rule.
 
 The costs shape the calls.
@@ -8267,7 +8267,7 @@ So both calls are op-pinned, take no snapshot, and are batched or limited. The U
 *(Added 2026-10-20, Ralph — console session after the story loop of 2026-10-19. Ralph chose a helper thread for the blocking call and killing git's process group for Cancel.)*
 
 **Motivation.**
-- **Progress arrives late.** The worker runs `gitFetch`, `cloneRepo` and `gitPush` synchronously, and the `NativeCallable.listener` sink lives in the same worker isolate, so the progress messages queue until the call returns (`packages/zanshin_core/lib/src/worker/isolate.dart`, `registerEventSink` and the `GitFetchCommand` / `CloneRepoCommand` / `GitPushCommand` arms). deferred-work "Surfaced in Story 9.20" ("Clone (and push) progress reaches the main isolate only after the call has returned").
+- **Progress arrives late.** The worker runs `gitFetch`, `cloneRepo` and `gitPush` synchronously, and the `NativeCallable.listener` sink lives in the same worker isolate, so the progress messages queue until the call returns (`packages/zanshin_core/lib/src/worker/zanshin_worker.dart`, `registerEventSink` and the `GitFetchCommand` / `CloneRepoCommand` / `GitPushCommand` arms). deferred-work "Surfaced in Story 9.20" ("Clone (and push) progress reaches the main isolate only after the call has returned").
 - **No Cancel.** jj-lib 0.46.0 spawns git itself and offers no hook: the child is never returned, `wait_with_progress` blocks, and callback errors are dropped with `.ok()` (`jj-lib-0.46.0/src/git_subprocess.rs:103`, `:803-829`, `:885-909`). deferred-work "Surfaced in Story 11.6" ("Clone shows no progress and cannot be cancelled …", Story 9.20's remainder).
 
 **Scope.**
@@ -8897,7 +8897,7 @@ Added with the design update of 2026-10-14 (cited at `e74ced3`; Epic 11's defect
 
 38. **Drafts are lost.** Esc in the @ composer drops the draft and closes the panel: its fields have no cancel handler (IN:133), so the Esc reaches the window-level handler (GV:980-987). A selection change ends describe mode (GV:979), and the panel remounts per selection (`key={selected.id}`, GV:1157), which drops the composer's fields [10.8, 10.25].
 39. **The composer's rules are not the CLI's.** Split refuses "everything" with a text of its own (IN:154, :179); the CLI runs it, with the warning "All changes have been selected, so the original revision will become empty." (`../jj` cli/src/commands/split.rs:588). The preview drops `-m` when the summary is empty (IN:125); the CLI would then open an editor, so the GUI sends `-m ""` and shows it [10.25].
-40. **The bold id prefix is always 2 characters** (IN:227; GV:278). jj's unique prefix is in the view facts (`packages/zanshin_core/lib/src/ffi/graph.dart:441`) [10.8; 10.3 for the cards].
+40. **The bold id prefix is always 2 characters** (IN:227; GV:278). jj's unique prefix is in the view facts (`packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`) [10.8; 10.3 for the cards].
 
 *Layout and lines:*
 
@@ -9178,7 +9178,7 @@ This story makes the production viewport that every other Epic 10 story plugs in
      - `shownCount`, and `totalCount`, which is nullable until the source provides `|all()|`;
      - `operationId`, nullable until 4.10.
    - Consumer stories may add accessors, but never backing objects.
-   - **Row key.** A node's key is `changeId`, or `commitId` when the commit is hidden or divergent (divergent changes share a change id, `graph.dart:229`). The key survives `describe`, which rewrites the commit id but keeps the change id, and it survives new heads.
+   - **Row key.** A node's key is `changeId`, or `commitId` when the commit is hidden or divergent (divergent changes share a change id, `graph_topology_view.dart`). The key survives `describe`, which rewrites the commit id but keeps the change id, and it survives new heads.
    - **No synthetic keys.** The design has no synthetic elided nodes: dashed indirect edges replace them. So the old synthetic-row key rule is gone.
    - **What never comes from the view:** rows, columns, route shapes, buckets, elided data and every y the engine decides. They come from the source: item 13 now, then via 10.12 the layout from 4.11 and the Missing edges from 4.10's topology (N, if kept, from a follow-up count call).
 3. **`GraphMetrics`: pixels in x.**
@@ -9548,7 +9548,7 @@ NEEDS DESIGN:
 >   - A name prints as a revset symbol, quoted when it is not a plain symbol (`"my ws"@`), as jj's `WorkspaceRef` does (commit_templater.rs:1865–1868 @ v0.46.0).
 >   - **Meta-line yield order** (V2 §4): the author shrinks first (item 2), then further workspace tags fold into `+N`, then names shorten inside their 96 px, then the date goes. The DS's own demo card overflows by about 35 px at 240 px; that is not copied.
 >   - **The compact card** shows the same slots, first on its one line, before the id (DS components/graph/ChangeCard.jsx:53–55). There the subject ellipsizes first (it takes the remaining width, DS components/graph/graph.css:11), then further tags fold into `+N`, then names shorten inside their 96 px (Claude's proposal; the DS gives no compact order).
->   - **Data:** a view fact per node from the topology's working-copy list (`GraphTopology.workingCopiesOf`, `packages/zanshin_core/lib/src/ffi/graph.dart:512`), added to `GraphLayout` as an accessor (10.1 item 2 allows that). Which name is ours comes from 10.5's wire (10.5 item 1, the 2026-10-16 note).
+>   - **Data:** a view fact per node from the topology's working-copy list (`GraphTopology.workingCopiesOf`, `packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`), added to `GraphLayout` as an accessor (10.1 item 2 allows that). Which name is ours comes from 10.5's wire (10.5 item 1, the 2026-10-16 note).
 >   - **VoiceOver:** the card's label names the workspaces, e.g. "Working copy of default, working copy of ci, <subject>" (DS components/graph/ChangeCard.jsx:39; DS components/graph/AtBadge.prompt.md:8). This amends item 11.
 > - **Item 15 (new), inactive window and disabled** (decision 16.42 (i); DS tokens/inactive.css:4–6, :17; DS readme.md:194).
 >   - In a window that is not key, the selected ring and border go neutral through the inactive tokens; gold, the data colours and the edit flash stay.
@@ -9955,7 +9955,7 @@ NEEDS DESIGN:
 > - **Item 12.** The view model owns one "now": fresh on every landed layout and on window focus, ticked on each minute boundary. The day axis rebuilds only when the local day changes.
 > - **Handed on.** @'s off-screen direction for the pill and the published visible rect go to 10.6. The inspector's scroll for a covered selection goes to 10.8. The real layout goes to 10.12. The result and error toasts (the update-stale result, its failure with Retry) and where warnings and the degraded state show go to 10.23.
 
-**Motivation.** 10.1–10.4 run on recorded layouts. This story owns the view model. It requests layouts through a narrow port and keeps the view coherent while jj re-derives the graph after every operation (ADR-0002), whether the operation is Zanshin's own or an external `jj`. The watcher reports each operation as an `OpHeadsChangedEvent` (`packages/zanshin_core/lib/src/worker/events.dart:19`) on `ZanshinWorker.events` (`packages/zanshin_core/lib/src/worker/isolate.dart:354`).
+**Motivation.** 10.1–10.4 run on recorded layouts. This story owns the view model. It requests layouts through a narrow port and keeps the view coherent while jj re-derives the graph after every operation (ADR-0002), whether the operation is Zanshin's own or an external `jj`. The watcher reports each operation as an `OpHeadsChangedEvent` (`packages/zanshin_core/lib/src/worker/repo_event.dart:19`) on `ZanshinWorker.events` (`packages/zanshin_core/lib/src/worker/zanshin_worker.dart:354`).
 
 Anchoring matters more in the design than it did before. Pixel y depends on the layout's row count (GV:202), so a new head shifts every card by one pitch, and a global lane reorder can move columns. The prototype has no reloads, and it re-centres on @ one relayout late (prototype defect 1).
 
@@ -9969,13 +9969,13 @@ Anchoring matters more in the design than it did before. Pixel y depends on the 
      - **`GraphActions`**: run a verb with ids and parameters → a result or a refusal.
        - This story declares it with a fake, and 10.9 implements it.
        - 10.6's double-click and 10.8's action row wire to it, so they do not wait for 10.9.
-   - `RepoHandle` is a `final class` (`handle.dart:41`) and cannot be faked, so unit tests drive fake ports.
-   - **Bridge part.** Export `RepoHandle`, `OpenedRepoHandle`, `LogDefaults`, `ZanshinFfiException` (`worker/responses.dart:60`) and `Precondition` from `zanshin_core.dart`. None of them is exported today; this picks up the two barrel entries from 9.33 and 9.35 in `deferred-work.md`.
+   - `RepoHandle` is a `final class` (`repo_handle.dart:41`) and cannot be faked, so unit tests drive fake ports.
+   - **Bridge part.** Export `RepoHandle`, `OpenedRepoHandle`, `LogDefaults`, `ZanshinFfiException` (`worker/worker_response.dart:60`) and `Precondition` from `zanshin_core.dart`. None of them is exported today; this picks up the two barrel entries from 9.33 and 9.35 in `deferred-work.md`.
 2. **`GraphRequest`.**
    - **Revset:** the `jj log` preset, which is the effective `revsets.log` from `logDefaults().log`, or `all()`.
    - **Layout mode:** Compact | Time, plus Free if 10.13 exposes it. *(Decided 2026-09-27: Free (the default) | Compact.)*
    - **Lane order:** Min. crossings | Greedy, an engine knob, plus 4.11's work budget. Above about 50k nodes with many lanes, request greedy first and optimized afterwards, as two requests (4.11 items 4 and 9; spike README Recommendation §1). The greedy result of such a pair is not stale: it is shown until the optimized one replaces it, an exception to item 3's drop rule. *(Decided 2026-09-27: the orders are `compact` (the default) | greedy; `optimized` is dropped, and this pair with it. Whether large repos get greedy painted first and `compact` swapped in, under the same exception, is 4.11 open question 8.)*
-   - **Pass-through parameters:** `prioritize` (`revsets.log-graph-prioritize`), `shortPrefixes` and the priority `anchors` (4.10 item 3), passed explicitly (`project-context.md:202`). `prioritize` and `shortPrefixes` are pre-filled from `logDefaults()` (Story 4.9, `handle.dart:215`), `anchors` from zanshin_core's editable pre-fill `["trunk()", "present(@)"]` (4.11 item 9).
+   - **Pass-through parameters:** `prioritize` (`revsets.log-graph-prioritize`), `shortPrefixes` and the priority `anchors` (4.10 item 3), passed explicitly (`project-context.md:202`). `prioritize` and `shortPrefixes` are pre-filled from `logDefaults()` (Story 4.9, `repo_handle.dart:215`), `anchors` from zanshin_core's editable pre-fill `["trunk()", "present(@)"]` (4.11 item 9).
      - `syntheticElided` is not sent: the topology call has no synthetic nodes and takes no such parameter (4.10 item 1, re-planned 2026-09-26). What `ui.log-synthetic-elided-nodes` means for this view stays 10.4 design question (a).
    - **For Time:** "now", set by 10.2's clock policy (a), and the fixed UTC offset for calendar days (SPEC D7; 10.2 design question (f)). **For Free:** the same offset, for its day buckets, if 4.11 open question 9 is accepted (10.2 item 9); Free sends no "now". *(2026-09-27: Time is dropped, so no request carries "now".)*
    - The request carries no card width or height.
@@ -9984,7 +9984,7 @@ Anchoring matters more in the design than it did before. Pixel y depends on the 
    - Coalesce: at most one request in flight plus one queued, and the latest wins.
    - Drop any result older than the newest request. The worker runs one command at a time and cannot cancel one.
    - **Clock.** In Time, a re-bucket under 10.2's policy (a) is a new request with a new "now", followed by an anchored relayout like any reload. *(Moot since 2026-09-27: Time is dropped, and Free never relayouts on a clock tick.)*
-4. **Snapshot-loop guard.** The graph call snapshots first and may write an operation (`handle.dart:57-70`). That operation's event triggers a reload, which then finds nothing left to snapshot. A witness proves that this converges.
+4. **Snapshot-loop guard.** The graph call snapshots first and may write an operation (`repo_handle.dart:57-70`). That operation's event triggers a reload, which then finds nothing left to snapshot. A witness proves that this converges.
 5. **Anchoring on swap** (research §5).
    - Choose the anchor node by design question (a). The recommendation: the selected node while it is on screen, otherwise the node nearest the viewport centre.
    - Record its viewport offset, resolve its key in the new layout, and correct both axes (10.1 item 10). That covers a new head, rows removed above, and a column reorder.
@@ -10004,15 +10004,15 @@ Anchoring matters more in the design than it did before. Pixel y depends on the 
    - The selection is keyed by node key, so it survives rewrites.
    - It becomes `null` (absent) when the node is gone: abandoned, or filtered out by the revset. Dependent UI such as 10.8 closes.
    - The prototype keeps the panel open for a commit that is no longer on the canvas (GV:578, prototype defect 9).
-8. **Working-tree edits** (design question (c)). A file edit writes no operation until something snapshots, and the watcher reports only op-heads and checkout changes (`events.dart:17-33`). So @'s `empty` badge and the graph go stale while the user edits.
+8. **Working-tree edits** (design question (c)). A file edit writes no operation until something snapshots, and the watcher reports only op-heads and checkout changes (`repo_event.dart:17-33`). So @'s `empty` badge and the graph go stale while the user edits.
    - Ralph decides the refresh policy: on window focus, a manual refresh, a timer, and/or jj's `fsmonitor.watchman.register-snapshot-trigger`. That trigger is off by default (jj-lib 0.44.0 `lib/src/config/misc.toml:10`).
-   - A `WatchErrorEvent` (`events.dart:40`) shows a "live updates degraded" state.
+   - A `WatchErrorEvent` (`repo_event.dart:40`) shows a "live updates degraded" state.
 9. **States.**
    - Loading.
    - Empty: the revset matched nothing. This is not an error.
    - Revset error (`jj.revset_parse_error`, `jj.revset_resolution_error`): keep the last valid layout, and expose the message for 10.7.
    - Other errors: an error state with retry.
-   - The call's `warnings` (Story 9.32) and `lastPrecondition` (`handle.dart:70`) are exposed for display.
+   - The call's `warnings` (Story 9.32) and `lastPrecondition` (`repo_handle.dart:70`) are exposed for display.
 10. **Counter data.** shown = the node count. total = `|all()|` (GV:223), which is `null` until the source provides it (4.10, via 10.12).
 11. **Per-layout structures.** The y index, the edge interval index, the adjacency and the lineage bitset are built once per layout, outside the build phase. Their cost at 100k on the fake source is measured, not gated.
 12. **Minute tick.** The view model owns the minute-tick Listenable for the cards' relative dates (10.3 item 4).
@@ -10416,7 +10416,7 @@ NEEDS DESIGN:
 >   - Entrance: a 220 ms fade and a 12 px slide (GC:175-176; DS readme.md:98), none under reduce motion. A fixed header, a scrolling body (INC:19-22), and 10.25's composer pinned at the bottom (IN:328).
 >   - Neighbours (11.3): the minimap hides while the panel is open (GV:1155; FC:24-26). Calm scrolling moves the panel aside, unless one of its fields has focus (GV:936-951; FC:155-161). The @ locator and 10.23's toast centre over the uncovered graph (AF:135; GV:1180-1181).
 > - **Item 3 (header) is superseded.**
->   - The full change id, with jj's unique prefix bold (`changeIdPrefixLength`, `packages/zanshin_core/lib/src/ffi/graph.dart:441`) and the commit id as its tooltip. The design bolds 2 characters (IN:227; prototype defect 40).
+>   - The full change id, with jj's unique prefix bold (`changeIdPrefixLength`, `packages/zanshin_core/lib/src/ffi/graph_topology_view.dart`) and the commit id as its tooltip. The design bolds 2 characters (IN:227; prototype defect 40).
 >   - Flags: "@ Working copy" (gold), "◆ Immutable" (not on the root; tooltip "Part of trunk history"), "Empty", "Merge", "Conflict" (IN:228-234; FC:186-190). Then × "Close (Esc)" (IN:235).
 >   - Edit moves to the action row. Describe becomes the title.
 > - **Item 4 (subject, chips) is superseded.**
@@ -10424,7 +10424,7 @@ NEEDS DESIGN:
 >   - The chips add ↓ behind and ↕ diverged (IN:264); both need 9.29. A chip is a drag source of 10.10's bookmark drag (IN:259-262).
 > - **Item 5 (body) is superseded.**
 >   - Meta is one line: author · date · "parent" or "parents", every parent's short id joined with " + " (IN:249-255). The root shows none (GD:10). This answers design question (c). Committer and signature are not shown; this answers (d).
->   - Changes: `show().fileChanges`, the status letter and the path. Renamed and copied rows show `fromPath` → `path` (Claude's proposal; `packages/zanshin_core/lib/src/ffi/status.dart:69-75`). "Show changed files" is gone (AF:16 fixes it on).
+>   - Changes: `show().fileChanges`, the status letter and the path. Renamed and copied rows show `fromPath` → `path` (Claude's proposal; `packages/zanshin_core/lib/src/ffi/working_copy_status.dart:69-75`). "Show changed files" is gone (AF:16 fixes it on).
 >   - The Changes header ships here with its title and file count (IN:276-279). Its ± and Viewed are 10.24's, its checkboxes 10.25's.
 >   - Empty states (IN:274; DS readme.md:55): "No changes yet — whatever you edit in your editor lands here." (@), "A merge — no changes of its own.", "The root of all history.", "This change has no file changes."
 > - **Item 6 (diff) answers design question (f):** no diff section until 10.24 (Claude's proposal).
@@ -10445,7 +10445,7 @@ NEEDS DESIGN:
 >   - Superseded: "Edit is hidden on @ and on immutable commits; Describe is hidden on immutable commits" and "Squash and Rebase are disabled, with the reason". New: the action row per state, and Squash disabled with the backend's reason.
 >   - "Opening and closing the panel follows (e)" becomes: a covered card scrolls clear, and an uncovered one does not.
 >   - Added: Save sends "S\n\nD\n" once, and nothing when unchanged; a draft survives a selection change; the Esc order; "Describe…" opens the form; the minimap hides; the panel steps aside while scrolling unless a field has focus; the empty states; the unique prefix.
-> - **Depends on** also 11.1 (tokens), 11.2, 11.3 and 10.23. Item 2's `handle.dart:690` (show) is now `RepoHandle.show` (`packages/zanshin_core/lib/src/worker/handle.dart:2088` on 2026-10-31). Prototype defects 12a–12d are fixed in the export (IN:264, :249-255, :215-222); 12e stays a rule.
+> - **Depends on** also 11.1 (tokens), 11.2, 11.3 and 10.23. Item 2's `repo_handle.dart:690` (show) is now `RepoHandle.show` (`packages/zanshin_core/lib/src/worker/repo_handle.dart:2088` on 2026-10-31). Prototype defects 12a–12d are fixed in the export (IN:264, :249-255, :215-222); 12e stays a rule.
 
 > **Design update 2026-10-16 (the Epic 11 header; DS rounds 1–3):** the inspector is drag-resizable at its left edge, sits at top 60, uses the Zs controls, shows commands in full and handles the stale and inactive states. This note amends the Motivation, the 2026-10-14 note's items 1, 3 and 7, its token bullet and its describe form. It adds items 9–11 and witnesses.
 > - **Item 1, frame: resizable** (decisions 16.22, 16.23; DS tokens/spacing.css:42–43; DS components/surfaces/ResizeEdge.prompt.md:5, :10–13).
@@ -10503,7 +10503,7 @@ NEEDS DESIGN:
    - The design's 220 ms slide is optional.
 2. **Data from two sources.**
    - **The node's view facts** from `GraphLayout`: bookmark refs with their sync state, immutable, empty, @, root, and merge (`parentCountOf(i)` ≥ 2, Missing parents included; the same rule as 10.3's glyph).
-   - **`RepoHandle.show(revset: <commit id>)`** (Story 9.6, `RepoHandle.show`, `packages/zanshin_core/lib/src/worker/handle.dart:2088` on 2026-10-31). It returns a `WarnedList<ShowEntry>` with a single entry:
+   - **`RepoHandle.show(revset: <commit id>)`** (Story 9.6, `RepoHandle.show`, `packages/zanshin_core/lib/src/worker/repo_handle.dart:2088` on 2026-10-31). It returns a `WarnedList<ShowEntry>` with a single entry:
      - its `Change` provides the full description, `parents`, the author and committer `Signature`s, `isSigned`, and `conflict` with its `conflictedPaths`;
      - its `fileChanges` provide path, kind and `fromPath`.
    - The panel re-fetches when the selection changes and after every reload. A rewritten commit updates the panel; a vanished one closes it.
@@ -10523,7 +10523,7 @@ NEEDS DESIGN:
    - **Meta:** author, date, change id and parents. A merge shows every parent, and the root shows none (prototype defect 12).
    - **Description:** the full text.
    - **Changed files:** a plain list of status letter and path (plus `fromPath` for renames) from `fileChanges`. It is shown when "Show changed files" is on (the default).
-   - There is no review meter, no Viewed state, no auto-advance and no +/− counts. The counts need line statistics that no API provides (`FileChange`, `status.dart:50`), and the review workflow moves to the Epic 5 follow-up.
+   - There is no review meter, no Viewed state, no auto-advance and no +/− counts. The counts need line statistics that no API provides (`FileChange`, `working_copy_status.dart:50`), and the review workflow moves to the Epic 5 follow-up.
 6. **Diff.** A "diff not available yet" section until Epic 5 (5.6 and 5.8, backlog).
    - Never a sample diff (prototype defect 12).
    - Never a diff computed in Dart.
@@ -10657,7 +10657,7 @@ This story implements 10.5's `GraphActions` port: the one runner that every affo
 
 **Scope.**
 1. **Verbs.**
-   - **Shipped:** `RepoHandle.edit`, `RepoHandle.describe`, `RepoHandle.newChange([id])` = new on top, `RepoHandle.abandon`, `RepoHandle.bookmarkCreate`, `RepoHandle.bookmarkDelete`, `RepoHandle.undo` (all in `packages/zanshin_core/lib/src/worker/handle.dart`).
+   - **Shipped:** `RepoHandle.edit`, `RepoHandle.describe`, `RepoHandle.newChange([id])` = new on top, `RepoHandle.abandon`, `RepoHandle.bookmarkCreate`, `RepoHandle.bookmarkDelete`, `RepoHandle.undo` (all in `packages/zanshin_core/lib/src/worker/repo_handle.dart`).
    - **Backlog:** `squash` (9.15), `rebase` (9.16), bookmark rename / move / move-here (9.19), and `new --insert-before` / `-A`. The last has no backend story; 9.31's preview matrix models it.
    - An affordance whose verb is in the backlog is disabled, with the reason.
 2. **Parameters.** Every parameter the shipped verb exposes is offered, pre-filled with the CLI's default. CLI flags the verbs lack are backend gaps (`deferred-work.md`).
@@ -11155,7 +11155,7 @@ It also names the hybrid, rows with time-sized gaps between the buckets, a paint
 The design extraction lists the side panels among the not-final dialogs and popups. So this story ships a minimal `material_ui` list and invests nothing in polish; design question (g) asks whether that reading is right.
 
 **Scope.**
-1. **Data.** `RepoHandle.bookmarks()` (`handle.dart:183`, FR-JJ-8) returns one entry per local bookmark and per **tracked** remote bookmark. Each entry has a target change id and nothing else (`packages/zanshin_core/lib/src/ffi/bookmarks.dart:26-67`). It has no synced or conflicted flag, and untracked remote bookmarks are dropped. Story 9.29 adds all of that.
+1. **Data.** `RepoHandle.bookmarks()` (`repo_handle.dart:183`, FR-JJ-8) returns one entry per local bookmark and per **tracked** remote bookmark. Each entry has a target change id and nothing else (`packages/zanshin_core/lib/src/ffi/bookmark.dart`). It has no synced or conflicted flag, and untracked remote bookmarks are dropped. Story 9.29 adds all of that.
    - **Until 9.29:** rows for local and tracked-remote entries only, with the states local and remote.
      - The view never derives "synced" by pairing a local and a remote entry. After a local rewrite, both share a change id but point at different commits (9.29's motivation).
      - The design's own hidden example, `release/1.5.x@origin` (GD:21, state `remote`), is an untracked remote bookmark. It cannot be listed until 9.29. The `all()` preset promises "untracked remotes" (GV:242).
@@ -11516,7 +11516,7 @@ NEEDS DESIGN:
 > - **"Group stacks"** is also View › Group Stacks in the menu bar (11.13; DS readme.md:203): the same app-global switch. 11.13 builds the item and this story's switch is its handler (11.13's Depends on); **Related** adds 11.13.
 > - **Witness** (replacing "… and animates nothing under `disableAnimations`"): under reduce motion the members fade in over 260 ms with no rise and no scale, and only the entering cards build.
 
-> **Design update 2026-10-26 (the Epic 10 header; DS #12, #13; DS synced through #13):** a stack of immutable changes is hatched like its cards. `StackCard immutable` takes 10.3's hatch on the card and on its two offset edges, in every state (DS readme.md:95; SYNC:121; DS readme.md:35). A stack is immutable when its members are. It never mixes both: 4.13's engine continues a run only while the immutable flag matches (`packages/zanshin_core/lib/src/graph_layout/stacks.dart:194`). Witness (added): a stack of immutable members paints the hatch on the card and both edges.
+> **Design update 2026-10-26 (the Epic 10 header; DS #12, #13; DS synced through #13):** a stack of immutable changes is hatched like its cards. `StackCard immutable` takes 10.3's hatch on the card and on its two offset edges, in every state (DS readme.md:95; SYNC:121; DS readme.md:35). A stack is immutable when its members are. It never mixes both: 4.13's engine continues a run only while the immutable flag matches (`packages/zanshin_core/lib/src/graph_layout/stack_layout.dart:194`). Witness (added): a stack of immutable members paints the hatch on the card and both edges.
 
 **Motivation.** The updated design collapses linear runs of commits into one stack card (GV:227-264, :536-571; GC:227-247 at `a399daf`). The graph gets shorter and calmer, while forks, merges, bookmarks and @ stay visible. Ralph decided that a toggle never moves a column and that the graph may compact vertically (4.13). This story is the view side: the card, its popover, the bracket, the toggle and the state.
 
@@ -12621,7 +12621,7 @@ Claude's proposals: the refusal and warning variants, Undo disappearing after a 
 3. **The search field's `$` pill tint goes.** The pill is accent-tinted whenever the shown view is not the default search (`graph_search_field.dart`, `tinted = !atDefault`), which reads as an error or a focus state and changes with the window's active state. Ralph: drop the tint entirely; the view's name in the field is enough. Remove the tinted state from the DS SearchDollar component too.
 4. **A commit-ID tooltip hangs over "Squash to parent".** Hovering the inspector header's change ID and moving down leaves the commit-ID tooltip showing while the pointer is on "Squash to parent" (screenshot in the session). Find whether the tooltip outlives its exit or its hover area reaches into the button row; fix it; a widget test with pointer moves pins it (Marionette cannot hover).
 5. **Inspector header IDs: short change ID ₍jj₎ and short commit ID ₍git₎, click to copy.** The header shows the short change ID and the short commit ID next to each other, each followed by a lowered subscript label `jj` / `git` in `--text-faint` (Ralph's sketch: `asdfsdf`<sub>jj</sub> `fadargsd`<sub>git</sub>), both in the same short form and prefix emphasis as everywhere else in the app. A click copies the **full** ID to the clipboard; the tooltip reads "Click to copy" with the full ID under it and shows "Copied" briefly after a click. If writing the clipboard fails, a small popover stays open with the full ID as selectable text. The tooltip that showed the other ID goes. Scope: the inspector only (header and the parent link) — graph cards keep click = select (Ralph). Add the variant to the DS (ChangeId / inspector header) so it is no deviation.
-6. **Uniform graph ports — lines leave a card's top the way they enter its bottom.** Today the router (`packages/zanshin_core/lib/src/graph_layout/router.dart`, `_exits` / `_entries`, ported from `design/graph-layout.jsx`) uses two rule sets: exits put only a straight line in the centre and every bending line at a fan around 0.28·W (a lone bending exit never sits in the centre), entries put the first parent in the centre and fan the rest from 24 px in 16 px steps. New rules, the same for top and bottom:
+6. **Uniform graph ports — lines leave a card's top the way they enter its bottom.** Today the router (`packages/zanshin_core/lib/src/graph_layout/route_classes.dart`, `_exits` / `_entries`, ported from `design/graph-layout.jsx`) uses two rule sets: exits put only a straight line in the centre and every bending line at a fan around 0.28·W (a lone bending exit never sits in the centre), entries put the first parent in the centre and fan the rest from 24 px in 16 px steps. New rules, the same for top and bottom:
    1. A single line starts / ends in the centre.
    2. With several lines, the straight one (same column) takes the centre; the others fan to their side.
    3. With several lines and none straight (lines leave left and right, none up / down), the centre stays free.
@@ -12827,7 +12827,7 @@ Claude's proposals: the refusal and warning variants, Undo disappearing after a 
 
 **Motivation.** `jj absorb` moves each hunk of a change into the nearest mutable ancestor that last changed those lines (`cli/src/commands/absorb.rs` @ v0.47.0). The app offers it nowhere.
 
-**Backend: mostly done, CLI parity.** `zanshin-jj` has `absorb` and `plan_absorb` (`crates/zanshin-jj/src/mutate.rs`); the FFI has `zanshin_absorb`; `zanshin_core` has `ZanshinRepo.absorb(from:, into:, paths:)` (`packages/zanshin_core/lib/src/worker/handle.dart:982`). Missing: a preview. `ChangeActions` (Rust, FFI, `packages/zanshin_core/lib/src/ffi/drop_actions.dart:281`) has `squashIntoParent` but no `absorb`.
+**Backend: mostly done, CLI parity.** `zanshin-jj` has `absorb` and `plan_absorb` (`crates/zanshin-jj/src/mutate.rs`); the FFI has `zanshin_absorb`; `zanshin_core` has `ZanshinRepo.absorb(from:, into:, paths:)` (`packages/zanshin_core/lib/src/worker/repo_handle.dart:982`). Missing: a preview. `ChangeActions` (Rust, FFI, `packages/zanshin_core/lib/src/ffi/drop_actions.dart`) has `squashIntoParent` but no `absorb`.
 
 **Scope.**
 1. **Preview.** `ChangeActions` gains `absorb`: `jj absorb --from X` with jj's defaults (`--into mutable()`, all paths). It is refused with jj's reason, or it says nothing would move (the CLI then prints "Nothing changed."), or it runs. Built on `plan_absorb`. Schema, codegen, `docs/ffi-abi.md`, `zanshin_core` follow.
@@ -13418,8 +13418,8 @@ The label always names the command that runs. The app never shows "Split" while 
 
 **Scope.**
 1. **A Discard button** for the picks on a mutable change. It shows while at least one file or hunk is picked. Its command line reads `jj restore -c <id> <paths>`, or `jj restore <paths>` on @. Designed in sync #35 (Feedback Study section 3, approved 2026-11-26): the danger button in the composer's footer, left of the run button; while the pointer or focus is on it, the preview reads "Keeps … / Discarded …" and the command line shows the `jj restore`. The DS follows in this story (design-artifacts skill).
-2. **Whole files** run `restore` on the handle (`packages/zanshin_core/lib/src/worker/handle.dart:975`, Story 9.3) with the picked paths. A rename picked whole takes its source too, as the commit does (`graph_inspector.dart:1144`).
-3. **Hunks.** A partial pick runs `diffedit` (`handle.dart:1835`) with the tree that `selectTree` (`handle.dart:1645`, Story 9.50) builds from everything that is not picked, so the change keeps only the rest. When the story is written, confirm that `selectTree` with the complement gives exactly that tree; if it does not, the bridge gets the missing piece.
+2. **Whole files** run `restore` on the handle (`packages/zanshin_core/lib/src/worker/repo_handle.dart:975`, Story 9.3) with the picked paths. A rename picked whole takes its source too, as the commit does (`graph_inspector.dart:1144`).
+3. **Hunks.** A partial pick runs `diffedit` (`repo_handle.dart:1835`) with the tree that `selectTree` (`repo_handle.dart:1645`, Story 9.50) builds from everything that is not picked, so the change keeps only the rest. When the story is written, confirm that `selectTree` with the complement gives exactly that tree; if it does not, the bridge gets the missing piece.
 4. **No confirm dialog.** The toast says what was discarded and offers Undo (10.23), as for every verb; the operation log keeps the old content. Ralph agreed on 2026-11-26.
 5. Descendants are rebased the way the CLI does it.
 
@@ -14750,7 +14750,7 @@ Fetch ships today for one explicit remote: `RepoHandle.gitFetch(remoteName)`, wi
 **Motivation.** The rail's Undo Timeline previews the latest operations on hover, and pins a timeline of the operation log (AF:24, :26-30, :126-132; SH:1059-1070).
 
 What ships today:
-- the operation log read (2.7/3.4b): `RepoHandle.opLog(limit:)` returns `Operation`s with the id, the parents, the time, the user and host, the description, and the root and snapshot flags (`packages/zanshin_core/lib/src/ffi/op_log.dart:28-66`);
+- the operation log read (2.7/3.4b): `RepoHandle.opLog(limit:)` returns `Operation`s with the id, the parents, the time, the user and host, the description, and the root and snapshot flags (`packages/zanshin_core/lib/src/ffi/operation.dart`);
 - undo (9.39).
 
 In the backlog: redo, `op show`, `op diff` and entries with tags (9.21), and restoring to an operation (9.12).
@@ -15355,7 +15355,7 @@ Nothing NEEDS DESIGN.
 **Scope.**
 1. **Design round first** (DS component + prototype, in place, a numbered `DESIGN-SYSTEM-SYNC.md` entry): how a refusal row in the Push sheet carries a fix-it action and a short "What does this mean?" explanation under jj's verbatim text; how the conversion's tracking hint shows; the tone for Git switchers (one or two sentences, naming the Git term next to the jj one).
 2. **Fix-it where jj's hint names a command.** "Non-tracking remote bookmark X@R exists" gets **Track X@R**: it runs 9.11's track verb (the CLI's `jj bookmark track X@R`, shown in full and shell-quoted, house rule Commands), then the sheet re-runs its dry-run. Tracking merges the remote target as the CLI does; a conflicted result shows as such. The same for a non-tracking remote tag, if jj's hint names a command for it.
-3. **A plain explanation per refusal and warning the sheet shows**, keyed by a refusal kind. Today the bridge carries jj's message and hint only (`PushRefusal` in `packages/zanshin_core/lib/src/ffi/push.dart`), so the kind is added over FlatBuffers (schema + codegen), never derived from the message text. At least: non-tracking remote bookmark or tag; conflicted local or remote bookmark; the commit checks (no description — "@ is your working copy; after a commit jj starts a new, empty change on top, so your work is in its parent" —, no author or committer, conflicts, private via `git.private-commits`); a new bookmark and the allow-new flag; deletions; the `git.sign-on-push` notice. jj's own text stays unchanged.
+3. **A plain explanation per refusal and warning the sheet shows**, keyed by a refusal kind. Today the bridge carries jj's message and hint only (`PushRefusal` in `packages/zanshin_core/lib/src/ffi/git_push_result.dart`), so the kind is added over FlatBuffers (schema + codegen), never derived from the message text. At least: non-tracking remote bookmark or tag; conflicted local or remote bookmark; the commit checks (no description — "@ is your working copy; after a commit jj starts a new, empty change on top, so your work is in its parent" —, no author or committer, conflicts, private via `git.private-commits`); a new bookmark and the allow-new flag; deletions; the `git.sign-on-push` notice. jj's own text stays unchanged.
 4. **Conversion parity.** The conversion outcome carries the CLI's post-init list (local bookmarks with an untracked remote counterpart). After a conversion the UI shows it with a Track action per bookmark and one for all (the CLI's single `jj bookmark track a@origin b@origin …`).
 5. **Refusals independent of the mode** *(added 2026-11-04, Ralph — console session, a screenshot of a real repo: in "As jj git push" the new bookmark `feature/WMMA-607…` shows the mode's skip "Refusing to create new remote bookmark …" while `feature/WMCT-1361…` shows nothing; ticking WMMA-607 turns the mode custom, its skip goes and WMCT-1361 suddenly shows "Non-tracking remote bookmark … exists … refused" — the warning seems to jump).* Both texts are right (the bare push's skip vs. what `-b` would get), but the sheet hides a row's `explicitRefusal` outside the custom mode (`app/lib/src/features/sync/push_sheet.dart:364`). Show why a row cannot be ticked in **every** mode, and the mode's skip as its own, quieter line that says when ticking still pushes it (a new bookmark: an explicit `-b` creates it).
 6. **Change ids next to commit ids** *(added 2026-11-04, Ralph)*: "add to 2d0dbb65bad8" and the other `action` texts name commits by commit id only. Show the change id first and the commit id dimmed after it, as the inspector does (the commit id stays: GitHub/`git log` show it, and `git.sign-on-push` can change it). The bridge adds the change ids of `before`/`after` to `PushRef` over FlatBuffers (or the sheet resolves them), never parsed from jj's text.

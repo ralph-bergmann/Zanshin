@@ -4,12 +4,12 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../worker/responses.dart';
+import '../worker/worker_response.dart';
 import 'bindings.dart';
 import 'envelope_zanshin.ffi_generated.dart' as fbs;
 import 'precondition.dart' show decodeEnvelopeErrorInternal;
 import 'request_bytes.dart';
-import 'warning.dart';
+import 'zanshin_warning.dart';
 
 // This file owns the Dart half of Story 9.50's GUI diff-editor contract: the
 // selection models (`HunkKey`, `FileSelection`), the `selectTree` adapter and
@@ -18,6 +18,22 @@ import 'warning.dart';
 // only the worker isolate calls the adapter.
 
 // ── Models ───────────────────────────────────────────────────────────────────
+
+/// A tree `selectTree` wrote (mirrors `zanshin_jj::SelectedTreeId`): its tree
+/// ids and conflict labels, exactly as the backend returned them.
+final class SelectedTree {
+  const SelectedTree({required this.treeIds, required this.labels, this.warnings = const []});
+
+  /// The tree ids, hex, in order — one for a resolved tree, an odd number for a
+  /// conflicted one.
+  final List<String> treeIds;
+
+  /// The conflict labels; empty = unlabeled, else one per id.
+  final List<String> labels;
+
+  /// The call's warnings (the pre-verb snapshot's); empty when there were none.
+  final List<ZanshinWarning> warnings;
+}
 
 /// One changed section of a file, by where it sits on each side in lines
 /// (mirrors `zanshin_jj::HunkKey`) — the builtin diff editor's sections.
@@ -114,22 +130,6 @@ enum SelectTreeVerb {
     SelectTreeVerb.diffedit => fbs.SelectTreeVerb.Diffedit,
     SelectTreeVerb.restore => fbs.SelectTreeVerb.Restore,
   };
-}
-
-/// A tree `selectTree` wrote (mirrors `zanshin_jj::SelectedTreeId`): its tree
-/// ids and conflict labels, exactly as the backend returned them.
-final class SelectedTree {
-  const SelectedTree({required this.treeIds, required this.labels, this.warnings = const []});
-
-  /// The tree ids, hex, in order — one for a resolved tree, an odd number for a
-  /// conflicted one.
-  final List<String> treeIds;
-
-  /// The conflict labels; empty = unlabeled, else one per id.
-  final List<String> labels;
-
-  /// The call's warnings (the pre-verb snapshot's); empty when there were none.
-  final List<ZanshinWarning> warnings;
 }
 
 /// A tree arm's selection (mirrors `zanshin_jj::TreeSelection`): the tree
@@ -262,7 +262,7 @@ Uint8List zanshinSelectTree(
 @visibleForTesting
 SelectedTree decodeSelectedTreeEnvelope(Uint8List bytes) => decodeSelectedTreeEnvelopeInternal(bytes);
 
-/// Internal decoder used by production code in `isolate.dart`.
+/// Internal decoder used by production code in `zanshin_worker.dart`.
 SelectedTree decodeSelectedTreeEnvelopeInternal(Uint8List bytes) {
   final env = fbs.Envelope(bytes);
   if (!env.ok) {

@@ -18,8 +18,8 @@ import 'package:inject_annotation/inject_annotation.dart' as _i10;
 import 'package:inject_flutter/src/view_model_factory.dart' as _i64;
 import 'package:zanshin_core/src/ffi/config.dart' as _i55;
 import 'package:zanshin_core/src/ffi/diagnostics.dart' as _i2;
-import 'package:zanshin_core/src/ffi/op_log.dart' as _i26;
-import 'package:zanshin_core/src/worker/isolate.dart' as _i69;
+import 'package:zanshin_core/src/ffi/operation.dart' as _i26;
+import 'package:zanshin_core/src/worker/zanshin_worker.dart' as _i69;
 import 'package:zanshin_settings/src/settings_store.dart' as _i61;
 import 'package:zanshin_ui/src/icons/icon_registry.dart' as _i22;
 
