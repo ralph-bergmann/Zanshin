@@ -22,8 +22,8 @@ enum Command {
     GatePlan(tasks::gate_plan::GatePlanArgs),
     /// Record the tree a green `cargo make test` run verified
     GateStamp(tasks::gate_plan::GateStampArgs),
-    /// `dart analyze` for the package in the current directory, failing only on new and changed code
-    DartAnalyze(tasks::dart_analyze::DartAnalyzeArgs),
+    /// `dart analyze` for the package in the current directory, failing on every finding
+    DartAnalyze,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
@@ -34,6 +34,6 @@ fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync + 'static>> {
         Command::CoverageCheck(args) => tasks::coverage_check::run(&args),
         Command::GatePlan(args) => tasks::gate_plan::run_plan(&args),
         Command::GateStamp(args) => tasks::gate_plan::run_stamp(&args),
-        Command::DartAnalyze(args) => tasks::dart_analyze::run(&args),
+        Command::DartAnalyze => tasks::dart_analyze::run(),
     }
 }

@@ -4,11 +4,6 @@
 skip_core_tasks = true
 default_to_workspace = false
 
-[env]
-# WHY: the lint rules hold for code written or changed after this commit (Ralph, 2026-11-26); older code
-# may keep its findings. The `*-analyze` steps fail only on findings in later lines (`xtask dart-analyze`).
-ZANSHIN_LINT_SINCE = "b07be97b351caf798864cd27ea7aac3ab5845ae5"
-
 [tasks.default]
 description = "List all available tasks."
 command = "cargo"
@@ -172,11 +167,10 @@ env = { JJ_CONFIG = "", GIT_CONFIG_GLOBAL = "", JJ_USER = "Zanshin", JJ_EMAIL = 
 
 [tasks.test-dart-analyze]
 private = true
-# WHY: `xtask dart-analyze` runs `dart analyze --plugins` in the package and fails on every finding in
-# code changed after ZANSHIN_LINT_SINCE (and on every error); older findings are only counted. Every
-# Dart package has an `*-analyze` step like this one.
+# WHY: `xtask dart-analyze` runs `dart analyze --plugins` in the package and fails on every finding,
+# and when the plugins were skipped. Every Dart package has an `*-analyze` step like this one.
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "app"
 
 [tasks.test-dart-format]
@@ -222,7 +216,7 @@ env = { JJ_CONFIG = "", GIT_CONFIG_GLOBAL = "", JJ_USER = "Zanshin", JJ_EMAIL = 
 [tasks.test-core-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_core"
 
 [tasks.test-core-format]
@@ -240,7 +234,7 @@ cwd = "packages/zanshin_shell"
 [tasks.test-shell-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_shell"
 
 [tasks.test-shell-format]
@@ -258,7 +252,7 @@ cwd = "packages/zanshin_shell_platform_interface"
 [tasks.test-shell-pi-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_shell_platform_interface"
 
 [tasks.test-shell-pi-format]
@@ -276,7 +270,7 @@ cwd = "packages/zanshin_shell_macos"
 [tasks.test-shell-macos-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_shell_macos"
 
 [tasks.test-shell-macos-format]
@@ -294,7 +288,7 @@ cwd = "packages/zanshin_settings"
 [tasks.test-settings-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_settings"
 
 [tasks.test-settings-format]
@@ -312,7 +306,7 @@ cwd = "packages/zanshin_ui"
 [tasks.test-ui-analyze]
 private = true
 command = "cargo"
-args = ["run", "-q", "-p", "xtask", "--", "dart-analyze", "--since", "${ZANSHIN_LINT_SINCE}"]
+args = ["run", "-q", "-p", "xtask", "--", "dart-analyze"]
 cwd = "packages/zanshin_ui"
 
 [tasks.test-ui-format]

@@ -209,8 +209,7 @@ cargo make test
 
 Runs the gate: `cargo clippy` (pedantic, `-D warnings`), `cargo fmt --check`,
 Rust doctests, `flutter test` / `dart analyze` / `dart format --check` per Dart
-package (`dart analyze` fails only on findings in code changed after
-`ZANSHIN_LINT_SINCE` in `Makefile.toml`; older code may keep its findings), `cargo deny check
+package (`dart analyze` fails on every finding), `cargo deny check
 advisories bans`, a `Cargo.toml` hygiene check (every
 `default-features = false` needs an inline `# WHY:`), and the coverage ratchet,
 which runs the Rust and `zanshin_core` test suites and fails if per-file Rust

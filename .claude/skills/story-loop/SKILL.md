@@ -83,8 +83,8 @@ affected tests, `cargo clippy -p <crate>
 changed (commit what it generates), the parity oracle (`cargo test -p zanshin-parity --test oracle`) when a
 jj verb changed, and `flutter test` / the gate's analyze step / `dart format --set-exit-if-changed` for each
 touched Dart package. The analyze step is `cargo make --allow-private test-<pkg>-analyze`, `<pkg>` = `dart` for
-`app`, `core`, `ui`, `settings`, `shell`, `shell-pi` or `shell-macos`; it runs the analyzer plugins and fails only
-on findings in code changed after `ZANSHIN_LINT_SINCE`, where a plain `dart analyze` lists older findings too.
+`app`, `core`, `ui`, `settings`, `shell`, `shell-pi` or `shell-macos`; it runs the analyzer plugins and fails on
+every finding.
 Coverage is not measured here: still add the tests a new or changed line needs. Record every
 check you ran and its outcome under the spec's verification notes.
 ```

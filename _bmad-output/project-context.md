@@ -124,15 +124,15 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   and code rules). DCM is gone since 2026-11-26 (Ralph): its important rules are in `extra_lints`.
   A rule is turned off for a folder by its `exclude` list in the root file (`extra_lints: rules:`,
   `inject_lints: rules:`): every `test/` and `integration_test/` folder is excluded from
-  `prefer_match_file_name` and `prefer_moving_to_variable`, `app/widgetbook/folders/` from
-  `prefer_match_file_name`. Outside those folders each file is named after its first public
-  class, enum, extension or mixin.
-- **New and changed code only (Ralph, 2026-11-26).** The lint rules hold for code written or
-  changed after `ZANSHIN_LINT_SINCE` (`Makefile.toml`). Older code may keep its findings: do not
-  refactor it only to satisfy a rule. A line you change takes the rules. The gate's `*-analyze`
-  steps run `cargo xtask dart-analyze`: `dart analyze --plugins`, then `git blame` per finding;
-  only findings in later lines (and every error) fail. A plain `dart analyze` or the IDE lists
-  the older findings too. In every folder a file holds at most one public widget
+  `prefer_match_file_name`, `prefer_moving_to_variable` and `avoid_returning_widgets`,
+  `app/widgetbook/folders/` from `prefer_match_file_name`, `app/widgetbook/` from
+  `prefer_moving_to_variable`, which also skips `ZsType` (`ignored-targets`). Outside those folders
+  each file is named after its first public class, enum, extension or mixin. Every `extra_lints`
+  rule reports a warning.
+- **The lint rules hold for all code (Ralph, 2026-11-29).** The gate's `*-analyze` steps run
+  `cargo xtask dart-analyze` (`dart analyze --plugins`) and fail on every finding. Ignoring a
+  finding is the exception: an `// ignore:` with a comment that says why, or an `exclude` entry in
+  the root file for a whole folder. In every folder a file holds at most one public widget
   (`extra_lints/prefer_single_widget_per_file`).
 - `dart:ffi` boundary lives ONLY in `packages/zanshin_core/lib/src/ffi/`. No `dart:ffi` imports elsewhere
   in `lib/`.
@@ -686,8 +686,7 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - `cargo clippy -- -D warnings` (workspace-wide, pedantic on)
 - `cargo fmt --check`
 - `cargo test --workspace` (Rust unit + integration tests; performance tests deferred)
-- `dart analyze --plugins` per Dart package, failing on every finding in code changed after
-  `ZANSHIN_LINT_SINCE` (`cargo xtask dart-analyze`)
+- `dart analyze --plugins` per Dart package, failing on every finding (`cargo xtask dart-analyze`)
 - `dart format --set-exit-if-changed`
 - `flutter test`
 - `cargo deny check advisories bans` (security backstop)
