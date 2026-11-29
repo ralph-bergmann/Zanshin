@@ -510,6 +510,14 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   Framework-Specific Rules).
 - Dart: types `PascalCase`, members/locals `lowerCamelCase`, library-private
   prefixed `_`. No Hungarian notation, no `m_`, no `I` prefix on interfaces.
+- Dart function types (Ralph, 2026-11-29): a function type gets its own public typedef, written on the generic
+  one and documented with `///` (`typedef OpenUrl = AsyncValueSetter<Uri>;`; in `zanshin_core` on its shared set in
+  `lib/src/void_callback.dart`), when it is (a) an inject.dart binding key, (b) the same callback meaning used in
+  more than one file, or (c) part of a package's public contract beyond a single widget parameter. A one-site
+  callback keeps Flutter's generic typedef (`final VoidCallback onTap;`), and a private typedef never just renames
+  a Flutter typedef. `inject_lints/require_typedef_for_function_binding` enforces (a) and
+  `extra_lints/avoid_private_callback_typedefs` the private rule; (b) and (c) are checked in review, because a lint
+  rule sees one library at a time.
 - FlatBuffers fields: `snake_case` in the `.fbs`. `flatc --dart` generates
   `lowerCamelCase` getters automatically — no `@JsonKey`, no hand-mapping.
 - Test names describe the SCENARIO, not the function:
