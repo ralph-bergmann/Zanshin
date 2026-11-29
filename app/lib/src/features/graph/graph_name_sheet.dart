@@ -109,7 +109,7 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
         title: title,
         id: widget.id,
         subject: widget.subject,
-        command: text.isEmpty ? '' : request.action(text, widget.id).command,
+        command: text.isEmpty ? _emptyCommand(request, widget.id) : request.action(text, widget.id).command,
         confirmLabel: request.confirm,
         onConfirm: text.isEmpty || error != null || _sheet.unchanged(text) ? null : confirm,
         onCancel: widget.onCancel,
@@ -150,6 +150,13 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
     },
   );
 }
+
+/// A shell-safe stand-in for the name, so quoting leaves it bare and it can become "…".
+const _nameSlot = '__name__';
+
+/// [request]'s command on [id] while the field is empty: "…" where the name goes, so the line never sits blank.
+String _emptyCommand(GraphNameRequest request, String id) =>
+    request.action(_nameSlot, id).command.replaceAll(_nameSlot, '…'); // l10n-ignore: placeholder in a jj command
 
 /// What the name sheet does beside showing itself: the field's text and focus, the ref-name cleaning, whether
 /// characters were replaced, the error and the confirm. It notifies where the sheet used to rebuild.

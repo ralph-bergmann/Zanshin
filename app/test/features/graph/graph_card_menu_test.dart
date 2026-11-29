@@ -1094,6 +1094,11 @@ void main() {
         find.byWidgetPredicate((w) => w is ZsButton && w.identifier == 'name-sheet-confirm'),
       );
       expect(confirm.onPressed, isNull, reason: 'the field is empty');
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
+        'jj bookmark create … -r kmnvxoqp',
+        reason: 'an empty field shows "…" where the name goes',
+      );
       await tester.enterText(find.byType(EditableText), 'feature');
       await tester.pump();
       expect(
@@ -1226,8 +1231,8 @@ void main() {
       await tapRow(tester, 'Create tag here…');
       expect(
         tester.widget<Text>(find.byKey(const ValueKey<String>('name-sheet-command'))).data,
-        ' ',
-        reason: 'no command while the field is empty',
+        'jj tag set … -r ssssssss',
+        reason: 'while the field is empty, "…" stands where the name goes',
       );
       await confirmName(tester, 'v9');
       final GraphAction tagSet = actions.ran.last;
