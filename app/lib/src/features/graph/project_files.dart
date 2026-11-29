@@ -275,6 +275,7 @@ class ProjectFiles {
     toasts.show(
       ShellToastEntry(
         tone: ZsToastTone.error,
+        kind: #filesStartFailed,
         build: (context, dismiss) => ZsToast(
           tone: ZsToastTone.error,
           message: TextSpan(

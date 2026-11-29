@@ -19,6 +19,12 @@ import 'remote_sync.dart';
 
 final _log = Logger('zanshin.sync');
 
+// The failure toasts' kinds: a repeat replaces its earlier toast in the stack. The fetched and pushed results have
+// none, so a later one never removes an earlier one's jj warnings.
+const _reloadReadFailedKind = #syncReloadReadFailed;
+const _fetchFailedKind = #syncFetchFailed;
+const _pushFailedKind = #syncPushFailed;
+
 /// The project's read that Reload awaits (`ProjectSession.refreshed`); true when it succeeded.
 typedef ProjectRefresh = Future<bool> Function();
 
@@ -79,6 +85,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   final PushChangeTarget? Function()? _changeTarget;
   final SyncRun? _syncing;
   final ProjectRefresh? _refresh;
+  // Its toasts that may still show: several can, in the stack.
+  final _shown = <ShellToastEntry>[];
 
   var _reloading = false;
   var _fetchRemotes = const <String>[];
@@ -103,7 +111,6 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// Whether the open sheet's push runs, as last seen; the enable rules change with it.
   var _sheetPushing = false;
   var _pushRequests = 0;
-  ShellToastEntry? _shown;
   var _disposed = false;
 
   /// Bumped by each fetch: a poll that began before it drops its result.
@@ -254,6 +261,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   ShellToastEntry _reloadReadFailedEntry({required bool project, required bool remotes}) => ShellToastEntry(
     tone: ZsToastTone.warn,
     stays: true,
+    kind: _reloadReadFailedKind,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -344,6 +352,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _fetchFailedEntry(ZanshinFfiException error) => ShellToastEntry(
     tone: ZsToastTone.error,
+    kind: _fetchFailedKind,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -493,6 +502,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   ShellToastEntry _pushFailedEntry(String Function(AppLocalizations strings) detail) => ShellToastEntry(
     tone: ZsToastTone.error,
+    kind: _pushFailedKind,
     build: (context, dismiss) {
       final String text = context.l10n.toastPushFailed(detail(context.l10n));
       return ZsToast(
@@ -542,14 +552,19 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         }
       }
     }
-    final bool undo = result.recorded;
     final bool warned = result.warnings.isNotEmpty;
+    // Before the graph reloads, its layout still shows the operation it saw when the push came back.
+    final String? seen = _layoutOp;
     return ShellToastEntry(
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
       stays: warned,
+      listenable: _graph,
       build: (context, dismiss) {
         final AppLocalizations strings = context.l10n;
         final ZsColors colors = ZsColors.of(context);
+        final String? op = _layoutOp;
+        // Undo only while the push is still the current operation (DS components/overlays/Toast.prompt.md:23).
+        final bool undo = result.recorded && (op == result.newOpId || op == seen);
         final InlineSpan text = result.nothingChanged || names.isEmpty
             ? const TextSpan(text: 'Nothing changed.') // l10n-ignore: jj's text
             : toastSpan(strings.toastPushed(toastSlot(0), remotes.join(', ')), <InlineSpan>[
@@ -604,7 +619,10 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
 
   void _show(ShellToastEntry entry) {
     if (!_disposed) {
-      _toasts.show(_shown = entry);
+      _shown
+        ..retainWhere(_toasts.shows)
+        ..add(entry);
+      _toasts.show(entry);
     }
   }
 
@@ -624,11 +642,8 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       ?..removeListener(_sheetChanged)
       ..dispose();
     _push = null;
-    final ShellToastEntry? shown = _shown;
-    if (shown != null) {
-      // Its Retry or Undo would run on a disposed model.
-      _toasts.dismiss(shown);
-    }
+    // Their Retry or Undo would run on a disposed model.
+    _shown.forEach(_toasts.dismiss);
     super.dispose();
   }
 }

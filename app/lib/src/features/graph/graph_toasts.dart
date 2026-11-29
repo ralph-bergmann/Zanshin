@@ -30,11 +30,17 @@ class GraphToasts {
   /// The window's toast queue.
   final ShellToasts toasts;
 
+  // Its toasts that may still show: several can, in the stack.
+  final _shown = <ShellToastEntry>[];
   StaleRecovery? _recovery;
   ZanshinFfiException? _failure;
-  ShellToastEntry? _shown;
 
-  void _show(ShellToastEntry entry) => toasts.show(_shown = entry);
+  void _show(ShellToastEntry entry) {
+    _shown
+      ..retainWhere(toasts.shows)
+      ..add(entry);
+    toasts.show(entry);
+  }
 
   void _outcome() {
     final GraphOutcome? outcome = model.outcome.value;
@@ -97,6 +103,7 @@ class GraphToasts {
 
   ShellToastEntry _staleFailureEntry(ZanshinFfiException failure) => ShellToastEntry(
     tone: ZsToastTone.error,
+    kind: #graphStaleFailure,
     build: (context, dismiss) {
       final AppLocalizations strings = context.l10n;
       return ZsToast(
@@ -120,14 +127,11 @@ class GraphToasts {
     },
   );
 
-  /// Stops listening and hides its toast if it still shows: its Undo, Redo or Retry would run on a disposed model.
+  /// Stops listening and hides its toasts that still show: their Undo, Redo or Retry would run on a disposed model.
   void dispose() {
     model.outcome.removeListener(_outcome);
     model.removeListener(_changed);
-    final ShellToastEntry? shown = _shown;
-    if (shown != null) {
-      toasts.dismiss(shown);
-    }
+    _shown.forEach(toasts.dismiss);
   }
 }
 

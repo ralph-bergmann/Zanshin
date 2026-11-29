@@ -224,6 +224,19 @@ void main() {
     expect(keys.toSet(), hasLength(1));
   });
 
+  testWidgets('a tint is blended over the fill and a border replaces --fl-border', (tester) async {
+    const tint = Color(0x33FF0000);
+    const edge = Color(0x9E00FF00);
+    await tester.pumpWidget(
+      zsHost(
+        ZsGlass(fill: ZsGlassFill.strong, tint: tint, border: edge, radius: 4, child: _content('toast')),
+      ),
+    );
+    final ZsSurface surface = tester.widget(find.byType(ZsSurface));
+    expect(surface.fill, Color.alphaBlend(tint, ZsColors.night.flBgStrong));
+    expect(surface.border, edge);
+  });
+
   testWidgets('glass without a backdrop group still blurs, ungrouped', (tester) async {
     await tester.pumpWidget(zsHost(ZsIsland(child: _content('bar')), group: false));
     final Finder backdrop = find.byType(BackdropFilter);

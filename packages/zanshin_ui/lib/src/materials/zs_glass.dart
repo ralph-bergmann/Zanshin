@@ -22,7 +22,8 @@ import 'zs_surface.dart';
 ///
 /// Besides the islands (`ZsIsland`), two surfaces are plain glass (Claude's proposal for their build):
 /// - the toast (10.23): `ZsGlass(fill: ZsGlassFill.strong, blur: ZsGlassBlur.regular, radius: radiusPill)` (DS
-///   components/overlays/overlays.css:4);
+///   components/overlays/overlays.css:4); a warn or error toast adds its tone as [tint] and [border], and the
+///   toast stack's header pills are the same glass (overlays.css:13-14, :18);
 /// - the minimap (10.16): `ZsGlass(fill: ZsGlassFill.strong, blur: ZsGlassBlur.strong, radius: radiusIsland)` (DS
 ///   ui_kits/desktop/kit.css:147).
 class ZsGlass extends StatelessWidget {
@@ -32,6 +33,8 @@ class ZsGlass extends StatelessWidget {
     required this.child,
     this.fill = ZsGlassFill.regular,
     this.blur = ZsGlassBlur.regular,
+    this.tint,
+    this.border,
     this.clip = false,
     this.padding = EdgeInsets.zero,
     super.key,
@@ -45,6 +48,12 @@ class ZsGlass extends StatelessWidget {
 
   /// The backdrop blur.
   final ZsGlassBlur blur;
+
+  /// A colour layered over the [fill] (a warn or error toast's `--warn-bg` / `--rem-bg`); none by default.
+  final Color? tint;
+
+  /// The 1 px edge; `--fl-border` by default.
+  final Color? border;
 
   /// Whether the child is clipped to the inside of the border (`overflow:hidden`).
   final bool clip;
@@ -63,13 +72,17 @@ class ZsGlass extends StatelessWidget {
     );
     final ZsColors colors = ZsColors.of(context);
     final ZsElevation elevation = ZsElevation.of(context);
+    final Color base = switch (fill) {
+      ZsGlassFill.regular => colors.flBg,
+      ZsGlassFill.strong => colors.flBgStrong,
+    };
+    final Color? tint = this.tint;
     return ZsSurface(
-      fill: switch (fill) {
-        ZsGlassFill.regular => colors.flBg,
-        ZsGlassFill.strong => colors.flBgStrong,
-      },
+      // shortcut: the tint is blended into the fill, so it paints under `--fl-sheen` where the DS paints it over
+      // (overlays.css:13); the sheen is a faint top band. Upgrade to a layer of its own in ZsSurface if they differ.
+      fill: tint == null ? base : Color.alphaBlend(tint, base),
       sheen: colors.flSheen,
-      border: colors.flBorder,
+      border: border ?? colors.flBorder,
       shadow: elevation.flShadow,
       radius: radius,
       filter: switch (blur) {

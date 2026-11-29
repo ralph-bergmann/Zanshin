@@ -5,10 +5,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin_ui/src/controls/zs_control_core.dart';
 import 'package:zanshin_ui/src/controls/zs_toast.dart';
+import 'package:zanshin_ui/src/controls/zs_toast_stack_header.dart';
 import 'package:zanshin_ui/src/controls/zs_tooltip.dart';
 import 'package:zanshin_ui/src/design/zs_colors.dart';
 import 'package:zanshin_ui/src/icons/zanshin_icon.dart';
 import 'package:zanshin_ui/src/materials/zs_glass.dart';
+import 'package:zanshin_ui/src/materials/zs_surface.dart';
 
 import '../helpers/icon_registry.dart';
 import '../helpers/zs_host.dart';
@@ -77,6 +79,92 @@ void main() {
     final ZanshinIcon errorIcon = first();
     expect(errorIcon.name, ZI.alert);
     expect(errorIcon.color, ZsColors.night.rem);
+  });
+
+  testWidgets('warn and error tint the glass and edge it in their tone at 62 %; success stays plain', (tester) async {
+    const ZsColors colors = ZsColors.night;
+    (Color, Color?) paint() {
+      final ZsSurface surface = tester.widget(find.byType(ZsSurface));
+      return (surface.fill, surface.border);
+    }
+
+    await tester.pumpWidget(toast());
+    expect(tester.widget<ZsGlass>(find.byType(ZsGlass)).tint, isNull);
+    expect(paint(), (colors.flBgStrong, colors.flBorder));
+    await tester.pumpWidget(toast(tone: ZsToastTone.warn));
+    expect(paint(), (Color.alphaBlend(colors.warnBg, colors.flBgStrong), colors.warn.withValues(alpha: .62)));
+    await tester.pumpWidget(toast(tone: ZsToastTone.error));
+    expect(paint(), (Color.alphaBlend(colors.remBg, colors.flBgStrong), colors.rem.withValues(alpha: .62)));
+  });
+
+  group('the stack header', () {
+    Future<void> header(
+      WidgetTester tester, {
+      int more = 0,
+      VoidCallback? onMore,
+      VoidCallback? onDismissAll,
+      bool skip = false,
+    }) => tester.pumpWidget(
+      zsHost(
+        Center(
+          child: ZsToastStackHeader(more: more, onMore: onMore, onDismissAll: onDismissAll, actionFocusSkip: skip),
+        ),
+        overlay: true,
+        icons: true,
+      ),
+    );
+
+    testWidgets('"N more" and "Dismiss all" are 24 high glass pills, 6 apart, in --text-dim', (tester) async {
+      await header(tester, more: 2, onMore: () {}, onDismissAll: () {});
+      final Finder more = find.text('2 more');
+      final Finder all = find.text('Dismiss all');
+      expect(find.byType(ZsGlass), findsNWidgets(2));
+      for (final ZsGlass glass in tester.widgetList<ZsGlass>(find.byType(ZsGlass))) {
+        expect(glass.fill, ZsGlassFill.strong);
+        expect(glass.blur, ZsGlassBlur.regular);
+      }
+      final Finder pills = find.byType(ZsGlass);
+      expect(tester.getSize(pills.first).height, 24);
+      expect(tester.getTopLeft(pills.last).dx - tester.getTopRight(pills.first).dx, 6);
+      expect(tester.widget<Text>(more).style?.color, ZsColors.night.textDim);
+      expect(tester.widget<Text>(all).style?.fontSize, 11);
+      expect(tester.widget<Text>(all).style?.fontWeight, FontWeight.w500);
+    });
+
+    testWidgets('"N more" needs onMore too', (tester) async {
+      await header(tester, more: 2, onDismissAll: () {});
+      expect(find.textContaining('more'), findsNothing);
+      expect(find.text('Dismiss all'), findsOneWidget);
+    });
+
+    testWidgets('the pills run their callbacks and are buttons; without more or onDismissAll they are gone', (
+      tester,
+    ) async {
+      var mores = 0;
+      var alls = 0;
+      await header(tester, more: 1, onMore: () => mores++, onDismissAll: () => alls++);
+      await tester.tap(find.text('1 more'));
+      await tester.tap(find.bySemanticsLabel('Dismiss all'));
+      expect((mores, alls), (1, 1));
+      await header(tester, onDismissAll: () {});
+      expect(find.textContaining('more'), findsNothing);
+      expect(find.text('Dismiss all'), findsOneWidget);
+      await header(tester, more: 3, onMore: () {});
+      expect(find.text('Dismiss all'), findsNothing);
+    });
+
+    testWidgets('actionFocusSkip keeps the pills out of Tab', (tester) async {
+      await header(tester, more: 1, onMore: () {}, onDismissAll: () {}, skip: true);
+      List<bool> skipped() => <bool>[
+        for (final FocusableActionDetector detector in tester.widgetList(
+          find.descendant(of: find.byType(ZsControlCore), matching: find.byType(FocusableActionDetector)),
+        ))
+          detector.focusNode!.skipTraversal,
+      ];
+      expect(skipped(), <bool>[true, true]);
+      await header(tester, more: 1, onMore: () {}, onDismissAll: () {});
+      expect(skipped(), <bool>[false, false]);
+    });
   });
 
   testWidgets("Undo and × run their callbacks; Undo's tooltip says what it does over its command, × is labelled "

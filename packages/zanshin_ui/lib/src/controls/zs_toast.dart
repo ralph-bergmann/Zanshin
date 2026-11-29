@@ -16,7 +16,8 @@ import 'zs_lerp_builder.dart';
 import 'zs_tooltip.dart';
 
 /// The operation toast's look (DS components/overlays/Toast.{jsx,prompt.md}; overlays.css:4-22): a 36 px
-/// (`--control-lg`) glass pill — `ZsGlass(fill: strong, blur: regular, radius: radiusPill)` — padding 0 5 0 15, gap 8;
+/// (`--control-lg`) glass pill — `ZsGlass(fill: strong, blur: regular, radius: radiusPill)`, warn tinted with
+/// `--warn-bg` and edged in `--warn` at 62 %, error the same with `--rem-bg` / `--rem` — padding 0 5 0 15, gap 8;
 /// the warn or error glyph (md, margin-left −3), [message] in `--type-control` `--text` on one line, ellipsized; the
 /// [actions] as 26 px (`--control-sm`) quiet pills, padding 0 13, margin-left 4, 500 `--text` on `--fl-hover` → hover
 /// `--fl-on` → pressed `--fl-press`, each with its command as tooltip; × a 26 px circle, `ZI.close` xs in `--text-dim`,
@@ -192,6 +193,18 @@ class _ZsToastState extends State<ZsToast> {
         child: ZsGlass(
           fill: ZsGlassFill.strong,
           radius: metrics.radiusPill,
+          // Warn and error are tinted and edged in their tone, so they are noticed; success stays neutral (DS
+          // components/overlays/overlays.css:13-14).
+          tint: switch (tone) {
+            ZsToastTone.success => null,
+            ZsToastTone.warn => colors.warnBg,
+            ZsToastTone.error => colors.remBg,
+          },
+          border: switch (tone) {
+            ZsToastTone.success => null,
+            ZsToastTone.warn => colors.warn.withValues(alpha: .62),
+            ZsToastTone.error => colors.rem.withValues(alpha: .62),
+          },
           // `padding:0 5px 0 15px`; the glyph's `margin-left:-3px` (DS components/overlays/overlays.css:4, :9).
           padding: EdgeInsets.only(left: glyph == null ? 15 : 12, right: 5),
           child: row,

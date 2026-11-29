@@ -38,6 +38,13 @@
   "@progressIndeterminate": {"description": "VoiceOver value of a progress bar without a known fraction."},
   "toastDismiss": "Dismiss",
   "@toastDismiss": {"description": "VoiceOver label of a toast's close (x) button."},
+  "toastMore": "{count, plural, other{{count} more}}",
+  "@toastMore": {
+    "description": "Pill above the stacked toasts while more stay than show: how many are hidden. Shows them all.",
+    "placeholders": {"count": {"type": "int", "example": "2"}}
+  },
+  "toastDismissAll": "Dismiss all",
+  "@toastDismissAll": {"description": "Pill above two or more stacked toasts: closes every toast that stays."},
   "resizePoints": "{number} points",
   "@resizePoints": {
     "description": "VoiceOver value of a panel resize edge: the panel width in points.",

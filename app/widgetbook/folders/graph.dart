@@ -1979,7 +1979,8 @@ class _CardStatesModel extends ChangeNotifier {
 }
 
 /// "Toast / Tones" (Story 10.23): a success with Undo, one with a warning clause, a refusal (warn) and a failure with
-/// Retry, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold.
+/// Retry, then the live host — Replay shows the next of them through a `ShellToastView`, with its motion and hold; the
+/// warning clause and the failure stay and stack.
 class _Toasts extends StatelessWidget {
   const _Toasts({required this.viewModelFactory});
 
@@ -1999,12 +2000,16 @@ class _Toasts extends StatelessWidget {
             children: <Widget>[
               for (var i = 0; i < 4; i++) Builder(builder: (context) => _toastSample(context, i, () {})),
               ZsButton(label: 'Replay', identifier: 'toast-replay', onPressed: model.replay),
+              // Room for the stack: the header, three stacked toasts and the slot.
               SizedBox(
-                height: 80,
+                height: 260,
                 child: ListenableBuilder(
                   listenable: model.toasts,
                   builder: (context, _) => model.toasts.occupied
-                      ? Center(child: ShellToastView(toasts: model.toasts))
+                      ? Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ShellToastView(toasts: model.toasts),
+                        )
                       : const SizedBox.shrink(),
                 ),
               ),
@@ -2032,6 +2037,8 @@ class _ToastsModel extends ChangeNotifier {
     toasts.show(
       ShellToastEntry(
         tone: const <ZsToastTone>[ZsToastTone.success, ZsToastTone.success, ZsToastTone.warn, ZsToastTone.error][i % 4],
+        // The warning clause stays, as the error does: they stack above the slot.
+        stays: i % 4 == 1,
         build: (context, dismiss) => _toastSample(context, i, dismiss),
       ),
     );

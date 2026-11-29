@@ -104,6 +104,7 @@ class HomePageViewModel extends ChangeNotifier {
       toasts.show(
         ShellToastEntry(
           tone: ZsToastTone.error,
+          kind: #projectTrackFailed,
           build: (context, dismiss) => ZsToast(
             tone: ZsToastTone.error,
             message: TextSpan(text: text),

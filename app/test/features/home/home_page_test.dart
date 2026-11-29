@@ -486,6 +486,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('a failed track carries a kind, so a second one replaces the first in the stack', (tester) async {
+    final repos = FakeProjectRepos()..creationTrackable['/r/bad'] = const <String>['main@origin'];
+    final ProjectSession session = await pumpHome(tester, repos: repos);
+    await tester.runAsync(() => session.convert('/r/bad'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    repos.repoAt('/r/bad').trackError = const ZanshinFfiException('jj.invalid_input', 'No such remote bookmark');
+    final VoidCallback track = tester.widget<ZsToast>(find.byType(ZsToast)).actions.single.onPressed;
+    final Finder errors = find.byWidgetPredicate(
+      (widget) => widget is ZsToast && widget.identifier == 'project-toast-track-error',
+    );
+
+    track();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(errors, findsOneWidget);
+    final Element first = tester.element(errors);
+    track();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // The first one fades in place.
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(errors, findsOneWidget, reason: 'the second failed track replaced the first');
+    expect(tester.element(errors), isNot(first));
+    tester.widget<ZsToast>(errors).onDismiss!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('Story 11.22: Track acts on the converted repository even after a switch to another one', (tester) async {
     final repos = FakeProjectRepos()..creationTrackable['/r/two'] = const <String>['main@origin'];
     final ProjectSession session = await pumpHome(tester, repos: repos);

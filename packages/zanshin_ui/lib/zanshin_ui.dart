@@ -50,6 +50,7 @@ export 'src/controls/zs_switch.dart' show ZsSwitch;
 export 'src/controls/zs_text_field.dart' show ZsTextEditingController, ZsTextField, ZsTextFieldSize, zsTextContextMenu;
 export 'src/controls/zs_text_rung.dart' show ZsTextRung;
 export 'src/controls/zs_toast.dart' show ZsToast, ZsToastAction, ZsToastActionFocusSkip, ZsToastTone;
+export 'src/controls/zs_toast_stack_header.dart' show ZsToastStackHeader;
 export 'src/controls/zs_tooltip.dart' show ZsTooltip, ZsTooltipPlacement;
 export 'src/controls/zs_tooltip_bubble.dart' show ZsTooltipBubble;
 export 'src/design/graph_theme.dart' show GraphTheme;

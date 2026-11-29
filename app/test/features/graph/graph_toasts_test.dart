@@ -7,9 +7,13 @@ import 'package:zanshin/src/features/graph/graph_toasts.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/shell/shell_toasts.dart';
+import 'package:zanshin/src/features/sync/remote_sync.dart';
+import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin_core/zanshin_core.dart';
+import 'package:zanshin_settings/zanshin_settings.dart' show RemotePollSetting;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
+import '../../helpers/fake_remote_sync.dart';
 import '../../helpers/icon_registry.dart';
 import '../../helpers/scripted_graph_source.dart';
 import '../../helpers/shell_host.dart';
@@ -20,12 +24,14 @@ const _a = 'ovknlmrozz';
 const _b = 'vruxwmqvzz';
 const _c = 'kxqpsytnzz';
 
-/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2.
-RecordedGraphLayout _layout() => handLayout(
+/// [_a] → [_b] → [_c] (newest first, each the parent of the one before), @ = [_a], prefix lengths 3, 9 and 2, at
+/// [operationId].
+RecordedGraphLayout _layout({String? operationId}) => handLayout(
   <(String, int, int)>[(_a, 2, 0), (_b, 1, 0), (_c, 0, 0)],
   edges: <(int, int)>[(0, 1), (1, 2)],
   workingCopy: 0,
   prefixLengths: <int>[3, 9, 2],
+  operationId: operationId,
 );
 
 /// A fake port: each run writes operation `op<n>` (the head follows) with [born], [abandoned], [warnings] and [at],
@@ -139,9 +145,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  /// The newest toast still showing, as its entry builds it (stacked and slot toasts show side by side).
   ZsToast? shown(WidgetTester tester) {
-    final Iterable<ZsToast> all = tester.widgetList<ZsToast>(find.byType(ZsToast));
-    return toasts.current == null || all.isEmpty ? null : all.last;
+    final Finder view = find.byType(ShellToastView);
+    final ShellToastEntry? current = toasts.current;
+    return current == null || view.evaluate().isEmpty ? null : current.build(tester.element(view), () {});
   }
 
   String? text(WidgetTester tester) => shown(tester)?.message.toPlainText();
@@ -310,6 +318,83 @@ void main() {
     // Story 11.30: a toast carrying jj warnings stays past the hold.
     await tester.pump(const Duration(seconds: 20));
     expect(toasts.current, isNotNull);
+  });
+
+  toastTest('an older warned toast in the stack loses its Undo once a newer own operation exists', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_warning];
+    await run(tester, const GraphAbandon(<String>[_a]));
+    final ShellToastEntry warned = toasts.stack.single;
+    List<String> labels(ShellToastEntry entry) => <String>[
+      for (final ZsToastAction action in entry.build(tester.element(find.byType(ShellToastView)), () {}).actions)
+        action.label,
+    ];
+    expect(labels(warned), <String>['Undo']);
+
+    actions.warnings = const <ZanshinWarning>[];
+    await run(tester, const GraphAbandon(<String>[_c]));
+    expect(toasts.stack, <ShellToastEntry>[warned], reason: 'it still shows');
+    expect(labels(warned), isEmpty);
+    expect(buttons(tester), <String>['Undo'], reason: 'the newer toast has it');
+    expect(find.text('Undo'), findsOneWidget);
+  });
+
+  toastTest('a warned push toast in the stack loses its Undo once the graph lands at a newer own operation', (
+    tester,
+  ) async {
+    final remotes = FakeRemoteSync()
+      ..pushAnswer = (_) => pushResult(
+        <String, List<PushRef>>{
+          'origin': <PushRef>[pushRef('main', status: PushRefStatus.pushed)],
+        },
+        recorded: true,
+        warnings: const <ZanshinWarning>[
+          ZanshinWarning(code: ZanshinWarningCode.pushSigningSkippedImmutable, message: 'Skipped signing 1 commits:'),
+        ],
+      );
+    final sync = SyncModel(sync: remotes, graph: model, toasts: toasts, pollSetting: () => RemotePollSetting.off);
+    await tester.pump();
+    await sync.pushNow(
+      const PushRequest(remotes: <String>['origin'], mode: PushMode.custom, bookmarks: <String>['main']),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(toasts.stack, hasLength(1));
+    expect(find.bySemanticsIdentifier('sync-toast-undo'), findsOneWidget);
+
+    source.respond = (_) => _layout(operationId: 'op1');
+    await run(tester, const GraphAbandon(<String>[_c]));
+    await tester.runAsync(model.reloaded);
+    await tester.pump();
+    expect(model.layout?.operationId, 'op1');
+    expect(find.textContaining('Pushed main to origin'), findsOneWidget, reason: 'the push toast keeps its text');
+    expect(find.bySemanticsIdentifier('sync-toast-undo'), findsNothing);
+    expect(find.text('Undo'), findsOneWidget, reason: "the abandon's toast has it");
+    sync.dispose();
+  });
+
+  toastTest('a second stale failure replaces the first in the stack', (tester) async {
+    source.update = () async => throw const ZanshinFfiException('jj.io_error', 'disk full');
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    final ShellToastEntry first = toasts.current!;
+    expect(first.kind, isNotNull);
+    source.update = () async => throw const ZanshinFfiException('jj.io_error', 'still full');
+    await tester.runAsync(model.updateStale);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(toasts.stack, hasLength(1));
+    expect(toasts.shows(first), isFalse);
+    expect(text(tester), 'Updating the working copy failed — still full');
+  });
+
+  toastTest('a disposed binding hides every toast of its that still shows', (tester) async {
+    actions.warnings = const <ZanshinWarning>[_warning];
+    await run(tester, const GraphAbandon(<String>[_a]));
+    await run(tester, const GraphAbandon(<String>[_c]));
+    expect(toasts.stack, hasLength(2));
+    binding.dispose();
+    expect(toasts.stack, isEmpty, reason: 'their Undo would run on a disposed model');
+    binding = GraphToasts(model, toasts);
   });
 
   toastTest('Story 11.30: a success without warnings leaves after the hold; a warn-only toast stays', (tester) async {

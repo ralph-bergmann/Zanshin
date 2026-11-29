@@ -200,6 +200,17 @@ void main() {
       expect(toasts.current?.tone, ZsToastTone.error);
     });
 
+    test('a failed start carries a kind, so a second one replaces the first in the stack', () async {
+      final ProjectFiles project = files();
+      fail = const ProcessException('/usr/bin/open', <String>[], 'denied');
+      await project.reveal('src');
+      final ShellToastEntry first = toasts.current!;
+      expect(first.kind, isNotNull);
+      await project.reveal('src');
+      expect(toasts.stack, hasLength(1), reason: 'the second failed start replaced the first');
+      expect(toasts.shows(first), isFalse);
+    });
+
     test('a custom program under ~/ is found from HOME', () async {
       final String subl = fakeProgram('subl');
       await settings.update((s) => s.copyWith.general(editor: '~/bin/subl {file}'));
