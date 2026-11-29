@@ -606,12 +606,13 @@ class _Editor extends StatelessWidget {
     final TextStyle code = CodeStyleScope.of(context);
     final TextStyle style = code.copyWith(color: colors.text);
     final strut = StrutStyle.fromTextStyle(code, forceStrutHeight: true);
-    final String text = page.text.text;
+    final _ConfigEditingController controller = page.text;
+    final String text = controller.text;
     final int lines = '\n'.allMatches(text).length + 1;
     final TextRange? marked = page.markedRange;
     final int? errorLine = marked == null ? null : page.parse?.line;
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
-    page.text.mark = marked;
+    controller.mark = marked;
     final TextStyle gutter = style.copyWith(color: colors.textFaint);
     return LayoutBuilder(
       builder: (context, box) {
@@ -687,7 +688,7 @@ class _Editor extends StatelessWidget {
                                 child: Material(
                                   type: MaterialType.transparency,
                                   child: TextField(
-                                    controller: page.text,
+                                    controller: controller,
                                     focusNode: page.focus,
                                     decoration: null,
                                     style: style,

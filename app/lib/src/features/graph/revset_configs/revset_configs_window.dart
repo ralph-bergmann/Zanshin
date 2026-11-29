@@ -180,8 +180,8 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     _unbind();
     _windows.setCloseHandler(_windowKey, null);
     _removeGuard?.call();
-    if (_asking case final _Discard asking when !asking.result.isCompleted) {
-      asking.result.complete(true);
+    if (_asking case _Discard(:final result) when !result.isCompleted) {
+      result.complete(true);
     }
     _copiedTimer?.cancel();
     draft.dispose();
@@ -375,8 +375,9 @@ class RevsetConfigsWindowController extends ChangeNotifier {
     if (asking.confirmed) {
       draft.reset(_settings.value.graph);
     }
-    if (!asking.result.isCompleted) {
-      asking.result.complete(asking.confirmed);
+    final Completer<bool> result = asking.result;
+    if (!result.isCompleted) {
+      result.complete(asking.confirmed);
     }
   }
 

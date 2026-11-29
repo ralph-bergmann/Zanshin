@@ -113,8 +113,10 @@ class UndoTimelineModel extends ChangeNotifier {
   }
 
   /// The operation [operation]'s description after [prefix] names.
-  Operation? _restoredBy(Operation operation, String prefix) =>
-      operation.description.startsWith(prefix) ? _byId(operation.description.substring(prefix.length).trim()) : null;
+  Operation? _restoredBy(Operation operation, String prefix) {
+    final String description = operation.description;
+    return description.startsWith(prefix) ? _byId(description.substring(prefix.length).trim()) : null;
+  }
 
   Operation? _byId(String? id) {
     for (final Operation operation in _operations) {

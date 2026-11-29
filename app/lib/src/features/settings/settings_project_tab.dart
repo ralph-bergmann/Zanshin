@@ -31,15 +31,16 @@ String immutableCountText(AppLocalizations s, RevsetCount count) {
 
 /// The Immutable commits row's summary of [heads] in words (DS ImmutablePage.jsx `zsImmSummary`).
 String immutableSummary(AppLocalizations s, ImmutableHeads heads) {
-  final bool all = immutableBuiltins.every(heads.builtins.contains);
+  final Set<String> builtins = heads.builtins;
+  final bool all = immutableBuiltins.every(builtins.contains);
   final names = <String>[
     if (all)
       s.settingsImmutableSummaryDefault
     else ...<String>[
-      if (heads.builtins.contains(immutableBuiltins.first)) s.settingsImmutableSummaryTrunk,
-      if (heads.builtins.contains(immutableBuiltins[1])) s.settingsImmutableSummaryTags,
-      if (heads.builtins.contains(immutableBuiltins[2])) s.settingsImmutableSummaryRemoteBookmarks,
-      if (heads.builtins.contains(immutableBuiltins[3])) s.settingsImmutableSummaryRemoteTags,
+      if (builtins.contains(immutableBuiltins.first)) s.settingsImmutableSummaryTrunk,
+      if (builtins.contains(immutableBuiltins[1])) s.settingsImmutableSummaryTags,
+      if (builtins.contains(immutableBuiltins[2])) s.settingsImmutableSummaryRemoteBookmarks,
+      if (builtins.contains(immutableBuiltins[3])) s.settingsImmutableSummaryRemoteTags,
     ],
     if (heads.others) s.settingsImmutableSummaryOthers,
     ...heads.bookmarks,
@@ -50,7 +51,7 @@ String immutableSummary(AppLocalizations s, ImmutableHeads heads) {
   }
   final String text = names.join(', ');
   // Only a localized label is capitalized, never a bookmark name (nor jj's default, which starts with "jj").
-  final bool labelFirst = !all && (heads.builtins.isNotEmpty || heads.others || heads.bookmarks.isEmpty);
+  final bool labelFirst = !all && (builtins.isNotEmpty || heads.others || heads.bookmarks.isEmpty);
   return labelFirst ? text[0].toUpperCase() + text.substring(1) : text;
 }
 
@@ -259,7 +260,8 @@ class _RemoteDefaultRow extends StatelessWidget {
     final String? name = tomlStringValue(value?.value);
     final bool single = value == null || (name != null && !name.contains(':') && !name.contains('*'));
     final String? shown = value == null ? resolved.firstOrNull : name;
-    final options = <String>[...vm.remotes, if (shown != null && !vm.remotes.contains(shown)) shown];
+    final List<String> remotes = vm.remotes;
+    final options = <String>[...remotes, if (shown != null && !remotes.contains(shown)) shown];
     final ZsColors colors = ZsColors.of(context);
     return SettingsRow(
       label: label,
@@ -283,7 +285,7 @@ class _RemoteDefaultRow extends StatelessWidget {
                   ZsSelectOption<String>(
                     value: remote,
                     // jj doesn't rewrite git.fetch / git.push when the remote goes.
-                    label: vm.remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
+                    label: remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
                     mono: true,
                   ),
               ],

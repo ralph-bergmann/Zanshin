@@ -318,8 +318,10 @@ class _Body extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final done = model.phase == PushSheetPhase.done;
     final List<String> remotes = model.chosen;
-    final bool hasTags = model.rows.any((key) => key.kind == PushRefKind.tag);
+    final List<PushRowKey> rows = model.rows;
+    final bool hasTags = rows.any((key) => key.kind == PushRefKind.tag);
     final bool signOnPush = model.config.signOnPush;
+    final List<String> emptyRemotes = model.emptyRemotes;
     final PushSignPlan? signPlan = model.signPlan;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -366,17 +368,17 @@ class _Body extends StatelessWidget {
                   for (final PushRowKey key in _resultRows(model)) _ResultRow(model: model, row: key),
                 ],
               )
-            else if (model.rows.isNotEmpty)
+            else if (rows.isNotEmpty)
               _List(
                 children: <Widget>[
-                  for (final PushRowKey key in model.rows) _Row(model: model, row: key, onRename: onRename),
+                  for (final PushRowKey key in rows) _Row(model: model, row: key, onRename: onRename),
                 ],
               ),
           ],
         ),
         if (model.change != null && !done) _ChangeRow(model: model, name: name, nameFocus: nameFocus),
-        if (!done && model.emptyRemotes.isNotEmpty)
-          _Note(text: strings.pushSheetEmptyRemotes(model.emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
+        if (!done && emptyRemotes.isNotEmpty)
+          _Note(text: strings.pushSheetEmptyRemotes(emptyRemotes.join(', ')), identifier: 'push-empty-remotes'),
         if (!done && model.phase == PushSheetPhase.ready && model.empty && remotes.isNotEmpty)
           _Quiet(
             text: switch ((
@@ -523,11 +525,12 @@ class _Row extends StatelessWidget {
       }
     }
 
-    final bool multi = model.chosen.length > 1;
+    final List<String> chosen = model.chosen;
+    final bool multi = chosen.length > 1;
     // Story 11.22 (I3): why naming the row is refused shows in every mode; the mode's own skip (the same on every remote
     // it skips on) is a quieter line, only while ticking would still push the row.
     final bool refused = !sent && explicit != null;
-    final String? skipRemote = model.chosen.where((remote) => model.skippedOn(row, remote) != null).firstOrNull;
+    final String? skipRemote = chosen.where((remote) => model.skippedOn(row, remote) != null).firstOrNull;
     final PushRefusal? skipped = skipRemote == null ? null : model.skippedOn(row, skipRemote);
     final id = 'push-row-${row.kind.name}-${row.name}';
     final PushAllow? inlineAllow = !multi && rejection != null ? _inlineAllow(model, rejection) : null;
@@ -839,10 +842,11 @@ class _Rejection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<PushAllow?> flags = rejection.reasonKinds.map(PushAllow.of).toList();
-    final bool allowed = flags.every((flag) => flag != null && model.allowed.contains(flag));
+    final Set<PushAllow> allowedFlags = model.allowed;
+    final bool allowed = flags.every((flag) => flag != null && allowedFlags.contains(flag));
     final open = <PushAllow>[
       for (final PushAllow? flag in flags)
-        if (flag != null && !model.allowed.contains(flag)) flag,
+        if (flag != null && !allowedFlags.contains(flag)) flag,
     ];
     final bool hard = flags.contains(null);
     return Column(

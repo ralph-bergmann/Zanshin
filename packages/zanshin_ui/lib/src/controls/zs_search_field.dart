@@ -137,7 +137,8 @@ class _SearchFieldBody extends StatelessWidget {
     final ZsMotion motion = ZsMotion.of(context);
     final appearance = ZsAppearance.of(context);
     final bool inactive = appearance.inactive;
-    final bool hasFocus = field.focus.hasFocus || forced.contains(WidgetState.focused);
+    final FocusNode focus = field.focus;
+    final bool hasFocus = focus.hasFocus || forced.contains(WidgetState.focused);
     final bool focused = hasFocus && !inactive;
     final bool hover = (field.hovered || forced.contains(WidgetState.hovered)) && !inactive;
     final _SearchLook look = (
@@ -161,7 +162,7 @@ class _SearchFieldBody extends StatelessWidget {
         onExit: field.exit,
         child: GestureDetector(
           excludeFromSemantics: true,
-          onTap: field.focus.requestFocus,
+          onTap: focus.requestFocus,
           child: Focus(
             canRequestFocus: false,
             skipTraversal: true,
@@ -210,7 +211,7 @@ class _SearchFieldBody extends StatelessWidget {
                                 type: MaterialType.transparency,
                                 child: TextField(
                                   controller: field.controller,
-                                  focusNode: field.focus,
+                                  focusNode: focus,
                                   undoController: field.undo,
                                   decoration: null,
                                   style: style,

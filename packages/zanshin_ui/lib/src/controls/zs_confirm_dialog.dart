@@ -3,6 +3,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../l10n/zs_localizations.dart';
 import '../design/zs_colors.dart';
 import '../design/zs_metrics.dart';
 import '../design/zs_type.dart';
@@ -113,6 +114,7 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
+    final ZsLocalizations strings = zsStrings(context);
     final String? cmd = widget.cmd;
     final Widget? body = widget.body;
     final ZsConfirmDialog dialog = widget;
@@ -183,13 +185,13 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
                       Expanded(
                         child: destructive
                             ? Text(
-                                zsStrings(context).confirmShortcutHint,
+                                strings.confirmShortcutHint,
                                 style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
                               )
                             : const SizedBox.shrink(),
                       ),
                       ZsButton(
-                        label: widget.cancelLabel ?? zsStrings(context).confirmCancel,
+                        label: widget.cancelLabel ?? strings.confirmCancel,
                         size: ZsButtonSize.md,
                         focusNode: _nodes.cancel,
                         onPressed: () => dialog.busy ? null : dialog.onCancel(),

@@ -1073,8 +1073,9 @@ class _RenderMenuDot extends RenderBox {
   void paint(PaintingContext context, Offset offset) {
     final Offset centre = offset + size.center(Offset.zero);
     final Color? ringColor = _ring;
+    final Canvas canvas = context.canvas;
     if (ringColor != null) {
-      context.canvas.drawCircle(
+      canvas.drawCircle(
         centre,
         _side / 2 + _ringWidth / 2,
         Paint()
@@ -1083,6 +1084,6 @@ class _RenderMenuDot extends RenderBox {
           ..color = ringColor,
       );
     }
-    context.canvas.drawCircle(centre, _side / 2, Paint()..color = _color);
+    canvas.drawCircle(centre, _side / 2, Paint()..color = _color);
   }
 }

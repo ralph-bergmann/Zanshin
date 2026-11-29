@@ -101,12 +101,14 @@ class ZsShadowStack {
 
   /// Interpolates part by part; a part only one side has fades in or out.
   factory ZsShadowStack.lerp(ZsShadowStack a, ZsShadowStack b, double t) {
-    final int count = math.max(a.parts.length, b.parts.length);
+    final List<ZsShadow> aParts = a.parts;
+    final List<ZsShadow> bParts = b.parts;
+    final int count = math.max(aParts.length, bParts.length);
     return ZsShadowStack(<ZsShadow>[
       for (var i = 0; i < count; i++)
         ZsShadow.lerp(
-          i < a.parts.length ? a.parts[i] : b.parts[i]._clear,
-          i < b.parts.length ? b.parts[i] : a.parts[i]._clear,
+          i < aParts.length ? aParts[i] : bParts[i]._clear,
+          i < bParts.length ? bParts[i] : aParts[i]._clear,
           t,
         ),
     ]);

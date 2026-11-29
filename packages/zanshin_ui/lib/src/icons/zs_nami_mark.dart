@@ -198,6 +198,7 @@ class RenderZsNamiMark extends RenderBox {
       }
     }
     final ZsColors colors = _colors;
+    final Color gold400 = colors.gold400;
     canvas
       ..drawRRect(
         shape,
@@ -216,8 +217,8 @@ class RenderZsNamiMark extends RenderBox {
             center: const Alignment(0, .2),
             radius: .7,
             colors: <Color>[
-              colors.gold400.withValues(alpha: _glow),
-              colors.gold400.withValues(alpha: 0),
+              gold400.withValues(alpha: _glow),
+              gold400.withValues(alpha: 0),
             ],
           ).createShader(tile),
       );

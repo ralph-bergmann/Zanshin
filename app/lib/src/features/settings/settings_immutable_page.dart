@@ -47,9 +47,11 @@ class SettingsImmutablePage extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final ImmutableHeads heads = vm.immutableHeads;
+    final List<String> bookmarks = heads.bookmarks;
     void write(ImmutableHeads next) => unawaited(vm.writeImmutable(next));
     Widget builtin(int index, String label, String hint, String id) {
       final String term = immutableBuiltins[index];
+      final Set<String> builtins = heads.builtins;
       return SettingsRow(
         label: label,
         hint: hint,
@@ -57,9 +59,9 @@ class SettingsImmutablePage extends StatelessWidget {
         child: ZsSwitch(
           label: label,
           identifier: id,
-          value: heads.builtins.contains(term),
+          value: builtins.contains(term),
           onChanged: (on) =>
-              write(heads.copyWith(builtins: <String>{...heads.builtins.where((t) => t != term), if (on) term})),
+              write(heads.copyWith(builtins: <String>{...builtins.where((t) => t != term), if (on) term})),
         ),
       );
     }
@@ -79,7 +81,7 @@ class SettingsImmutablePage extends StatelessWidget {
     final String? remoteBookmarkNames = names(2);
     final choices = <String>[
       for (final String name in vm.bookmarks)
-        if (!heads.bookmarks.contains(name)) name,
+        if (!bookmarks.contains(name)) name,
     ];
     final String expr = heads.compose();
     final RevsetCount? count = vm.immutableCount;
@@ -144,14 +146,13 @@ class SettingsImmutablePage extends StatelessWidget {
                 runSpacing: 6,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  for (final String name in heads.bookmarks)
+                  for (final String name in bookmarks)
                     ZsChip(
                       label: name,
                       kind: ZsChipKind.filter,
                       mono: true,
                       identifier: 'settings-immutable-chip-$name',
-                      onRemove: () =>
-                          write(heads.copyWith(bookmarks: <String>[...heads.bookmarks.where((b) => b != name)])),
+                      onRemove: () => write(heads.copyWith(bookmarks: <String>[...bookmarks.where((b) => b != name)])),
                     ),
                   ZsMenuAnchor(
                     controller: vm.immutableAddMenu,
@@ -163,7 +164,7 @@ class SettingsImmutablePage extends StatelessWidget {
                           label: name,
                           mono: true,
                           identifier: 'settings-immutable-add-$name',
-                          onSelected: () => write(heads.copyWith(bookmarks: <String>[...heads.bookmarks, name])),
+                          onSelected: () => write(heads.copyWith(bookmarks: <String>[...bookmarks, name])),
                         ),
                     ],
                     builder: (context, controller) => ZsChip(

@@ -749,9 +749,11 @@ class _SearchFieldController extends ChangeNotifier {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     // An input method's composition owns its keys (Enter commits the candidate).
-    if (event is KeyUpEvent || (_text.value.isComposingRangeValid && !_text.value.composing.isCollapsed)) {
+    final TextEditingValue value = _text.value;
+    if (event is KeyUpEvent || (value.isComposingRangeValid && !value.composing.isCollapsed)) {
       return KeyEventResult.ignored;
     }
+    final String text = value.text;
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       if (_popup == _Popup.none) {
@@ -781,7 +783,7 @@ class _SearchFieldController extends ChangeNotifier {
       }
       if (_popup != _Popup.none) {
         _list.activate();
-      } else if (_text.text.trim().isNotEmpty) {
+      } else if (text.trim().isNotEmpty) {
         _open(_Popup.suggestions);
       }
       return KeyEventResult.handled;
@@ -802,7 +804,7 @@ class _SearchFieldController extends ChangeNotifier {
       }
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.backspace && _text.text.isEmpty && _scope != GraphSearchScope.any) {
+    if (key == LogicalKeyboardKey.backspace && text.isEmpty && _scope != GraphSearchScope.any) {
       _scope = GraphSearchScope.any;
       _refresh(reset: true);
       return KeyEventResult.handled;
@@ -1139,37 +1141,35 @@ class _MenuList extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final _MenuRow current = field._currentMenuRow;
-    final LogDefaults? defaults = field._model.logDefaults;
-    final ZanshinFfiException? revsetError = field._model.revsetError;
+    final GraphViewModel model = field._model;
+    final LogDefaults? defaults = model.logDefaults;
+    final ZanshinFfiException? revsetError = model.revsetError;
     // The shown variant's request failed: its row says why.
     final ZanshinFfiException? broken = current.kind == _MenuKind.variant ? revsetError : null;
     final String home = field._search.defaultSearch;
     Widget variantRow(String v, {required bool shown}) {
       final ZanshinFfiException? error = shown ? broken : null;
       final String? tag = v == home ? s.graphSearchDefaultTag : null;
+      final String? failure = error == null
+          ? null
+          : s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code);
       return switch (v) {
         revsetDefaultLog => _VariantRow(
           name: _jjLog,
-          detail: error != null
-              ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
-              : (defaults == null || defaults.log == _builtinLog ? s.graphSearchLogDetail : defaults.log),
+          detail: failure ?? (defaults == null || defaults.log == _builtinLog ? s.graphSearchLogDetail : defaults.log),
           mono: !(defaults == null || defaults.log == _builtinLog) && error == null,
           tag: tag,
           danger: error != null,
         ),
         revsetDefaultAll => _VariantRow(
           name: GraphAllView.expression,
-          detail: error != null
-              ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
-              : s.graphSearchAllDetail,
+          detail: failure ?? s.graphSearchAllDetail,
           tag: tag,
           danger: error != null,
         ),
         _ => _VariantRow(
           name: field._variantName(s, v),
-          detail: error != null
-              ? s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code)
-              : field._configText(v),
+          detail: failure ?? field._configText(v),
           nameMono: false,
           mono: error == null,
           tag: tag,
@@ -1268,7 +1268,7 @@ class _MenuList extends StatelessWidget {
             ],
           ),
         ),
-        if (revsetError != null) _ErrorFooter(error: revsetError, expression: field._model.request?.revset ?? ''),
+        if (revsetError != null) _ErrorFooter(error: revsetError, expression: model.request?.revset ?? ''),
       ],
     );
   }
@@ -1376,7 +1376,8 @@ class _SuggestionList extends StatelessWidget {
     final List<GraphSearchRow> rows = field._rows;
     final GraphSearchScope scope = field._scope;
     final String q = field._text.text.trim();
-    final ZanshinFfiException? error = field._model.revsetError;
+    final GraphViewModel model = field._model;
+    final ZanshinFfiException? error = model.revsetError;
     final children = <Widget>[];
     if (suggestions == null) {
       if (rows.isNotEmpty) {
@@ -1445,7 +1446,7 @@ class _SuggestionList extends StatelessWidget {
             ),
           ),
         if (active >= 0 && active < rows.length) _SuggestionFooter(field: field, row: rows[active]),
-        if (error != null) _ErrorFooter(error: error, expression: field._model.request?.revset ?? ''),
+        if (error != null) _ErrorFooter(error: error, expression: model.request?.revset ?? ''),
       ],
     );
   }
@@ -1481,6 +1482,7 @@ class _SuggestionRow extends StatelessWidget {
       case GraphChangeRow(:final GraphSearchChange change, :final GraphChangeMatch how, :final (int, int)? match):
         icon = ZI.change;
         final String subject = change.subject ?? '';
+        final String commitId = change.commitId;
         main = Row(
           spacing: 9,
           children: <Widget>[
@@ -1489,7 +1491,7 @@ class _SuggestionRow extends StatelessWidget {
             if (change.key.isNotEmpty) _ChangeId(change.key, change.prefixLength),
             if (how == GraphChangeMatch.hash)
               Text(
-                change.commitId.substring(0, math.min(8, change.commitId.length)),
+                commitId.substring(0, math.min(8, commitId.length)),
                 style: ZsType.id.copyWith(color: colors.textFaint),
               ),
             Flexible(
@@ -1514,14 +1516,15 @@ class _SuggestionRow extends StatelessWidget {
         }
         // DS search-suggestions.card.html: "Lena · 2d".
         final int? ts = change.timestampMs;
+        final GraphViewModel model = field._model;
         final String byline = <String>[
           ?graphAuthorShort(change.authorName),
           if (ts != null)
             graphRelativeDate(
               s,
               ts,
-              nowMs: field._model.now.value,
-              utcOffsetMinutes: field._model.layout?.utcOffsetMinutes ?? 0,
+              nowMs: model.now.value,
+              utcOffsetMinutes: model.layout?.utcOffsetMinutes ?? 0,
             ),
         ].join(' · ');
         if (byline.isNotEmpty) {
@@ -1791,7 +1794,8 @@ class _ErrorFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final RevsetSpan? span = error.revsetError?.span;
+    final RevsetErrorDetail? detail = error.revsetError;
+    final RevsetSpan? span = detail?.span;
     final TextStyle code = ZsType.id.copyWith(color: colors.textMuted);
     final List<InlineSpan> parts;
     if (span == null || expression.isEmpty) {
@@ -1822,7 +1826,7 @@ class _ErrorFooter extends StatelessWidget {
           spacing: 4,
           children: <Widget>[
             Text(
-              error.revsetError?.message ?? error.context ?? error.code,
+              detail?.message ?? error.context ?? error.code,
               style: ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.3, color: colors.rem),
             ),
             if (expression.isNotEmpty)

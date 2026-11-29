@@ -116,19 +116,20 @@ final class StackInput {
 /// working-copy code is one of the three with at most one [workingCopyThis], every parent count is
 /// ≥ 0, and every request node lies in [0, n).
 void validateStackInput(StackInput stacks, int n) {
-  if (stacks.immutable.length != n ||
-      stacks.parentCount.length != n ||
-      stacks.hasRef.length != n ||
-      stacks.workingCopy.length != n) {
+  final Uint8List immutable = stacks.immutable;
+  final Int32List parentCount = stacks.parentCount;
+  final Uint8List hasRef = stacks.hasRef;
+  final Uint8List workingCopy = stacks.workingCopy;
+  if (immutable.length != n || parentCount.length != n || hasRef.length != n || workingCopy.length != n) {
     throw LayoutContractException(
       'V5',
-      'stack facts of ${stacks.immutable.length}, ${stacks.parentCount.length}, ${stacks.hasRef.length} and '
-          '${stacks.workingCopy.length} entries for $n nodes',
+      'stack facts of ${immutable.length}, ${parentCount.length}, ${hasRef.length} and '
+          '${workingCopy.length} entries for $n nodes',
     );
   }
   var self = -1;
   for (var i = 0; i < n; i++) {
-    final int code = stacks.workingCopy[i];
+    final int code = workingCopy[i];
     if (code > workingCopyThis) {
       throw LayoutContractException('V5', 'node $i: working-copy code $code is unknown');
     }
@@ -138,8 +139,8 @@ void validateStackInput(StackInput stacks, int n) {
       }
       self = i;
     }
-    if (stacks.parentCount[i] < 0) {
-      throw LayoutContractException('V5', 'node $i: parent count ${stacks.parentCount[i]} is negative');
+    if (parentCount[i] < 0) {
+      throw LayoutContractException('V5', 'node $i: parent count ${parentCount[i]} is negative');
     }
   }
   for (final (name, nodes) in [

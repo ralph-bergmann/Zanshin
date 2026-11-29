@@ -10,6 +10,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import 'graph_layout.dart';
+import 'graph_metrics.dart';
 import 'vertical_layout.dart';
 
 const _dayMs = 86400000;
@@ -30,7 +31,8 @@ class GraphDayAxis {
     if (layout.mode != GraphMode.free || days == 0 || layout.nodeCount == 0) {
       return empty;
     }
-    final double h = vertical.metrics.cardHeight;
+    final GraphMetrics metrics = vertical.metrics;
+    final double h = metrics.cardHeight;
     final int off = layout.utcOffsetMinutes;
     final int? root = layout.rootIndex;
     final values = <int>[];
@@ -47,7 +49,7 @@ class GraphDayAxis {
           ? vertical.topOfRow(layout.bucketLastRowOf(b - 1))
           : root != null
           ? vertical.top(root)
-          : lo + h + vertical.metrics.gapY;
+          : lo + h + metrics.gapY;
       final double g = (floor + lo + h) / 2;
       final double y = math.min(g, last - minLabelGap);
       if (prevYear != year) {

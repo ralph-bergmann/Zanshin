@@ -323,11 +323,10 @@ class RepoGraphSource implements GraphSource {
       _log.severe('the layout engine refused the topology: $error');
       throw layoutContractFailure(error);
     }
-    final layout = BackendGraphLayout(reply.topology, reply.grid, utcOffsetMinutes: request.utcOffsetMin);
-    _extraOperationIds
-        .putIfAbsent(reply.topology.operationId, () => <String>{})
-        .addAll(reply.topology.extraOperationIds);
-    return GraphLoad(layout, warnings: reply.topology.warnings, precondition: handle.lastPrecondition);
+    final GraphTopologyView topology = reply.topology;
+    final layout = BackendGraphLayout(topology, reply.grid, utcOffsetMinutes: request.utcOffsetMin);
+    _extraOperationIds.putIfAbsent(topology.operationId, () => <String>{}).addAll(topology.extraOperationIds);
+    return GraphLoad(layout, warnings: topology.warnings, precondition: handle.lastPrecondition);
   }
 
   @override

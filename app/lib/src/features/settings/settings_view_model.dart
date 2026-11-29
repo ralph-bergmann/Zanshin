@@ -801,8 +801,9 @@ class RepoSettingsReads implements SettingsRepoReads {
 
   @override
   Future<RevsetCounts> revsetCounts(List<String> expressions, {required int cap}) async {
-    final String operation = (await _repo.handle.opLog(limit: 1)).first.id;
-    return _repo.handle.revsetCounts(operation, expressions, cap: cap);
+    final RepoHandle handle = _repo.handle;
+    final String operation = (await handle.opLog(limit: 1)).first.id;
+    return handle.revsetCounts(operation, expressions, cap: cap);
   }
 
   @override

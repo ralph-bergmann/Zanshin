@@ -189,14 +189,14 @@ List<ZsMenuEntry> _entriesOf(ProjectCapsule capsule, AppLocalizations strings, Z
   final String open = capsule.project.path;
   return <ZsMenuEntry>[
     ZsMenuHeader(strings.capsuleRecent),
-    for (final (int i, ProjectEntry project) in capsule.recent.indexed)
+    for (final (int i, ProjectEntry project && ProjectEntry(:ProjectStatus? status)) in capsule.recent.indexed)
       ZsMenuItem(
         label: project.name,
         checked: project.path == open,
         radio: true,
         strong: project.path == open,
-        dot: project.status?.colorIn(colors),
-        dotLabel: project.status?.labelIn(strings),
+        dot: status?.colorIn(colors),
+        dotLabel: status?.labelIn(strings),
         cmd: project.bookmark ?? ProjectCapsule.noBookmark,
         onSelected: () => capsule.onOpen(project.path),
         identifier: 'project-menu-recent-$i',

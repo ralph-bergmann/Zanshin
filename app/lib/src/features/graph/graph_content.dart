@@ -101,19 +101,20 @@ class GraphContent extends ChangeNotifier {
           return;
         }
         _queued = null;
+        final GraphLayout layout = next.layout;
         final ids = <String>{
           for (final int node in next.nodes)
             // The root card shows `root()` and never waits for content.
-            if (node != next.layout.rootIndex &&
-                next.layout.contentOf(node) == null &&
-                !_cache.containsKey(next.layout.commitIdOf(node)))
-              next.layout.commitIdOf(node),
+            if (node != layout.rootIndex &&
+                layout.contentOf(node) == null &&
+                !_cache.containsKey(layout.commitIdOf(node)))
+              layout.commitIdOf(node),
         };
         if (ids.isEmpty) {
           continue;
         }
         try {
-          final Map<String, GraphCommitContent> page = await _fetch(next.layout.operationId, ids.toList());
+          final Map<String, GraphCommitContent> page = await _fetch(layout.operationId, ids.toList());
           if (!_disposed && _queued == null) {
             _cache.addAll(page);
             notifyListeners();

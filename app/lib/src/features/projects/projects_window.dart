@@ -298,7 +298,10 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
   }
 
   /// The end of every parent: past the last member.
-  int get _end => _registry.value.projects.length + _registry.value.groups.length;
+  int get _end {
+    final ProjectsSettings registry = _registry.value;
+    return registry.projects.length + registry.groups.length;
+  }
 
   /// The destination as typed, made absolute (Claude's proposal; the window has no working directory a shell would
   /// resolve it against): a leading `~` is the home folder, and a relative path lies in the home folder.
@@ -1088,6 +1091,7 @@ class _Sidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppWindowActions? windows = this.windows;
+    final AppLocalizations strings = context.l10n;
     return SizedBox(
       width: ProjectsWindow.sidebarWidth,
       child: Column(
@@ -1101,13 +1105,13 @@ class _Sidebar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 1,
               children: <Widget>[
-                _NavRow(icon: ZI.folderOpen, label: context.l10n.projectsTitle, current: true),
+                _NavRow(icon: ZI.folderOpen, label: strings.projectsTitle, current: true),
                 // The Settings… row's tooltip (DS ui_kits/desktop/dialogs.jsx:39).
                 ZsTooltip(
-                  message: context.l10n.projectsSettingsTooltip,
+                  message: strings.projectsSettingsTooltip,
                   child: _NavRow(
                     icon: ZI.settings,
-                    label: context.l10n.settingsEllipsis,
+                    label: strings.settingsEllipsis,
                     onPressed: windows == null ? null : () => unawaited(windows.openSettings()),
                     identifier: 'projects-settings',
                   ),
@@ -1179,54 +1183,57 @@ class _Header extends StatelessWidget {
   final bool narrow;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 12,
-    children: <Widget>[
-      SizedBox(
-        width: narrow ? ProjectsWindow.searchNarrowWidth : ProjectsWindow.searchWidth,
-        child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          includeSemantics: false,
-          onKeyEvent: controller._searchKey,
-          child: ZsSearchField(
-            controller: controller._search,
-            focusNode: controller._searchFocus,
-            placeholder: context.l10n.projectsSearchPlaceholder,
-            identifier: 'projects-search',
-            onChanged: controller._searchChanged,
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: <Widget>[
+        SizedBox(
+          width: narrow ? ProjectsWindow.searchNarrowWidth : ProjectsWindow.searchWidth,
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            includeSemantics: false,
+            onKeyEvent: controller._searchKey,
+            child: ZsSearchField(
+              controller: controller._search,
+              focusNode: controller._searchFocus,
+              placeholder: strings.projectsSearchPlaceholder,
+              identifier: 'projects-search',
+              onChanged: controller._searchChanged,
+            ),
           ),
         ),
-      ),
-      ZsButton(
-        label: context.l10n.projectsAddDirectory,
-        variant: ZsButtonVariant.primary,
-        size: ZsButtonSize.md,
-        icon: ZI.plus,
-        identifier: 'projects-add-directory',
-        onPressed: () => unawaited(controller._chooseDirectory(View.of(context).viewId)),
-      ),
-      ZsButton(
-        label: context.l10n.projectsClone,
-        size: ZsButtonSize.md,
-        icon: ZI.cloud,
-        iconOnly: narrow,
-        identifier: 'projects-clone',
-        // While a clone runs its form stays as it is.
-        onPressed: controller._cloneBusy ? null : controller._toggleCloneForm,
-      ),
-      ZsButton(
-        label: context.l10n.projectsNewGroup,
-        variant: ZsButtonVariant.ghost,
-        size: ZsButtonSize.md,
-        icon: ZI.folderPlus,
-        iconOnly: true,
-        identifier: 'projects-new-group',
-        onPressed: () => controller._startNewGroup(parent: controller._newGroupParent),
-      ),
-    ],
-  );
+        ZsButton(
+          label: strings.projectsAddDirectory,
+          variant: ZsButtonVariant.primary,
+          size: ZsButtonSize.md,
+          icon: ZI.plus,
+          identifier: 'projects-add-directory',
+          onPressed: () => unawaited(controller._chooseDirectory(View.of(context).viewId)),
+        ),
+        ZsButton(
+          label: strings.projectsClone,
+          size: ZsButtonSize.md,
+          icon: ZI.cloud,
+          iconOnly: narrow,
+          identifier: 'projects-clone',
+          // While a clone runs its form stays as it is.
+          onPressed: controller._cloneBusy ? null : controller._toggleCloneForm,
+        ),
+        ZsButton(
+          label: strings.projectsNewGroup,
+          variant: ZsButtonVariant.ghost,
+          size: ZsButtonSize.md,
+          icon: ZI.folderPlus,
+          iconOnly: true,
+          identifier: 'projects-new-group',
+          onPressed: () => controller._startNewGroup(parent: controller._newGroupParent),
+        ),
+      ],
+    );
+  }
 }
 
 /// The inline clone form under the header: the URL, the destination, Choose…, Cancel, Clone and, while a clone runs,
@@ -1572,6 +1579,7 @@ class _IdentityFooter extends StatelessWidget {
     final String? missing = identity.missingPhrase;
     final String? name = identity.name;
     final String? email = identity.email;
+    final AppLocalizations strings = context.l10n;
     final TextStyle text = ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textMuted);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1586,7 +1594,7 @@ class _IdentityFooter extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 6,
             children: <Widget>[
-              Text(ZsType.caps(context.l10n.identityCaption), style: ZsType.capsLabel.copyWith(color: colors.textDim)),
+              Text(ZsType.caps(strings.identityCaption), style: ZsType.capsLabel.copyWith(color: colors.textDim)),
               if (missing == null && name != null && email != null)
                 Row(
                   spacing: 8,
@@ -1630,7 +1638,7 @@ class _IdentityFooter extends StatelessWidget {
               else ...<Widget>[
                 Text(missing ?? '', style: text),
                 if (onSettings case final VoidCallback open)
-                  ZsLink(label: context.l10n.setIdentity, onPressed: open, identifier: 'projects-identity-settings'),
+                  ZsLink(label: strings.setIdentity, onPressed: open, identifier: 'projects-identity-settings'),
               ],
             ],
           ),

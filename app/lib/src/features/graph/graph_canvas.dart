@@ -303,19 +303,25 @@ _CanvasInputs _inputsOf(GraphCanvas canvas) => (
 
 bool _scrolling(ScrollController controller) => controller.hasClients && controller.position.isScrollingNotifier.value;
 
-bool _laidOut(ScrollController controller) =>
-    controller.hasClients && controller.position.hasViewportDimension && controller.position.hasPixels;
+bool _laidOut(ScrollController controller) {
+  if (!controller.hasClients) {
+    return false;
+  }
+  final ScrollPosition position = controller.position;
+  return position.hasViewportDimension && position.hasPixels;
+}
 
 /// The edges of [transition]'s born card in its `to`, when it grows (the viewport's rule: a key new in `from` grown
 /// out of an anchor `from` shows).
 Set<int> _bornEdgesOf(GraphTransition transition) {
   final GraphLayout layout = transition.to;
   final String? key = transition.born;
+  final GraphLayout from = transition.from;
   final bool grows =
       key != null &&
-      transition.from.indexOfKey(key) == null &&
+      from.indexOfKey(key) == null &&
       transition.anchor != null &&
-      transition.from.placeOfKey(transition.anchor!) != null;
+      from.placeOfKey(transition.anchor!) != null;
   final int? born = grows ? layout.placeOfKey(key) : null;
   if (born == null) {
     return const <int>{};
@@ -590,11 +596,13 @@ class _CanvasController extends ChangeNotifier {
       });
     }
     // A reveal or an anchor jump corrects the offset without notifying its listeners.
+    final GraphViewOptions oldOptions = old.options;
+    final GraphViewOptions options = inputs.options;
     if (newLayout ||
         !identical(old.reveal, inputs.reveal) ||
         !identical(old.content, inputs.content) ||
-        old.options.cardWidth != inputs.options.cardWidth ||
-        old.options.detailedCards != inputs.options.detailedCards ||
+        oldOptions.cardWidth != options.cardWidth ||
+        oldOptions.detailedCards != options.detailedCards ||
         old.insets != inputs.insets) {
       _scheduleContent();
     }
@@ -786,8 +794,9 @@ class _CanvasController extends ChangeNotifier {
       return;
     }
     String? key = local != null && area != null && area.contains(local) ? _viewport.keyAt(drag.pointer) : null;
-    final int? node = key == null ? null : _inputs.layout.indexOfKey(key);
-    if (key == drag.payload?.key || (node != null && _inputs.layout.isStackNode(node))) {
+    final GraphLayout layout = _inputs.layout;
+    final int? node = key == null ? null : layout.indexOfKey(key);
+    if (key == drag.payload?.key || (node != null && layout.isStackNode(node))) {
       key = null;
     }
     drag.hover(key);
@@ -843,9 +852,10 @@ class _CanvasController extends ChangeNotifier {
     _updateFocus();
     _syncPeek();
     // A card menu suppresses the gap callout; a card under the pointer takes the hover from a gap.
-    if (_inputs.cards.menuOpen.value != null) {
+    final GraphCardController cards = _inputs.cards;
+    if (cards.menuOpen.value != null) {
       _closeGap();
-    } else if (_inputs.cards.hovered.value != null && _gapHover.value != null) {
+    } else if (cards.hovered.value != null && _gapHover.value != null) {
       _setGapHover(null, null);
     }
   }
@@ -853,12 +863,13 @@ class _CanvasController extends ChangeNotifier {
   /// The focus set of the hovered key in this layout (cached per key and layout), and the dim toward it.
   void _updateFocus() {
     final String? key = _inputs.cards.hovered.value;
-    final int? node = key == null ? null : _inputs.layout.indexOfKey(key);
+    final GraphLayout layout = _inputs.layout;
+    final int? node = key == null ? null : layout.indexOfKey(key);
     if (node != null) {
-      if (key != _focusKey || !identical(_focusLayout, _inputs.layout)) {
-        _focus = graphFocusSet(_inputs.layout, node);
+      if (key != _focusKey || !identical(_focusLayout, layout)) {
+        _focus = graphFocusSet(layout, node);
         _focusKey = key;
-        _focusLayout = _inputs.layout;
+        _focusLayout = layout;
       }
       _dim.forward();
     } else {
@@ -891,8 +902,9 @@ class _CanvasController extends ChangeNotifier {
         _peekTimer?.cancel();
         _peekTimerKey = key;
         // A stack opens its member list instead of the peek, sooner (Story 10.17).
-        final int? node = _inputs.layout.indexOfKey(key);
-        final bool stack = node != null && _inputs.layout.isStackNode(node);
+        final GraphLayout layout = _inputs.layout;
+        final int? node = layout.indexOfKey(key);
+        final bool stack = node != null && layout.isStackNode(node);
         _peekTimer = Timer(stack ? _motion.delayStackList : _motion.delayPeek, _openPeek);
       }
     } else if (!body || _peekKey != null) {
@@ -1016,9 +1028,10 @@ class _CanvasController extends ChangeNotifier {
   /// The expanded run whose bracket is hot: a member hovered, or the bracket itself.
   int? _hotRun() {
     final String? hovered = _inputs.cards.hovered.value;
-    final int? node = hovered == null ? null : _inputs.layout.indexOfKey(hovered);
-    final int? run = node == null ? null : _inputs.layout.runOf(node);
-    if (run != null && _inputs.layout.stackNodeOf(run) == null) {
+    final GraphLayout layout = _inputs.layout;
+    final int? node = hovered == null ? null : layout.indexOfKey(hovered);
+    final int? run = node == null ? null : layout.runOf(node);
+    if (run != null && layout.stackNodeOf(run) == null) {
       return run;
     }
     return _bracketRun.value;
@@ -1284,16 +1297,18 @@ class _CanvasController extends ChangeNotifier {
       final inner = RRect.fromRectAndRadius(r, radius);
       final double ring = 6 * size;
       final double line = 2 * size;
+      final Color liveRing = c.accentLiveRing;
+      final Color liveLine = c.accentLiveLine;
       canvas
         ..drawDRRect(
           RRect.fromRectAndRadius(r.inflate(ring), Radius.circular(metrics.radius + ring)),
           inner,
-          Paint()..color = c.accentLiveRing.withValues(alpha: c.accentLiveRing.a * fade),
+          Paint()..color = liveRing.withValues(alpha: liveRing.a * fade),
         )
         ..drawDRRect(
           RRect.fromRectAndRadius(r.inflate(line), Radius.circular(metrics.radius + line)),
           inner,
-          Paint()..color = c.accentLiveLine.withValues(alpha: c.accentLiveLine.a * fade),
+          Paint()..color = liveLine.withValues(alpha: liveLine.a * fade),
         );
     }
   }
@@ -1352,8 +1367,9 @@ class _CanvasController extends ChangeNotifier {
     if (report == null || _disposed) {
       return;
     }
-    final int? at = _inputs.layout.workingCopyIndex;
-    final Rect? card = at == null ? null : _viewport.cardRectOf(_inputs.layout.keyOf(at));
+    final GraphLayout layout = _inputs.layout;
+    final int? at = layout.workingCopyIndex;
+    final Rect? card = at == null ? null : _viewport.cardRectOf(layout.keyOf(at));
     final Rect? area = _viewport.unobscured?.deflate(8);
     GraphDirection? direction;
     if (card != null && area != null && !card.overlaps(area)) {
@@ -1375,12 +1391,13 @@ class _CanvasController extends ChangeNotifier {
 
   void _paintPulse(Canvas canvas, Offset origin, VerticalLayout rows, GraphMetrics metrics, Color accent) {
     final String? key = _pulseKey;
-    final int? node = key == null ? null : _inputs.layout.placeOfKey(key);
+    final GraphLayout layout = _inputs.layout;
+    final int? node = key == null ? null : layout.placeOfKey(key);
     if (node == null || !_pulse.isAnimating) {
       return;
     }
     final Rect card = Rect.fromLTWH(
-      metrics.x(_inputs.layout.colOf(node)),
+      metrics.x(layout.colOf(node)),
       rows.top(node),
       metrics.cardWidth,
       metrics.cardHeight,
@@ -1535,7 +1552,7 @@ class _Canvas extends StatelessWidget {
     final int? sourceNode = dragged is GraphChangeDrag ? layout.placeOfKey(dragged.key) : null;
     final String? dragTarget = dragging ? drag.target : null;
     // After layout: the layout, the insets or the size may have moved @ in or out of view.
-    SchedulerBinding.instance.addPostFrameCallback((_) => c._measureDirection());
+    final SchedulerBinding scheduler = SchedulerBinding.instance..addPostFrameCallback((_) => c._measureDirection());
     final GraphMinimapSource? minimap = inputs.minimapSource;
     if (minimap != null) {
       final frame = GraphMinimapFrame(
@@ -1548,7 +1565,7 @@ class _Canvas extends StatelessWidget {
         horizontal: c._horizontal,
       );
       // After this frame: the minimap is a sibling slot, which must not rebuild while this one builds.
-      SchedulerBinding.instance.addPostFrameCallback((_) {
+      scheduler.addPostFrameCallback((_) {
         if (!c._disposed && identical(c._inputs.minimapSource, minimap)) {
           minimap.publish(frame);
         }
@@ -1587,6 +1604,7 @@ class _Canvas extends StatelessWidget {
                   dim: dim,
                 );
                 final ZsMotion motion = c._motion;
+                final Curve easeState = motion.easeState;
                 final Duration? elapsed = c._transitionElapsed;
                 final double ms = (elapsed?.inMicroseconds ?? 0) / 1000;
                 // The edge layer: hidden while the cards glide, then fading back (Story 10.20).
@@ -1594,7 +1612,7 @@ class _Canvas extends StatelessWidget {
                     ? 1
                     : elapsed < motion.durFlip
                     ? 0
-                    : motion.easeState.transform(
+                    : easeState.transform(
                         clampDouble((ms - motion.durFlip.inMilliseconds) / motion.durSlide.inMilliseconds, 0, 1),
                       );
                 // The born card's edges draw in on their own, except under reduce motion.
@@ -1603,7 +1621,7 @@ class _Canvas extends StatelessWidget {
                     : c._bornEdges;
                 final double drawn = born == null
                     ? 1
-                    : motion.easeState.transform(
+                    : easeState.transform(
                         clampDouble(
                           (ms - graphBornEdgeDelay.inMilliseconds) / graphBornEdgeDraw.inMilliseconds,
                           0,
@@ -1628,6 +1646,7 @@ class _Canvas extends StatelessWidget {
                   leftInset: leftInset,
                   accent: accent,
                 );
+                final String? selectedKey = cards.selected.value;
 
                 return GraphViewport(
                   layout: inputs.layout,
@@ -1638,7 +1657,7 @@ class _Canvas extends StatelessWidget {
                   horizontalController: c._horizontal,
                   controller: c._viewport,
                   insets: inputs.insets,
-                  selectedKey: cards.selected.value,
+                  selectedKey: selectedKey,
                   hoveredKey: hoveredKey,
                   pinnedKeys: <String>{?menu, ?c._peekKey, ?c._pulseKey, ?dragSource, ?dragTarget},
                   opacityOf: (focus == null || dim == 0) && pending.isEmpty && sourceNode == null
@@ -1647,7 +1666,7 @@ class _Canvas extends StatelessWidget {
                             (node == sourceNode ? graphDragSourceOpacity : 1) *
                             (pending.contains(node) ? disabledOpacity : 1) *
                             (focus == null || focus[node] != 0 ? 1 : 1 - .6 * dim),
-                  anchorKey: anchorHint ?? cards.selected.value,
+                  anchorKey: anchorHint ?? selectedKey,
                   reveal: inputs.reveal,
                   onUserPan: c._userPanned,
                   paintBackground: axis.paintGuides,
@@ -1829,11 +1848,15 @@ class _BracketLayer extends StatelessWidget {
     if (!_laidOut(c._vertical) || !_laidOut(c._horizontal)) {
       return const SizedBox.shrink();
     }
-    final Offset shift = c._inputs.insets.topLeft - Offset(c._horizontal.offset, c._vertical.offset);
-    final size = Size(c._horizontal.position.viewportDimension, c._vertical.position.viewportDimension);
+    final _CanvasInputs inputs = c._inputs;
+    final ScrollController horizontal = c._horizontal;
+    final ScrollController vertical = c._vertical;
+    final ValueNotifier<int?> bracketRun = c._bracketRun;
+    final Offset shift = inputs.insets.topLeft - Offset(horizontal.offset, vertical.offset);
+    final size = Size(horizontal.position.viewportDimension, vertical.position.viewportDimension);
     final Rect view = Offset.zero & size;
     final int? hot = c._hotRun();
-    final GraphLayout layout = c._inputs.layout;
+    final GraphLayout layout = inputs.layout;
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
@@ -1845,11 +1868,11 @@ class _BracketLayer extends StatelessWidget {
               child: MouseRegion(
                 opaque: false,
                 hitTestBehavior: HitTestBehavior.translucent,
-                onEnter: (_) => c._bracketRun.value = run,
+                onEnter: (_) => bracketRun.value = run,
                 onExit: (_) => c._leaveBracket(run),
               ),
             ),
-            if (run == hot && c._inputs.onCollapseStack != null)
+            if (run == hot && inputs.onCollapseStack != null)
               if (layout.runMembersOf(run) case final List<int> members)
                 Positioned(
                   left: strip.left + 12 - 10,
@@ -1860,7 +1883,7 @@ class _BracketLayer extends StatelessWidget {
                   child: _CollapseButton(
                     key: ValueKey<String>('graph-stack-collapse-${layout.keyOf(members.first)}'),
                     count: members.length,
-                    onEnter: () => c._bracketRun.value = run,
+                    onEnter: () => bracketRun.value = run,
                     onPressed: () => c._collapseStack(run),
                   ),
                 ),
@@ -1891,6 +1914,7 @@ class _GapLayer extends StatelessWidget {
     }
     final GraphGap gap = gaps.gaps[open];
     final ValueChanged<GraphGapTarget>? show = onShowGap;
+    final _CanvasInputs inputs = c._inputs;
     return CustomSingleChildLayout(
       delegate: _GapCalloutLayout(point: point + c._planeShift, area: area),
       child: MouseRegion(
@@ -1899,9 +1923,9 @@ class _GapLayer extends StatelessWidget {
         child: _GapFade(
           key: ValueKey<int>(open),
           child: GraphGapCallout(
-            layout: c._inputs.layout,
+            layout: inputs.layout,
             gap: gap,
-            content: c._inputs.content,
+            content: inputs.content,
             hidden: c._gapHidden,
             onShow: show == null ? null : () => c._showGap(gap, show),
           ),
@@ -1923,26 +1947,27 @@ class _DropMenuLayer extends StatelessWidget {
     final _CanvasController c = controller;
     final String? target = drag.target;
     final List<GraphDropRow>? rows = drag.rows;
-    final Rect? card = target == null ? null : c._viewport.cardRectOf(target);
-    final Rect? area = c._viewport.unobscured;
+    final GraphViewportController viewport = c._viewport;
+    final Rect? card = target == null ? null : viewport.cardRectOf(target);
+    final Rect? area = viewport.unobscured;
     if (!drag.menuOpen || rows == null || rows.isEmpty || card == null || area == null) {
       c._menuRect = null;
       return const SizedBox.shrink();
     }
     final Size size = graphDropMenuGeometry(rows, above: false, rowStep: ZsMetrics.of(context).rowStep).size;
-    final ({Offset topLeft, bool above}) place = graphDropMenuPlacement(card, size, area);
+    final (:Offset topLeft, :bool above) = graphDropMenuPlacement(card, size, area);
     c
-      .._menuRect = place.topLeft & size
-      .._menuAbove = place.above;
+      .._menuRect = topLeft & size
+      .._menuAbove = above;
     final Widget menu = GraphDropMenu(
       key: ValueKey<String>('graph-drop-menu-$target'),
       rows: rows,
       highlight: drag.highlight,
-      above: place.above,
+      above: above,
     );
     return Positioned(
-      left: place.topLeft.dx,
-      top: place.topLeft.dy,
+      left: topLeft.dx,
+      top: topLeft.dy,
       child: IgnorePointer(child: menu),
     );
   }
@@ -1960,16 +1985,18 @@ class _PeekLayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final _CanvasController c = controller;
     final _CanvasInputs inputs = c._inputs;
-    final int? node = inputs.layout.indexOfKey(cardKey);
-    final Rect? card = c._viewport.cardRectOf(cardKey);
-    final Rect? area = c._viewport.unobscured;
+    final GraphLayout layout = inputs.layout;
+    final GraphViewportController viewport = c._viewport;
+    final int? node = layout.indexOfKey(cardKey);
+    final Rect? card = viewport.cardRectOf(cardKey);
+    final Rect? area = viewport.unobscured;
     if (node == null || card == null || area == null) {
       return const SizedBox.shrink();
     }
     final GraphCardController cards = inputs.cards;
-    if (inputs.layout.isStackNode(node)) {
+    if (layout.isStackNode(node)) {
       return GraphStackPopover(
-        layout: inputs.layout,
+        layout: layout,
         node: node,
         card: card,
         area: area,
@@ -1994,9 +2021,9 @@ class _PeekLayer extends StatelessWidget {
                 // The drift on leaving points back at the card.
                 drift: card.right + 8 + graphPeekWidth > area.right ? 4 : -4,
                 child: GraphPeek(
-                  data: GraphCardData.of(inputs.layout, node, content: inputs.content),
+                  data: GraphCardData.of(layout, node, content: inputs.content),
                   nowMs: cards.now.value,
-                  operationId: inputs.layout.operationId,
+                  operationId: layout.operationId,
                 ),
               ),
             ),
@@ -2017,8 +2044,9 @@ class _TipLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Rect? card = controller._viewport.cardRectOf(cardKey);
-    final Rect? area = controller._viewport.unobscured;
+    final GraphViewportController viewport = controller._viewport;
+    final Rect? card = viewport.cardRectOf(cardKey);
+    final Rect? area = viewport.unobscured;
     if (card == null || area == null) {
       return const SizedBox.shrink();
     }

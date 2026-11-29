@@ -176,16 +176,19 @@ class _SkeletonBar extends StatelessWidget {
   final double? radius;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: Size(width ?? 0, height),
-    painter: _SkeletonPainter(
-      sweep: sweep,
-      base: ZsColors.of(context).skeleton,
-      high: ZsColors.of(context).skeletonHi,
-      radius: radius ?? ZsMetrics.of(context).radiusXs,
-      motion: ZsMotion.of(context).motion,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return CustomPaint(
+      size: Size(width ?? 0, height),
+      painter: _SkeletonPainter(
+        sweep: sweep,
+        base: colors.skeleton,
+        high: colors.skeletonHi,
+        radius: radius ?? ZsMetrics.of(context).radiusXs,
+        motion: ZsMotion.of(context).motion,
+      ),
+    );
+  }
 }
 
 /// The sweep's band at [t] of one sweep over a bar of [size]: twice the bar's width (`background-size:200%`), its

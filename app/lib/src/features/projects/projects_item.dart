@@ -207,12 +207,16 @@ ProjectsPlacement registryPlacement(
   ProjectsSettings registry, {
   ProjectsItem? moving,
 }) {
-  final ProjectsItem? parent = point.parent?.content;
+  final TreeSliverNode<ProjectsItem>? parentNode = point.parent;
+  final ProjectsItem? parent = parentNode?.content;
   final String? group = parent is ProjectsGroupItem ? parent.group.id : null;
   final List<String> members = registryMembers(registry, group)..remove(moving?.id);
-  final List<TreeSliverNode<ProjectsItem>> siblings = point.parent?.children ?? roots;
-  bool counts(TreeSliverNode<ProjectsItem> node) =>
-      node.content is! ProjectsNewGroupItem && node.content.id != moving?.id && members.contains(node.content.id);
+  final List<TreeSliverNode<ProjectsItem>> siblings = parentNode?.children ?? roots;
+  bool counts(TreeSliverNode<ProjectsItem> node) {
+    final ProjectsItem content = node.content;
+    return content is! ProjectsNewGroupItem && content.id != moving?.id && members.contains(content.id);
+  }
+
   for (int i = point.index; i < siblings.length; i++) {
     if (counts(siblings[i])) {
       return (group: group, index: members.indexOf(siblings[i].content.id));

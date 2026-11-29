@@ -3,7 +3,7 @@
 import 'dart:async';
 import 'dart:io' show FileSystemException;
 
-import 'package:zanshin_settings/zanshin_settings.dart' show FileMask, SettingsChange, SettingsStore;
+import 'package:zanshin_settings/zanshin_settings.dart' show FileMask, GeneralSettings, SettingsChange, SettingsStore;
 
 // File masks (design `Inspector Extras Study.html` §4): one app-wide list of IntelliJ-style masks in
 // `general.fileMasks`; ticked ones hide matching rows from the inspector's and the operation view's file lists.
@@ -120,7 +120,10 @@ extension FileMaskEdits on SettingsStore {
 
   void _editMasks(SettingsChange<List<FileMask>> edit) => unawaited(
     update(
-      (s) => s.copyWith(general: s.general.copyWith(fileMasks: edit(s.general.fileMasks))),
+      (s) {
+        final GeneralSettings general = s.general;
+        return s.copyWith(general: general.copyWith(fileMasks: edit(general.fileMasks)));
+      },
     ).onError<FileSystemException>((_, _) {}),
   );
 }

@@ -454,10 +454,11 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     // As a card: a detached box gets no onExit, so its hover is given back after this frame.
     final GraphCardController controller = _controller;
     final String key = _data.key;
-    if (controller.hovered.value == key) {
+    final ValueNotifier<String?> hovered = controller.hovered;
+    if (hovered.value == key) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (!controller.isDisposed && controller.hovered.value == key && !attached) {
-          controller.hovered.value = null;
+        if (!controller.isDisposed && hovered.value == key && !attached) {
+          hovered.value = null;
         }
       });
     }

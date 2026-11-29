@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart' show SelectionArea;
 import 'package:zanshin_core/zanshin_core.dart';
 import 'package:zanshin_settings/zanshin_settings.dart'
     show
+        AppSettings,
         DiffFileListSetting,
         DiffLayoutSetting,
         DiffWhitespaceSetting,
@@ -782,8 +783,9 @@ class InspectorViewModel extends ChangeNotifier {
       return;
     }
     final ({Set<HunkKey> keys, bool mode}) pick = _partialOf(path);
-    if (!pick.keys.remove(part)) {
-      pick.keys.add(part);
+    final Set<HunkKey> keys = pick.keys;
+    if (!keys.remove(part)) {
+      keys.add(part);
     }
     _setPartial(path, pick);
   }
@@ -1165,7 +1167,8 @@ class InspectorViewModel extends ChangeNotifier {
 
   void _settingsChanged() {
     var changed = false;
-    final GeneralSettings general = settings.value.general;
+    final AppSettings current = settings.value;
+    final GeneralSettings general = current.general;
     final DiffLayoutSetting layout = general.diffLayout;
     if (layout != _layout) {
       _layout = layout;
@@ -1183,7 +1186,7 @@ class InspectorViewModel extends ChangeNotifier {
       changed = true;
     }
     // Another window (or a reset) moved a split.
-    final LayoutSettings layoutSettings = settings.value.layout;
+    final LayoutSettings layoutSettings = current.layout;
     final ({double narrow, double wide}) sizes = (
       narrow: layoutSettings.inspectorFilesHeight,
       wide: layoutSettings.inspectorFilesWidth,
@@ -1334,9 +1337,10 @@ class InspectorViewModel extends ChangeNotifier {
     if (pick == null || shape == null) {
       return;
     }
-    if (pick.keys.isEmpty && !pick.mode) {
+    final Set<HunkKey> keys = pick.keys;
+    if (keys.isEmpty && !pick.mode) {
       _partial.remove(path);
-    } else if (pick.keys.containsAll(shape.sections) && (pick.mode || !shape.modeChange)) {
+    } else if (keys.containsAll(shape.sections) && (pick.mode || !shape.modeChange)) {
       _partial.remove(path);
       _picked.add(path);
     }
@@ -1366,8 +1370,8 @@ class InspectorViewModel extends ChangeNotifier {
     }
     final paragraphs = <String>[
       for (final String paragraph in paragraphsOf(composerFields))
-        if (keep != null && paragraph.characters.length > keep)
-          '${paragraph.characters.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
+        if (paragraph.characters case final chars when keep != null && chars.length > keep)
+          '${chars.take(keep)}…' // l10n-ignore: the ellipsis of a cut message
         else
           paragraph,
     ];
@@ -2172,6 +2176,7 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
     final int shown = widget.shown.clamp(0, full.length);
     final int prefix = widget.prefix.clamp(0, shown);
     final String? subscript = widget.subscript;
+    final AppLocalizations l10n = context.l10n;
     final Widget text = Text.rich(
       TextSpan(
         style: widget.style,
@@ -2217,7 +2222,7 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
         child: CompositedTransformTarget(
           link: _id.link,
           child: ZsTooltip(
-            message: context.l10n.inspectorCopyId,
+            message: l10n.inspectorCopyId,
             cmd: full,
             child: ZsControlCore(
               identifier: widget.identifier,
@@ -2225,15 +2230,15 @@ class _CopyIdState extends State<_CopyId> with SingleTickerProviderStateMixin {
               onActivate: () => _id.copy(
                 full,
                 warmFor: ZsMotion.of(context).durTooltipWarm,
-                copiedText: context.l10n.inspectorIdCopied,
-                failedText: context.l10n.inspectorIdCopyFailed,
+                copiedText: l10n.inspectorIdCopied,
+                failedText: l10n.inspectorIdCopyFailed,
                 view: View.of(context),
                 direction: Directionality.of(context),
               ),
               cursor: SystemMouseCursors.click,
               ring: ZsRingPlacement.outside,
               ringRadius: 3,
-              semantics: SemanticsProperties(button: true, label: full, hint: context.l10n.inspectorCopyIdHint),
+              semantics: SemanticsProperties(button: true, label: full, hint: l10n.inspectorCopyIdHint),
               builder: (context, status) => text,
             ),
           ),
@@ -2957,15 +2962,12 @@ class _Meta extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final TextStyle style = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textDim);
     final Signature? author = entry?.change.author;
-    final String name = switch (author) {
-      final Signature a => a.name.trim().isNotEmpty ? a.name.trim() : a.email.trim(),
-      null =>
-        data.content == null
-            ? ''
-            : data.content!.authorName.trim().isNotEmpty
-            ? data.content!.authorName.trim()
-            : data.content!.authorEmail.trim(),
+    final GraphCommitContent? content = data.content;
+    final (String authorName, String authorEmail) = switch (author) {
+      final Signature a => (a.name.trim(), a.email.trim()),
+      null => content == null ? ('', '') : (content.authorName.trim(), content.authorEmail.trim()),
     };
+    final name = authorName.isNotEmpty ? authorName : authorEmail;
     final int? ts = data.timestampMs;
     final List<({String short, String full, int prefix, String? key})> parents = data.isRoot
         ? const <({String short, String full, int prefix, String? key})>[]
@@ -3985,11 +3987,12 @@ class _Actions extends StatelessWidget {
       );
     }
 
-    final ActionOutcome? squash = model.actions?.squashIntoParent;
+    final ChangeActions? actions = model.actions;
+    final ActionOutcome? squash = actions?.squashIntoParent;
     final ActionRefusal? refusal = squash?.status == ActionStatus.refused ? squash?.refusal : null;
     final String? squashDisabled = refusal == null ? null : refusal.context ?? refusal.code;
     final String squashCommand = GraphSquash(revision: short).command;
-    final ActionOutcome? absorb = model.actions?.absorb;
+    final ActionOutcome? absorb = actions?.absorb;
     final String? absorbDisabled = switch (absorb) {
       ActionOutcome(status: ActionStatus.refused, :final ActionRefusal? refusal) => refusal?.context ?? refusal?.code,
       ActionOutcome(status: ActionStatus.noOp) => strings.inspectorAbsorbNothing,
@@ -4554,6 +4557,7 @@ class _ChangesBody extends StatelessWidget {
       final String? focused = model.focusedPath;
       final bool pickHunks = focused != null && model.previousDiff == null && model.hunkable(focused);
       final GraphViewModel graph = model.graph;
+      final MenuController masks = changes.masks;
       final Widget filesPane = InspectorCheckReveal(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4640,11 +4644,11 @@ class _ChangesBody extends StatelessWidget {
                   FileMasksAnchor(
                     settings: model.settings,
                     paths: <String>[for (final FileChange file in files) file.path],
-                    controller: changes.masks,
+                    controller: masks,
                     builder: (context, open) => FileMasksButton(
                       active: model.fileMasks.activeCount,
                       open: open,
-                      onPressed: () => changes.masks.isOpen ? changes.masks.close() : changes.masks.open(),
+                      onPressed: () => masks.isOpen ? masks.close() : masks.open(),
                     ),
                   ),
                   ZsSegmented<DiffFileListSetting>(
@@ -4742,7 +4746,7 @@ class _ChangesBody extends StatelessWidget {
                 count: masked.length,
                 showing: model.showMasked,
                 onShow: model.toggleShowMasked,
-                onMasks: changes.masks.open,
+                onMasks: masks.open,
                 pickable: model.selectable,
                 picked: model.picksState(masked),
                 onPick: () => model.togglePicks(masked),
@@ -4760,16 +4764,20 @@ class _ChangesBody extends StatelessWidget {
                   // Keyed by the change too: another change's diff of the same path starts at the top and the left.
                   key: ValueKey<String>(data.key),
                   path: previousPath ?? focused,
-                  copyPath: model.files?.absolute(previousPath ?? focused),
-                  lineMenu: switch (model.files) {
-                    final ProjectFiles files => (context, line) => inspectorPathMenu(
-                      context,
-                      files,
-                      path: model.previousDiff?.path ?? focused,
-                      onDisk: files.exists(model.previousDiff?.path ?? focused),
-                      workingCopy: data.isWorkingCopy,
-                      line: line,
-                    ),
+                  copyPath: projectFiles?.absolute(previousPath ?? focused),
+                  lineMenu: switch (projectFiles) {
+                    final ProjectFiles files => (context, line) {
+                      final FileDiff? previous = model.previousDiff;
+                      final String path = previous?.path ?? focused;
+                      return inspectorPathMenu(
+                        context,
+                        files,
+                        path: path,
+                        onDisk: files.exists(path),
+                        workingCopy: data.isWorkingCopy,
+                        line: line,
+                      );
+                    },
                     null => null,
                   },
                   diff: model.focusedDiff ?? model.previousDiff,
@@ -5460,6 +5468,7 @@ class _ComposerBody extends StatelessWidget {
             ),
           ];
     final String subject = InspectorViewModel.draftFrom(model.description ?? '').summary;
+    final Color faint = colors.textFaint;
     final Widget result = Stack(
       key: const ValueKey<String>('inspector-composer-result'),
       children: <Widget>[
@@ -5526,7 +5535,7 @@ class _ComposerBody extends StatelessWidget {
           top: 17,
           width: 1.5,
           height: 16,
-          child: ColoredBox(color: colors.textFaint.withValues(alpha: colors.textFaint.a * .7)),
+          child: ColoredBox(color: faint.withValues(alpha: faint.a * .7)),
         ),
       ],
     );

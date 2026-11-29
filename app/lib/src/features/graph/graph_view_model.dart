@@ -608,11 +608,12 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       }
     }
     var flashed = reached;
-    if (!gap.gap.missing) {
+    final GraphGapTarget target = gap.gap;
+    if (!target.missing) {
       // Those of them from which a target is reached through them.
       flashed = <int>{};
       // A target folded in all() is reached through its stack card.
-      final back = <int>[for (final String key in gap.gap.targets) ?layout.placeOfKey(key)];
+      final back = <int>[for (final String key in target.targets) ?layout.placeOfKey(key)];
       while (back.isNotEmpty) {
         final (:int start, :int end) = layout.childEdges(back.removeLast());
         for (var slot = start; slot < end; slot++) {

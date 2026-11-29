@@ -35,13 +35,14 @@ class NewChangeButton extends StatelessWidget {
         final int? at = layout?.workingCopyIndex;
         final String? parent = at == null ? null : layout!.keyOf(at);
         final bool enabled = parent != null && model.hasActions && model.actionsEnabled;
+        final AppLocalizations strings = context.l10n;
         return ZsTooltip(
-          message: context.l10n.newChangeTooltip,
+          message: strings.newChangeTooltip,
           cmd: at == null
               ? 'jj new' // l10n-ignore: jj command
               : GraphNew(parents: <String>[graphShortId(layout!, at)]).command,
           child: ZsButton(
-            label: context.l10n.newChange,
+            label: strings.newChange,
             variant: ZsButtonVariant.primary,
             size: ZsButtonSize.lg,
             icon: ZI.plus,

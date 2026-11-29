@@ -217,9 +217,10 @@ int diffNewLineOf(Hunk hunk, HunkLine line) {
   if (line.right case final int right) {
     return right;
   }
-  int index = hunk.lines.indexOf(line);
+  final List<HunkLine> lines = hunk.lines;
+  int index = lines.indexOf(line);
   if (index < 0) {
-    index = hunk.lines.indexWhere((l) => l.left != null && l.left == line.left);
+    index = lines.indexWhere((l) => l.left != null && l.left == line.left);
   }
   return diffNewLineAt(hunk, math.max(0, index));
 }
@@ -395,8 +396,9 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
         if (segment.kind != SegmentKind.equal && segment.kind != own) {
           continue;
         }
-        if (segments.isNotEmpty && segments.last.kind == segment.kind) {
-          segments.last = Segment(kind: segment.kind, text: segments.last.text + segment.text);
+        final Segment? previous = segments.lastOrNull;
+        if (previous != null && previous.kind == segment.kind) {
+          segments.last = Segment(kind: segment.kind, text: previous.text + segment.text);
         } else {
           segments.add(segment);
         }
@@ -465,7 +467,8 @@ List<(HunkLine?, HunkLine?)> pairSideBySide(List<HunkLine> lines) {
 
 /// [line]'s shown text: its text without the trailing line break (`\n`, `\r\n` or `\r`).
 String diffLineText(HunkLine line) {
-  final String text = line.text.endsWith('\n') ? line.text.substring(0, line.text.length - 1) : line.text;
+  final String full = line.text;
+  final String text = full.endsWith('\n') ? full.substring(0, full.length - 1) : full;
   return text.endsWith('\r') ? text.substring(0, text.length - 1) : text;
 }
 
@@ -1443,11 +1446,12 @@ class _DiffBodyController extends ChangeNotifier {
     required HunkLinesRead? read,
   }) {
     // The fingerprint ignores line numbers: a reload that only shifts the hunks moves every gap too.
+    final List<Hunk> hunks = now.hunks;
     final bool moved =
         old.leftLineCount != now.leftLineCount ||
-        old.hunks.length != now.hunks.length ||
-        Iterable<int>.generate(now.hunks.length).any(
-          (i) => old.hunks[i].before != now.hunks[i].before || old.hunks[i].after != now.hunks[i].after,
+        old.hunks.length != hunks.length ||
+        Iterable<int>.generate(hunks.length).any(
+          (i) => old.hunks[i].before != hunks[i].before || old.hunks[i].after != hunks[i].after,
         );
     if (old.fingerprint != now.fingerprint || moved) {
       gaps.clear();

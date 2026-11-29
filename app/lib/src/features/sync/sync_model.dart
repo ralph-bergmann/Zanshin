@@ -467,15 +467,16 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       tone: warned ? ZsToastTone.warn : ZsToastTone.success,
       stays: warned,
       build: (context, dismiss) {
+        final List<GitRefUpdate> changedBookmarks = result.changedBookmarks;
         final bool nothing =
-            result.changedBookmarks.isEmpty &&
+            changedBookmarks.isEmpty &&
             result.changedTags.isEmpty &&
             result.mutation.abandonedChangeIds.isEmpty &&
             result.numRewritten == 0;
         final InlineSpan text = TextSpan(
           text: nothing
               ? 'Nothing changed.' // l10n-ignore: jj's text
-              : context.l10n.toastFetched(result.changedBookmarks.length, result.remotes.join(', ')),
+              : context.l10n.toastFetched(changedBookmarks.length, result.remotes.join(', ')),
         );
         return ZsToast(
           tone: warned ? ZsToastTone.warn : ZsToastTone.success,

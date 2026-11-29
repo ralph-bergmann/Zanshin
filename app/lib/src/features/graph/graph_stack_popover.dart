@@ -187,6 +187,7 @@ class _PopoverBody extends StatelessWidget {
     final GraphLayout layout = popover.layout;
     final List<int> members = layout.runMembersOf(layout.runOf(popover.node)!);
     final GraphCardController cards = popover.controller;
+    final ValueNotifier<int> now = cards.now;
     final String key = layout.keyOf(popover.node);
     int memberAt(int row) => members[members.length - 1 - row];
     // A row at the density (DS components/density.css: a fixed height gains the step).
@@ -213,7 +214,7 @@ class _PopoverBody extends StatelessWidget {
                   onExit: rows.exit,
                   child: _StackRow(
                     data: GraphCardData.of(layout, memberAt(row), content: popover.content),
-                    nowMs: cards.now.value,
+                    nowMs: now.value,
                   ),
                 ),
               ),
@@ -264,7 +265,7 @@ class _PopoverBody extends StatelessWidget {
                       child: GraphPeek(
                         key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
                         data: GraphCardData.of(layout, calloutMember, content: popover.content),
-                        nowMs: cards.now.value,
+                        nowMs: now.value,
                         operationId: layout.operationId,
                       ),
                     ),
@@ -343,7 +344,8 @@ class _StackRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final int idLength = data.changeId.length;
+    final String changeId = data.changeId;
+    final int idLength = changeId.length;
     final int prefix = data.prefixLength.clamp(0, idLength);
     final int shown = math.max(prefix, 8).clamp(0, idLength);
     final GraphCommitContent? content = data.content;
@@ -360,14 +362,14 @@ class _StackRow extends StatelessWidget {
               style: ZsType.id.copyWith(color: colors.textFaint),
               children: <InlineSpan>[
                 TextSpan(
-                  text: data.changeId.substring(0, prefix),
+                  text: changeId.substring(0, prefix),
                   style: ZsType.id.copyWith(
                     fontWeight: FontWeight.w700,
                     fontVariations: const <FontVariation>[FontVariation.weight(700)],
                     color: colors.text,
                   ),
                 ),
-                TextSpan(text: data.changeId.substring(prefix, shown)),
+                TextSpan(text: changeId.substring(prefix, shown)),
                 if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
               ],
             ),

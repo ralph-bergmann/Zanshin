@@ -84,7 +84,7 @@ extra_lints:
         - app/widgetbook/folders/**
     # WHY: a repeated `pumpAndSettle` in a test is an action, not a value to keep. A catalogue use case
     # reads each knob once, where it is used. `ZsType` holds only static constants, which cost nothing
-    # to repeat.
+    # to repeat. A chain on `widget` names where the value comes from, and a local for it reads worse.
     prefer_moving_to_variable:
       exclude:
         - "**/test/**"
@@ -92,6 +92,7 @@ extra_lints:
         - app/widgetbook/**
       ignored-targets:
         - ZsType
+        - widget
     # WHY: a test builds its widget tree in helper functions; a widget class per helper adds nothing.
     avoid_returning_widgets:
       exclude:

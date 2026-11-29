@@ -55,14 +55,17 @@ class ProjectStates {
       unawaited(
         _settings
             .update(
-              (s) => s.copyWith(
-                projects: s.projects.copyWith(
-                  projects: <ProjectEntry>[
-                    for (final ProjectEntry e in s.projects.projects)
-                      if (e.path == path && e.stateId == null) e.copyWith(stateId: id) else e,
-                  ],
-                ),
-              ),
+              (s) {
+                final ProjectsSettings projects = s.projects;
+                return s.copyWith(
+                  projects: projects.copyWith(
+                    projects: <ProjectEntry>[
+                      for (final ProjectEntry e in projects.projects)
+                        if (e.path == path && e.stateId == null) e.copyWith(stateId: id) else e,
+                    ],
+                  ),
+                );
+              },
             )
             // The store logs a failed write; the id holds for this session.
             .onError<FileSystemException>((_, _) {}),
@@ -138,7 +141,8 @@ class ProjectStates {
       }
       projects.add(entry.copyWith(stateId: id));
     }
-    final AppSettings next = _settings.value.copyWith(projects: _settings.value.projects.copyWith(projects: projects));
+    final AppSettings current = _settings.value;
+    final AppSettings next = current.copyWith(projects: current.projects.copyWith(projects: projects));
     _settings._notifier.value = next;
     try {
       await _settings._write(next);

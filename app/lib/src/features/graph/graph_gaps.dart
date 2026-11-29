@@ -9,6 +9,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 
 import 'graph_edge_painter.dart';
 import 'graph_layout.dart';
+import 'graph_metrics.dart';
 import 'vertical_layout.dart';
 
 // Hidden history (Story 10.19): the `//` markers on dashed (Indirect) edges, the end stubs of Missing edges, their
@@ -459,12 +460,10 @@ final class _Placer {
     }
   }
 
-  Rect _card(int node) => Rect.fromLTWH(
-    rows.metrics.x(layout.colOf(node)),
-    rows.top(node),
-    rows.metrics.cardWidth,
-    rows.metrics.cardHeight,
-  );
+  Rect _card(int node) {
+    final GraphMetrics metrics = rows.metrics;
+    return Rect.fromLTWH(metrics.x(layout.colOf(node)), rows.top(node), metrics.cardWidth, metrics.cardHeight);
+  }
 
   /// [edge]'s polyline without consecutive equal points, from the parent end.
   Float64List _points(int edge) {
@@ -659,14 +658,15 @@ final class _Placer {
     final double c = clearance;
     final bad = <(double, double)>[];
     final RouteGeometry g = geometry;
+    final Float64List horizontalYs = g.horizontalYs;
     if (!horizontal) {
       final x = x1;
       final double ya = math.min(y1, y2);
       final double yb = math.max(y1, y2);
       // Crossings and T junctions of other edges' horizontal runs.
-      for (int h = _lowerBound(g.horizontalYs, ya - 1); h < g.horizontalYs.length && g.horizontalYs[h] <= yb + 1; h++) {
+      for (int h = _lowerBound(horizontalYs, ya - 1); h < horizontalYs.length && horizontalYs[h] <= yb + 1; h++) {
         if (g.horizontalEdges[h] != edge && x >= g.horizontalLefts[h] - 1 && x <= g.horizontalRights[h] + 1) {
-          final double at = u(x, g.horizontalYs[h]);
+          final double at = u(x, horizontalYs[h]);
           bad.add((at - (c - 1), at + (c - 1)));
         }
       }
@@ -697,7 +697,7 @@ final class _Placer {
           bad.add((at - (c - 1), at + (c - 1)));
         }
       }
-      for (int h = _lowerBound(g.horizontalYs, y - 3); h < g.horizontalYs.length && g.horizontalYs[h] <= y + 3; h++) {
+      for (int h = _lowerBound(horizontalYs, y - 3); h < horizontalYs.length && horizontalYs[h] <= y + 3; h++) {
         if (g.horizontalEdges[h] != edge && g.horizontalLefts[h] <= xb && g.horizontalRights[h] >= xa) {
           final double a = u(g.horizontalLefts[h], y);
           final double b = u(g.horizontalRights[h], y);

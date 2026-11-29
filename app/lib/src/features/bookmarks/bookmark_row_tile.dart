@@ -5,12 +5,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show BookmarkKind, LocalBookmark, RemoteBookmark;
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, BookmarkKind, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
 import '../graph/graph_actions.dart';
 import '../graph/graph_drag.dart';
+import '../graph/graph_view_model.dart' show GraphViewModel;
 import '../graph/project_files.dart' show announceCopied;
 import '../graph/ref_action_tooltips.dart';
 import '../shell/shell_controller.dart';
@@ -96,7 +97,8 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
       final bool inactive = ZsAppearance.of(context).inactive;
       final BookmarkRow row = widget.row;
       final ListModel model = widget.model;
-      final BookmarkKind bookmarkKind = row.bookmark.kind;
+      final Bookmark bookmark = row.bookmark;
+      final BookmarkKind bookmarkKind = bookmark.kind;
       final bool pickable = _pickable(row, model);
       final bool blocked = row.pickable && !pickable;
       final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
@@ -155,17 +157,18 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
           trailing,
         ],
       );
-      final String name = row.bookmark.name;
+      final String name = bookmark.name;
+      final GraphViewModel graph = model.graph;
       // Story 10.10: a local bookmark drags onto the change it should point to (not while the actions are disabled; the
       // stale tooltip stays). Tags never drag.
       final Widget tile = GraphDragSource(
-        drag: model.graph.drag,
+        drag: graph.drag,
         payload: GraphBookmarkDrag(name),
         enabled:
             model.kind == RefKind.bookmark &&
             bookmarkKind is LocalBookmark &&
             graphBookmarkDraggable(name) &&
-            model.graph.actionsEnabled,
+            graph.actionsEnabled,
         child: _RowBox(
           row: row,
           model: model,
@@ -529,11 +532,14 @@ List<ZsMenuEntry> _rowMenu(
 }
 
 /// Why [model]'s verbs cannot run, or null.
-String? _reason(AppLocalizations strings, ListModel model) => model.graph.actionsEnabled
-    ? null
-    : model.graph.stale != null
-    ? strings.staleTitle
-    : strings.bookmarksBusy;
+String? _reason(AppLocalizations strings, ListModel model) {
+  final GraphViewModel graph = model.graph;
+  return graph.actionsEnabled
+      ? null
+      : graph.stale != null
+      ? strings.staleTitle
+      : strings.bookmarksBusy;
+}
 
 /// The row's buttons, in place of the state: icon buttons for New and Delete…, text buttons for Track and Untrack;
 /// each tooltip says what it does over its command, and while the runner cannot run they are disabled with the reason.
@@ -610,14 +616,17 @@ InlineSpan _sub(ZsColors colors, BookmarkRow row, TextStyle mono) {
 }
 
 /// The command [action] of [row] (a [kind] row) runs, as its tooltip and menu row show it.
-String _command(BookmarkRow row, RefKind kind, RefRowAction action) => switch (action) {
-  RefRowAction.newHere => ListModel.newCommand(row),
-  RefRowAction.track => row.trackAction!.command,
-  RefRowAction.delete => switch (kind) {
-    RefKind.bookmark => GraphBookmarkDelete(<String>[row.bookmark.name]).command,
-    RefKind.tag => GraphTagDelete(<String>[row.bookmark.name]).command,
-  },
-};
+String _command(BookmarkRow row, RefKind kind, RefRowAction action) {
+  final Bookmark bookmark = row.bookmark;
+  return switch (action) {
+    RefRowAction.newHere => ListModel.newCommand(row),
+    RefRowAction.track => row.trackAction!.command,
+    RefRowAction.delete => switch (kind) {
+      RefKind.bookmark => GraphBookmarkDelete(<String>[bookmark.name]).command,
+      RefKind.tag => GraphTagDelete(<String>[bookmark.name]).command,
+    },
+  };
+}
 
 /// [action]'s label on [row]'s button and menu row.
 String _actionLabel(AppLocalizations strings, BookmarkRow row, RefRowAction action) => switch (action) {

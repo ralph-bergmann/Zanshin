@@ -184,8 +184,9 @@ class GraphEdgePainter {
 
   /// [edge]'s style under [highlight] (design graph-view.jsx:1104-1108).
   GraphEdgeStyle classify(int edge, GraphEdgeHighlight highlight) {
-    final int parent = geometry.classes.edgeFroms[edge];
-    final int child = geometry.classes.edgeTos[edge];
+    final RouteClasses classes = geometry.classes;
+    final int parent = classes.edgeFroms[edge];
+    final int child = classes.edgeTos[edge];
     final bool lineage = highlight.lineage && _lineage[parent] != 0 && _lineage[child] != 0;
     final Uint8List? focus = highlight.focus;
     final int? hovered = highlight.hoveredNode;

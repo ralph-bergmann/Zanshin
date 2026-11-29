@@ -3,9 +3,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:zanshin_core/zanshin_core.dart' show RouteClasses, RouteGeometry;
+import 'package:zanshin_core/zanshin_core.dart' show RouteClasses, RouteGeometry, RouteMetrics;
 
 import 'graph_layout.dart';
+import 'graph_metrics.dart';
 import 'vertical_layout.dart';
 
 /// A hard invariant every fixture passes (Story 10.1 item 14).
@@ -62,6 +63,7 @@ List<LayoutViolation> checkLayoutInvariants(GraphLayout layout, {VerticalLayout?
   }
   final pairs = <(int, int)>{};
   final PerNodeTops? tops = vertical is PerNodeTops ? vertical : null;
+  final GraphMetrics? metrics = tops?.metrics;
   for (var e = 0; e < layout.edgeCount; e++) {
     final int child = layout.childOf(e);
     final int parent = layout.parentOf(e);
@@ -74,7 +76,7 @@ List<LayoutViolation> checkLayoutInvariants(GraphLayout layout, {VerticalLayout?
     }
     final bool above = tops == null
         ? layout.rowOf(child) >= layout.rowOf(parent) + u
-        : tops.top(child) + tops.metrics.cardHeight + tops.metrics.gapY <= tops.top(parent);
+        : tops.top(child) + metrics!.cardHeight + metrics.gapY <= tops.top(parent);
     if (!above) {
       violations.add(
         LayoutViolation(
@@ -102,7 +104,7 @@ List<LayoutViolation> checkLayoutInvariants(GraphLayout layout, {VerticalLayout?
       final int b = nodes[k];
       final bool apart = tops == null
           ? layout.rowOf(b) - layout.rowOf(a) >= u
-          : tops.top(b) - tops.top(a) >= tops.metrics.cardHeight;
+          : tops.top(b) - tops.top(a) >= metrics!.cardHeight;
       if (!apart) {
         violations.add(
           LayoutViolation(
@@ -315,9 +317,10 @@ RouteReport checkRouteLines({
 RouteReport checkRoutes(RouteGeometry geometry, {required bool gate}) {
   final RouteClasses classes = geometry.classes;
   final int n = classes.nodeRows.length;
-  final double pitch = geometry.metrics.height + geometry.metrics.gapY;
-  final double colW = geometry.metrics.width + geometry.metrics.gapX;
-  final double pad = geometry.metrics.pad;
+  final RouteMetrics metrics = geometry.metrics;
+  final double pitch = metrics.height + metrics.gapY;
+  final double colW = metrics.width + metrics.gapX;
+  final double pad = metrics.pad;
   final lefts = Float64List(n);
   final tops = Float64List(n);
   for (var i = 0; i < n; i++) {
@@ -333,8 +336,8 @@ RouteReport checkRoutes(RouteGeometry geometry, {required bool gate}) {
     slots: classes.slots,
     cardLefts: lefts,
     cardTops: tops,
-    cardWidth: geometry.metrics.width,
-    cardHeight: geometry.metrics.height,
+    cardWidth: metrics.width,
+    cardHeight: metrics.height,
     explained: geometry.behindEdges,
     reportedOverlaps: geometry.sharedEdges,
     gate: gate,

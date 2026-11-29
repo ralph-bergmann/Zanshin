@@ -157,8 +157,9 @@ class GraphDrag extends ChangeNotifier {
     }
     _payload = payload;
     _pointer = global;
-    _alt = HardwareKeyboard.instance.isAltPressed;
-    HardwareKeyboard.instance.addHandler(_onKey);
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    _alt = keyboard.isAltPressed;
+    keyboard.addHandler(_onKey);
     // The mouse's moves and release reach the drag whatever happens to its source (a popover row closes at the start).
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     _routed = true;

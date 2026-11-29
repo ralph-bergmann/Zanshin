@@ -84,7 +84,8 @@ final class FfiBuffer implements ffi.Finalizable {
     if (_freed) {
       throw StateError('FfiBuffer.bytes accessed after dispose()');
     }
-    return _token.ref.ptr.asTypedList(_token.ref.len);
+    final ZanshinBuf token = _token.ref;
+    return token.ptr.asTypedList(token.len);
   }
 
   /// Free the underlying Rust allocation immediately.

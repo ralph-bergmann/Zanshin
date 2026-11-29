@@ -198,7 +198,8 @@ class _NodeRow extends StatelessWidget {
     final int? run = layout.isStackNode(node) ? layout.runOf(node) : null;
     final List<int>? members = run == null ? null : layout.runMembersOf(run);
     final d = GraphCardData.of(layout, members?.last ?? node, content: content);
-    final int idLength = d.changeId.length;
+    final String changeId = d.changeId;
+    final int idLength = changeId.length;
     final int prefix = d.prefixLength.clamp(0, idLength);
     final int shown = math.max(prefix, 8).clamp(0, idLength);
     final String subject = d.content?.subject ?? '';
@@ -212,14 +213,14 @@ class _NodeRow extends StatelessWidget {
               style: ZsType.id.copyWith(color: colors.textDim),
               children: <InlineSpan>[
                 TextSpan(
-                  text: d.changeId.substring(0, prefix),
+                  text: changeId.substring(0, prefix),
                   style: ZsType.id.copyWith(
                     fontWeight: FontWeight.w700,
                     fontVariations: const <FontVariation>[FontVariation.weight(700)],
                     color: colors.text,
                   ),
                 ),
-                TextSpan(text: d.changeId.substring(prefix, shown)),
+                TextSpan(text: changeId.substring(prefix, shown)),
               ],
             ),
           ),

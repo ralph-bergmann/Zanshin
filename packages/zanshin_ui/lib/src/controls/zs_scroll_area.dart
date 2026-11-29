@@ -118,11 +118,13 @@ class _ZsScrollAreaState extends State<ZsScrollArea> {
 }
 
 /// Whether [controller] has a scrollable that can move.
-bool _scrolls(ScrollController? controller) =>
-    controller != null &&
-    controller.hasClients &&
-    controller.position.hasContentDimensions &&
-    controller.position.maxScrollExtent > controller.position.minScrollExtent;
+bool _scrolls(ScrollController? controller) {
+  if (controller == null || !controller.hasClients) {
+    return false;
+  }
+  final ScrollPosition position = controller.position;
+  return position.hasContentDimensions && position.maxScrollExtent > position.minScrollExtent;
+}
 
 /// Whether [controller] had a scrollable to move; without one the key is left to the areas around.
 bool _jump(ScrollController? controller, double delta) {
@@ -686,9 +688,10 @@ class _BarPainter extends CustomPainter {
     final thumb = vertical
         ? Rect.fromLTWH(size.width - _edge - thumbWidth, start, thumbWidth, length)
         : Rect.fromLTWH(start, size.height - _edge - thumbWidth, length, thumbWidth);
+    final Color thumbColor = look.thumb;
     canvas.drawRRect(
       RRect.fromRectAndRadius(thumb, Radius.circular(thumbWidth / 2)),
-      Paint()..color = look.thumb.withValues(alpha: look.thumb.a * look.opacity),
+      Paint()..color = thumbColor.withValues(alpha: thumbColor.a * look.opacity),
     );
   }
 

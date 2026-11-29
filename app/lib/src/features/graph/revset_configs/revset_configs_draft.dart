@@ -152,8 +152,10 @@ class RevsetConfigsDraft extends ChangeNotifier {
   }
 
   /// Replaces rule [index] of the selected configuration with [rule].
-  void setRule(int index, RevsetRule rule) =>
-      edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules.take(index), rule, ...c.rules.skip(index + 1)]));
+  void setRule(int index, RevsetRule rule) => edit((c) {
+    final List<RevsetRule> rules = c.rules;
+    return c.copyWith(rules: <RevsetRule>[...rules.take(index), rule, ...rules.skip(index + 1)]);
+  });
 
   /// Switches rule [index] to [fn]: a fresh rule of [fn] that keeps the negation and, unless [fn] is `mine`, the
   /// value (DS RevsetDialog.jsx `updRule`).
@@ -166,8 +168,10 @@ class RevsetConfigsDraft extends ChangeNotifier {
   }
 
   /// Removes rule [index].
-  void removeRule(int index) =>
-      edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules.take(index), ...c.rules.skip(index + 1)]));
+  void removeRule(int index) => edit((c) {
+    final List<RevsetRule> rules = c.rules;
+    return c.copyWith(rules: <RevsetRule>[...rules.take(index), ...rules.skip(index + 1)]);
+  });
 
   /// Adds an empty rule of [fn] last.
   void addRule(RevsetRuleFunction fn) => edit((c) => c.copyWith(rules: <RevsetRule>[...c.rules, RevsetRule.fresh(fn)]));

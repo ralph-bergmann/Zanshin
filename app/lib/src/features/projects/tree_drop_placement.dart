@@ -72,13 +72,14 @@ TreeInsertionPoint<T> treeInsertionPoint<T>(
   if (location == null) {
     throw ArgumentError.value(target, 'target', 'is not a node of roots');
   }
+  final List<TreeSliverNode<T>> children = target.children;
   return switch (placement) {
     TreeDropPlacement.before => TreeInsertionPoint(
       parent: location.parent,
       index: location.index,
       depth: location.depth,
     ),
-    TreeDropPlacement.after when target.isExpanded && target.children.isNotEmpty => TreeInsertionPoint(
+    TreeDropPlacement.after when target.isExpanded && children.isNotEmpty => TreeInsertionPoint(
       parent: target,
       index: 0,
       depth: location.depth + 1,
@@ -90,7 +91,7 @@ TreeInsertionPoint<T> treeInsertionPoint<T>(
     ),
     TreeDropPlacement.inside => TreeInsertionPoint(
       parent: target,
-      index: target.children.length,
+      index: children.length,
       depth: location.depth + 1,
     ),
   };

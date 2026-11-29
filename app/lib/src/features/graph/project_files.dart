@@ -276,14 +276,15 @@ class ProjectFiles {
       ShellToastEntry(
         tone: ZsToastTone.error,
         kind: ShellToastKind.filesStartFailed,
-        build: (context, dismiss) => ZsToast(
-          tone: ZsToastTone.error,
-          message: TextSpan(
-            text: context.l10n.filesStartFailed(program, reason ?? context.l10n.filesStartNotFound),
-          ),
-          onDismiss: dismiss,
-          identifier: 'files-toast',
-        ),
+        build: (context, dismiss) {
+          final AppLocalizations strings = context.l10n;
+          return ZsToast(
+            tone: ZsToastTone.error,
+            message: TextSpan(text: strings.filesStartFailed(program, reason ?? strings.filesStartNotFound)),
+            onDismiss: dismiss,
+            identifier: 'files-toast',
+          );
+        },
       ),
     );
   }

@@ -28,7 +28,7 @@ StreamSubscription<LogRecord>? _subscription;
 /// — calling it again is a no-op. Call once at startup. Safe to call from any
 /// isolate: `zanshin_log` is handle-free and `tracing`'s subscriber is thread-safe.
 void initLogForwarding({Level level = Level.INFO}) {
-  Logger.root.level = level;
+  final Logger root = Logger.root..level = level;
   if (_subscription != null) {
     return;
   }
@@ -37,7 +37,7 @@ void initLogForwarding({Level level = Level.INFO}) {
   } catch (_) {
     // cdylib not loaded yet — forwardLogRecord degrades to dart:developer.
   }
-  _subscription = Logger.root.onRecord.listen(forwardLogRecord);
+  _subscription = root.onRecord.listen(forwardLogRecord);
 }
 
 /// Detach the forwarding listener. Mainly for tests and clean teardown.

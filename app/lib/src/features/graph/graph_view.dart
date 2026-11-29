@@ -228,10 +228,11 @@ class _GraphViewController extends ChangeNotifier {
     required Size? windowSize,
     required ValueListenable<CalmPhase>? calm,
   }) {
+    final WidgetsBinding binding = WidgetsBinding.instance;
     if (_inactive == true && !inactive) {
       // After this build: the new "now" rebuilds the canvas's day axis; the reload's snapshot takes in what other
       // apps changed in the working copy meanwhile.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      binding.addPostFrameCallback((_) {
         if (!_disposed) {
           _model
             ..refreshNow()
@@ -242,7 +243,7 @@ class _GraphViewController extends ChangeNotifier {
     // A window that turns inactive or changes size closes an open card menu or bookmark popover (Story 10.15); after
     // this build, since the menus close through setState.
     if ((inactive && _inactive == false) || (_windowSize != null && windowSize != _windowSize)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      binding.addPostFrameCallback((_) {
         if (!_disposed) {
           cards.closeMenus();
         }
@@ -313,12 +314,14 @@ class _GraphViewController extends ChangeNotifier {
     if (key == LogicalKeyboardKey.escape) {
       // A click still in its double-click window must not select after Esc.
       cards.cancelClick();
-      if (cards.menuOpen.value != null) {
-        cards.menuOpen.value = null;
+      final ValueNotifier<String?> menuOpen = cards.menuOpen;
+      if (menuOpen.value != null) {
+        menuOpen.value = null;
         return KeyEventResult.handled;
       }
-      if (cards.selected.value != null) {
-        cards.selected.value = null;
+      final ValueNotifier<String?> selected = cards.selected;
+      if (selected.value != null) {
+        selected.value = null;
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -328,6 +331,8 @@ class _GraphViewController extends ChangeNotifier {
     if (!node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
+    final ValueNotifier<String?> focusedCard = cards.focused;
+    final ValueChanged<String>? expandStack = cards.onExpandStack;
     if (key == LogicalKeyboardKey.contextMenu ||
         (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed)) {
       // The keyboard's right-click (Story 10.45): the focused card's menu, anchored at the card.
@@ -335,7 +340,7 @@ class _GraphViewController extends ChangeNotifier {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = cards.focused.value;
+      final String? focused = focusedCard.value;
       final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       final Rect? rect = node == null || layout!.isStackNode(node) ? null : cards.cardRect?.call(focused!);
@@ -350,12 +355,12 @@ class _GraphViewController extends ChangeNotifier {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = cards.focused.value;
+      final String? focused = focusedCard.value;
       final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       if (node != null && layout!.isStackNode(node)) {
         // A stack card expands; it is never selected (Story 10.17).
-        cards.onExpandStack?.call(focused!);
+        expandStack?.call(focused!);
         return KeyEventResult.handled;
       }
       if (focused != null) {
@@ -369,7 +374,7 @@ class _GraphViewController extends ChangeNotifier {
         _pointerFocus = false;
         _focusChanged();
       }
-      final String? focused = cards.focused.value;
+      final String? focused = focusedCard.value;
       final GraphLayout? layout = _model.layout;
       final int? node = focused == null ? null : layout?.indexOfKey(focused);
       final int? run = node == null ? null : layout!.runOf(node);
@@ -382,7 +387,7 @@ class _GraphViewController extends ChangeNotifier {
         return KeyEventResult.handled;
       }
       if (key == LogicalKeyboardKey.arrowRight && layout.isStackNode(node!)) {
-        cards.onExpandStack?.call(focused!);
+        expandStack?.call(focused!);
         return KeyEventResult.handled;
       }
     }
@@ -411,21 +416,22 @@ class _GraphViewController extends ChangeNotifier {
   /// While the graph has focus, the focus card is the selection, else @ (the roving focus rests there, design
   /// question (c)).
   void _focusChanged() {
+    final ValueNotifier<String?> focusedCard = cards.focused;
     if (!focus.hasFocus) {
       _pointerFocus = false;
     }
     // macOS's highlight mode stays traditional under a mouse, so a press must hide the focus card itself.
     if (!focus.hasFocus || _pointerFocus) {
-      cards.focused.value = null;
+      focusedCard.value = null;
       return;
     }
     final GraphLayout? layout = _model.layout;
     final int? at = layout?.workingCopyIndex;
-    final String? current = cards.focused.value;
+    final String? current = focusedCard.value;
     // A folded focus key moves to its stack card (Story 10.17), which is shown and expands on Enter.
     final int? place = current == null ? null : layout?.placeOfKey(current);
     // A cleared selection keeps the focus card where it is, so Esc scrolls nothing.
-    cards.focused.value =
+    focusedCard.value =
         cards.selected.value ??
         (place != null ? layout!.keyOf(place) : null) ??
         (at == null ? null : layout!.keyOf(at));
@@ -558,6 +564,7 @@ class _GraphCaption extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
+    final AppLocalizations l10n = context.l10n;
     if (model.error case final error?) {
       return ZsGlass(
         radius: ZsMetrics.of(context).radiusIsland,
@@ -566,16 +573,16 @@ class _GraphCaption extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             Text(
-              context.l10n.graphLoadFailed(error.code),
+              l10n.graphLoadFailed(error.code),
               style: ZsType.control.copyWith(color: colors.text),
             ),
             const SizedBox(width: 13),
-            ZsButton(label: context.l10n.graphRetry, onPressed: model.retry, identifier: 'graph.retry'),
+            ZsButton(label: l10n.graphRetry, onPressed: model.retry, identifier: 'graph.retry'),
           ],
         ),
       );
     }
-    return Text(context.l10n.graphEmpty, style: ZsType.control.copyWith(color: colors.textMuted));
+    return Text(l10n.graphEmpty, style: ZsType.control.copyWith(color: colors.textMuted));
   }
 }
 
@@ -603,10 +610,9 @@ class _GraphDragGhostLayer extends StatelessWidget {
       final RenderObject? overlay = Overlay.maybeOf(context)?.context.findRenderObject();
       final Offset at =
           (overlay is RenderBox && overlay.hasSize ? overlay.globalToLocal(pointer) : pointer) + graphGhostOffset;
+      final GraphDropRow? row = drag.highlightedRow;
       // A change drag runs only a menu row: no command before the menu (its footer names it).
-      final String? command = drag.highlightedTarget == null || payload is GraphChangeDrag
-          ? null
-          : drag.highlightedRow?.command;
+      final String? command = drag.highlightedTarget == null || payload is GraphChangeDrag ? null : row?.command;
       final String? hint = command != null
           ? null
           : drag.target != null && drag.refusal != null
@@ -645,9 +651,7 @@ class _GraphDragGhostLayer extends StatelessWidget {
                 kind: ZsDragGhostKind.bookmark,
                 label: name,
                 command: command,
-                warning: command != null && (drag.highlightedRow?.backwards ?? false)
-                    ? strings.dragBackwardsWarning
-                    : null,
+                warning: command != null && (row?.backwards ?? false) ? strings.dragBackwardsWarning : null,
                 hint: hint,
                 hideWords: drag.menuOpen || drag.running,
                 muted: drag.overMenu,

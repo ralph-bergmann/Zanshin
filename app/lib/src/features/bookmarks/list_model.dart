@@ -54,16 +54,19 @@ class ListModel extends ChangeNotifier {
   /// `jj new <name>@<remote>`.
   static String newCommand(BookmarkRow row) => _newAction(row, row.bookmark.target!).command;
 
-  static GraphNew _newAction(BookmarkRow row, String target) => GraphNew(
-    revsets: <String>[
-      switch (row.remote) {
-        final String remote => remoteBookmarkSymbol(row.bookmark.name, remote),
-        null => revsetSymbol(row.bookmark.name),
-      },
-    ],
-    // The layout key: a divergent change's nodes are keyed by commit id, not by the change id.
-    revsetTarget: row.key ?? target,
-  );
+  static GraphNew _newAction(BookmarkRow row, String target) {
+    final String name = row.bookmark.name;
+    return GraphNew(
+      revsets: <String>[
+        switch (row.remote) {
+          final String remote => remoteBookmarkSymbol(name, remote),
+          null => revsetSymbol(name),
+        },
+      ],
+      // The layout key: a divergent change's nodes are keyed by commit id, not by the change id.
+      revsetTarget: row.key ?? target,
+    );
+  }
 
   final BookmarkListSource _source;
 

@@ -509,7 +509,7 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
 
   @override
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
-    if (event is PointerScrollEvent && event.scrollDelta.dx != 0 && event.scrollDelta.dy != 0) {
+    if (event case PointerScrollEvent(scrollDelta: Offset(dx: != 0, dy: != 0))) {
       // The viewport sits below both inner Scrollables, so it registers first and wins: a single Scrollable would
       // drop the other axis.
       GestureBinding.instance.pointerSignalResolver.register(event, _scrollBoth);
@@ -563,10 +563,11 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       return;
     }
     final GraphLayout from = last.layout;
-    final card = Size(last.metrics.cardWidth, last.metrics.cardHeight);
+    final GraphMetrics metrics = last.metrics;
+    final EdgeInsets insets = last.insets;
+    final card = Size(metrics.cardWidth, metrics.cardHeight);
     Offset was(int node) =>
-        Offset(last.insets.left + last.metrics.x(from.colOf(node)), last.insets.top + last.vertical.top(node)) -
-        last.scroll;
+        Offset(insets.left + metrics.x(from.colOf(node)), insets.top + last.vertical.top(node)) - last.scroll;
     Offset now(int node) => cardRect(node).topLeft - scroll;
 
     if (t.continues(running) && identical(from, running!.to)) {
@@ -642,9 +643,10 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       return l <= 0 ? (t >= 0 ? 1 : 0) : clampDouble(t / l, 0, 1);
     }
 
+    final Curve easeGlide = motion.easeGlide;
     switch (fx.kind) {
       case _FxKind.glide:
-        final double rest = 1 - motion.easeGlide.transform(part(motion.durFlip));
+        final double rest = 1 - easeGlide.transform(part(motion.durFlip));
         return rest == 0 ? null : (shift: fx.delta * rest, scale: 1, alpha: 1);
       case _FxKind.birth:
         final double b = part(motion.durBirth);
@@ -655,7 +657,7 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
         if (motion.motion == 0) {
           return (shift: Offset.zero, scale: 1, alpha: b);
         }
-        final double rest = 1 - motion.easeGlide.transform(b);
+        final double rest = 1 - easeGlide.transform(b);
         return (
           shift: fx.delta * rest,
           scale: 1 - (1 - graphBirthScale) * rest,
@@ -716,7 +718,7 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     String? key = _anchorKey;
     int? node = key == null ? null : _layout.placeOfKey(key);
     // On screen means in the unobscured area: a card under the chrome gives way to the centre node.
-    if (node != null && !cardRect(node).overlaps(_unobscured.shift(scroll))) {
+    if (node != null && !_unobscured.shift(scroll).overlaps(cardRect(node))) {
       node = null;
     }
     if (node == null) {

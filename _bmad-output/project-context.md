@@ -126,7 +126,7 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `inject_lints: rules:`): every `test/` and `integration_test/` folder is excluded from
   `prefer_match_file_name`, `prefer_moving_to_variable` and `avoid_returning_widgets`,
   `app/widgetbook/folders/` from `prefer_match_file_name`, `app/widgetbook/` from
-  `prefer_moving_to_variable`, which also skips `ZsType` (`ignored-targets`). Outside those folders
+  `prefer_moving_to_variable`, which also skips `ZsType` and `widget` (`ignored-targets`). Outside those folders
   each file is named after its first public class, enum, extension or mixin. Every `extra_lints`
   rule reports a warning.
 - **The lint rules hold for all code (Ralph, 2026-11-29).** The gate's `*-analyze` steps run

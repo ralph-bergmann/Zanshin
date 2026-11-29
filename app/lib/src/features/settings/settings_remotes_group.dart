@@ -415,7 +415,8 @@ class _FormRowState extends State<_FormRow> {
       }
       _form.first.requestFocus();
       if (widget.mode == _Mode.rename) {
-        _form.name.selection = TextSelection(baseOffset: 0, extentOffset: _form.name.text.length);
+        final ZsTextEditingController name = _form.name;
+        name.selection = TextSelection(baseOffset: 0, extentOffset: name.text.length);
       }
     });
   }
@@ -477,19 +478,19 @@ class _FormController extends ChangeNotifier {
   var _disposed = false;
 
   /// The command the fields make for [remote] (none for Add).
-  RemoteOp op(Remote? remote) => switch (mode) {
-    _Mode.add => RemoteAdd(
-      name.text.trim(),
-      url: url.text.trim(),
-      pushUrl: push.text.trim().isEmpty ? null : push.text.trim(),
-    ),
-    _Mode.rename => RemoteRename(remote!.name, name.text.trim()),
-    _Mode.url => RemoteSetUrl(
-      remote!.name,
-      url: _side(url.text, remote.url),
-      pushUrl: _side(push.text, remote.pushUrl ?? remote.url),
-    ),
-  };
+  RemoteOp op(Remote? remote) {
+    final String typedName = name.text.trim();
+    final String typedPush = push.text.trim();
+    return switch (mode) {
+      _Mode.add => RemoteAdd(typedName, url: url.text.trim(), pushUrl: typedPush.isEmpty ? null : typedPush),
+      _Mode.rename => RemoteRename(remote!.name, typedName),
+      _Mode.url => RemoteSetUrl(
+        remote!.name,
+        url: _side(url.text, remote.url),
+        pushUrl: _side(push.text, remote.pushUrl ?? remote.url),
+      ),
+    };
+  }
 
   /// Whether the command for [remote] would change something.
   bool ready(Remote? remote) => switch (op(remote)) {
@@ -588,6 +589,7 @@ class _FormView extends StatelessWidget {
     };
     final RemoteRefusal? refusal = form.refusal;
     final marks = refusal != null;
+    final String typedName = form.name.text.trim();
     final fields = <Widget>[
       ...switch (mode) {
         _Mode.add => <Widget>[
@@ -628,7 +630,7 @@ class _FormView extends StatelessWidget {
             error: marks,
             hint: s.settingsRemoteRenameHint(
               'main@${jjRefSymbol(remote!.name)}', // l10n-ignore: example bookmark
-              'main@${form.name.text.trim().isEmpty ? '…' : jjRefSymbol(form.name.text.trim())}', // l10n-ignore: example bookmark
+              'main@${typedName.isEmpty ? '…' : jjRefSymbol(typedName)}', // l10n-ignore: example bookmark
             ),
           ),
         ],

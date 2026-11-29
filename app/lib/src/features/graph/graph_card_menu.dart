@@ -1180,9 +1180,10 @@ void _placeMenu(
     return;
   }
   final RenderBox? host = box();
+  final WidgetsBinding binding = WidgetsBinding.instance;
   if (host == null || !host.hasSize) {
     // Not laid out yet: try once more after this frame, so the controller never thinks a menu shows that does not.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    binding.addPostFrameCallback((_) {
       if (!mounted() || open().value != key) {
         return;
       }
@@ -1202,7 +1203,7 @@ void _placeMenu(
     atPointer: at.isEmpty,
   );
   shown?.call();
-  WidgetsBinding.instance.addPostFrameCallback((_) {
+  binding.addPostFrameCallback((_) {
     if (mounted() && open().value == key) {
       popover.menu.open(position: popover.atPointer ? Offset.zero : null);
     }

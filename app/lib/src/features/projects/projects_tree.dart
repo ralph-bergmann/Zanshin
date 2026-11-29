@@ -384,11 +384,12 @@ class ProjectsTreeController extends ChangeNotifier {
     _newGroup = newGroup;
     _host = host;
     final Object? field = _fieldOf(renaming, newGroup);
+    final WidgetsBinding binding = WidgetsBinding.instance;
     // New group taking the field from a rename keeps what was typed, as a click elsewhere does.
     if (renamed != null && renaming == null && newGroup != null) {
       final String typed = _name.text.trim();
       if (typed.isNotEmpty) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        binding.addPostFrameCallback((_) {
           if (!_disposed) {
             _host.commitRename(renamed, typed);
           }
@@ -406,7 +407,7 @@ class ProjectsTreeController extends ChangeNotifier {
     final String? following = _following;
     if (following != null && selected != null && selected != wasSelected && selected != following) {
       if (_rowFocus[following]?.hasPrimaryFocus ?? false) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        binding.addPostFrameCallback((_) {
           if (!_disposed && _following == following && _indexOf.containsKey(selected)) {
             _following = selected;
             _reveal(_indexOf[selected]!);
@@ -680,7 +681,8 @@ class ProjectsTreeController extends ChangeNotifier {
       return KeyEventResult.ignored;
     }
     final ProjectsRow row = _rows[current];
-    final ProjectsItem item = row.node.content;
+    final TreeSliverNode<ProjectsItem> rowNode = row.node;
+    final ProjectsItem item = rowNode.content;
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown) {
       _go(current + 1);
@@ -696,12 +698,12 @@ class ProjectsTreeController extends ChangeNotifier {
       }
       if (!item.expanded) {
         _host.toggle(item.group.id);
-      } else if (row.node.children.isNotEmpty) {
+      } else if (rowNode.children.isNotEmpty) {
         _go(current + 1);
       }
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      if (item is ProjectsGroupItem && item.expanded) {
-        _host.toggle(item.group.id);
+      if (item case ProjectsGroupItem(expanded: true, :final ProjectGroup group)) {
+        _host.toggle(group.id);
       } else {
         final TreeSliverNode<ProjectsItem>? parent = row.parent;
         if (parent != null) {
@@ -712,8 +714,8 @@ class ProjectsTreeController extends ChangeNotifier {
       if (event is KeyRepeatEvent) {
         return KeyEventResult.handled;
       }
-      if (item is ProjectsGroupItem) {
-        _host.toggle(item.group.id);
+      if (item case ProjectsGroupItem(:final ProjectGroup group)) {
+        _host.toggle(group.id);
       } else {
         _open(item);
       }
@@ -820,16 +822,17 @@ class ProjectsTreeController extends ChangeNotifier {
   /// Where [moving] (null for Finder folders) would land at [placement] on [node], or null where it cannot go: onto
   /// itself, or a group into itself.
   _Landing? _landing(TreeSliverNode<ProjectsItem> node, TreeDropPlacement placement, ProjectsItem? moving) {
-    if (moving != null && moving.id == node.content.id) {
+    final ProjectsItem content = node.content;
+    if (moving != null && moving.id == content.id) {
       return null;
     }
     final TreeInsertionPoint<ProjectsItem> point = treeInsertionPoint(_roots, node, placement);
     final ProjectsPlacement target = registryPlacement(point, _roots, _projects, moving: moving);
-    if (moving is ProjectsGroupItem &&
-        (target.group == moving.group.id || _isWithin(_projects, target.group, moving.group.id))) {
+    if (moving case ProjectsGroupItem(:final ProjectGroup group)
+        when target.group == group.id || _isWithin(_projects, target.group, group.id)) {
       return null;
     }
-    return (hover: (id: node.content.id, placement: placement, depth: point.depth), placement: target);
+    return (hover: (id: content.id, placement: placement, depth: point.depth), placement: target);
   }
 
   /// The end of the top level for [moving]: last there, shown as the line under the last row at indent 0.
@@ -1130,6 +1133,7 @@ class _Tree extends StatelessWidget {
     controller._layout(tree, rowStep: ZsMetrics.of(context).rowStep);
     final List<TreeSliverNode<ProjectsItem>> roots = controller._roots;
     final ZsColors colors = ZsColors.of(context);
+    final AppLocalizations strings = context.l10n;
     final Widget body = roots.isEmpty
         ? SliverToBoxAdapter(
             child: Padding(
@@ -1138,7 +1142,7 @@ class _Tree extends StatelessWidget {
               child: Text(
                 // The empty registry's sentence (Claude's proposal); the search's empty result (DS
                 // ui_kits/desktop/dialogs.jsx:51).
-                tree.query.trim().isEmpty ? context.l10n.treeEmpty : context.l10n.treeNoResults(tree.query),
+                tree.query.trim().isEmpty ? strings.treeEmpty : strings.treeNoResults(tree.query),
                 textAlign: TextAlign.center,
                 style: ZsType.secondary.copyWith(fontSize: ZsType.fsMd, color: colors.textDim),
               ),
@@ -1152,7 +1156,7 @@ class _Tree extends StatelessWidget {
             treeNodeBuilder: (context, node, _) =>
                 _TreeRow(tree: tree, controller: controller, node: node as TreeSliverNode<ProjectsItem>),
           );
-    final String treeLabel = context.l10n.treeLabel;
+    final String treeLabel = strings.treeLabel;
     final ScrollController scroll = controller._scroll;
     return Semantics(
       identifier: 'projects-tree',
@@ -1217,12 +1221,13 @@ class _TreeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ProjectsItem item = node.content;
+    final AppLocalizations strings = context.l10n;
     final Widget content = switch (item) {
       ProjectsNewGroupItem() => _NameField(
         depth: node.depth ?? 0,
         controller: controller._name,
         focusNode: controller._nameFocus,
-        label: context.l10n.projectsNewGroup,
+        label: strings.projectsNewGroup,
         identifier: 'projects-new-group-name',
         onSubmitted: controller._submitNewGroup,
         onCancel: controller._cancelNewGroup,
@@ -1231,7 +1236,7 @@ class _TreeRow extends StatelessWidget {
         depth: node.depth ?? 0,
         controller: controller._name,
         focusNode: controller._nameFocus,
-        label: context.l10n.renameGroup,
+        label: strings.renameGroup,
         identifier: 'projects-rename-group-name',
         onSubmitted: (name) => controller._submitRename(group.id, name),
         onCancel: controller._cancelRename,
@@ -1709,13 +1714,14 @@ class _MoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
+    final AppLocalizations strings = context.l10n;
     return ZsTooltip(
-      message: context.l10n.moreTooltip,
+      message: strings.moreTooltip,
       child: ZsControlCore(
         focusNode: focusNode,
         identifier: identifier,
         onActivate: () => onPressed(context),
-        semantics: SemanticsProperties(button: true, label: context.l10n.moreLabel),
+        semantics: SemanticsProperties(button: true, label: strings.moreLabel),
         ring: ZsRingPlacement.inside,
         ringRadius: metrics.radiusSm,
         builder: (context, status) {

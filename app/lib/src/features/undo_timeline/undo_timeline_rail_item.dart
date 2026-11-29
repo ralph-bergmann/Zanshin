@@ -4,7 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Operation;
+import 'package:zanshin_core/zanshin_core.dart' show Operation, ZanshinFfiException;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -250,8 +250,10 @@ String? _note(AppLocalizations strings, UndoTimelineModel model) {
   return null;
 }
 
-String _failed(AppLocalizations strings, UndoTimelineModel model) =>
-    strings.undoTimelineLoadFailed(model.error!.context ?? model.error!.code);
+String _failed(AppLocalizations strings, UndoTimelineModel model) {
+  final ZanshinFfiException error = model.error!;
+  return strings.undoTimelineLoadFailed(error.context ?? error.code);
+}
 
 String _firstLine(String text) {
   final int end = text.indexOf('\n');
@@ -471,13 +473,14 @@ class _OperationButtons extends StatelessWidget {
     final Operation operation = row.operation;
     final String short = shortOperationId(operation.id);
     final int n = row.index;
+    final _UndoTimelinePanelController panel = row.panel;
     final Widget show = _Action(
       label: strings.undoTimelineShowChanges,
       sentence: strings.tipShowOperation,
       command: jjOpShowCommand(short),
       identifier: 'undo-timeline-show-$n',
       reason: null,
-      onPressed: () => row.panel.show(operation, row.changes),
+      onPressed: () => panel.show(operation, row.changes),
     );
     final String? runner = actions == null
         ? strings.undoTimelineNoRunner
@@ -531,7 +534,7 @@ class _OperationButtons extends StatelessWidget {
             command: GraphOpRestore(short).command,
             identifier: 'undo-timeline-restore-$n',
             reason: runner,
-            onPressed: () => row.panel.restore(operation, actions!),
+            onPressed: () => panel.restore(operation, actions!),
           ),
         show,
       ];

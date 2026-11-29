@@ -220,7 +220,8 @@ class GraphPeek extends StatelessWidget {
             style: subjectStyle.copyWith(fontStyle: FontStyle.italic, color: colors.textDim),
           )
         : Text(content.subject, style: subjectStyle);
-    final int idLength = d.changeId.length;
+    final String changeId = d.changeId;
+    final int idLength = changeId.length;
     final int prefix = d.prefixLength.clamp(0, idLength);
     final int shown = math.max(prefix, 8).clamp(0, idLength);
     final String authorName = content?.authorName.trim() ?? '';
@@ -311,14 +312,14 @@ class GraphPeek extends StatelessWidget {
                     style: ZsType.id.copyWith(color: colors.textDim),
                     children: <InlineSpan>[
                       TextSpan(
-                        text: d.changeId.substring(0, prefix),
+                        text: changeId.substring(0, prefix),
                         style: ZsType.id.copyWith(
                           fontWeight: FontWeight.w700,
                           fontVariations: const <FontVariation>[FontVariation.weight(700)],
                           color: colors.text,
                         ),
                       ),
-                      TextSpan(text: d.changeId.substring(prefix, shown)),
+                      TextSpan(text: changeId.substring(prefix, shown)),
                       if (d.changeOffset != null) TextSpan(text: '/${d.changeOffset}'),
                     ],
                   ),

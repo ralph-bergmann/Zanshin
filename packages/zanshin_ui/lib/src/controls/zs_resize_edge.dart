@@ -427,7 +427,8 @@ class _EdgeStrip extends StatelessWidget {
     final ValueChanged<double> onChanged = resize.onChanged;
     final ValueChanged<double>? onChangeEnd = resize.onChangeEnd;
     final hasOverlay = Overlay.maybeOf(context) != null;
-    void startReset() => edge.startReset(resize.defaultValue, ZsMotion.of(context).durExpand, onChanged, onChangeEnd);
+    final ZsMotion edgeMotion = ZsMotion.of(context);
+    void startReset() => edge.startReset(resize.defaultValue, edgeMotion.durExpand, onChanged, onChangeEnd);
     final shortcuts = <ShortcutActivator, Intent>{
       const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(
         () => edge.by(-grow * ZsResizeEdge._step, onChanged, onChangeEnd),
@@ -471,8 +472,8 @@ class _EdgeStrip extends StatelessWidget {
         final bool shown =
             !resize.inert && (edge.dragging || status.pressed || (status.hovered && (edge.aged || !edge.inside)));
         return MouseRegion(
-          onEnter: (_) => edge.hover(true, inert: resize.inert, delay: ZsMotion.of(context).delayResize),
-          onExit: (_) => edge.hover(false, inert: resize.inert, delay: ZsMotion.of(context).delayResize),
+          onEnter: (_) => edge.hover(true, inert: resize.inert, delay: edgeMotion.delayResize),
+          onExit: (_) => edge.hover(false, inert: resize.inert, delay: edgeMotion.delayResize),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             excludeFromSemantics: true,

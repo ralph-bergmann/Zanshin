@@ -595,8 +595,9 @@ class _RenderSegmentTrack extends RenderBox
     for (RenderBox? child = firstChild; child != null; child = childAfter(child)) {
       child.layout(const BoxConstraints(), parentUsesSize: true);
       (child.parentData! as _SegmentParentData).offset = Offset(x, _padding);
-      x += child.size.width + _gap;
-      height = height < child.size.height ? child.size.height : height;
+      final Size childSize = child.size;
+      x += childSize.width + _gap;
+      height = height < childSize.height ? childSize.height : height;
     }
     final double width = childCount > 0 ? x - _gap + _padding : _padding * 2;
     size = constraints.constrain(Size(width, height + _padding * 2));

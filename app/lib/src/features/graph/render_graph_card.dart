@@ -278,8 +278,8 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   @visibleForTesting
   List<({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})> get debugSlots =>
       <({GraphCardSlot kind, Rect rect, String? text, TextStyle? style})>[
-        for (final _Item item in _items)
-          (kind: item.kind, rect: item.rect, text: item.text?.plainText, style: item.text?.text?.style),
+        for (final _Item(:kind, :rect, :text) in _items)
+          (kind: kind, rect: rect, text: text?.plainText, style: text?.text?.style),
         if (_legend != null) (kind: GraphCardSlot.legend, rect: _legend!, text: null, style: null),
         if (_add != null) (kind: GraphCardSlot.addBookmark, rect: _add!, text: null, style: null),
         if (_tagLegend != null) (kind: GraphCardSlot.tagLegend, rect: _tagLegend!, text: null, style: null),
@@ -348,11 +348,12 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     // A detached card gets no onExit (validForMouseTracker is false): give its hover back after this frame.
     final GraphCardController controller = _controller;
     final String key = _data.key;
-    if (controller.hovered.value == key) {
+    final ValueNotifier<String?> hovered = controller.hovered;
+    if (hovered.value == key) {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         // A host that unmounted with its cards may have disposed the controller meanwhile.
-        if (!controller.isDisposed && controller.hovered.value == key && !attached) {
-          controller.hovered.value = null;
+        if (!controller.isDisposed && hovered.value == key && !attached) {
+          hovered.value = null;
         }
       });
     }
@@ -581,6 +582,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
     final GraphCardData d = _data;
+    final List<GraphRef> refs = d.refs;
     config
       ..isSemanticBoundary = true
       ..isButton = true
@@ -593,9 +595,9 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         CustomSemanticsAction(label: _strings.cardShowMenu): _semanticMenu,
         if (!d.isRoot)
           CustomSemanticsAction(
-            label: d.refs.isEmpty
+            label: refs.isEmpty
                 ? _strings.cardAddBookmark
-                : _strings.cardBookmarks(d.refs.map((r) => r.display).join(', ')),
+                : _strings.cardBookmarks(refs.map((r) => r.display).join(', ')),
           ): _semanticBookmarks,
         if (!d.isRoot) CustomSemanticsAction(label: d.tags.isEmpty ? _strings.cardAddTag : _tagsLabel): _semanticTags,
         if (d.expandedRunSize case final int count)
@@ -920,10 +922,11 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       _place(<_Item>[for (final (_Item item, _) in items) item], _card.center.dy, gap);
     }
     final double barWidth = _detailed ? avail * _skeletonShare : subjectW;
+    final Rect subjectRect = subjectItem.rect;
     _bar = waiting && barWidth > 0
         ? Rect.fromLTWH(
-            subjectItem.rect.left,
-            subjectItem.rect.center.dy - _skeletonBarH / 2,
+            subjectRect.left,
+            subjectRect.center.dy - _skeletonBarH / 2,
             barWidth,
             _skeletonBarH,
           )
@@ -1229,8 +1232,7 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     }
   }
 
-  void _onSecondaryTapUp(TapUpDetails details) =>
-      _controller.openMenu(_data.key, Rect.fromLTWH(details.globalPosition.dx, details.globalPosition.dy, 0, 0));
+  void _onSecondaryTapUp(TapUpDetails details) => _controller.openMenu(_data.key, details.globalPosition & Size.zero);
 
   void _enter(PointerEnterEvent event) => _controller.enter(_data.key, _hoverAreaAt(event.localPosition));
 

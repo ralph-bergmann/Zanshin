@@ -297,21 +297,23 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
   }
 
   const SelectionChangedCause cause = SelectionChangedCause.toolbar;
-  final String text = state.textEditingValue.text;
-  final TextSelection selection = state.textEditingValue.selection;
+  final TextEditingValue value = state.textEditingValue;
+  final String text = value.text;
+  final TextSelection selection = value.selection;
   final ZsLocalizations strings = zsStrings(context);
   final bool readOnly = state.widget.readOnly;
+  final UndoHistoryValue history = undo.value;
   final entries = <ZsMenuEntry>[
     ZsMenuItem(
       label: strings.textMenuUndo,
       shortcut: '⌘Z',
-      enabled: !readOnly && undo.value.canUndo,
+      enabled: !readOnly && history.canUndo,
       onSelected: () => run(undo.undo),
     ),
     ZsMenuItem(
       label: strings.textMenuRedo,
       shortcut: '⇧⌘Z',
-      enabled: !readOnly && undo.value.canRedo,
+      enabled: !readOnly && history.canRedo,
       onSelected: () => run(undo.redo),
     ),
     const ZsMenuSeparator(),

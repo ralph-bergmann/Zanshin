@@ -155,6 +155,7 @@ class _SplitShape extends StatelessWidget {
     if (menuDisabledReason == null) {
       chevron = ZsTooltip(message: more, child: chevron);
     }
+    final Color gold = colors.gold;
     return CustomPaint(
       painter: ZsButtonLookPainter(rest, radius),
       child: SizedBox(
@@ -169,7 +170,7 @@ class _SplitShape extends StatelessWidget {
               child: SizedBox(
                 width: 1,
                 child: ColoredBox(
-                  color: primary ? colors.gold.withValues(alpha: colors.gold.a * .45) : colors.flBorder,
+                  color: primary ? gold.withValues(alpha: gold.a * .45) : colors.flBorder,
                 ),
               ),
             ),
@@ -218,14 +219,15 @@ class _SplitPart extends StatelessWidget {
     ringRadius: radius,
     builder: (context, status) {
       final ZsColors colors = ZsColors.of(context);
+      final Color gold = colors.gold;
       final ZsMotion motion = ZsMotion.of(context);
       final primary = button.variant == ZsButtonVariant.primary;
       final small = button.size == ZsSplitButtonSize.sm;
       final bool lit = status.hovered || status.pressed;
       final Color fill = primary
           ? (status.pressed
-                ? colors.gold.withValues(alpha: colors.gold.a * .28)
-                : (status.hovered ? colors.gold.withValues(alpha: colors.gold.a * .16) : zsButtonClear))
+                ? gold.withValues(alpha: gold.a * .28)
+                : (status.hovered ? gold.withValues(alpha: gold.a * .16) : zsButtonClear))
           : (status.pressed ? colors.flPress : (status.hovered ? colors.flOn : zsButtonClear));
       return ZsLerpBuilder<ZsButtonLook>(
         value: zsButtonFlat(fill, primary || lit ? colors.text : colors.textMuted),
@@ -255,7 +257,7 @@ class _SplitPart extends StatelessWidget {
                       child: ZanshinIcon(
                         ZI.chevronDown,
                         size: ZsIconSize.sm,
-                        color: primary ? colors.gold : color.withValues(alpha: color.a * .8),
+                        color: primary ? gold : color.withValues(alpha: color.a * .8),
                       ),
                     ),
                   ),

@@ -345,17 +345,18 @@ String? minimapDayAt(MinimapLabels labels, double planeY) {
   if (labels.length == 0) {
     return null;
   }
+  final List<String> texts = labels.texts;
   if (labels.free) {
     for (var i = 0; i < labels.length; i++) {
       if (labels.ys[i] >= planeY - 1) {
-        return labels.texts[i];
+        return texts[i];
       }
     }
-    return labels.texts.last;
+    return texts.last;
   }
-  String pick = labels.texts.first;
+  String pick = texts.first;
   for (var i = 0; i < labels.length && labels.ys[i] <= planeY + 1; i++) {
-    pick = labels.texts[i];
+    pick = texts[i];
   }
   return pick;
 }
@@ -429,7 +430,8 @@ class MinimapMapping {
     final size = MinimapSize.of(x1 - x0);
     final EdgeInsets insets = frame.insets;
     final double total = math.max(1, frame.rows.contentHeight + insets.top + insets.bottom);
-    final double pitch = frame.metrics.cardHeight + frame.metrics.gapY;
+    final GraphMetrics metrics = frame.metrics;
+    final double pitch = metrics.cardHeight + metrics.gapY;
     final double k = math.max(stripHeight / total, minimapMinPitch / pitch);
     final double over = math.max(0, total * k - stripHeight);
     return MinimapMapping._(k, size.kx, x1, insets.top, size.strip, stripHeight, over);
@@ -515,8 +517,10 @@ double minimapJumpTarget(
 Future<Uint8List> _isolateRaster(MinimapRasterInput input) => Isolate.run(() => rasterMinimap(input));
 
 /// The minimap's scroll offset for [frame] under [mapping]: 0 while the canvas has no position.
-double _msOf(GraphMinimapFrame frame, MinimapMapping mapping) =>
-    frame.vertical.hasClients ? mapping.msOf(frame.vertical.position) : 0;
+double _msOf(GraphMinimapFrame frame, MinimapMapping mapping) {
+  final ScrollController vertical = frame.vertical;
+  return vertical.hasClients ? mapping.msOf(vertical.position) : 0;
+}
 
 /// Whether [node] has a place on the plane (not a folded stack member).
 bool _laidOut(GraphLayout layout, int node) => layout.rowOf(node) >= 0 && !layout.isFolded(node);
@@ -581,21 +585,25 @@ class _RasterKey {
   );
 
   @override
-  bool operator ==(Object other) =>
-      other is _RasterKey &&
-      identical(other.frame.layout, frame.layout) &&
-      identical(other.frame.rows, frame.rows) &&
-      other.frame.metrics == frame.metrics &&
-      identical(other.frame.geometry, frame.geometry) &&
-      other.top == top &&
-      other.bottom == bottom &&
-      other.stripHeight == stripHeight &&
-      other.windowTop == windowTop &&
-      other.windowHeight == windowHeight &&
-      other.width == width &&
-      other.height == height &&
-      other.dpr == dpr &&
-      other.colors == colors;
+  bool operator ==(Object other) {
+    if (other is! _RasterKey) {
+      return false;
+    }
+    final GraphMinimapFrame otherFrame = other.frame;
+    return identical(otherFrame.layout, frame.layout) &&
+        identical(otherFrame.rows, frame.rows) &&
+        otherFrame.metrics == frame.metrics &&
+        identical(otherFrame.geometry, frame.geometry) &&
+        other.top == top &&
+        other.bottom == bottom &&
+        other.stripHeight == stripHeight &&
+        other.windowTop == windowTop &&
+        other.windowHeight == windowHeight &&
+        other.width == width &&
+        other.height == height &&
+        other.dpr == dpr &&
+        other.colors == colors;
+  }
 }
 
 enum _Text { label, pill, hoverPill, year }
@@ -750,10 +758,11 @@ class _MinimapController extends ChangeNotifier {
       return;
     }
     final (int, int, int) ink = (colors.textFaint.toARGB32(), colors.text.toARGB32(), colors.textMuted.toARGB32());
+    final EdgeInsets insets = frame.insets;
     final key = _RasterKey(
       frame,
-      frame.insets.top,
-      frame.insets.bottom,
+      insets.top,
+      insets.bottom,
       mapping.stripHeight,
       windowTop,
       windowHeight,
@@ -948,11 +957,15 @@ class _MinimapController extends ChangeNotifier {
   /// tall, read against the frame current at the event (a scroll may have changed the insets since the last build).
   void _jump(({double sy, double ms}) press, double dy, double stripHeight) {
     final GraphMinimapFrame? frame = source.frame;
-    if (frame == null || !frame.vertical.hasClients) {
+    if (frame == null) {
       return;
     }
-    final ScrollPosition position = frame.vertical.position;
-    frame.vertical.jumpTo(
+    final ScrollController vertical = frame.vertical;
+    if (!vertical.hasClients) {
+      return;
+    }
+    final ScrollPosition position = vertical.position;
+    vertical.jumpTo(
       minimapJumpTarget(
         MinimapMapping.of(frame, stripHeight, source.extent),
         press.sy,
@@ -1040,7 +1053,8 @@ class _MinimapPills extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final GraphMinimapFrame? frame = model.minimapSource.frame;
+    final GraphMinimapSource source = model.minimapSource;
+    final GraphMinimapFrame? frame = source.frame;
     if (frame == null || size.isEmpty) {
       return const SizedBox.expand();
     }
@@ -1049,7 +1063,7 @@ class _MinimapPills extends StatelessWidget {
       size: size,
       painter: _OverlayPainter(
         frame: frame,
-        mapping: MinimapMapping.of(frame, size.height, model.minimapSource.extent),
+        mapping: MinimapMapping.of(frame, size.height, source.extent),
         inLayer: null,
         raster: null,
         labels: view.labelsOf(frame, context.l10n, model.now.value),
@@ -1176,9 +1190,10 @@ class _MinimapStrip extends StatelessWidget {
   }
   final double offset = position.pixels;
   final double ms = mapping.msOf(position);
+  final EdgeInsets insets = frame.insets;
   return (
-    top: (offset + frame.insets.top) * mapping.k - ms,
-    bottom: (offset + position.viewportDimension - frame.insets.bottom) * mapping.k - ms,
+    top: (offset + insets.top) * mapping.k - ms,
+    bottom: (offset + position.viewportDimension - insets.bottom) * mapping.k - ms,
     ms: ms,
   );
 }
@@ -1340,8 +1355,9 @@ class _OverlayPainter extends CustomPainter {
     );
     // The years (Story 10.31): each boundary heads the section below it with the older year; the top section's year
     // sticks as a header — none when the whole history lies in this year.
+    final List<MinimapYear> labelYears = labels.years;
     final years = <({double sy, int year})>[
-      for (final MinimapYear y in labels.years)
+      for (final MinimapYear y in labelYears)
         if (y.below != null) (sy: mapping.my(y.y) - ms, year: y.below!),
     ];
     int? sticky;
@@ -1350,8 +1366,9 @@ class _OverlayPainter extends CustomPainter {
         sticky = y.year;
       }
     }
-    if (sticky == null && labels.years.isNotEmpty && (years.isNotEmpty || labels.years.first.year != labels.nowYear)) {
-      sticky = labels.years.first.year;
+    final int? firstYear = labelYears.firstOrNull?.year;
+    if (sticky == null && firstYear != null && (years.isNotEmpty || firstYear != labels.nowYear)) {
+      sticky = firstYear;
     }
     // The labels are thinned in content y, so scrolling never trades a label for its neighbour (Ralph 2026-11-07);
     // the pill, the hover line and the sticky year only hide the ones they cover.
@@ -1361,7 +1378,7 @@ class _OverlayPainter extends CustomPainter {
       final double sy = y - ms;
       // Content y, not strip y: a label exactly _yearClear from a year would flip with the scroll's rounding.
       if (y - last < 18 ||
-          labels.years.any((year) => year.below != null && (mapping.my(year.y) - y).abs() < _yearClear)) {
+          labelYears.any((year) => year.below != null && (mapping.my(year.y) - y).abs() < _yearClear)) {
         continue;
       }
       last = y;

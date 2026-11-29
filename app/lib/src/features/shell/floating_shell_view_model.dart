@@ -22,9 +22,10 @@ class FloatingShellViewModel extends ChangeNotifier {
   /// A view model over [_settings].
   FloatingShellViewModel(this._settings) {
     final AppSettings settings = _settings.value;
+    final LayoutSettings layout = settings.layout;
     shell = ShellController(
-      panelWidth: settings.layout.panelWidth,
-      inspectorWidth: settings.layout.inspectorWidth,
+      panelWidth: layout.panelWidth,
+      inspectorWidth: layout.inspectorWidth,
       hideControls: settings.general.hideControls,
       onPanelWidthCommitted: (width) => _schedule(panel: width),
       onInspectorWidthCommitted: (width) => _schedule(inspector: width),
@@ -80,12 +81,13 @@ class FloatingShellViewModel extends ChangeNotifier {
     }
     unawaited(
       _settings
-          .update(
-            (s) => s.copyWith.layout(
-              panelWidth: panel ?? s.layout.panelWidth,
-              inspectorWidth: inspector ?? s.layout.inspectorWidth,
-            ),
-          )
+          .update((s) {
+            final LayoutSettings layout = s.layout;
+            return s.copyWith.layout(
+              panelWidth: panel ?? layout.panelWidth,
+              inspectorWidth: inspector ?? layout.inspectorWidth,
+            );
+          })
           // The store logs a failed write; the width stays in memory for this session.
           .onError<FileSystemException>((_, _) {}),
     );

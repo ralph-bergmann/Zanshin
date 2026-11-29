@@ -470,18 +470,14 @@ class OperationChangesModel extends ChangeNotifier {
     final ids = <String>{
       for (final OpChangedCommit change in changes) ...<String>[...change.addedCommitIds, ...change.removedCommitIds],
       for (final OpWorkingCopyChange wc in diff.workingCopies) ...<String>[?wc.from, ?wc.to],
-      for (final OpRefChange ref in <OpRefChange>[...diff.localBookmarks, ...diff.localTags]) ...<String>[
-        ...ref.from.adds,
-        ...ref.from.removes,
-        ...ref.to.adds,
-        ...ref.to.removes,
-      ],
-      for (final OpRemoteRefChange ref in <OpRemoteRefChange>[...diff.remoteBookmarks, ...diff.remoteTags]) ...<String>[
-        ...ref.from.adds,
-        ...ref.from.removes,
-        ...ref.to.adds,
-        ...ref.to.removes,
-      ],
+      for (final OpRefChange(:OpRefTarget from, :OpRefTarget to) in <OpRefChange>[
+        ...diff.localBookmarks,
+        ...diff.localTags,
+      ]) ...<String>[...from.adds, ...from.removes, ...to.adds, ...to.removes],
+      for (final OpRemoteRefChange(:OpRefTarget from, :OpRefTarget to) in <OpRemoteRefChange>[
+        ...diff.remoteBookmarks,
+        ...diff.remoteTags,
+      ]) ...<String>[...from.adds, ...from.removes, ...to.adds, ...to.removes],
     };
     if (ids.isEmpty) {
       return;
@@ -779,12 +775,13 @@ class _OperationChangesList extends StatelessWidget {
       } else {
         final OpCommitsDiff? commits = diff.commits;
         final String? elided = commits == null ? null : elidedLine(commits);
+        final List<OpChangedCommit> changes = model.changes;
         final sections = <Widget>[
-          if (model.changes.isNotEmpty || elided != null)
+          if (changes.isNotEmpty || elided != null)
             _Section(
               heading: 'Changed commits:', // l10n-ignore: jj's own words
               children: <Widget>[
-                for (var i = 0; i < model.changes.length; i++) ...<Widget>[
+                for (var i = 0; i < changes.length; i++) ...<Widget>[
                   _CommitRow(model: model, index: i),
                   if (model.selected == i) _Files(model: model),
                 ],
@@ -1089,7 +1086,8 @@ class _Files extends StatelessWidget {
       };
       final List<FileDiff> shown = model.shownFiles;
       final List<String> masked = model.maskedPaths;
-      child = diff.files.isEmpty
+      final List<FileDiff> files = diff.files;
+      child = files.isEmpty
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[?description, _Text(context.l10n.operationChangesNoFiles)],
@@ -1100,12 +1098,12 @@ class _Files extends StatelessWidget {
               children: <Widget>[
                 ?description,
                 for (final FileDiff file in shown)
-                  _FileRow(model: model, file: file, index: diff.files.indexOf(file), focused: file.path == focused),
+                  _FileRow(model: model, file: file, index: files.indexOf(file), focused: file.path == focused),
                 // The anchor stays while the commit has files, so an open popover survives unticking the last
                 // hiding mask; the hint shows only while files are hidden.
                 FileMasksAnchor(
                   settings: model.settings,
-                  paths: <String>[for (final FileDiff file in diff.files) file.path],
+                  paths: <String>[for (final FileDiff file in files) file.path],
                   controller: model.masks,
                   builder: (context, open) => masked.isEmpty
                       ? const SizedBox.shrink()

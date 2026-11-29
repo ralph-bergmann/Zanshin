@@ -59,9 +59,9 @@ MediaQueryData zoomedMediaQuery(MediaQueryData data, double scale) => scale == 1
 /// menu's character activator never sees; app-wide, so it works with nothing focused); the returned callback stops
 /// both.
 VoidCallback bindWindowZoom(SettingsStore store, AppWindows windows) {
+  final HardwareKeyboard keyboard = HardwareKeyboard.instance;
   void apply() => windows.zoom = zoomScaleOf(store.value.appearance.zoom);
   bool zoomIn(KeyEvent event) {
-    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.equal ||
         !keyboard.isMetaPressed ||
@@ -76,10 +76,10 @@ VoidCallback bindWindowZoom(SettingsStore store, AppWindows windows) {
 
   apply();
   store.addListener(apply);
-  HardwareKeyboard.instance.addHandler(zoomIn);
+  keyboard.addHandler(zoomIn);
   return () {
     store.removeListener(apply);
-    HardwareKeyboard.instance.removeHandler(zoomIn);
+    keyboard.removeHandler(zoomIn);
   };
 }
 

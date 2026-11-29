@@ -31,14 +31,15 @@ class SyncIsland extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final SyncModel? sync = this.sync;
+    final AppLocalizations strings = context.l10n;
     return ZsIsland(
       child: sync == null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 _ReloadButton(onReload: onReload, busy: false),
-                ZsIconButton(icon: ZI.fetch, label: context.l10n.menuFetch, identifier: 'sync-fetch'),
-                ZsIconButton(icon: ZI.push, label: context.l10n.menuPush, identifier: 'sync-push'),
+                ZsIconButton(icon: ZI.fetch, label: strings.menuFetch, identifier: 'sync-fetch'),
+                ZsIconButton(icon: ZI.push, label: strings.menuPush, identifier: 'sync-push'),
               ],
             )
           : ListenableBuilder(
@@ -94,12 +95,13 @@ class _FetchButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final double? progress = sync.fetchProgress;
+    final List<String> fetchRemotes = sync.fetchRemotes;
     final String message;
     if (sync.fetching) {
       message = progress == null ? strings.syncFetching : strings.syncFetchingPercent((progress * 100).round());
     } else {
       message = <String>[
-        strings.syncFetchTooltip(sync.fetchRemotes.join(', ')),
+        strings.syncFetchTooltip(fetchRemotes.join(', ')),
         for (final MapEntry<String, List<String>> entry in sync.remoteChanges.entries)
           strings.syncFetchChanged(entry.value.join(', '), entry.key),
       ].join('\n');
@@ -114,7 +116,7 @@ class _FetchButton extends StatelessWidget {
         badge: sync.badge,
         busy: sync.fetching,
         onPressed: sync.canFetch || sync.fetching ? () => unawaited(sync.fetch()) : null,
-        disabledReason: _disabledReason(strings, sync, hasRemote: sync.fetchRemotes.isNotEmpty),
+        disabledReason: _disabledReason(strings, sync, hasRemote: fetchRemotes.isNotEmpty),
         identifier: 'sync-fetch',
       ),
     );

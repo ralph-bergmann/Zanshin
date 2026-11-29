@@ -297,14 +297,16 @@ class _ShellView {
   /// Wheel scrolling counts as [controller]'s user scrolling.
   void signal(PointerSignalEvent event, ShellController controller) {
     if (event is PointerScrollEvent && !_controlHeld) {
-      controller.reportUserScroll(event.scrollDelta.dx.abs() + event.scrollDelta.dy.abs());
+      final Offset delta = event.scrollDelta;
+      controller.reportUserScroll(delta.dx.abs() + delta.dy.abs());
     }
   }
 
   /// The trackpad's pan counts as [controller]'s user scrolling while it neither zooms nor rotates.
   void panZoom(PointerPanZoomUpdateEvent event, ShellController controller) {
     if (event.scale == 1 && event.rotation == 0 && !_controlHeld) {
-      controller.reportUserScroll(event.panDelta.dx.abs() + event.panDelta.dy.abs());
+      final Offset delta = event.panDelta;
+      controller.reportUserScroll(delta.dx.abs() + delta.dy.abs());
     }
   }
 

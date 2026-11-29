@@ -184,8 +184,10 @@ void zsRingFollowsInput() {
     }
   });
   HardwareKeyboard.instance.addHandler((event) {
-    if (event is KeyDownEvent && zsKeyShowsRing(event.logicalKey, FocusManager.instance.primaryFocus)) {
-      FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    // Read per event: a test binding puts in a new FocusManager between tests.
+    final FocusManager focusManager = FocusManager.instance;
+    if (event is KeyDownEvent && zsKeyShowsRing(event.logicalKey, focusManager.primaryFocus)) {
+      focusManager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
     }
     return false;
   });

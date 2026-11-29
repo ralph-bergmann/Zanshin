@@ -7,6 +7,7 @@ import 'package:inject_flutter/inject_flutter.dart';
 import '../bookmarks/list_model.dart' show RefKind;
 import '../bookmarks/ref_delete_flow.dart';
 import '../graph/active_graph.dart';
+import '../graph/graph_preferences.dart';
 import '../graph/graph_view.dart';
 import '../graph/graph_view_controls.dart';
 import '../graph/graph_view_model.dart';
@@ -122,8 +123,10 @@ class _Slots extends StatelessWidget {
       );
     }
     final GraphViewModel model = scope.model;
+    final GraphPreferences preferences = scope.preferences;
+    final RefDeleteFlow refDelete = scope.refDelete;
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[model, scope.preferences]),
+      listenable: Listenable.merge(<Listenable>[model, preferences]),
       builder: (context, _) => ImmutableReasonScope(
         reasons: scope.reasons,
         child: builder(
@@ -133,19 +136,18 @@ class _Slots extends StatelessWidget {
             // Keyed by the scope, so a project switch mounts fresh states (no old search text, selection or scroll).
             // The Push opener and the delete sheet mount from the graph slot, inside the shell's scope, outside any glass.
             graph: RefDeleteHost(
-              flow: scope.refDelete,
+              flow: refDelete,
               child: PushSheetHost(
                 sync: scope.sync,
                 child: GraphView(
                   key: ObjectKey(scope),
                   model: model,
-                  options: scope.preferences.options,
+                  options: preferences.options,
                   inspectorModel: scope.inspector,
                   bookmarks: scope.remoteBookmarks,
-                  deleteBookmark: (name, rows) =>
-                      scope.refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
+                  deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
                   tags: scope.remoteTags,
-                  deleteTag: (name, rows) => scope.refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
+                  deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
                   tagUnsigned: scope.tagUnsigned,
                   search: scope.search,
                 ),
@@ -154,13 +156,13 @@ class _Slots extends StatelessWidget {
             view: GraphViewControls(
               key: ObjectKey(scope),
               model: model,
-              preferences: scope.preferences,
+              preferences: preferences,
               search: scope.search,
             ),
             sync: SyncIsland(onReload: vm.reload, sync: scope.sync),
             newChange: NewChangeButton(model: model),
             inspector: GraphView.inspector(scope.inspector),
-            minimap: scope.preferences.showMinimap ? GraphView.minimap(model, key: ObjectKey(scope)) : null,
+            minimap: preferences.showMinimap ? GraphView.minimap(model, key: ObjectKey(scope)) : null,
             atPill: GraphView.atPill(model),
             staleNotice: GraphView.staleNotice(model),
           ),

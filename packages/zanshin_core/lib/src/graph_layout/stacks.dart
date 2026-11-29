@@ -715,8 +715,9 @@ final class StackLayout {
     if (walk == null || t == null) {
       return;
     }
-    final Uint8List isRoot = engine.input.isRoot;
-    final int utcOffsetMin = engine.input.utcOffsetMin;
+    final LayoutInput input = engine.input;
+    final Uint8List isRoot = input.isRoot;
+    final int utcOffsetMin = input.utcOffsetMin;
     var count = 0;
     var last = 0;
     for (var j = 0; j < n; j++) {

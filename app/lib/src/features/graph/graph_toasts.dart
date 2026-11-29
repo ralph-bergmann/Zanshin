@@ -281,6 +281,8 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
   final String s0 = toastSlot(0);
   final String s1 = toastSlot(1);
   final MutationResult? result = outcome.result;
+  final List<String> born = outcome.born;
+  final List<String> flash = outcome.flash;
   final List<InlineSpan> parts;
   final String message;
   switch (outcome.action) {
@@ -288,7 +290,7 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
       message = strings.toastAbandoned(s0);
       parts = <InlineSpan>[ids(abandoned)];
     case GraphRevert(id: final String reverted):
-      final String? inverse = outcome.born.firstOrNull;
+      final String? inverse = born.firstOrNull;
       message = inverse == null ? strings.toastRevertedAlone(s0) : strings.toastReverted(s0, s1);
       parts = <InlineSpan>[id(reverted), ?(inverse == null ? null : id(inverse))];
     case GraphSquash(:final GraphDiffWhat what, :final String? into):
@@ -310,11 +312,11 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
           ids(from)
         else
           target(result?.abandonedChangeIds.firstOrNull),
-        target(outcome.flash.firstOrNull),
+        target(flash.firstOrNull),
       ];
     case GraphAbsorb(id: final String source):
       // The flash is the changes the hunks went into.
-      message = strings.toastAbsorbed(outcome.flash.length, s0);
+      message = strings.toastAbsorbed(flash.length, s0);
       parts = <InlineSpan>[id(source)];
     case GraphRebase(
       :final List<String> source,
@@ -347,7 +349,7 @@ InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome
       message = strings.toastDiscarded(s0, s1);
       parts = <InlineSpan>[TextSpan(text: graphDiffLabel(strings, what)), target(changesIn)];
     case GraphSplit(id: final String split):
-      final String? rest = outcome.born.firstOrNull;
+      final String? rest = born.firstOrNull;
       message = rest == null ? strings.toastSplitAlone(s0) : strings.toastSplit(s0, s1);
       parts = <InlineSpan>[id(split), ?(rest == null ? null : id(rest))];
     case GraphBookmarkCreate(names: final List<String> created, :final String? revision):

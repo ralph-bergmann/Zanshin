@@ -156,9 +156,10 @@ class GraphFilter {
       return null;
     }
     final GraphSearchScope? s = GraphSearchScope.values.asNameMap()[scope];
+    final Map<String, RevsetTextPattern> textPatterns = RevsetTextPattern.values.asNameMap();
     final bool known = switch (s) {
-      GraphSearchScope.author => kind == _mine || RevsetTextPattern.values.asNameMap().containsKey(kind),
-      GraphSearchScope.description => RevsetTextPattern.values.asNameMap().containsKey(kind),
+      GraphSearchScope.author => kind == _mine || textPatterns.containsKey(kind),
+      GraphSearchScope.description => textPatterns.containsKey(kind),
       GraphSearchScope.file => RevsetPathPattern.values.asNameMap().containsKey(kind),
       _ => false,
     };
@@ -181,16 +182,19 @@ class GraphFilter {
   bool get isMine => kind == _mine;
 
   /// The revset zanshin_core's builder writes; the UI shows and sends it verbatim.
-  String get revset => switch (scope) {
-    _ when isMine => mineRevset(),
-    GraphSearchScope.file => filesRevset(value, pattern: RevsetPathPattern.values.byName(kind)),
-    GraphSearchScope.description => descriptionRevset(
-      value,
-      pattern: RevsetTextPattern.values.byName(kind),
-      caseInsensitive: ci,
-    ),
-    _ => authorRevset(value, pattern: RevsetTextPattern.values.byName(kind), caseInsensitive: ci),
-  };
+  String get revset {
+    const List<RevsetTextPattern> textPatterns = RevsetTextPattern.values;
+    return switch (scope) {
+      _ when isMine => mineRevset(),
+      GraphSearchScope.file => filesRevset(value, pattern: RevsetPathPattern.values.byName(kind)),
+      GraphSearchScope.description => descriptionRevset(
+        value,
+        pattern: textPatterns.byName(kind),
+        caseInsensitive: ci,
+      ),
+      _ => authorRevset(value, pattern: textPatterns.byName(kind), caseInsensitive: ci),
+    };
+  }
 
   /// The command Enter runs: `jj log -r '<revset>'`.
   String get command => jjLogCommand(revset);

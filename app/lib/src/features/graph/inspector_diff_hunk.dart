@@ -105,12 +105,15 @@ class InspectorDiffHunk extends StatelessWidget {
   static double _arrowWidth(double numbers, {required bool arrows}) => arrows ? math.max(numbers, 2 * 24 + 4) : numbers;
 
   /// A gap row's band (design calm-study.css `.cs-gap`): 26 px of `--fl-hover` between two faint lines.
-  static BoxDecoration _band(ZsColors colors) => BoxDecoration(
-    color: colors.flHover,
-    border: Border.symmetric(
-      horizontal: BorderSide(color: colors.flBorder.withValues(alpha: colors.flBorder.a * .6)),
-    ),
-  );
+  static BoxDecoration _band(ZsColors colors) {
+    final Color border = colors.flBorder;
+    return BoxDecoration(
+      color: colors.flHover,
+      border: Border.symmetric(
+        horizontal: BorderSide(color: border.withValues(alpha: border.a * .6)),
+      ),
+    );
+  }
 
   /// Whether [gap] shows as its part's hatched fold row: a closed whitespace-only part.
   static bool _folded(DiffGapRow gap) => gap.part != null && !gap.open;
@@ -502,6 +505,7 @@ class _FoldBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final _HunkPicks picks = view._picks;
     final bool? on = picks.stateOf(part);
+    final AppLocalizations strings = context.l10n;
     return Center(
       child: InspectorCheck(
         value: on,
@@ -509,7 +513,7 @@ class _FoldBox extends StatelessWidget {
           value: on,
           tristate: true,
           onChanged: (_) => picks.toggle(part),
-          label: on ?? false ? context.l10n.inspectorFoldUnpick : context.l10n.inspectorFoldPick,
+          label: on ?? false ? strings.inspectorFoldUnpick : strings.inspectorFoldPick,
           size: ZsCheckboxSize.sm,
           identifier: 'inspector-fold-check',
         ),
@@ -966,10 +970,11 @@ class _SideBySideHunk extends StatelessWidget {
     Widget cell(HunkLine? line, {required bool left}) {
       final BorderSide edge = left ? BorderSide(color: colors.flBorder) : BorderSide.none;
       if (line == null) {
+        final Color hover = colors.flHover;
         return Container(
           constraints: const BoxConstraints(minHeight: 17),
           decoration: BoxDecoration(
-            color: colors.flHover.withValues(alpha: colors.flHover.a * .4),
+            color: hover.withValues(alpha: hover.a * .4),
             border: Border(right: edge),
           ),
         );

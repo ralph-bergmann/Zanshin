@@ -298,8 +298,8 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
       state.confirmDiscard = null;
     }
     _removeGuard?.call();
-    if (_asking case final _Discard asking when !asking.result.isCompleted) {
-      asking.result.complete(true);
+    if (_asking case _Discard(:final Completer<bool> result) when !result.isCompleted) {
+      result.complete(true);
     }
     unbindFollowedWindow();
     viewModel.dispose();
@@ -347,8 +347,9 @@ class SettingsWindowController extends ChangeNotifier with WidgetsBindingObserve
       _asking = null;
       notifyListeners();
     }
-    if (!asking.result.isCompleted) {
-      asking.result.complete(asking.confirmed);
+    final Completer<bool> result = asking.result;
+    if (!result.isCompleted) {
+      result.complete(asking.confirmed);
     }
   }
 

@@ -88,10 +88,11 @@ class ProjectScope {
     this._environment,
     this._repo,
   ) {
-    // A config write in Settings changes the alias without an operation: the reasons are read again.
-    _environment.configWrites.addListener(reasons.invalidate);
-    // It may change `diff.color-words.*`: the open diff reads again.
-    _environment.configWrites.addListener(inspector.configChanged);
+    _environment.configWrites
+      // A config write in Settings changes the alias without an operation: the reasons are read again.
+      ..addListener(reasons.invalidate)
+      // It may change `diff.color-words.*`: the open diff reads again.
+      ..addListener(inspector.configChanged);
     // Once each time Zanshin becomes the active app.
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(sync.poll()));
   }
@@ -163,8 +164,9 @@ class ProjectScope {
     bookmarks.dispose();
     refDelete.dispose();
     sync.dispose();
-    _environment.configWrites.removeListener(reasons.invalidate);
-    _environment.configWrites.removeListener(inspector.configChanged);
+    _environment.configWrites
+      ..removeListener(reasons.invalidate)
+      ..removeListener(inspector.configChanged);
     _toasts.dispose();
     _cleanup.dispose();
     inspector.dispose();

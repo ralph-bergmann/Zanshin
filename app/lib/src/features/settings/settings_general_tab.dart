@@ -76,6 +76,7 @@ class SettingsGeneralTab extends StatelessWidget {
     final AppLocalizations s = context.l10n;
     final AppSettings prefs = vm.preferences;
     final AppearanceSettings appearance = prefs.appearance;
+    final GeneralSettings general = prefs.general;
     ConfigEntry? entry(String key) => vm.effective(key, project: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -95,7 +96,7 @@ class SettingsGeneralTab extends StatelessWidget {
                   ZsSegment<ThemeMode>(value: ThemeMode.dark, label: s.settingsThemeNight, icon: ZI.moon),
                   ZsSegment<ThemeMode>(value: ThemeMode.system, label: s.settingsThemeAuto, icon: ZI.auto),
                 ],
-                value: prefs.appearance.themeMode,
+                value: appearance.themeMode,
                 onChanged: vm.setThemeMode,
               ),
             ),
@@ -111,7 +112,7 @@ class SettingsGeneralTab extends StatelessWidget {
                   ZsSegment<DensitySetting>(value: DensitySetting.balanced, label: s.settingsDensityBalanced),
                   ZsSegment<DensitySetting>(value: DensitySetting.comfy, label: s.settingsDensityComfy),
                 ],
-                value: prefs.appearance.density,
+                value: appearance.density,
                 onChanged: (density) =>
                     vm.updatePreferences((settings) => settings.copyWith.appearance(density: density)),
               ),
@@ -129,7 +130,7 @@ class SettingsGeneralTab extends StatelessWidget {
                       label: step == zoomActualSize ? s.settingsZoomActualSize : s.settingsZoomStep(step),
                     ),
                 ],
-                value: zoomStepOf(prefs.appearance.zoom),
+                value: zoomStepOf(appearance.zoom),
                 onChanged: (zoom) => vm.updatePreferences((settings) => settings.copyWith.appearance(zoom: zoom)),
               ),
             ),
@@ -144,7 +145,7 @@ class SettingsGeneralTab extends StatelessWidget {
                   ZsSegment<AccentSource>(value: AccentSource.followMacOS, label: s.settingsAccentMacOS),
                   ZsSegment<AccentSource>(value: AccentSource.zanshin, label: s.settingsAccentZanshin),
                 ],
-                value: prefs.appearance.accentSource,
+                value: appearance.accentSource,
                 onChanged: (source) =>
                     vm.updatePreferences((settings) => settings.copyWith.appearance(accentSource: source)),
               ),
@@ -197,7 +198,7 @@ class SettingsGeneralTab extends StatelessWidget {
               child: ZsSwitch(
                 label: s.settingsHideControlsSwitch,
                 identifier: 'settings-hide-controls',
-                value: prefs.general.hideControls,
+                value: general.hideControls,
                 onChanged: (hide) => vm.updatePreferences((settings) => settings.copyWith.general(hideControls: hide)),
               ),
             ),
@@ -216,13 +217,13 @@ class SettingsGeneralTab extends StatelessWidget {
                   ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.unified, label: s.settingsDiffUnified),
                   ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.sideBySide, label: s.settingsDiffSideBySide),
                 ],
-                value: prefs.general.diffLayout,
+                value: general.diffLayout,
                 onChanged: (layout) =>
                     vm.updatePreferences((settings) => settings.copyWith.general(diffLayout: layout)),
               ),
             ),
-            _CodeFontRow(vm: vm, saved: prefs.general.codeFont),
-            _CodeSizeRow(vm: vm, saved: prefs.general.codeSize),
+            _CodeFontRow(vm: vm, saved: general.codeFont),
+            _CodeSizeRow(vm: vm, saved: general.codeSize),
             SettingsRow(
               label: s.settingsDiffWhitespace,
               child: ZsSelect<DiffWhitespaceSetting>(
@@ -232,7 +233,7 @@ class SettingsGeneralTab extends StatelessWidget {
                   for (final DiffWhitespaceSetting setting in DiffWhitespaceSetting.values)
                     ZsSelectOption<DiffWhitespaceSetting>(value: setting, label: diffWhitespaceLabel(s, setting)),
                 ],
-                value: prefs.general.diffWhitespace,
+                value: general.diffWhitespace,
                 onChanged: (whitespace) =>
                     vm.updatePreferences((settings) => settings.copyWith.general(diffWhitespace: whitespace)),
               ),
@@ -243,7 +244,7 @@ class SettingsGeneralTab extends StatelessWidget {
               child: ZsSwitch(
                 label: s.settingsDiffWordMarksSwitch,
                 identifier: 'settings-diff-marks',
-                value: prefs.general.diffWordMarks,
+                value: general.diffWordMarks,
                 onChanged: (on) => vm.updatePreferences((settings) => settings.copyWith.general(diffWordMarks: on)),
               ),
             ),
@@ -277,13 +278,13 @@ class SettingsGeneralTab extends StatelessWidget {
                   ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.flat, label: s.settingsDiffFileListFlat),
                   ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.tree, label: s.settingsDiffFileListTree),
                 ],
-                value: prefs.general.diffFileList,
+                value: general.diffFileList,
                 onChanged: (list) => vm.updatePreferences((settings) => settings.copyWith.general(diffFileList: list)),
               ),
             ),
           ],
         ),
-        _EditorGroup(vm: vm, editor: prefs.general.editor, detect: editors),
+        _EditorGroup(vm: vm, editor: general.editor, detect: editors),
         SettingsGroup(
           title: s.settingsIdentity,
           children: <Widget>[

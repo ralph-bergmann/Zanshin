@@ -107,8 +107,12 @@ int _byName(String a, String b) {
 /// [folder] with its chain of single-folder children joined into one.
 _Folder _joined(_Folder folder) {
   var joined = folder;
-  while (joined.files.isEmpty && joined.folders.length == 1) {
-    final _Folder child = joined.folders.values.single;
+  while (joined.files.isEmpty) {
+    final Map<String, _Folder> folders = joined.folders;
+    if (folders.length != 1) {
+      break;
+    }
+    final _Folder child = folders.values.single;
     joined = _Folder('${joined.name}/${child.name}', child.path)
       ..folders.addAll(child.folders)
       ..files.addAll(child.files);

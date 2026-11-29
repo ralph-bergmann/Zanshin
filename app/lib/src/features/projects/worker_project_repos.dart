@@ -108,7 +108,8 @@ class _WorkerProjectRepo implements ProjectRepo {
       // One `show` of @ gives its conflict state and its diff against the merged parents (the diff `status()` reports).
       final (ConflictState conflict, bool hasFileChanges) = await handle.show(revset: '@', limit: 1).then((entries) {
         _logWarnings('show', entries.warnings);
-        return (entries.first.change.conflict, entries.first.fileChanges.isNotEmpty);
+        final ShowEntry entry = entries.first;
+        return (entry.change.conflict, entry.fileChanges.isNotEmpty);
       });
       final GraphTopologyView heads = await handle.graphTopology(
         revset: _bookmarkHeads,

@@ -72,14 +72,17 @@ class ProjectSearchStore implements GraphSearchStore {
   void _write(SettingsChange<ProjectEntry> change) => unawaited(
     _store
         .update(
-          (s) => s.copyWith(
-            projects: s.projects.copyWith(
-              projects: <ProjectEntry>[
-                for (final ProjectEntry p in s.projects.projects)
-                  if (p.path == path) change(p) else p,
-              ],
-            ),
-          ),
+          (s) {
+            final ProjectsSettings projects = s.projects;
+            return s.copyWith(
+              projects: projects.copyWith(
+                projects: <ProjectEntry>[
+                  for (final ProjectEntry p in projects.projects)
+                    if (p.path == path) change(p) else p,
+                ],
+              ),
+            );
+          },
         )
         .onError<FileSystemException>((_, _) {}),
   );

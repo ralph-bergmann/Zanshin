@@ -307,10 +307,11 @@ class _ButtonFace extends StatelessWidget {
         // The menu's chevron sits 5 after the label and 4 nearer the edge (DS actions.css `.zs-menubtn>span{gap:5px}`,
         // `.zs-btn.zs-menubtn{padding-right:8px}`).
         final double chevronPull = withChevron ? 4 : 0;
+        final Color textColor = look.text;
         final Widget chevron = ZanshinIcon(
           ZI.chevronDown,
           size: ZsIconSize.sm,
-          color: look.text.withValues(alpha: look.text.a * .75),
+          color: textColor.withValues(alpha: textColor.a * .75),
         );
         final Widget content = iconOnly && withChevron
             // The icon-only menu button: 26 high, padding 0 5 0 6, the glyph and the chevron 2 apart (DS
@@ -352,7 +353,7 @@ class _ButtonFace extends StatelessWidget {
                       Text(
                         button.label,
                         style: ZsType.control.copyWith(
-                          color: look.text,
+                          color: textColor,
                           fontSize: large ? ZsType.fsBase : null,
                         ),
                         softWrap: false,
