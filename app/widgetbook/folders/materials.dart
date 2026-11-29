@@ -14,11 +14,11 @@ final materialsFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Island',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'Shapes', builder: (context) => _overCanvas(const _Islands())),
+        WidgetbookUseCase(name: 'Shapes', builder: (context) => const _OverCanvas(_Islands())),
         // Story 11.3: glass faded through ZsFade keeps its blur (an Opacity above it would drop it).
         WidgetbookUseCase(
           name: 'Fade',
-          builder: (context) => _overCanvas(
+          builder: (context) => _OverCanvas(
             ZsFade(
               opacity: context.knobs.double.slider(label: 'opacity', initialValue: .5, max: 1, divisions: 20),
               child: const _Islands(),
@@ -30,13 +30,13 @@ final materialsFolder = WidgetbookFolder(
     WidgetbookComponent(
       name: 'Glass',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'Toast and minimap', builder: (context) => _overCanvas(const _Glass())),
+        WidgetbookUseCase(name: 'Toast and minimap', builder: (context) => const _OverCanvas(_Glass())),
       ],
     ),
     WidgetbookComponent(
       name: 'Menu material',
       useCases: <WidgetbookUseCase>[
-        WidgetbookUseCase(name: 'With and without arrow', builder: (context) => _overCanvas(const _Menus())),
+        WidgetbookUseCase(name: 'With and without arrow', builder: (context) => const _OverCanvas(_Menus())),
       ],
     ),
     WidgetbookComponent(
@@ -145,12 +145,19 @@ class _Ghosts extends StatelessWidget {
 }
 
 /// [child] over the busy canvas, in a [BackdropGroup] (11.3's per-window group).
-Widget _overCanvas(Widget child) => BackdropGroup(
-  child: Stack(
-    fit: StackFit.expand,
-    children: <Widget>[const _BusyCanvas(), child],
-  ),
-);
+class _OverCanvas extends StatelessWidget {
+  const _OverCanvas(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BackdropGroup(
+    child: Stack(
+      fit: StackFit.expand,
+      children: <Widget>[const _BusyCanvas(), child],
+    ),
+  );
+}
 
 /// Stripes in the semantic colours under lines of text: what a blur visibly softens.
 class _BusyCanvas extends StatelessWidget {
@@ -313,7 +320,7 @@ class _Menus extends StatelessWidget {
 Widget _sheet(BuildContext context) {
   // Each toggle builds a fresh sheet, so its entrance plays again.
   final bool replay = context.knobs.boolean(label: 'replay entrance');
-  return _overCanvas(
+  return _OverCanvas(
     Stack(
       fit: StackFit.expand,
       children: <Widget>[

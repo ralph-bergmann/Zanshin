@@ -166,6 +166,8 @@ class _Opens extends ChangeNotifier {
 /// The window content's state; its [controller] holds the flows, the fields and the catalogue's entry points.
 class ProjectsWindowState extends State<ProjectsWindow> {
   /// The content's logic and UI state, which lives and dies with this state.
+  // WHY: the test seam the tests read; the catalogue reads it through a GlobalKey to show a window's flows.
+  // ignore: extra_lints/prefer_widget_private_members
   late final controller = ProjectsWindowController._(
     session: widget.session,
     registry: widget.registry,
@@ -1431,13 +1433,6 @@ class _Brand extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final String? version = this.version;
     final String? jjLibVersion = this.jjLibVersion;
-    Text line(String text) => Text(
-      text,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: colors.textDim),
-    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
       child: Row(
@@ -1453,8 +1448,8 @@ class _Brand extends StatelessWidget {
                   'Zanshin', // l10n-ignore: the product name
                   style: ZsType.panelTitle.copyWith(letterSpacing: .02 * ZsType.fsLg, color: colors.text),
                 ),
-                if (version != null) line(version),
-                if (jjLibVersion != null) line(context.l10n.jjLibVersion(jjLibVersion)),
+                if (version != null) _VersionLine(text: version),
+                if (jjLibVersion != null) _VersionLine(text: context.l10n.jjLibVersion(jjLibVersion)),
               ],
             ),
           ),
@@ -1462,6 +1457,22 @@ class _Brand extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One of the brand block's version lines: mono `--fs-xs` `--text-dim`, one line, ellipsized.
+class _VersionLine extends StatelessWidget {
+  const _VersionLine({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    maxLines: 1,
+    softWrap: false,
+    overflow: TextOverflow.ellipsis,
+    style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: ZsColors.of(context).textDim),
+  );
 }
 
 /// A sidebar navigation row (DS components/surfaces/surfaces.css:33-39): 30 high, padding 0 9, radius `--radius-btn`,

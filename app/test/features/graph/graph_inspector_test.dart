@@ -1909,13 +1909,13 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('Close (Esc) clears the selection; the shell slot is null then', (tester) async {
+  testWidgets('Close (Esc) clears the selection of the graph and the inspector', (tester) async {
     await pump(tester);
-    expect(GraphView.inspector(inspector), isNotNull);
+    expect(inspector.graph.selected, isNotNull);
     await tester.tap(find.byWidgetPredicate((w) => w is ZsIconButton && w.identifier == 'inspector-close'));
     await tester.pump();
     expect(graph.selected, isNull);
-    expect(GraphView.inspector(inspector), isNull);
+    expect(inspector.graph.selected, isNull);
     await unmount(tester);
   });
 
@@ -2064,12 +2064,12 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('a reload that drops the selection empties the shell slot (the inspector exits)', (tester) async {
+  testWidgets('a reload that drops the selected change clears the selection; the last panel stays', (tester) async {
     await pump(tester);
     source.respond = (_) => keysLayout(<String>['a', 'b'], at: 'a');
     await reload(tester);
     expect(graph.selected, isNull);
-    expect(GraphView.inspector(inspector), isNull);
+    expect(inspector.graph.selected, isNull);
     expect(find.byType(ZsIsland), findsOneWidget, reason: 'the last panel stays for the exit the shell plays');
     await unmount(tester);
   });
@@ -5173,17 +5173,17 @@ void main() {
       final SettingsStore restarted = (await tester.runAsync(
         () => SettingsStore.load(File('${dir.path}/settings.json')),
       ))!;
+      final graphOfSecond = GraphViewModel();
       final second = InspectorViewModel(
-        graph: GraphViewModel(),
+        graph: graphOfSecond,
         details: _Details(),
         viewed: ProjectViewedStore(restarted, '/r/a'),
         settings: restarted,
       );
       expect(second.filesSize(wide: true), dragged);
       expect(second.filesSize(wide: false), 160);
-      second
-        ..graph.dispose()
-        ..dispose();
+      graphOfSecond.dispose();
+      second.dispose();
     });
 
     testWidgets('the split follows another settings writer', (tester) async {

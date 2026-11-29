@@ -22,6 +22,8 @@ class ShellRail extends StatelessWidget {
 
   /// The vertical centre of button [index] in the window: `--chrome-top`, the island's border and padding, the
   /// buttons and gaps above it, half a button.
+  // WHY: a lookup read by other libraries (the shell places the rail's preview by it).
+  // ignore: extra_lints/prefer_widget_private_members
   static double buttonCentre(ZsMetrics metrics, int index) =>
       metrics.chromeTop +
       ZsSurface.borderWidth +

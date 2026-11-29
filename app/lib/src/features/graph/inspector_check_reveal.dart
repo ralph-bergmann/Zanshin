@@ -18,6 +18,8 @@ class InspectorCheckReveal extends StatefulWidget {
 
   /// Whether the scope above [context] is revealed (Story 10.43): its on-demand controls show. Outside any scope they
   /// always show, as an [InspectorCheck] does.
+  // WHY: a lookup read by other libraries (inspector_check.dart, inspector_diff_hunk.dart).
+  // ignore: extra_lints/prefer_widget_private_members
   static bool revealedOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_RevealScope>()?.revealed ?? true;
 

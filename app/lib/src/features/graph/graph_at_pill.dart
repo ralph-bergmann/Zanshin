@@ -6,7 +6,7 @@ import 'package:zanshin_ui/zanshin_ui.dart';
 import 'at_pill.dart';
 import 'graph_view_model.dart';
 
-/// The shell's `atPill` slot for [model] (`GraphView.atPill`): an [AtPill] while [GraphViewModel.workingCopyDirection]
+/// The shell's `atPill` slot for [model]: an [AtPill] while [GraphViewModel.workingCopyDirection]
 /// is set — in with a fade and a 10 px rise (× `--motion`) on `--dur-slide` / glide, out with a fade on `--dur-exit`,
 /// keeping its last direction — that reveals @ and leaves the selection alone. While leaving it is no Tab stop.
 class GraphAtPill extends StatelessWidget {

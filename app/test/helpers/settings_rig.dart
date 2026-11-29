@@ -11,6 +11,12 @@ import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
+import 'package:zanshin/src/features/settings/settings_author_fact.dart';
+import 'package:zanshin/src/features/settings/settings_config_file_page.dart';
+import 'package:zanshin/src/features/settings/settings_general_tab.dart';
+import 'package:zanshin/src/features/settings/settings_immutable_page.dart';
+import 'package:zanshin/src/features/settings/settings_project_tab.dart';
+import 'package:zanshin/src/features/settings/settings_remotes_group.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart';
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
@@ -18,6 +24,7 @@ import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin/src/features/window/app_windows.dart';
 import 'package:zanshin/src/features/window/installed_code_fonts.dart';
+import 'package:zanshin_core/zanshin_core.dart' show ConfigScope;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_shell_platform_interface/zanshin_shell_platform_interface.dart';
 
@@ -107,23 +114,31 @@ class SettingsRig {
     if (target != null) {
       state.show(target);
     }
+    final codeFonts = InstalledCodeFonts.withReader(
+      codeFontReader ??
+          () async {
+            final List<String>? families = codeFamilies;
+            return families ?? (throw PlatformException(code: 'unavailable'));
+          },
+    );
+    addTearDown(codeFonts.dispose);
+    // The window disposes its view model.
+    final viewModel = SettingsViewModel.withReads(
+      store: store,
+      environment: env,
+      session: session,
+      graph: graph,
+      codeFonts: codeFonts,
+      readsOf: (_) => reads,
+    );
     final Widget window = SettingsWindow(
       state: state,
       windows: windows,
-      viewModel: SettingsViewModel.withReads(
-        store: store,
-        environment: env,
-        session: session,
-        graph: graph,
-        codeFonts: InstalledCodeFonts.withReader(
-          codeFontReader ??
-              () async {
-                final List<String>? families = codeFamilies;
-                return families ?? (throw PlatformException(code: 'unavailable'));
-              },
-        ),
-        readsOf: (_) => reads,
-      ),
+      viewModel: viewModel,
+      configFilePages: const _ConfigFilePages(),
+      generalTabs: const _GeneralTabs(),
+      immutablePages: const _ImmutablePages(),
+      projectTabs: const _ProjectTabs(),
     );
     final TextStyle? code = codeStyle;
     await tester.pumpWidget(shellHost(code == null ? window : CodeStyleScope(style: code, child: window)));
@@ -150,4 +165,69 @@ class SettingsRig {
     await tester.tap(id(identifier));
     await settle();
   }
+}
+
+// The Settings window's page factories, built by hand as the app's graph builds them.
+
+class _ConfigFilePages implements SettingsConfigFilePageFactory {
+  const _ConfigFilePages();
+
+  @override
+  SettingsConfigFilePage create({
+    required SettingsViewModel vm,
+    required ConfigScope scope,
+    required String back,
+    required VoidCallback onBack,
+    required ValueChanged<bool> onEditing,
+    Key? key,
+  }) => SettingsConfigFilePage(vm: vm, scope: scope, back: back, onBack: onBack, onEditing: onEditing, key: key);
+}
+
+class _GeneralTabs implements SettingsGeneralTabFactory {
+  const _GeneralTabs();
+
+  @override
+  SettingsGeneralTab create({required SettingsViewModel vm, ValueGetter<List<String>>? editors, Key? key}) =>
+      SettingsGeneralTab(vm: vm, authorFacts: const _AuthorFacts(), editors: editors, key: key);
+}
+
+class _ImmutablePages implements SettingsImmutablePageFactory {
+  const _ImmutablePages();
+
+  @override
+  SettingsImmutablePage create({
+    required SettingsViewModel vm,
+    required String project,
+    required VoidCallback onBack,
+    Key? key,
+  }) => SettingsImmutablePage(vm: vm, project: project, onBack: onBack, key: key);
+}
+
+class _ProjectTabs implements SettingsProjectTabFactory {
+  const _ProjectTabs();
+
+  @override
+  SettingsProjectTab create({required SettingsViewModel vm, required VoidCallback onImmutableCommits, Key? key}) =>
+      SettingsProjectTab(
+        vm: vm,
+        onImmutableCommits: onImmutableCommits,
+        remotesGroups: const _RemotesGroups(),
+        authorFacts: const _AuthorFacts(),
+        key: key,
+      );
+}
+
+class _AuthorFacts implements SettingsAuthorFactFactory {
+  const _AuthorFacts();
+
+  @override
+  SettingsAuthorFact create({required SettingsViewModel vm, Key? key}) => SettingsAuthorFact(vm: vm, key: key);
+}
+
+class _RemotesGroups implements SettingsRemotesGroupFactory {
+  const _RemotesGroups();
+
+  @override
+  SettingsRemotesGroup create({required SettingsViewModel vm, required List<Widget> children, Key? key}) =>
+      SettingsRemotesGroup(vm: vm, key: key, children: children);
 }

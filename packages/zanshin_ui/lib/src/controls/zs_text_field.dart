@@ -290,6 +290,8 @@ class ZsWellPainter extends CustomPainter {
 ///
 /// Claude's proposal (Story 11.11): the text menu is built with the control library rather than left to later. Public
 /// for a field built on another text widget (the config file editor); [undo] must be that field's undo controller.
+// WHY: public API of the control, the builder that a field's `contextMenuBuilder` calls.
+// ignore: extra_lints/avoid_returning_widgets
 Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHistoryController undo) {
   void run(VoidCallback action) {
     action();

@@ -729,7 +729,7 @@ void main() {
       final empty = GraphViewModel();
       addTearDown(empty.dispose);
       runs = 0;
-      await tester.pumpWidget(shellHost(GraphView.minimap(empty)));
+      await tester.pumpWidget(shellHost(GraphMinimap(model: empty)));
       await tester.pump();
       expect(find.byType(GraphMinimap), findsOneWidget);
       expect(runs, 0);

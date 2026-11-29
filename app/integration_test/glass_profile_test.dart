@@ -11,6 +11,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter/widgets.dart';
 import 'package:inject_flutter/inject_flutter.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart' show GraphSquash;
+import 'package:zanshin/src/features/graph/graph_at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
@@ -45,7 +46,7 @@ import 'package:zanshin_settings/zanshin_settings.dart' show SettingsStore;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../widgetbook/catalogue_view_model.dart';
-import '../widgetbook/folders/projects.dart' show demoCapsule;
+import '../widgetbook/folders/projects.dart' show DemoCapsule;
 import '../widgetbook/graph/fake_graph_source.dart';
 import '../widgetbook/graph/synthetic_layout.dart';
 import '../widgetbook/zanshin_catalogue.dart' show catalogueAppBuilder;
@@ -129,12 +130,12 @@ class _Scene extends StatelessWidget {
               builder: (context, _) => GraphView(model: model, options: preferences.options),
             ),
           ),
-          projectCapsule: demoCapsule(menu: scene.capsuleMenu),
+          projectCapsule: DemoCapsule(menu: scene.capsuleMenu),
           view: GraphViewControls(model: model, preferences: preferences),
           syncGroup: SyncIsland(onReload: model.reload),
           newChange: NewChangeButton(model: model),
-          inspector: GraphView.inspector(inspector),
-          atPill: GraphView.atPill(model),
+          inspector: inspector.graph.selected == null ? null : GraphInspector(model: inspector),
+          atPill: GraphAtPill(model: model),
         ),
       );
     },

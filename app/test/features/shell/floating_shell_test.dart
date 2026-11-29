@@ -36,7 +36,8 @@ void main() {
   testWidgets('31 px of wheel: the groups fade and drift within 180 ms, and return 650 ms later over 340 after 60', (
     tester,
   ) async {
-    final _Rig rig = await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     final CalmController calm = rig.controller.calm;
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
@@ -91,7 +92,8 @@ void main() {
   });
 
   testWidgets('the toast and the stale notice stay while the chrome steps aside', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig(toast: true, stale: true));
+    final rig = _Rig(toast: true, stale: true);
+    await _pump(tester, rig);
     await tester.pumpAndSettle();
     await _wheel(tester, 40);
     await _ms(tester, 200);
@@ -105,7 +107,8 @@ void main() {
   testWidgets('a trackpad pan counts like the wheel; ⌃-wheel, a pinch and a programmatic scroll never do', (
     tester,
   ) async {
-    final _Rig rig = await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     final CalmController calm = rig.controller.calm;
     await tester.pumpAndSettle();
     final trackpad = TestPointer(2, PointerDeviceKind.trackpad);
@@ -144,7 +147,8 @@ void main() {
   testWidgets(
     'blocking states: Hide controls off, an open preview, the flyout, a surface, an edge drag, an item drag',
     (tester) async {
-      final _Rig rig = await _pump(tester, _Rig());
+      final rig = _Rig();
+      await _pump(tester, rig);
       await tester.pumpAndSettle();
       final ShellController shell = rig.controller;
       final CalmController calm = shell.calm;
@@ -221,7 +225,8 @@ void main() {
   );
 
   testWidgets('under reduce motion the groups fade out and back with no translation', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig(), appearance: const ZsAppearance(reduceMotion: true));
+    final rig = _Rig();
+    await _pump(tester, rig, appearance: const ZsAppearance(reduceMotion: true));
     await tester.pumpAndSettle();
     final Finder place = find.byKey(_place);
     final Offset rest = tester.getTopLeft(place);
@@ -243,7 +248,8 @@ void main() {
       'the minimap returns during calm with a fade${reduce ? ' only under reduce motion' : ' and a slide'}; '
       'hidden, it is out of the semantics tree (Story 10.16)',
       (tester) async {
-        await _pump(tester, _Rig(), appearance: ZsAppearance(reduceMotion: reduce));
+        final rig = _Rig();
+        await _pump(tester, rig, appearance: ZsAppearance(reduceMotion: reduce));
         await tester.pumpAndSettle();
         bool excluded() => tester
             .widgetList<ExcludeSemantics>(
@@ -277,7 +283,8 @@ void main() {
   testWidgets('the minimap behind the inspector is offstage; it is onstage while it shows and offstage again after', (
     tester,
   ) async {
-    await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     await tester.pumpAndSettle();
     final Finder minimap = find.byKey(_minimap);
     expect(minimap, findsNothing, reason: 'hidden behind the inspector, it is offstage');
@@ -384,7 +391,8 @@ void main() {
   });
 
   testWidgets('the inspector coming and going keeps the rail and the pinned panel as they are', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig(minimap: false));
+    final rig = _Rig(minimap: false);
+    await _pump(tester, rig);
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
     final Finder shellPanels = find.byType(ShellPanels);
@@ -408,7 +416,8 @@ void main() {
   });
 
   testWidgets('a keyboard-focused panel edge fades with its group while the chrome steps aside', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
     final Element inner = tester.element(
@@ -478,7 +487,8 @@ void main() {
   });
 
   testWidgets('below the bar row a press between islands reaches the graph; on an island it does not', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(600, 400), const Offset(40, -40));
     expect(rig.presses, 1);
@@ -492,7 +502,8 @@ void main() {
   testWidgets('insets: top 68 (also in full screen), left 76 or with the panel, right by inspector or minimap', (
     tester,
   ) async {
-    final _Rig rig = await _pump(tester, _Rig(minimap: false));
+    final rig = _Rig(minimap: false);
+    await _pump(tester, rig);
     expect(
       rig.insets.last,
       const GraphInsets(top: 68, left: 76, right: 484, bottom: 12, inspectorWidth: 460, minimapWidth: 0),
@@ -523,7 +534,8 @@ void main() {
       'the minimap card takes the graph\'s width, the right inset follows, the card animates over 200 ms'
       '${reduce ? ' (at once under reduce motion)' : ''} (Story 10.31)',
       (tester) async {
-        final _Rig rig = await _pump(tester, _Rig()..inspector = false, appearance: ZsAppearance(reduceMotion: reduce));
+        final rig = _Rig()..inspector = false;
+        await _pump(tester, rig, appearance: ZsAppearance(reduceMotion: reduce));
         expect(_cardWidth(tester), 134);
         final GraphInsets insetsBefore = rig.insets.last;
         expect(insetsBefore.right, 158);
@@ -587,7 +599,8 @@ void main() {
         }
       }
 
-      final _Rig rig = await _pump(tester, _Rig());
+      final rig = _Rig();
+      await _pump(tester, rig);
       await tester.pumpAndSettle();
       rig.controller.activate('bookmarks');
       await _ms(tester, 100);
@@ -612,7 +625,8 @@ void main() {
   testWidgets('with a pinned panel, the flyout, a preview and glass in every slot the nesting check stays quiet', (
     tester,
   ) async {
-    final _Rig rig = await _pump(tester, _Rig(toast: true, stale: true));
+    final rig = _Rig(toast: true, stale: true);
+    await _pump(tester, rig);
     rig.controller.activate('bookmarks');
     await tester.pumpAndSettle();
     rig.controller.railEnter('undo');
@@ -634,7 +648,8 @@ void main() {
         tester.getRect(find.ancestor(of: find.byKey(_inspector), matching: find.byType(ZsIsland)));
 
     testWidgets('sits at top 68, right 12, 12 above the bottom, with its edge on its left side', (tester) async {
-      await _pump(tester, _Rig(minimap: false));
+      final rig = _Rig(minimap: false);
+      await _pump(tester, rig);
       await tester.pumpAndSettle();
       expect(island(tester), const Rect.fromLTRB(1440 - 12 - 460, 68, 1440 - 12, 900 - 12));
       final Finder inspectorEdge = _edge('inspector-edge');
@@ -648,7 +663,8 @@ void main() {
         'release; double-click is 460', (
       tester,
     ) async {
-      final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final rig = _Rig(minimap: false);
+      await _pump(tester, rig);
       final commits = <double>[];
       final ShellController controller = rig.controller..onInspectorWidthCommitted = commits.add;
       final Finder inspectorEdge = _edge('inspector-edge');
@@ -682,7 +698,8 @@ void main() {
     });
 
     testWidgets('a narrow window stops the drag where 320 px of graph stay', (tester) async {
-      final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final rig = _Rig(minimap: false);
+      await _pump(tester, rig);
       useShellWindow(tester, const Size(1000, 900));
       await tester.pumpAndSettle();
       final Finder inspectorEdge = _edge('inspector-edge');
@@ -699,7 +716,8 @@ void main() {
     });
 
     testWidgets('keys on the edge: ← 10 wider, ⇧← 50, Home 380, End the graph limit, ↩ 460', (tester) async {
-      final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final rig = _Rig(minimap: false);
+      await _pump(tester, rig);
       final ShellController controller = rig.controller;
       await tester.pumpAndSettle();
       final Element inner = tester.element(
@@ -727,7 +745,8 @@ void main() {
     });
 
     testWidgets('closing during an edge drag ends the drag: no edge dragging, calm released (I3)', (tester) async {
-      final _Rig rig = await _pump(tester, _Rig(minimap: false));
+      final rig = _Rig(minimap: false);
+      await _pump(tester, rig);
       final ShellController controller = rig.controller;
       final CalmController calm = controller.calm;
       await tester.pumpAndSettle();
@@ -806,7 +825,8 @@ void main() {
   });
 
   testWidgets('ShellScope.maybeOf finds the controller in a slot and nothing outside a shell', (tester) async {
-    final _Rig rig = await _pump(tester, _Rig());
+    final rig = _Rig();
+    await _pump(tester, rig);
     final Finder place = find.byKey(_place);
     final Element placeInShell = tester.element(place);
     expect(ShellScope.maybeOf(placeInShell), same(rig.controller));

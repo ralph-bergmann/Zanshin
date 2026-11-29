@@ -261,23 +261,6 @@ class _Remotes extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final ready = model.phase == PushSheetPhase.ready;
-    Widget remoteChip(String remote) {
-      final bool isDefault = model.defaultRemotes.contains(remote);
-      return ZsTooltip(
-        message: isDefault ? strings.tipPushRemoteDefault(remote) : strings.tipPushRemoteExtra(remote),
-        cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
-        child: ZsChip(
-          label: remote,
-          mono: true,
-          size: ZsChipSize.sm,
-          on: model.chosen.contains(remote),
-          onChanged: ready ? (_) => model.toggleRemote(remote) : null,
-          identifier: 'push-remote-$remote',
-        ),
-      );
-    }
-
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
@@ -295,11 +278,40 @@ class _Remotes extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             child: Row(
               spacing: 6,
-              children: <Widget>[for (final String remote in model.remoteNames) remoteChip(remote)],
+              children: <Widget>[
+                for (final String remote in model.remoteNames) _RemoteChip(model: model, remote: remote),
+              ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The chip of [remote], on while it is chosen; a remote that is not a default names its `--remote` flag.
+class _RemoteChip extends StatelessWidget {
+  const _RemoteChip({required this.model, required this.remote});
+
+  final PushSheetModel model;
+  final String remote;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final bool isDefault = model.defaultRemotes.contains(remote);
+    final ready = model.phase == PushSheetPhase.ready;
+    return ZsTooltip(
+      message: isDefault ? strings.tipPushRemoteDefault(remote) : strings.tipPushRemoteExtra(remote),
+      cmd: isDefault ? null : '--remote $remote', // l10n-ignore: jj flag
+      child: ZsChip(
+        label: remote,
+        mono: true,
+        size: ZsChipSize.sm,
+        on: model.chosen.contains(remote),
+        onChanged: ready ? (_) => model.toggleRemote(remote) : null,
+        identifier: 'push-remote-$remote',
+      ),
     );
   }
 }

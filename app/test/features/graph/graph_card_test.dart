@@ -489,7 +489,7 @@ void main() {
 
   group('layout', () {
     testWidgets('the id is one paragraph: prefix 3 bold, then the dim rest, no gap', (tester) async {
-      final RenderGraphCard card = await pumpCard(tester, one(), GraphCardController(now: _now));
+      final RenderGraphCard card = await pumpCard(tester, one(), _cardController());
       final List<({GraphCardSlot kind, Rect rect, TextStyle? style, String? text})> ids = card.debugSlots
           .where((slot) => slot.kind == GraphCardSlot.id)
           .toList();
@@ -499,9 +499,9 @@ void main() {
     });
 
     testWidgets('a short prefix on @ shows five characters; a long prefix is all bold', (tester) async {
-      RenderGraphCard card = await pumpCard(tester, one(prefix: 2, workingCopy: true), GraphCardController(now: _now));
+      RenderGraphCard card = await pumpCard(tester, one(prefix: 2, workingCopy: true), _cardController());
       expect(textOf(card, GraphCardSlot.id), 'kxwsn');
-      card = await pumpCard(tester, one(prefix: 10), GraphCardController(now: _now));
+      card = await pumpCard(tester, one(prefix: 10), _cardController());
       expect(textOf(card, GraphCardSlot.id), 'kxwsnptmqr');
     });
 
@@ -509,7 +509,7 @@ void main() {
       final RenderGraphCard card = await pumpCard(
         tester,
         one(offset: 1, flags: RecordedGraphLayout.flagDivergent),
-        GraphCardController(now: _now),
+        _cardController(),
       );
       expect(textOf(card, GraphCardSlot.id), 'kxwsnptm/1');
     });
@@ -522,7 +522,7 @@ void main() {
           parents: 2,
           content: const GraphCommitContent(subject: 'x', authorName: 'Bob', empty: true, conflict: true),
         ),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 400,
       );
       expect(kinds(card), <GraphCardSlot>[
@@ -545,7 +545,7 @@ void main() {
       RenderGraphCard card = await pumpCard(
         tester,
         one(content: const GraphCommitContent(subject: '')),
-        GraphCardController(now: _now),
+        _cardController(),
       );
       final ({GraphCardSlot kind, Rect rect, TextStyle? style, String? text}) subject = card.debugSlots.firstWhere(
         (slot) => slot.kind == GraphCardSlot.subject,
@@ -554,7 +554,7 @@ void main() {
       expect(subject.style!.fontStyle, FontStyle.italic);
       expect(subject.style!.color, GraphTheme.night.cardTextDim);
 
-      card = await pumpCard(tester, one(content: null, parents: 2), GraphCardController(now: _now));
+      card = await pumpCard(tester, one(content: null, parents: 2), _cardController());
       expect(tester.takeException(), isNull);
       expect(textOf(card, GraphCardSlot.subject), '');
       expect(kinds(card), isNot(contains(GraphCardSlot.author)));
@@ -569,7 +569,7 @@ void main() {
             '"edges":[{"from":1,"to":0,"kind":"direct","route":"straight"}],"buckets":[]}',
       );
       expect(layout.elidedOf(0), isTrue);
-      final RenderGraphCard card = await pumpCard(tester, layout, GraphCardController(now: _now));
+      final RenderGraphCard card = await pumpCard(tester, layout, _cardController());
       expect(kinds(card), contains(GraphCardSlot.merge));
     });
 
@@ -579,7 +579,7 @@ void main() {
         one(
           content: GraphCommitContent(subject: 'x' * 500, authorName: 'A${'b' * 80} Long'),
         ),
-        GraphCardController(now: _now),
+        _cardController(),
       );
       expect(card.cardRect.size, const Size(240, 62));
       expect(card.size, const Size(240 + 22, 62 + 22));
@@ -587,14 +587,14 @@ void main() {
     });
 
     testWidgets('workspaces: none, two, five and a quoted name', (tester) async {
-      RenderGraphCard card = await pumpCard(tester, one(workingCopy: true), GraphCardController(now: _now));
+      RenderGraphCard card = await pumpCard(tester, one(workingCopy: true), _cardController());
       expect(textOf(card, GraphCardSlot.atBadge), '@');
       expect(kinds(card), isNot(contains(GraphCardSlot.workspaceTag)));
 
       card = await pumpCard(
         tester,
         one(workingCopy: true, workspaces: <String>['ci', 'default'], workspaceName: 'default'),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 400,
       );
       expect(textOf(card, GraphCardSlot.atBadge), 'default@');
@@ -609,7 +609,7 @@ void main() {
           content: const GraphCommitContent(subject: 'x'),
           ts: null,
         ),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 400,
       );
       expect(textOf(card, GraphCardSlot.atBadge), 'default@');
@@ -619,7 +619,7 @@ void main() {
       card = await pumpCard(
         tester,
         one(workspaces: <String>['my ws', 'default'], workspaceName: 'default'),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 400,
       );
       expect(textsOf(card, GraphCardSlot.workspaceTag), <String>['default@', '"my ws"@'], reason: 'by name');
@@ -634,7 +634,7 @@ void main() {
           workspaceName: 'default',
           content: const GraphCommitContent(subject: 'x', authorName: 'Maximilian-Alexander'),
         ),
-        GraphCardController(now: _now),
+        _cardController(),
       );
       expect(kinds(card), <GraphCardSlot>[
         GraphCardSlot.subject,
@@ -653,7 +653,7 @@ void main() {
       final RenderGraphCard card = await pumpCard(
         tester,
         one(workingCopy: true, workspaces: <String>['default', 'ci', 'docs'], workspaceName: 'default'),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 160,
         detailed: false,
       );
@@ -667,7 +667,7 @@ void main() {
       final RenderGraphCard card = await pumpCard(
         tester,
         one(workingCopy: true, parents: 2),
-        GraphCardController(now: _now),
+        _cardController(),
         detailed: false,
       );
       expect(kinds(card), <GraphCardSlot>[
@@ -692,7 +692,7 @@ void main() {
           ts: null,
           tags: const <GraphRef>[GraphRef('v0')],
         ),
-        GraphCardController(now: _now),
+        _cardController(),
       );
       final ({GraphCardSlot kind, Rect rect, TextStyle? style, String? text}) subject = card.debugSlots.firstWhere(
         (slot) => slot.kind == GraphCardSlot.subject,
@@ -722,7 +722,7 @@ void main() {
           final RenderGraphCard card = await pumpCard(
             tester,
             one(refs: refs),
-            GraphCardController(now: _now),
+            _cardController(),
             width: width,
           );
           final Rect legend = rectOf(card, GraphCardSlot.legend);
@@ -751,7 +751,7 @@ void main() {
           refs: const <GraphRef>[GraphRef('release/1.5.x')],
           tags: const <GraphRef>[GraphRef('v1.5.0-rc1'), GraphRef('v1.5.0-rc2')],
         ),
-        GraphCardController(now: _now),
+        _cardController(),
         width: 400,
       );
       final Rect legend = rectOf(card, GraphCardSlot.legend);
@@ -771,7 +771,7 @@ void main() {
         final RenderGraphCard card = await pumpCard(
           tester,
           one(tags: const <GraphRef>[GraphRef('nightly/2026-11-14-very-long')]),
-          GraphCardController(now: _now),
+          _cardController(),
           width: width,
         );
         final Rect tags = rectOf(card, GraphCardSlot.tagLegend);
@@ -790,7 +790,7 @@ void main() {
           workingCopy: true,
           tags: const <GraphRef>[GraphRef('ZAN-12-fix'), GraphRef('v2')],
         ),
-        GraphCardController(now: _now)
+        _cardController()
           ..selected.value = 'kxwsnptmqrvl'
           ..hovered.value = 'kxwsnptmqrvl',
       );
@@ -809,7 +809,7 @@ void main() {
         final RenderGraphCard card = await pumpCard(
           tester,
           one(flags: flags, tags: const <GraphRef>[GraphRef('v1.4.2')]),
-          GraphCardController(now: _now),
+          _cardController(),
           detailed: detailed,
         );
         expect(rectOf(card, GraphCardSlot.tagLegend).bottom, card.cardRect.bottom + 11);
@@ -936,7 +936,7 @@ void main() {
           expect(card.debugSlots.any((slot) => slot.text?.contains('◆') ?? false), isFalse);
         }
       }
-      final RenderGraphCard mutable = await pumpCard(tester, one(), GraphCardController(now: _now));
+      final RenderGraphCard mutable = await pumpCard(tester, one(), _cardController());
       expect(lineColors(paintCalls(mutable)), isEmpty);
     });
 
@@ -1628,4 +1628,11 @@ void main() {
       controller.dispose();
     }, variant: macOS);
   });
+}
+
+/// A card controller at [_now], disposed when the test ends.
+GraphCardController _cardController() {
+  final controller = GraphCardController(now: _now);
+  addTearDown(controller.dispose);
+  return controller;
 }

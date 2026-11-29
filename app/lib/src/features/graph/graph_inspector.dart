@@ -2533,43 +2533,15 @@ class _Title extends StatelessWidget {
             color: colors.textDim,
           )
         : ZsType.inspectorTitle.copyWith(color: colors.text);
-    Widget content(bool pen) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Text.rich(
-          TextSpan(
-            style: style,
-            children: <InlineSpan>[
-              TextSpan(text: subject),
-              if (pen)
-                WidgetSpan(
-                  alignment: PlaceholderAlignment.middle,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ZanshinIcon(ZI.describe, size: ZsIconSize.sm, color: colors.textFaint),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (texts != null && texts.body.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            // Keyed by the change: another selection starts closed.
-            child: _Description(
-              key: ValueKey<String>(data.key),
-              text: texts.body,
-              style: ZsType.body.copyWith(color: colors.textMuted),
-            ),
-          ),
-      ],
-    );
     const padding = EdgeInsets.fromLTRB(8, 4, 8, 6);
     const margin = EdgeInsets.fromLTRB(12, 8, 12, 0);
     if (!mutable) {
       return Padding(
         padding: margin,
-        child: Padding(padding: padding, child: content(false)),
+        child: Padding(
+          padding: padding,
+          child: _TitleContent(subject: subject, style: style, body: texts?.body, changeKey: data.key, pen: false),
+        ),
       );
     }
     final String? reason = model.graph.stale != null ? strings.staleTitle : null;
@@ -2599,10 +2571,64 @@ class _Title extends StatelessWidget {
               color: lit ? colors.flHover : colors.flHover.withValues(alpha: 0),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: content(lit),
+            child: _TitleContent(subject: subject, style: style, body: texts?.body, changeKey: data.key, pen: lit),
           );
         },
       ),
+    );
+  }
+}
+
+/// The title's [subject] in [style], with the pen while [pen], over the description [body] of the change [changeKey].
+class _TitleContent extends StatelessWidget {
+  const _TitleContent({
+    required this.subject,
+    required this.style,
+    required this.body,
+    required this.changeKey,
+    required this.pen,
+  });
+
+  final String subject;
+  final TextStyle style;
+  final String? body;
+  final String changeKey;
+  final bool pen;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? body = this.body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text.rich(
+          TextSpan(
+            style: style,
+            children: <InlineSpan>[
+              TextSpan(text: subject),
+              if (pen)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: ZanshinIcon(ZI.describe, size: ZsIconSize.sm, color: colors.textFaint),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (body != null && body.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            // Keyed by the change: another selection starts closed.
+            child: _Description(
+              key: ValueKey<String>(changeKey),
+              text: body,
+              style: ZsType.body.copyWith(color: colors.textMuted),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -3847,56 +3873,6 @@ class _Chips extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
-
-    Widget chip(String kind, GraphRef ref, Widget child) => ZsMenuAnchor(
-      controller: model.chipMenu('$kind:${ref.name}@${ref.remote}'),
-      // Story 10.39: a right-click copies the name as the chip shows it.
-      entries: <ZsMenuEntry>[
-        ZsMenuItem(
-          label: strings.inspectorCopyName,
-          identifier: 'inspector-chip-copy',
-          onSelected: () => unawaited(() async {
-            try {
-              await Clipboard.setData(ClipboardData(text: ref.remote == null ? ref.name : '${ref.name}@${ref.remote}'));
-            } on PlatformException {
-              return;
-            }
-            if (context.mounted) {
-              announceCopied(context);
-            }
-          }()),
-        ),
-      ],
-      semanticLabel: ref.name,
-      identifier: 'inspector-chip-menu',
-      builder: (context, menu) => GestureDetector(
-        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
-        child: child,
-      ),
-    );
-
-    Widget body(String glyph, GraphRef ref, {Widget? state}) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(color: colors.flHover, borderRadius: BorderRadius.circular(metrics.radiusChip)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: <Widget>[
-          ZanshinIcon(glyph, size: ZsIconSize.sm, color: colors.textDim),
-          Flexible(
-            child: Text(
-              ref.remote == null ? ref.name : '${ref.name}@${ref.remote}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: ZsType.id.copyWith(color: colors.text),
-            ),
-          ),
-          ?state,
-        ],
-      ),
-    );
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Wrap(
@@ -3904,16 +3880,17 @@ class _Chips extends StatelessWidget {
         runSpacing: 6,
         children: <Widget>[
           for (final GraphRef ref in refs)
-            chip(
-              'bookmark',
-              ref,
-              GraphDragSource(
+            _Chip(
+              model: model,
+              kind: 'bookmark',
+              ref: ref,
+              child: GraphDragSource(
                 drag: drag,
                 payload: GraphBookmarkDrag(ref.name),
                 enabled: graphBookmarkDraggable(ref.name, remote: ref.remote),
-                child: body(
-                  ZI.bookmarkFilled,
-                  ref,
+                child: _ChipBody(
+                  glyph: ZI.bookmarkFilled,
+                  ref: ref,
                   state: Text(
                     ref.conflicted
                         ? strings.inspectorBookmarkConflicted
@@ -3934,7 +3911,90 @@ class _Chips extends StatelessWidget {
                 ),
               ),
             ),
-          for (final GraphRef tag in tags) chip('tag', tag, body(ZI.tag, tag)),
+          for (final GraphRef tag in tags)
+            _Chip(
+              model: model,
+              kind: 'tag',
+              ref: tag,
+              child: _ChipBody(glyph: ZI.tag, ref: tag),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chip of [ref] around [child], whose right-click menu copies the name as the chip shows it (Story 10.39).
+class _Chip extends StatelessWidget {
+  const _Chip({required this.model, required this.kind, required this.ref, required this.child});
+
+  /// The inspector's view model, which keeps the chip's menu.
+  final InspectorViewModel model;
+
+  /// `bookmark` or `tag`: with the name, the menu's identity.
+  final String kind;
+  final GraphRef ref;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ZsMenuAnchor(
+    controller: model.chipMenu('$kind:${ref.name}@${ref.remote}'),
+    entries: <ZsMenuEntry>[
+      ZsMenuItem(
+        label: context.l10n.inspectorCopyName,
+        identifier: 'inspector-chip-copy',
+        onSelected: () => unawaited(() async {
+          try {
+            await Clipboard.setData(ClipboardData(text: ref.remote == null ? ref.name : '${ref.name}@${ref.remote}'));
+          } on PlatformException {
+            return;
+          }
+          if (context.mounted) {
+            announceCopied(context);
+          }
+        }()),
+      ),
+    ],
+    semanticLabel: ref.name,
+    identifier: 'inspector-chip-menu',
+    builder: (context, menu) => GestureDetector(
+      onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+      child: child,
+    ),
+  );
+}
+
+/// A chip's face: [glyph], [ref]'s name and an optional [state] word.
+class _ChipBody extends StatelessWidget {
+  const _ChipBody({required this.glyph, required this.ref, this.state});
+
+  final String glyph;
+  final GraphRef ref;
+  final Widget? state;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.flHover,
+        borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusChip),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: <Widget>[
+          ZanshinIcon(glyph, size: ZsIconSize.sm, color: colors.textDim),
+          Flexible(
+            child: Text(
+              ref.remote == null ? ref.name : '${ref.name}@${ref.remote}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ZsType.id.copyWith(color: colors.text),
+            ),
+          ),
+          ?state,
         ],
       ),
     );
@@ -3960,33 +4020,6 @@ class _Actions extends StatelessWidget {
     final String short = graphShortId(layout, node);
     final String? blocked = graphBlockedReason(strings, graph);
     final bool can = blocked == null && graph.hasActions;
-
-    Widget button(
-      String label,
-      GraphAction action,
-      String command, {
-      required String sentence,
-      required String identifier,
-      ZsButtonVariant variant = ZsButtonVariant.quiet,
-      String? icon,
-      String? disabled,
-      VoidCallback? onPressed,
-    }) {
-      final String? reason = blocked ?? disabled;
-      return ZsTooltip(
-        message: reason ?? sentence,
-        cmd: command,
-        child: ZsButton(
-          label: label,
-          variant: variant,
-          icon: icon,
-          onPressed: can && disabled == null ? onPressed ?? () => unawaited(graph.run(action)) : null,
-          disabledReason: reason,
-          identifier: identifier,
-        ),
-      );
-    }
-
     final ChangeActions? actions = model.actions;
     final ActionOutcome? squash = actions?.squashIntoParent;
     final ActionRefusal? refusal = squash?.status == ActionStatus.refused ? squash?.refusal : null;
@@ -4019,10 +4052,11 @@ class _Actions extends StatelessWidget {
     // The verbs wrap (`flex-wrap:wrap`, DS kit.css:112); Abandon stays right-aligned beside them.
     final verbs = data.immutable
         ? <Widget>[
-            button(
+            _ActionButton(
               strings.inspectorNewOnTop,
               GraphNew(parents: <String>[key]),
               newCommand,
+              graph: graph,
               sentence: strings.tipNewOnThis,
               variant: ZsButtonVariant.primary,
               icon: ZI.plus,
@@ -4031,19 +4065,21 @@ class _Actions extends StatelessWidget {
           ]
         : <Widget>[
             if (data.isWorkingCopy)
-              button(
+              _ActionButton(
                 strings.newChange,
                 GraphNew(parents: <String>[key]),
                 newCommand,
+                graph: graph,
                 sentence: strings.tipNewOnThis,
                 variant: ZsButtonVariant.primary,
                 identifier: 'inspector-new',
               )
             else
-              button(
+              _ActionButton(
                 strings.inspectorEdit,
                 GraphEdit(key),
                 GraphEdit(short).command,
+                graph: graph,
                 sentence: strings.tipEdit,
                 variant: ZsButtonVariant.primary,
                 icon: ZI.workingCopyAt,
@@ -4096,15 +4132,57 @@ class _Actions extends StatelessWidget {
             child: Wrap(spacing: 6, runSpacing: 6, children: verbs),
           ),
           if (!data.immutable)
-            button(
+            _ActionButton(
               strings.inspectorAbandon,
               GraphAbandon(<String>[key]),
               GraphAbandon(<String>[short]).command,
+              graph: graph,
               sentence: strings.tipAbandon,
               variant: ZsButtonVariant.danger,
               identifier: 'inspector-abandon',
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// An action row button: [label] runs [action] on [graph]; its tooltip is [command] with what it does ([sentence]),
+/// or the reason it is off.
+class _ActionButton extends StatelessWidget {
+  const _ActionButton(
+    this.label,
+    this.action,
+    this.command, {
+    required this.graph,
+    required this.sentence,
+    required this.identifier,
+    this.variant = ZsButtonVariant.quiet,
+    this.icon,
+  });
+
+  final String label;
+  final GraphAction action;
+  final String command;
+  final GraphViewModel graph;
+  final String sentence;
+  final String identifier;
+  final ZsButtonVariant variant;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? blocked = graphBlockedReason(context.l10n, graph);
+    return ZsTooltip(
+      message: blocked ?? sentence,
+      cmd: command,
+      child: ZsButton(
+        label: label,
+        variant: variant,
+        icon: icon,
+        onPressed: blocked == null && graph.hasActions ? () => unawaited(graph.run(action)) : null,
+        disabledReason: blocked,
+        identifier: identifier,
       ),
     );
   }
@@ -4480,6 +4558,20 @@ class _ChangesController extends ChangeNotifier {
   });
 }
 
+/// The files pane's note in place of the files: stale, a failed read, no changes.
+class _FilesNote extends StatelessWidget {
+  const _FilesNote(this.value, {required this.style});
+
+  final String value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 2),
+    child: Text(value, key: const ValueKey<String>('inspector-files-note'), style: style),
+  );
+}
+
 /// The files pane's content of [data] in [model] for the [changes] controller, [wide] when the files sit beside the
 /// diff.
 class _ChangesBody extends StatelessWidget {
@@ -4497,16 +4589,12 @@ class _ChangesBody extends StatelessWidget {
     final ShowEntry? entry = model.entry;
     final ZanshinFfiException? error = model.error;
     final TextStyle note = ZsType.secondary.copyWith(fontSize: ZsType.fsControl, color: colors.textDim);
-    Widget text(String value) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 2),
-      child: Text(value, key: const ValueKey<String>('inspector-files-note'), style: note),
-    );
     const padding = EdgeInsets.fromLTRB(16, 12, 16, 14);
     final Widget body;
     if (model.graph.stale != null) {
-      body = text(strings.staleTitle);
+      body = _FilesNote(strings.staleTitle, style: note);
     } else if (error != null) {
-      body = text(error.context ?? error.code);
+      body = _FilesNote(error.context ?? error.code, style: note);
     } else if (entry == null) {
       if (model.loading) {
         // The real frame with skeletons in it (design sync #38): a fast load only fills it in.
@@ -4536,7 +4624,7 @@ class _ChangesBody extends StatelessWidget {
       }
       body = const SizedBox.shrink();
     } else if (entry.fileChanges.isEmpty) {
-      body = text(
+      body = _FilesNote(
         data.isRoot
             ? strings.inspectorEmptyRoot
             : data.isWorkingCopy
@@ -4544,6 +4632,7 @@ class _ChangesBody extends StatelessWidget {
             : data.merge
             ? strings.inspectorEmptyMerge
             : strings.inspectorEmpty,
+        style: note,
       );
     } else {
       final List<FileChange> files = entry.fileChanges;
@@ -5353,75 +5442,10 @@ class _ComposerBody extends StatelessWidget {
     final TextStyle note = ZsType.secondary.copyWith(fontSize: 11.5, height: 1.45, color: colors.textDim);
     final TextStyle stat = ZsType.id.copyWith(fontSize: ZsType.fsSm);
 
-    // A file's ± in the selected part: its picked sections' (all of it when whole); in the rest: the remainder.
-    Widget count(List<String> files, {required bool chosen}) {
-      final bool sums = model.hasSummary;
-      int part(String p, _StatPart of) {
-        final FileDiff? file = model.summaryOf(p);
-        final int whole = of((added: file?.added ?? 0, removed: file?.removed ?? 0));
-        final int picked = all ? whole : of(model.pickedStat(p));
-        return chosen ? picked : whole - picked;
-      }
-
-      final int added = files.fold(0, (sum, p) => sum + part(p, (s) => s.added));
-      final int removed = files.fold(0, (sum, p) => sum + part(p, (s) => s.removed));
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: <Widget>[
-          Text(strings.inspectorFileCount(files.length), style: node),
-          if (sums && added > 0) Text('+$added', style: stat.copyWith(color: colors.add)), // l10n-ignore: a count
-          if (sums && removed > 0) Text('−$removed', style: stat.copyWith(color: colors.rem)), // l10n-ignore: a count
-        ],
-      );
-    }
-
-    // While Discard is hot the selected part is the discarded one: its dot is `--rem` (feedback-study.css `.fs-gone`).
-    Widget dot({required bool chosen}) => Container(
-      width: 9,
-      height: 9,
-      margin: const EdgeInsets.symmetric(horizontal: 2.5),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: chosen ? (hot ? colors.rem : colors.accent) : null,
-        border: Border.all(
-          width: 1.5,
-          color: chosen
-              ? (hot ? colors.rem : colors.accentLine)
-              : isAt
-              ? colors.co
-              : colors.textFaint,
-        ),
-        boxShadow: !chosen && isAt ? <BoxShadow>[BoxShadow(color: colors.coSoft, spreadRadius: 3)] : null,
-      ),
-    );
-
-    Widget row({required Widget dot, required List<Widget> label, required Widget meta, required Widget note}) =>
-        SizedBox(
-          height: 24,
-          child: Row(
-            spacing: 8,
-            children: <Widget>[
-              dot,
-              ...label,
-              meta,
-              Expanded(
-                child: Align(alignment: Alignment.centerRight, child: note),
-              ),
-            ],
-          ),
-        );
-
     final TextStyle labelStyle = node.copyWith(
       fontWeight: FontWeight.w600,
       fontVariations: const <FontVariation>[FontVariation.weight(600)],
       color: colors.text,
-    );
-    Text noteText(String text, {Color? color}) => Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: note.copyWith(color: color, height: 1),
     );
     // The change's local bookmarks on the part the shown verb leaves them on (Inspector Extras Study `.xs-bm`): an
     // `--accent` bookmark glyph and the name in mono 11 on an `--fl-on` pill 18 high. Chips that do not fit are cut at
@@ -5477,8 +5501,8 @@ class _ComposerBody extends StatelessWidget {
           child: Column(
             spacing: 2,
             children: <Widget>[
-              row(
-                dot: dot(chosen: false),
+              _PartRow(
+                dot: _PartDot(chosen: false, hot: hot, isAt: isAt),
                 label: <Widget>[
                   if (isAt) ...<Widget>[
                     ZanshinIcon(ZI.workingCopyAt, size: ZsIconSize.sm, color: colors.co),
@@ -5490,18 +5514,21 @@ class _ComposerBody extends StatelessWidget {
                     Text(hot ? strings.inspectorComposerThisKeeps : strings.inspectorComposerRest, style: labelStyle),
                   ...chips(ComposerPart.rest),
                 ],
-                meta: rest.isEmpty ? Text(strings.inspectorComposerEmpty, style: node) : count(rest, chosen: false),
-                note: noteText(
+                meta: rest.isEmpty
+                    ? Text(strings.inspectorComposerEmpty, style: node)
+                    : _PartCount(model: model, files: rest, chosen: false, node: node, stat: stat),
+                note: _PartNote(
                   hot
                       ? strings.inspectorComposerDiscardStays
                       : isAt
                       ? strings.inspectorComposerStays
                       : strings.inspectorComposerKeeps(subject),
+                  style: note,
                 ),
               ),
               if (hot)
-                row(
-                  dot: dot(chosen: true),
+                _PartRow(
+                  dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
                   label: <Widget>[
                     Text(
                       strings.inspectorComposerDiscarded,
@@ -5509,22 +5536,22 @@ class _ComposerBody extends StatelessWidget {
                       style: labelStyle.copyWith(color: colors.rem),
                     ),
                   ],
-                  meta: count(selected, chosen: true),
-                  note: noteText(strings.inspectorComposerDiscardBack, color: colors.rem),
+                  meta: _PartCount(model: model, files: selected, chosen: true, node: node, stat: stat),
+                  note: _PartNote(strings.inspectorComposerDiscardBack, style: note, color: colors.rem),
                 )
               else
-                row(
-                  dot: dot(chosen: true),
+                _PartRow(
+                  dot: _PartDot(chosen: true, hot: hot, isAt: isAt),
                   label: <Widget>[
                     Text(strings.inspectorComposerSelected, style: labelStyle),
                     ...chips(ComposerPart.selected),
                   ],
                   meta: selected.isEmpty
                       ? Text(strings.inspectorComposerNothingYet, style: node)
-                      : count(selected, chosen: true),
+                      : _PartCount(model: model, files: selected, chosen: true, node: node, stat: stat),
                   note: summary.isEmpty
-                      ? noteText(strings.inspectorComposerNoDescription)
-                      : noteText(strings.inspectorComposerMessage(summary), color: colors.text),
+                      ? _PartNote(strings.inspectorComposerNoDescription, style: note)
+                      : _PartNote(strings.inspectorComposerMessage(summary), style: note, color: colors.text),
                 ),
             ],
           ),
@@ -5751,4 +5778,123 @@ class _ComposerBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A composer result row 24 high: [dot], [label], [meta], then [note] at the right.
+class _PartRow extends StatelessWidget {
+  const _PartRow({required this.dot, required this.label, required this.meta, required this.note});
+
+  final Widget dot;
+  final List<Widget> label;
+  final Widget meta;
+  final Widget note;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 24,
+    child: Row(
+      spacing: 8,
+      children: <Widget>[
+        dot,
+        ...label,
+        meta,
+        Expanded(
+          child: Align(alignment: Alignment.centerRight, child: note),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A composer result row's dot, filled while [chosen]; [hot] while Discard is hot, [isAt] on @.
+class _PartDot extends StatelessWidget {
+  const _PartDot({required this.chosen, required this.hot, required this.isAt});
+
+  final bool chosen;
+  final bool hot;
+  final bool isAt;
+
+  // While Discard is hot the selected part is the discarded one: its dot is `--rem` (feedback-study.css `.fs-gone`).
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Container(
+      width: 9,
+      height: 9,
+      margin: const EdgeInsets.symmetric(horizontal: 2.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: chosen ? (hot ? colors.rem : colors.accent) : null,
+        border: Border.all(
+          width: 1.5,
+          color: chosen
+              ? (hot ? colors.rem : colors.accentLine)
+              : isAt
+              ? colors.co
+              : colors.textFaint,
+        ),
+        boxShadow: !chosen && isAt ? <BoxShadow>[BoxShadow(color: colors.coSoft, spreadRadius: 3)] : null,
+      ),
+    );
+  }
+}
+
+/// The file count and ± of [files] in a composer part: in the selected part ([chosen]) their picked sections' (all of
+/// a file when whole), in the rest the remainder.
+class _PartCount extends StatelessWidget {
+  const _PartCount({
+    required this.model,
+    required this.files,
+    required this.chosen,
+    required this.node,
+    required this.stat,
+  });
+
+  final InspectorViewModel model;
+  final List<String> files;
+  final bool chosen;
+  final TextStyle node;
+  final TextStyle stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool all = model.commitsAll;
+    final bool sums = model.hasSummary;
+    int part(String p, _StatPart of) {
+      final FileDiff? file = model.summaryOf(p);
+      final int whole = of((added: file?.added ?? 0, removed: file?.removed ?? 0));
+      final int picked = all ? whole : of(model.pickedStat(p));
+      return chosen ? picked : whole - picked;
+    }
+
+    final int added = files.fold(0, (sum, p) => sum + part(p, (s) => s.added));
+    final int removed = files.fold(0, (sum, p) => sum + part(p, (s) => s.removed));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: <Widget>[
+        Text(context.l10n.inspectorFileCount(files.length), style: node),
+        if (sums && added > 0) Text('+$added', style: stat.copyWith(color: colors.add)), // l10n-ignore: a count
+        if (sums && removed > 0) Text('−$removed', style: stat.copyWith(color: colors.rem)), // l10n-ignore: a count
+      ],
+    );
+  }
+}
+
+/// A composer result row's note, one line in [style], in [color] when given.
+class _PartNote extends StatelessWidget {
+  const _PartNote(this.text, {required this.style, this.color});
+
+  final String text;
+  final TextStyle style;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style.copyWith(color: color, height: 1),
+  );
 }

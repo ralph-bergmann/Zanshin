@@ -90,16 +90,6 @@ class InspectorDiffHunk extends StatelessWidget {
   /// shows through in either theme.
   static Color _pinBase(ZsColors colors) => Color.alphaBlend(colors.codeBg, colors.flBgSolid);
 
-  /// [child], a gap row's control, shown only while the code pane is revealed ([InspectorCheckReveal.revealedOf]).
-  /// Hidden, only its opacity changes, as an [InspectorCheck]'s: no row shifts, VoiceOver and Tab still reach it.
-  static Widget _onDemand(BuildContext context, Widget child) => AnimatedOpacity(
-    key: const ValueKey<String>('inspector-gap-control'),
-    opacity: InspectorCheckReveal.revealedOf(context) ? 1 : 0,
-    duration: ZsMotion.of(context).durHover,
-    alwaysIncludeSemantics: true,
-    child: child,
-  );
-
   /// The width of a gap row's arrow columns: [numbers], the number columns they stand over, and at least two arrow
   /// buttons wide when the diff can open gaps ([arrows]) — on every gap row of it, so their texts line up.
   static double _arrowWidth(double numbers, {required bool arrows}) => arrows ? math.max(numbers, 2 * 24 + 4) : numbers;
@@ -541,22 +531,6 @@ class _GapText extends StatelessWidget {
     final String? text = fold ? strings.inspectorFoldText(count) : null;
     final showIdentifier = fold ? 'inspector-fold-show' : 'inspector-gap-show';
     final String label = gap.open ? strings.inspectorGapHide : strings.inspectorGapShow;
-    Widget pill({required bool hovered}) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: hovered ? colors.flOn : colors.flHover,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        softWrap: false,
-        style: ZsType.secondary.copyWith(
-          fontSize: 10.5,
-          height: 16 / 10.5,
-          color: hovered ? colors.text : colors.textDim,
-        ),
-      ),
-    );
     return SelectionContainer.disabled(
       child: Padding(
         padding: const EdgeInsets.only(left: 18, right: 12),
@@ -571,20 +545,65 @@ class _GapText extends StatelessWidget {
               style: ZsType.secondary.copyWith(fontSize: 11.5, height: 22 / 11.5, color: colors.textFaint),
             ),
             if (gap.hideable)
-              InspectorDiffHunk._onDemand(
-                context,
-                ZsTooltip(
+              _OnDemand(
+                child: ZsTooltip(
                   message: gap.open ? strings.inspectorGapHideTooltip : strings.inspectorFoldShowTooltip,
                   child: InspectorFlatButton(
                     identifier: gap.open ? 'inspector-gap-hide' : showIdentifier,
                     label: gap.open ? strings.inspectorGapHideLabel(count) : strings.inspectorGapShowLabel(count),
                     radius: 999,
                     onPressed: () => view.onGapToggled?.call(gap.key),
-                    builder: (status) => pill(hovered: status.hovered),
+                    builder: (status) => _GapPill(label: label, hovered: status.hovered),
                   ),
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// [child], a gap row's control, shown only while the code pane is revealed ([InspectorCheckReveal.revealedOf]).
+/// Hidden, only its opacity changes, as an [InspectorCheck]'s: no row shifts, VoiceOver and Tab still reach it.
+class _OnDemand extends StatelessWidget {
+  const _OnDemand({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+    key: const ValueKey<String>('inspector-gap-control'),
+    opacity: InspectorCheckReveal.revealedOf(context) ? 1 : 0,
+    duration: ZsMotion.of(context).durHover,
+    alwaysIncludeSemantics: true,
+    child: child,
+  );
+}
+
+/// A gap row's pill button face, Show or Hide ([label]), lit while [hovered].
+class _GapPill extends StatelessWidget {
+  const _GapPill({required this.label, required this.hovered});
+
+  final String label;
+  final bool hovered;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: hovered ? colors.flOn : colors.flHover,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        softWrap: false,
+        style: ZsType.secondary.copyWith(
+          fontSize: 10.5,
+          height: 16 / 10.5,
+          color: hovered ? colors.text : colors.textDim,
         ),
       ),
     );
@@ -607,15 +626,73 @@ class _GapArrows extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
     final bool busy = view.reading.contains(gap.key);
-    Widget arrow(String icon, String label, String identifier, DiffGapExpand how) => ZsTooltip(
+    final int count = gap.count;
+    return _OnDemand(
+      child: SelectionContainer.disabled(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: count <= diffGapStep
+              ? <Widget>[
+                  _GapArrow(
+                    icon: ZI.updown,
+                    label: strings.inspectorUnchangedShow(count),
+                    identifier: 'inspector-unchanged-show',
+                    busy: busy,
+                    expand: () => onExpand(gap, DiffGapExpand.all),
+                  ),
+                ]
+              : <Widget>[
+                  if (!gap.top)
+                    _GapArrow(
+                      icon: ZI.chevronDown,
+                      label: strings.inspectorUnchangedShowBelow(diffGapStep),
+                      identifier: 'inspector-unchanged-down',
+                      busy: busy,
+                      expand: () => onExpand(gap, DiffGapExpand.down),
+                    ),
+                  if (!gap.bottom)
+                    _GapArrow(
+                      icon: ZI.chevronUp,
+                      label: strings.inspectorUnchangedShowAbove(diffGapStep),
+                      identifier: 'inspector-unchanged-up',
+                      busy: busy,
+                      expand: () => onExpand(gap, DiffGapExpand.up),
+                    ),
+                ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of a gap row's arrow buttons: [icon], [label] as its tooltip; it runs [expand] unless a read is [busy].
+class _GapArrow extends StatelessWidget {
+  const _GapArrow({
+    required this.icon,
+    required this.label,
+    required this.identifier,
+    required this.busy,
+    required this.expand,
+  });
+
+  final String icon;
+  final String label;
+  final String identifier;
+  final bool busy;
+  final VoidCallback expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return ZsTooltip(
       message: label,
       child: InspectorFlatButton(
         identifier: identifier,
         label: label,
         radius: 5,
-        onPressed: busy ? _idle : () => onExpand(gap, how),
+        onPressed: busy ? _idle : expand,
         builder: (status) => Container(
           width: 24,
           height: 20,
@@ -625,41 +702,6 @@ class _GapArrows extends StatelessWidget {
             borderRadius: BorderRadius.circular(5),
           ),
           child: ZanshinIcon(icon, size: ZsIconSize.sm, color: status.hovered ? colors.text : colors.textDim),
-        ),
-      ),
-    );
-    final int count = gap.count;
-    return InspectorDiffHunk._onDemand(
-      context,
-      SelectionContainer.disabled(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 4,
-          children: count <= diffGapStep
-              ? <Widget>[
-                  arrow(
-                    ZI.updown,
-                    strings.inspectorUnchangedShow(count),
-                    'inspector-unchanged-show',
-                    DiffGapExpand.all,
-                  ),
-                ]
-              : <Widget>[
-                  if (!gap.top)
-                    arrow(
-                      ZI.chevronDown,
-                      strings.inspectorUnchangedShowBelow(diffGapStep),
-                      'inspector-unchanged-down',
-                      DiffGapExpand.down,
-                    ),
-                  if (!gap.bottom)
-                    arrow(
-                      ZI.chevronUp,
-                      strings.inspectorUnchangedShowAbove(diffGapStep),
-                      'inspector-unchanged-up',
-                      DiffGapExpand.up,
-                    ),
-                ],
         ),
       ),
     );
@@ -695,9 +737,8 @@ class _UnchangedText extends StatelessWidget {
               style: style.copyWith(color: colors.textFaint),
             ),
             if (onExpand != null && gap.count > diffGapStep)
-              InspectorDiffHunk._onDemand(
-                context,
-                InspectorFlatButton(
+              _OnDemand(
+                child: InspectorFlatButton(
                   identifier: 'inspector-unchanged-all',
                   label: strings.inspectorUnchangedShowAll,
                   radius: 5,
@@ -733,27 +774,139 @@ class _UnifiedHunk extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final TextStyle code = CodeStyleScope.of(context);
-    final DiffPin pin = view.pin;
     final _HunkPicks picks = view._picks;
     final List<DiffRow> lines = view._rows;
     final bool gutters = picks.hasGutter(lines);
     final shown = <int>{};
-    // The pinned group: 10 padding, the gutter, the two number columns 8 apart, 8 before the text.
+    final Color none = colors.textMuted.withValues(alpha: 0);
+    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
+    final parts = <int?>[];
+    final builds = <_RowBuild>[];
+    void add(int? part, _RowBuild build) {
+      parts.add(part);
+      builds.add(build);
+    }
+
+    for (final entry in lines) {
+      if (entry is DiffUnchangedRow) {
+        add(
+          null,
+          (grip) => KeyedSubtree(
+            key: ValueKey<String>('inspector-unchanged-${entry.key}'),
+            child: _UnifiedGapRow(
+              view: view,
+              gutters: gutters,
+              text: _UnchangedText(view: view, gap: entry),
+              grip: grip,
+              arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
+            ),
+          ),
+        );
+        continue;
+      }
+      if (entry is DiffGapRow) {
+        final int? fold = entry.part;
+        final Widget? box = fold != null && view._foldPicks && shown.add(fold)
+            ? _FoldBox(view: view, part: fold)
+            : null;
+        final bool folded = InspectorDiffHunk._folded(entry);
+        add(
+          fold ?? entry.owner,
+          (grip) => _UnifiedGapRow(
+            view: view,
+            gutters: gutters,
+            text: _GapText(view: view, gap: entry, fold: folded),
+            grip: grip,
+            gutter: box,
+            fold: folded,
+            hatch: fold != null,
+          ),
+        );
+        continue;
+      }
+      final DiffLineRow(:HunkLine line) = entry as DiffLineRow;
+      final _Look look = _lookOf(colors, line.kind);
+      final int? part = view._parts ? entry.part : null;
+      if (line.kind == HunkLineKind.conflictHeader) {
+        // A dim full-width row without number columns, its text at 10.
+        add(
+          null,
+          (_) => Container(
+            color: look.fill,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+          ),
+        );
+        continue;
+      }
+      final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
+      add(
+        part,
+        (grip) => _MenuOn(
+          view: view,
+          line: line,
+          child: _UnifiedRow(
+            view: view,
+            gutters: gutters,
+            fill: look.fill,
+            text: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks),
+            grip: grip,
+            left: line.left,
+            right: line.right,
+            leftInk: look.left,
+            rightInk: look.right,
+            gutter: box,
+          ),
+        ),
+      );
+      // Blank number columns put the marker where the line's text starts.
+      if (!line.text.endsWith('\n')) {
+        add(
+          part,
+          (grip) => _UnifiedRow(view: view, gutters: gutters, fill: none, text: const _NoNewline(), grip: grip),
+        );
+      }
+    }
+    return _Rows(view: view, parts: parts, builds: builds);
+  }
+}
+
+/// A unified line row. The text runs under the pinned group — 10 padding, the gutter while [gutters], the two number
+/// columns 8 apart, 8 before the text — which paints after it on the well colour plus the line's [fill]. The [grip]
+/// strip fills the group's 10 px padding.
+class _UnifiedRow extends StatelessWidget {
+  const _UnifiedRow({
+    required this.view,
+    required this.gutters,
+    required this.fill,
+    required this.text,
+    required this.grip,
+    this.left,
+    this.right,
+    this.leftInk,
+    this.rightInk,
+    this.gutter,
+  });
+
+  final InspectorDiffHunk view;
+  final bool gutters;
+  final Color fill;
+  final Widget text;
+  final Widget grip;
+  final int? left;
+  final int? right;
+  final Color? leftInk;
+  final Color? rightInk;
+  final Widget? gutter;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle code = CodeStyleScope.of(context);
+    final DiffPin pin = view.pin;
     final double pinWidth = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + pin.numberWidth * 2 + 16;
     final Color none = colors.textMuted.withValues(alpha: 0);
-    // The text runs under the pinned group, which paints after it on the well colour plus the line's fill. The grip
-    // strip fills the group's 10 px padding.
-    Widget row({
-      required Color fill,
-      required Widget text,
-      required Widget grip,
-      int? left,
-      int? right,
-      Color? leftInk,
-      Color? rightInk,
-      Widget? gutter,
-    }) => Stack(
+    return Stack(
       fit: StackFit.passthrough,
       children: <Widget>[
         Container(
@@ -794,145 +947,83 @@ class _UnifiedHunk extends StatelessWidget {
         ),
       ],
     );
-    // A gap row (calm-study.css `.cs-gap`): the band, then pinned the gutter (a fold's checkbox) and the arrow columns.
-    Widget gapRow({
-      required Widget text,
-      required Widget grip,
-      Widget? gutter,
-      Widget? arrows,
-      bool fold = false,
-      bool hatch = false,
-    }) {
-      final double arrowWidth = InspectorDiffHunk._arrowWidth(pin.numberWidth * 2 + 8, arrows: view.onExpand != null);
-      final double gapPin = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + arrowWidth;
-      // A closed fold is its hatch alone, as before; every other gap row is the band.
-      final Color fill = fold ? none : colors.flHover;
-      final Widget band = Stack(
-        fit: StackFit.passthrough,
-        children: <Widget>[
-          Container(
-            height: InspectorDiffHunk._gapHeight,
-            decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
-            padding: EdgeInsets.only(left: gapPin, right: 10),
-            alignment: Alignment.centerLeft,
-            child: text,
-          ),
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: gapPin,
-            child: DiffPinned(
-              controller: pin.horizontal,
-              child: Container(
-                key: const ValueKey<String>('inspector-line-pin'),
-                color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
-                // The opaque backing hides the row's hatch, so a fold row repeats it here (full width, as the DS draws).
-                child: CustomPaint(
-                  painter: hatch ? _FoldHatchPainter(colors.flHover) : null,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      grip,
-                      if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
-                      SizedBox(
-                        width: arrowWidth,
-                        child: Center(child: arrows),
-                      ),
-                    ],
-                  ),
+  }
+}
+
+/// A unified gap row (calm-study.css `.cs-gap`): the band, then pinned the [grip], the [gutter] (a fold's checkbox)
+/// while [gutters], and the [arrows] columns. A closed [fold] is its hatch alone; every other gap row is the band.
+/// With [hatch] the row lies on the 135° hatch of a folded part.
+class _UnifiedGapRow extends StatelessWidget {
+  const _UnifiedGapRow({
+    required this.view,
+    required this.gutters,
+    required this.text,
+    required this.grip,
+    this.gutter,
+    this.arrows,
+    this.fold = false,
+    this.hatch = false,
+  });
+
+  final InspectorDiffHunk view;
+  final bool gutters;
+  final Widget text;
+  final Widget grip;
+  final Widget? gutter;
+  final Widget? arrows;
+  final bool fold;
+  final bool hatch;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final DiffPin pin = view.pin;
+    final double arrowWidth = InspectorDiffHunk._arrowWidth(pin.numberWidth * 2 + 8, arrows: view.onExpand != null);
+    final double gapPin = 10 + (gutters ? InspectorDiffHunk._gutter : 0) + arrowWidth;
+    final Color fill = fold ? colors.textMuted.withValues(alpha: 0) : colors.flHover;
+    final Widget band = Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        Container(
+          height: InspectorDiffHunk._gapHeight,
+          decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
+          padding: EdgeInsets.only(left: gapPin, right: 10),
+          alignment: Alignment.centerLeft,
+          child: text,
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: gapPin,
+          child: DiffPinned(
+            controller: pin.horizontal,
+            child: Container(
+              key: const ValueKey<String>('inspector-line-pin'),
+              color: Color.alphaBlend(fill, InspectorDiffHunk._pinBase(colors)),
+              // The opaque backing hides the row's hatch, so a fold row repeats it here (full width, as the DS draws).
+              child: CustomPaint(
+                painter: hatch ? _FoldHatchPainter(colors.flHover) : null,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    grip,
+                    if (gutters) SizedBox(width: InspectorDiffHunk._gutter, child: gutter),
+                    SizedBox(
+                      width: arrowWidth,
+                      child: Center(child: arrows),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        ],
-      );
-      // The hatch behind a folded row: 135° lines every 6 px in `--fl-hover`.
-      return _NoSelect(
-        child: hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
-      );
-    }
-
-    // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
-    final parts = <int?>[];
-    final builds = <_RowBuild>[];
-    void add(int? part, _RowBuild build) {
-      parts.add(part);
-      builds.add(build);
-    }
-
-    for (final entry in lines) {
-      if (entry is DiffUnchangedRow) {
-        add(
-          null,
-          (grip) => KeyedSubtree(
-            key: ValueKey<String>('inspector-unchanged-${entry.key}'),
-            child: gapRow(
-              text: _UnchangedText(view: view, gap: entry),
-              grip: grip,
-              arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
-            ),
-          ),
-        );
-        continue;
-      }
-      if (entry is DiffGapRow) {
-        final int? fold = entry.part;
-        final Widget? box = fold != null && view._foldPicks && shown.add(fold)
-            ? _FoldBox(view: view, part: fold)
-            : null;
-        final bool folded = InspectorDiffHunk._folded(entry);
-        add(
-          fold ?? entry.owner,
-          (grip) => gapRow(
-            text: _GapText(view: view, gap: entry, fold: folded),
-            grip: grip,
-            gutter: box,
-            fold: folded,
-            hatch: fold != null,
-          ),
-        );
-        continue;
-      }
-      final DiffLineRow(:HunkLine line) = entry as DiffLineRow;
-      final _Look look = _lookOf(colors, line.kind);
-      final int? part = view._parts ? entry.part : null;
-      if (line.kind == HunkLineKind.conflictHeader) {
-        // A dim full-width row without number columns, its text at 10.
-        add(
-          null,
-          (_) => Container(
-            color: look.fill,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
-          ),
-        );
-        continue;
-      }
-      final Widget? box = part != null && shown.add(part) ? _PartBox(view: view, part: part) : null;
-      add(
-        part,
-        (grip) => _MenuOn(
-          view: view,
-          line: line,
-          child: row(
-            fill: look.fill,
-            text: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks),
-            grip: grip,
-            left: line.left,
-            right: line.right,
-            leftInk: look.left,
-            rightInk: look.right,
-            gutter: box,
-          ),
         ),
-      );
-      // Blank number columns put the marker where the line's text starts.
-      if (!line.text.endsWith('\n')) {
-        add(part, (grip) => row(fill: none, text: _noNewline(code, colors, EdgeInsets.zero), grip: grip));
-      }
-    }
-    return _Rows(view: view, parts: parts, builds: builds);
+      ],
+    );
+    return _NoSelect(
+      child: hatch ? CustomPaint(painter: _FoldHatchPainter(colors.flHover), child: band) : band,
+    );
   }
 }
 
@@ -947,8 +1038,6 @@ class _SideBySideHunk extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final TextStyle code = CodeStyleScope.of(context);
-    final DiffPin pin = view.pin;
     final _HunkPicks picks = view._picks;
     final List<DiffRow> entries = view._rows;
     final bool gutters = picks.hasGutter(entries);
@@ -967,89 +1056,6 @@ class _SideBySideHunk extends StatelessWidget {
       }
     }
     int? partOf(HunkLine? line) => line == null ? null : (partByLeft[line.left] ?? partByRight[line.right]);
-    Widget cell(HunkLine? line, {required bool left}) {
-      final BorderSide edge = left ? BorderSide(color: colors.flBorder) : BorderSide.none;
-      if (line == null) {
-        final Color hover = colors.flHover;
-        return Container(
-          constraints: const BoxConstraints(minHeight: 17),
-          decoration: BoxDecoration(
-            color: hover.withValues(alpha: hover.a * .4),
-            border: Border(right: edge),
-          ),
-        );
-      }
-      final _Look look = _lookOf(colors, line.kind);
-      // A cell is rebuilt (pairSideBySide): its side's number finds its line in the hunk.
-      final HunkLine source = left
-          ? view.hunk.lines.firstWhere((l) => l.left != null && l.left == line.left, orElse: () => line)
-          : line;
-      return _MenuOn(
-        view: view,
-        line: source,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 17),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: look.fill,
-            border: Border(right: edge),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                spacing: 8,
-                children: <Widget>[
-                  if (line.kind != HunkLineKind.conflictHeader)
-                    _NoSelect(
-                      child: _LineNumber(
-                        pin: pin,
-                        code: code,
-                        number: left ? line.left : line.right,
-                        ink: left ? look.left : look.right,
-                      ),
-                    ),
-                  // The number stays; the text scrolls sideways inside its clipped cell (Story 10.52).
-                  Expanded(
-                    child: ClipRect(
-                      child: DiffPinned(
-                        controller: pin.horizontal,
-                        follows: true,
-                        child: OverflowBox(
-                          fit: OverflowBoxFit.deferToChild,
-                          minWidth: 0,
-                          maxWidth: double.infinity,
-                          alignment: Alignment.centerLeft,
-                          child: _lineText(code, colors, line, look.ink, wordMarks: view.wordMarks, cell: true),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (!line.text.endsWith('\n')) _noNewline(code, colors, EdgeInsets.zero),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // A gap row spanning both sides (calm-study.css `.cs-gap`): the arrows over the left cell's numbers, then its text.
-    Widget gapBand({required Widget text, required Color fill, Widget? arrows}) => Container(
-      key: const ValueKey<String>('inspector-gap-band'),
-      height: InspectorDiffHunk._gapHeight,
-      decoration: InspectorDiffHunk._band(colors).copyWith(color: fill),
-      padding: const EdgeInsets.only(left: 8),
-      child: Row(
-        children: <Widget>[
-          SizedBox(
-            width: InspectorDiffHunk._arrowWidth(pin.numberWidth, arrows: view.onExpand != null),
-            child: Center(child: arrows),
-          ),
-          Flexible(child: text),
-        ],
-      ),
-    );
 
     // Each row's part and its builder, given its grip strip: the strips need every row's part to round a run's ends.
     final parts = <int?>[];
@@ -1064,12 +1070,16 @@ class _SideBySideHunk extends StatelessWidget {
       for (final (HunkLine? left, HunkLine? right) in pairSideBySide(run)) {
         final bool header = left != null && left.kind == HunkLineKind.conflictHeader;
         final Widget content = header
-            ? cell(left, left: false)
+            ? _SideCell(view: view, line: left, left: false)
             : Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Expanded(child: cell(left, left: true)),
-                  Expanded(child: cell(right, left: false)),
+                  Expanded(
+                    child: _SideCell(view: view, line: left, left: true),
+                  ),
+                  Expanded(
+                    child: _SideCell(view: view, line: right, left: false),
+                  ),
                 ],
               );
         final int? part = !view._parts || header ? null : partOf(left) ?? partOf(right);
@@ -1095,7 +1105,8 @@ class _SideBySideHunk extends StatelessWidget {
               : null;
           final bool folded = InspectorDiffHunk._folded(entry);
           final Widget band = _NoSelect(
-            child: gapBand(
+            child: _SideGapBand(
+              view: view,
               text: _GapText(view: view, gap: entry, fold: folded),
               fill: folded ? colors.flHover.withValues(alpha: 0) : colors.flHover,
             ),
@@ -1123,7 +1134,8 @@ class _SideBySideHunk extends StatelessWidget {
                 grip: grip,
                 box: null,
                 child: _NoSelect(
-                  child: gapBand(
+                  child: _SideGapBand(
+                    view: view,
                     text: _UnchangedText(view: view, gap: entry),
                     fill: colors.flHover,
                     arrows: view.onExpand == null ? null : _GapArrows(view: view, gap: entry),
@@ -1137,6 +1149,129 @@ class _SideBySideHunk extends StatelessWidget {
     flush();
     return _Rows(key: const ValueKey<String>('inspector-diff-split'), view: view, parts: parts, builds: builds);
   }
+}
+
+/// A side-by-side cell of [line] on the [left] or right side; without a line, the empty side's faint fill.
+class _SideCell extends StatelessWidget {
+  const _SideCell({required this.view, required this.line, required this.left});
+
+  final InspectorDiffHunk view;
+  final HunkLine? line;
+  final bool left;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final BorderSide edge = left ? BorderSide(color: colors.flBorder) : BorderSide.none;
+    final HunkLine? line = this.line;
+    if (line == null) {
+      final Color hover = colors.flHover;
+      return Container(
+        constraints: const BoxConstraints(minHeight: 17),
+        decoration: BoxDecoration(
+          color: hover.withValues(alpha: hover.a * .4),
+          border: Border(right: edge),
+        ),
+      );
+    }
+    final _Look look = _lookOf(colors, line.kind);
+    // A cell is rebuilt (pairSideBySide): its side's number finds its line in the hunk.
+    final HunkLine source = left
+        ? view.hunk.lines.firstWhere((l) => l.left != null && l.left == line.left, orElse: () => line)
+        : line;
+    return _MenuOn(
+      view: view,
+      line: source,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 17),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: look.fill,
+          border: Border(right: edge),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            _SideCellLine(view: view, line: line, look: look, left: left),
+            if (!line.text.endsWith('\n')) const _NoNewline(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A side-by-side cell's line: its number, which stays, and its text, which scrolls sideways inside its clipped cell
+/// (Story 10.52).
+class _SideCellLine extends StatelessWidget {
+  const _SideCellLine({required this.view, required this.line, required this.look, required this.left});
+
+  final InspectorDiffHunk view;
+  final HunkLine line;
+  final _Look look;
+  final bool left;
+
+  @override
+  Widget build(BuildContext context) {
+    final DiffPin pin = view.pin;
+    return Row(
+      spacing: 8,
+      children: <Widget>[
+        if (line.kind != HunkLineKind.conflictHeader)
+          _NoSelect(
+            child: _LineNumber(
+              pin: pin,
+              code: CodeStyleScope.of(context),
+              number: left ? line.left : line.right,
+              ink: left ? look.left : look.right,
+            ),
+          ),
+        Expanded(
+          child: ClipRect(
+            child: DiffPinned(
+              controller: pin.horizontal,
+              follows: true,
+              child: OverflowBox(
+                fit: OverflowBoxFit.deferToChild,
+                minWidth: 0,
+                maxWidth: double.infinity,
+                alignment: Alignment.centerLeft,
+                child: _LineText(line: line, ink: look.ink, wordMarks: view.wordMarks, cell: true),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A gap row spanning both sides (calm-study.css `.cs-gap`) in [fill]: the [arrows] over the left cell's numbers,
+/// then its [text].
+class _SideGapBand extends StatelessWidget {
+  const _SideGapBand({required this.view, required this.text, required this.fill, this.arrows});
+
+  final InspectorDiffHunk view;
+  final Widget text;
+  final Color fill;
+  final Widget? arrows;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey<String>('inspector-gap-band'),
+    height: InspectorDiffHunk._gapHeight,
+    decoration: InspectorDiffHunk._band(ZsColors.of(context)).copyWith(color: fill),
+    padding: const EdgeInsets.only(left: 8),
+    child: Row(
+      children: <Widget>[
+        SizedBox(
+          width: InspectorDiffHunk._arrowWidth(view.pin.numberWidth, arrows: view.onExpand != null),
+          child: Center(child: arrows),
+        ),
+        Flexible(child: text),
+      ],
+    ),
+  );
 }
 
 /// The gutter leading a side-by-side row's [child] while [gutters] (DS content.css: a 32 px column): the [grip] strip,
@@ -1218,70 +1353,80 @@ class _NoSelectRecognizer extends PanGestureRecognizer {
       globalDistanceMoved.abs() > kPrecisePointerHitSlop;
 }
 
-/// [line]'s shown text in [code] and [ink], both layouts' one builder: its [diffWordMarks], if any, on the stronger fill of
-/// their side's hue (removed runs `--rem-word-bg`, added runs `--add-word-bg`) with [ZsColors.text] glyphs (coloured
-/// text on a stronger tint falls under 4.5:1, DS states.css). A side-by-side [cell] keeps one line, clipped.
-/// Without [wordMarks] (Settings › Changed words off, Story 5.14) only a changed line keeps its runs, with no fill and
-/// their side's hue as text colour ([ZsColors.rem] / [ZsColors.add]); every other line, side-by-side cells included, is
-/// its plain text in [ink].
-Widget _lineText(
-  TextStyle code,
-  ZsColors colors,
-  HunkLine line,
-  Color ink, {
-  required bool wordMarks,
-  bool cell = false,
-}) {
-  final String text = diffLineText(line);
-  final TextStyle style = code.copyWith(color: ink);
-  final int? maxLines = cell ? 1 : null;
-  final TextOverflow? overflow = cell ? TextOverflow.clip : null;
-  final List<DiffWordMark> marks = wordMarks || line.kind == HunkLineKind.changed
-      ? diffWordMarks(line)
-      : const <DiffWordMark>[];
-  if (marks.isEmpty) {
-    return Text(text, maxLines: maxLines, softWrap: false, overflow: overflow, style: style);
-  }
-  final strong = TextStyle(color: colors.text);
-  final spans = <TextSpan>[];
-  var at = 0;
-  for (final (:TextRange range, :SegmentKind kind) in marks) {
-    if (range.start > at) {
-      spans.add(TextSpan(text: text.substring(at, range.start)));
+/// [line]'s shown text in the code style and [ink], both layouts' one widget: its [diffWordMarks], if any, on the
+/// stronger fill of their side's hue (removed runs `--rem-word-bg`, added runs `--add-word-bg`) with [ZsColors.text]
+/// glyphs (coloured text on a stronger tint falls under 4.5:1, DS states.css). A side-by-side [cell] keeps one line,
+/// clipped. Without [wordMarks] (Settings › Changed words off, Story 5.14) only a changed line keeps its runs, with no
+/// fill and their side's hue as text colour ([ZsColors.rem] / [ZsColors.add]); every other line, side-by-side cells
+/// included, is its plain text in [ink].
+class _LineText extends StatelessWidget {
+  const _LineText({required this.line, required this.ink, required this.wordMarks, this.cell = false});
+
+  final HunkLine line;
+  final Color ink;
+  final bool wordMarks;
+  final bool cell;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String text = diffLineText(line);
+    final TextStyle style = CodeStyleScope.of(context).copyWith(color: ink);
+    final int? maxLines = cell ? 1 : null;
+    final TextOverflow? overflow = cell ? TextOverflow.clip : null;
+    final List<DiffWordMark> marks = wordMarks || line.kind == HunkLineKind.changed
+        ? diffWordMarks(line)
+        : const <DiffWordMark>[];
+    if (marks.isEmpty) {
+      return Text(text, maxLines: maxLines, softWrap: false, overflow: overflow, style: style);
     }
-    final runStyle = wordMarks ? strong : TextStyle(color: kind == SegmentKind.added ? colors.add : colors.rem);
-    spans.add(TextSpan(text: range.textInside(text), style: runStyle));
-    at = range.end;
+    final strong = TextStyle(color: colors.text);
+    final spans = <TextSpan>[];
+    var at = 0;
+    for (final (:TextRange range, :SegmentKind kind) in marks) {
+      if (range.start > at) {
+        spans.add(TextSpan(text: text.substring(at, range.start)));
+      }
+      final runStyle = wordMarks ? strong : TextStyle(color: kind == SegmentKind.added ? colors.add : colors.rem);
+      spans.add(TextSpan(text: range.textInside(text), style: runStyle));
+      at = range.end;
+    }
+    if (at < text.length) {
+      spans.add(TextSpan(text: text.substring(at)));
+    }
+    final paragraph = Text.rich(
+      TextSpan(children: spans),
+      maxLines: maxLines,
+      softWrap: false,
+      overflow: overflow,
+      style: style,
+    );
+    if (!wordMarks) {
+      return paragraph;
+    }
+    return DiffWordMarks(
+      marks: <PaintedWordMark>[
+        for (final (:TextRange range, :SegmentKind kind) in marks)
+          (range: range, color: kind == SegmentKind.added ? colors.addWordBg : colors.remWordBg),
+      ],
+      child: paragraph,
+    );
   }
-  if (at < text.length) {
-    spans.add(TextSpan(text: text.substring(at)));
-  }
-  final paragraph = Text.rich(
-    TextSpan(children: spans),
-    maxLines: maxLines,
-    softWrap: false,
-    overflow: overflow,
-    style: style,
-  );
-  if (!wordMarks) {
-    return paragraph;
-  }
-  return DiffWordMarks(
-    marks: <PaintedWordMark>[
-      for (final (:TextRange range, :SegmentKind kind) in marks)
-        (range: range, color: kind == SegmentKind.added ? colors.addWordBg : colors.remWordBg),
-    ],
-    child: paragraph,
-  );
 }
 
-/// The marker line under a line without its newline: faint [code], outside the selection like the sigils.
-Widget _noNewline(TextStyle code, ZsColors colors, EdgeInsets padding) => Padding(
-  padding: padding,
-  child: SelectionContainer.disabled(
-    child: Text(noNewlineMarker, softWrap: false, style: code.copyWith(color: colors.textFaint)),
-  ),
-);
+/// The marker line under a line without its newline: faint code, outside the selection like the sigils.
+class _NoNewline extends StatelessWidget {
+  const _NoNewline();
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: Text(
+      noNewlineMarker,
+      softWrap: false,
+      style: CodeStyleScope.of(context).copyWith(color: ZsColors.of(context).textFaint),
+    ),
+  );
+}
 
 /// A line's look: its fill, its text ink and its left / right number inks.
 typedef _Look = ({Color fill, Color ink, Color left, Color right});

@@ -45,7 +45,9 @@ Map<String, List<String>> paintedWordMarks(WidgetTester tester, ZsColors colors)
           ),
     ]..removeWhere((block) => block.$1.width <= 0);
     final canvas = TestRecordingCanvas();
-    element.renderObject!.paint(TestRecordingPaintingContext(canvas), origin);
+    final context = TestRecordingPaintingContext(canvas);
+    element.renderObject!.paint(context, origin);
+    context.dispose();
     final calls = <Invocation>[for (final RecordedInvocation call in canvas.invocations) call.invocation];
     final int glyphs = calls.indexWhere((call) => call.memberName == #drawParagraph);
     expect(glyphs, isNonNegative, reason: text);

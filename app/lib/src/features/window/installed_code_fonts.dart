@@ -82,6 +82,8 @@ class CodeStyleScope extends InheritedWidget {
   const CodeStyleScope({required this.style, required super.child, super.key});
 
   /// The nearest scope's style, or [ZsType.code] without a scope (tests, the catalogue).
+  // WHY: a lookup read by other libraries.
+  // ignore: extra_lints/prefer_widget_private_members
   static TextStyle of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CodeStyleScope>()?.style ?? ZsType.code;
 

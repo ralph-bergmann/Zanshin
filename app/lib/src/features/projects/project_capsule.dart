@@ -61,6 +61,8 @@ class ProjectCapsule extends StatelessWidget {
 
   /// Where the menu opens, from the capsule's top left: [menuGap] below the capsule's `--chrome-h`, at its left edge
   /// (`top:calc(100% + 10px);left:0`, DS ui_kits/desktop/kit.css:41).
+  // WHY: a lookup read by other libraries (the catalogue opens the menu where the capsule does).
+  // ignore: extra_lints/prefer_widget_private_members
   static Offset menuPositionOf(BuildContext context) => Offset(0, ZsMetrics.of(context).chromeH + menuGap);
 
   /// The open project.

@@ -793,7 +793,7 @@ void main() {
   testWidgets('the ActiveGraph outlives a disposed menu: dispose only stops listening', (tester) async {
     final rig = _Rig();
     await rig.setUp(tester);
-    AppMenuModel(
+    final _ = AppMenuModel(
       rig.tracker,
       rig.session,
       rig.store,
@@ -802,7 +802,7 @@ void main() {
       rig.windows,
       rig.actions,
       rig.openUrl,
-    ).dispose();
+    )..dispose();
 
     await rig.bindGraph(tester);
     expect(rig.enabled('New Change'), isTrue, reason: "the graph still publishes to the rig's menu");
@@ -1231,7 +1231,9 @@ class _Rig {
       final PlatformMenuDelegate original = WidgetsBinding.instance.platformMenuDelegate;
       WidgetsBinding.instance.platformMenuDelegate = delegate = _MenuDelegate(events);
       addTearDown(() => WidgetsBinding.instance.platformMenuDelegate = original);
-      root = AppMenuBar(model: menu, child: root);
+      final menuBarModel = ValueNotifier<AppMenuModel?>(menu);
+      addTearDown(menuBarModel.dispose);
+      root = AppMenuBar(model: menuBarModel, child: root);
     }
     await tester.pumpWidget(root, wrapWithView: false);
     await windows.openOrActivate(

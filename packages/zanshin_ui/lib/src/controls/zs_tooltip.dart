@@ -59,14 +59,20 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
 
   /// Whether the warm window runs, so a test can check that a bubble's host started it.
   @visibleForTesting
+  // WHY: public API of the control, the test seam the tests in other libraries read.
+  // ignore: extra_lints/prefer_widget_private_members
   static bool get isWarm => _warm.value;
 
   /// The text of the nearest enclosing tooltip — what a Zs control puts in its own semantics node; null outside one.
+  // WHY: a lookup read by other libraries (every Zs control's semantics).
+  // ignore: extra_lints/prefer_widget_private_members
   static String? semanticsOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_ZsTooltipScope>()?.description;
 
   /// Starts the warm window: the next tooltip within [warmFor] (`--dur-tooltip-warm`) shows at once. A layer that
   /// shows a [ZsTooltipBubble] itself calls it when the bubble starts to leave.
+  // WHY: public API of the control, called by a layer in another library that shows a bubble itself.
+  // ignore: extra_lints/prefer_widget_private_members
   static void markClosed(Duration warmFor) {
     _warm.value = true;
     _cool?.cancel();
@@ -75,6 +81,8 @@ class ZsTooltip extends StatefulWidget implements ZsControl {
 
   /// Ends the warm window at once, so one test does not warm the next.
   @visibleForTesting
+  // WHY: public API of the control, the test seam the tests in other libraries call.
+  // ignore: extra_lints/prefer_widget_private_members
   static void resetWarmWindow() {
     _cool?.cancel();
     _cool = null;

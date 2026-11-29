@@ -26,8 +26,6 @@ import '../../features/window/window_zoom_box.dart';
 import '../../l10n/strings.dart';
 import '../../links.dart';
 
-part 'app_menu_model.factory.dart';
-
 final _log = Logger('zanshin.menu');
 
 /// The channel the menu bar sends what the engine cannot express over (Story 11.17): checkmarks, the system items'
@@ -745,8 +743,7 @@ class AppMenuModel extends ChangeNotifier {
 /// same either way, so [child] (the window manager) is never rebuilt from scratch.
 class AppMenuBar extends StatelessWidget {
   /// The menu bar of [model] above [child].
-  @assistedInject
-  const AppMenuBar({@assisted required this.model, @assisted required this.child, @assisted super.key});
+  const AppMenuBar({required this.model, required this.child, super.key});
 
   static Future<void> _apply(Map<String, Object> state) async {
     try {
@@ -758,27 +755,32 @@ class AppMenuBar extends StatelessWidget {
     }
   }
 
-  /// The menus' state; null during the boot.
-  final AppMenuModel? model;
+  /// The menus' state; null during the boot. The boot builds the menu bar before the DI graph exists, so the model
+  /// arrives through this listenable.
+  final ValueListenable<AppMenuModel?> model;
 
   /// The windows.
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge(<Listenable?>[model]),
-    builder: (context, child) {
-      final AppLocalizations strings = platformStrings();
-      if (model case final AppMenuModel model) {
-        final Map<String, Object> state = model.nativeState(strings);
-        // After the frame: behind the engine's `Menu.setMenus` of this build on the same messenger.
-        WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_apply(state)));
-      }
-      return PlatformMenuBar(
-        menus: model?.menus(strings) ?? AppMenuModel.bootMenus(strings),
-        child: child,
-      );
-    },
+  Widget build(BuildContext context) => ValueListenableBuilder<AppMenuModel?>(
+    valueListenable: model,
+    builder: (context, model, child) => ListenableBuilder(
+      listenable: Listenable.merge(<Listenable?>[model]),
+      builder: (context, child) {
+        final AppLocalizations strings = platformStrings();
+        if (model case final AppMenuModel model) {
+          final Map<String, Object> state = model.nativeState(strings);
+          // After the frame: behind the engine's `Menu.setMenus` of this build on the same messenger.
+          WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_apply(state)));
+        }
+        return PlatformMenuBar(
+          menus: model?.menus(strings) ?? AppMenuModel.bootMenus(strings),
+          child: child,
+        );
+      },
+      child: child,
+    ),
     child: child,
   );
 }

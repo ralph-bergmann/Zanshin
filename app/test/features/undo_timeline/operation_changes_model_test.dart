@@ -55,11 +55,14 @@ void main() {
       FakeTimelineSource(<Operation>[for (var i = 0; i < 3; i++) testOperation(i, now: _now)]),
       clock: () => _now,
     );
+    final actions = FakeTimelineActions();
+    addTearDown(actions.dispose);
     final ShellRailItem item = UndoTimelineRailItem(
       strings,
       model,
       changes: operationChangesOver(changes, settings),
-      actions: FakeTimelineActions(),
+      changesView: OperationChangesView.new,
+      actions: actions,
     );
     await tester.pumpWidget(
       shellHost(
@@ -870,7 +873,12 @@ void main() {
           width: 400,
           height: 700,
           child: PinnedPanel(
-            item: UndoTimelineRailItem(strings, model, changes: operationChangesOver(changes, settings)),
+            item: UndoTimelineRailItem(
+              strings,
+              model,
+              changes: operationChangesOver(changes, settings),
+              changesView: OperationChangesView.new,
+            ),
             onClose: () {},
           ),
         ),

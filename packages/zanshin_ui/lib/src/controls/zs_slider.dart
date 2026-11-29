@@ -335,6 +335,9 @@ class _RenderSliderTrack extends RenderBox {
   static const double _halo = 5;
 
   _SliderTrack _config;
+
+  // WHY: the widget is the render object's configuration, read as data; the setter needs this getter.
+  // ignore: extra_lints/avoid_returning_widgets
   _SliderTrack get config => _config;
   set config(_SliderTrack value) {
     if (value == _config) {

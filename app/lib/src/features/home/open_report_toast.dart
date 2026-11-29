@@ -12,6 +12,8 @@ import '../shell/shell_toasts.dart';
 /// The project window's "Opened ‹name›" toast for [report] (Story 10.23, I2; Story 11.22): each warning as a warn
 /// clause, every line in the tooltip; with remote bookmarks the conversion left untracked, the CLI's post-`jj git init`
 /// hint and a Track / Track all action ([onTrack]) for its one `jj bookmark track` command.
+// WHY: the toast host reads the returned ZsToast as data (withActionFocusSkip); a widget class would hide that type.
+// ignore: extra_lints/avoid_returning_widgets
 ZsToast openReportToast(
   BuildContext context,
   ProjectOpenReport report, {

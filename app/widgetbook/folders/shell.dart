@@ -24,29 +24,46 @@ final shellFolder = WidgetbookFolder(
       name: 'Floating shell',
       useCases: <WidgetbookUseCase>[
         for (final ShellDemoState state in ShellDemoState.values)
-          WidgetbookUseCase(name: state.label, builder: (context) => _demo(context, state)),
+          WidgetbookUseCase(
+            name: state.label,
+            builder: (context) => _Demo(
+              state: state,
+              width: context.knobs.double.slider(
+                label: 'window width',
+                initialValue: state == ShellDemoState.flyout ? 1000 : 1440,
+                min: 880,
+                max: 1440,
+                divisions: 56,
+              ),
+              fullScreen: context.knobs.boolean(label: 'full screen'),
+            ),
+          ),
       ],
     ),
   ],
 );
 
-Widget _demo(BuildContext context, ShellDemoState state) => FittedBox(
-  child: SizedBox(
-    width: context.knobs.double.slider(
-      label: 'window width',
-      initialValue: state == ShellDemoState.flyout ? 1000 : 1440,
-      min: 880,
-      max: 1440,
-      divisions: 56,
+/// The shell in [state], [width] wide, scaled into the use case.
+class _Demo extends StatelessWidget {
+  const _Demo({required this.state, required this.width, required this.fullScreen});
+
+  final ShellDemoState state;
+  final double width;
+  final bool fullScreen;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    child: SizedBox(
+      width: width,
+      height: 900,
+      child: FloatingShellDemo(
+        key: ValueKey<ShellDemoState>(state),
+        state: state,
+        fullScreen: fullScreen,
+      ),
     ),
-    height: 900,
-    child: FloatingShellDemo(
-      key: ValueKey<ShellDemoState>(state),
-      state: state,
-      fullScreen: context.knobs.boolean(label: 'full screen'),
-    ),
-  ),
-);
+  );
+}
 
 /// What a [FloatingShellDemo] shows.
 enum ShellDemoState {
@@ -130,7 +147,7 @@ class FloatingShellDemo extends StatelessWidget {
               railItems: _items,
               canvas: const ZsCanvas(),
               graph: const _StandInGraph(),
-              projectCapsule: demoCapsule(menu: model.capsuleMenu),
+              projectCapsule: DemoCapsule(menu: model.capsuleMenu),
               view: const _DemoText('View · search and view controls (10.21, 10.7)'),
               syncGroup: const _DemoIsland(icon: ZI.fetch, text: 'Sync', width: 120),
               newChange: const _DemoIsland(icon: ZI.plus, text: 'New change', width: 118),

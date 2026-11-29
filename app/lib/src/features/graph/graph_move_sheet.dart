@@ -15,7 +15,7 @@ import 'graph_content.dart';
 import 'graph_inspector.dart' show graphShortId;
 import 'graph_layout.dart';
 import 'graph_ref_popover.dart';
-import 'graph_search_field.dart' show graphSearchHighlight;
+import 'graph_search_highlight.dart';
 import 'graph_unsigned_notice.dart';
 
 final _log = Logger('zanshin.graph.move');
@@ -655,8 +655,7 @@ class _MoveRow extends StatelessWidget {
         spacing: 10,
         children: <Widget>[
           Expanded(
-            child: graphSearchHighlight(
-              colors,
+            child: GraphSearchHighlight(
               row.name,
               at < 0 ? null : (at, at + query.length),
               ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.text),

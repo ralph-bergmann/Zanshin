@@ -36,6 +36,8 @@ class IconRegistryScope extends InheritedWidget {
   const IconRegistryScope({required this.registry, required super.child, super.key});
 
   /// The nearest registry, or null.
+  // WHY: a lookup read by other libraries (the icon widget, the graph cards).
+  // ignore: extra_lints/prefer_widget_private_members
   static IconRegistry? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<IconRegistryScope>()?.registry;
 

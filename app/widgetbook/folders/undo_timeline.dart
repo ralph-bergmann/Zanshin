@@ -77,6 +77,7 @@ class _DemoHost extends StatelessWidget {
         model.timeline,
         changes: ({required operation}) =>
             OperationChangesModel(model.changes, operation: operation, settings: settings),
+        changesView: OperationChangesView.new,
         actions: model.actions,
       );
       final OperationChangesModel? open = model.open;

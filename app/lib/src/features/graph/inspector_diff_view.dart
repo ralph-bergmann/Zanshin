@@ -89,15 +89,6 @@ class InspectorDiffView extends StatelessWidget {
     super.key,
   }) : assert(onWhitespaceChanged == null || optionsMenu != null, 'The diff options menu needs its controller.');
 
-  static Widget _note(BuildContext context, String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-    child: Text(
-      text,
-      key: const ValueKey<String>('inspector-diff-note'),
-      style: ZsType.code.copyWith(color: ZsColors.of(context).textDim),
-    ),
-  );
-
   /// [path] as an absolute path (Story 10.39): the header's path becomes a button that copies it; null shows plain
   /// text (no workspace root).
   final String? copyPath;
@@ -223,6 +214,23 @@ int diffNewLineOf(Hunk hunk, HunkLine line) {
     index = lines.indexWhere((l) => l.left != null && l.left == line.left);
   }
   return diffNewLineAt(hunk, math.max(0, index));
+}
+
+/// A one-line note in the code well in place of lines: a refusal, a mode change, a binary file.
+class _DiffNote extends StatelessWidget {
+  const _DiffNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+    child: Text(
+      text,
+      key: const ValueKey<String>('inspector-diff-note'),
+      style: ZsType.code.copyWith(color: ZsColors.of(context).textDim),
+    ),
+  );
 }
 
 /// The diff header's path (Story 10.39; design inspector-study.css:190-194): the name (500) then the folder dimmed,
@@ -1105,10 +1113,10 @@ class _DiffViewFrame extends StatelessWidget {
         ),
       );
     } else if (view.error case final ZanshinFfiException error?) {
-      body = InspectorDiffView._note(context, error.context ?? error.code);
+      body = _DiffNote(error.context ?? error.code);
     } else if (view.diff case final FileDiff diff?) {
       final Widget mode = modePicked == null
-          ? InspectorDiffView._note(context, strings.inspectorDiffModeChange)
+          ? _DiffNote(strings.inspectorDiffModeChange)
           : Padding(
               padding: const EdgeInsets.only(left: 10),
               child: Row(
@@ -1123,7 +1131,7 @@ class _DiffViewFrame extends StatelessWidget {
                       identifier: 'inspector-mode-check',
                     ),
                   ),
-                  Expanded(child: InspectorDiffView._note(context, strings.inspectorDiffModeChange)),
+                  Expanded(child: _DiffNote(strings.inspectorDiffModeChange)),
                 ],
               ),
             );
@@ -1132,11 +1140,11 @@ class _DiffViewFrame extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (diff.modeChange) mode,
-                InspectorDiffView._note(context, strings.inspectorDiffBinary),
+                _DiffNote(strings.inspectorDiffBinary),
               ],
             )
           : diff.hunks.isEmpty
-          ? (diff.modeChange ? mode : InspectorDiffView._note(context, strings.inspectorDiffNoLines))
+          ? (diff.modeChange ? mode : _DiffNote(strings.inspectorDiffNoLines))
           : _DiffBody(
               // A new file starts at the top and the left; its opened parts reset with the file and the mode.
               key: ValueKey<(String, DiffWhitespaceSetting)>((view.path, view.whitespace)),
@@ -1668,7 +1676,7 @@ class _DiffBodyLines extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             ?widget.mode,
-            InspectorDiffView._note(context, context.l10n.inspectorDiffOnlyWhitespace),
+            _DiffNote(context.l10n.inspectorDiffOnlyWhitespace),
           ],
         ),
       );

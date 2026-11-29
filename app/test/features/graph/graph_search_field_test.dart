@@ -224,24 +224,22 @@ void main() {
       var edits = 0;
       final _Rig rig = await _start(
         tester,
-        settings: ValueNotifier<AppSettings>(
-          const AppSettings(
-            graph: GraphSettings(
-              revsetConfigs: <RevsetConfiguration>[
-                RevsetConfiguration(
-                  id: 'c1',
-                  name: 'Mine',
-                  rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.mine)],
-                ),
-                RevsetConfiguration(id: 'c2', name: 'Locks'),
-                RevsetConfiguration(
-                  id: 'c3',
-                  name: 'Stack',
-                  rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: 'trunk()..@')],
-                ),
-              ],
-              revsetDefault: 'c2',
-            ),
+        settings: const AppSettings(
+          graph: GraphSettings(
+            revsetConfigs: <RevsetConfiguration>[
+              RevsetConfiguration(
+                id: 'c1',
+                name: 'Mine',
+                rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.mine)],
+              ),
+              RevsetConfiguration(id: 'c2', name: 'Locks'),
+              RevsetConfiguration(
+                id: 'c3',
+                name: 'Stack',
+                rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.revset, value: 'trunk()..@')],
+              ),
+            ],
+            revsetDefault: 'c2',
           ),
         ),
         onEdit: () => edits++,
@@ -677,17 +675,15 @@ void main() {
     _testWidgets("Story 10.22: with a shown configuration failing, its row reads jj's message", (tester) async {
       final rig = _Rig(
         view: const GraphConfigView('c1'),
-        settings: ValueNotifier<AppSettings>(
-          const AppSettings(
-            graph: GraphSettings(
-              revsetConfigs: <RevsetConfiguration>[
-                RevsetConfiguration(
-                  id: 'c1',
-                  name: 'Mine',
-                  rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.mine)],
-                ),
-              ],
-            ),
+        settings: const AppSettings(
+          graph: GraphSettings(
+            revsetConfigs: <RevsetConfiguration>[
+              RevsetConfiguration(
+                id: 'c1',
+                name: 'Mine',
+                rules: <RevsetRule>[RevsetRule(fn: RevsetRuleFunction.mine)],
+              ),
+            ],
           ),
         ),
       );
@@ -1196,10 +1192,15 @@ void main() {
 }
 
 class _Rig {
-  _Rig({GraphShownView view = GraphShownView.defaultSearch, List<GraphRecent>? recent, this.settings, this.onEdit}) {
+  _Rig({
+    GraphShownView view = GraphShownView.defaultSearch,
+    List<GraphRecent>? recent,
+    AppSettings? settings,
+    this.onEdit,
+  }) : settings = settings == null ? null : ValueNotifier<AppSettings>(settings) {
     source.respond = respond;
     store = MemoryGraphSearchStore(view: view, recent: recent);
-    search = GraphSearchController(model: model, source: searchSource, store: store, settings: settings);
+    search = GraphSearchController(model: model, source: searchSource, store: store, settings: this.settings);
     model.init(source, actions: actions, clock: () => DateTime.utc(2026, 10, 31), revset: search.revset);
   }
 
@@ -1293,7 +1294,7 @@ Future<_Rig> _start(
   Size window = shellWindow,
   GraphShownView? view,
   List<GraphRecent>? recent,
-  ValueNotifier<AppSettings>? settings,
+  AppSettings? settings,
   VoidCallback? onEdit,
 }) async {
   useShellWindow(tester, window);

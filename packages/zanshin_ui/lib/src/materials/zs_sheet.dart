@@ -63,6 +63,8 @@ class ZsSheet extends StatefulWidget {
   /// The ids of the Flutter views a sheet shows in, from its mount to its dispose — the menu bar greys what such a
   /// window must not do while it waits for an answer (Story 11.13). It changes during build and tree finalisation, so a
   /// listener must not rebuild synchronously; defer the rebuild (a microtask, as `AppMenuModel` does).
+  // WHY: public API of the control, read by the app's menu bar model in another library.
+  // ignore: extra_lints/prefer_widget_private_members
   static ValueListenable<Set<int>> get openViews => _openViews;
 
   static void _opened(int viewId) {

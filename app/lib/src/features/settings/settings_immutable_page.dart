@@ -49,22 +49,6 @@ class SettingsImmutablePage extends StatelessWidget {
     final ImmutableHeads heads = vm.immutableHeads;
     final List<String> bookmarks = heads.bookmarks;
     void write(ImmutableHeads next) => unawaited(vm.writeImmutable(next));
-    Widget builtin(int index, String label, String hint, String id) {
-      final String term = immutableBuiltins[index];
-      final Set<String> builtins = heads.builtins;
-      return SettingsRow(
-        label: label,
-        hint: hint,
-        configKey: term,
-        child: ZsSwitch(
-          label: label,
-          identifier: id,
-          value: builtins.contains(term),
-          onChanged: (on) =>
-              write(heads.copyWith(builtins: <String>{...builtins.where((t) => t != term), if (on) term})),
-        ),
-      );
-    }
 
     // A built-in's matches as its hint names them, or null while unread.
     String? names(int index) => switch (vm.builtinMatches[immutableBuiltins[index]]) {
@@ -96,30 +80,43 @@ class SettingsImmutablePage extends StatelessWidget {
           title: s.settingsImmutableBuiltIn,
           meta: builtinImmutableHeads,
           children: <Widget>[
-            builtin(0, s.settingsImmutableTrunk, s.settingsImmutableTrunkHint(trunk), 'settings-immutable-trunk'),
-            builtin(
-              1,
-              s.settingsImmutableTags,
-              tagNames == null ? s.settingsImmutableTagsHint : s.settingsImmutableTagsNamed(tagNames),
-              'settings-immutable-tags',
+            _BuiltinRow(
+              heads: heads,
+              write: write,
+              index: 0,
+              label: s.settingsImmutableTrunk,
+              hint: s.settingsImmutableTrunkHint(trunk),
+              id: 'settings-immutable-trunk',
             ),
-            builtin(
-              2,
-              s.settingsImmutableRemoteBookmarks,
-              remoteBookmarkNames == null
+            _BuiltinRow(
+              heads: heads,
+              write: write,
+              index: 1,
+              label: s.settingsImmutableTags,
+              hint: tagNames == null ? s.settingsImmutableTagsHint : s.settingsImmutableTagsNamed(tagNames),
+              id: 'settings-immutable-tags',
+            ),
+            _BuiltinRow(
+              heads: heads,
+              write: write,
+              index: 2,
+              label: s.settingsImmutableRemoteBookmarks,
+              hint: remoteBookmarkNames == null
                   ? s.settingsImmutableRemoteBookmarksHint
                   : s.settingsImmutableRemoteBookmarksNamed(remoteBookmarkNames),
-              'settings-immutable-remote-bookmarks',
+              id: 'settings-immutable-remote-bookmarks',
             ),
-            builtin(
-              3,
-              s.settingsImmutableRemoteTags,
-              switch (vm.builtinMatches[immutableBuiltins[3]]) {
+            _BuiltinRow(
+              heads: heads,
+              write: write,
+              index: 3,
+              label: s.settingsImmutableRemoteTags,
+              hint: switch (vm.builtinMatches[immutableBuiltins[3]]) {
                 null => s.settingsImmutableRemoteTagsHint,
                 [] => s.settingsImmutableRemoteTagsNone,
                 _ => s.settingsImmutableRemoteTagsNamed(names(3)!),
               },
-              'settings-immutable-remote-tags',
+              id: 'settings-immutable-remote-tags',
             ),
           ],
         ),
@@ -283,6 +280,42 @@ class SettingsImmutablePage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// A built-in term's row: its switch adds `immutableBuiltins[index]` to [heads] or takes it out, through [write].
+class _BuiltinRow extends StatelessWidget {
+  const _BuiltinRow({
+    required this.heads,
+    required this.write,
+    required this.index,
+    required this.label,
+    required this.hint,
+    required this.id,
+  });
+
+  final ImmutableHeads heads;
+  final ValueChanged<ImmutableHeads> write;
+  final int index;
+  final String label;
+  final String hint;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final String term = immutableBuiltins[index];
+    final Set<String> builtins = heads.builtins;
+    return SettingsRow(
+      label: label,
+      hint: hint,
+      configKey: term,
+      child: ZsSwitch(
+        label: label,
+        identifier: id,
+        value: builtins.contains(term),
+        onChanged: (on) => write(heads.copyWith(builtins: <String>{...builtins.where((t) => t != term), if (on) term})),
+      ),
     );
   }
 }

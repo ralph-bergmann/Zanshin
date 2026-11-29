@@ -32,14 +32,16 @@ export 'render_graph_viewport.dart'
 /// Scrolling: trackpad and touch drags through the framework (`DiagonalDragBehavior.weightedEvent`), a wheel event
 /// with dx and dy on both axes, a primary-mouse drag on empty canvas pans both axes 1:1. No scrollbars (the minimap
 /// is the scroll indicator). The owner provides and disposes both scroll controllers.
-class GraphViewport extends TwoDimensionalScrollView {
+// WHY: Flutter needs a State to own the child delegate the scroll view takes and to dispose it.
+// ignore: extra_lints/avoid_stateful_widget
+class GraphViewport extends StatefulWidget {
   /// A viewport over [layout].
-  GraphViewport({
+  const GraphViewport({
     required this.layout,
     required this.metrics,
     required this.cardBuilder,
-    required ScrollController verticalController,
-    required ScrollController horizontalController,
+    required this.verticalController,
+    required this.horizontalController,
     this.verticalLayout,
     this.insets = EdgeInsets.zero,
     this.pinnedKeys = const <String>{},
@@ -55,18 +57,25 @@ class GraphViewport extends TwoDimensionalScrollView {
     this.onUserPan,
     this.transition,
     this.transitionElapsed = Duration.zero,
-    super.scrollCacheExtent = defaultScrollCacheExtent,
-    super.clipBehavior,
+    this.scrollCacheExtent = defaultScrollCacheExtent,
+    this.clipBehavior = Clip.hardEdge,
     super.key,
-  }) : super(
-         verticalDetails: ScrollableDetails.vertical(controller: verticalController),
-         horizontalDetails: ScrollableDetails.horizontal(controller: horizontalController),
-         diagonalDragBehavior: DiagonalDragBehavior.weightedEvent,
-         delegate: GraphChildDelegate(layout: layout, cardBuilder: cardBuilder, pinnedKeys: pinnedKeys),
-       );
+  });
 
   /// The cache extent on both axes: 250 px.
   static const defaultScrollCacheExtent = ScrollCacheExtent.pixels(250);
+
+  /// Scrolls the pixels in y.
+  final ScrollController verticalController;
+
+  /// Scrolls the pixels in x.
+  final ScrollController horizontalController;
+
+  /// The cache extent on both axes.
+  final ScrollCacheExtent? scrollCacheExtent;
+
+  /// How the viewport clips its cards.
+  final Clip clipBehavior;
 
   /// The layout shown.
   final GraphLayout layout;
@@ -123,6 +132,53 @@ class GraphViewport extends TwoDimensionalScrollView {
   final Duration transitionElapsed;
 
   @override
+  State<GraphViewport> createState() => _GraphViewportState();
+}
+
+class _GraphViewportState extends State<GraphViewport> {
+  late var _delegate = GraphChildDelegate(
+    layout: widget.layout,
+    cardBuilder: widget.cardBuilder,
+    pinnedKeys: widget.pinnedKeys,
+  );
+
+  @override
+  void didUpdateWidget(GraphViewport oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A fresh delegate per build, as the scroll view expects: its `shouldRebuild` decides from the old one whether the
+    // cards rebuild. The old one may go now: the render viewport only reads it and removes its listener.
+    _delegate.dispose();
+    _delegate = GraphChildDelegate(
+      layout: widget.layout,
+      cardBuilder: widget.cardBuilder,
+      pinnedKeys: widget.pinnedKeys,
+    );
+  }
+
+  @override
+  void dispose() {
+    _delegate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _GraphScrollView(owner: widget, delegate: _delegate);
+}
+
+/// The scroll view of [owner] over [delegate].
+class _GraphScrollView extends TwoDimensionalScrollView {
+  _GraphScrollView({required this.owner, required GraphChildDelegate super.delegate})
+    : super(
+        verticalDetails: ScrollableDetails.vertical(controller: owner.verticalController),
+        horizontalDetails: ScrollableDetails.horizontal(controller: owner.horizontalController),
+        diagonalDragBehavior: DiagonalDragBehavior.weightedEvent,
+        scrollCacheExtent: owner.scrollCacheExtent,
+        clipBehavior: owner.clipBehavior,
+      );
+
+  final GraphViewport owner;
+
+  @override
   Widget build(BuildContext context) => ScrollConfiguration(
     behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
     child: super.build(context),
@@ -131,7 +187,7 @@ class GraphViewport extends TwoDimensionalScrollView {
   @override
   Widget buildViewport(BuildContext context, ViewportOffset verticalOffset, ViewportOffset horizontalOffset) =>
       _GraphViewportWidget(
-        owner: this,
+        owner: owner,
         motion: ZsMotion.of(context),
         verticalOffset: verticalOffset,
         verticalAxisDirection: verticalDetails.direction,

@@ -706,7 +706,9 @@ void main() {
     expect(() => windows.unregister(entry), throwsStateError);
 
     // Tidy up the stand-in controller; its destroy path needs a registry.
-    windows.attach(WindowRegistry());
+    final registry = WindowRegistry();
+    addTearDown(registry.dispose);
+    windows.attach(registry);
     await tester.pump();
     expect(attached, isTrue, reason: 'attached completes with the first registry');
     entry.controller.destroy();

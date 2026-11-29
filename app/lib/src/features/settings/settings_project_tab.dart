@@ -92,6 +92,8 @@ class SettingsProjectTab extends StatelessWidget {
   const SettingsProjectTab({
     @assisted required this.vm,
     @assisted required this.onImmutableCommits,
+    required this.remotesGroups,
+    required this.authorFacts,
     @assisted super.key,
   });
 
@@ -100,6 +102,12 @@ class SettingsProjectTab extends StatelessWidget {
 
   /// Opens the Immutable commits page.
   final VoidCallback onImmutableCommits;
+
+  /// Creates the Remotes group.
+  final SettingsRemotesGroupFactory remotesGroups;
+
+  /// Creates `@`'s author fact under Identity.
+  final SettingsAuthorFactFactory authorFacts;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +118,7 @@ class SettingsProjectTab extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 18,
       children: <Widget>[
-        SettingsRemotesGroup(
+        remotesGroups.create(
           vm: vm,
           children: <Widget>[
             _RemoteDefaultRow(
@@ -215,7 +223,7 @@ class SettingsProjectTab extends StatelessWidget {
               ),
           ],
         ),
-        SettingsAuthorFact(vm: vm),
+        authorFacts.create(vm: vm),
         SettingsGroup(
           title: s.settingsViewState,
           children: <Widget>[

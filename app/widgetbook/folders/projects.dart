@@ -100,8 +100,20 @@ final projectsFolder = WidgetbookFolder(
 );
 
 /// The demo's capsule over [demoProjects] with [menu], which its caller owns; its rows open nothing.
-ProjectCapsule demoCapsule({required ProjectCapsuleMenu menu, ProjectEntry? project}) =>
-    ProjectCapsule(project: project ?? demoProjects.first, recent: demoProjects, onOpen: (_) {}, menu: menu);
+class DemoCapsule extends StatelessWidget {
+  /// The capsule of [project] (null: the first demo project).
+  const DemoCapsule({required this.menu, this.project, super.key});
+
+  /// The capsule's menu.
+  final ProjectCapsuleMenu menu;
+
+  /// The open project.
+  final ProjectEntry? project;
+
+  @override
+  Widget build(BuildContext context) =>
+      ProjectCapsule(project: project ?? demoProjects.first, recent: demoProjects, onOpen: (_) {}, menu: menu);
+}
 
 /// Opens the clone form with jj's URL; when [busy], submits it, so the clone the demo holds keeps running.
 void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
@@ -280,7 +292,7 @@ class _CapsuleStates extends StatelessWidget {
         spacing: 16,
         children: <Widget>[
           for (final (int i, ProjectEntry project) in _capsuleStates.indexed)
-            demoCapsule(project: project, menu: model.menus[i]),
+            DemoCapsule(project: project, menu: model.menus[i]),
         ],
       ),
     ),
@@ -314,7 +326,7 @@ class _CapsuleMenuOpen extends StatelessWidget {
       alignment: Alignment.topLeft,
       child: Padding(
         padding: EdgeInsets.fromLTRB(ZsMetrics.of(context).chromeFirstX, ZsMetrics.of(context).chromeBarY, 0, 0),
-        child: demoCapsule(menu: model.menu),
+        child: DemoCapsule(menu: model.menu),
       ),
     ),
   );

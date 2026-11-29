@@ -135,9 +135,8 @@ class ZanshinWindowHost implements BootWindowHost {
     _presented = true;
     // The menu bar sits above every window and keeps its shape from this first frame on.
     runWidget(
-      ValueListenableBuilder<AppMenuModel?>(
-        valueListenable: _menu,
-        builder: (context, model, child) => AppMenuBar(model: model, child: child!),
+      AppMenuBar(
+        model: _menu,
         child: WindowManager(initialWindows: <WindowEntry>[entry]),
       ),
     );

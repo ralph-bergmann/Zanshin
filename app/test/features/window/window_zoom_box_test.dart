@@ -124,8 +124,10 @@ void main() {
         await file.writeAsString('{"appearance": {"zoom": 95}}');
         return SettingsStore.load(file);
       }))!;
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
       final windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {})
-        ..attach(WindowRegistry());
+        ..attach(registry);
       final VoidCallback dispose = bindWindowZoom(store, windows);
       expect(windows.zoom, .9, reason: 'a stored 95 is 90');
 
@@ -142,8 +144,10 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       final SettingsStore store = (await tester.runAsync(() => SettingsStore.load(File('${dir.path}/s.json'))))!;
       addTearDown(() => settleSettingsWrites(tester, store));
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
       final windows = AppWindows(createController: FakeWindowFactory().call, exitProcess: () async {})
-        ..attach(WindowRegistry());
+        ..attach(registry);
       final VoidCallback dispose = bindWindowZoom(store, windows);
       await tester.pumpWidget(const SizedBox());
       expect(

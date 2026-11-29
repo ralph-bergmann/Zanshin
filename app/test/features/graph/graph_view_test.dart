@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_edge_painter.dart';
@@ -25,6 +26,7 @@ import 'package:zanshin/src/features/graph/graph_view_model.dart';
 import 'package:zanshin/src/features/graph/graph_viewport.dart';
 import 'package:zanshin/src/features/graph/recorded_graph_layout.dart';
 import 'package:zanshin/src/features/graph/render_graph_card.dart';
+import 'package:zanshin/src/features/graph/stale_notice.dart';
 import 'package:zanshin/src/features/graph/vertical_layout.dart';
 import 'package:zanshin/src/features/shell/calm_controller.dart' show CalmPhase;
 import 'package:zanshin/src/features/shell/graph_insets.dart';
@@ -225,7 +227,8 @@ void main() {
 
   testWidgets('the first layout centres @ in the visible rect in the relayout it lands with', (tester) async {
     source.hold = true;
-    create(shell: ShellController());
+    final shell = ShellController();
+    create(shell: shell);
     await pump(tester);
     expect(find.byType(GraphCanvas), findsNothing, reason: 'loading shows nothing');
     source.held.single.complete(GraphLoad(chainAt(200, at: 'r100')));
@@ -249,7 +252,8 @@ void main() {
   });
 
   testWidgets('insets come from the ShellScope; pinning and an edge drag move no card', (tester) async {
-    create(shell: ShellController());
+    final shell = ShellController();
+    create(shell: shell);
     await pump(tester);
     final RenderGraphViewport render = viewportOf(tester);
     expect(render.insets, const EdgeInsets.fromLTRB(76, 60, 158, 12));
@@ -271,7 +275,8 @@ void main() {
   ) async {
     const closed = GraphInsets(top: 60, left: 76, right: 158, bottom: 12, inspectorWidth: 0, minimapWidth: 134);
     const open = GraphInsets(top: 60, left: 76, right: 484, bottom: 12, inspectorWidth: 460, minimapWidth: 0);
-    create(shell: ShellController());
+    final shell = ShellController();
+    create(shell: shell);
     host.insets = closed;
     await pump(tester);
     final Rect openArea = visible(const EdgeInsets.fromLTRB(76, 60, 484, 12));
@@ -495,7 +500,19 @@ void main() {
           Stack(
             children: <Widget>[
               Positioned.fill(child: GraphView(model: model)),
-              Positioned(top: 12, left: 0, right: 0, child: Center(child: GraphView.staleNotice(model))),
+              Positioned(
+                top: 12,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: StaleNotice(
+                    command: stale.command,
+                    message: stale.message,
+                    busy: model.staleUpdating,
+                    onUpdate: () => unawaited(model.updateStale()),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -516,9 +533,9 @@ void main() {
     });
   }
 
-  testWidgets('no notice slot without a stale working copy', (tester) async {
+  testWidgets('no stale state without a stale working copy', (tester) async {
     await pump(tester);
-    expect(GraphView.staleNotice(model), isNull);
+    expect(model.stale, isNull);
     await finish(tester);
   });
 
@@ -866,7 +883,8 @@ void main() {
     testWidgets('a click on a card under the left inset centres it in the visible rect; a visible one does not move', (
       tester,
     ) async {
-      create(shell: ShellController());
+      final shell = ShellController();
+      create(shell: shell);
       await pump(tester);
       final RenderGraphViewport render = viewportOf(tester);
       final Rect area = visible(render.insets);
@@ -961,7 +979,12 @@ void main() {
           Stack(
             children: <Widget>[
               Positioned.fill(child: GraphView(model: model)),
-              Positioned(bottom: 20, left: 0, right: 0, child: Center(child: GraphView.atPill(model))),
+              Positioned(
+                bottom: 20,
+                left: 0,
+                right: 0,
+                child: Center(child: GraphAtPill(model: model)),
+              ),
             ],
           ),
         ),
@@ -1021,7 +1044,12 @@ void main() {
           Stack(
             children: <Widget>[
               Positioned.fill(child: GraphView(model: model)),
-              Positioned(bottom: 20, left: 0, right: 0, child: Center(child: GraphView.atPill(model))),
+              Positioned(
+                bottom: 20,
+                left: 0,
+                right: 0,
+                child: Center(child: GraphAtPill(model: model)),
+              ),
             ],
           ),
         ),

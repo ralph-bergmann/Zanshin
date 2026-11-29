@@ -40,6 +40,8 @@ class AppWindowActionsScope extends InheritedWidget {
   const AppWindowActionsScope({required this.actions, required super.child, super.key});
 
   /// The nearest actions, or null outside a window the coordinator built.
+  // WHY: a lookup read by other libraries.
+  // ignore: extra_lints/prefer_widget_private_members
   static AppWindowActions? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppWindowActionsScope>()?.actions;
 

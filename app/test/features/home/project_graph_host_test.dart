@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zanshin/src/features/bookmarks/list_model.dart' show RefKind;
 import 'package:zanshin/src/features/bookmarks/ref_delete_flow.dart';
 import 'package:zanshin/src/features/graph/active_graph.dart';
+import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_minimap.dart';
 import 'package:zanshin/src/features/graph/graph_preferences.dart';
 import 'package:zanshin/src/features/graph/graph_source.dart' show GraphLoad;
 import 'package:zanshin/src/features/graph/graph_view.dart';
 import 'package:zanshin/src/features/graph/graph_view_model.dart';
+import 'package:zanshin/src/features/graph/stale_notice.dart';
 import 'package:zanshin/src/features/home/project_graph_host.dart';
 import 'package:zanshin/src/features/home/project_scope.dart';
 import 'package:zanshin/src/features/projects/project_registry.dart';
@@ -20,7 +22,7 @@ import 'package:zanshin/src/features/shell/shell_toasts.dart';
 import 'package:zanshin/src/features/sync/push_sheet_model.dart' show PushChangeTarget;
 import 'package:zanshin/src/features/sync/sync_model.dart';
 import 'package:zanshin/src/features/undo_timeline/operation_changes_model.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, OpHeadsChangedEvent, RemoteBookmark;
 import 'package:zanshin_settings/zanshin_settings.dart';
 import 'package:zanshin_ui/zanshin_ui.dart' show ZsIconButton;
 
@@ -144,6 +146,30 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(source.requests, hasLength(2), reason: 'nothing was queued');
+
+    // The inspector slot follows the selection.
+    expect(lastSlots?.inspector, isNull);
+    scope.model.select('a');
+    await tester.pump();
+    expect(lastSlots?.inspector, isA<GraphInspector>());
+    scope.model.select(null);
+    await tester.pump();
+    expect(lastSlots?.inspector, isNull);
+
+    // The stale notice slot follows a stale working copy and its Update runs the recovery.
+    expect(lastSlots?.staleNotice, isNull);
+    source
+      ..respond = ((_) => throw staleError('stale'))
+      ..emit(const OpHeadsChangedEvent(0, <String>[]));
+    await tester.pump();
+    await tester.pump();
+    final Widget? notice = lastSlots?.staleNotice;
+    expect(notice, isA<StaleNotice>());
+    final staleNotice = notice! as StaleNotice;
+    expect(staleNotice.command, 'jj workspace update-stale');
+    staleNotice.onUpdate!();
+    await tester.pump();
+    expect(source.updates, 1);
 
     // The session's queued work started in the fake zone: alternate real time and pumps until it is done.
     var closed = false;

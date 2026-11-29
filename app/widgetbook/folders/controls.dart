@@ -94,8 +94,8 @@ abstract interface class MatrixCell {
   /// The menu controller of a control with a menu.
   ZsMenuController get menu;
 
-  /// Keeps [notifier] until the cell goes away.
-  T own<T extends ChangeNotifier>(T notifier);
+  /// Creates a notifier with [create] and keeps it until the cell goes away.
+  T own<T extends ChangeNotifier>(ValueGetter<T> create);
 }
 
 /// Builds the control in a matrix [cell].
@@ -139,7 +139,6 @@ class StateMatrix extends StatelessWidget {
     ];
     final TextStyle head = ZsType.capsLabel.copyWith(color: colors.textDim);
     final TextStyle faint = ZsType.meta.copyWith(color: colors.textFaint);
-    Widget pad(Widget child) => Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: child);
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
@@ -163,14 +162,14 @@ class StateMatrix extends StatelessWidget {
             children: <TableRow>[
               TableRow(
                 children: <Widget>[
-                  pad(Text(ZsType.caps('Control'), style: head)),
-                  for (final MatrixState state in columns) pad(Text(ZsType.caps(state.label), style: head)),
+                  _Pad(Text(ZsType.caps('Control'), style: head)),
+                  for (final MatrixState state in columns) _Pad(Text(ZsType.caps(state.label), style: head)),
                 ],
               ),
               for (final MatrixRow row in rows)
                 TableRow(
                   children: <Widget>[
-                    pad(
+                    _Pad(
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 2,
@@ -212,6 +211,17 @@ class StateMatrix extends StatelessWidget {
   }
 }
 
+/// A matrix header or name cell's padding.
+class _Pad extends StatelessWidget {
+  const _Pad(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: child);
+}
+
 class _MatrixCell extends StatelessWidget {
   const _MatrixCell({required this.viewModelFactory, required this.builder});
 
@@ -232,10 +242,10 @@ class _MatrixCellModel extends ChangeNotifier implements MatrixCell {
   final MatrixState state;
 
   @override
-  late final WidgetStatesController states = own(WidgetStatesController(state.forced));
+  late final WidgetStatesController states = own(() => WidgetStatesController(state.forced));
 
   @override
-  late final ZsMenuController menu = own(ZsMenuController());
+  late final ZsMenuController menu = own(ZsMenuController.new);
 
   @override
   void dispose() {
@@ -246,16 +256,24 @@ class _MatrixCellModel extends ChangeNotifier implements MatrixCell {
   }
 
   @override
-  T own<T extends ChangeNotifier>(T notifier) {
+  T own<T extends ChangeNotifier>(ValueGetter<T> create) {
+    final T notifier = create();
     _owned.add(notifier);
     return notifier;
   }
 }
 
 /// A live control centred on the canvas.
-Widget _live(Widget child) => Center(
-  child: Padding(padding: const EdgeInsets.all(24), child: child),
-);
+class _Live extends StatelessWidget {
+  const _Live(this.child);
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(padding: const EdgeInsets.all(24), child: child),
+  );
+}
 
 /// Builds a control from its [value]; [set] changes it.
 typedef _ValueBuilder<T> = Widget Function(T value, ValueChanged<T> set);
@@ -337,7 +355,7 @@ Widget _buttonInteractive(BuildContext context) {
   final bool icon = context.knobs.boolean(label: 'icon');
   final bool busy = context.knobs.boolean(label: 'busy');
   final String? reason = context.knobs.stringOrNull(label: 'disabled reason', initialValue: 'Nothing to commit');
-  return _live(
+  return _Live(
     ZsButton(
       label: label,
       variant: variant,
@@ -392,7 +410,7 @@ Widget _iconButtonInteractive(BuildContext context) {
     labelBuilder: (value) => value.name,
   );
   final int badge = context.knobs.int.slider(label: 'badge', max: 120);
-  return _live(
+  return _Live(
     _Stateful<bool>(
       viewModelFactory: catalogueViewModelFactory(() => _Value(false)),
       builder: (active, set) => ZsIconButton(
@@ -431,7 +449,7 @@ Widget _badgeInteractive(BuildContext context) {
     options: ZsBadgeTone.values,
     labelBuilder: (value) => value.name,
   );
-  return _live(ZsBadge(count: count, tone: tone, identifier: 'badge'));
+  return _Live(ZsBadge(count: count, tone: tone, identifier: 'badge'));
 }
 
 // ---- Switch ----
@@ -450,7 +468,7 @@ Widget _switchMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _switchInteractive(BuildContext context) => _live(
+Widget _switchInteractive(BuildContext context) => _Live(
   _Stateful<bool>(
     viewModelFactory: catalogueViewModelFactory(() => _Value(true)),
     builder: (value, set) => ZsSwitch(value: value, onChanged: set, label: 'Show elided', identifier: 'switch'),
@@ -496,7 +514,7 @@ Widget _checkboxMatrix(BuildContext context) {
 
 Widget _checkboxInteractive(BuildContext context) {
   final bool tristate = context.knobs.boolean(label: 'tristate');
-  return _live(
+  return _Live(
     _Stateful<bool?>(
       viewModelFactory: catalogueViewModelFactory(() => _Value(false)),
       builder: (value, set) => ZsCheckbox(
@@ -529,7 +547,7 @@ Widget _radioMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _radioInteractive(BuildContext context) => _live(
+Widget _radioInteractive(BuildContext context) => _Live(
   // The options of DS components/controls/controls.card.html ("Radio group").
   _Stateful<String>(
     viewModelFactory: catalogueViewModelFactory(() => _Value('new')),
@@ -573,7 +591,7 @@ Widget _segmentedMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
           : _density,
       value: cell.state == MatrixState.on ? 'compact' : 'free',
       onChanged: (_) {},
-      statesControllers: <WidgetStatesController>[cell.own(WidgetStatesController()), cell.states],
+      statesControllers: <WidgetStatesController>[cell.own(WidgetStatesController.new), cell.states],
     ),
   ),
   for (final ZsSegmentedVariant variant in ZsSegmentedVariant.values)
@@ -598,7 +616,7 @@ Widget _segmentedInteractive(BuildContext context) {
     options: ZsSegmentedVariant.values,
     labelBuilder: (value) => value.name,
   );
-  return _live(
+  return _Live(
     _Stateful<String>(
       viewModelFactory: catalogueViewModelFactory(() => _Value('graph')),
       builder: (value, set) => ZsSegmented<String>(
@@ -643,7 +661,7 @@ Widget _sliderMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 
 Widget _sliderInteractive(BuildContext context) {
   final bool ticks = context.knobs.boolean(label: 'ticks');
-  return _live(
+  return _Live(
     _Stateful<double>(
       viewModelFactory: catalogueViewModelFactory(() => _Value(240)),
       builder: (value, set) => ZsSlider(
@@ -751,7 +769,7 @@ Widget _resizeEdgeMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _resizeEdgeInteractive(BuildContext context) {
   final bool left = context.knobs.boolean(label: 'left side (the inspector)');
   final ZsResizeSide side = left ? ZsResizeSide.left : ZsResizeSide.right;
-  return _live(
+  return _Live(
     _Stateful<double>(
       key: ValueKey<ZsResizeSide>(side),
       viewModelFactory: catalogueViewModelFactory(() => _Value(left ? 460 : 300)),
@@ -850,7 +868,7 @@ Widget _splitDividerInteractive(BuildContext context) {
   // Side by side the files keep 220 and the diff 320; 720 leaves the divider room to move between them.
   final double length = stacked ? 420 : 720;
   final double room = length - ZsSplitDivider.band;
-  return _live(
+  return _Live(
     _Stateful<double>(
       key: ValueKey<Axis>(axis),
       viewModelFactory: catalogueViewModelFactory(() => _Value(room * (stacked ? .38 : .34))),
@@ -900,7 +918,9 @@ Widget _textFieldMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       width: 160,
       child: ZsTextField(
         placeholder: 'Summary',
-        controller: cell.state == MatrixState.readOnly ? cell.own(ZsTextEditingController(text: 'feat: swipe')) : null,
+        controller: cell.state == MatrixState.readOnly
+            ? cell.own(() => ZsTextEditingController(text: 'feat: swipe'))
+            : null,
         enabled: cell.state != MatrixState.disabled,
         error: cell.state == MatrixState.error ? 'Required' : null,
         readOnly: cell.state == MatrixState.readOnly,
@@ -941,7 +961,7 @@ Widget _textFieldInteractive(BuildContext context) {
   final bool readOnly = context.knobs.boolean(label: 'read-only');
   final bool multiline = context.knobs.boolean(label: 'multiline');
   final bool mono = context.knobs.boolean(label: 'mono', initialValue: true);
-  return _live(
+  return _Live(
     SizedBox(
       width: 320,
       child: ZsTextField(
@@ -971,8 +991,8 @@ Widget _searchFieldMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _searchFieldInteractive(BuildContext context) => _live(
-  const SizedBox(
+Widget _searchFieldInteractive(BuildContext context) => const _Live(
+  SizedBox(
     width: 280,
     child: ZsSearchField(placeholder: 'Search projects', shortcutLabel: '/', identifier: 'search-field'),
   ),
@@ -1011,7 +1031,7 @@ Widget _selectInteractive(BuildContext context) {
     options: ZsSelectPlacement.values,
     labelBuilder: (value) => value.name,
   );
-  return _live(
+  return _Live(
     _Stateful<String>(
       viewModelFactory: catalogueViewModelFactory(() => _Value('origin')),
       builder: (value, set) => ZsSelect<String>(
@@ -1133,7 +1153,7 @@ class _MenuModel extends ChangeNotifier {
 
 Widget _menuInteractive(BuildContext context) {
   final bool blink = context.knobs.boolean(label: 'blink', initialValue: true);
-  return _live(
+  return _Live(
     _WithMenu(
       viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
       builder: (menu) => ZsMenuAnchor(
@@ -1209,7 +1229,7 @@ Widget _menuButtonInteractive(BuildContext context) {
   final String? reason = context.knobs.stringOrNull(label: 'disabled reason');
   final bool iconOnly = context.knobs.boolean(label: 'icon only');
   final bool active = context.knobs.boolean(label: 'active (icon only)');
-  return _live(
+  return _Live(
     _WithMenu(
       viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
       builder: (menu) => ZsMenuButton(
@@ -1306,7 +1326,7 @@ Widget _splitButtonInteractive(BuildContext context) {
   final bool small = context.knobs.boolean(label: 'size 26');
   final String? reason = context.knobs.stringOrNull(label: 'label disabled reason');
   final String? menuReason = context.knobs.stringOrNull(label: 'chevron disabled reason');
-  return _live(
+  return _Live(
     _WithMenu(
       viewModelFactory: catalogueViewModelFactory(_MenuModel.new),
       builder: (menu) => ZsSplitButton(
@@ -1348,7 +1368,7 @@ Widget _fieldListMatrix(BuildContext context) {
   return StateMatrix(<MatrixRow>[row('plain'), row('shown · check', shown: true), row('danger', danger: true)]);
 }
 
-Widget _fieldListInteractive(BuildContext context) => _live(
+Widget _fieldListInteractive(BuildContext context) => _Live(
   SizedBox(
     width: 280,
     child: _FieldListDemo(viewModelFactory: catalogueViewModelFactory(_FieldListDemoModel.new)),
@@ -1501,7 +1521,7 @@ Widget _tooltipInteractive(BuildContext context) {
     options: ZsTooltipPlacement.values,
     labelBuilder: (value) => value.name,
   );
-  return _live(
+  return _Live(
     ZsTooltip(
       message: message,
       cmd: cmd,
@@ -1527,7 +1547,7 @@ Widget _popoverMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _popoverInteractive(BuildContext context) => _live(
+Widget _popoverInteractive(BuildContext context) => _Live(
   // The Graph view popover of DS components/surfaces/surfaces.card.html.
   ZsPopover(
     label: 'Graph view',
@@ -1579,25 +1599,35 @@ Widget _popoverInteractive(BuildContext context) => _live(
 
 // ---- ConfirmDialog ----
 
-Widget _dialog(ZsConfirmTone tone, {bool busy = false, String? identifier}) => ZsConfirmDialog(
-  title: switch (tone) {
-    ZsConfirmTone.destructive => 'Clear the operation history?',
-    ZsConfirmTone.warn => 'Push with conflicts?',
-    ZsConfirmTone.standard => 'Check out this change?',
-  },
-  body: const Text('Undo can no longer reach the operations before now.'),
-  cmd: 'jj op abandon ..@-',
-  confirmLabel: switch (tone) {
-    ZsConfirmTone.destructive => 'Clear history',
-    ZsConfirmTone.warn => 'Push anyway',
-    ZsConfirmTone.standard => 'Check out',
-  },
-  tone: tone,
-  busy: busy,
-  onConfirm: () {},
-  onCancel: () {},
-  identifier: identifier,
-);
+/// The demo dialog in [tone].
+class _Dialog extends StatelessWidget {
+  const _Dialog(this.tone, {this.busy = false, this.identifier});
+
+  final ZsConfirmTone tone;
+  final bool busy;
+  final String? identifier;
+
+  @override
+  Widget build(BuildContext context) => ZsConfirmDialog(
+    title: switch (tone) {
+      ZsConfirmTone.destructive => 'Clear the operation history?',
+      ZsConfirmTone.warn => 'Push with conflicts?',
+      ZsConfirmTone.standard => 'Check out this change?',
+    },
+    body: const Text('Undo can no longer reach the operations before now.'),
+    cmd: 'jj op abandon ..@-',
+    confirmLabel: switch (tone) {
+      ZsConfirmTone.destructive => 'Clear history',
+      ZsConfirmTone.warn => 'Push anyway',
+      ZsConfirmTone.standard => 'Check out',
+    },
+    tone: tone,
+    busy: busy,
+    onConfirm: () {},
+    onCancel: () {},
+    identifier: identifier,
+  );
+}
 
 Widget _confirmMatrix(BuildContext context) => StateMatrix(columnWidth: 520, <MatrixRow>[
   for (final ZsConfirmTone tone in ZsConfirmTone.values)
@@ -1608,7 +1638,7 @@ Widget _confirmMatrix(BuildContext context) => StateMatrix(columnWidth: 520, <Ma
       (cell) => SizedBox(
         width: 500,
         height: 330,
-        child: Stack(children: <Widget>[_dialog(tone, busy: cell.state == MatrixState.busy)]),
+        child: Stack(children: <Widget>[_Dialog(tone, busy: cell.state == MatrixState.busy)]),
       ),
     ),
 ]);
@@ -1622,15 +1652,21 @@ Widget _confirmInteractive(BuildContext context) {
   final bool busy = context.knobs.boolean(label: 'busy');
   return SizedBox.expand(
     child: Stack(
-      children: <Widget>[_dialog(tone, busy: busy, identifier: 'confirm')],
+      children: <Widget>[_Dialog(tone, busy: busy, identifier: 'confirm')],
     ),
   );
 }
 
 // ---- ScrollArea ----
 
-Widget _scrollList(ScrollController controller) => Builder(
-  builder: (context) {
+/// The demo's file list over [controller].
+class _ScrollList extends StatelessWidget {
+  const _ScrollList(this.controller);
+
+  final ScrollController controller;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     // DS components/controls/controls.card.html:14-15 (`.sc`, `.li`): a 12-radius `--fl-hover` box, 28-high rows,
     // padding 0 12, mono 11.5 in `--text-muted`.
@@ -1652,8 +1688,8 @@ Widget _scrollList(ScrollController controller) => Builder(
         ),
       ),
     );
-  },
-);
+  }
+}
 
 /// The files of the DS ScrollArea demo (DS components/controls/controls.card.html, `files`).
 const _files = <String>[
@@ -1676,7 +1712,7 @@ Widget _scrollAreaMatrix(BuildContext context) {
     'ScrollArea',
     spec,
     const <MatrixState>[MatrixState.rest],
-    (cell) => _ScrollSample(controller: cell.own(ScrollController()), always: always),
+    (cell) => _ScrollSample(controller: cell.own(ScrollController.new), always: always),
   );
   return StateMatrix(<MatrixRow>[row('overlay · hidden at rest'), row('always shown', always: true)]);
 }
@@ -1684,7 +1720,7 @@ Widget _scrollAreaMatrix(BuildContext context) {
 Widget _scrollAreaInteractive(BuildContext context) {
   final bool? jump = context.knobs.booleanOrNull(label: 'jump to the spot (null: the shell)');
   // `<ScrollArea height={170}>` in a column of the DS card (DS components/controls/controls.card.html:72).
-  return _live(SizedBox(width: 380, height: 170, child: _ScrollDemo(jumpToClickedSpot: jump)));
+  return _Live(SizedBox(width: 380, height: 170, child: _ScrollDemo(jumpToClickedSpot: jump)));
 }
 
 /// A matrix cell's scroll area over [controller], its scroll bars shown as [always] asks.
@@ -1698,7 +1734,7 @@ class _ScrollSample extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 170,
     height: 140,
-    child: ZsScrollArea(controller: controller, alwaysShowScrollBars: always, child: _scrollList(controller)),
+    child: ZsScrollArea(controller: controller, alwaysShowScrollBars: always, child: _ScrollList(controller)),
   );
 }
 
@@ -1728,7 +1764,7 @@ class _ScrollDemoState extends State<_ScrollDemo> {
     label: 'Files',
     jumpToClickedSpot: widget.jumpToClickedSpot,
     identifier: 'scroll-area',
-    child: _scrollList(_controller),
+    child: _ScrollList(_controller),
   );
 }
 
@@ -1784,7 +1820,7 @@ Widget _chipMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 ]);
 
 Widget _chipInteractive(BuildContext context) =>
-    _live(_ChipDemo(viewModelFactory: catalogueViewModelFactory(_ChipDemoModel.new)));
+    _Live(_ChipDemo(viewModelFactory: catalogueViewModelFactory(_ChipDemoModel.new)));
 
 class _ChipDemo extends StatelessWidget {
   const _ChipDemo({required this.viewModelFactory});
@@ -1855,7 +1891,7 @@ Widget _linkMatrix(BuildContext context) {
 Widget _linkInteractive(BuildContext context) {
   final bool quiet = context.knobs.boolean(label: 'quiet');
   final bool external = context.knobs.boolean(label: 'external');
-  return _live(
+  return _Live(
     Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
@@ -1886,7 +1922,7 @@ Widget _disclosureMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
   ),
 ]);
 
-Widget _disclosureInteractive(BuildContext context) => _live(
+Widget _disclosureInteractive(BuildContext context) => _Live(
   SizedBox(
     width: 280,
     child: _Stateful<bool>(
@@ -1929,7 +1965,7 @@ Widget _spinnerInteractive(BuildContext context) {
     initialOption: ZsIconSize.md,
     labelBuilder: (value) => value.name,
   );
-  return _live(ZsSpinner(size: size, label: 'Fetching', identifier: 'spinner'));
+  return _Live(ZsSpinner(size: size, label: 'Fetching', identifier: 'spinner'));
 }
 
 // ---- ProgressBar ----
@@ -1953,7 +1989,7 @@ Widget _progressMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 Widget _progressInteractive(BuildContext context) {
   final bool indeterminate = context.knobs.boolean(label: 'indeterminate');
   final double value = context.knobs.double.slider(label: 'value', initialValue: .4, max: 1);
-  return _live(
+  return _Live(
     ZsProgressBar(value: indeterminate ? null : value, label: 'Fetching', width: 240, identifier: 'progress'),
   );
 }
@@ -1987,7 +2023,7 @@ Widget _skeletonInteractive(BuildContext context) {
     options: ZsSkeletonKind.values,
     labelBuilder: (value) => value.name,
   );
-  return _live(
+  return _Live(
     SizedBox(
       width: 280,
       child: ZsSkeleton(kind: kind, width: 160, identifier: 'skeleton'),
@@ -2021,7 +2057,7 @@ Widget _presenceMatrix(BuildContext context) => StateMatrix(columnWidth: 300, <M
 
 Widget _presenceInteractive(BuildContext context) {
   final bool open = context.knobs.boolean(label: 'open', initialValue: true);
-  return _live(ZsPresence(open: open, exit: ZsMotion.of(context).durExit, builder: _presenceCard));
+  return _Live(ZsPresence(open: open, exit: ZsMotion.of(context).durExit, builder: _presenceCard));
 }
 
 // ---- Kbd ----
@@ -2033,5 +2069,5 @@ Widget _kbdMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
 
 Widget _kbdInteractive(BuildContext context) {
   final String label = context.knobs.string(label: 'key', initialValue: '⌘K');
-  return _live(ZsKbd(label, identifier: 'kbd'));
+  return _Live(ZsKbd(label, identifier: 'kbd'));
 }

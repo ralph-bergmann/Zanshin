@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:inject_annotation/inject_annotation.dart';
 import 'package:inject_flutter/inject_flutter.dart';
@@ -7,12 +9,16 @@ import 'package:inject_flutter/inject_flutter.dart';
 import '../bookmarks/list_model.dart' show RefKind;
 import '../bookmarks/ref_delete_flow.dart';
 import '../graph/active_graph.dart';
+import '../graph/graph_at_pill.dart';
+import '../graph/graph_inspector.dart';
+import '../graph/graph_minimap.dart';
 import '../graph/graph_preferences.dart';
 import '../graph/graph_view.dart';
 import '../graph/graph_view_controls.dart';
 import '../graph/graph_view_model.dart';
 import '../graph/immutable_reasons.dart';
 import '../graph/new_change_button.dart';
+import '../graph/stale_notice.dart';
 import '../shell/shell_toasts.dart';
 import '../sync/push_sheet_host.dart';
 import '../sync/sync_island.dart';
@@ -73,6 +79,57 @@ class ProjectGraphSlots {
     this.staleNotice,
   });
 
+  /// The slots of the open [scope], with the sync island's Reload running [onReload].
+  factory ProjectGraphSlots._of(ProjectScope scope, {required VoidCallback onReload}) {
+    final GraphViewModel model = scope.model;
+    final GraphPreferences preferences = scope.preferences;
+    final RefDeleteFlow refDelete = scope.refDelete;
+    return ProjectGraphSlots._(
+      scope: scope,
+      // Keyed by the scope, so a project switch mounts fresh states (no old search text, selection or scroll).
+      // The Push opener and the delete sheet mount from the graph slot, inside the shell's scope, outside any glass.
+      graph: RefDeleteHost(
+        flow: refDelete,
+        child: PushSheetHost(
+          sync: scope.sync,
+          child: GraphView(
+            key: ObjectKey(scope),
+            model: model,
+            options: preferences.options,
+            inspectorModel: scope.inspector,
+            bookmarks: scope.remoteBookmarks,
+            deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
+            tags: scope.remoteTags,
+            deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
+            tagUnsigned: scope.tagUnsigned,
+            search: scope.search,
+          ),
+        ),
+      ),
+      view: GraphViewControls(
+        key: ObjectKey(scope),
+        model: model,
+        preferences: preferences,
+        search: scope.search,
+      ),
+      sync: SyncIsland(onReload: onReload, sync: scope.sync),
+      newChange: NewChangeButton(model: model),
+      // The shell plays the inspector's exit and fades the stale notice out when their slot turns null.
+      inspector: scope.inspector.graph.selected == null ? null : GraphInspector(model: scope.inspector),
+      minimap: preferences.showMinimap ? GraphMinimap(model: model, key: ObjectKey(scope)) : null,
+      atPill: GraphAtPill(model: model),
+      staleNotice: switch (model.stale) {
+        null => null,
+        final GraphStale stale => StaleNotice(
+          command: stale.command,
+          message: stale.message,
+          busy: model.staleUpdating,
+          onUpdate: () => unawaited(model.updateStale()),
+        ),
+      },
+    );
+  }
+
   /// The open repository's objects.
   final ProjectScope? scope;
 
@@ -122,51 +179,11 @@ class _Slots extends StatelessWidget {
         ),
       );
     }
-    final GraphViewModel model = scope.model;
-    final GraphPreferences preferences = scope.preferences;
-    final RefDeleteFlow refDelete = scope.refDelete;
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[model, preferences]),
+      listenable: Listenable.merge(<Listenable>[scope.model, scope.preferences]),
       builder: (context, _) => ImmutableReasonScope(
         reasons: scope.reasons,
-        child: builder(
-          context,
-          ProjectGraphSlots._(
-            scope: scope,
-            // Keyed by the scope, so a project switch mounts fresh states (no old search text, selection or scroll).
-            // The Push opener and the delete sheet mount from the graph slot, inside the shell's scope, outside any glass.
-            graph: RefDeleteHost(
-              flow: refDelete,
-              child: PushSheetHost(
-                sync: scope.sync,
-                child: GraphView(
-                  key: ObjectKey(scope),
-                  model: model,
-                  options: preferences.options,
-                  inspectorModel: scope.inspector,
-                  bookmarks: scope.remoteBookmarks,
-                  deleteBookmark: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.bookmark, name, rows)),
-                  tags: scope.remoteTags,
-                  deleteTag: (name, rows) => refDelete.delete(RefDeleteRequest.of(RefKind.tag, name, rows)),
-                  tagUnsigned: scope.tagUnsigned,
-                  search: scope.search,
-                ),
-              ),
-            ),
-            view: GraphViewControls(
-              key: ObjectKey(scope),
-              model: model,
-              preferences: preferences,
-              search: scope.search,
-            ),
-            sync: SyncIsland(onReload: vm.reload, sync: scope.sync),
-            newChange: NewChangeButton(model: model),
-            inspector: GraphView.inspector(scope.inspector),
-            minimap: preferences.showMinimap ? GraphView.minimap(model, key: ObjectKey(scope)) : null,
-            atPill: GraphView.atPill(model),
-            staleNotice: GraphView.staleNotice(model),
-          ),
-        ),
+        child: builder(context, ProjectGraphSlots._of(scope, onReload: vm.reload)),
       ),
     );
   }

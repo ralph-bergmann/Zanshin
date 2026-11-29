@@ -351,31 +351,6 @@ class _LegendPopover extends StatelessWidget {
       fontWeight: FontWeight.w500,
       fontVariations: const <FontVariation>[FontVariation.weight(500)],
     );
-    Widget row(_LegendKind kind, String title, String what, int? times) => Row(
-      spacing: 10,
-      children: <Widget>[
-        CustomPaint(
-          size: const Size(22, 22),
-          painter: _LegendGlyph(kind, line: colors.edge, cut: colors.textFaint),
-        ),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              style: text,
-              children: <InlineSpan>[
-                TextSpan(text: title, style: name),
-                TextSpan(text: ' — $what'), // l10n-ignore: a separator
-                if (times != null && times > 0)
-                  TextSpan(
-                    text: ' · ${strings.gapLegendTimes(times)}', // l10n-ignore: a separator
-                    style: text.copyWith(fontSize: ZsType.fsSm),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
     return SizedBox(
       width: graphGapLegendWidth,
       child: ZsMenuMaterial(
@@ -394,9 +369,30 @@ class _LegendPopover extends StatelessWidget {
                 color: colors.text,
               ),
             ),
-            row(_LegendKind.solid, strings.gapLegendSolid, strings.gapLegendSolidText, null),
-            row(_LegendKind.dashed, strings.gapLegendDashed, strings.gapLegendDashedText, counts.dashed),
-            row(_LegendKind.end, strings.gapLegendEnd, strings.gapLegendEndText, counts.ends),
+            _LegendRow(
+              kind: _LegendKind.solid,
+              title: strings.gapLegendSolid,
+              what: strings.gapLegendSolidText,
+              times: null,
+              text: text,
+              name: name,
+            ),
+            _LegendRow(
+              kind: _LegendKind.dashed,
+              title: strings.gapLegendDashed,
+              what: strings.gapLegendDashedText,
+              times: counts.dashed,
+              text: text,
+              name: name,
+            ),
+            _LegendRow(
+              kind: _LegendKind.end,
+              title: strings.gapLegendEnd,
+              what: strings.gapLegendEndText,
+              times: counts.ends,
+              text: text,
+              name: name,
+            ),
             Text(strings.gapLegendNote, style: text),
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -409,6 +405,56 @@ class _LegendPopover extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One legend row: [kind]'s glyph, then [title] — [what], and how many [times] the graph shows it when it does.
+class _LegendRow extends StatelessWidget {
+  const _LegendRow({
+    required this.kind,
+    required this.title,
+    required this.what,
+    required this.times,
+    required this.text,
+    required this.name,
+  });
+
+  final _LegendKind kind;
+  final String title;
+  final String what;
+  final int? times;
+  final TextStyle text;
+  final TextStyle name;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final int? times = this.times;
+    return Row(
+      spacing: 10,
+      children: <Widget>[
+        CustomPaint(
+          size: const Size(22, 22),
+          painter: _LegendGlyph(kind, line: colors.edge, cut: colors.textFaint),
+        ),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              style: text,
+              children: <InlineSpan>[
+                TextSpan(text: title, style: name),
+                TextSpan(text: ' — $what'), // l10n-ignore: a separator
+                if (times != null && times > 0)
+                  TextSpan(
+                    text: ' · ${context.l10n.gapLegendTimes(times)}', // l10n-ignore: a separator
+                    style: text.copyWith(fontSize: ZsType.fsSm),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

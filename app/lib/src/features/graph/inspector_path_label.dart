@@ -42,13 +42,10 @@ class InspectorPathLabel extends MultiChildRenderObjectWidget {
              softWrap: false,
              overflow: TextOverflow.ellipsis,
            ),
-           _part(head, folderStyle),
-           _part(tail, folderStyle),
+           Text(head, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: folderStyle),
+           Text(tail, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: folderStyle),
          ],
        );
-
-  static Widget _part(String text, TextStyle style) =>
-      Text(text, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: style);
 
   /// The space between the name and a folder.
   final double gap;

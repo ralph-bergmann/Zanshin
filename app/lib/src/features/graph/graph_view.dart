@@ -20,7 +20,6 @@ import 'graph_card_menu.dart';
 import 'graph_drag.dart';
 import 'graph_inspector.dart';
 import 'graph_layout.dart';
-import 'graph_minimap.dart';
 import 'graph_search_controller.dart';
 import 'graph_view_model.dart';
 import 'stale_notice.dart';
@@ -31,12 +30,12 @@ import 'stale_notice.dart';
 /// rect the chrome leaves free — or [insets] outside a shell. Pans and flings go to the shell's calm scrolling.
 ///
 /// The empty state and a failed load show a caption centred in the visible rect, the failure with a quiet Retry
-/// (Claude's proposal for design question (d)); loading shows nothing, and the stale state is [staleNotice]'s.
+/// (Claude's proposal for design question (d)); loading shows nothing, and the stale state is [StaleNotice]'s.
 ///
 /// Story 10.6: the graph is one Tab stop; while it has focus the selection (else @) carries the keyboard ring, Enter
 /// or Space selects it, and Esc closes an open card menu, then clears the selection (no window-level listener). A
 /// double-click runs [GraphViewModel.edit]. Hover is off during calm scrolling and in an inactive window. The @ pill
-/// is [atPill]'s.
+/// is [GraphAtPill]'s.
 ///
 /// Story 10.9: the card affordances follow [GraphViewModel.actionsEnabled]; the running action's cards paint at
 /// `--disabled-opacity` (Claude's proposal for 10.3 design question (e)) and its reload is anchored on
@@ -62,34 +61,6 @@ class GraphView extends StatefulWidget {
     this.search,
     super.key,
   });
-
-  /// The shell's stale-notice slot for [model]: the notice while the working copy is stale, else null (the shell
-  /// fades it out). The host rebuilds it when [model] notifies.
-  static Widget? staleNotice(GraphViewModel model) {
-    final GraphStale? stale = model.stale;
-    if (stale == null) {
-      return null;
-    }
-    return StaleNotice(
-      command: stale.command,
-      message: stale.message,
-      busy: model.staleUpdating,
-      onUpdate: () => unawaited(model.updateStale()),
-    );
-  }
-
-  /// The shell's `atPill` slot for [model] (Story 10.6 item 6): the @ pill while @ lies outside the unobscured area,
-  /// fading out when it shows again.
-  static Widget atPill(GraphViewModel model) => GraphAtPill(model: model);
-
-  /// The shell's `minimap` slot for [model] (Story 10.16): the whole graph in dots, read from the canvas through
-  /// [GraphViewModel.minimapSource].
-  static Widget minimap(GraphViewModel model, {Key? key}) => GraphMinimap(model: model, key: key);
-
-  /// The shell's `inspector` slot for [inspector] (Story 10.8): the inspector while its graph has a selection, else
-  /// null (the shell plays its exit). The host rebuilds it when the graph's model notifies.
-  static Widget? inspector(InspectorViewModel inspector) =>
-      inspector.graph.selected == null ? null : GraphInspector(model: inspector);
 
   /// The graph search a gap's "Show in `all()`" switches (Story 10.19); without one the model switches alone.
   final GraphSearchController? search;

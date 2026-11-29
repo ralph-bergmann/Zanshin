@@ -12,13 +12,19 @@ class ZsShellScope extends InheritedWidget {
   const ZsShellScope({required this.shellTheme, required super.child, super.key});
 
   /// The nearest report, or null.
+  // WHY: a lookup read by other libraries (the window root, the catalogue).
+  // ignore: extra_lints/prefer_widget_private_members
   static ShellTheme? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ZsShellScope>()?.shellTheme;
 
   /// Whether scroll bars always show: "Show scroll bars: Always", the legacy scroller style.
+  // WHY: a lookup read by other libraries (the scroll area).
+  // ignore: extra_lints/prefer_widget_private_members
   static bool alwaysShowsScrollBars(BuildContext context) => maybeOf(context)?.scrollerStyle == ScrollerStyle.legacy;
 
   /// Whether a press in a scroll bar's track jumps to the spot clicked (`AppleScrollerPagingBehavior`).
+  // WHY: a lookup read by other libraries (the scroll area).
+  // ignore: extra_lints/prefer_widget_private_members
   static bool jumpsToClickedSpot(BuildContext context) => maybeOf(context)?.jumpToClickedSpot ?? false;
 
   /// The shell's last report, or null until the platform answered (or without one).

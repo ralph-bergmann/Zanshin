@@ -99,7 +99,7 @@ class ProjectsTree extends StatefulWidget {
   static const padding = EdgeInsets.fromLTRB(10, 8, 10, 12);
 
   /// A row's height for [item].
-  static double heightOf(ProjectsItem item) => switch (item) {
+  static double _heightOf(ProjectsItem item) => switch (item) {
     ProjectsGroupItem() => groupHeight,
     ProjectsProjectItem() => projectHeight,
     ProjectsNewGroupItem() => newGroupHeight,
@@ -206,6 +206,8 @@ typedef _Ghost = ({String? target, bool hidden});
 /// the search).
 class ProjectsTreeState extends State<ProjectsTree> {
   /// The tree's logic, focus and drag state, which lives and dies with this state.
+  // WHY: the test seam the tests read; the projects window reads it through a GlobalKey to move focus into the tree.
+  // ignore: extra_lints/prefer_widget_private_members
   late final controller = ProjectsTreeController._();
 
   @override
@@ -804,8 +806,8 @@ class ProjectsTreeController extends ChangeNotifier {
   /// step (DS density.css .zs-menu-item, .zs-proj).
   double _heightOf(ProjectsItem item) => switch (item) {
     ProjectsGroupItem(:final ProjectGroup group) when group.id == _renaming => ProjectsTree.newGroupHeight,
-    ProjectsGroupItem() || ProjectsProjectItem() => ProjectsTree.heightOf(item) + _rowStep,
-    ProjectsNewGroupItem() => ProjectsTree.heightOf(item),
+    ProjectsGroupItem() || ProjectsProjectItem() => ProjectsTree._heightOf(item) + _rowStep,
+    ProjectsNewGroupItem() => ProjectsTree._heightOf(item),
   };
 
   /// Where a pointer at [dy] over [node] drops; for a dragged [row], an expanded group with children takes everything
@@ -1267,9 +1269,7 @@ class _ItemRow extends StatelessWidget {
     final selected = tree.selected == item.id;
     final FocusNode focus = controller._focusFor(item.id)..skipTraversal = item.id != controller._tabStop;
     final _Hover? hover = controller._hover?.id == item.id ? controller._hover : null;
-    final metrics = ZsMetrics.of(context);
     final AppLocalizations strings = context.l10n;
-    final Duration typeahead = ZsMotion.of(context).durTypeahead;
     final String? value = switch (item) {
       ProjectsProjectItem(:final ProjectEntry entry) => <String>[
         ?entry.status?.labelIn(strings),
@@ -1278,65 +1278,12 @@ class _ItemRow extends StatelessWidget {
       ProjectsGroupItem() => item.countIn(strings),
       ProjectsNewGroupItem() => null,
     };
-    // The keys are handled at the row, inside the ••• menu's anchor, which would take the arrow keys otherwise.
-    Widget core(ZsMenuController menu, BuildContext anchor) => Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      includeSemantics: false,
-      onKeyEvent: (node, event) => controller._keys(node, event, typeahead: typeahead),
-      child: ZsControlCore(
-        focusNode: focus,
-        identifier: 'projects-row-$index',
-        onActivate: () => controller._tapped(item),
-        activateOnKeys: false,
-        selected: selected,
-        excludeChildSemantics: false,
-        semantics: SemanticsProperties(
-          label: item.name,
-          value: value == null || value.isEmpty ? null : value,
-          selected: selected,
-          expanded: item is ProjectsGroupItem ? item.expanded : null,
-        ),
-        ring: ZsRingPlacement.inside,
-        ringRadius: metrics.radiusMd,
-        builder: (context, status) => ListenableBuilder(
-          listenable: focus,
-          builder: (context, _) {
-            final Widget more = _MoreButton(
-              focusNode: controller._moreFocusFor(item.id)..skipTraversal = !selected,
-              identifier: 'projects-row-$index-more',
-              // Keyboard focus (the ring's rule), not focus a click left behind (Ralph, 2026-10-29).
-              visible: status.hovered || status.focusVisible,
-              onPressed: (button) => controller._morePressed(item, menu, _belowButton(button, anchor)),
-            );
-            return CustomPaint(
-              foregroundPainter: hover == null ? null : _DropPainter(hover, ZsColors.of(context)),
-              child: switch (item) {
-                ProjectsGroupItem() => _GroupFace(
-                  item: item,
-                  depth: depth,
-                  expanded: item.expanded,
-                  status: status,
-                  dropInto: hover?.placement == TreeDropPlacement.inside,
-                  more: more,
-                ),
-                ProjectsProjectItem() => _ProjectFace(
-                  item: item,
-                  depth: depth,
-                  status: status,
-                  open: item.entry.path == tree.openPath,
-                  home: tree.home,
-                  now: tree.now,
-                  more: more,
-                ),
-                ProjectsNewGroupItem() => const SizedBox.shrink(),
-              },
-            );
-          },
-        ),
-      ),
+    final semantics = SemanticsProperties(
+      label: item.name,
+      value: value == null || value.isEmpty ? null : value,
+      selected: selected,
+      expanded: item is ProjectsGroupItem ? item.expanded : null,
     );
-
     Widget row = ZsMenuAnchor(
       controller: controller._menuFor(item.id),
       entries: _menuEntriesOf(item, tree, strings),
@@ -1348,7 +1295,49 @@ class _ItemRow extends StatelessWidget {
           controller: controller,
           item: item,
           searching: tree.query.trim().isNotEmpty,
-          child: core(menu, anchor),
+          child: _RowCore(
+            controller: controller,
+            item: item,
+            index: index,
+            focus: focus,
+            selected: selected,
+            semantics: semantics,
+            builder: (context, status) => ListenableBuilder(
+              listenable: focus,
+              builder: (context, _) {
+                final Widget more = _MoreButton(
+                  focusNode: controller._moreFocusFor(item.id)..skipTraversal = !selected,
+                  identifier: 'projects-row-$index-more',
+                  // Keyboard focus (the ring's rule), not focus a click left behind (Ralph, 2026-10-29).
+                  visible: status.hovered || status.focusVisible,
+                  onPressed: (button) => controller._morePressed(item, menu, _belowButton(button, anchor)),
+                );
+                return CustomPaint(
+                  foregroundPainter: hover == null ? null : _DropPainter(hover, ZsColors.of(context)),
+                  child: switch (item) {
+                    ProjectsGroupItem() => _GroupFace(
+                      item: item,
+                      depth: depth,
+                      expanded: item.expanded,
+                      status: status,
+                      dropInto: hover?.placement == TreeDropPlacement.inside,
+                      more: more,
+                    ),
+                    ProjectsProjectItem() => _ProjectFace(
+                      item: item,
+                      depth: depth,
+                      status: status,
+                      open: item.entry.path == tree.openPath,
+                      home: tree.home,
+                      now: tree.now,
+                      more: more,
+                    ),
+                    ProjectsNewGroupItem() => const SizedBox.shrink(),
+                  },
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -1373,6 +1362,54 @@ class _ItemRow extends StatelessWidget {
       onDragExit: () => controller._leave(item.id),
       onDrop: (details) => controller._finderDrop(node, details),
       child: row,
+    );
+  }
+}
+
+/// Builds a row's face for the control's status.
+typedef _RowFaceBuilder = Widget Function(BuildContext context, ZsControlStatus status);
+
+/// A row's focusable control around [builder]'s face, with its [semantics]. The keys are handled here, inside the
+/// ••• menu's anchor, which would take the arrow keys otherwise.
+class _RowCore extends StatelessWidget {
+  const _RowCore({
+    required this.controller,
+    required this.item,
+    required this.index,
+    required this.focus,
+    required this.selected,
+    required this.semantics,
+    required this.builder,
+  });
+
+  final ProjectsTreeController controller;
+  final ProjectsItem item;
+  final int index;
+  final FocusNode focus;
+  final bool selected;
+  final SemanticsProperties semantics;
+  final _RowFaceBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final Duration typeahead = ZsMotion.of(context).durTypeahead;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (node, event) => controller._keys(node, event, typeahead: typeahead),
+      child: ZsControlCore(
+        focusNode: focus,
+        identifier: 'projects-row-$index',
+        onActivate: () => controller._tapped(item),
+        activateOnKeys: false,
+        selected: selected,
+        excludeChildSemantics: false,
+        semantics: semantics,
+        ring: ZsRingPlacement.inside,
+        ringRadius: ZsMetrics.of(context).radiusMd,
+        builder: builder,
+      ),
     );
   }
 }

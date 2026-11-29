@@ -195,10 +195,12 @@ void main() {
 
     testWidgets('read-only: no fill, a dashed edge, --text-muted, still the I-beam', (tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
+      final controller = ZsTextEditingController(text: '~/.config/jj/config.toml');
+      addTearDown(controller.dispose);
       await tester.pumpWidget(
         _field(
           ZsTextField(
-            controller: ZsTextEditingController(text: '~/.config/jj/config.toml'),
+            controller: controller,
             readOnly: true,
             identifier: 'path',
           ),

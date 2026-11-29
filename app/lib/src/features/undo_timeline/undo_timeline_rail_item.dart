@@ -19,11 +19,12 @@ import 'undo_timeline_model.dart';
 /// (b)).
 class UndoTimelineRailItem extends ShellRailItem {
   /// The item of [model]; [actions] is the runner (the project window passes the graph's view model, Story 10.12;
-  /// null shows every action disabled with its command). Show changes opens what [changes] builds.
+  /// null shows every action disabled with its command). Show changes opens what [changes] and [changesView] build.
   UndoTimelineRailItem(
     AppLocalizations strings,
     UndoTimelineModel model, {
     required OperationChangesOf changes,
+    required OperationChangesViewOf changesView,
     UndoTimelineActions? actions,
   }) : super(
          id: 'undo',
@@ -31,7 +32,7 @@ class UndoTimelineRailItem extends ShellRailItem {
          icon: ZI.undo,
          scrolls: true,
          preview: _UndoTimelinePreview(model: model),
-         panel: UndoTimelinePanel(model: model, changes: changes, actions: actions),
+         panel: UndoTimelinePanel(model: model, changes: changes, changesView: changesView, actions: actions),
        );
 }
 
@@ -102,8 +103,14 @@ class _UndoTimelinePreview extends StatelessWidget {
 // WHY: Flutter needs a State for the list's FocusNode.
 // ignore: extra_lints/avoid_stateful_widget
 class UndoTimelinePanel extends StatefulWidget {
-  /// The panel of [model], acting through [actions]; Show changes opens what [changes] builds.
-  const UndoTimelinePanel({required this.model, required this.changes, this.actions, super.key});
+  /// The panel of [model], acting through [actions]; Show changes opens what [changes] and [changesView] build.
+  const UndoTimelinePanel({
+    required this.model,
+    required this.changes,
+    required this.changesView,
+    this.actions,
+    super.key,
+  });
 
   /// The list's padding: `.zk-ops` 0 6, the panel body's 10 at the bottom (DS kit.css:68, 87).
   static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
@@ -116,6 +123,9 @@ class UndoTimelinePanel extends StatefulWidget {
 
   /// Builds the view Show changes opens.
   final OperationChangesOf changes;
+
+  /// Builds the view over the model [changes] builds.
+  final OperationChangesViewOf changesView;
 
   /// The runner, or null.
   final UndoTimelineActions? actions;
@@ -147,7 +157,7 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
     listenable: _panel,
     builder: (context, _) {
       if (_panel.open case (:final Operation operation, :final OperationChangesModel model)) {
-        return OperationChangesView(model: model, operation: operation, onBack: _panel.back);
+        return widget.changesView(model: model, operation: operation, onBack: _panel.back);
       }
       final UndoTimelineModel model = widget.model;
       return Focus(

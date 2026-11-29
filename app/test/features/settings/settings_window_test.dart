@@ -168,7 +168,9 @@ void main() {
       isWindowingEnabled = true;
       addTearDown(() => isWindowingEnabled = windowingWasEnabled);
       final rig = _Rig(tester);
-      rig.windows.attach(WindowRegistry());
+      final registry = WindowRegistry();
+      addTearDown(registry.dispose);
+      rig.windows.attach(registry);
       final WindowEntry entry = await rig.windows.create(
         key: settingsWindowKey,
         title: 'General',
@@ -335,7 +337,8 @@ void main() {
     // The General tab of [rig]'s window alone, its editors detected by [editors], over a view model of its own: the
     // window's goes with the window, and the editor's choice lives in the view model.
     Future<void> pumpGeneral(WidgetTester tester, _Rig rig, ValueGetter<List<String>> editors) async {
-      final SettingsViewModel window = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab)).vm;
+      final SettingsGeneralTab tab = tester.widget<SettingsGeneralTab>(find.byType(SettingsGeneralTab));
+      final SettingsViewModel window = tab.vm;
       final vm = SettingsViewModel.withReads(
         store: window.store,
         environment: window.environment,
@@ -351,7 +354,7 @@ void main() {
             // As the window does: the tab follows the view model and the store.
             listenable: Listenable.merge(<Listenable>[vm, rig.store]),
             builder: (context, _) => SingleChildScrollView(
-              child: SettingsGeneralTab(vm: vm, editors: editors),
+              child: SettingsGeneralTab(vm: vm, authorFacts: tab.authorFacts, editors: editors),
             ),
           ),
         ),

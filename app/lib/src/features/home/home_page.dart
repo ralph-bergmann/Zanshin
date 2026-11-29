@@ -21,6 +21,7 @@ import '../shell/floating_shell_view_model.dart';
 import '../shell/shell_controller.dart' show ShellRailItem;
 import '../shell/shell_empty_island.dart';
 import '../shell/shell_toasts.dart';
+import '../undo_timeline/operation_changes_model.dart' show OperationChangesViewFactory;
 import '../undo_timeline/undo_timeline_rail_item.dart';
 import '../window/app_window_actions.dart';
 import '../window/app_windows.dart' show mainWindowTitle;
@@ -52,6 +53,7 @@ class HomePage extends StatelessWidget {
     required this.pageViewModelFactory,
     required this.projects,
     required this.graphHosts,
+    required this.operationViews,
     @assisted super.key,
   });
 
@@ -66,6 +68,9 @@ class HomePage extends StatelessWidget {
 
   /// Creates the graph host of the open repository.
   final ProjectGraphHostFactory graphHosts;
+
+  /// Creates the Undo Timeline's operation view.
+  final OperationChangesViewFactory operationViews;
 
   @override
   Widget build(BuildContext context) => pageViewModelFactory(
@@ -98,6 +103,7 @@ class HomePage extends StatelessWidget {
                             context.l10n,
                             scope.undoTimeline,
                             changes: scope.operationChanges,
+                            changesView: operationViews.create,
                             actions: scope.model,
                           ),
                         ],

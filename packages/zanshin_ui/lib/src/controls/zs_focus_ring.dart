@@ -35,7 +35,7 @@ class ZsFocusRing extends StatefulWidget {
 
   /// The stroke's offset from the control's edge for [placement] and the stroke width [width]: the inside offset
   /// moves inward to −[width] when the stroke is wider than `--focus-offset-inset` is deep.
-  static double offsetFor(ZsRingPlacement placement, ZsMetrics metrics, double width) => switch (placement) {
+  static double _offsetFor(ZsRingPlacement placement, ZsMetrics metrics, double width) => switch (placement) {
     ZsRingPlacement.outside => metrics.focusOffset,
     ZsRingPlacement.inside => -math.max(-metrics.focusOffsetInset, width),
     ZsRingPlacement.card => metrics.focusOffsetCard,
@@ -109,7 +109,7 @@ class _ZsFocusRingState extends State<ZsFocusRing> with SingleTickerProviderStat
         visible: widget.visible,
         color: ZsColors.of(context).focusRing,
         width: width,
-        offset: ZsFocusRing.offsetFor(widget.placement, metrics, width),
+        offset: ZsFocusRing._offsetFor(widget.placement, metrics, width),
         settle: metrics.focusSettle * motion.motion,
         radius: widget.radius,
       ),

@@ -115,9 +115,9 @@ void main() {
 
   test('dispose flushes a pending write in a microtask, outside the unmount that disposes it', () async {
     final SettingsStore settings = await store('{}');
-    FloatingShellViewModel(settings)
-      ..shell.commitPanelWidth(280)
-      ..dispose();
+    final vm = FloatingShellViewModel(settings);
+    vm.shell.commitPanelWidth(280);
+    vm.dispose();
     expect(settings.value.layout.panelWidth, 300, reason: 'not while the tree unmounts');
     await Future<void>.delayed(Duration.zero);
     expect(settings.value.layout, const LayoutSettings(panelWidth: 280));

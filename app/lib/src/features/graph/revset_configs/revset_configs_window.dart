@@ -98,10 +98,10 @@ class _Discard {
   var confirmed = false;
 }
 
-/// The window's state; [draft] is open for the catalogue and tests, and its [controller] holds Apply, OK and Cancel.
+/// The window's state; [draft] is open for the catalogue and tests, and its `_controller` holds Apply, OK and Cancel.
 class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   /// The window's logic and the objects its fields need, which live and die with this state.
-  late final controller = RevsetConfigsWindowController._(
+  late final _controller = RevsetConfigsWindowController._(
     settings: widget.settings,
     graph: widget.graph,
     windows: widget.windows,
@@ -109,24 +109,26 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   );
 
   /// The configurations being edited.
-  RevsetConfigsDraft get draft => controller.draft;
+  // WHY: the test seam the tests read through the window's GlobalKey.
+  // ignore: extra_lints/prefer_widget_private_members
+  RevsetConfigsDraft get draft => _controller.draft;
 
   @override
   void initState() {
     super.initState();
-    controller._attach();
+    _controller._attach();
   }
 
   @override
   void dispose() {
-    controller.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) => _Window(controller: controller, openUrl: widget.openUrl),
+    listenable: _controller,
+    builder: (context, _) => _Window(controller: _controller, openUrl: widget.openUrl),
   );
 }
 
@@ -586,7 +588,6 @@ class _List extends StatelessWidget {
     final String? initialFocus = controller._initialFocus;
     final int index = draft.currentIndex;
     final List<RevsetConfiguration> configs = draft.configs;
-    Widget tag(String id) => id == draft.home ? _Tag(s.graphSearchDefaultTag) : const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -653,7 +654,7 @@ class _List extends StatelessWidget {
                 identifier: 'revset-configs-item-log',
                 autofocus: initialFocus == revsetDefaultLog,
                 name: const _Code('jj log', builtIn: true), // l10n-ignore: jj command
-                tag: tag(revsetDefaultLog),
+                tag: _HomeTag(on: draft.home == revsetDefaultLog),
               ),
               _ListItem(
                 on: draft.selected == revsetDefaultAll,
@@ -661,7 +662,7 @@ class _List extends StatelessWidget {
                 identifier: 'revset-configs-item-all',
                 autofocus: initialFocus == revsetDefaultAll,
                 name: _Code(jjLogCommand(GraphAllView.expression), builtIn: true),
-                tag: tag(revsetDefaultAll),
+                tag: _HomeTag(on: draft.home == revsetDefaultAll),
               ),
               _Section(s.revsetConfigsCustom),
               for (final RevsetConfiguration c in configs)
@@ -677,7 +678,7 @@ class _List extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: _sans(ZsType.fsBase).copyWith(color: colors.text),
                   ),
-                  tag: tag(c.id),
+                  tag: _HomeTag(on: draft.home == c.id),
                   detail: Text(
                     revsetConfigText(c),
                     maxLines: 1,
@@ -1398,6 +1399,16 @@ class _Tag extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A list entry's [_Tag] while it is the home configuration ([on]), else nothing.
+class _HomeTag extends StatelessWidget {
+  const _HomeTag({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => on ? _Tag(context.l10n.graphSearchDefaultTag) : const SizedBox.shrink();
 }
 
 /// A list entry (`.zs-rsd-item`, DS search.css:126-135): [name] (and [tag]) over an optional [detail]; hover

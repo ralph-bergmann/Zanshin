@@ -55,7 +55,7 @@ class ZsMenuPanel extends StatefulWidget {
   static const double defaultMaxWidth = 320;
 
   /// The first actionable entry after (or, for [direction] −1, before) [from], wrapping; [from] when none.
-  static int step(List<ZsMenuEntry> entries, int from, int direction) {
+  static int _step(List<ZsMenuEntry> entries, int from, int direction) {
     final int count = entries.length;
     for (var k = 1; k <= count; k++) {
       final int j = ((from + direction * k) % count + count) % count;
@@ -164,6 +164,8 @@ class _SubmenuLayout extends SingleChildLayoutDelegate {
 /// The panel's state; an owner activates a row through its [controller] (the select's press – drag – release).
 class ZsMenuPanelState extends State<ZsMenuPanel> {
   /// The panel's focus, highlight, submenus, typeahead and blink, which live and die with this state.
+  // WHY: the select reads it through a GlobalKey to activate a row from its press – drag – release.
+  // ignore: extra_lints/prefer_widget_private_members
   late final controller = ZsMenuPanelController._();
 
   @override
@@ -529,15 +531,15 @@ class ZsMenuPanelController extends ChangeNotifier {
       final down = key == LogicalKeyboardKey.arrowDown;
       _closeSub();
       _keyboard = true;
-      _hi = ZsMenuPanel.step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
+      _hi = ZsMenuPanel._step(entries, _hi < 0 && !down ? 0 : _hi, down ? 1 : -1);
       notifyListeners();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.home || key == LogicalKeyboardKey.end) {
       _keyboard = true;
       _hi = key == LogicalKeyboardKey.home
-          ? ZsMenuPanel.step(entries, -1, 1)
-          : ZsMenuPanel.step(entries, entries.length, -1);
+          ? ZsMenuPanel._step(entries, -1, 1)
+          : ZsMenuPanel._step(entries, entries.length, -1);
       notifyListeners();
       return KeyEventResult.handled;
     }
@@ -712,7 +714,7 @@ class _PanelRow extends StatelessWidget {
               cmdMaxWidth: panel.cmdMaxWidth,
               submenu: true,
               takeFocus: controller._subByKey,
-              highlight: controller._subByKey ? ZsMenuPanel.step(submenu, -1, 1) : null,
+              highlight: controller._subByKey ? ZsMenuPanel._step(submenu, -1, 1) : null,
               onActivated: panel.onActivated,
               onPointerEnter: () => controller._subTimer?.cancel(),
               onDismiss: controller._dismissSub,

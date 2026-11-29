@@ -19,6 +19,7 @@ import '../shell/shell_scope.dart';
 import 'graph_actions.dart' show GraphAction, GraphNew, jjLogCommand;
 import 'graph_card.dart' show graphAuthorShort, graphRelativeDate;
 import 'graph_search_controller.dart';
+import 'graph_search_highlight.dart';
 import 'graph_search_index.dart';
 import 'graph_shown_view.dart';
 import 'graph_view_model.dart';
@@ -1139,106 +1140,8 @@ class _MenuList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final _MenuRow current = field._currentMenuRow;
     final GraphViewModel model = field._model;
-    final LogDefaults? defaults = model.logDefaults;
     final ZanshinFfiException? revsetError = model.revsetError;
-    // The shown variant's request failed: its row says why.
-    final ZanshinFfiException? broken = current.kind == _MenuKind.variant ? revsetError : null;
-    final String home = field._search.defaultSearch;
-    Widget variantRow(String v, {required bool shown}) {
-      final ZanshinFfiException? error = shown ? broken : null;
-      final String? tag = v == home ? s.graphSearchDefaultTag : null;
-      final String? failure = error == null
-          ? null
-          : s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code);
-      return switch (v) {
-        revsetDefaultLog => _VariantRow(
-          name: _jjLog,
-          detail: failure ?? (defaults == null || defaults.log == _builtinLog ? s.graphSearchLogDetail : defaults.log),
-          mono: !(defaults == null || defaults.log == _builtinLog) && error == null,
-          tag: tag,
-          danger: error != null,
-        ),
-        revsetDefaultAll => _VariantRow(
-          name: GraphAllView.expression,
-          detail: failure ?? s.graphSearchAllDetail,
-          tag: tag,
-          danger: error != null,
-        ),
-        _ => _VariantRow(
-          name: field._variantName(s, v),
-          detail: failure ?? field._configText(v),
-          nameMono: false,
-          mono: error == null,
-          tag: tag,
-          danger: error != null,
-        ),
-      };
-    }
-
-    Widget row(int i) {
-      final _MenuRow r = field._menu[i];
-      final shown = r == current;
-      final String? icon = switch (r.kind) {
-        _MenuKind.variant => null,
-        _MenuKind.change => _scopeIcon(GraphSearchScope.change),
-        _MenuKind.bookmark => _scopeIcon(GraphSearchScope.bookmark),
-        _MenuKind.tag => _scopeIcon(GraphSearchScope.tag),
-        _MenuKind.author => _scopeIcon(GraphSearchScope.author),
-        _MenuKind.file => _scopeIcon(GraphSearchScope.file),
-        _MenuKind.description => _scopeIcon(GraphSearchScope.description),
-        _MenuKind.edit => ZI.settings,
-      };
-      final Widget child = switch (r.kind) {
-        _MenuKind.variant => variantRow(r.variant!, shown: shown),
-        _MenuKind.change => _ScopeRow(field: field, scope: GraphSearchScope.change, detail: s.graphSearchChangeDetail),
-        _MenuKind.bookmark => _ScopeRow(
-          field: field,
-          scope: GraphSearchScope.bookmark,
-          detail: s.graphSearchBookmarkDetail,
-        ),
-        _MenuKind.tag => _ScopeRow(field: field, scope: GraphSearchScope.tag, detail: s.graphSearchTagDetail),
-        _MenuKind.author => _ScopeRow(
-          field: field,
-          scope: GraphSearchScope.author,
-          detail: 'author()', // l10n-ignore: jj revset
-        ),
-        _MenuKind.file => _ScopeRow(
-          field: field,
-          scope: GraphSearchScope.file,
-          detail: 'files()', // l10n-ignore: jj revset
-        ),
-        _MenuKind.description => _ScopeRow(
-          field: field,
-          scope: GraphSearchScope.description,
-          detail: 'description()', // l10n-ignore: jj revset
-        ),
-        _MenuKind.edit => Text(s.graphSearchEditConfigurations, style: TextStyle(color: colors.textMuted)),
-      };
-      final bool disabled = r == _MenuRow.edit && !field._canEdit;
-      final Widget built = ZsFieldListRow(
-        key: field._rowKeys.length > i ? field._rowKeys[i] : null,
-        active: field._list.active == i,
-        shown: shown,
-        icon: icon,
-        onPressed: disabled ? null : () => field._pickMenu(r),
-        identifier: 'graph-search-menu-${r.name}',
-        child: child,
-      );
-      return switch (r.variant) {
-        revsetDefaultLog => ZsTooltip(message: s.tipLogVariant, cmd: _jjLog, child: built),
-        final String v => ZsTooltip(
-          message: s.tipLogVariant,
-          cmd: jjLogCommand(field._variantRevset(v)),
-          child: built,
-        ),
-        null when disabled => Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: built),
-        null => built,
-      };
-    }
-
     final List<_MenuRow> menu = field._menu;
     final int scopes = menu.indexOf(_MenuRow.scopes.first);
     final int filters = menu.indexOf(const _MenuRow(_MenuKind.author));
@@ -1263,7 +1166,7 @@ class _MenuList extends StatelessWidget {
                 ],
                 if (i == filters) _Header(s.graphSearchFilterBy, note: s.graphSearchFilterByHint),
                 if (i == edit) const _Separator(),
-                row(i),
+                _MenuListRow(field: field, index: i),
               ],
             ],
           ),
@@ -1271,6 +1174,136 @@ class _MenuList extends StatelessWidget {
         if (revsetError != null) _ErrorFooter(error: revsetError, expression: model.request?.revset ?? ''),
       ],
     );
+  }
+}
+
+/// The menu's row at [index]: its icon, its label, and the jj log command of a variant as its tooltip.
+class _MenuListRow extends StatelessWidget {
+  const _MenuListRow({required this.field, required this.index});
+
+  final _SearchFieldController field;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final _MenuRow r = field._menu[index];
+    final shown = r == field._currentMenuRow;
+    final String? icon = switch (r.kind) {
+      _MenuKind.variant => null,
+      _MenuKind.change => _scopeIcon(GraphSearchScope.change),
+      _MenuKind.bookmark => _scopeIcon(GraphSearchScope.bookmark),
+      _MenuKind.tag => _scopeIcon(GraphSearchScope.tag),
+      _MenuKind.author => _scopeIcon(GraphSearchScope.author),
+      _MenuKind.file => _scopeIcon(GraphSearchScope.file),
+      _MenuKind.description => _scopeIcon(GraphSearchScope.description),
+      _MenuKind.edit => ZI.settings,
+    };
+    final bool disabled = r == _MenuRow.edit && !field._canEdit;
+    final Widget built = ZsFieldListRow(
+      key: field._rowKeys.length > index ? field._rowKeys[index] : null,
+      active: field._list.active == index,
+      shown: shown,
+      icon: icon,
+      onPressed: disabled ? null : () => field._pickMenu(r),
+      identifier: 'graph-search-menu-${r.name}',
+      child: _MenuRowLabel(field: field, row: r, shown: shown),
+    );
+    return switch (r.variant) {
+      revsetDefaultLog => ZsTooltip(message: s.tipLogVariant, cmd: _jjLog, child: built),
+      final String v => ZsTooltip(
+        message: s.tipLogVariant,
+        cmd: jjLogCommand(field._variantRevset(v)),
+        child: built,
+      ),
+      null when disabled => Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: built),
+      null => built,
+    };
+  }
+}
+
+/// The label of the menu's [row]; [shown] while it is the shown variant.
+class _MenuRowLabel extends StatelessWidget {
+  const _MenuRowLabel({required this.field, required this.row, required this.shown});
+
+  final _SearchFieldController field;
+  final _MenuRow row;
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return switch (row.kind) {
+      _MenuKind.variant => _MenuVariantRow(field: field, variant: row.variant!, shown: shown),
+      _MenuKind.change => _ScopeRow(field: field, scope: GraphSearchScope.change, detail: s.graphSearchChangeDetail),
+      _MenuKind.bookmark => _ScopeRow(
+        field: field,
+        scope: GraphSearchScope.bookmark,
+        detail: s.graphSearchBookmarkDetail,
+      ),
+      _MenuKind.tag => _ScopeRow(field: field, scope: GraphSearchScope.tag, detail: s.graphSearchTagDetail),
+      _MenuKind.author => _ScopeRow(
+        field: field,
+        scope: GraphSearchScope.author,
+        detail: 'author()', // l10n-ignore: jj revset
+      ),
+      _MenuKind.file => _ScopeRow(
+        field: field,
+        scope: GraphSearchScope.file,
+        detail: 'files()', // l10n-ignore: jj revset
+      ),
+      _MenuKind.description => _ScopeRow(
+        field: field,
+        scope: GraphSearchScope.description,
+        detail: 'description()', // l10n-ignore: jj revset
+      ),
+      _MenuKind.edit => Text(s.graphSearchEditConfigurations, style: TextStyle(color: ZsColors.of(context).textMuted)),
+    };
+  }
+}
+
+/// A jj log [variant]'s row in the menu; while [shown], a failed request says why in it.
+class _MenuVariantRow extends StatelessWidget {
+  const _MenuVariantRow({required this.field, required this.variant, required this.shown});
+
+  final _SearchFieldController field;
+  final String variant;
+  final bool shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final GraphViewModel model = field._model;
+    final LogDefaults? defaults = model.logDefaults;
+    // The shown variant's request failed: its row says why.
+    final ZanshinFfiException? error = shown ? model.revsetError : null;
+    final String? tag = variant == field._search.defaultSearch ? s.graphSearchDefaultTag : null;
+    final String? failure = error == null
+        ? null
+        : s.graphSearchBroken(error.revsetError?.message ?? error.context ?? error.code);
+    return switch (variant) {
+      revsetDefaultLog => _VariantRow(
+        name: _jjLog,
+        detail: failure ?? (defaults == null || defaults.log == _builtinLog ? s.graphSearchLogDetail : defaults.log),
+        mono: !(defaults == null || defaults.log == _builtinLog) && error == null,
+        tag: tag,
+        danger: error != null,
+      ),
+      revsetDefaultAll => _VariantRow(
+        name: GraphAllView.expression,
+        detail: failure ?? s.graphSearchAllDetail,
+        tag: tag,
+        danger: error != null,
+      ),
+      _ => _VariantRow(
+        name: field._variantName(s, variant),
+        detail: failure ?? field._configText(variant),
+        nameMono: false,
+        mono: error == null,
+        tag: tag,
+        danger: error != null,
+      ),
+    };
   }
 }
 
@@ -1502,8 +1535,7 @@ class _SuggestionRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: base.copyWith(color: colors.textDim, fontStyle: FontStyle.italic),
                     )
-                  : graphSearchHighlight(
-                      colors,
+                  : GraphSearchHighlight(
                       subject,
                       how == GraphChangeMatch.subject ? match : null,
                       base.copyWith(color: colors.text),
@@ -1539,7 +1571,7 @@ class _SuggestionRow extends StatelessWidget {
         :final (int, int)? match,
       ):
         icon = tag ? ZI.tag : ZI.bookmark;
-        final Widget label = graphSearchHighlight(colors, name, match, base.copyWith(color: colors.text));
+        final Widget label = GraphSearchHighlight(name, match, base.copyWith(color: colors.text));
         main = ref != null && !ref.tracked
             ? Row(
                 spacing: 9,
@@ -1570,7 +1602,7 @@ class _SuggestionRow extends StatelessWidget {
             main = Row(
               spacing: 9,
               children: <Widget>[
-                Flexible(child: graphSearchHighlight(colors, text, match, base.copyWith(color: colors.text))),
+                Flexible(child: GraphSearchHighlight(text, match, base.copyWith(color: colors.text))),
                 if (filter.isMine) _Tag('${s.graphSearchYou} · mine()'), // l10n-ignore: jj revset
               ],
             );
@@ -1580,7 +1612,7 @@ class _SuggestionRow extends StatelessWidget {
           case GraphFilterRowKind.dir:
           case GraphFilterRowKind.path:
             icon = kind == GraphFilterRowKind.dir ? ZI.folder : ZI.file;
-            main = graphSearchHighlight(colors, text, match, path, split: split, dimColor: colors.textDim);
+            main = GraphSearchHighlight(text, match, path, split: split, dimColor: colors.textDim);
           case GraphFilterRowKind.glob:
             icon = ZI.file;
             main = Row(
@@ -1836,46 +1868,6 @@ class _ErrorFooter extends StatelessWidget {
       ),
     );
   }
-}
-
-/// [text] with the input's [match] underlined in the accent line and the text before [split] dimmed: the search's
-/// highlight, shared with the move picker (Story 10.46).
-Widget graphSearchHighlight(
-  ZsColors colors,
-  String text,
-  (int, int)? match,
-  TextStyle style, {
-  int split = 0,
-  Color? dimColor,
-}) {
-  final List<int> cuts = <int>{
-    0,
-    split,
-    if (match != null) ...<int>[match.$1, match.$2],
-    text.length,
-  }.toList()..sort();
-  final spans = <TextSpan>[];
-  for (var i = 0; i + 1 < cuts.length; i++) {
-    final int a = cuts[i];
-    final int b = cuts[i + 1];
-    if (a == b || a < 0 || b > text.length) {
-      continue;
-    }
-    var part = style;
-    if (a < split) {
-      part = part.copyWith(color: dimColor);
-    }
-    if (match != null && a >= match.$1 && b <= match.$2) {
-      part = _weight(part, 600).copyWith(
-        color: colors.text,
-        decoration: TextDecoration.underline,
-        decorationColor: colors.accentLine,
-        decorationThickness: 1.5,
-      );
-    }
-    spans.add(TextSpan(text: text.substring(a, b), style: part));
-  }
-  return Text.rich(TextSpan(children: spans), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false);
 }
 
 /// A Recent row; a bookmark or tag go-to goes where the ref points now, else (the ref is gone) to the change it was

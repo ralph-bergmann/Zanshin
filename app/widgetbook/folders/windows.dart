@@ -19,6 +19,12 @@ import 'package:zanshin/src/features/graph/revset_configs/revset_configs_window.
 import 'package:zanshin/src/features/projects/project_registry.dart';
 import 'package:zanshin/src/features/projects/project_session.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart' show RevsetMember;
+import 'package:zanshin/src/features/settings/settings_author_fact.dart';
+import 'package:zanshin/src/features/settings/settings_config_file_page.dart';
+import 'package:zanshin/src/features/settings/settings_general_tab.dart';
+import 'package:zanshin/src/features/settings/settings_immutable_page.dart';
+import 'package:zanshin/src/features/settings/settings_project_tab.dart';
+import 'package:zanshin/src/features/settings/settings_remotes_group.dart';
 import 'package:zanshin/src/features/settings/settings_view_model.dart' show SettingsRepoReads, SettingsViewModel;
 import 'package:zanshin/src/features/settings/settings_window.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
@@ -31,6 +37,7 @@ import 'package:zanshin/src/features/window/installed_code_fonts.dart';
 import 'package:zanshin/src/l10n/strings.dart';
 import 'package:zanshin_core/zanshin_core.dart'
     show
+        ConfigScope,
         Remote,
         RevsetCount,
         RevsetCounts,
@@ -52,6 +59,8 @@ import 'graph.dart' show catalogueOperationId, recordedLayout, requestedLayout;
 import 'shell.dart' show FloatingShellDemo, ShellDemoState;
 import 'sync.dart' show demoPushSync;
 
+typedef _ScopeRead<T> = T Function(CatalogueWindows scope);
+
 /// Hands the catalogue's [AppWindows] and its [ActiveWindowTracker] to the use cases that open real windows.
 class CatalogueWindows extends InheritedWidget {
   /// Provides [windows] and [tracker] to [child].
@@ -64,15 +73,16 @@ class CatalogueWindows extends InheritedWidget {
   });
 
   /// The nearest windows (read from callbacks; they never change, so nothing depends on them).
-  static AppWindows of(BuildContext context) => _scope(context).windows;
+  static AppWindows _of(BuildContext context) => _scope(context, (scope) => scope.windows);
 
-  /// The nearest tracker, read like [of].
-  static ActiveWindowTracker trackerOf(BuildContext context) => _scope(context).tracker;
+  /// The nearest tracker, read like [_of].
+  static ActiveWindowTracker _trackerOf(BuildContext context) => _scope(context, (scope) => scope.tracker);
 
-  static CatalogueWindows _scope(BuildContext context) {
+  // Reads one value off the scope rather than returning the scope itself, which is a widget.
+  static T _scope<T>(BuildContext context, _ScopeRead<T> read) {
     final CatalogueWindows? scope = context.getInheritedWidgetOfExactType<CatalogueWindows>();
     assert(scope != null, 'No CatalogueWindows above the catalogue.');
-    return scope!;
+    return read(scope!);
   }
 
   /// The catalogue process's windows.
@@ -180,7 +190,7 @@ void _open(
   Size? size,
 }) {
   final ZsShellScope? shell = context.getInheritedWidgetOfExactType<ZsShellScope>();
-  final ActiveWindowTracker tracker = CatalogueWindows.trackerOf(context);
+  final ActiveWindowTracker tracker = CatalogueWindows._trackerOf(context);
   final root = CatalogueWindowRoot(
     windowKey: key,
     tracker: tracker,
@@ -191,7 +201,7 @@ void _open(
     child: content,
   );
   unawaited(
-    CatalogueWindows.of(context).openOrActivate(
+    CatalogueWindows._of(context).openOrActivate(
       key: key,
       title: title,
       size: size,
@@ -491,7 +501,7 @@ class _OpenSettingsWindow extends StatelessWidget {
       title: platformStrings().settingsTabGeneral,
       dialog: settingsWindowSpec,
       content: _DemoSettingsWindow(
-        windows: CatalogueWindows.of(context),
+        windows: CatalogueWindows._of(context),
         windowKey: _key,
         viewModelFactory: catalogueViewModelFactory(_DemoSettingsModel.new),
       ),
@@ -673,9 +683,83 @@ class _DemoSettingsWindow extends StatelessWidget {
       if (viewModel == null) {
         return const SizedBox(width: 620, height: 120);
       }
-      return SettingsWindow(state: model.state, windows: windows, windowKey: windowKey, viewModel: viewModel);
+      return SettingsWindow(
+        state: model.state,
+        windows: windows,
+        windowKey: windowKey,
+        viewModel: viewModel,
+        configFilePages: const _ConfigFilePages(),
+        generalTabs: const _GeneralTabs(),
+        immutablePages: const _ImmutablePages(),
+        projectTabs: const _ProjectTabs(),
+      );
     },
   );
+}
+
+// The Settings window's page factories, built by hand as the app's graph builds them.
+
+class _ConfigFilePages implements SettingsConfigFilePageFactory {
+  const _ConfigFilePages();
+
+  @override
+  SettingsConfigFilePage create({
+    required SettingsViewModel vm,
+    required ConfigScope scope,
+    required String back,
+    required VoidCallback onBack,
+    required ValueChanged<bool> onEditing,
+    Key? key,
+  }) => SettingsConfigFilePage(vm: vm, scope: scope, back: back, onBack: onBack, onEditing: onEditing, key: key);
+}
+
+class _GeneralTabs implements SettingsGeneralTabFactory {
+  const _GeneralTabs();
+
+  @override
+  SettingsGeneralTab create({required SettingsViewModel vm, ValueGetter<List<String>>? editors, Key? key}) =>
+      SettingsGeneralTab(vm: vm, authorFacts: const _AuthorFacts(), editors: editors, key: key);
+}
+
+class _ImmutablePages implements SettingsImmutablePageFactory {
+  const _ImmutablePages();
+
+  @override
+  SettingsImmutablePage create({
+    required SettingsViewModel vm,
+    required String project,
+    required VoidCallback onBack,
+    Key? key,
+  }) => SettingsImmutablePage(vm: vm, project: project, onBack: onBack, key: key);
+}
+
+class _ProjectTabs implements SettingsProjectTabFactory {
+  const _ProjectTabs();
+
+  @override
+  SettingsProjectTab create({required SettingsViewModel vm, required VoidCallback onImmutableCommits, Key? key}) =>
+      SettingsProjectTab(
+        vm: vm,
+        onImmutableCommits: onImmutableCommits,
+        remotesGroups: const _RemotesGroups(),
+        authorFacts: const _AuthorFacts(),
+        key: key,
+      );
+}
+
+class _AuthorFacts implements SettingsAuthorFactFactory {
+  const _AuthorFacts();
+
+  @override
+  SettingsAuthorFact create({required SettingsViewModel vm, Key? key}) => SettingsAuthorFact(vm: vm, key: key);
+}
+
+class _RemotesGroups implements SettingsRemotesGroupFactory {
+  const _RemotesGroups();
+
+  @override
+  SettingsRemotesGroup create({required SettingsViewModel vm, required List<Widget> children, Key? key}) =>
+      SettingsRemotesGroup(vm: vm, key: key, children: children);
 }
 
 /// The Settings demo's temp folder, window state, graph, session and view model.
@@ -684,6 +768,7 @@ class _DemoSettingsModel extends ChangeNotifier {
   late final String _home = _dir.resolveSymbolicLinksSync();
   final state = SettingsWindowState();
   final _graph = ActiveGraph();
+  final _codeFonts = InstalledCodeFonts();
   ProjectSession? _session;
   SettingsViewModel? viewModel;
   var _disposed = false;
@@ -693,6 +778,7 @@ class _DemoSettingsModel extends ChangeNotifier {
     _disposed = true;
     _session?.dispose();
     _graph.dispose();
+    _codeFonts.dispose();
     state.dispose();
     try {
       _dir.deleteSync(recursive: true);
@@ -721,7 +807,7 @@ class _DemoSettingsModel extends ChangeNotifier {
       environment: DemoProjectsEnvironment(_home),
       session: session,
       graph: _graph,
-      codeFonts: InstalledCodeFonts(),
+      codeFonts: _codeFonts,
       readsOf: (_) => _DemoSettingsReads(),
     );
     notifyListeners();
@@ -748,7 +834,7 @@ class _OpenRevsetConfigsWindow extends StatelessWidget {
       title: platformStrings().revsetConfigsTitle,
       dialog: revsetConfigsWindowSpec,
       content: _DemoRevsetConfigsWindow(
-        windows: CatalogueWindows.of(context),
+        windows: CatalogueWindows._of(context),
         windowKey: _key,
         viewModelFactory: catalogueViewModelFactory(_DemoRevsetConfigsModel.new),
       ),
@@ -774,7 +860,7 @@ class _OpenPushWindow extends StatelessWidget {
       title: platformStrings().pushSheetTitle,
       dialog: pushWindowSpec,
       content: _DemoPushWindow(
-        windows: CatalogueWindows.of(context),
+        windows: CatalogueWindows._of(context),
         windowKey: _key,
         viewModelFactory: catalogueViewModelFactory(_DemoPushModel.new),
       ),

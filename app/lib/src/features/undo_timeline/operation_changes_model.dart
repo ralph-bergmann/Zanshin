@@ -34,6 +34,15 @@ final _log = Logger('zanshin.operation_changes');
 /// catalogue.
 typedef OperationChangesOf = OperationChangesModel Function({required String operation});
 
+/// Builds the operation view over its model: [OperationChangesViewFactory.create] in the app, a stand-in in tests and
+/// the catalogue.
+typedef OperationChangesViewOf = OperationChangesView Function({
+  required OperationChangesModel model,
+  required Operation operation,
+  required VoidCallback onBack,
+  Key? key,
+});
+
 /// The operation view's state (Story 10.29): one `opShow` of [operation] at creation, then one `show` of every commit
 /// it references for the summaries ("change id commit id first line", the commit id alone after a refusal). The first
 /// changed commit starts selected; a selection reads its files (a summary diff) and the first file's diff, both as

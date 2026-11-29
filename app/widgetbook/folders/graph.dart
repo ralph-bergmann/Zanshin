@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart' show Theme, ThemeData;
 import 'package:widgetbook/widgetbook.dart';
 import 'package:zanshin/src/features/graph/at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_actions.dart';
+import 'package:zanshin/src/features/graph/graph_at_pill.dart';
 import 'package:zanshin/src/features/graph/graph_canvas.dart';
 import 'package:zanshin/src/features/graph/graph_card.dart';
 import 'package:zanshin/src/features/graph/graph_card_menu.dart';
@@ -21,6 +22,7 @@ import 'package:zanshin/src/features/graph/graph_inspector.dart';
 import 'package:zanshin/src/features/graph/graph_layout.dart';
 import 'package:zanshin/src/features/graph/graph_menu_id.dart';
 import 'package:zanshin/src/features/graph/graph_metrics.dart';
+import 'package:zanshin/src/features/graph/graph_minimap.dart';
 import 'package:zanshin/src/features/graph/graph_move_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_name_sheet.dart';
 import 'package:zanshin/src/features/graph/graph_peek.dart';
@@ -100,7 +102,7 @@ import '../graph/graph_recordings.g.dart';
 import '../graph/graph_stack_recordings.g.dart';
 import '../graph/stack_recordings.dart';
 import '../graph/synthetic_layout.dart';
-import 'projects.dart' show demoCapsule;
+import 'projects.dart' show DemoCapsule;
 
 /// The "Graph" folder (Story 10.1, decision 16.30): the fake-data host of every Epic 10 story. "Viewport / Recording"
 /// shows the recorded layouts of the design sample and medium-narrow, "Viewport / Scale" the synthetic 10k–100k
@@ -137,9 +139,9 @@ final graphFolder = WidgetbookFolder(
               max: 24,
               divisions: 20,
             );
-            return _withClearance(
-              clearance,
-              _GraphDemo(
+            return _WithClearance(
+              clearance: clearance,
+              child: _GraphDemo(
                 viewModelFactory: catalogueViewModelFactory(_GraphDemoModel.new),
                 layout: recordedLayout(sample, options),
                 options: options,
@@ -613,8 +615,15 @@ GraphLayout _allParents() => recordedLayout('design-all', const GraphViewOptions
 final _nowMs = <String, int>{};
 
 /// [child] with the gap clearance set to [clearance] (Story 10.19's knob, decision 16.30).
-Widget _withClearance(double clearance, Widget child) => Builder(
-  builder: (context) {
+class _WithClearance extends StatelessWidget {
+  const _WithClearance({required this.clearance, required this.child});
+
+  final double clearance;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Theme(
       data: theme.copyWith(
@@ -625,8 +634,8 @@ Widget _withClearance(double clearance, Widget child) => Builder(
       ),
       child: child,
     );
-  },
-);
+  }
+}
 
 /// Each fixture is built once, and checked once in debug builds: a fixture that fails a hard invariant is a recording
 /// or generator bug, never patched in the view.
@@ -851,7 +860,15 @@ class _ViewModelDemo extends StatelessWidget {
               heightFactor: 1,
               child: ListenableBuilder(
                 listenable: model,
-                builder: (context, _) => GraphView.staleNotice(model) ?? const SizedBox.shrink(),
+                builder: (context, _) => switch (model.stale) {
+                  null => const SizedBox.shrink(),
+                  final GraphStale stale => StaleNotice(
+                    command: stale.command,
+                    message: stale.message,
+                    busy: model.staleUpdating,
+                    onUpdate: () => unawaited(model.updateStale()),
+                  ),
+                },
               ),
             ),
           ),
@@ -860,7 +877,7 @@ class _ViewModelDemo extends StatelessWidget {
             left: insets.left,
             right: insets.right,
             bottom: 20,
-            child: Center(heightFactor: 1, child: GraphView.atPill(model)),
+            child: Center(heightFactor: 1, child: GraphAtPill(model: model)),
           ),
         ],
       );
@@ -950,8 +967,8 @@ class _MinimapDemo extends StatelessWidget {
         controller: demo.shell,
         canvas: const ZsCanvas(),
         graph: GraphView(model: model, options: options),
-        minimap: GraphView.minimap(model),
-        atPill: GraphView.atPill(model),
+        minimap: GraphMinimap(model: model),
+        atPill: GraphAtPill(model: model),
       );
     },
   );
@@ -1055,12 +1072,12 @@ class _ShellControlsDemo extends StatelessWidget {
               listenable: preferences,
               builder: (context, _) => GraphView(model: graph, options: preferences.options, search: model.search),
             ),
-            projectCapsule: demoCapsule(menu: model.capsuleMenu),
+            projectCapsule: DemoCapsule(menu: model.capsuleMenu),
             view: GraphViewControls(model: graph, preferences: preferences, search: model.search),
             syncGroup: SyncIsland(onReload: graph.reload),
             newChange: NewChangeButton(model: graph),
-            inspector: GraphView.inspector(inspector),
-            atPill: GraphView.atPill(graph),
+            inspector: inspector.graph.selected == null ? null : GraphInspector(model: inspector),
+            atPill: GraphAtPill(model: graph),
             toast: model.toasts.occupied ? ShellToastView(toasts: model.toasts) : null,
           ),
         ),
@@ -2046,6 +2063,8 @@ class _ToastsModel extends ChangeNotifier {
 }
 
 /// [_Toasts]' sample [i]; its actions and close call [dismiss].
+// WHY: a ShellToastEntry builds a ZsToast, which the toast view reads as data (`withActionFocusSkip`).
+// ignore: extra_lints/avoid_returning_widgets
 ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
   final ZsColors colors = ZsColors.of(context);
   InlineSpan id(String bold, String rest) => TextSpan(

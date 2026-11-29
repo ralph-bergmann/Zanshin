@@ -114,6 +114,8 @@ class ZsToastAction {
 /// The host's copy of a [ZsToast] with another [ZsToast.actionFocusSkip].
 extension ZsToastActionFocusSkip on ZsToast {
   /// This toast with [ZsToast.actionFocusSkip] set to [skip] (the host decides it).
+  // WHY: the host reads the copy as a ZsToast, its fields as data; a widget class would lose the type.
+  // ignore: extra_lints/avoid_returning_widgets
   ZsToast withActionFocusSkip(bool skip) => ZsToast(
     message: message,
     tone: tone,
@@ -223,7 +225,8 @@ class _ToastNodes {
   /// The node of button [i], made on first use, with Tab skipping it when [skip].
   FocusNode node(int i, {required bool skip}) {
     while (_nodes.length <= i) {
-      _nodes.add(FocusNode(debugLabel: 'ZsToast button'));
+      final node = FocusNode(debugLabel: 'ZsToast button');
+      _nodes.add(node);
     }
     return _nodes[i]..skipTraversal = skip;
   }

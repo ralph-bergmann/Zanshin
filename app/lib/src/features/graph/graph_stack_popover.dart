@@ -84,6 +84,10 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
   ZsMotion _tokens = ZsMotion.full;
   var _started = false;
 
+  /// The list's fade. Made anew on every dependency change (which may bring new tokens) and when the direction changes,
+  /// so its curve follows the direction the motion turns to at once (a kept curve would finish the old direction first).
+  CurvedAnimation? _fade;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -95,6 +99,8 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
       _started = true;
       _motion.forward();
     }
+    _fade?.dispose();
+    _fade = CurvedAnimation(parent: _motion, curve: _tokens.easeGlide, reverseCurve: _tokens.easeExit.flipped);
   }
 
   @override
@@ -108,11 +114,14 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
       } else {
         _motion.forward();
       }
+      _fade?.dispose();
+      _fade = CurvedAnimation(parent: _motion, curve: _tokens.easeGlide, reverseCurve: _tokens.easeExit.flipped);
     }
   }
 
   @override
   void dispose() {
+    _fade?.dispose();
     _rows.dispose();
     _motion.dispose();
     _scroll.dispose();
@@ -123,7 +132,7 @@ class _GraphStackPopoverState extends State<GraphStackPopover> with SingleTicker
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _rows,
     builder: (context, _) =>
-        _PopoverBody(popover: widget, rows: _rows, scroll: _scroll, motion: _motion, tokens: _tokens),
+        _PopoverBody(popover: widget, rows: _rows, scroll: _scroll, motion: _motion, fade: _fade!, tokens: _tokens),
   );
 }
 
@@ -173,6 +182,7 @@ class _PopoverBody extends StatelessWidget {
     required this.rows,
     required this.scroll,
     required this.motion,
+    required this.fade,
     required this.tokens,
   });
 
@@ -180,6 +190,7 @@ class _PopoverBody extends StatelessWidget {
   final _RowRest rows;
   final ScrollController scroll;
   final AnimationController motion;
+  final Animation<double> fade;
   final ZsMotion tokens;
 
   @override
@@ -245,14 +256,7 @@ class _PopoverBody extends StatelessWidget {
             children: <Widget>[
               LayoutId(
                 id: _Part.list,
-                child: FadeTransition(
-                  opacity: CurvedAnimation(
-                    parent: motion,
-                    curve: tokens.easeGlide,
-                    reverseCurve: tokens.easeExit.flipped,
-                  ),
-                  child: list,
-                ),
+                child: FadeTransition(opacity: fade, child: list),
               ),
               if (calloutMember != null)
                 LayoutId(

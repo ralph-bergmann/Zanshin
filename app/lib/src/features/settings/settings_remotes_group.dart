@@ -212,28 +212,6 @@ class _RemoteRow extends StatelessWidget {
     final String name = remote.name;
     final String? url = remote.url == null ? null : scrubRemoteUrl(remote.url!);
     final String? push = remote.pushUrl == null ? null : scrubRemoteUrl(remote.pushUrl!);
-    final TextStyle mono = ZsType.id.copyWith(height: 1.45, color: colors.textDim);
-    Widget urlLine(String text, {String? lead}) => ZsTooltip(
-      message: text,
-      child: Text.rich(
-        TextSpan(
-          children: <InlineSpan>[
-            if (lead != null) ...<InlineSpan>[
-              TextSpan(
-                text: lead,
-                style: ZsType.meta.copyWith(fontSize: ZsType.fsXs, color: colors.textFaint),
-              ),
-              const WidgetSpan(child: SizedBox(width: 6)),
-            ],
-            TextSpan(text: text),
-          ],
-        ),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: mono,
-      ),
-    );
     final RemoteOutcome? note = vm.remoteNotes[name];
     ZsMenuItem item(String label, String cmd, String id, VoidCallback run) =>
         ZsMenuItem(label: label, cmd: cmd, identifier: id, onSelected: run);
@@ -263,13 +241,13 @@ class _RemoteRow extends StatelessWidget {
                         children: <Widget>[
                           Text(name, style: ZsType.body.copyWith(height: 1.35, color: colors.text)),
                           if (url != null)
-                            urlLine(url)
+                            _UrlLine(url)
                           else
                             Text(
                               s.settingsRemoteNoFetchUrl,
                               style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
                             ),
-                          if (push != null) urlLine(push, lead: s.settingsRemotePushLabel),
+                          if (push != null) _UrlLine(push, lead: s.settingsRemotePushLabel),
                         ],
                       ),
                     ),
@@ -320,6 +298,41 @@ class _RemoteRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A remote's URL on one line, ellipsized, the whole URL in the tooltip; [lead] names it before the URL.
+class _UrlLine extends StatelessWidget {
+  const _UrlLine(this.text, {this.lead});
+
+  final String text;
+  final String? lead;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? lead = this.lead;
+    return ZsTooltip(
+      message: text,
+      child: Text.rich(
+        TextSpan(
+          children: <InlineSpan>[
+            if (lead != null) ...<InlineSpan>[
+              TextSpan(
+                text: lead,
+                style: ZsType.meta.copyWith(fontSize: ZsType.fsXs, color: colors.textFaint),
+              ),
+              const WidgetSpan(child: SizedBox(width: 6)),
+            ],
+            TextSpan(text: text),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: ZsType.id.copyWith(height: 1.45, color: colors.textDim),
       ),
     );
   }

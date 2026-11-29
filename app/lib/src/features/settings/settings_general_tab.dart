@@ -58,15 +58,21 @@ String _secondsLabel(AppLocalizations s, int ms, {required bool isDefault}) =>
 /// user scope).
 class SettingsGeneralTab extends StatelessWidget {
   /// The tab over [vm]; [editors] answers the launchers on the login shell's `PATH`.
+  ///
+  /// A null `editors` means [detectedEditors]: the generated factory drops parameter defaults, so the default is here.
   @assistedInject
   const SettingsGeneralTab({
     @assisted required this.vm,
-    @assisted this.editors = detectedEditors,
+    required this.authorFacts,
+    @assisted ValueGetter<List<String>>? editors,
     @assisted super.key,
-  });
+  }) : editors = editors ?? detectedEditors;
 
   /// The view model.
   final SettingsViewModel vm;
+
+  /// Creates `@`'s author fact under Identity.
+  final SettingsAuthorFactFactory authorFacts;
 
   /// The editor launchers found on the login shell's `PATH` ([detectedEditors] in the app).
   final ValueGetter<List<String>> editors;
@@ -311,7 +317,7 @@ class SettingsGeneralTab extends StatelessWidget {
               ),
           ],
         ),
-        SettingsAuthorFact(vm: vm),
+        authorFacts.create(vm: vm),
       ],
     );
   }

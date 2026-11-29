@@ -174,7 +174,7 @@ class SettingsHeightFollower extends ChangeNotifier {
   }
 }
 
-/// Measures its child's natural height — laid out under the incoming width and at most [maxHeight] high — and reports
+/// Measures its child's natural height — laid out under the incoming width and at most `maxHeight` high — and reports
 /// it to [onHeight] after the frame whenever it changed (Story 11.19). While [measuring] the child keeps that layout
 /// (the box itself takes the incoming size, cutting an overflow until the window caught up): laid out again to the
 /// window's tight constraints it would become a relayout boundary, and its later changes of height would never
@@ -192,17 +192,17 @@ class NaturalHeight extends SingleChildRenderObjectWidget {
   final double? _maxHeight;
 
   /// The tallest natural height measured.
-  double get maxHeight => _maxHeight ?? settingsWindowMaxHeight;
+  double get _tallest => _maxHeight ?? settingsWindowMaxHeight;
 
   @override
   RenderNaturalHeight createRenderObject(BuildContext context) =>
-      RenderNaturalHeight(onHeight: onHeight, measuring: measuring, maxHeight: maxHeight);
+      RenderNaturalHeight(onHeight: onHeight, measuring: measuring, maxHeight: _tallest);
 
   @override
   void updateRenderObject(BuildContext context, RenderNaturalHeight renderObject) => renderObject
     ..onHeight = onHeight
     ..measuring = measuring
-    ..maxHeight = maxHeight;
+    ..maxHeight = _tallest;
 }
 
 /// [NaturalHeight]'s render box.

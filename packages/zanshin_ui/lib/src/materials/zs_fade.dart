@@ -17,6 +17,8 @@ class ZsFade extends InheritedWidget {
     : assert(opacity >= 0 && opacity <= 1, 'An opacity lies between 0 and 1.');
 
   /// The product of every enclosing [ZsFade]'s opacity, 1 without one; [context] depends on each of them.
+  // WHY: a lookup read by other libraries (the surfaces, the app shell).
+  // ignore: extra_lints/prefer_widget_private_members
   static double of(BuildContext context) {
     var product = 1.0;
     InheritedElement? element = context.getElementForInheritedWidgetOfExactType<ZsFade>();

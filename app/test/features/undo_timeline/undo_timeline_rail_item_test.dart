@@ -40,6 +40,13 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
+  /// A runner disposed at the test's end.
+  FakeTimelineActions timelineActions() {
+    final actions = FakeTimelineActions();
+    addTearDown(actions.dispose);
+    return actions;
+  }
+
   /// Pumps [model]'s pinned panel (or its preview), runs [body], then tears the tree and the model down before the
   /// binding checks its timers.
   Future<void> withTimeline(
@@ -59,6 +66,7 @@ void main() {
         changes ?? FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
         settings,
       ),
+      changesView: OperationChangesView.new,
       actions: actions,
     );
     await tester.pumpWidget(
@@ -270,7 +278,7 @@ void main() {
     (
       tester,
     ) async {
-      await withTimeline(tester, FakeTimelineSource(_log(3)), actions: FakeTimelineActions(), (model) async {
+      await withTimeline(tester, FakeTimelineSource(_log(3)), actions: timelineActions(), (model) async {
         Color? fillOf(String text) => tester
             .widgetList<DecoratedBox>(find.ancestor(of: find.text(text), matching: find.byType(DecoratedBox)))
             .map((box) => box.decoration)
@@ -296,7 +304,7 @@ void main() {
   testWidgets('keyboard focus on a row shows its Restore to here and Show changes; losing it hides them', (
     tester,
   ) async {
-    await withTimeline(tester, FakeTimelineSource(_log(3)), actions: FakeTimelineActions(), (model) async {
+    await withTimeline(tester, FakeTimelineSource(_log(3)), actions: timelineActions(), (model) async {
       final Finder restore = _button('undo-timeline-restore-1');
       expect(restore, findsNothing);
       // The test host has no WidgetsApp traversal shortcuts: focus the node Tab lands on directly.
@@ -318,7 +326,7 @@ void main() {
   testWidgets("when the head's parent is the root operation, Undo is disabled with a reason", (tester) async {
     final source = FakeTimelineSource(<Operation>[testOperation(0, now: _now, parent: rootOpId), testRoot()]);
     final SemanticsHandle handle = tester.ensureSemantics();
-    await withTimeline(tester, source, actions: FakeTimelineActions(), (model) async {
+    await withTimeline(tester, source, actions: timelineActions(), (model) async {
       final ZsButton undo = _buttonOf(tester, 'undo-timeline-undo');
       expect(undo.onPressed, isNull);
       expect(undo.disabledReason, strings.undoTimelineRootParent);
@@ -338,7 +346,7 @@ void main() {
   testWidgets("a root head: Undo is disabled with jj's \"Cannot undo root operation\"; the row reads root()", (
     tester,
   ) async {
-    await withTimeline(tester, FakeTimelineSource(<Operation>[testRoot()]), actions: FakeTimelineActions(), (
+    await withTimeline(tester, FakeTimelineSource(<Operation>[testRoot()]), actions: timelineActions(), (
       model,
     ) async {
       expect(_buttonOf(tester, 'undo-timeline-undo').disabledReason, 'Cannot undo root operation');
@@ -416,6 +424,7 @@ void main() {
                 FakeOperationChangesSource(testOpShow(testOperation(0, now: _now), const [])),
                 settings,
               ),
+              changesView: OperationChangesView.new,
             ),
           ],
         ),

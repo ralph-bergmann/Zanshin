@@ -53,6 +53,10 @@ class SettingsWindow extends StatefulWidget {
     required this.windows,
     required this.state,
     required this.viewModel,
+    required this.configFilePages,
+    required this.generalTabs,
+    required this.immutablePages,
+    required this.projectTabs,
     @assisted String? windowKey,
     @assisted super.key,
   }) : windowKey = windowKey ?? settingsWindowKey;
@@ -69,6 +73,18 @@ class SettingsWindow extends StatefulWidget {
   /// The window's data and writes.
   final SettingsViewModel viewModel;
 
+  /// Creates the Config file page.
+  final SettingsConfigFilePageFactory configFilePages;
+
+  /// Creates the General tab.
+  final SettingsGeneralTabFactory generalTabs;
+
+  /// Creates the Immutable commits page.
+  final SettingsImmutablePageFactory immutablePages;
+
+  /// Creates the Project tab.
+  final SettingsProjectTabFactory projectTabs;
+
   @override
   State<SettingsWindow> createState() => SettingsWindowContentState();
 }
@@ -78,6 +94,8 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   final _scroll = ScrollController();
 
   /// What the content does beside showing it; created in [initState], disposed in [dispose].
+  // WHY: the test seam the tests read through `tester.state`.
+  // ignore: extra_lints/prefer_widget_private_members
   late final SettingsWindowController controller;
 
   @override
@@ -117,7 +135,7 @@ class SettingsWindowContentState extends State<SettingsWindow> {
           ? s.settingsImmutableTitle
           : project;
       final Widget content = onConfig
-          ? SettingsConfigFilePage(
+          ? widget.configFilePages.create(
               vm: vm,
               scope: onProject ? ConfigScope.repo : ConfigScope.user,
               back: onProject ? project : s.settingsTabGeneral,
@@ -125,10 +143,10 @@ class SettingsWindowContentState extends State<SettingsWindow> {
               onEditing: (editing) => state.editing = editing,
             )
           : !onProject
-          ? SettingsGeneralTab(vm: vm)
+          ? widget.generalTabs.create(vm: vm)
           : onPage
-          ? SettingsImmutablePage(vm: vm, project: project, onBack: state.closePage)
-          : SettingsProjectTab(vm: vm, onImmutableCommits: () => state.openPage(SettingsPage.immutableCommits));
+          ? widget.immutablePages.create(vm: vm, project: project, onBack: state.closePage)
+          : widget.projectTabs.create(vm: vm, onImmutableCommits: () => state.openPage(SettingsPage.immutableCommits));
       final String? removing = vm.removing;
       final _Discard? asking = controller._asking;
       final String? filePath = onProject ? vm.repoPath : vm.userPath;
