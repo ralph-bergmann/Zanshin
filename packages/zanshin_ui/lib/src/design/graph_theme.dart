@@ -236,6 +236,8 @@ class GraphTheme extends ThemeExtension<GraphTheme> {
   ]);
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   GraphTheme copyWith({
     ZsCanvasGradient? canvas,
     Color? canvasBase,
@@ -350,6 +352,8 @@ class GraphTheme extends ThemeExtension<GraphTheme> {
   }
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_high_cyclomatic_complexity
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is GraphTheme &&

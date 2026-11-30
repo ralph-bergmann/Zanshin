@@ -15,6 +15,8 @@ import 'zs_appearance.dart';
 @immutable
 class ZsMetrics {
   /// Creates a metric set; the app uses [standard] and [ZsMetrics.resolve].
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   const ZsMetrics({
     required this.focusW,
     required this.focusOffset,
@@ -481,6 +483,8 @@ class ZsMetrics {
   double get chromeTop => tlMidY + chromeH / 2 + chromeInset;
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   int get hashCode => Object.hashAll(<Object>[
     focusW,
     focusOffset,
@@ -563,6 +567,8 @@ class ZsMetrics {
   ]);
 
   /// Returns a copy with the given values replaced.
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   ZsMetrics copyWith({
     double? focusW,
     double? focusOffset,
@@ -724,6 +730,8 @@ class ZsMetrics {
   );
 
   /// Every token as `'--name' → value`; for the DS parity test.
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   Map<String, Object> toCss() => <String, Object>{
     '--focus-w': focusW,
     '--focus-offset': focusOffset,
@@ -817,6 +825,8 @@ class ZsMetrics {
   };
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ZsMetrics &&

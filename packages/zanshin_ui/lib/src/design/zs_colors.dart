@@ -17,6 +17,8 @@ import 'zs_linear_gradient.dart';
 @immutable
 class ZsColors extends ThemeExtension<ZsColors> {
   /// Creates a colour set; the app uses [night], [paper] and [ZsColors.resolve].
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   const ZsColors({
     required this.night0,
     required this.night1,
@@ -1224,6 +1226,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
   );
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   int get hashCode => Object.hashAll(<Object>[
     night0,
     night1,
@@ -1384,6 +1388,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
   ]);
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   ZsColors copyWith({
     Color? night0,
     Color? night1,
@@ -1702,6 +1708,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// Field-wise; also across accent families, so a switch is smooth.
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   ZsColors lerp(ZsColors? other, double t) {
     if (other == null) {
       return this;
@@ -1867,6 +1875,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
   }
 
   /// Every token as `'--name' → value`, aliases and `--accent-native(-dark)` included; for the DS parity test.
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions
   Map<String, Object> toCss() => <String, Object>{
     '--night-0': night0,
     '--night-1': night1,
@@ -2050,6 +2060,8 @@ class ZsColors extends ThemeExtension<ZsColors> {
   };
 
   @override
+  // WHY: token table: one line per token.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ZsColors &&
