@@ -3710,3 +3710,9 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**No test holds Return on a Projects tree group or presses → on a project row.**~~ — RESOLVED 2026-11-30 (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca): `projects_window_test.dart` holds ↩ on a group (toggles once) and presses → on a project (no change). Low.
   - `app/test/features/projects/projects_window_test.dart:170-322` sends single key events only; 13.10 moved the repeat guard into `_enterKey` and the project-row `ignored` into `_rightKey` (`app/lib/src/features/projects/projects_tree.dart`).
   - **Follow-up:** a held-↩ case (toggles once) and a → on a project (no change) next to the "← collapses a group" test.
+
+## Surfaced in Story 13.11 (bmad-build-auto, 2026-11-30)
+
+- **The process-spawn guard's scanner throws a `RangeError` on an unclosed, non-raw string literal whose last character is a backslash.** Low.
+  - `app/test/process_spawn_guard_test.dart` `_stringLiteral` steps `j += 2` past `source.length`, and `_blank` then reads `source[source.length]`; the same code stood inline in `_blankCommentsAndStrings` before 13.11 moved it. It needs a Dart source file that ends inside an unclosed string, which the analyzer would refuse first.
+  - **Follow-up:** clamp `end` with `math.min(j, source.length)` in `_stringLiteral`.
