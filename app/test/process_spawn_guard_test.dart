@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -64,6 +65,11 @@ void main() {
         ),
         [(line: 9, reason: 'Process.run')],
       );
+    });
+
+    test('survives an unclosed string that ends on a backslash', () {
+      expect(_violations('Process.run("x", []);\nfinal s = "a\\'), [(line: 1, reason: 'Process.run')]);
+      expect(_violations('Process.run("x", []);\nfinal s = """a\\'), [(line: 1, reason: 'Process.run')]);
     });
   });
 
@@ -234,7 +240,7 @@ int _blockCommentEnd(String source, int i) {
     j += (!raw && source[j] == r'\') ? 2 : 1;
   }
   j = j < source.length && source.startsWith(quote, j) ? j + quote.length : j;
-  return (open: start + quote.length, end: j);
+  return (open: start + quote.length, end: math.min(j, source.length));
 }
 
 bool _quoteAt(String source, int i) => i < source.length && (source[i] == "'" || source[i] == '"');
