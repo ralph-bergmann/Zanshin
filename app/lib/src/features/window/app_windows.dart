@@ -132,35 +132,7 @@ class AppWindows {
     }
     _zoom = value;
     for (final _OpenWindow open in _open.values) {
-      if (open.contentSized) {
-        continue;
-      }
-      final BaseWindowController controller = open.entry.controller;
-      final BoxConstraints constraints = open.constraints * value;
-      final Size current = controller.contentSize;
-      final grown = Size(
-        current.width < constraints.minWidth ? constraints.minWidth : current.width,
-        current.height < constraints.minHeight ? constraints.minHeight : current.height,
-      );
-      switch (controller) {
-        case final WindowController window:
-          window.setConstraints(constraints);
-          if (grown != current) {
-            window.setSize(grown);
-          }
-          unawaited(
-            placeButtons(window, projectButtonMidY(value)).catchError((Object error, StackTrace stackTrace) {
-              _log.warning("Moving the project window's traffic lights failed", error, stackTrace);
-            }),
-          );
-        case final DialogWindowController dialog:
-          dialog.setConstraints(constraints);
-          if (grown != current) {
-            dialog.setSize(grown);
-          }
-        case _:
-          break;
-      }
+      _applyZoom(open, value);
     }
   }
 
@@ -402,6 +374,40 @@ class AppWindows {
       contentSized: size == null,
     );
     return entry;
+  }
+
+  /// Gives the [open] window its spec's constraints × [factor] unless it is sized to its content; a window below its
+  /// new minimum grows to it, and a project window's traffic lights move to [projectButtonMidY] at [factor].
+  void _applyZoom(_OpenWindow open, double factor) {
+    if (open.contentSized) {
+      return;
+    }
+    final BaseWindowController controller = open.entry.controller;
+    final BoxConstraints constraints = open.constraints * factor;
+    final Size current = controller.contentSize;
+    final grown = Size(
+      current.width < constraints.minWidth ? constraints.minWidth : current.width,
+      current.height < constraints.minHeight ? constraints.minHeight : current.height,
+    );
+    switch (controller) {
+      case final WindowController window:
+        window.setConstraints(constraints);
+        if (grown != current) {
+          window.setSize(grown);
+        }
+        unawaited(
+          placeButtons(window, projectButtonMidY(factor)).catchError((Object error, StackTrace stackTrace) {
+            _log.warning("Moving the project window's traffic lights failed", error, stackTrace);
+          }),
+        );
+      case final DialogWindowController dialog:
+        dialog.setConstraints(constraints);
+        if (grown != current) {
+          dialog.setSize(grown);
+        }
+      case _:
+        break;
+    }
   }
 
   void _closeRequested(String key, BaseWindowController controller) {

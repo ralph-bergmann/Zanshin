@@ -347,6 +347,10 @@ ShellRailItem? _railItem(List<ShellRailItem> items, String? id) {
   return null;
 }
 
+/// Whether the inspector and its edge step aside in [phase], so the minimap comes forward: calm, unless typing pinned
+/// the inspector for the phase.
+bool _inspectorAside(CalmPhase phase) => phase.calm && !phase.inspectorPinned;
+
 /// The shell's layers in a [size] window: the canvas and the graph, the bar row, the chrome and the rail's preview.
 class _Layers extends StatelessWidget {
   const _Layers({required this.shell, required this.view, required this.size});
@@ -359,182 +363,15 @@ class _Layers extends StatelessWidget {
   Widget build(BuildContext context) {
     final ShellController controller = shell.controller;
     final metrics = ZsMetrics.of(context);
-    final ZsMotion motion = ZsMotion.of(context);
     final ShellLayout layout = controller.layoutFor(
       windowWidth: size.width,
       metrics: metrics,
       inspectorOpen: shell.inspector != null,
       minimapWidth: shell.minimap == null ? 0 : shell.minimapWidth?.value ?? metrics.minimapW,
     );
-    final CalmPhase phase = controller.calm.value;
-    final bool calm = phase.calm;
-    final GraphInsets insets = layout.insets;
+    final bool calm = controller.calm.value.calm;
     final List<ShellRailItem> items = shell.railItems;
-    final Widget? graph = shell.graph;
     final Widget? barRow = shell.barRow;
-    final Widget? inspector = shell.inspector;
-    if (inspector != null) {
-      view.shownInspector = inspector;
-    }
-    final Widget? shownInspector = view.shownInspector;
-    final Widget? minimap = shell.minimap;
-    final Widget? stale = shell.staleNotice;
-    if (stale != null) {
-      view.shownStale = stale;
-    }
-    final Widget? shownStale = view.shownStale;
-    // The @ pill fades out on `--dur-exit` while calm and returns with the others (DS ui_kits/desktop/kit.css:185;
-    // Claude's proposal for the return); none while a toast shows.
-    final Widget? pill = shell.atPill;
-    final Widget? bottom =
-        shell.toast ??
-        (pill == null ? null : _CalmGroup(aside: calm, drift: Offset.zero, outDuration: motion.durExit, child: pill));
-
-    // Every child is keyed: the conditional ones would otherwise shift the others' elements, and a rail or panel
-    // matched to another slot's element loses its state (Story 11.3 review).
-    final chrome = <Widget>[
-      Positioned(
-        key: const ValueKey<String>('shell-bar'),
-        left: metrics.chromeFirstX,
-        right: metrics.chromeInset,
-        top: metrics.chromeBarY,
-        height: metrics.chromeH,
-        child: ShellTopBar(
-          projectCapsule: shell.projectCapsule,
-          view: shell.view,
-          syncGroup: shell.syncGroup,
-          newChange: shell.newChange,
-          viewFocus: view.viewFocus,
-          decorate: (group, child) => _CalmGroup(
-            aside: calm && !(group == TopBarGroup.view && view.viewFocus.hasFocus),
-            drift: FloatingShell.barDrift,
-            child: child,
-          ),
-        ),
-      ),
-      if (shownInspector != null)
-        Positioned(
-          key: const ValueKey<String>('shell-inspector'),
-          right: metrics.chromeInset,
-          top: metrics.chromeTop,
-          bottom: metrics.chromeInset,
-          width: layout.inspectorWidth,
-          child: Focus(
-            focusNode: view.inspectorFocus,
-            includeSemantics: false,
-            child: _CalmGroup(
-              aside: calm && !phase.inspectorPinned,
-              drift: FloatingShell.inspectorDrift,
-              child: ZsPresence(
-                open: inspector != null,
-                exit: motion.durExitLg,
-                builder: (context, closing) => ShellPanelMotion(
-                  closing: closing,
-                  drift: FloatingShell.inspectorSlide,
-                  child: shownInspector,
-                ),
-              ),
-            ),
-          ),
-        ),
-      // The edge goes as the exit starts; removing it mid-drag ends the drag (`ZsResizeEdge.dispose`).
-      if (inspector != null)
-        Positioned(
-          key: const ValueKey<String>('shell-inspector-edge'),
-          right: metrics.chromeInset + layout.inspectorWidth - (metrics.resizeHit - metrics.resizeHitOut),
-          top: metrics.chromeTop + metrics.radiusPanel,
-          bottom: metrics.chromeInset + metrics.radiusPanel,
-          width: metrics.resizeHit,
-          child: _CalmGroup(
-            aside: calm && !phase.inspectorPinned,
-            drift: FloatingShell.inspectorDrift,
-            // Not a material: it fades with the inspector itself, its line and focus ring included (`ZsFade`).
-            child: Builder(
-              builder: (context) => Opacity(
-                opacity: ZsFade.of(context),
-                child: ZsResizeEdge(
-                  side: ZsResizeSide.left,
-                  value: layout.inspectorWidth,
-                  min: metrics.inspectorWMin,
-                  max: layout.inspectorMax,
-                  defaultValue: metrics.inspectorW,
-                  label: context.l10n.inspectorWidth,
-                  identifier: 'inspector-edge',
-                  inert: controller.itemDragging,
-                  onChanged: (width) => controller.inspectorWidth = width,
-                  onChangeEnd: controller.commitInspectorWidth,
-                  onDragStart: controller.edgeDragStarted,
-                  onDragEnd: controller.edgeDragEnded,
-                ),
-              ),
-            ),
-          ),
-        ),
-      if (minimap != null)
-        AnimatedPositioned(
-          key: const ValueKey<String>('shell-minimap'),
-          // Story 10.31 (design float.css `.gmini`): the card's width follows the graph's columns.
-          duration: motion.motion == 0 ? Duration.zero : _minimapResize,
-          curve: motion.easeState,
-          right: metrics.chromeInset,
-          top: metrics.chromeTop,
-          bottom: metrics.chromeInset,
-          width: insets.minimapWidth,
-          child: _MinimapMotion(visible: inspector == null || (calm && !phase.inspectorPinned), child: minimap),
-        ),
-      if (items.isNotEmpty) ...<Widget>[
-        Positioned(
-          key: const ValueKey<String>('shell-rail'),
-          left: metrics.chromeInset,
-          top: metrics.chromeTop,
-          child: TapRegion(
-            groupId: view.railGroup,
-            child: _CalmGroup(
-              aside: calm,
-              drift: FloatingShell.sideDrift,
-              child: ShellRail(controller: controller, items: items),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          key: const ValueKey<String>('shell-panels'),
-          child: _CalmGroup(
-            aside: calm,
-            drift: FloatingShell.sideDrift,
-            child: ShellPanels(controller: controller, layout: layout, items: items, railGroup: view.railGroup),
-          ),
-        ),
-      ],
-      if (shownStale != null)
-        Positioned(
-          key: const ValueKey<String>('shell-stale'),
-          left: 0,
-          right: 0,
-          top: metrics.chromeTop,
-          child: Center(
-            heightFactor: 1,
-            child: ZsPresence(
-              open: stale != null,
-              exit: motion.durExitLg,
-              builder: (context, closing) => _FadeMotion(closing: closing, child: shownStale),
-            ),
-          ),
-        ),
-      if (bottom != null)
-        Positioned(
-          key: const ValueKey<String>('shell-bottom'),
-          left: insets.left,
-          right: insets.right,
-          bottom: FloatingShell.bottomSlot,
-          child: Focus(
-            focusNode: view.bottomFocus,
-            includeSemantics: false,
-            onFocusChange: view.bottomFocusChanged,
-            child: Center(heightFactor: 1, child: bottom),
-          ),
-        ),
-    ];
-
     return ShellScope(
       controller: controller,
       layout: layout,
@@ -543,17 +380,7 @@ class _Layers extends StatelessWidget {
         children: <Widget>[
           Positioned.fill(
             key: const ValueKey<String>('shell-graph-layer'),
-            child: Listener(
-              onPointerSignal: (event) => view.signal(event, controller),
-              onPointerPanZoomUpdate: (event) => view.panZoom(event, controller),
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  shell.canvas ?? ColoredBox(color: ZsColors.of(context).canvasBase),
-                  ?graph,
-                ],
-              ),
-            ),
+            child: _GraphLayer(shell: shell, view: view),
           ),
           if (barRow != null)
             Positioned(
@@ -566,10 +393,364 @@ class _Layers extends StatelessWidget {
             ),
           Positioned.fill(
             key: const ValueKey<String>('shell-chrome'),
-            child: Stack(fit: StackFit.expand, children: chrome),
+            child: _Chrome(shell: shell, view: view, layout: layout),
           ),
           if (items.isNotEmpty && !calm) _PreviewLayer(controller: controller, view: view, size: size, items: items),
         ],
+      ),
+    );
+  }
+}
+
+/// The chrome layer in [layout]: the top bar, the inspector and its edge, the minimap, the rail with its panels, the
+/// stale notice and the bottom slot.
+class _Chrome extends StatelessWidget {
+  const _Chrome({required this.shell, required this.view, required this.layout});
+
+  final FloatingShell shell;
+  final _ShellView view;
+  final ShellLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShellController controller = shell.controller;
+    final CalmPhase phase = controller.calm.value;
+    final bool calm = phase.calm;
+    final List<ShellRailItem> items = shell.railItems;
+    final Widget? inspector = shell.inspector;
+    if (inspector != null) {
+      view.shownInspector = inspector;
+    }
+    final Widget? shownInspector = view.shownInspector;
+    final Widget? minimap = shell.minimap;
+    final Widget? stale = shell.staleNotice;
+    if (stale != null) {
+      view.shownStale = stale;
+    }
+    final Widget? shownStale = view.shownStale;
+
+    // Every child is keyed: the conditional ones would otherwise shift the others' elements, and a rail or panel
+    // matched to another slot's element loses its state (Story 11.3 review).
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        _BarSlot(key: const ValueKey<String>('shell-bar'), shell: shell, view: view, calm: calm),
+        if (shownInspector != null)
+          _InspectorSlot(
+            key: const ValueKey<String>('shell-inspector'),
+            view: view,
+            layout: layout,
+            aside: _inspectorAside(phase),
+            open: inspector != null,
+            child: shownInspector,
+          ),
+        // The edge goes as the exit starts; removing it mid-drag ends the drag (`ZsResizeEdge.dispose`).
+        if (inspector != null)
+          _InspectorEdge(key: const ValueKey<String>('shell-inspector-edge'), shell: shell, layout: layout),
+        if (minimap != null)
+          _MinimapSlot(key: const ValueKey<String>('shell-minimap'), shell: shell, layout: layout, child: minimap),
+        if (items.isNotEmpty) ...<Widget>[
+          _RailSlot(
+            key: const ValueKey<String>('shell-rail'),
+            controller: controller,
+            view: view,
+            items: items,
+            calm: calm,
+          ),
+          _PanelsSlot(key: const ValueKey<String>('shell-panels'), shell: shell, view: view, layout: layout),
+        ],
+        if (shownStale != null)
+          _StaleSlot(key: const ValueKey<String>('shell-stale'), open: stale != null, child: shownStale),
+        if (shell.toast != null || shell.atPill != null)
+          _BottomSlot(key: const ValueKey<String>('shell-bottom'), shell: shell, view: view, insets: layout.insets),
+      ],
+    );
+  }
+}
+
+/// The canvas and the graph inside the listener that counts calm scrolling.
+class _GraphLayer extends StatelessWidget {
+  const _GraphLayer({required this.shell, required this.view});
+
+  final FloatingShell shell;
+  final _ShellView view;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShellController controller = shell.controller;
+    final Widget? graph = shell.graph;
+    return Listener(
+      onPointerSignal: (event) => view.signal(event, controller),
+      onPointerPanZoomUpdate: (event) => view.panZoom(event, controller),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          shell.canvas ?? ColoredBox(color: ZsColors.of(context).canvasBase),
+          ?graph,
+        ],
+      ),
+    );
+  }
+}
+
+/// The pinned panel host over the whole window, stepping aside with the rail while calm.
+class _PanelsSlot extends StatelessWidget {
+  const _PanelsSlot({required this.shell, required this.view, required this.layout, super.key});
+
+  final FloatingShell shell;
+  final _ShellView view;
+  final ShellLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final ShellController controller = shell.controller;
+    return Positioned.fill(
+      child: _CalmGroup(
+        aside: controller.calm.value.calm,
+        drift: FloatingShell.sideDrift,
+        child: ShellPanels(controller: controller, layout: layout, items: shell.railItems, railGroup: view.railGroup),
+      ),
+    );
+  }
+}
+
+/// The top bar's slot: Place · View · Action, each group stepping aside while [calm] (View stays while focus is
+/// inside it).
+class _BarSlot extends StatelessWidget {
+  const _BarSlot({required this.shell, required this.view, required this.calm, super.key});
+
+  final FloatingShell shell;
+  final _ShellView view;
+  final bool calm;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      left: metrics.chromeFirstX,
+      right: metrics.chromeInset,
+      top: metrics.chromeBarY,
+      height: metrics.chromeH,
+      child: ShellTopBar(
+        projectCapsule: shell.projectCapsule,
+        view: shell.view,
+        syncGroup: shell.syncGroup,
+        newChange: shell.newChange,
+        viewFocus: view.viewFocus,
+        decorate: (group, child) => _CalmGroup(
+          aside: calm && !(group == TopBarGroup.view && view.viewFocus.hasFocus),
+          drift: FloatingShell.barDrift,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// The inspector slot at the layout's inspector width: [child] enters while [open] and is kept for its exit; it
+/// steps aside while [aside].
+class _InspectorSlot extends StatelessWidget {
+  const _InspectorSlot({
+    required this.view,
+    required this.layout,
+    required this.aside,
+    required this.open,
+    required this.child,
+    super.key,
+  });
+
+  final _ShellView view;
+  final ShellLayout layout;
+  final bool aside;
+  final bool open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      right: metrics.chromeInset,
+      top: metrics.chromeTop,
+      bottom: metrics.chromeInset,
+      width: layout.inspectorWidth,
+      child: Focus(
+        focusNode: view.inspectorFocus,
+        includeSemantics: false,
+        child: _CalmGroup(
+          aside: aside,
+          drift: FloatingShell.inspectorDrift,
+          child: ZsPresence(
+            open: open,
+            exit: ZsMotion.of(context).durExitLg,
+            builder: (context, closing) =>
+                ShellPanelMotion(closing: closing, drift: FloatingShell.inspectorSlide, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The inspector's resize edge at its left side; it steps aside with the inspector.
+class _InspectorEdge extends StatelessWidget {
+  const _InspectorEdge({required this.shell, required this.layout, super.key});
+
+  final FloatingShell shell;
+  final ShellLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final ShellController controller = shell.controller;
+    return Positioned(
+      right: metrics.chromeInset + layout.inspectorWidth - (metrics.resizeHit - metrics.resizeHitOut),
+      top: metrics.chromeTop + metrics.radiusPanel,
+      bottom: metrics.chromeInset + metrics.radiusPanel,
+      width: metrics.resizeHit,
+      child: _CalmGroup(
+        aside: _inspectorAside(controller.calm.value),
+        drift: FloatingShell.inspectorDrift,
+        // Not a material: it fades with the inspector itself, its line and focus ring included (`ZsFade`).
+        child: Builder(
+          builder: (context) => Opacity(
+            opacity: ZsFade.of(context),
+            child: ZsResizeEdge(
+              side: ZsResizeSide.left,
+              value: layout.inspectorWidth,
+              min: metrics.inspectorWMin,
+              max: layout.inspectorMax,
+              defaultValue: metrics.inspectorW,
+              label: context.l10n.inspectorWidth,
+              identifier: 'inspector-edge',
+              inert: controller.itemDragging,
+              onChanged: (width) => controller.inspectorWidth = width,
+              onChangeEnd: controller.commitInspectorWidth,
+              onDragStart: controller.edgeDragStarted,
+              onDragEnd: controller.edgeDragEnded,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The minimap slot at the layout's minimap width: its [child] shows while the inspector is closed or aside.
+class _MinimapSlot extends StatelessWidget {
+  const _MinimapSlot({required this.shell, required this.layout, required this.child, super.key});
+
+  final FloatingShell shell;
+  final ShellLayout layout;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    return AnimatedPositioned(
+      // Design float.css `.gmini`: the card's width follows the graph's columns.
+      duration: motion.motion == 0 ? Duration.zero : _minimapResize,
+      curve: motion.easeState,
+      right: metrics.chromeInset,
+      top: metrics.chromeTop,
+      bottom: metrics.chromeInset,
+      width: layout.insets.minimapWidth,
+      child: _MinimapMotion(
+        visible: shell.inspector == null || _inspectorAside(shell.controller.calm.value),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// The rail of [items], stepping aside while [calm], in the tap-region group it shares with the flyout.
+class _RailSlot extends StatelessWidget {
+  const _RailSlot({
+    required this.controller,
+    required this.view,
+    required this.items,
+    required this.calm,
+    super.key,
+  });
+
+  final ShellController controller;
+  final _ShellView view;
+  final List<ShellRailItem> items;
+  final bool calm;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      left: metrics.chromeInset,
+      top: metrics.chromeTop,
+      child: TapRegion(
+        groupId: view.railGroup,
+        child: _CalmGroup(
+          aside: calm,
+          drift: FloatingShell.sideDrift,
+          child: ShellRail(controller: controller, items: items),
+        ),
+      ),
+    );
+  }
+}
+
+/// The stale notice's slot, centred at `--chrome-top`: [child] fades in while [open] and is kept for its exit.
+class _StaleSlot extends StatelessWidget {
+  const _StaleSlot({required this.open, required this.child, super.key});
+
+  final bool open;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+    left: 0,
+    right: 0,
+    top: ZsMetrics.of(context).chromeTop,
+    child: Center(
+      heightFactor: 1,
+      child: ZsPresence(
+        open: open,
+        exit: ZsMotion.of(context).durExitLg,
+        builder: (context, closing) => _FadeMotion(closing: closing, child: child),
+      ),
+    ),
+  );
+}
+
+/// The bottom slot, centred between [insets]' sides: the toast or the @ pill, in the focus region F6 moves into.
+class _BottomSlot extends StatelessWidget {
+  const _BottomSlot({required this.shell, required this.view, required this.insets, super.key});
+
+  final FloatingShell shell;
+  final _ShellView view;
+  final GraphInsets insets;
+
+  @override
+  Widget build(BuildContext context) {
+    // The @ pill fades out on `--dur-exit` while calm and returns with the others (DS ui_kits/desktop/kit.css:185;
+    // Claude's proposal for the return); none while a toast shows.
+    final Widget? pill = shell.atPill;
+    final Widget? bottom =
+        shell.toast ??
+        (pill == null
+            ? null
+            : _CalmGroup(
+                aside: shell.controller.calm.value.calm,
+                drift: Offset.zero,
+                outDuration: ZsMotion.of(context).durExit,
+                child: pill,
+              ));
+    return Positioned(
+      left: insets.left,
+      right: insets.right,
+      bottom: FloatingShell.bottomSlot,
+      child: Focus(
+        focusNode: view.bottomFocus,
+        includeSemantics: false,
+        onFocusChange: view.bottomFocusChanged,
+        child: Center(heightFactor: 1, child: bottom),
       ),
     );
   }

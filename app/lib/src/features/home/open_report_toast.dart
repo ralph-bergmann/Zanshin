@@ -24,8 +24,6 @@ ZsToast openReportToast(
   final ZsColors colors = ZsColors.of(context);
   final List<String> untracked = report.trackableRemoteBookmarks;
   final String track = jjCommand(<String>['bookmark', 'track', ...untracked]); // l10n-ignore: jj command
-  // The CLI prints the hint after the conversion's other warnings and before the linked-worktree one (`init.rs:285`).
-  bool afterHint(ZanshinWarning w) => w.code == ZanshinWarningCode.colocatedInGitWorktree;
   final String slot = toastSlot(0);
   final InlineSpan opened = toastWithWarnings(
     colors,
@@ -36,31 +34,8 @@ ZsToast openReportToast(
     tone: untracked.isEmpty ? ZsToastTone.success : ZsToastTone.warn,
     message: untracked.isEmpty
         ? opened
-        : TextSpan(
-            children: <InlineSpan>[
-              opened,
-              const TextSpan(text: ' · '), // l10n-ignore: separator
-              if (untracked.length == 1)
-                toastSpan(strings.toastOpenedUntrackedOne(slot), <InlineSpan>[
-                  toastMono(colors, untracked.single),
-                ])
-              else
-                TextSpan(text: strings.toastOpenedUntrackedMany(untracked.length)),
-            ],
-          ),
-    tooltip: <String>[
-      for (final ZanshinWarning w in report.warnings)
-        if (!afterHint(w)) w.message,
-      if (untracked.isNotEmpty) ...<String>[
-        "Hint: The following remote bookmarks aren't associated with the existing local bookmarks:", // l10n-ignore: jj's text
-        for (final String symbol in untracked) '  $symbol',
-        'Hint: Run the following command to keep local bookmarks updated on future pulls:', // l10n-ignore: jj's text
-        '  $track',
-        strings.toastUntrackedHelp,
-      ],
-      for (final ZanshinWarning w in report.warnings)
-        if (afterHint(w)) w.message,
-    ].join('\n'),
+        : _untrackedMessage(strings, colors, opened: opened, untracked: untracked, slot: slot),
+    tooltip: _openReportTooltip(strings, report, untracked: untracked, track: track),
     actions: <ZsToastAction>[
       if (untracked.isNotEmpty)
         ZsToastAction(
@@ -75,3 +50,49 @@ ZsToast openReportToast(
     identifier: 'project-toast',
   );
 }
+
+/// The toast's message when the conversion left the remote bookmarks [untracked]: [opened], then the one bookmark or
+/// their number.
+InlineSpan _untrackedMessage(
+  AppLocalizations strings,
+  ZsColors colors, {
+  required InlineSpan opened,
+  required List<String> untracked,
+  required String slot,
+}) => TextSpan(
+  children: <InlineSpan>[
+    opened,
+    const TextSpan(text: ' · '), // l10n-ignore: separator
+    if (untracked.length == 1)
+      toastSpan(strings.toastOpenedUntrackedOne(slot), <InlineSpan>[
+        toastMono(colors, untracked.single),
+      ])
+    else
+      TextSpan(text: strings.toastOpenedUntrackedMany(untracked.length)),
+  ],
+);
+
+/// The toast's tooltip: [report]'s warnings, with the CLI's hint for the [untracked] remote bookmarks and their
+/// [track] command where the CLI prints it.
+String _openReportTooltip(
+  AppLocalizations strings,
+  ProjectOpenReport report, {
+  required List<String> untracked,
+  required String track,
+}) => <String>[
+  for (final ZanshinWarning w in report.warnings)
+    if (!_afterHint(w)) w.message,
+  if (untracked.isNotEmpty) ...<String>[
+    "Hint: The following remote bookmarks aren't associated with the existing local bookmarks:", // l10n-ignore: jj's text
+    for (final String symbol in untracked) '  $symbol',
+    'Hint: Run the following command to keep local bookmarks updated on future pulls:', // l10n-ignore: jj's text
+    '  $track',
+    strings.toastUntrackedHelp,
+  ],
+  for (final ZanshinWarning w in report.warnings)
+    if (_afterHint(w)) w.message,
+].join('\n');
+
+/// Whether the warning [w] goes after the untracked-bookmarks hint: the CLI prints the hint after the conversion's
+/// other warnings and before the linked-worktree one (`init.rs:285`).
+bool _afterHint(ZanshinWarning w) => w.code == ZanshinWarningCode.colocatedInGitWorktree;

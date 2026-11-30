@@ -86,56 +86,83 @@ class HomePage extends StatelessWidget {
             listenable: vm.toasts,
             builder: (context, _) => graphHosts.create(
               toasts: vm.toasts,
-              builder: (context, graph) {
-                final ProjectScope? scope = graph.scope;
-                // One ListenableBuilder either way, so nothing below remounts when a project opens or closes. The
-                // bookmark and tag lists' rail items show their counts, so it rebuilds with the lists.
-                return ListenableBuilder(
-                  listenable: Listenable.merge(<Listenable?>[scope?.bookmarks, scope?.tags]),
-                  builder: (context, _) {
-                    final shell = FloatingShell(
-                      controller: vm.shell,
-                      railItems: <ShellRailItem>[
-                        if (scope != null) ...<ShellRailItem>[
-                          ListRailItem(context.l10n, scope.bookmarks),
-                          ListRailItem(context.l10n, scope.tags),
-                          UndoTimelineRailItem(
-                            context.l10n,
-                            scope.undoTimeline,
-                            changes: scope.operationChanges,
-                            changesView: operationViews.create,
-                            actions: scope.model,
-                          ),
-                        ],
-                      ],
-                      canvas: const ZsCanvas(),
-                      graph: graph.graph,
-                      // An opaque target, so a press in the bar's row moves the window and never reaches the graph below.
-                      barRow: const WindowDragArea(child: ColoredBox(color: Color(0x00000000))),
-                      projectCapsule: ListenableBuilder(
-                        listenable: projects,
-                        builder: (context, _) => _Place(projects: projects, menu: page.capsuleMenu),
-                      ),
-                      view: graph.view,
-                      syncGroup: graph.sync,
-                      newChange: graph.newChange,
-                      inspector: graph.inspector,
-                      minimap: graph.minimap,
-                      minimapWidth: scope?.model.minimapSource.cardWidth,
-                      atPill: graph.atPill,
-                      staleNotice: graph.staleNotice,
-                      toast: vm.toasts.occupied ? ShellToastView(toasts: vm.toasts) : null,
-                    );
-                    return GraphSearchShortcuts(search: scope?.search, child: shell);
-                  },
-                );
-              },
+              builder: (context, graph) => _ProjectShell(
+                graph: graph,
+                vm: vm,
+                page: page,
+                projects: projects,
+                operationViews: operationViews,
+              ),
             ),
           ),
         ),
       ),
     ),
   );
+}
+
+/// The floating shell around the open project's [graph] slots, its rail items from the graph's scope and PLACE's
+/// capsule; the search shortcuts reach the graph's search.
+class _ProjectShell extends StatelessWidget {
+  const _ProjectShell({
+    required this.graph,
+    required this.vm,
+    required this.page,
+    required this.projects,
+    required this.operationViews,
+  });
+
+  final ProjectGraphSlots graph;
+  final FloatingShellViewModel vm;
+  final HomePageViewModel page;
+  final ProjectSession projects;
+  final OperationChangesViewFactory operationViews;
+
+  @override
+  Widget build(BuildContext context) {
+    final ProjectScope? scope = graph.scope;
+    // One ListenableBuilder either way, so nothing below remounts when a project opens or closes. The
+    // bookmark and tag lists' rail items show their counts, so it rebuilds with the lists.
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable?>[scope?.bookmarks, scope?.tags]),
+      builder: (context, _) {
+        final shell = FloatingShell(
+          controller: vm.shell,
+          railItems: <ShellRailItem>[
+            if (scope != null) ...<ShellRailItem>[
+              ListRailItem(context.l10n, scope.bookmarks),
+              ListRailItem(context.l10n, scope.tags),
+              UndoTimelineRailItem(
+                context.l10n,
+                scope.undoTimeline,
+                changes: scope.operationChanges,
+                changesView: operationViews.create,
+                actions: scope.model,
+              ),
+            ],
+          ],
+          canvas: const ZsCanvas(),
+          graph: graph.graph,
+          // An opaque target, so a press in the bar's row moves the window and never reaches the graph below.
+          barRow: const WindowDragArea(child: ColoredBox(color: Color(0x00000000))),
+          projectCapsule: ListenableBuilder(
+            listenable: projects,
+            builder: (context, _) => _Place(projects: projects, menu: page.capsuleMenu),
+          ),
+          view: graph.view,
+          syncGroup: graph.sync,
+          newChange: graph.newChange,
+          inspector: graph.inspector,
+          minimap: graph.minimap,
+          minimapWidth: scope?.model.minimapSource.cardWidth,
+          atPill: graph.atPill,
+          staleNotice: graph.staleNotice,
+          toast: vm.toasts.occupied ? ShellToastView(toasts: vm.toasts) : null,
+        );
+        return GraphSearchShortcuts(search: scope?.search, child: shell);
+      },
+    );
+  }
 }
 
 /// PLACE: the capsule of the open project, else the empty island. All Projects… opens or brings forward the Projects

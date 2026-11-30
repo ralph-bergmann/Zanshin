@@ -30,56 +30,66 @@ class RailPreview extends StatelessWidget {
   final bool closing;
 
   @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: ZsSurfaceTransition(
+      motion: ZsSurfaceMotion.callout,
+      closing: closing,
+      child: ZsMenuMaterial(
+        arrow: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _PreviewHeader(item: item),
+            Flexible(
+              child: Padding(padding: _body, child: item.preview),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// The preview's header: [item]'s icon, label and count.
+class _PreviewHeader extends StatelessWidget {
+  const _PreviewHeader({required this.item});
+
+  final ShellRailItem item;
+
+  @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final String? count = item.count;
-    return ExcludeSemantics(
-      child: ZsSurfaceTransition(
-        motion: ZsSurfaceMotion.callout,
-        closing: closing,
-        child: ZsMenuMaterial(
-          arrow: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Padding(
-                padding: _header,
-                child: Row(
-                  spacing: metrics.space2,
-                  children: <Widget>[
-                    ZanshinIcon(item.icon, size: ZsIconSize.md, color: colors.textMuted),
-                    Expanded(
-                      child: Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        // `font-size:var(--fs-base);font-weight:600` (DS components/surfaces/surfaces.css:19).
-                        style: ZsType.body.copyWith(
-                          fontSize: ZsType.fsBase,
-                          fontWeight: FontWeight.w600,
-                          fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                          height: ZsType.lhSnug,
-                          color: colors.text,
-                        ),
-                      ),
-                    ),
-                    if (count != null)
-                      // `font:var(--fs-sm) var(--font-mono)` in `--text-dim` (DS components/surfaces/surfaces.css:21).
-                      Text(
-                        count,
-                        style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
-                      ),
-                  ],
-                ),
+    return Padding(
+      padding: RailPreview._header,
+      child: Row(
+        spacing: metrics.space2,
+        children: <Widget>[
+          ZanshinIcon(item.icon, size: ZsIconSize.md, color: colors.textMuted),
+          Expanded(
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              // `font-size:var(--fs-base);font-weight:600` (DS components/surfaces/surfaces.css:19).
+              style: ZsType.body.copyWith(
+                fontSize: ZsType.fsBase,
+                fontWeight: FontWeight.w600,
+                fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                height: ZsType.lhSnug,
+                color: colors.text,
               ),
-              Flexible(
-                child: Padding(padding: _body, child: item.preview),
-              ),
-            ],
+            ),
           ),
-        ),
+          if (count != null)
+            // `font:var(--fs-sm) var(--font-mono)` in `--text-dim` (DS components/surfaces/surfaces.css:21).
+            Text(
+              count,
+              style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
+            ),
+        ],
       ),
     );
   }

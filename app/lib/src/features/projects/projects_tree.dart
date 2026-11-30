@@ -386,18 +386,29 @@ class ProjectsTreeController extends ChangeNotifier {
     _newGroup = newGroup;
     _host = host;
     final Object? field = _fieldOf(renaming, newGroup);
-    final WidgetsBinding binding = WidgetsBinding.instance;
     // New group taking the field from a rename keeps what was typed, as a click elsewhere does.
     if (renamed != null && renaming == null && newGroup != null) {
-      final String typed = _name.text.trim();
-      if (typed.isNotEmpty) {
-        binding.addPostFrameCallback((_) {
-          if (!_disposed) {
-            _host.commitRename(renamed, typed);
-          }
-        });
-      }
+      _commitTypedRename(renamed);
     }
+    _followField(field: field, wasField: wasField);
+    _followSelection(selected: selected, wasSelected: wasSelected);
+  }
+
+  /// Commits the name typed for the group [renamed] after this frame, when one was typed.
+  void _commitTypedRename(String renamed) {
+    final String typed = _name.text.trim();
+    if (typed.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) {
+          _host.commitRename(renamed, typed);
+        }
+      });
+    }
+  }
+
+  /// The name field opens when [field] is new, or closes when it is gone; a field closed with ↩, Esc or focus inside
+  /// hands focus back.
+  void _followField({required Object? field, required Object? wasField}) {
     if (field != null && field != wasField) {
       _startField();
     } else if (field == null && wasField != null) {
@@ -406,10 +417,15 @@ class ProjectsTreeController extends ChangeNotifier {
       }
       _fieldKeyed = false;
     }
+  }
+
+  /// Focus that was handed back to a row follows a new [selected] row after this frame while the row still holds it;
+  /// otherwise it stops following.
+  void _followSelection({required String? selected, required String? wasSelected}) {
     final String? following = _following;
     if (following != null && selected != null && selected != wasSelected && selected != following) {
       if (_rowFocus[following]?.hasPrimaryFocus ?? false) {
-        binding.addPostFrameCallback((_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!_disposed && _following == following && _indexOf.containsKey(selected)) {
             _following = selected;
             _reveal(_indexOf[selected]!);
@@ -682,10 +698,17 @@ class ProjectsTreeController extends ChangeNotifier {
     if (current == null) {
       return KeyEventResult.ignored;
     }
-    final ProjectsRow row = _rows[current];
-    final TreeSliverNode<ProjectsItem> rowNode = row.node;
-    final ProjectsItem item = rowNode.content;
     final LogicalKeyboardKey key = event.logicalKey;
+    // The order is load-bearing: the named keys come before typeahead, which takes every other key.
+    return _moveKey(key, current) ??
+        _rightKey(key, current) ??
+        _leftKey(key, current) ??
+        _enterKey(event, current) ??
+        _typeahead(event, current, typeahead);
+  }
+
+  /// ↓ ↑ Home End select the next, previous, first or last row; null for any other key.
+  KeyEventResult? _moveKey(LogicalKeyboardKey key, int current) {
     if (key == LogicalKeyboardKey.arrowDown) {
       _go(current + 1);
     } else if (key == LogicalKeyboardKey.arrowUp) {
@@ -694,35 +717,61 @@ class ProjectsTreeController extends ChangeNotifier {
       _go(0);
     } else if (key == LogicalKeyboardKey.end) {
       _go(_rows.length - 1);
-    } else if (key == LogicalKeyboardKey.arrowRight) {
-      if (item is! ProjectsGroupItem) {
-        return KeyEventResult.ignored;
-      }
-      if (!item.expanded) {
-        _host.toggle(item.group.id);
-      } else if (rowNode.children.isNotEmpty) {
-        _go(current + 1);
-      }
-    } else if (key == LogicalKeyboardKey.arrowLeft) {
-      if (item case ProjectsGroupItem(expanded: true, :final ProjectGroup group)) {
-        _host.toggle(group.id);
-      } else {
-        final TreeSliverNode<ProjectsItem>? parent = row.parent;
-        if (parent != null) {
-          _go(_indexOf[parent.content.id]!);
-        }
-      }
-    } else if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) {
-      if (event is KeyRepeatEvent) {
-        return KeyEventResult.handled;
-      }
-      if (item case ProjectsGroupItem(:final ProjectGroup group)) {
-        _host.toggle(group.id);
-      } else {
-        _open(item);
-      }
     } else {
-      return _typeahead(event, current, typeahead);
+      return null;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// → expands the [current] row's group or steps into it, and is ignored on a project; null for any other key.
+  KeyEventResult? _rightKey(LogicalKeyboardKey key, int current) {
+    if (key != LogicalKeyboardKey.arrowRight) {
+      return null;
+    }
+    final TreeSliverNode<ProjectsItem> rowNode = _rows[current].node;
+    final ProjectsItem item = rowNode.content;
+    if (item is! ProjectsGroupItem) {
+      return KeyEventResult.ignored;
+    }
+    if (!item.expanded) {
+      _host.toggle(item.group.id);
+    } else if (rowNode.children.isNotEmpty) {
+      _go(current + 1);
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// ← collapses the [current] row's expanded group, else steps to its parent; null for any other key.
+  KeyEventResult? _leftKey(LogicalKeyboardKey key, int current) {
+    if (key != LogicalKeyboardKey.arrowLeft) {
+      return null;
+    }
+    final ProjectsRow row = _rows[current];
+    if (row.node.content case ProjectsGroupItem(expanded: true, :final ProjectGroup group)) {
+      _host.toggle(group.id);
+    } else {
+      final TreeSliverNode<ProjectsItem>? parent = row.parent;
+      if (parent != null) {
+        _go(_indexOf[parent.content.id]!);
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// ↩ toggles the [current] row's group or opens its project, once per press; null for any other key.
+  KeyEventResult? _enterKey(KeyEvent event, int current) {
+    final LogicalKeyboardKey key = event.logicalKey;
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter) {
+      return null;
+    }
+    if (event is KeyRepeatEvent) {
+      return KeyEventResult.handled;
+    }
+    final ProjectsItem item = _rows[current].node.content;
+    if (item case ProjectsGroupItem(:final ProjectGroup group)) {
+      _host.toggle(group.id);
+    } else {
+      _open(item);
     }
     return KeyEventResult.handled;
   }
@@ -1270,21 +1319,7 @@ class _ItemRow extends StatelessWidget {
     final FocusNode focus = controller._focusFor(item.id)..skipTraversal = item.id != controller._tabStop;
     final _Hover? hover = controller._hover?.id == item.id ? controller._hover : null;
     final AppLocalizations strings = context.l10n;
-    final String? value = switch (item) {
-      ProjectsProjectItem(:final ProjectEntry entry) => <String>[
-        ?entry.status?.labelIn(strings),
-        if (entry.path == tree.openPath) strings.projectOpen,
-      ].join(', '),
-      ProjectsGroupItem() => item.countIn(strings),
-      ProjectsNewGroupItem() => null,
-    };
-    final semantics = SemanticsProperties(
-      label: item.name,
-      value: value == null || value.isEmpty ? null : value,
-      selected: selected,
-      expanded: item is ProjectsGroupItem ? item.expanded : null,
-    );
-    Widget row = ZsMenuAnchor(
+    final Widget row = ZsMenuAnchor(
       controller: controller._menuFor(item.id),
       entries: _menuEntriesOf(item, tree, strings),
       semanticLabel: item.name,
@@ -1301,67 +1336,166 @@ class _ItemRow extends StatelessWidget {
             index: index,
             focus: focus,
             selected: selected,
-            semantics: semantics,
-            builder: (context, status) => ListenableBuilder(
-              listenable: focus,
-              builder: (context, _) {
-                final Widget more = _MoreButton(
-                  focusNode: controller._moreFocusFor(item.id)..skipTraversal = !selected,
-                  identifier: 'projects-row-$index-more',
-                  // Keyboard focus (the ring's rule), not focus a click left behind (Ralph, 2026-10-29).
-                  visible: status.hovered || status.focusVisible,
-                  onPressed: (button) => controller._morePressed(item, menu, _belowButton(button, anchor)),
-                );
-                return CustomPaint(
-                  foregroundPainter: hover == null ? null : _DropPainter(hover, ZsColors.of(context)),
-                  child: switch (item) {
-                    ProjectsGroupItem() => _GroupFace(
-                      item: item,
-                      depth: depth,
-                      expanded: item.expanded,
-                      status: status,
-                      dropInto: hover?.placement == TreeDropPlacement.inside,
-                      more: more,
-                    ),
-                    ProjectsProjectItem() => _ProjectFace(
-                      item: item,
-                      depth: depth,
-                      status: status,
-                      open: item.entry.path == tree.openPath,
-                      home: tree.home,
-                      now: tree.now,
-                      more: more,
-                    ),
-                    ProjectsNewGroupItem() => const SizedBox.shrink(),
-                  },
-                );
-              },
+            semantics: _rowSemantics(item, tree, strings, selected: selected),
+            builder: (context, status) => _FocusedRowFace(
+              tree: tree,
+              controller: controller,
+              item: item,
+              index: index,
+              depth: depth,
+              selected: selected,
+              focus: focus,
+              hover: hover,
+              status: status,
+              onMore: (button) => controller._morePressed(item, menu, _belowButton(button, anchor)),
             ),
           ),
         ),
-      ),
-    );
-    final dragged = row;
-    // The row's own context places a drag over it (the tree's would measure from the tree's top).
-    row = Builder(
-      builder: (rowContext) => DragTarget<ProjectsItem>(
-        onWillAcceptWithDetails: (details) =>
-            !controller._dragCancelled &&
-            details.data.id != item.id &&
-            !(details.data is ProjectsGroupItem &&
-                item is ProjectsGroupItem &&
-                _isWithin(controller._projects, item.group.id, (details.data as ProjectsGroupItem).group.id)),
-        onMove: (details) => controller._rowMove(node, _localDy(rowContext, details.offset), details, strings),
-        onLeave: (_) => controller._leave(item.id),
-        onAcceptWithDetails: (details) => controller._rowAccept(node, _localDy(rowContext, details.offset), details),
-        builder: (context, _, _) => dragged,
       ),
     );
     return FolderDropTarget(
       onDragUpdate: (details) => controller._finderOver(node, details),
       onDragExit: () => controller._leave(item.id),
       onDrop: (details) => controller._finderDrop(node, details),
-      child: row,
+      child: _RowDropTarget(controller: controller, node: node, strings: strings, child: row),
+    );
+  }
+}
+
+/// [item]'s row node for VoiceOver: named by its name, its value the dot's label (and "open") or the group's count,
+/// with its [selected] and expanded state.
+SemanticsProperties _rowSemantics(
+  ProjectsItem item,
+  ProjectsTree tree,
+  AppLocalizations strings, {
+  required bool selected,
+}) {
+  final String? value = switch (item) {
+    ProjectsProjectItem(:final ProjectEntry entry) => <String>[
+      ?entry.status?.labelIn(strings),
+      if (entry.path == tree.openPath) strings.projectOpen,
+    ].join(', '),
+    ProjectsGroupItem() => item.countIn(strings),
+    ProjectsNewGroupItem() => null,
+  };
+  return SemanticsProperties(
+    label: item.name,
+    value: value == null || value.isEmpty ? null : value,
+    selected: selected,
+    expanded: item is ProjectsGroupItem ? item.expanded : null,
+  );
+}
+
+/// A row's face for the control's [status], rebuilt as [focus] changes: the group's or project's face with its •••
+/// ([onMore] runs with the button's context), under the drop look of [hover].
+class _FocusedRowFace extends StatelessWidget {
+  const _FocusedRowFace({
+    required this.tree,
+    required this.controller,
+    required this.item,
+    required this.index,
+    required this.depth,
+    required this.selected,
+    required this.focus,
+    required this.hover,
+    required this.status,
+    required this.onMore,
+  });
+
+  /// The tree the row belongs to.
+  final ProjectsTree tree;
+
+  /// The tree's controller, which owns the ••• focus nodes.
+  final ProjectsTreeController controller;
+
+  /// The group or project the row shows.
+  final ProjectsItem item;
+
+  /// The row's index among the visible rows.
+  final int index;
+
+  /// How deep the row is nested.
+  final int depth;
+
+  /// Whether the row is selected.
+  final bool selected;
+
+  /// The row's focus node.
+  final FocusNode focus;
+
+  /// The drag hovering the row, or null.
+  final _Hover? hover;
+
+  /// The row control's hover and press status.
+  final ZsControlStatus status;
+
+  /// Opens the ••• menu at the button's context.
+  final ValueChanged<BuildContext> onMore;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: focus,
+    builder: (context, _) {
+      final _Hover? hover = this.hover;
+      final ProjectsItem item = this.item;
+      final Widget more = _MoreButton(
+        focusNode: controller._moreFocusFor(item.id)..skipTraversal = !selected,
+        identifier: 'projects-row-$index-more',
+        // Keyboard focus (the ring's rule), not focus a click left behind (Ralph, 2026-10-29).
+        visible: status.hovered || status.focusVisible,
+        onPressed: onMore,
+      );
+      return CustomPaint(
+        foregroundPainter: hover == null ? null : _DropPainter(hover, ZsColors.of(context)),
+        child: switch (item) {
+          ProjectsGroupItem() => _GroupFace(
+            item: item,
+            depth: depth,
+            expanded: item.expanded,
+            status: status,
+            dropInto: hover?.placement == TreeDropPlacement.inside,
+            more: more,
+          ),
+          ProjectsProjectItem() => _ProjectFace(
+            item: item,
+            depth: depth,
+            status: status,
+            open: item.entry.path == tree.openPath,
+            home: tree.home,
+            now: tree.now,
+            more: more,
+          ),
+          ProjectsNewGroupItem() => const SizedBox.shrink(),
+        },
+      );
+    },
+  );
+}
+
+/// [child] as the target of a row dragged over [node]'s row: never the row itself, nor a group into a group inside
+/// it. Its own context places a drag over it (the tree's would measure from the tree's top).
+class _RowDropTarget extends StatelessWidget {
+  const _RowDropTarget({required this.controller, required this.node, required this.strings, required this.child});
+
+  final ProjectsTreeController controller;
+  final TreeSliverNode<ProjectsItem> node;
+  final AppLocalizations strings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ProjectsItem item = node.content;
+    return DragTarget<ProjectsItem>(
+      onWillAcceptWithDetails: (details) =>
+          !controller._dragCancelled &&
+          details.data.id != item.id &&
+          !(details.data is ProjectsGroupItem &&
+              item is ProjectsGroupItem &&
+              _isWithin(controller._projects, item.group.id, (details.data as ProjectsGroupItem).group.id)),
+      onMove: (details) => controller._rowMove(node, _localDy(context, details.offset), details, strings),
+      onLeave: (_) => controller._leave(item.id),
+      onAcceptWithDetails: (details) => controller._rowAccept(node, _localDy(context, details.offset), details),
+      builder: (context, _, _) => child,
     );
   }
 }
@@ -1596,9 +1730,6 @@ class _ProjectFace extends StatelessWidget {
     required this.more,
   });
 
-  /// `.zs-proj-dot{width:7px;height:7px;margin-right:2px}` (DS components/content/content.css:88).
-  static const double _dot = 7;
-
   final ProjectsProjectItem item;
   final int depth;
   final ZsControlStatus status;
@@ -1613,9 +1744,6 @@ class _ProjectFace extends StatelessWidget {
     final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.selected || status.pressed);
     final ProjectEntry entry = item.entry;
     final bool missing = item.missing;
-    final ProjectStatus? projectStatus = entry.status;
-    final DateTime? lastOpened = entry.lastOpened;
-    final String? bookmark = entry.bookmark;
     final strike = TextStyle(
       decoration: missing ? TextDecoration.lineThrough : TextDecoration.none,
       decorationThickness: .5,
@@ -1628,23 +1756,7 @@ class _ProjectFace extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: projectStatus == null
-                ? const SizedBox.square(dimension: _dot)
-                : ZsTooltip(
-                    message: projectStatus.labelIn(context.l10n),
-                    child: Opacity(
-                      opacity: missing ? .5 : 1,
-                      child: SizedBox.square(
-                        dimension: _dot,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(color: projectStatus.colorIn(colors), shape: BoxShape.circle),
-                        ),
-                      ),
-                    ),
-                  ),
-          ),
+          _ProjectDot(status: entry.status, missing: missing),
           Expanded(
             child: ExcludeSemantics(
               child: Column(
@@ -1652,69 +1764,15 @@ class _ProjectFace extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 1,
                 children: <Widget>[
-                  Row(
-                    spacing: 7,
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          entry.name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: ZsType.cardSubject.merge(strike).copyWith(color: missing ? rung.faint : colors.text),
-                        ),
-                      ),
-                      if (open)
-                        Text(
-                          ZsType.caps(context.l10n.projectOpen),
-                          style: _weighted(ZsType.meta, FontWeight.w600).copyWith(
-                            fontSize: ZsType.fs2xs,
-                            letterSpacing: ZsType.trackingPill * ZsType.fs2xs,
-                            color: colors.coText,
-                          ),
-                        ),
-                      if (bookmark != null)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 3,
-                          children: <Widget>[
-                            ZanshinIcon(ZI.branch, size: ZsIconSize.xs, color: rung.dim),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 160),
-                              child: Text(
-                                bookmark,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
-                                style: mono.copyWith(color: rung.dim),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  Row(
-                    spacing: 5,
-                    children: <Widget>[
-                      Flexible(
-                        child: Text(
-                          displayPath(entry.path, home),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono.merge(strike).copyWith(color: missing ? rung.faint : rung.dim),
-                        ),
-                      ),
-                      if (lastOpened != null) ...<Widget>[
-                        Text('·', style: mono.copyWith(color: rung.faint)),
-                        Text(
-                          lastOpenedLabel(context.l10n, lastOpened, now),
-                          maxLines: 1,
-                          softWrap: false,
-                          style: ZsType.meta.copyWith(fontSize: ZsType.fsXs, color: rung.dim),
-                        ),
-                      ],
-                    ],
+                  _ProjectNameLine(entry: entry, open: open, missing: missing, rung: rung, strike: strike, mono: mono),
+                  _ProjectPathLine(
+                    entry: entry,
+                    home: home,
+                    now: now,
+                    missing: missing,
+                    rung: rung,
+                    strike: strike,
+                    mono: mono,
                   ),
                 ],
               ),
@@ -1723,6 +1781,159 @@ class _ProjectFace extends StatelessWidget {
           more,
         ],
       ),
+    );
+  }
+}
+
+/// A project row's 7 px status dot for [status], at half when [missing]; the space alone before the first reading.
+class _ProjectDot extends StatelessWidget {
+  const _ProjectDot({required this.status, required this.missing});
+
+  /// `.zs-proj-dot{width:7px;height:7px;margin-right:2px}` (DS components/content/content.css:88).
+  static const double _dot = 7;
+
+  final ProjectStatus? status;
+  final bool missing;
+
+  @override
+  Widget build(BuildContext context) {
+    final ProjectStatus? projectStatus = status;
+    return Padding(
+      padding: const EdgeInsets.only(right: 2),
+      child: projectStatus == null
+          ? const SizedBox.square(dimension: _dot)
+          : ZsTooltip(
+              message: projectStatus.labelIn(context.l10n),
+              child: Opacity(
+                opacity: missing ? .5 : 1,
+                child: SizedBox.square(
+                  dimension: _dot,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: projectStatus.colorIn(ZsColors.of(context)),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// A project row's first line: [entry]'s name (struck through by [strike] when [missing]), OPEN when [open], and its
+/// bookmark label when it has one.
+class _ProjectNameLine extends StatelessWidget {
+  const _ProjectNameLine({
+    required this.entry,
+    required this.open,
+    required this.missing,
+    required this.rung,
+    required this.strike,
+    required this.mono,
+  });
+
+  final ProjectEntry entry;
+  final bool open;
+  final bool missing;
+  final ZsTextRung rung;
+  final TextStyle strike;
+  final TextStyle mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? bookmark = entry.bookmark;
+    return Row(
+      spacing: 7,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            entry.name,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: ZsType.cardSubject.merge(strike).copyWith(color: missing ? rung.faint : colors.text),
+          ),
+        ),
+        if (open)
+          Text(
+            ZsType.caps(context.l10n.projectOpen),
+            style: _weighted(ZsType.meta, FontWeight.w600).copyWith(
+              fontSize: ZsType.fs2xs,
+              letterSpacing: ZsType.trackingPill * ZsType.fs2xs,
+              color: colors.coText,
+            ),
+          ),
+        if (bookmark != null)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 3,
+            children: <Widget>[
+              ZanshinIcon(ZI.branch, size: ZsIconSize.xs, color: rung.dim),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 160),
+                child: Text(
+                  bookmark,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: mono.copyWith(color: rung.dim),
+                ),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A project row's second line: [entry]'s path with `~` for [home] (struck through by [strike] when [missing]), and
+/// when it was last opened, counted from [now].
+class _ProjectPathLine extends StatelessWidget {
+  const _ProjectPathLine({
+    required this.entry,
+    required this.home,
+    required this.now,
+    required this.missing,
+    required this.rung,
+    required this.strike,
+    required this.mono,
+  });
+
+  final ProjectEntry entry;
+  final String home;
+  final DateTime now;
+  final bool missing;
+  final ZsTextRung rung;
+  final TextStyle strike;
+  final TextStyle mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime? lastOpened = entry.lastOpened;
+    return Row(
+      spacing: 5,
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            displayPath(entry.path, home),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: mono.merge(strike).copyWith(color: missing ? rung.faint : rung.dim),
+          ),
+        ),
+        if (lastOpened != null) ...<Widget>[
+          Text('·', style: mono.copyWith(color: rung.faint)),
+          Text(
+            lastOpenedLabel(context.l10n, lastOpened, now),
+            maxLines: 1,
+            softWrap: false,
+            style: ZsType.meta.copyWith(fontSize: ZsType.fsXs, color: rung.dim),
+          ),
+        ],
+      ],
     );
   }
 }

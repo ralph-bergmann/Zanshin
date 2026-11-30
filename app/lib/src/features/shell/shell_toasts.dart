@@ -51,26 +51,9 @@ class ShellToasts extends ChangeNotifier {
   /// one waits behind "N more" — else in the slot.
   void show(ShellToastEntry entry) {
     if (entry.staysOpen) {
-      final ShellToastKind? kind = entry.kind;
-      final int at = _stack.indexWhere((shown) => identical(shown, entry) || (kind != null && shown.kind == kind));
-      if (at >= 0) {
-        _order.remove(_stack[at]);
-      }
-      if (at < 0 || !_expanded && at < _stack.length - shownMax) {
-        // A new toast, or a repeat of one hidden behind "N more", which would stay hidden in its place.
-        if (at >= 0) {
-          _stack.removeAt(at);
-        }
-        _stack.add(entry);
-      } else {
-        _stack[at] = entry;
-      }
+      _showInStack(entry);
     } else {
-      final ShellToastEntry? replaced = _slot;
-      if (replaced != null) {
-        _order.remove(replaced);
-      }
-      _slot = entry;
+      _showInSlot(entry);
     }
     _order
       ..remove(entry)
@@ -134,6 +117,34 @@ class ShellToasts extends ChangeNotifier {
   void _notify() {
     if (!_disposed) {
       notifyListeners();
+    }
+  }
+
+  /// Puts [entry] in the slot, replacing the toast there.
+  void _showInSlot(ShellToastEntry entry) {
+    final ShellToastEntry? replaced = _slot;
+    if (replaced != null) {
+      _order.remove(replaced);
+    }
+    _slot = entry;
+  }
+
+  /// Puts [entry] in the stack: in place of one of its kind, or at the newest end when that one waits behind
+  /// "N more".
+  void _showInStack(ShellToastEntry entry) {
+    final ShellToastKind? kind = entry.kind;
+    final int at = _stack.indexWhere((shown) => identical(shown, entry) || (kind != null && shown.kind == kind));
+    if (at >= 0) {
+      _order.remove(_stack[at]);
+    }
+    if (at < 0 || !_expanded && at < _stack.length - shownMax) {
+      // A new toast, or a repeat of one hidden behind "N more", which would stay hidden in its place.
+      if (at >= 0) {
+        _stack.removeAt(at);
+      }
+      _stack.add(entry);
+    } else {
+      _stack[at] = entry;
     }
   }
 }

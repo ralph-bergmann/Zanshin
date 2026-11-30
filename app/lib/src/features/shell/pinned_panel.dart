@@ -48,8 +48,6 @@ class _PinnedPanelState extends State<PinnedPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
     final ShellRailItem item = widget.item;
     return Semantics(
       container: true,
@@ -61,30 +59,7 @@ class _PinnedPanelState extends State<PinnedPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Padding(
-              padding: PinnedPanel._header,
-              child: Row(
-                spacing: metrics.space2,
-                children: <Widget>[
-                  ZanshinIcon(item.icon, size: ZsIconSize.lg, color: colors.textMuted),
-                  Expanded(
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ZsType.panelTitle.copyWith(color: colors.text),
-                    ),
-                  ),
-                  ZsIconButton(
-                    icon: ZI.close,
-                    label: context.l10n.panelClose,
-                    size: ZsIconButtonSize.sm,
-                    identifier: '${widget.identifier}-close',
-                    onPressed: widget.onClose,
-                  ),
-                ],
-              ),
-            ),
+            _PanelHeader(item: item, identifier: widget.identifier, onClose: widget.onClose),
             Expanded(
               child: ZsScrollArea(
                 controller: _scroll,
@@ -97,6 +72,48 @@ class _PinnedPanelState extends State<PinnedPanel> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The panel's header: [item]'s icon and title, and the close button that runs [onClose].
+class _PanelHeader extends StatelessWidget {
+  const _PanelHeader({required this.item, required this.identifier, required this.onClose});
+
+  final ShellRailItem item;
+
+  /// The prefix of the close button's identifier.
+  final String identifier;
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    return Padding(
+      padding: PinnedPanel._header,
+      child: Row(
+        spacing: metrics.space2,
+        children: <Widget>[
+          ZanshinIcon(item.icon, size: ZsIconSize.lg, color: colors.textMuted),
+          Expanded(
+            child: Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ZsType.panelTitle.copyWith(color: colors.text),
+            ),
+          ),
+          ZsIconButton(
+            icon: ZI.close,
+            label: context.l10n.panelClose,
+            size: ZsIconButtonSize.sm,
+            identifier: '$identifier-close',
+            onPressed: onClose,
+          ),
+        ],
       ),
     );
   }

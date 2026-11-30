@@ -5,7 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zanshin_core/zanshin_core.dart' show Bookmark, BookmarkKind, LocalBookmark, RemoteBookmark;
+import 'package:zanshin_core/zanshin_core.dart' show Bookmark, LocalBookmark, RemoteBookmark;
 import 'package:zanshin_ui/zanshin_ui.dart';
 
 import '../../l10n/strings.dart';
@@ -91,129 +91,184 @@ class _BookmarkRowTileState extends State<BookmarkRowTile> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _tile,
-    builder: (context, _) {
-      final AppLocalizations strings = context.l10n;
-      final ZsColors colors = ZsColors.of(context);
-      final bool inactive = ZsAppearance.of(context).inactive;
-      final BookmarkRow row = widget.row;
-      final ListModel model = widget.model;
-      final Bookmark bookmark = row.bookmark;
-      final BookmarkKind bookmarkKind = bookmark.kind;
-      final bool pickable = _pickable(row, model);
-      final bool blocked = row.pickable && !pickable;
-      final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
-      final bool ring = _tile.focused && _tile.focus.hasPrimaryFocus && !inactive;
-      final bool tree = !widget.preview;
-      final String kind = model.kind.name;
-      final List<RefRowAction> actions = _actions(row, model);
-      // Picks the row as it is when the pick runs; a preview row closes the preview first.
-      void pick() => _pick(widget.model, widget.row, widget.preview ? ShellScope.maybeOf(context) : null);
-      final bool untracked = switch (bookmarkKind) {
-        RemoteBookmark(:final bool tracked) => !tracked,
-        LocalBookmark() => false,
-      };
-      final double opacity = (row.visible ? 1 : .55) * (tree && untracked ? .6 : 1);
-      final Widget body = Semantics(
-        container: true,
-        identifier: '$kind-row-${widget.index}',
-        label: blocked ? '$label, ${strings.staleTitle}' : label,
-        button: true,
-        enabled: pickable,
-        onTap: pickable ? pick : null,
-        child: ExcludeSemantics(
-          child: ZsTooltip(
-            message: blocked
-                ? strings.staleTitle
-                : tree
-                ? row.display
-                : label,
-            child: Opacity(
-              opacity: opacity,
-              child: _RowText(row: row, label: widget.label, query: widget.query),
+    builder: (context, _) => _RowTile(config: widget, hoverFocus: _tile),
+  );
+}
+
+/// The row of [config] in [hoverFocus]'s hover and focus look: a preview row as it is, a tree row inside its
+/// right-click menu.
+class _RowTile extends StatelessWidget {
+  const _RowTile({required this.config, required this.hoverFocus});
+
+  final BookmarkRowTile config;
+  final _RowTileController hoverFocus;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool inactive = ZsAppearance.of(context).inactive;
+    final BookmarkRow row = config.row;
+    final ListModel model = config.model;
+    final Bookmark bookmark = row.bookmark;
+    final bool tree = !config.preview;
+    // Picks the row as it is when the pick runs; a preview row closes the preview first.
+    void pick() => _pick(config.model, config.row, config.preview ? ShellScope.maybeOf(context) : null);
+    final String name = bookmark.name;
+    final GraphViewModel graph = model.graph;
+    // A local bookmark drags onto the change it should point to (not while the actions are disabled; the stale tooltip
+    // stays). Tags never drag.
+    final Widget tile = GraphDragSource(
+      drag: graph.drag,
+      payload: GraphBookmarkDrag(name),
+      enabled:
+          model.kind == RefKind.bookmark &&
+          bookmark.kind is LocalBookmark &&
+          graphBookmarkDraggable(name) &&
+          graph.actionsEnabled,
+      child: _RowBox(
+        row: row,
+        model: model,
+        hoverFocus: hoverFocus,
+        tree: tree,
+        showActions: config.showActions,
+        depth: config.depth,
+        ring: hoverFocus.focused && hoverFocus.focus.hasPrimaryFocus && !inactive,
+        inactive: inactive,
+        onPick: pick,
+        child: _RowContent(config: config, hoverFocus: hoverFocus, onPick: pick),
+      ),
+    );
+    return tree ? _RowMenu(config: config, hoverFocus: hoverFocus, child: tile) : tile;
+  }
+}
+
+/// The row's line: a preview row's glyph, the [_RowBody], then the buttons on hover or focus, else the state.
+class _RowContent extends StatelessWidget {
+  const _RowContent({required this.config, required this.hoverFocus, required this.onPick});
+
+  final BookmarkRowTile config;
+  final _RowTileController hoverFocus;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final BookmarkRow row = config.row;
+    final ListModel model = config.model;
+    final bool tree = !config.preview;
+    final List<RefRowAction> actions = _actions(row, model);
+    final bool showActions =
+        tree && (hoverFocus.hovered || hoverFocus.focused || config.showActions) && actions.isNotEmpty;
+    final Widget trailing = showActions
+        ? _RowButtons(row: row, model: model, index: config.index)
+        : Opacity(
+            opacity: row.visible ? 1 : .55,
+            child: _RowState(row: row),
+          );
+    return Row(
+      spacing: 8,
+      children: <Widget>[
+        if (!tree)
+          SizedBox(
+            width: 14,
+            child: ZanshinIcon(
+              model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
+              size: ZsIconSize.sm,
+              color: ZsColors.of(context).textDim,
             ),
           ),
+        Expanded(
+          child: _RowBody(config: config, onPick: onPick),
         ),
-      );
-      final bool showActions = tree && (_tile.hovered || _tile.focused || widget.showActions) && actions.isNotEmpty;
-      final Widget trailing = showActions
-          ? _RowButtons(row: row, model: model, index: widget.index)
-          : Opacity(
-              opacity: row.visible ? 1 : .55,
-              child: _RowState(row: row),
-            );
-      final Widget content = Row(
-        spacing: 8,
-        children: <Widget>[
-          if (!tree)
-            SizedBox(
-              width: 14,
-              child: ZanshinIcon(
-                model.kind == RefKind.tag ? ZI.tag : ZI.bookmarkFilled,
-                size: ZsIconSize.sm,
-                color: colors.textDim,
-              ),
-            ),
-          Expanded(child: body),
-          trailing,
-        ],
-      );
-      final String name = bookmark.name;
-      final GraphViewModel graph = model.graph;
-      // Story 10.10: a local bookmark drags onto the change it should point to (not while the actions are disabled; the
-      // stale tooltip stays). Tags never drag.
-      final Widget tile = GraphDragSource(
-        drag: graph.drag,
-        payload: GraphBookmarkDrag(name),
-        enabled:
-            model.kind == RefKind.bookmark &&
-            bookmarkKind is LocalBookmark &&
-            graphBookmarkDraggable(name) &&
-            graph.actionsEnabled,
-        child: _RowBox(
-          row: row,
-          model: model,
-          hoverFocus: _tile,
-          tree: tree,
-          showActions: widget.showActions,
-          depth: widget.depth,
-          ring: ring,
-          inactive: inactive,
-          onPick: pick,
-          child: content,
-        ),
-      );
-      if (!tree) {
-        return tile;
-      }
-      void copyName() {
-        unawaited(Clipboard.setData(ClipboardData(text: widget.row.display)));
-        announceCopied(context);
-      }
+        trailing,
+      ],
+    );
+  }
+}
 
-      final BookmarkRename? onRename = widget.onRename;
-      // The row's rect when Rename… is picked, so the popover hangs beside where the row is then.
-      void rename(BookmarkRow row) {
-        final RenderObject? box = context.findRenderObject();
-        if (onRename != null && box is RenderBox && box.hasSize) {
-          onRename(row, box.localToGlobal(Offset.zero) & box.size);
-        }
-      }
+/// The row's text and its VoiceOver button, which runs [onPick] while a pick can go anywhere.
+class _RowBody extends StatelessWidget {
+  const _RowBody({required this.config, required this.onPick});
 
-      return ZsMenuAnchor(
-        controller: _tile.rowMenu,
-        entries: _rowMenu(strings, row, model, onRename: onRename == null ? null : rename, onCopy: copyName),
-        semanticLabel: strings.refsActions,
-        identifier: '$kind-row-menu',
-        // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.
-        cmdMaxWidth: 200,
-        maxWidth: 360,
-        builder: (context, menu) => GestureDetector(
-          onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
-          child: tile,
+  final BookmarkRowTile config;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final BookmarkRow row = config.row;
+    final ListModel model = config.model;
+    final bool pickable = _pickable(row, model);
+    final bool blocked = row.pickable && !pickable;
+    final String label = strings.bookmarksRow(row.display, bookmarkStateLong(strings, row));
+    final bool tree = !config.preview;
+    final bool untracked = switch (row.bookmark.kind) {
+      RemoteBookmark(:final bool tracked) => !tracked,
+      LocalBookmark() => false,
+    };
+    final double opacity = (row.visible ? 1 : .55) * (tree && untracked ? .6 : 1);
+    return Semantics(
+      container: true,
+      identifier: '${model.kind.name}-row-${config.index}',
+      label: blocked ? '$label, ${strings.staleTitle}' : label,
+      button: true,
+      enabled: pickable,
+      onTap: pickable ? onPick : null,
+      child: ExcludeSemantics(
+        child: ZsTooltip(
+          message: blocked
+              ? strings.staleTitle
+              : tree
+              ? row.display
+              : label,
+          child: Opacity(
+            opacity: opacity,
+            child: _RowText(row: row, label: config.label, query: config.query),
+          ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
+}
+
+/// A tree row's right-click menu around [child]: the row's actions, Rename… for a local bookmark, Copy name.
+class _RowMenu extends StatelessWidget {
+  const _RowMenu({required this.config, required this.hoverFocus, required this.child});
+
+  final BookmarkRowTile config;
+  final _RowTileController hoverFocus;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ListModel model = config.model;
+    void copyName() {
+      unawaited(Clipboard.setData(ClipboardData(text: config.row.display)));
+      announceCopied(context);
+    }
+
+    final BookmarkRename? onRename = config.onRename;
+    // The row's rect when Rename… is picked, so the popover hangs beside where the row is then.
+    void rename(BookmarkRow row) {
+      final RenderObject? box = context.findRenderObject();
+      if (onRename != null && box is RenderBox && box.hasSize) {
+        onRename(row, box.localToGlobal(Offset.zero) & box.size);
+      }
+    }
+
+    return ZsMenuAnchor(
+      controller: hoverFocus.rowMenu,
+      entries: _rowMenu(strings, config.row, model, onRename: onRename == null ? null : rename, onCopy: copyName),
+      semanticLabel: strings.refsActions,
+      identifier: '${model.kind.name}-row-menu',
+      // The card menus' limits: a long name's command ends in an ellipsis rather than pushing the label out.
+      cmdMaxWidth: 200,
+      maxWidth: 360,
+      builder: (context, menu) => GestureDetector(
+        onSecondaryTapUp: (details) => menu.open(position: details.localPosition),
+        child: child,
+      ),
+    );
+  }
 }
 
 /// What a [BookmarkRowTile] keeps beside its row: its focus and hover, and the right-click menu.

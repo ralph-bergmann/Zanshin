@@ -311,28 +311,7 @@ class OperationChangesModel extends ChangeNotifier {
     final int focusSerial = ++_focusSerial;
     final OpChangedCommit change = changes[selected];
     final DiffWhitespace mode = diffWhitespaceOf(_whitespace);
-    bool current() => serial == _serial && focusSerial == _focusSerial && path == _focused;
-    unawaited(() async {
-      try {
-        // Exact, and while whitespace is ignored at the mode too, in parallel (Story 10.33).
-        final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
-          _diffOf(change, paths: <String>[path]),
-          if (mode != DiffWhitespace.exact) _diffOf(change, paths: <String>[path], whitespace: mode),
-        ]);
-        FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
-        if (current()) {
-          _focusedDiff = fileOf(diffs.first);
-          _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
-          _notify();
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('file diff refused: ${error.code}');
-        if (current()) {
-          _focusError = error;
-          _notify();
-        }
-      }
-    }());
+    unawaited(_readFocused(change, path, mode, serial: serial, focusSerial: focusSerial));
     _notify();
   }
 
@@ -345,6 +324,37 @@ class OperationChangesModel extends ChangeNotifier {
     _source.configWrites.removeListener(_configChanged);
     diffOptions.dispose();
     super.dispose();
+  }
+
+  /// Reads [path]'s diff in [change] for [focus]; the reply is dropped once another read ([serial]) or focus
+  /// ([focusSerial]) came since, or another path is focused.
+  Future<void> _readFocused(
+    OpChangedCommit change,
+    String path,
+    DiffWhitespace mode, {
+    required int serial,
+    required int focusSerial,
+  }) async {
+    bool current() => serial == _serial && focusSerial == _focusSerial && path == _focused;
+    try {
+      // Exact, and while whitespace is ignored at the mode too, in parallel.
+      final List<Diff> diffs = await Future.wait<Diff>(<Future<Diff>>[
+        _diffOf(change, paths: <String>[path]),
+        if (mode != DiffWhitespace.exact) _diffOf(change, paths: <String>[path], whitespace: mode),
+      ]);
+      FileDiff? fileOf(Diff diff) => diff.files.where((file) => file.path == path).firstOrNull;
+      if (current()) {
+        _focusedDiff = fileOf(diffs.first);
+        _focusedIgnoring = diffs.length > 1 ? ignoringOf(path, fileOf(diffs.last)) : null;
+        _notify();
+      }
+    } on ZanshinFfiException catch (error) {
+      _log.warning('file diff refused: ${error.code}');
+      if (current()) {
+        _focusError = error;
+        _notify();
+      }
+    }
   }
 
   bool _shown(String path) => _showMasked || !_masks.hides(path);
@@ -753,6 +763,67 @@ KeyEventResult _escapeTo(VoidCallback onBack, KeyEvent event) {
 
 String _tracking(bool tracked) => tracked ? 'tracked' : 'untracked'; // l10n-ignore: jj's own words
 
+/// The rows under the header for [show]: jj's warnings, then the merge note, the sections of what changed, or the note
+/// that nothing did.
+List<Widget> _showBody(AppLocalizations strings, ZsColors colors, OperationChangesModel model, OpShow show) {
+  final warnings = <Widget>[
+    for (final ZanshinWarning warning in show.warnings) _Text(warning.message, color: colors.warn),
+  ];
+  final OpDiff? diff = show.diff;
+  if (diff == null) {
+    return <Widget>[...warnings, _Text(strings.operationChangesMerge)];
+  }
+  final List<Widget> sections = _diffSections(model, diff);
+  return <Widget>[
+    ...warnings,
+    if (sections.isEmpty && warnings.isEmpty) _Text(strings.operationChangesNone),
+    ...sections,
+  ];
+}
+
+/// The sections of [diff] under jj's own headings: the changed commits, working copies, local bookmarks and tags,
+/// remote bookmarks and tags; a section without entries is left out.
+List<Widget> _diffSections(OperationChangesModel model, OpDiff diff) {
+  final OpCommitsDiff? commits = diff.commits;
+  final String? elided = commits == null ? null : elidedLine(commits);
+  final List<OpChangedCommit> changes = model.changes;
+  return <Widget>[
+    if (changes.isNotEmpty || elided != null) _CommitsSection(model: model, count: changes.length, elided: elided),
+    for (final OpWorkingCopyChange wc in diff.workingCopies)
+      _RefSection(
+        heading: 'Changed working copy ${wc.workspace}@:', // l10n-ignore: jj's own words
+        lines: <OperationChangeLine>[
+          ...model.targetLines(OperationChangesModel.commitTarget(wc.to), added: true),
+          ...model.targetLines(OperationChangesModel.commitTarget(wc.from), added: false),
+        ],
+      ),
+    if (diff.localBookmarks.isNotEmpty)
+      _Refs(
+        model: model,
+        heading: 'Changed local bookmarks:', // l10n-ignore: jj's own words
+        refs: diff.localBookmarks,
+      ),
+    if (diff.localTags.isNotEmpty)
+      _Refs(
+        model: model,
+        heading: 'Changed local tags:', // l10n-ignore: jj's own words
+        refs: diff.localTags,
+      ),
+    if (diff.remoteBookmarks.isNotEmpty)
+      _RemoteRefs(
+        model: model,
+        heading: 'Changed remote bookmarks:', // l10n-ignore: jj's own words
+        refs: diff.remoteBookmarks,
+      ),
+    if (diff.remoteTags.isNotEmpty)
+      _RemoteRefs(
+        model: model,
+        heading: 'Changed remote tags:', // l10n-ignore: jj's own words
+        refs: diff.remoteTags,
+      ),
+  ];
+}
+
 /// The header over what `jj op show` lists, in one list.
 class _OperationChangesList extends StatelessWidget {
   const _OperationChangesList({required this.model, required this.operation, required this.onBack});
@@ -766,76 +837,14 @@ class _OperationChangesList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
     final List<Widget> body;
     final OpShow? show = model.show;
-    final OpDiff? diff = show?.diff;
     if (model.error case final ZanshinFfiException error?) {
       body = <Widget>[_Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-error'))];
     } else if (show == null) {
       body = const <Widget>[];
     } else {
-      final warnings = <Widget>[
-        for (final ZanshinWarning warning in show.warnings) _Text(warning.message, color: colors.warn),
-      ];
-      if (diff == null) {
-        body = <Widget>[...warnings, _Text(strings.operationChangesMerge)];
-      } else {
-        final OpCommitsDiff? commits = diff.commits;
-        final String? elided = commits == null ? null : elidedLine(commits);
-        final List<OpChangedCommit> changes = model.changes;
-        final sections = <Widget>[
-          if (changes.isNotEmpty || elided != null)
-            _Section(
-              heading: 'Changed commits:', // l10n-ignore: jj's own words
-              children: <Widget>[
-                for (var i = 0; i < changes.length; i++) ...<Widget>[
-                  _CommitRow(model: model, index: i),
-                  if (model.selected == i) _Files(model: model),
-                ],
-                if (elided != null) _Text(elided),
-              ],
-            ),
-          for (final OpWorkingCopyChange wc in diff.workingCopies)
-            _RefSection(
-              heading: 'Changed working copy ${wc.workspace}@:', // l10n-ignore: jj's own words
-              lines: <OperationChangeLine>[
-                ...model.targetLines(OperationChangesModel.commitTarget(wc.to), added: true),
-                ...model.targetLines(OperationChangesModel.commitTarget(wc.from), added: false),
-              ],
-            ),
-          if (diff.localBookmarks.isNotEmpty)
-            _Refs(
-              model: model,
-              heading: 'Changed local bookmarks:', // l10n-ignore: jj's own words
-              refs: diff.localBookmarks,
-            ),
-          if (diff.localTags.isNotEmpty)
-            _Refs(
-              model: model,
-              heading: 'Changed local tags:', // l10n-ignore: jj's own words
-              refs: diff.localTags,
-            ),
-          if (diff.remoteBookmarks.isNotEmpty)
-            _RemoteRefs(
-              model: model,
-              heading: 'Changed remote bookmarks:', // l10n-ignore: jj's own words
-              refs: diff.remoteBookmarks,
-            ),
-          if (diff.remoteTags.isNotEmpty)
-            _RemoteRefs(
-              model: model,
-              heading: 'Changed remote tags:', // l10n-ignore: jj's own words
-              refs: diff.remoteTags,
-            ),
-        ];
-        body = <Widget>[
-          ...warnings,
-          if (sections.isEmpty && warnings.isEmpty) _Text(strings.operationChangesNone),
-          ...sections,
-        ];
-      }
+      body = _showBody(context.l10n, ZsColors.of(context), model, show);
     }
     return ListView(
       primary: true,
@@ -843,6 +852,34 @@ class _OperationChangesList extends StatelessWidget {
       children: <Widget>[
         _Header(operation: operation, onBack: onBack),
         ...body,
+      ],
+    );
+  }
+}
+
+/// The changed commits' section: each commit's rows, the selected one with its files, then jj's elided counts.
+class _CommitsSection extends StatelessWidget {
+  const _CommitsSection({required this.model, required this.count, required this.elided});
+
+  final OperationChangesModel model;
+
+  /// How many changed commits there are.
+  final int count;
+
+  /// The elided counts' line, or null when none was elided.
+  final String? elided;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? elided = this.elided;
+    return _Section(
+      heading: 'Changed commits:', // l10n-ignore: jj's own words
+      children: <Widget>[
+        for (var i = 0; i < count; i++) ...<Widget>[
+          _CommitRow(model: model, index: i),
+          if (model.selected == i) _Files(model: model),
+        ],
+        if (elided != null) _Text(elided),
       ],
     );
   }
@@ -1076,84 +1113,134 @@ class _Files extends StatelessWidget {
     if (model.filesError case final ZanshinFfiException error?) {
       child = _Text(error.context ?? error.code, key: const ValueKey<String>('operation-changes-files-error'));
     } else if (model.files case final Diff diff?) {
-      final String? focused = model.focusedPath;
-      // `show_inter_diff`'s description block, above the files as the CLI prints it.
-      final Widget? description = switch (diff.description) {
-        final FileDiff description => Padding(
-          key: const ValueKey<String>('operation-changes-description'),
-          padding: const EdgeInsets.only(bottom: 8),
-          child: InspectorDiffView(
-            path: description.path,
-            diff: description,
-            wordMarks: model.wordMarks,
-            error: null,
-            layout: model.layout,
-            onLayoutChanged: model.setLayout,
-          ),
-        ),
-        null => null,
-      };
-      final List<FileDiff> shown = model.shownFiles;
-      final List<String> masked = model.maskedPaths;
-      final List<FileDiff> files = diff.files;
-      child = files.isEmpty
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[?description, _Text(context.l10n.operationChangesNoFiles)],
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 1,
-              children: <Widget>[
-                ?description,
-                for (final FileDiff file in shown)
-                  _FileRow(model: model, file: file, index: files.indexOf(file), focused: file.path == focused),
-                // The anchor stays while the commit has files, so an open popover survives unticking the last
-                // hiding mask; the hint shows only while files are hidden.
-                FileMasksAnchor(
-                  settings: model.settings,
-                  paths: <String>[for (final FileDiff file in files) file.path],
-                  controller: model.masks,
-                  builder: (context, open) => masked.isEmpty
-                      ? const SizedBox.shrink()
-                      : FileMasksHint(
-                          count: masked.length,
-                          showing: model.showMasked,
-                          onShow: model.toggleShowMasked,
-                          onMasks: model.masks.open,
-                        ),
-                ),
-                if (focused != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    // The gap rows' controls show while the pointer or focus is in this diff (Story 10.43).
-                    child: InspectorCheckReveal(
-                      child: InspectorDiffView(
-                        path: focused,
-                        copyPath: model.absolutePath(focused),
-                        readLines: (start, end) => model.diffLines(focused, start, end),
-                        diff: model.focusedDiff,
-                        ignoring: model.focusedIgnoring,
-                        whitespace: model.whitespace,
-                        onWhitespaceChanged: model.setWhitespace,
-                        optionsMenu: model.diffOptions,
-                        contextLines: model.contextLines,
-                        contextFromRepo: model.contextFromRepo,
-                        onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),
-                        wordMarks: model.wordMarks,
-                        error: model.focusError,
-                        layout: model.layout,
-                        onLayoutChanged: model.setLayout,
-                      ),
-                    ),
-                  ),
-              ],
-            );
+      child = _FileList(model: model, diff: diff);
     } else {
       child = const SizedBox.shrink();
     }
     return Padding(padding: const EdgeInsets.fromLTRB(8, 4, 0, 8), child: child);
   }
+}
+
+/// The selected commit's description block, its shown file rows with the masks hint, and the focused file's diff; or
+/// the note that it has no files.
+class _FileList extends StatelessWidget {
+  const _FileList({required this.model, required this.diff});
+
+  final OperationChangesModel model;
+
+  /// The selected commit's files.
+  final Diff diff;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? focused = model.focusedPath;
+    // `show_inter_diff`'s description block, above the files as the CLI prints it.
+    final FileDiff? description = diff.description;
+    final List<FileDiff> files = diff.files;
+    if (files.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (description != null)
+            _DescriptionDiff(
+              model: model,
+              description: description,
+              key: const ValueKey<String>('operation-changes-description'),
+            ),
+          _Text(context.l10n.operationChangesNoFiles),
+        ],
+      );
+    }
+    final List<String> masked = model.maskedPaths;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 1,
+      children: <Widget>[
+        if (description != null)
+          _DescriptionDiff(
+            model: model,
+            description: description,
+            key: const ValueKey<String>('operation-changes-description'),
+          ),
+        for (final FileDiff file in model.shownFiles)
+          _FileRow(model: model, file: file, index: files.indexOf(file), focused: file.path == focused),
+        // The anchor stays while the commit has files, so an open popover survives unticking the last
+        // hiding mask; the hint shows only while files are hidden.
+        FileMasksAnchor(
+          settings: model.settings,
+          paths: <String>[for (final FileDiff file in files) file.path],
+          controller: model.masks,
+          builder: (context, open) => masked.isEmpty
+              ? const SizedBox.shrink()
+              : FileMasksHint(
+                  count: masked.length,
+                  showing: model.showMasked,
+                  onShow: model.toggleShowMasked,
+                  onMasks: model.masks.open,
+                ),
+        ),
+        if (focused != null) _FocusedDiff(model: model, path: focused),
+      ],
+    );
+  }
+}
+
+/// The selected commit's description block, as `jj op show` shows it above the files.
+class _DescriptionDiff extends StatelessWidget {
+  const _DescriptionDiff({required this.model, required this.description, super.key});
+
+  final OperationChangesModel model;
+
+  /// The description's diff.
+  final FileDiff description;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: InspectorDiffView(
+      path: description.path,
+      diff: description,
+      wordMarks: model.wordMarks,
+      error: null,
+      layout: model.layout,
+      onLayoutChanged: model.setLayout,
+    ),
+  );
+}
+
+/// The focused file's diff, under the file rows.
+class _FocusedDiff extends StatelessWidget {
+  const _FocusedDiff({required this.model, required this.path});
+
+  final OperationChangesModel model;
+
+  /// The focused file.
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    // The gap rows' controls show while the pointer or focus is in this diff.
+    child: InspectorCheckReveal(
+      child: InspectorDiffView(
+        path: path,
+        copyPath: model.absolutePath(path),
+        readLines: (start, end) => model.diffLines(path, start, end),
+        diff: model.focusedDiff,
+        ignoring: model.focusedIgnoring,
+        whitespace: model.whitespace,
+        onWhitespaceChanged: model.setWhitespace,
+        optionsMenu: model.diffOptions,
+        contextLines: model.contextLines,
+        contextFromRepo: model.contextFromRepo,
+        onContextLinesChanged: (lines) => unawaited(model.setContextLines(lines)),
+        wordMarks: model.wordMarks,
+        error: model.focusError,
+        layout: model.layout,
+        onLayoutChanged: model.setLayout,
+      ),
+    ),
+  );
 }
 
 class _FileRow extends StatelessWidget {

@@ -164,40 +164,59 @@ class _UndoTimelinePanelState extends State<UndoTimelinePanel> {
         focusNode: _panel.list,
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable?>[model, widget.actions]),
-          builder: (context, _) {
-            final AppLocalizations strings = context.l10n;
-            if (_note(strings, model) case final String note) {
-              return ListView(primary: true, padding: UndoTimelinePanel._padding, children: <Widget>[_Note(note)]);
-            }
-            final List<Operation> operations = model.operations;
-            final String? failed = model.error == null ? null : _failed(strings, model);
-            return ListView.builder(
-              primary: true,
-              padding: UndoTimelinePanel._padding,
-              itemCount: operations.length + (failed == null ? 0 : 1),
-              itemBuilder: (context, index) {
-                if (index >= operations.length) {
-                  return _Note(failed!);
-                }
-                if (index >= operations.length - UndoTimelinePanel._ahead) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) => model.loadMore());
-                }
-                return _OperationRow(
-                  key: ValueKey<String>(operations[index].id),
-                  operation: operations[index],
-                  index: index,
-                  model: model,
-                  panel: _panel,
-                  changes: widget.changes,
-                  actions: widget.actions,
-                );
-              },
-            );
-          },
+          builder: (context, _) =>
+              _OperationList(model: model, panel: _panel, changes: widget.changes, actions: widget.actions),
         ),
       );
     },
   );
+}
+
+/// The operation rows, newest first, with the next page read as the end comes near; the note instead of them, or the
+/// failed read after them.
+class _OperationList extends StatelessWidget {
+  const _OperationList({required this.model, required this.panel, required this.changes, required this.actions});
+
+  final UndoTimelineModel model;
+  final _UndoTimelinePanelController panel;
+
+  /// Builds the view Show changes opens.
+  final OperationChangesOf changes;
+
+  /// The runner, or null.
+  final UndoTimelineActions? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    if (_note(strings, model) case final String note) {
+      return ListView(primary: true, padding: UndoTimelinePanel._padding, children: <Widget>[_Note(note)]);
+    }
+    final List<Operation> operations = model.operations;
+    final String? failed = model.error == null ? null : _failed(strings, model);
+    return ListView.builder(
+      primary: true,
+      padding: UndoTimelinePanel._padding,
+      itemCount: operations.length + (failed == null ? 0 : 1),
+      itemBuilder: (context, index) {
+        if (index >= operations.length) {
+          return _Note(failed!);
+        }
+        if (index >= operations.length - UndoTimelinePanel._ahead) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => model.loadMore());
+        }
+        return _OperationRow(
+          key: ValueKey<String>(operations[index].id),
+          operation: operations[index],
+          index: index,
+          model: model,
+          panel: panel,
+          changes: changes,
+          actions: actions,
+        );
+      },
+    );
+  }
 }
 
 /// What the panel owns beside its model: the list's focus and the open operation view.
@@ -329,9 +348,6 @@ class _OperationRowBody extends StatelessWidget {
   final _OperationRow row;
   final bool hovered;
 
-  /// Whether Restore to here can run now.
-  bool get _restorable => !row._newest && !row.operation.rootOp && (row.actions?.actionsEnabled ?? false);
-
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
@@ -342,7 +358,6 @@ class _OperationRowBody extends StatelessWidget {
     final bool root = operation.rootOp;
     // jj op log shows the root as `root()` with no time (`format_root_operation`).
     final String description = root ? 'root()' : _firstLine(operation.description); // l10n-ignore: jj's text
-    final String? args = operationArgs(operation);
     final String? when = root ? null : lastOpenedLabel(strings, _time(operation), row.model.now);
     final String? workspace = operation.workspaceName;
     final String label = when == null
@@ -363,33 +378,58 @@ class _OperationRowBody extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Semantics(
-              container: true,
-              identifier: 'undo-timeline-row-${row.index}',
-              label: label,
-              // VoiceOver's path to Restore to here, which shows only on hover or keyboard focus.
-              customSemanticsActions: _restorable
-                  ? <CustomSemanticsAction, VoidCallback>{
-                      CustomSemanticsAction(label: strings.undoTimelineRestore): () =>
-                          row.panel.restore(operation, row.actions!),
-                    }
-                  : null,
-              child: ExcludeSemantics(
-                // The dot and the texts only: a snapshot row's enabled buttons must not look disabled.
-                child: Opacity(
-                  opacity: operation.isSnapshot ? .55 : 1,
-                  child: _OperationTexts(
-                    newest: newest,
-                    description: description,
-                    args: args,
-                    when: when,
-                    workspace: workspace,
-                  ),
-                ),
-              ),
-            ),
+            _OperationSummary(row: row, label: label, description: description, when: when),
             if (shown) _OperationButtons(row: row),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A row's dot and texts under the row's label, with VoiceOver's Restore to here.
+class _OperationSummary extends StatelessWidget {
+  const _OperationSummary({required this.row, required this.label, required this.description, required this.when});
+
+  final _OperationRow row;
+
+  /// What VoiceOver reads for the row.
+  final String label;
+
+  /// The description's first line, or `root()`.
+  final String description;
+
+  /// The relative time; null on the root.
+  final String? when;
+
+  /// Whether Restore to here can run now.
+  bool get _restorable => !row._newest && !row.operation.rootOp && (row.actions?.actionsEnabled ?? false);
+
+  @override
+  Widget build(BuildContext context) {
+    final Operation operation = row.operation;
+    return Semantics(
+      container: true,
+      identifier: 'undo-timeline-row-${row.index}',
+      label: label,
+      // VoiceOver's path to Restore to here, which shows only on hover or keyboard focus.
+      customSemanticsActions: _restorable
+          ? <CustomSemanticsAction, VoidCallback>{
+              CustomSemanticsAction(label: context.l10n.undoTimelineRestore): () =>
+                  row.panel.restore(operation, row.actions!),
+            }
+          : null,
+      child: ExcludeSemantics(
+        // The dot and the texts only: a snapshot row's enabled buttons must not look disabled.
+        child: Opacity(
+          opacity: operation.isSnapshot ? .55 : 1,
+          child: _OperationTexts(
+            newest: row._newest,
+            description: description,
+            args: operationArgs(operation),
+            when: when,
+            workspace: operation.workspaceName,
+          ),
         ),
       ),
     );
@@ -422,18 +462,7 @@ class _OperationTexts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: SizedBox.square(
-            dimension: 7,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: newest ? colors.accentLine : colors.textFaint,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-        ),
+        _OperationDot(newest: newest),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,6 +498,30 @@ class _OperationTexts extends StatelessWidget {
   }
 }
 
+/// A row's dot: the current operation's accent line, the others faint.
+class _OperationDot extends StatelessWidget {
+  const _OperationDot({required this.newest});
+
+  final bool newest;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: SizedBox.square(
+        dimension: 7,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: newest ? colors.accentLine : colors.textFaint,
+            shape: BoxShape.circle,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A row's actions: Undo, Redo and Show changes on the newest row, Restore to here and Show changes on the others.
 class _OperationButtons extends StatelessWidget {
   const _OperationButtons({required this.row});
@@ -479,7 +532,6 @@ class _OperationButtons extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final UndoTimelineActions? actions = row.actions;
-    final UndoTimelineModel model = row.model;
     final Operation operation = row.operation;
     final String short = shortOperationId(operation.id);
     final int n = row.index;
@@ -499,42 +551,7 @@ class _OperationButtons extends StatelessWidget {
         : strings.undoTimelineBusy;
     final List<Widget> buttons;
     if (row._newest) {
-      final Operation undoTarget = model.undoTarget(operation);
-      final undone = GraphLoggedOperation.of(undoTarget);
-      // Zanshin's own undo, else any undo-operation `jj redo` would take back (a CLI undo too).
-      final Operation? redoTarget = actions?.redoable == null ? model.redoTarget(operation) : null;
-      final String? undo =
-          runner ??
-          (undoTarget.rootOp
-              ? 'Cannot undo root operation' // l10n-ignore: jj's own words (`jj undo`)
-              : model.headOnRoot
-              ? strings.undoTimelineRootParent
-              : null);
-      final String? redo =
-          runner ?? (actions!.redoable == null && redoTarget == null ? strings.undoTimelineNothingToRedo : null);
-      buttons = <Widget>[
-        _Action(
-          label: strings.undoTimelineUndo,
-          sentence: strings.tipUndo,
-          command: GraphUndo(undone).command,
-          identifier: 'undo-timeline-undo',
-          reason: undo,
-          onPressed: () => unawaited(actions!.undoOperation(operation.id, undone)),
-        ),
-        _Action(
-          label: strings.undoTimelineRedo,
-          sentence: strings.tipRedo,
-          command: GraphRedo(undone).command,
-          identifier: 'undo-timeline-redo',
-          reason: redo,
-          onPressed: () => unawaited(
-            redoTarget == null
-                ? actions!.redoLast()
-                : actions!.redoOperation(operation.id, GraphLoggedOperation.of(redoTarget)),
-          ),
-        ),
-        show,
-      ];
+      buttons = <Widget>[..._undoRedo(strings, row, runner: runner), show];
     } else {
       buttons = <Widget>[
         if (!operation.rootOp)
@@ -554,6 +571,49 @@ class _OperationButtons extends StatelessWidget {
       child: Wrap(spacing: 6, runSpacing: 4, children: buttons),
     );
   }
+}
+
+/// The newest row's Undo and Redo, disabled with [runner] (no runner, or busy) or with why there is nothing to undo or
+/// redo.
+List<Widget> _undoRedo(AppLocalizations strings, _OperationRow row, {required String? runner}) {
+  final UndoTimelineActions? actions = row.actions;
+  final UndoTimelineModel model = row.model;
+  final Operation operation = row.operation;
+  final Operation undoTarget = model.undoTarget(operation);
+  final undone = GraphLoggedOperation.of(undoTarget);
+  // Zanshin's own undo, else any undo-operation `jj redo` would take back (a CLI undo too).
+  final Operation? redoTarget = actions?.redoable == null ? model.redoTarget(operation) : null;
+  final String? undo =
+      runner ??
+      (undoTarget.rootOp
+          ? 'Cannot undo root operation' // l10n-ignore: jj's own words (`jj undo`)
+          : model.headOnRoot
+          ? strings.undoTimelineRootParent
+          : null);
+  final String? redo =
+      runner ?? (actions!.redoable == null && redoTarget == null ? strings.undoTimelineNothingToRedo : null);
+  return <Widget>[
+    _Action(
+      label: strings.undoTimelineUndo,
+      sentence: strings.tipUndo,
+      command: GraphUndo(undone).command,
+      identifier: 'undo-timeline-undo',
+      reason: undo,
+      onPressed: () => unawaited(actions!.undoOperation(operation.id, undone)),
+    ),
+    _Action(
+      label: strings.undoTimelineRedo,
+      sentence: strings.tipRedo,
+      command: GraphRedo(undone).command,
+      identifier: 'undo-timeline-redo',
+      reason: redo,
+      onPressed: () => unawaited(
+        redoTarget == null
+            ? actions!.redoLast()
+            : actions!.redoOperation(operation.id, GraphLoggedOperation.of(redoTarget)),
+      ),
+    ),
+  ];
 }
 
 /// A Zs button whose tooltip is [sentence] over the jj [command]; disabled with [reason], the reason replaces the

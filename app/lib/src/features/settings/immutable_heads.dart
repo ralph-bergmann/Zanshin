@@ -161,14 +161,8 @@ List<String> matchNames(List<RevsetMember> members, String term) => <String>{
 List<String> headLabels(List<RevsetMember> members) {
   final labels = <String>{};
   for (final member in members) {
-    final local = <String>[
-      for (final TopologyRef ref in member.refs)
-        if (ref.remote == null) ref.name,
-    ];
-    final remote = <String>[
-      for (final TopologyRef ref in member.refs)
-        if (ref.remote != null && ref.remote != _gitRemote) _remoteName(ref),
-    ];
+    final List<String> local = _localNames(member);
+    final List<String> remote = _remoteNames(member);
     labels.addAll(
       local.isNotEmpty
           ? local
@@ -194,17 +188,8 @@ String? tomlStringValue(String? toml) {
   if (text == null || text.length < 2) {
     return null;
   }
-  for (final quote in <String>["'''", '"""']) {
-    if (text.length >= 6 && text.startsWith(quote) && text.endsWith(quote)) {
-      String body = text.substring(3, text.length - 3);
-      // TOML drops a newline right after the opening delimiter.
-      if (body.startsWith('\r\n')) {
-        body = body.substring(2);
-      } else if (body.startsWith('\n')) {
-        body = body.substring(1);
-      }
-      return quote == "'''" ? body : _unescape(body);
-    }
+  if (_multilineStringValue(text) case final String body) {
+    return body;
   }
   if (text.startsWith("'") && text.endsWith("'")) {
     return text.substring(1, text.length - 1);
@@ -239,6 +224,35 @@ String _remoteName(TopologyRef ref) => '${ref.name}@${ref.remote}';
 bool _untrackedRemote(TopologyRef ref, TopologyRefKind kind) =>
     ref.kind == kind && ref.remote != null && ref.remote != _gitRemote && !ref.tracked;
 
+/// The names of [member]'s local refs.
+List<String> _localNames(RevsetMember member) => <String>[
+  for (final TopologyRef ref in member.refs)
+    if (ref.remote == null) ref.name,
+];
+
+/// [member]'s remote refs as `name@remote`, without the `git` remote.
+List<String> _remoteNames(RevsetMember member) => <String>[
+  for (final TopologyRef ref in member.refs)
+    if (ref.remote != null && ref.remote != _gitRemote) _remoteName(ref),
+];
+
+/// The text of a multi-line TOML string ([text] as `"""…"""` or `'''…'''`), or null when [text] is not one.
+String? _multilineStringValue(String text) {
+  for (final quote in <String>["'''", '"""']) {
+    if (text.length >= 6 && text.startsWith(quote) && text.endsWith(quote)) {
+      String body = text.substring(3, text.length - 3);
+      // TOML drops a newline right after the opening delimiter.
+      if (body.startsWith('\r\n')) {
+        body = body.substring(2);
+      } else if (body.startsWith('\n')) {
+        body = body.substring(1);
+      }
+      return quote == "'''" ? body : _unescape(body);
+    }
+  }
+  return null;
+}
+
 /// A basic string's [body] with its escapes resolved.
 String _unescape(String body) {
   final out = StringBuffer();
@@ -261,19 +275,23 @@ String _unescape(String body) {
       case 'f':
         out.write('\f');
       case 'u' || 'U':
-        final length = next == 'u' ? 4 : 8;
-        final int? code = i + length < body.length
-            ? int.tryParse(body.substring(i + 1, i + 1 + length), radix: 16)
-            : null;
-        if (code == null) {
-          out.write('\\$next');
-        } else {
-          out.writeCharCode(code);
-          i += length;
-        }
+        i += _writeUnicodeEscape(out, body: body, at: i, letter: next);
       default:
         out.write(next);
     }
   }
   return out.toString();
+}
+
+/// Writes the `\u` or `\U` escape whose [letter] sits at index [at] of [body] to [out]; returns how many hex digits it
+/// consumed (none when they are missing or invalid, and then the escape stays as written).
+int _writeUnicodeEscape(StringBuffer out, {required String body, required int at, required String letter}) {
+  final length = letter == 'u' ? 4 : 8;
+  final int? code = at + length < body.length ? int.tryParse(body.substring(at + 1, at + 1 + length), radix: 16) : null;
+  if (code == null) {
+    out.write('\\$letter');
+    return 0;
+  }
+  out.writeCharCode(code);
+  return length;
 }

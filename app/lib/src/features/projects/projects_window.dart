@@ -728,26 +728,8 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         return _ask(_Offer(_OfferKind.convert, root, placement, inside: path));
       case ProjectInsideRepo(:final String root):
         return _ask(_Offer(_OfferKind.enclosing, root, placement, inside: path));
-      case ProjectOpenFailed(
-        :final String code,
-        :final String? context,
-        :final List<String> hints,
-        :final List<ZanshinWarning> warnings,
-      ):
-        _note(
-          switch (made) {
-            _OfferKind.convert => _strings.projectsConversionFailed,
-            _OfferKind.init => _strings.projectsInitFailed,
-            _OfferKind.clone => _strings.projectsCloneFailed,
-            _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpenFailed(_nameOf(path)),
-          },
-          <String?>[
-            // Hints hang under jj's error: the code stands in for a missing context.
-            context ?? (hints.isEmpty ? null : code),
-            ...hints,
-            for (final ZanshinWarning warning in warnings) warning.message,
-          ],
-        );
+      case ProjectOpenFailed():
+        _noteFailed(outcome, path, made: made);
         return false;
       case ProjectSwitchCancelled():
         return false;
@@ -758,6 +740,30 @@ class ProjectsWindowController extends ChangeNotifier implements ProjectsTreeHos
         );
         return false;
     }
+  }
+
+  /// Notes the failure [failed] of the offer [made] for [path]: jj's error with its hints and warnings below.
+  void _noteFailed(ProjectOpenFailed failed, String path, {required _OfferKind made}) {
+    final ProjectOpenFailed(
+      :String code,
+      :String? context,
+      :List<String> hints,
+      :List<ZanshinWarning> warnings,
+    ) = failed;
+    _note(
+      switch (made) {
+        _OfferKind.convert => _strings.projectsConversionFailed,
+        _OfferKind.init => _strings.projectsInitFailed,
+        _OfferKind.clone => _strings.projectsCloneFailed,
+        _OfferKind.enclosing || _OfferKind.open => _strings.projectsOpenFailed(_nameOf(path)),
+      },
+      <String?>[
+        // Hints hang under jj's error: the code stands in for a missing context.
+        context ?? (hints.isEmpty ? null : code),
+        ...hints,
+        for (final ZanshinWarning warning in warnings) warning.message,
+      ],
+    );
   }
 
   /// A project opened: it is selected, a creation's warnings show in the notice (an earlier notice goes), and
@@ -1039,31 +1045,7 @@ class _Content extends StatelessWidget {
             return Stack(
               children: <Widget>[
                 Positioned.fill(
-                  // Every group carries an order: the policy puts unordered members after the ordered ones.
-                  child: FocusTraversalGroup(
-                    policy: OrderedTraversalPolicy(),
-                    child: ZsWindowScaffold(
-                      title: context.l10n.projectsTitle,
-                      header: <Widget>[
-                        FocusTraversalOrder(
-                          order: const NumericFocusOrder(1),
-                          child: FocusTraversalGroup(
-                            child: _Header(controller: controller, narrow: narrow),
-                          ),
-                        ),
-                      ],
-                      body: FocusTraversalOrder(
-                        order: const NumericFocusOrder(2),
-                        child: FocusTraversalGroup(child: _Main(controller: controller)),
-                      ),
-                      sidebar: FocusTraversalOrder(
-                        order: const NumericFocusOrder(3),
-                        child: FocusTraversalGroup(
-                          child: _Sidebar(controller: controller, windows: AppWindowActionsScope.maybeOf(context)),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: _ContentScaffold(controller: controller, narrow: narrow),
                 ),
                 if (offer != null)
                   Positioned.fill(
@@ -1076,6 +1058,41 @@ class _Content extends StatelessWidget {
               ],
             );
           },
+        ),
+      ),
+    ),
+  );
+}
+
+/// The window scaffold with its header ([narrow] at a narrow width), body and sidebar, in that focus order.
+class _ContentScaffold extends StatelessWidget {
+  const _ContentScaffold({required this.controller, required this.narrow});
+
+  final ProjectsWindowController controller;
+  final bool narrow;
+
+  @override
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    // Every group carries an order: the policy puts unordered members after the ordered ones.
+    policy: OrderedTraversalPolicy(),
+    child: ZsWindowScaffold(
+      title: context.l10n.projectsTitle,
+      header: <Widget>[
+        FocusTraversalOrder(
+          order: const NumericFocusOrder(1),
+          child: FocusTraversalGroup(
+            child: _Header(controller: controller, narrow: narrow),
+          ),
+        ),
+      ],
+      body: FocusTraversalOrder(
+        order: const NumericFocusOrder(2),
+        child: FocusTraversalGroup(child: _Main(controller: controller)),
+      ),
+      sidebar: FocusTraversalOrder(
+        order: const NumericFocusOrder(3),
+        child: FocusTraversalGroup(
+          child: _Sidebar(controller: controller, windows: AppWindowActionsScope.maybeOf(context)),
         ),
       ),
     ),
@@ -1271,55 +1288,7 @@ class _CloneForm extends StatelessWidget {
               onChanged: controller._urlEdited,
               onSubmitted: (_) => unawaited(controller._submitClone()),
             ),
-            Row(
-              spacing: 8,
-              children: <Widget>[
-                Expanded(
-                  child: ZsTextField(
-                    controller: controller._cloneDestination,
-                    mono: true,
-                    placeholder: strings.cloneDestination,
-                    label: strings.cloneDestination,
-                    enabled: !busy,
-                    identifier: 'projects-clone-destination',
-                    onChanged: controller._destinationTyped,
-                    onSubmitted: (_) => unawaited(controller._submitClone()),
-                  ),
-                ),
-                ZsButton(
-                  label: strings.cloneChoose,
-                  size: ZsButtonSize.md,
-                  identifier: 'projects-clone-choose',
-                  onPressed: busy ? null : () => unawaited(controller._chooseCloneParent(View.of(context).viewId)),
-                ),
-                ListenableBuilder(
-                  // The ticket's cancel greys it.
-                  listenable: controller._cloneTicket ?? Listenable.merge(const <Listenable>[]),
-                  builder: (context, _) => ZsButton(
-                    label: context.l10n.cloneCancel,
-                    size: ZsButtonSize.md,
-                    identifier: 'projects-clone-cancel',
-                    // While the clone runs, Cancel stops it (Story 11.8, I3); it then ends without a notice.
-                    onPressed: switch (controller._cloneTicket) {
-                      null => controller._closeCloneForm,
-                      final CloneTicket ticket => ticket.cancelled ? null : () => unawaited(ticket.cancel()),
-                    },
-                  ),
-                ),
-                ZsTooltip(
-                  message: strings.tipClone,
-                  cmd: controller._cloneCommand,
-                  child: ZsButton(
-                    label: strings.cloneSubmit,
-                    variant: ZsButtonVariant.primary,
-                    size: ZsButtonSize.md,
-                    busy: busy,
-                    identifier: 'projects-clone-submit',
-                    onPressed: ready ? () => unawaited(controller._submitClone()) : null,
-                  ),
-                ),
-              ],
-            ),
+            _CloneDestinationRow(controller: controller, busy: busy, ready: ready),
             if (controller._cloneTicket case final CloneTicket ticket)
               ListenableBuilder(
                 listenable: ticket,
@@ -1337,6 +1306,80 @@ class _CloneForm extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The clone form's second row: the destination, Choose…, Cancel and Clone, which runs when the form is [ready];
+/// while a clone is [busy] the fields and Choose… are disabled.
+class _CloneDestinationRow extends StatelessWidget {
+  const _CloneDestinationRow({required this.controller, required this.busy, required this.ready});
+
+  final ProjectsWindowController controller;
+  final bool busy;
+  final bool ready;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Row(
+      spacing: 8,
+      children: <Widget>[
+        Expanded(
+          child: ZsTextField(
+            controller: controller._cloneDestination,
+            mono: true,
+            placeholder: strings.cloneDestination,
+            label: strings.cloneDestination,
+            enabled: !busy,
+            identifier: 'projects-clone-destination',
+            onChanged: controller._destinationTyped,
+            onSubmitted: (_) => unawaited(controller._submitClone()),
+          ),
+        ),
+        ZsButton(
+          label: strings.cloneChoose,
+          size: ZsButtonSize.md,
+          identifier: 'projects-clone-choose',
+          onPressed: busy ? null : () => unawaited(controller._chooseCloneParent(View.of(context).viewId)),
+        ),
+        _CloneCancelButton(controller: controller),
+        ZsTooltip(
+          message: strings.tipClone,
+          cmd: controller._cloneCommand,
+          child: ZsButton(
+            label: strings.cloneSubmit,
+            variant: ZsButtonVariant.primary,
+            size: ZsButtonSize.md,
+            busy: busy,
+            identifier: 'projects-clone-submit',
+            onPressed: ready ? () => unawaited(controller._submitClone()) : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The clone form's Cancel: it closes the form, or stops the running clone and greys once that is cancelled.
+class _CloneCancelButton extends StatelessWidget {
+  const _CloneCancelButton({required this.controller});
+
+  final ProjectsWindowController controller;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    // The ticket's cancel greys it.
+    listenable: controller._cloneTicket ?? Listenable.merge(const <Listenable>[]),
+    builder: (context, _) => ZsButton(
+      label: context.l10n.cloneCancel,
+      size: ZsButtonSize.md,
+      identifier: 'projects-clone-cancel',
+      // While the clone runs, Cancel stops it; it then ends without a notice.
+      onPressed: switch (controller._cloneTicket) {
+        null => controller._closeCloneForm,
+        final CloneTicket ticket => ticket.cancelled ? null : () => unawaited(ticket.cancel()),
+      },
+    ),
+  );
 }
 
 /// [offer]'s sheet: what it creates or adds, the exact command, Cancel and its confirm.
@@ -1607,45 +1650,7 @@ class _IdentityFooter extends StatelessWidget {
             children: <Widget>[
               Text(ZsType.caps(strings.identityCaption), style: ZsType.capsLabel.copyWith(color: colors.textDim)),
               if (missing == null && name != null && email != null)
-                Row(
-                  spacing: 8,
-                  children: <Widget>[
-                    ExcludeSemantics(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: colors.flOn, shape: BoxShape.circle),
-                        child: SizedBox.square(
-                          dimension: 24,
-                          child: Center(
-                            child: Text(
-                              name.characters.first.toUpperCase(),
-                              style: ZsType.meta.copyWith(
-                                fontWeight: FontWeight.w600,
-                                fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                                color: colors.text,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 1,
-                        children: <Widget>[
-                          Text(name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: text),
-                          Text(
-                            email,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: colors.textDim),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                )
+                _IdentityRow(name: name, email: email, text: text)
               else ...<Widget>[
                 Text(missing ?? '', style: text),
                 if (onSettings case final VoidCallback open)
@@ -1655,6 +1660,59 @@ class _IdentityFooter extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The identity's avatar (24, `--fl-on`, [name]'s initial) with [name] in [text] over [email].
+class _IdentityRow extends StatelessWidget {
+  const _IdentityRow({required this.name, required this.email, required this.text});
+
+  final String name;
+  final String email;
+  final TextStyle text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Row(
+      spacing: 8,
+      children: <Widget>[
+        ExcludeSemantics(
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: colors.flOn, shape: BoxShape.circle),
+            child: SizedBox.square(
+              dimension: 24,
+              child: Center(
+                child: Text(
+                  name.characters.first.toUpperCase(),
+                  style: ZsType.meta.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                    color: colors.text,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 1,
+            children: <Widget>[
+              Text(name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: text),
+              Text(
+                email,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: ZsType.id.copyWith(fontSize: ZsType.fsXs, color: colors.textDim),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

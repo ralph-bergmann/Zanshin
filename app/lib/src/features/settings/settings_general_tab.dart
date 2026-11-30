@@ -81,120 +81,12 @@ class SettingsGeneralTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final AppSettings prefs = vm.preferences;
-    final AppearanceSettings appearance = prefs.appearance;
     final GeneralSettings general = prefs.general;
-    ConfigEntry? entry(String key) => vm.effective(key, project: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 18,
       children: <Widget>[
-        SettingsGroup(
-          title: s.settingsAppearance,
-          children: <Widget>[
-            SettingsRow(
-              label: s.settingsTheme,
-              child: ZsSegmented<ThemeMode>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsTheme,
-                identifier: 'settings-theme',
-                segments: <ZsSegment<ThemeMode>>[
-                  ZsSegment<ThemeMode>(value: ThemeMode.light, label: s.settingsThemePaper, icon: ZI.sun),
-                  ZsSegment<ThemeMode>(value: ThemeMode.dark, label: s.settingsThemeNight, icon: ZI.moon),
-                  ZsSegment<ThemeMode>(value: ThemeMode.system, label: s.settingsThemeAuto, icon: ZI.auto),
-                ],
-                value: appearance.themeMode,
-                onChanged: vm.setThemeMode,
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsDensity,
-              hint: s.settingsDensityHint,
-              child: ZsSegmented<DensitySetting>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsDensity,
-                identifier: 'settings-density',
-                segments: <ZsSegment<DensitySetting>>[
-                  ZsSegment<DensitySetting>(value: DensitySetting.compact, label: s.settingsDensityCompact),
-                  ZsSegment<DensitySetting>(value: DensitySetting.balanced, label: s.settingsDensityBalanced),
-                  ZsSegment<DensitySetting>(value: DensitySetting.comfy, label: s.settingsDensityComfy),
-                ],
-                value: appearance.density,
-                onChanged: (density) =>
-                    vm.updatePreferences((settings) => settings.copyWith.appearance(density: density)),
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsZoom,
-              hint: s.settingsZoomHint,
-              child: ZsSelect<int>(
-                label: s.settingsZoom,
-                identifier: 'settings-zoom',
-                options: <ZsSelectEntry<int>>[
-                  for (final int step in zoomSteps)
-                    ZsSelectOption<int>(
-                      value: step,
-                      label: step == zoomActualSize ? s.settingsZoomActualSize : s.settingsZoomStep(step),
-                    ),
-                ],
-                value: zoomStepOf(appearance.zoom),
-                onChanged: (zoom) => vm.updatePreferences((settings) => settings.copyWith.appearance(zoom: zoom)),
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsAccent,
-              hint: s.settingsAccentHint,
-              child: ZsSegmented<AccentSource>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsAccent,
-                identifier: 'settings-accent',
-                segments: <ZsSegment<AccentSource>>[
-                  ZsSegment<AccentSource>(value: AccentSource.followMacOS, label: s.settingsAccentMacOS),
-                  ZsSegment<AccentSource>(value: AccentSource.zanshin, label: s.settingsAccentZanshin),
-                ],
-                value: appearance.accentSource,
-                onChanged: (source) =>
-                    vm.updatePreferences((settings) => settings.copyWith.appearance(accentSource: source)),
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsTooltipShow,
-              hint: s.settingsTooltipShowHint,
-              child: ZsSelect<int>(
-                label: s.settingsTooltipShow,
-                identifier: 'settings-tooltip-show',
-                options: <ZsSelectEntry<int>>[
-                  for (final int ms in _tooltipShowChoices)
-                    ZsSelectOption<int>(
-                      value: ms,
-                      label: _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipShowMs),
-                    ),
-                ],
-                value: appearance.tooltipShowMs,
-                onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipShowMs: ms)),
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsTooltipHide,
-              hint: s.settingsTooltipHideHint,
-              child: ZsSelect<int>(
-                label: s.settingsTooltipHide,
-                identifier: 'settings-tooltip-hide',
-                options: <ZsSelectEntry<int>>[
-                  for (final int ms in _tooltipHideChoices)
-                    ZsSelectOption<int>(
-                      value: ms,
-                      label: ms == _tooltipHideNever
-                          ? s.settingsTooltipHideNever
-                          : _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipHideMs),
-                    ),
-                ],
-                // Any value of 0 or less is Never (0).
-                value: math.max(_tooltipHideNever, appearance.tooltipHideMs),
-                onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipHideMs: ms)),
-              ),
-            ),
-          ],
-        ),
+        _AppearanceGroup(vm: vm, appearance: prefs.appearance),
         SettingsGroup(
           title: s.settingsWhileScrolling,
           children: <Widget>[
@@ -210,114 +102,371 @@ class SettingsGeneralTab extends StatelessWidget {
             ),
           ],
         ),
-        SettingsGroup(
-          title: s.settingsDiffs,
-          children: <Widget>[
-            SettingsRow(
-              label: s.settingsDiffLayout,
-              child: ZsSegmented<DiffLayoutSetting>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsDiffLayoutLabel,
-                identifier: 'settings-diff-layout',
-                segments: <ZsSegment<DiffLayoutSetting>>[
-                  ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.unified, label: s.settingsDiffUnified),
-                  ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.sideBySide, label: s.settingsDiffSideBySide),
-                ],
-                value: general.diffLayout,
-                onChanged: (layout) =>
-                    vm.updatePreferences((settings) => settings.copyWith.general(diffLayout: layout)),
-              ),
-            ),
-            _CodeFontRow(vm: vm, saved: general.codeFont),
-            _CodeSizeRow(vm: vm, saved: general.codeSize),
-            SettingsRow(
-              label: s.settingsDiffWhitespace,
-              child: ZsSelect<DiffWhitespaceSetting>(
-                label: s.settingsDiffWhitespace,
-                identifier: 'settings-diff-whitespace',
-                options: <ZsSelectEntry<DiffWhitespaceSetting>>[
-                  for (final DiffWhitespaceSetting setting in DiffWhitespaceSetting.values)
-                    ZsSelectOption<DiffWhitespaceSetting>(value: setting, label: diffWhitespaceLabel(s, setting)),
-                ],
-                value: general.diffWhitespace,
-                onChanged: (whitespace) =>
-                    vm.updatePreferences((settings) => settings.copyWith.general(diffWhitespace: whitespace)),
-              ),
-            ),
-            SettingsRow(
-              label: s.settingsDiffWordMarks,
-              hint: s.settingsDiffWordMarksHint,
-              child: ZsSwitch(
-                label: s.settingsDiffWordMarksSwitch,
-                identifier: 'settings-diff-marks',
-                value: general.diffWordMarks,
-                onChanged: (on) => vm.updatePreferences((settings) => settings.copyWith.general(diffWordMarks: on)),
-              ),
-            ),
-            _DiffNumberRow(
-              vm: vm,
-              configKey: SettingsKeys.diffInline,
-              label: s.settingsDiffInline,
-              hint: s.settingsDiffInlineHint,
-              identifier: 'settings-diff-inline',
-              fallback: 3,
-              min: -1,
-              fixed: const <int>[0, 1, 2, 3, 5],
-            ),
-            _DiffNumberRow(
-              vm: vm,
-              configKey: SettingsKeys.diffContext,
-              label: s.settingsDiffContext,
-              hint: s.settingsDiffContextHint,
-              identifier: 'settings-diff-context',
-              fallback: 3,
-              min: 0,
-              fixed: diffContextChoices,
-            ),
-            SettingsRow(
-              label: s.settingsDiffFileList,
-              child: ZsSegmented<DiffFileListSetting>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsDiffFileList,
-                identifier: 'settings-diff-file-list',
-                segments: <ZsSegment<DiffFileListSetting>>[
-                  ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.flat, label: s.settingsDiffFileListFlat),
-                  ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.tree, label: s.settingsDiffFileListTree),
-                ],
-                value: general.diffFileList,
-                onChanged: (list) => vm.updatePreferences((settings) => settings.copyWith.general(diffFileList: list)),
-              ),
-            ),
-          ],
-        ),
+        _DiffsGroup(vm: vm, general: general),
         _EditorGroup(vm: vm, editor: general.editor, detect: editors),
-        SettingsGroup(
-          title: s.settingsIdentity,
-          children: <Widget>[
-            for (final (String key, String label, String id) in <(String, String, String)>[
-              (SettingsKeys.userName, s.settingsName, 'settings-user-name'),
-              (SettingsKeys.userEmail, s.settingsEmail, 'settings-user-email'),
-            ])
-              SettingsRow(
-                label: label,
-                hint: settingsSourceHint(s, entry(key), ConfigValueSource.user),
-                configKey: key,
-                child: SizedBox(
-                  width: 240,
-                  child: SettingsTextField(
-                    value: vm.stringValue(key, project: false),
-                    label: label,
-                    identifier: id,
-                    error: vm.errors[key],
-                    register: vm.registerFlush,
-                    unregister: vm.unregisterFlush,
-                    onCommit: (text) => vm.setConfig(ConfigScope.user, key, text),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _IdentityGroup(vm: vm),
         authorFacts.create(vm: vm),
+      ],
+    );
+  }
+}
+
+/// Settings › General › Appearance: Theme, Density, Zoom, Accent colour and the two tooltip delays.
+class _AppearanceGroup extends StatelessWidget {
+  const _AppearanceGroup({required this.vm, required this.appearance});
+
+  final SettingsViewModel vm;
+  final AppearanceSettings appearance;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsGroup(
+      title: s.settingsAppearance,
+      children: <Widget>[
+        SettingsRow(
+          label: s.settingsTheme,
+          child: ZsSegmented<ThemeMode>(
+            variant: ZsSegmentedVariant.inset,
+            label: s.settingsTheme,
+            identifier: 'settings-theme',
+            segments: <ZsSegment<ThemeMode>>[
+              ZsSegment<ThemeMode>(value: ThemeMode.light, label: s.settingsThemePaper, icon: ZI.sun),
+              ZsSegment<ThemeMode>(value: ThemeMode.dark, label: s.settingsThemeNight, icon: ZI.moon),
+              ZsSegment<ThemeMode>(value: ThemeMode.system, label: s.settingsThemeAuto, icon: ZI.auto),
+            ],
+            value: appearance.themeMode,
+            onChanged: vm.setThemeMode,
+          ),
+        ),
+        _DensityRow(vm: vm, chosen: appearance.density),
+        _ZoomRow(vm: vm, chosen: appearance.zoom),
+        _AccentRow(vm: vm, chosen: appearance.accentSource),
+        _TooltipShowRow(vm: vm, chosen: appearance.tooltipShowMs),
+        _TooltipHideRow(vm: vm, chosen: appearance.tooltipHideMs),
+      ],
+    );
+  }
+}
+
+/// The Density row: compact, balanced or comfy.
+class _DensityRow extends StatelessWidget {
+  const _DensityRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final DensitySetting chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsDensity,
+      hint: s.settingsDensityHint,
+      child: ZsSegmented<DensitySetting>(
+        variant: ZsSegmentedVariant.inset,
+        label: s.settingsDensity,
+        identifier: 'settings-density',
+        segments: <ZsSegment<DensitySetting>>[
+          ZsSegment<DensitySetting>(value: DensitySetting.compact, label: s.settingsDensityCompact),
+          ZsSegment<DensitySetting>(value: DensitySetting.balanced, label: s.settingsDensityBalanced),
+          ZsSegment<DensitySetting>(value: DensitySetting.comfy, label: s.settingsDensityComfy),
+        ],
+        value: chosen,
+        onChanged: (density) => vm.updatePreferences((settings) => settings.copyWith.appearance(density: density)),
+      ),
+    );
+  }
+}
+
+/// The Zoom row: the zoom steps, actual size among them.
+class _ZoomRow extends StatelessWidget {
+  const _ZoomRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final int chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsZoom,
+      hint: s.settingsZoomHint,
+      child: ZsSelect<int>(
+        label: s.settingsZoom,
+        identifier: 'settings-zoom',
+        options: <ZsSelectEntry<int>>[
+          for (final int step in zoomSteps)
+            ZsSelectOption<int>(
+              value: step,
+              label: step == zoomActualSize ? s.settingsZoomActualSize : s.settingsZoomStep(step),
+            ),
+        ],
+        value: zoomStepOf(chosen),
+        onChanged: (zoom) => vm.updatePreferences((settings) => settings.copyWith.appearance(zoom: zoom)),
+      ),
+    );
+  }
+}
+
+/// The Accent colour row: macOS's accent or Zanshin's.
+class _AccentRow extends StatelessWidget {
+  const _AccentRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final AccentSource chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsAccent,
+      hint: s.settingsAccentHint,
+      child: ZsSegmented<AccentSource>(
+        variant: ZsSegmentedVariant.inset,
+        label: s.settingsAccent,
+        identifier: 'settings-accent',
+        segments: <ZsSegment<AccentSource>>[
+          ZsSegment<AccentSource>(value: AccentSource.followMacOS, label: s.settingsAccentMacOS),
+          ZsSegment<AccentSource>(value: AccentSource.zanshin, label: s.settingsAccentZanshin),
+        ],
+        value: chosen,
+        onChanged: (source) => vm.updatePreferences((settings) => settings.copyWith.appearance(accentSource: source)),
+      ),
+    );
+  }
+}
+
+/// The "Show tooltips after" row, [chosen] selected.
+class _TooltipShowRow extends StatelessWidget {
+  const _TooltipShowRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final int chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsTooltipShow,
+      hint: s.settingsTooltipShowHint,
+      child: ZsSelect<int>(
+        label: s.settingsTooltipShow,
+        identifier: 'settings-tooltip-show',
+        options: <ZsSelectEntry<int>>[
+          for (final int ms in _tooltipShowChoices)
+            ZsSelectOption<int>(
+              value: ms,
+              label: _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipShowMs),
+            ),
+        ],
+        value: chosen,
+        onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipShowMs: ms)),
+      ),
+    );
+  }
+}
+
+/// The "Hide tooltips after" row, [chosen] selected.
+class _TooltipHideRow extends StatelessWidget {
+  const _TooltipHideRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final int chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsTooltipHide,
+      hint: s.settingsTooltipHideHint,
+      child: ZsSelect<int>(
+        label: s.settingsTooltipHide,
+        identifier: 'settings-tooltip-hide',
+        options: <ZsSelectEntry<int>>[
+          for (final int ms in _tooltipHideChoices)
+            ZsSelectOption<int>(
+              value: ms,
+              label: ms == _tooltipHideNever
+                  ? s.settingsTooltipHideNever
+                  : _secondsLabel(s, ms, isDefault: ms == const AppearanceSettings().tooltipHideMs),
+            ),
+        ],
+        // Any value of 0 or less is Never (0).
+        value: math.max(_tooltipHideNever, chosen),
+        onChanged: (ms) => vm.updatePreferences((settings) => settings.copyWith.appearance(tooltipHideMs: ms)),
+      ),
+    );
+  }
+}
+
+/// Settings › General › Diffs: Layout, Code font and size, Whitespace, Changed words, jj's two
+/// `diff.color-words.*` numbers and the File list.
+class _DiffsGroup extends StatelessWidget {
+  const _DiffsGroup({required this.vm, required this.general});
+
+  final SettingsViewModel vm;
+  final GeneralSettings general;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsGroup(
+      title: s.settingsDiffs,
+      children: <Widget>[
+        _DiffLayoutRow(vm: vm, chosen: general.diffLayout),
+        _CodeFontRow(vm: vm, saved: general.codeFont),
+        _CodeSizeRow(vm: vm, saved: general.codeSize),
+        _DiffWhitespaceRow(vm: vm, chosen: general.diffWhitespace),
+        SettingsRow(
+          label: s.settingsDiffWordMarks,
+          hint: s.settingsDiffWordMarksHint,
+          child: ZsSwitch(
+            label: s.settingsDiffWordMarksSwitch,
+            identifier: 'settings-diff-marks',
+            value: general.diffWordMarks,
+            onChanged: (on) => vm.updatePreferences((settings) => settings.copyWith.general(diffWordMarks: on)),
+          ),
+        ),
+        _DiffNumberRow(
+          vm: vm,
+          configKey: SettingsKeys.diffInline,
+          label: s.settingsDiffInline,
+          hint: s.settingsDiffInlineHint,
+          identifier: 'settings-diff-inline',
+          fallback: 3,
+          min: -1,
+          fixed: const <int>[0, 1, 2, 3, 5],
+        ),
+        _DiffNumberRow(
+          vm: vm,
+          configKey: SettingsKeys.diffContext,
+          label: s.settingsDiffContext,
+          hint: s.settingsDiffContextHint,
+          identifier: 'settings-diff-context',
+          fallback: 3,
+          min: 0,
+          fixed: diffContextChoices,
+        ),
+        _DiffFileListRow(vm: vm, chosen: general.diffFileList),
+      ],
+    );
+  }
+}
+
+/// The diff Layout row: unified or side by side.
+class _DiffLayoutRow extends StatelessWidget {
+  const _DiffLayoutRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final DiffLayoutSetting chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsDiffLayout,
+      child: ZsSegmented<DiffLayoutSetting>(
+        variant: ZsSegmentedVariant.inset,
+        label: s.settingsDiffLayoutLabel,
+        identifier: 'settings-diff-layout',
+        segments: <ZsSegment<DiffLayoutSetting>>[
+          ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.unified, label: s.settingsDiffUnified),
+          ZsSegment<DiffLayoutSetting>(value: DiffLayoutSetting.sideBySide, label: s.settingsDiffSideBySide),
+        ],
+        value: chosen,
+        onChanged: (layout) => vm.updatePreferences((settings) => settings.copyWith.general(diffLayout: layout)),
+      ),
+    );
+  }
+}
+
+/// The diff Whitespace row.
+class _DiffWhitespaceRow extends StatelessWidget {
+  const _DiffWhitespaceRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final DiffWhitespaceSetting chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsDiffWhitespace,
+      child: ZsSelect<DiffWhitespaceSetting>(
+        label: s.settingsDiffWhitespace,
+        identifier: 'settings-diff-whitespace',
+        options: <ZsSelectEntry<DiffWhitespaceSetting>>[
+          for (final DiffWhitespaceSetting setting in DiffWhitespaceSetting.values)
+            ZsSelectOption<DiffWhitespaceSetting>(value: setting, label: diffWhitespaceLabel(s, setting)),
+        ],
+        value: chosen,
+        onChanged: (whitespace) =>
+            vm.updatePreferences((settings) => settings.copyWith.general(diffWhitespace: whitespace)),
+      ),
+    );
+  }
+}
+
+/// The inspector's File list row: flat or tree.
+class _DiffFileListRow extends StatelessWidget {
+  const _DiffFileListRow({required this.vm, required this.chosen});
+
+  final SettingsViewModel vm;
+  final DiffFileListSetting chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsDiffFileList,
+      child: ZsSegmented<DiffFileListSetting>(
+        variant: ZsSegmentedVariant.inset,
+        label: s.settingsDiffFileList,
+        identifier: 'settings-diff-file-list',
+        segments: <ZsSegment<DiffFileListSetting>>[
+          ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.flat, label: s.settingsDiffFileListFlat),
+          ZsSegment<DiffFileListSetting>(value: DiffFileListSetting.tree, label: s.settingsDiffFileListTree),
+        ],
+        value: chosen,
+        onChanged: (list) => vm.updatePreferences((settings) => settings.copyWith.general(diffFileList: list)),
+      ),
+    );
+  }
+}
+
+/// Settings › General › Identity: `user.name` and `user.email` at user scope.
+class _IdentityGroup extends StatelessWidget {
+  const _IdentityGroup({required this.vm});
+
+  final SettingsViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsGroup(
+      title: s.settingsIdentity,
+      children: <Widget>[
+        for (final (String key, String label, String id) in <(String, String, String)>[
+          (SettingsKeys.userName, s.settingsName, 'settings-user-name'),
+          (SettingsKeys.userEmail, s.settingsEmail, 'settings-user-email'),
+        ])
+          SettingsRow(
+            label: label,
+            hint: settingsSourceHint(s, vm.effective(key, project: false), ConfigValueSource.user),
+            configKey: key,
+            child: SizedBox(
+              width: 240,
+              child: SettingsTextField(
+                value: vm.stringValue(key, project: false),
+                label: label,
+                identifier: id,
+                error: vm.errors[key],
+                register: vm.registerFlush,
+                unregister: vm.unregisterFlush,
+                onCommit: (text) => vm.setConfig(ConfigScope.user, key, text),
+              ),
+            ),
+          ),
       ],
     );
   }

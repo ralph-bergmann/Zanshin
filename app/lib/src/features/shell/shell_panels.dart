@@ -52,8 +52,6 @@ class ShellPanels extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final metrics = ZsMetrics.of(context);
-    final ZsMotion motion = ZsMotion.of(context);
     final ShellRailItem? pinned = _railItem(items, controller.pinnedId);
     final bool panelShown = pinned != null && !layout.collapsed;
     final bool flyoutShown = pinned != null && layout.collapsed && controller.flyoutOpen;
@@ -72,73 +70,143 @@ class ShellPanels extends StatelessWidget {
         children: <Widget>[
           // Keyed: the edge comes and goes between the panel and the flyout (Story 11.3 review).
           if (panel != null)
-            Positioned(
+            _Panel(
               key: const ValueKey<String>('panel'),
-              left: metrics.chromeLeft,
-              top: metrics.chromeTop,
-              bottom: metrics.chromeInset,
-              width: layout.panelWidth,
-              child: ZsPresence(
-                open: panelShown,
-                exit: motion.durExitLg,
-                builder: (context, closing) => ShellPanelMotion(
-                  key: ValueKey<String>(panel.id),
-                  closing: closing,
-                  child: PinnedPanel(item: panel, onClose: controller.unpin),
-                ),
-              ),
+              item: panel,
+              open: panelShown,
+              controller: controller,
+              layout: layout,
             ),
-          if (panelShown)
-            Positioned(
-              key: const ValueKey<String>('panel-edge'),
-              left: metrics.chromeLeft + layout.panelWidth - (metrics.resizeHit - metrics.resizeHitOut),
-              top: metrics.chromeTop + metrics.radiusPanel,
-              bottom: metrics.chromeInset + metrics.radiusPanel,
-              width: metrics.resizeHit,
-              // Not a material: it fades with its group itself, its line and focus ring included (`ZsFade`).
-              child: Opacity(
-                opacity: ZsFade.of(context),
-                child: ZsResizeEdge(
-                  side: ZsResizeSide.right,
-                  value: layout.panelWidth,
-                  min: metrics.panelWMin,
-                  max: layout.panelMax,
-                  defaultValue: metrics.panelW,
-                  label: context.l10n.panelWidth,
-                  identifier: 'panel-edge',
-                  inert: controller.itemDragging,
-                  onChanged: (width) => controller.panelWidth = width,
-                  onChangeEnd: controller.commitPanelWidth,
-                  onDragStart: controller.edgeDragStarted,
-                  onDragEnd: controller.edgeDragEnded,
-                ),
-              ),
-            ),
+          if (panelShown) _PanelEdge(key: const ValueKey<String>('panel-edge'), controller: controller, layout: layout),
           if (flyout != null)
-            Positioned(
+            _Flyout(
               key: const ValueKey<String>('flyout'),
-              left: metrics.chromeLeft,
-              top: metrics.chromeTop,
-              bottom: metrics.chromeInset,
-              // The layout's panel width: while collapsed, the remembered width that leaves 320 of the window.
-              width: layout.panelWidth,
-              child: ZsPresence(
-                open: flyoutShown,
-                exit: motion.durExitLg,
-                builder: (context, closing) => TapRegion(
-                  groupId: railGroup,
-                  onTapOutside: (_) => controller.closeFlyout(),
-                  child: BackdropGroup(
-                    child: ShellPanelMotion(
-                      key: ValueKey<String>(flyout.id),
-                      closing: closing,
-                      child: PinnedPanel(item: flyout, onClose: controller.unpin, identifier: 'flyout'),
-                    ),
-                  ),
-                ),
-              ),
+              item: flyout,
+              open: flyoutShown,
+              controller: controller,
+              layout: layout,
+              railGroup: railGroup,
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The pinned [item]'s panel at the layout's panel width, shown while [open] and kept for its exit.
+class _Panel extends StatelessWidget {
+  const _Panel({
+    required this.item,
+    required this.open,
+    required this.controller,
+    required this.layout,
+    super.key,
+  });
+
+  final ShellRailItem item;
+  final bool open;
+  final ShellController controller;
+  final ShellLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      left: metrics.chromeLeft,
+      top: metrics.chromeTop,
+      bottom: metrics.chromeInset,
+      width: layout.panelWidth,
+      child: ZsPresence(
+        open: open,
+        exit: ZsMotion.of(context).durExitLg,
+        builder: (context, closing) => ShellPanelMotion(
+          key: ValueKey<String>(item.id),
+          closing: closing,
+          child: PinnedPanel(item: item, onClose: controller.unpin),
+        ),
+      ),
+    );
+  }
+}
+
+/// The pinned panel's resize edge on its right side.
+class _PanelEdge extends StatelessWidget {
+  const _PanelEdge({required this.controller, required this.layout, super.key});
+
+  final ShellController controller;
+  final ShellLayout layout;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      left: metrics.chromeLeft + layout.panelWidth - (metrics.resizeHit - metrics.resizeHitOut),
+      top: metrics.chromeTop + metrics.radiusPanel,
+      bottom: metrics.chromeInset + metrics.radiusPanel,
+      width: metrics.resizeHit,
+      // Not a material: it fades with its group itself, its line and focus ring included (`ZsFade`).
+      child: Opacity(
+        opacity: ZsFade.of(context),
+        child: ZsResizeEdge(
+          side: ZsResizeSide.right,
+          value: layout.panelWidth,
+          min: metrics.panelWMin,
+          max: layout.panelMax,
+          defaultValue: metrics.panelW,
+          label: context.l10n.panelWidth,
+          identifier: 'panel-edge',
+          inert: controller.itemDragging,
+          onChanged: (width) => controller.panelWidth = width,
+          onChangeEnd: controller.commitPanelWidth,
+          onDragStart: controller.edgeDragStarted,
+          onDragEnd: controller.edgeDragEnded,
+        ),
+      ),
+    );
+  }
+}
+
+/// The collapsed panel's flyout of [item] beside the rail, shown while [open] and kept for its exit; a tap outside it
+/// and the rail ([railGroup]) closes it.
+class _Flyout extends StatelessWidget {
+  const _Flyout({
+    required this.item,
+    required this.open,
+    required this.controller,
+    required this.layout,
+    required this.railGroup,
+    super.key,
+  });
+
+  final ShellRailItem item;
+  final bool open;
+  final ShellController controller;
+  final ShellLayout layout;
+  final Object railGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = ZsMetrics.of(context);
+    return Positioned(
+      left: metrics.chromeLeft,
+      top: metrics.chromeTop,
+      bottom: metrics.chromeInset,
+      // The layout's panel width: while collapsed, the remembered width that leaves 320 of the window.
+      width: layout.panelWidth,
+      child: ZsPresence(
+        open: open,
+        exit: ZsMotion.of(context).durExitLg,
+        builder: (context, closing) => TapRegion(
+          groupId: railGroup,
+          onTapOutside: (_) => controller.closeFlyout(),
+          child: BackdropGroup(
+            child: ShellPanelMotion(
+              key: ValueKey<String>(item.id),
+              closing: closing,
+              child: PinnedPanel(item: item, onClose: controller.unpin, identifier: 'flyout'),
+            ),
+          ),
+        ),
       ),
     );
   }

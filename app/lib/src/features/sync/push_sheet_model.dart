@@ -154,26 +154,14 @@ class PushSheetModel extends ChangeNotifier {
 
   /// The push the sheet would run.
   PushRequest get request {
-    final Set<PushAllow> needed = <PushAllow>{
-      for (final PushRowKey key in _rows)
-        if (sent(key)) ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
-      if (_changeOn) ...?changeRejection?.reasonKinds.map(PushAllow.of).nonNulls,
-    }.intersection(_allow);
+    final Set<PushAllow> needed = _neededAllows;
     final PushChangeTarget? target = change;
     final bool withChange = _changeOn && target != null;
     return PushRequest(
       remotes: _remotesArg,
       mode: _mode,
-      bookmarks: <String>[
-        if (_mode == PushMode.custom)
-          for (final PushRowKey key in _rows)
-            if (key.kind == PushRefKind.bookmark && _custom.contains(key)) key.name,
-      ],
-      tags: <String>[
-        if (_mode == PushMode.custom)
-          for (final PushRowKey key in _rows)
-            if (key.kind == PushRefKind.tag && _custom.contains(key)) key.name,
-      ],
+      bookmarks: _customNames(PushRefKind.bookmark),
+      tags: _customNames(PushRefKind.tag),
       changes: <String>[if (withChange && !named) target.rev],
       named: <String>[if (withChange && named) '${changeName.trim()}=${target.rev}'],
       allowEmptyDescription: needed.contains(PushAllow.emptyDescription),
@@ -231,6 +219,13 @@ class PushSheetModel extends ChangeNotifier {
   }
 
   bool get _busy => _phase != PushSheetPhase.ready || _fixing != null;
+
+  /// The allowed commit checks a sent row or the ticked change needs: the flags [request] writes.
+  Set<PushAllow> get _neededAllows => <PushAllow>{
+    for (final PushRowKey key in _rows)
+      if (sent(key)) ...?rejectionOf(key)?.reasonKinds.map(PushAllow.of).nonNulls,
+    if (_changeOn) ...?changeRejection?.reasonKinds.map(PushAllow.of).nonNulls,
+  }.intersection(_allow);
 
   List<String>? get _remotesArg => setEquals(_chosen.toSet(), _defaults.toSet()) ? null : _chosen;
 
@@ -550,45 +545,79 @@ class PushSheetModel extends ChangeNotifier {
     }
   }
 
+  /// The names of [kind]'s rows ticked by hand; none outside the custom mode.
+  List<String> _customNames(PushRefKind kind) => <String>[
+    if (_mode == PushMode.custom)
+      for (final PushRowKey key in _rows)
+        if (key.kind == kind && _custom.contains(key)) key.name,
+  ];
+
   Future<void> _replan() async {
     final int serial = ++_planSerial;
     _phase = PushSheetPhase.loading;
     _fixError = null;
     _notify();
-    final plans = <PushMode, GitPushResult>{};
-    ZanshinFfiException? planError;
-    GitPushResult? changePlan;
-    ZanshinFfiException? changeError;
+    ({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error}) modes = (
+      plans: <PushMode, GitPushResult>{},
+      error: null,
+    );
+    ({GitPushResult? plan, ZanshinFfiException? error}) changed = (plan: null, error: null);
     // No chosen remote but the defaults: jj resolves them and refuses when none exists.
     if (_chosen.isNotEmpty || _remotesArg == null) {
-      final base = PushRequest(remotes: _remotesArg, dryRun: true);
-      try {
-        final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
-          for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
-        ]);
-        for (var i = 0; i < _modes.length; i++) {
-          plans[_modes[i]] = results[i];
-        }
-      } on ZanshinFfiException catch (error) {
-        _log.warning('planning the push failed: ${error.code}');
-        planError = error;
-      }
-      final PushChangeTarget? target = change;
-      if (target != null) {
-        try {
-          changePlan = await _sync
-              .push(
-                PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true),
-              )
-              .result;
-        } on ZanshinFfiException catch (error) {
-          changeError = error;
-        }
-      }
+      modes = await _planModes();
+      changed = await _planChange();
     }
     if (serial != _planSerial || _disposed) {
       return;
     }
+    _applyPlans(modes.plans, planError: modes.error, changePlan: changed.plan, changeError: changed.error);
+    _checked = null;
+    _phase = PushSheetPhase.ready;
+    _changed();
+  }
+
+  /// The dry runs of the four bulk modes for the chosen remotes, or why they could not be read.
+  Future<({Map<PushMode, GitPushResult> plans, ZanshinFfiException? error})> _planModes() async {
+    final plans = <PushMode, GitPushResult>{};
+    final base = PushRequest(remotes: _remotesArg, dryRun: true);
+    try {
+      final List<GitPushResult> results = await Future.wait(<Future<GitPushResult>>[
+        for (final PushMode mode in _modes) _sync.push(base.inMode(mode)).result,
+      ]);
+      for (var i = 0; i < _modes.length; i++) {
+        plans[_modes[i]] = results[i];
+      }
+    } on ZanshinFfiException catch (error) {
+      _log.warning('planning the push failed: ${error.code}');
+      return (plans: plans, error: error);
+    }
+    return (plans: plans, error: null);
+  }
+
+  /// The change row's dry run, or why it could not be read; neither without a change row.
+  Future<({GitPushResult? plan, ZanshinFfiException? error})> _planChange() async {
+    final PushChangeTarget? target = change;
+    if (target == null) {
+      return (plan: null, error: null);
+    }
+    try {
+      final GitPushResult plan = await _sync
+          .push(PushRequest(remotes: _remotesArg, mode: PushMode.custom, changes: <String>[target.rev], dryRun: true))
+          .result;
+      return (plan: plan, error: null);
+    } on ZanshinFfiException catch (error) {
+      return (plan: null, error: error);
+    }
+  }
+
+  /// Takes the new [plans] and the change row's plan, and derives the rows from the plans; ticks of rows that left
+  /// go.
+  void _applyPlans(
+    Map<PushMode, GitPushResult> plans, {
+    required ZanshinFfiException? planError,
+    required GitPushResult? changePlan,
+    required ZanshinFfiException? changeError,
+  }) {
     _plans
       ..clear()
       ..addAll(plans);
@@ -603,9 +632,6 @@ class PushSheetModel extends ChangeNotifier {
             if (seen.add((kind: ref.kind, name: ref.name))) (kind: ref.kind, name: ref.name),
     ];
     _custom.removeWhere((key) => !seen.contains(key));
-    _checked = null;
-    _phase = PushSheetPhase.ready;
-    _changed();
   }
 
   Iterable<PushRef> _refsIn(GitPushResult? plan, PushRowKey key, {String? remote}) sync* {

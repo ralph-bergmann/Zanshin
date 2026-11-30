@@ -64,37 +64,22 @@ class ShellLayout {
     final double graph = metrics.graphMinW;
     final double withoutInspector = minimapWidth > 0 ? minimapWidth + _minimapGaps : metrics.chromeInset;
     double rightSide(double inspector) => inspectorOpen ? inspector + _inspectorGap : withoutInspector;
-    double need(double panel, double right) => railSide + panel + right + graph;
     // The inspector without a pinned panel beside it: everything left of it but the rail and 320 of graph.
     final double alone = math.min(ri, math.max(metrics.inspectorWMin, w - metrics.chromeLeft - _inspectorGap - graph));
 
-    var collapsed = false;
-    var panel = rp;
-    var inspector = alone;
-    if (pinned) {
-      final double minRight = inspectorOpen ? metrics.inspectorWMin + _inspectorGap : withoutInspector;
-      collapsed = wasCollapsed ? need(rp, minRight) > w : need(metrics.panelWMin, minRight) > w;
-      if (collapsed) {
-        // The flyout covers the graph: without a maximum width it leaves 320 of the window beside the rail, its gap
-        // and the inset (an open inspector is not subtracted).
-        panel = math.max(metrics.panelWMin, math.min(rp, w - railSide - metrics.chromeInset - graph));
-      } else {
-        if (!inspectorOpen) {
-          panel = math.min(rp, w - railSide - withoutInspector - graph);
-          inspector = ri;
-        } else if (need(rp, ri + _inspectorGap) <= w) {
-          inspector = ri;
-        } else {
-          final double shrunk = w - railSide - rp - _inspectorGap - graph;
-          if (shrunk >= metrics.inspectorWMin) {
-            inspector = shrunk;
-          } else {
-            inspector = metrics.inspectorWMin;
-            panel = w - railSide - metrics.inspectorWMin - _inspectorGap - graph;
-          }
-        }
-      }
-    }
+    final (:bool collapsed, :double panel, :double inspector) = pinned
+        ? _pinnedWidths(
+            windowWidth: w,
+            metrics: metrics,
+            inspectorOpen: inspectorOpen,
+            wasCollapsed: wasCollapsed,
+            rememberedPanel: rp,
+            rememberedInspector: ri,
+            alone: alone,
+            railSide: railSide,
+            withoutInspector: withoutInspector,
+          )
+        : (collapsed: false, panel: rp, inspector: alone);
     final bool showsPanel = pinned && !collapsed;
     final double left = showsPanel ? railSide + panel : metrics.chromeLeft;
     final double right = rightSide(inspector);
@@ -122,6 +107,60 @@ class ShellLayout {
   /// The minimap column's two 12 px gaps beside the card (DS ui_kits/desktop/app.jsx:6, :168, `MINI + EDGE`): 158
   /// with the 134 px card.
   static const double _minimapGaps = 24;
+
+  /// With a pinned panel: whether it collapses, and the effective panel and inspector widths by the collapse rule.
+  ///
+  /// [rememberedPanel] and [rememberedInspector] are already clamped to their minimums; [alone] is the inspector's
+  /// width without a panel beside it, [railSide] the rail column and its gap, [withoutInspector] the right side while
+  /// the inspector is closed.
+  static ({bool collapsed, double panel, double inspector}) _pinnedWidths({
+    required double windowWidth,
+    required ZsMetrics metrics,
+    required bool inspectorOpen,
+    required bool wasCollapsed,
+    required double rememberedPanel,
+    required double rememberedInspector,
+    required double alone,
+    required double railSide,
+    required double withoutInspector,
+  }) {
+    final double graph = metrics.graphMinW;
+    double need(double panel, double right) => railSide + panel + right + graph;
+    final double minRight = inspectorOpen ? metrics.inspectorWMin + _inspectorGap : withoutInspector;
+    final bool collapsed = wasCollapsed
+        ? need(rememberedPanel, minRight) > windowWidth
+        : need(metrics.panelWMin, minRight) > windowWidth;
+    if (collapsed) {
+      // The flyout covers the graph: without a maximum width it leaves 320 of the window beside the rail, its gap
+      // and the inset (an open inspector is not subtracted).
+      return (
+        collapsed: true,
+        panel: math.max(
+          metrics.panelWMin,
+          math.min(rememberedPanel, windowWidth - railSide - metrics.chromeInset - graph),
+        ),
+        inspector: alone,
+      );
+    }
+    if (!inspectorOpen) {
+      return (
+        collapsed: false,
+        panel: math.min(rememberedPanel, windowWidth - railSide - withoutInspector - graph),
+        inspector: rememberedInspector,
+      );
+    }
+    if (need(rememberedPanel, rememberedInspector + _inspectorGap) <= windowWidth) {
+      return (collapsed: false, panel: rememberedPanel, inspector: rememberedInspector);
+    }
+    final double shrunk = windowWidth - railSide - rememberedPanel - _inspectorGap - graph;
+    return shrunk >= metrics.inspectorWMin
+        ? (collapsed: false, panel: rememberedPanel, inspector: shrunk)
+        : (
+            collapsed: false,
+            panel: windowWidth - railSide - metrics.inspectorWMin - _inspectorGap - graph,
+            inspector: metrics.inspectorWMin,
+          );
+  }
 
   /// The pinned panel's effective width (its remembered width, clamped, while it is not pinned).
   final double panelWidth;

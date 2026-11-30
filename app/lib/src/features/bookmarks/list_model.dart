@@ -601,21 +601,7 @@ List<RefTreeRow> refTree(List<BookmarkRow> rows, {String filter = '', Set<String
     folder.leaves.add((index: i, label: last.isEmpty ? name : last));
   }
   final out = <RefTreeRow>[];
-  void walk(_Folder folder, int depth) {
-    for (final String name in folder.folders.keys.toList()..sort()) {
-      final _Folder child = folder.folders[name]!;
-      final bool open = query.isNotEmpty || !collapsed.contains(child.path);
-      out.add(RefFolderRow(path: child.path, name: '$name/', open: open, depth: depth));
-      if (open) {
-        walk(child, depth + 1);
-      }
-    }
-    for (final (:int index, :String label) in folder.leaves) {
-      out.add(RefLeafRow(row: rows[index], index: index, label: label, depth: depth));
-    }
-  }
-
-  walk(root, 0);
+  _walkFolder(out, root, 0, rows: rows, filtered: query.isNotEmpty, collapsed: collapsed);
   return out;
 }
 
@@ -636,51 +622,11 @@ class _Folder {
   List<Bookmark> rows, {
   required bool divergent,
 }) {
-  final String name = bookmark.name;
   switch (bookmark.kind) {
     case LocalBookmark():
-      if (bookmark.target == null) {
-        return (BookmarkRowState.deleted, null, null);
-      }
-      if (bookmark.conflicted) {
-        return (BookmarkRowState.conflicted, null, null);
-      }
-      if (divergent) {
-        return (BookmarkRowState.divergent, null, null);
-      }
-      final Bookmark? tracked = rows
-          .where((r) => r.name == name && r.kind is RemoteBookmark && (r.kind as RemoteBookmark).tracked)
-          .firstOrNull;
-      if (tracked == null) {
-        return (BookmarkRowState.local, null, null);
-      }
-      final remote = tracked.kind as RemoteBookmark;
-      if (bookmark.synced) {
-        return (BookmarkRowState.synced, null, remote.remoteName);
-      }
-      if (tracked.target == null) {
-        return (BookmarkRowState.notPushed, null, remote.remoteName);
-      }
-      // The remote's `behind` is what the local bookmark has more.
-      return _arrows(up: remote.behind, down: remote.ahead, other: remote.remoteName);
+      return _localRowState(bookmark, rows, divergent: divergent);
     case RemoteBookmark(:final bool tracked):
-      if (bookmark.target == null) {
-        return (BookmarkRowState.notCreated, null, null);
-      }
-      if (bookmark.conflicted) {
-        return (BookmarkRowState.conflicted, null, null);
-      }
-      if (divergent) {
-        return (BookmarkRowState.divergent, null, null);
-      }
-      if (!tracked) {
-        return (BookmarkRowState.remote, null, null);
-      }
-      if (bookmark.synced) {
-        return (BookmarkRowState.synced, null, name);
-      }
-      final remote = bookmark.kind as RemoteBookmark;
-      return _arrows(up: remote.ahead, down: remote.behind, other: name);
+      return _remoteRowState(bookmark, tracked: tracked, divergent: divergent);
   }
 }
 
@@ -701,3 +647,81 @@ class _Folder {
 }
 
 String _count(RefDistance distance) => distance.upper == null ? '${distance.lower}+' : '${distance.lower}';
+
+/// [bookmarkRowState] of the local [bookmark], compared with its tracked remote among [rows].
+(BookmarkRowState, String?, String?) _localRowState(Bookmark bookmark, List<Bookmark> rows, {required bool divergent}) {
+  final String name = bookmark.name;
+  if (bookmark.target == null) {
+    return (BookmarkRowState.deleted, null, null);
+  }
+  if (bookmark.conflicted) {
+    return (BookmarkRowState.conflicted, null, null);
+  }
+  if (divergent) {
+    return (BookmarkRowState.divergent, null, null);
+  }
+  final Bookmark? tracked = rows
+      .where((r) => r.name == name && r.kind is RemoteBookmark && (r.kind as RemoteBookmark).tracked)
+      .firstOrNull;
+  if (tracked == null) {
+    return (BookmarkRowState.local, null, null);
+  }
+  final remote = tracked.kind as RemoteBookmark;
+  if (bookmark.synced) {
+    return (BookmarkRowState.synced, null, remote.remoteName);
+  }
+  if (tracked.target == null) {
+    return (BookmarkRowState.notPushed, null, remote.remoteName);
+  }
+  // The remote's `behind` is what the local bookmark has more.
+  return _arrows(up: remote.behind, down: remote.ahead, other: remote.remoteName);
+}
+
+/// [bookmarkRowState] of the remote [bookmark], [tracked] or not.
+(BookmarkRowState, String?, String?) _remoteRowState(
+  Bookmark bookmark, {
+  required bool tracked,
+  required bool divergent,
+}) {
+  final String name = bookmark.name;
+  if (bookmark.target == null) {
+    return (BookmarkRowState.notCreated, null, null);
+  }
+  if (bookmark.conflicted) {
+    return (BookmarkRowState.conflicted, null, null);
+  }
+  if (divergent) {
+    return (BookmarkRowState.divergent, null, null);
+  }
+  if (!tracked) {
+    return (BookmarkRowState.remote, null, null);
+  }
+  if (bookmark.synced) {
+    return (BookmarkRowState.synced, null, name);
+  }
+  final remote = bookmark.kind as RemoteBookmark;
+  return _arrows(up: remote.ahead, down: remote.behind, other: name);
+}
+
+/// Adds [folder]'s rows at [depth] to [out]: its folders first (by name), each followed by its own rows while open
+/// (always while [filtered], else unless [collapsed] holds its path), then its leaves among [rows].
+void _walkFolder(
+  List<RefTreeRow> out,
+  _Folder folder,
+  int depth, {
+  required List<BookmarkRow> rows,
+  required bool filtered,
+  required Set<String> collapsed,
+}) {
+  for (final String name in folder.folders.keys.toList()..sort()) {
+    final _Folder child = folder.folders[name]!;
+    final bool open = filtered || !collapsed.contains(child.path);
+    out.add(RefFolderRow(path: child.path, name: '$name/', open: open, depth: depth));
+    if (open) {
+      _walkFolder(out, child, depth + 1, rows: rows, filtered: filtered, collapsed: collapsed);
+    }
+  }
+  for (final (:int index, :String label) in folder.leaves) {
+    out.add(RefLeafRow(row: rows[index], index: index, label: label, depth: depth));
+  }
+}

@@ -118,53 +118,14 @@ List<TreeSliverNode<ProjectsItem>> projectsTree(
   String query = '',
   ProjectsNewGroupItem? newGroup,
 }) {
-  final known = <String>{for (final ProjectGroup group in registry.groups) group.id};
-  String? parentOf(String? id) => id != null && known.contains(id) ? id : null;
-  final members = <String?, List<(int, int, Object)>>{};
-  for (final ProjectGroup group in registry.groups) {
-    (members[parentOf(group.parent)] ??= <(int, int, Object)>[]).add((group.order, 0, group));
-  }
-  for (final ProjectEntry project in registry.projects) {
-    (members[parentOf(project.group)] ??= <(int, int, Object)>[]).add((project.order, 1, project));
-  }
-  for (final List<(int, int, Object)> list in members.values) {
-    list.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
-  }
-  final bool searching = query.trim().isNotEmpty;
-  final visited = <String>{};
-
-  List<TreeSliverNode<ProjectsItem>> build(String? parent, {required bool all}) {
-    final nodes = <TreeSliverNode<ProjectsItem>>[];
-    for (final (_, _, Object member) in members[parent] ?? const <(int, int, Object)>[]) {
-      switch (member) {
-        case final ProjectGroup group when visited.add(group.id):
-          final bool keepAll = all || (searching && groupMatches(group, query));
-          final List<TreeSliverNode<ProjectsItem>> children = build(group.id, all: keepAll);
-          final adding = newGroup?.parent == group.id;
-          if (searching && !keepAll && children.isEmpty && !adding) {
-            continue;
-          }
-          final int projects = members[group.id]?.where((m) => m.$3 is ProjectEntry).length ?? 0;
-          final int groups = members[group.id]?.where((m) => m.$3 is ProjectGroup).length ?? 0;
-          final bool expanded = searching || adding || !collapsed.contains(group.id);
-          nodes.add(
-            TreeSliverNode<ProjectsItem>(
-              ProjectsGroupItem(group, projects: projects, groups: groups, expanded: expanded),
-              children: <TreeSliverNode<ProjectsItem>>[...children, if (adding) TreeSliverNode(newGroup!)],
-              expanded: expanded,
-            ),
-          );
-        case final ProjectEntry project when all || !searching || projectMatches(project, query):
-          nodes.add(TreeSliverNode<ProjectsItem>(ProjectsProjectItem(project)));
-        default:
-          break;
-      }
-    }
-    return nodes;
-  }
-
+  final tree = _ProjectsTreeBuilder(
+    members: _membersByParent(registry),
+    collapsed: collapsed,
+    query: query,
+    newGroup: newGroup,
+  );
   return <TreeSliverNode<ProjectsItem>>[
-    ...build(null, all: false),
+    ...tree.nodes(null, all: false),
     if (newGroup != null && newGroup.parent == null) TreeSliverNode<ProjectsItem>(newGroup),
   ];
 }
@@ -247,3 +208,81 @@ String? cloneDestinationFor(String source) {
 
 /// [value] quoted for a POSIX shell: in single quotes, a single quote inside written `'\''`.
 String shellQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
+
+/// [registry]'s groups and projects by parent group id, each list sorted by its members' `order` with groups before
+/// projects on a tie; a member whose parent is not in the registry sits at the top level (null).
+Map<String?, List<(int, int, Object)>> _membersByParent(ProjectsSettings registry) {
+  final known = <String>{for (final ProjectGroup group in registry.groups) group.id};
+  String? parentOf(String? id) => id != null && known.contains(id) ? id : null;
+  final members = <String?, List<(int, int, Object)>>{};
+  for (final ProjectGroup group in registry.groups) {
+    (members[parentOf(group.parent)] ??= <(int, int, Object)>[]).add((group.order, 0, group));
+  }
+  for (final ProjectEntry project in registry.projects) {
+    (members[parentOf(project.group)] ??= <(int, int, Object)>[]).add((project.order, 1, project));
+  }
+  for (final List<(int, int, Object)> list in members.values) {
+    list.sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));
+  }
+  return members;
+}
+
+/// Builds [projectsTree]'s nodes from [members]; each group is built once, so a cycle in the registry ends.
+class _ProjectsTreeBuilder {
+  _ProjectsTreeBuilder({required this.members, required this.collapsed, required this.query, required this.newGroup})
+    : searching = query.trim().isNotEmpty;
+
+  /// The members by parent group id, from [_membersByParent].
+  final Map<String?, List<(int, int, Object)>> members;
+
+  /// The ids of the collapsed groups.
+  final Set<String> collapsed;
+
+  /// The search query.
+  final String query;
+
+  /// The field naming a new group, or null.
+  final ProjectsNewGroupItem? newGroup;
+
+  /// Whether [query] filters the rows.
+  final bool searching;
+
+  /// The groups built so far.
+  final _visited = <String>{};
+
+  /// The nodes of [parent]'s members (the top level when null); [all] keeps every one of them.
+  List<TreeSliverNode<ProjectsItem>> nodes(String? parent, {required bool all}) {
+    final built = <TreeSliverNode<ProjectsItem>>[];
+    for (final (_, _, Object member) in members[parent] ?? const <(int, int, Object)>[]) {
+      switch (member) {
+        case final ProjectGroup group when _visited.add(group.id):
+          if (_groupNode(group, all: all) case final TreeSliverNode<ProjectsItem> node) {
+            built.add(node);
+          }
+        case final ProjectEntry project when all || !searching || projectMatches(project, query):
+          built.add(TreeSliverNode<ProjectsItem>(ProjectsProjectItem(project)));
+        default:
+          break;
+      }
+    }
+    return built;
+  }
+
+  /// [group]'s node with its subtree, or null when a search leaves nothing of it; [all] keeps its whole subtree.
+  TreeSliverNode<ProjectsItem>? _groupNode(ProjectGroup group, {required bool all}) {
+    final bool keepAll = all || (searching && groupMatches(group, query));
+    final List<TreeSliverNode<ProjectsItem>> children = nodes(group.id, all: keepAll);
+    final adding = newGroup?.parent == group.id;
+    if (searching && !keepAll && children.isEmpty && !adding) {
+      return null;
+    }
+    final int projects = members[group.id]?.where((m) => m.$3 is ProjectEntry).length ?? 0;
+    final int groups = members[group.id]?.where((m) => m.$3 is ProjectGroup).length ?? 0;
+    final bool expanded = searching || adding || !collapsed.contains(group.id);
+    return TreeSliverNode<ProjectsItem>(
+      ProjectsGroupItem(group, projects: projects, groups: groups, expanded: expanded),
+      children: <TreeSliverNode<ProjectsItem>>[...children, if (adding) TreeSliverNode(newGroup!)],
+      expanded: expanded,
+    );
+  }
+}

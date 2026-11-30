@@ -119,126 +119,280 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge(<Listenable>[widget.state, widget.viewModel, controller]),
-    builder: (context, _) {
-      final AppLocalizations s = context.l10n;
-      final SettingsWindowState state = widget.state;
-      final SettingsViewModel vm = widget.viewModel;
-      final String? project = vm.projectName;
-      final bool onProject = state.tab == SettingsTab.project && project != null;
-      final onConfig = state.page == SettingsPage.configFile;
-      final bool onPage = onProject && state.page == SettingsPage.immutableCommits;
-      final String title = onConfig
-          ? s.settingsConfigTitle
-          : !onProject
-          ? s.settingsTabGeneral
-          : onPage
-          ? s.settingsImmutableTitle
-          : project;
-      final Widget content = onConfig
-          ? widget.configFilePages.create(
+    builder: (context, _) => _SettingsContent(window: widget, controller: controller, scroll: _scroll),
+  );
+}
+
+/// The window's title: the Config file page's, "General", the Immutable commits page's or the [project]'s name (the
+/// open project's while its tab shows, else null).
+String _windowTitle(AppLocalizations s, {required bool onConfig, required bool onPage, required String? project}) =>
+    onConfig
+    ? s.settingsConfigTitle
+    : project == null
+    ? s.settingsTabGeneral
+    : onPage
+    ? s.settingsImmutableTitle
+    : project;
+
+/// The window's content for its tab and page: the title, the scaffold with the shown page, and the sheets over it.
+class _SettingsContent extends StatelessWidget {
+  const _SettingsContent({required this.window, required this.controller, required this.scroll});
+
+  final SettingsWindow window;
+  final SettingsWindowController controller;
+
+  /// The body's scroll position, owned by the content's state.
+  final ScrollController scroll;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final SettingsWindowState state = window.state;
+    final SettingsViewModel vm = window.viewModel;
+    final String? project = vm.projectName;
+    final bool onProject = state.tab == SettingsTab.project && project != null;
+    final onConfig = state.page == SettingsPage.configFile;
+    final bool onPage = onProject && state.page == SettingsPage.immutableCommits;
+    final String? tabProject = onProject ? project : null;
+    final String title = _windowTitle(s, onConfig: onConfig, onPage: onPage, project: tabProject);
+    final String? filePath = onProject ? vm.repoPath : vm.userPath;
+    // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
+    // writes into the new project's config. The controller starts the page's choices in the view model over on
+    // the same key.
+    final Widget page = KeyedSubtree(
+      key: ValueKey<Object>(controller._pageShown),
+      child: _TabContent(window: window, project: tabProject, onConfig: onConfig, onPage: onPage),
+    );
+    return ProjectWindowTitle(
+      title: title,
+      child: Semantics(
+        identifier: 'settings-window',
+        container: true,
+        child: KeyedSubtree(
+          key: const ValueKey<String>('settings-window'),
+          child: NaturalHeight(
+            measuring: controller.measuring,
+            onHeight: controller.contentHeight,
+            child: _SettingsStack(
+              controller: controller,
               vm: vm,
-              scope: onProject ? ConfigScope.repo : ConfigScope.user,
-              back: onProject ? project : s.settingsTabGeneral,
-              onBack: state.closePage,
-              onEditing: (editing) => state.editing = editing,
-            )
-          : !onProject
-          ? widget.generalTabs.create(vm: vm)
-          : onPage
-          ? widget.immutablePages.create(vm: vm, project: project, onBack: state.closePage)
-          : widget.projectTabs.create(vm: vm, onImmutableCommits: () => state.openPage(SettingsPage.immutableCommits));
-      final String? removing = vm.removing;
-      final _Discard? asking = controller._asking;
-      final String? filePath = onProject ? vm.repoPath : vm.userPath;
-      // Until the user resizes the window its height follows the tab; afterwards the body fills it.
-      final bool following = controller.following;
-      // Keyed by the project too: a switch disposes the old project's fields, pending edits included, so none
-      // writes into the new project's config. The controller starts the page's choices in the view model over on
-      // the same key.
-      final Widget page = KeyedSubtree(key: ValueKey<Object>(controller._pageShown), child: content);
-      return ProjectWindowTitle(
-        title: title,
-        child: Semantics(
-          identifier: 'settings-window',
-          container: true,
-          child: KeyedSubtree(
-            key: const ValueKey<String>('settings-window'),
-            child: NaturalHeight(
-              measuring: controller.measuring,
-              onHeight: controller.contentHeight,
-              child: Stack(
-                children: <Widget>[
-                  ZsWindowScaffold(
-                    title: title,
-                    titleHidden: true,
-                    align: ZsWindowHeaderAlign.center,
-                    header: <Widget>[
-                      ZsSegmented<SettingsTab>(
-                        variant: ZsSegmentedVariant.tabs,
-                        label: s.settingsTabsLabel,
-                        identifier: 'settings-tabs',
-                        segments: <ZsSegment<SettingsTab>>[
-                          ZsSegment<SettingsTab>(
-                            value: SettingsTab.general,
-                            label: s.settingsTabGeneral,
-                            icon: ZI.settings,
-                          ),
-                          ZsSegment<SettingsTab>(
-                            value: SettingsTab.project,
-                            label: project ?? s.settingsTabProject,
-                            leading: const ZsNamiMark(size: 14),
-                            disabledReason: state.projectOpen ? null : s.settingsOpenProjectFirst,
-                          ),
-                        ],
-                        value: onProject ? SettingsTab.project : SettingsTab.general,
-                        onChanged: state.selectTab,
-                      ),
-                    ],
-                    body: Column(
-                      mainAxisSize: following ? MainAxisSize.min : MainAxisSize.max,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: <Widget>[
-                        _ScopeLine(
-                          lead: onProject ? s.settingsScopeProject(project) : s.settingsScopeGeneral,
-                          path: filePath,
-                          onEdit: onConfig ? null : () => state.openPage(SettingsPage.configFile),
-                        ),
-                        // The config page takes the window's height and scrolls inside its editor.
-                        if (onConfig)
-                          Expanded(
-                            child: Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 18), child: page),
-                          )
-                        else
-                          Flexible(
-                            fit: following ? FlexFit.loose : FlexFit.tight,
-                            child: ZsScrollArea(
-                              controller: _scroll,
-                              child: SingleChildScrollView(
-                                controller: _scroll,
-                                padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
-                                child: page,
-                              ),
-                            ),
-                          ),
-                        const _Footer(),
-                      ],
-                    ),
-                  ),
-                  if (removing != null)
-                    Positioned.fill(
-                      child: _RemoveSheet(vm: vm, name: removing),
-                    ),
-                  if (asking != null)
-                    Positioned.fill(
-                      child: _DiscardSheet(controller: controller, asking: asking, path: filePath),
-                    ),
-                ],
-              ),
+              state: state,
+              title: title,
+              project: project,
+              onProject: onProject,
+              lead: onProject ? s.settingsScopeProject(project) : s.settingsScopeGeneral,
+              path: filePath,
+              onConfig: onConfig,
+              scroll: scroll,
+              page: page,
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The shown page: the Config file page, the General tab, the Immutable commits page or the Project tab.
+class _TabContent extends StatelessWidget {
+  const _TabContent({required this.window, required this.project, required this.onConfig, required this.onPage});
+
+  final SettingsWindow window;
+
+  /// The open project's name while its tab shows, else null.
+  final String? project;
+  final bool onConfig;
+
+  /// Whether the Project tab shows the Immutable commits page.
+  final bool onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    final SettingsWindowState state = window.state;
+    final SettingsViewModel vm = window.viewModel;
+    final String? project = this.project;
+    if (onConfig) {
+      return window.configFilePages.create(
+        vm: vm,
+        scope: project != null ? ConfigScope.repo : ConfigScope.user,
+        back: project ?? context.l10n.settingsTabGeneral,
+        onBack: state.closePage,
+        onEditing: (editing) => state.editing = editing,
       );
-    },
+    }
+    if (project == null) {
+      return window.generalTabs.create(vm: vm);
+    }
+    return onPage
+        ? window.immutablePages.create(vm: vm, project: project, onBack: state.closePage)
+        : window.projectTabs.create(vm: vm, onImmutableCommits: () => state.openPage(SettingsPage.immutableCommits));
+  }
+}
+
+/// The scaffold with the tabs and the body, and the Remove or Discard sheet over it while one asks.
+class _SettingsStack extends StatelessWidget {
+  const _SettingsStack({
+    required this.controller,
+    required this.vm,
+    required this.state,
+    required this.title,
+    required this.project,
+    required this.onProject,
+    required this.lead,
+    required this.path,
+    required this.onConfig,
+    required this.scroll,
+    required this.page,
+  });
+
+  final SettingsWindowController controller;
+  final SettingsViewModel vm;
+  final SettingsWindowState state;
+  final String title;
+
+  /// The open project's name, or null.
+  final String? project;
+
+  /// Whether the Project tab shows.
+  final bool onProject;
+
+  /// The scope line's words before the path.
+  final String lead;
+
+  /// The tab's config file, or null while unknown.
+  final String? path;
+  final bool onConfig;
+  final ScrollController scroll;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? removing = vm.removing;
+    final _Discard? asking = controller._asking;
+    return Stack(
+      children: <Widget>[
+        ZsWindowScaffold(
+          title: title,
+          titleHidden: true,
+          align: ZsWindowHeaderAlign.center,
+          header: <Widget>[_SettingsTabs(state: state, project: project, onProject: onProject)],
+          body: _SettingsBody(
+            state: state,
+            lead: lead,
+            path: path,
+            onConfig: onConfig,
+            // Until the user resizes the window its height follows the tab; afterwards the body fills it.
+            following: controller.following,
+            scroll: scroll,
+            page: page,
+          ),
+        ),
+        if (removing != null)
+          Positioned.fill(
+            child: _RemoveSheet(vm: vm, name: removing),
+          ),
+        if (asking != null)
+          Positioned.fill(
+            child: _DiscardSheet(controller: controller, asking: asking, path: path),
+          ),
+      ],
+    );
+  }
+}
+
+/// The header's tabs `[⚙ General | <project>]`; Project is off with "Open a project first" while none is open.
+class _SettingsTabs extends StatelessWidget {
+  const _SettingsTabs({required this.state, required this.project, required this.onProject});
+
+  final SettingsWindowState state;
+
+  /// The open project's name, or null.
+  final String? project;
+
+  /// Whether the Project tab shows.
+  final bool onProject;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return ZsSegmented<SettingsTab>(
+      variant: ZsSegmentedVariant.tabs,
+      label: s.settingsTabsLabel,
+      identifier: 'settings-tabs',
+      segments: <ZsSegment<SettingsTab>>[
+        ZsSegment<SettingsTab>(
+          value: SettingsTab.general,
+          label: s.settingsTabGeneral,
+          icon: ZI.settings,
+        ),
+        ZsSegment<SettingsTab>(
+          value: SettingsTab.project,
+          label: project ?? s.settingsTabProject,
+          leading: const ZsNamiMark(size: 14),
+          disabledReason: state.projectOpen ? null : s.settingsOpenProjectFirst,
+        ),
+      ],
+      value: onProject ? SettingsTab.project : SettingsTab.general,
+      onChanged: state.selectTab,
+    );
+  }
+}
+
+/// The body: the scope line, the [page] — filling the window on the Config file page, else scrolling — and the footer.
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody({
+    required this.state,
+    required this.lead,
+    required this.path,
+    required this.onConfig,
+    required this.following,
+    required this.scroll,
+    required this.page,
+  });
+
+  final SettingsWindowState state;
+
+  /// The scope line's words before the path.
+  final String lead;
+
+  /// The tab's config file, or null while unknown.
+  final String? path;
+  final bool onConfig;
+
+  /// Whether the window's height follows the tab.
+  final bool following;
+  final ScrollController scroll;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: following ? MainAxisSize.min : MainAxisSize.max,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      _ScopeLine(
+        lead: lead,
+        path: path,
+        onEdit: onConfig ? null : () => state.openPage(SettingsPage.configFile),
+      ),
+      // The config page takes the window's height and scrolls inside its editor.
+      if (onConfig)
+        Expanded(
+          child: Padding(padding: const EdgeInsets.fromLTRB(24, 12, 24, 18), child: page),
+        )
+      else
+        Flexible(
+          fit: following ? FlexFit.loose : FlexFit.tight,
+          child: ZsScrollArea(
+            controller: scroll,
+            child: SingleChildScrollView(
+              controller: scroll,
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 18),
+              child: page,
+            ),
+          ),
+        ),
+      const _Footer(),
+    ],
   );
 }
 

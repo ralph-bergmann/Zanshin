@@ -525,25 +525,19 @@ class _Bar extends StatelessWidget {
                 ),
               ),
               if (page.dirty)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: <Widget>[
-                    DecoratedBox(
-                      decoration: BoxDecoration(color: colors.gold, shape: BoxShape.circle),
-                      child: const SizedBox.square(dimension: 6),
-                    ),
-                    Text(s.settingsConfigEdited, style: state),
-                  ],
+                _BarState(
+                  mark: DecoratedBox(
+                    decoration: BoxDecoration(color: colors.gold, shape: BoxShape.circle),
+                    child: const SizedBox.square(dimension: 6),
+                  ),
+                  label: s.settingsConfigEdited,
+                  style: state,
                 )
               else if (page.justSaved)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 4,
-                  children: <Widget>[
-                    ZanshinIcon(ZI.check, size: ZsIconSize.xs, color: colors.textDim),
-                    Text(s.settingsConfigSaved, style: state),
-                  ],
+                _BarState(
+                  mark: ZanshinIcon(ZI.check, size: ZsIconSize.xs, color: colors.textDim),
+                  label: s.settingsConfigSaved,
+                  style: state,
                 ),
             ],
           ),
@@ -551,6 +545,30 @@ class _Bar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The file's state in the bar: its [mark], then its [label].
+class _BarState extends StatelessWidget {
+  const _BarState({required this.mark, required this.label, required this.style});
+
+  /// The state's dot or icon.
+  final Widget mark;
+
+  /// The state's text.
+  final String label;
+
+  /// The style of [label].
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 4,
+    children: <Widget>[
+      mark,
+      Text(label, style: style),
+    ],
+  );
 }
 
 /// The changed-on-disk notice with Reload.
@@ -594,139 +612,244 @@ class _Notice extends StatelessWidget {
 class _Editor extends StatelessWidget {
   const _Editor({required this.page});
 
-  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
-  static const double _minGutter = 44;
-
   final _ConfigFilePageController page;
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final TextStyle code = CodeStyleScope.of(context);
     final TextStyle style = code.copyWith(color: colors.text);
     final strut = StrutStyle.fromTextStyle(code, forceStrutHeight: true);
     final _ConfigEditingController controller = page.text;
     final String text = controller.text;
-    final int lines = '\n'.allMatches(text).length + 1;
     final TextRange? marked = page.markedRange;
     final int? errorLine = marked == null ? null : page.parse?.line;
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
     controller.mark = marked;
     final TextStyle gutter = style.copyWith(color: colors.textFaint);
     return LayoutBuilder(
-      builder: (context, box) {
-        // No wrapping: the editor is as wide as its longest line (the padding and the caret beside it).
-        final painter = TextPainter(
-          text: TextSpan(text: text, style: style),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-          strutStyle: strut,
-        )..layout();
-        final double textWidth = painter.width;
-        painter.dispose();
-        final numbers = TextPainter(
-          text: TextSpan(text: '0' * '$lines'.length, style: gutter),
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        // The numbers' 10 px right padding and as much room on their left, so wide numbers keep off the well's edge.
-        final double gutterWidth = math.max(_minGutter, numbers.width.ceilToDouble() + 20);
-        numbers.dispose();
-        final double width = math.max(box.maxWidth - gutterWidth, textWidth + 24 + 4);
-        return Stack(
-          children: <Widget>[
-            ZsScrollArea(
-              controller: page.vertical,
-              horizontalController: page.horizontal,
-              child: SingleChildScrollView(
-                controller: page.vertical,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    SizedBox(
-                      width: gutterWidth,
-                      child: ExcludeSemantics(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
-                          child: Text.rich(
-                            TextSpan(
-                              children: <InlineSpan>[
-                                for (var line = 1; line <= lines; line++)
-                                  TextSpan(
-                                    text: line == lines ? '$line' : '$line\n',
-                                    style: line == errorLine
-                                        ? TextStyle(
-                                            color: colors.rem,
-                                            fontWeight: FontWeight.w600,
-                                            fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                                          )
-                                        : null,
-                                  ),
-                              ],
-                            ),
-                            textAlign: TextAlign.right,
-                            style: gutter,
-                            strutStyle: strut,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        controller: page.horizontal,
-                        scrollDirection: Axis.horizontal,
-                        child: SizedBox(
-                          width: width,
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(minHeight: box.maxHeight),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                              child: Semantics(
-                                identifier: 'settings-config-editor',
-                                label: s.settingsConfigEditorLabel(page.path ?? ''),
-                                child: Material(
-                                  type: MaterialType.transparency,
-                                  child: TextField(
-                                    controller: controller,
-                                    focusNode: page.focus,
-                                    decoration: null,
-                                    style: style,
-                                    strutStyle: strut,
-                                    maxLines: null,
-                                    keyboardType: TextInputType.multiline,
-                                    textInputAction: TextInputAction.newline,
-                                    autocorrect: false,
-                                    enableSuggestions: false,
-                                    smartDashesType: SmartDashesType.disabled,
-                                    smartQuotesType: SmartQuotesType.disabled,
-                                    cursorColor: colors.text,
-                                    undoController: page.undo,
-                                    // The DS text menu (TextField.prompt.md:11) at the pointer.
-                                    contextMenuBuilder: (context, state) =>
-                                        zsTextContextMenu(context, state, page.undo),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+      builder: (context, box) => _EditorLayout(
+        page: page,
+        box: box,
+        text: text,
+        errorLine: errorLine,
+        style: style,
+        gutter: gutter,
+        strut: strut,
+      ),
+    );
+  }
+}
+
+/// The editor laid out in its [box]: the gutter beside the editor, as wide as its longest line, both scrolling.
+class _EditorLayout extends StatelessWidget {
+  const _EditorLayout({
+    required this.page,
+    required this.box,
+    required this.text,
+    required this.errorLine,
+    required this.style,
+    required this.gutter,
+    required this.strut,
+  });
+
+  /// The gutter's least width (DS settings.css:105); a large code size widens it to fit the numbers.
+  static const double _minGutter = 44;
+
+  final _ConfigFilePageController page;
+
+  /// The room the editor gets.
+  final BoxConstraints box;
+
+  /// The draft's text.
+  final String text;
+
+  /// The gutter number jj's refusal marks, or null.
+  final int? errorLine;
+
+  /// The editor's text style.
+  final TextStyle style;
+
+  /// The gutter's text style.
+  final TextStyle gutter;
+
+  /// The line height the gutter and the editor share.
+  final StrutStyle strut;
+
+  @override
+  Widget build(BuildContext context) {
+    final int lines = '\n'.allMatches(text).length + 1;
+    // No wrapping: the editor is as wide as its longest line (the padding and the caret beside it).
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      strutStyle: strut,
+    )..layout();
+    final double textWidth = painter.width;
+    painter.dispose();
+    final numbers = TextPainter(
+      text: TextSpan(text: '0' * '$lines'.length, style: gutter),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    // The numbers' 10 px right padding and as much room on their left, so wide numbers keep off the well's edge.
+    final double gutterWidth = math.max(_minGutter, numbers.width.ceilToDouble() + 20);
+    numbers.dispose();
+    final double width = math.max(box.maxWidth - gutterWidth, textWidth + 24 + 4);
+    return Stack(
+      children: <Widget>[
+        ZsScrollArea(
+          controller: page.vertical,
+          horizontalController: page.horizontal,
+          child: SingleChildScrollView(
+            controller: page.vertical,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _Gutter(width: gutterWidth, lines: lines, errorLine: errorLine, style: gutter, strut: strut),
+                Expanded(
+                  child: _EditorField(page: page, width: width, minHeight: box.maxHeight, style: style, strut: strut),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          left: gutterWidth,
+          top: 0,
+          bottom: 0,
+          width: 1,
+          child: ColoredBox(color: ZsColors.of(context).flBorder),
+        ),
+      ],
+    );
+  }
+}
+
+/// The gutter: the line numbers, right-aligned, [errorLine] in `--rem`.
+class _Gutter extends StatelessWidget {
+  const _Gutter({
+    required this.width,
+    required this.lines,
+    required this.errorLine,
+    required this.style,
+    required this.strut,
+  });
+
+  /// The gutter's width.
+  final double width;
+
+  /// How many lines the draft has.
+  final int lines;
+
+  /// The number jj's refusal marks, or null.
+  final int? errorLine;
+
+  /// The numbers' text style.
+  final TextStyle style;
+
+  /// The line height the gutter shares with the editor.
+  final StrutStyle strut;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return SizedBox(
+      width: width,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(0, 8, 10, 8),
+          child: Text.rich(
+            TextSpan(
+              children: <InlineSpan>[
+                for (var line = 1; line <= lines; line++)
+                  TextSpan(
+                    text: line == lines ? '$line' : '$line\n',
+                    style: line == errorLine
+                        ? TextStyle(
+                            color: colors.rem,
+                            fontWeight: FontWeight.w600,
+                            fontVariations: const <FontVariation>[FontVariation.weight(600)],
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+            textAlign: TextAlign.right,
+            style: style,
+            strutStyle: strut,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The editor itself, [width] wide and at least [minHeight] high, scrolling sideways.
+class _EditorField extends StatelessWidget {
+  const _EditorField({
+    required this.page,
+    required this.width,
+    required this.minHeight,
+    required this.style,
+    required this.strut,
+  });
+
+  final _ConfigFilePageController page;
+
+  /// The editor's width.
+  final double width;
+
+  /// The editor's least height.
+  final double minHeight;
+
+  /// The editor's text style.
+  final TextStyle style;
+
+  /// The line height the editor shares with the gutter.
+  final StrutStyle strut;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SingleChildScrollView(
+      controller: page.horizontal,
+      scrollDirection: Axis.horizontal,
+      child: SizedBox(
+        width: width,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Semantics(
+              identifier: 'settings-config-editor',
+              label: s.settingsConfigEditorLabel(page.path ?? ''),
+              child: Material(
+                type: MaterialType.transparency,
+                child: TextField(
+                  controller: page.text,
+                  focusNode: page.focus,
+                  decoration: null,
+                  style: style,
+                  strutStyle: strut,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  textInputAction: TextInputAction.newline,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  smartDashesType: SmartDashesType.disabled,
+                  smartQuotesType: SmartQuotesType.disabled,
+                  cursorColor: ZsColors.of(context).text,
+                  undoController: page.undo,
+                  // The DS text menu (TextField.prompt.md:11) at the pointer.
+                  contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, page.undo),
                 ),
               ),
             ),
-            Positioned(
-              left: gutterWidth,
-              top: 0,
-              bottom: 0,
-              width: 1,
-              child: ColoredBox(color: colors.flBorder),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -745,7 +868,6 @@ class _SaveError extends StatelessWidget {
     final int? line = parse?.line;
     final int? column = parse?.column;
     final bool spot = parse?.range != null && line != null && column != null;
-    final TextStyle body = ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.text);
     return Semantics(
       identifier: 'settings-config-error',
       container: true,
@@ -766,23 +888,10 @@ class _SaveError extends StatelessWidget {
                 child: ZanshinIcon(ZI.conflict, size: ZsIconSize.sm, color: colors.rem),
               ),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: <Widget>[
-                    Text(
-                      spot ? s.settingsConfigNotSavedAt(line, column) : s.settingsConfigNotSaved,
-                      style: body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                      ),
-                    ),
-                    Text(
-                      parse?.message ?? page.failure ?? '', // l10n-ignore: jj's text
-                      style: ZsType.id.copyWith(height: 1.55, color: colors.text),
-                    ),
-                    if (spot) Text(s.settingsConfigHelp, style: body.copyWith(color: colors.textMuted)),
-                  ],
+                child: _SaveErrorText(
+                  page: page,
+                  heading: spot ? s.settingsConfigNotSavedAt(line, column) : s.settingsConfigNotSaved,
+                  spot: spot,
                 ),
               ),
               if (spot && page.markedRange != null)
@@ -791,6 +900,44 @@ class _SaveError extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The refusal's text: its [heading], jj's message, and the help sentence when jj names the [spot].
+class _SaveErrorText extends StatelessWidget {
+  const _SaveErrorText({required this.page, required this.heading, required this.spot});
+
+  final _ConfigFilePageController page;
+
+  final String heading;
+
+  /// Whether jj names the refusal's spot.
+  final bool spot;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final ConfigParseFailure? parse = page.parse;
+    final TextStyle body = ZsType.body.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: <Widget>[
+        Text(
+          heading,
+          style: body.copyWith(
+            fontWeight: FontWeight.w600,
+            fontVariations: const <FontVariation>[FontVariation.weight(600)],
+          ),
+        ),
+        Text(
+          parse?.message ?? page.failure ?? '', // l10n-ignore: jj's text
+          style: ZsType.id.copyWith(height: 1.55, color: colors.text),
+        ),
+        if (spot) Text(s.settingsConfigHelp, style: body.copyWith(color: colors.textMuted)),
+      ],
     );
   }
 }

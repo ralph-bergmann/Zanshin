@@ -34,14 +34,7 @@ String immutableSummary(AppLocalizations s, ImmutableHeads heads) {
   final Set<String> builtins = heads.builtins;
   final bool all = immutableBuiltins.every(builtins.contains);
   final names = <String>[
-    if (all)
-      s.settingsImmutableSummaryDefault
-    else ...<String>[
-      if (builtins.contains(immutableBuiltins.first)) s.settingsImmutableSummaryTrunk,
-      if (builtins.contains(immutableBuiltins[1])) s.settingsImmutableSummaryTags,
-      if (builtins.contains(immutableBuiltins[2])) s.settingsImmutableSummaryRemoteBookmarks,
-      if (builtins.contains(immutableBuiltins[3])) s.settingsImmutableSummaryRemoteTags,
-    ],
+    if (all) s.settingsImmutableSummaryDefault else ..._builtinSummaryNames(s, builtins),
     if (heads.others) s.settingsImmutableSummaryOthers,
     ...heads.bookmarks,
     if (heads.custom.trim().isNotEmpty) s.settingsImmutableSummaryCustom,
@@ -54,6 +47,14 @@ String immutableSummary(AppLocalizations s, ImmutableHeads heads) {
   final bool labelFirst = !all && (builtins.isNotEmpty || heads.others || heads.bookmarks.isEmpty);
   return labelFirst ? text[0].toUpperCase() + text.substring(1) : text;
 }
+
+/// The summary's names of the [builtins] that are on, in jj's order.
+List<String> _builtinSummaryNames(AppLocalizations s, Set<String> builtins) => <String>[
+  if (builtins.contains(immutableBuiltins.first)) s.settingsImmutableSummaryTrunk,
+  if (builtins.contains(immutableBuiltins[1])) s.settingsImmutableSummaryTags,
+  if (builtins.contains(immutableBuiltins[2])) s.settingsImmutableSummaryRemoteBookmarks,
+  if (builtins.contains(immutableBuiltins[3])) s.settingsImmutableSummaryRemoteTags,
+];
 
 /// `HatchSwatch` and the immutable count, the Immutable commits row's value.
 class _ImmutableCount extends StatelessWidget {
@@ -112,8 +113,6 @@ class SettingsProjectTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
-    ConfigEntry? entry(String key) => vm.effective(key, project: true);
-    final bool ownEmail = vm.hasRepoValue(SettingsKeys.userEmail);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 18,
@@ -135,94 +134,11 @@ class SettingsProjectTab extends StatelessWidget {
               resolved: vm.pushDefault,
               identifier: 'settings-git-push',
             ),
-            SettingsRow(
-              label: s.settingsRemotePoll,
-              child: ZsSegmented<RemotePollSetting>(
-                variant: ZsSegmentedVariant.inset,
-                label: s.settingsRemotePoll,
-                identifier: 'settings-remote-poll',
-                segments: <ZsSegment<RemotePollSetting>>[
-                  ZsSegment<RemotePollSetting>(value: RemotePollSetting.off, label: s.settingsRemotePollOff),
-                  ZsSegment<RemotePollSetting>(value: RemotePollSetting.fiveMinutes, label: s.settingsRemotePoll5),
-                  ZsSegment<RemotePollSetting>(value: RemotePollSetting.fifteenMinutes, label: s.settingsRemotePoll15),
-                ],
-                value: vm.remotePoll,
-                onChanged: vm.setRemotePoll,
-              ),
-            ),
+            _RemotePollRow(vm: vm),
           ],
         ),
-        SettingsGroup(
-          title: s.settingsHistory,
-          children: <Widget>[
-            _TrunkRow(vm: vm, value: entry(trunkKey)),
-            if (vm.trunkCustom)
-              SettingsRow(
-                label: s.settingsTrunkCustom,
-                stack: true,
-                child: SettingsTextField(
-                  value: vm.stringValue(trunkKey, project: true),
-                  label: s.settingsTrunkCustom,
-                  mono: true,
-                  identifier: 'settings-trunk-custom',
-                  register: vm.registerFlush,
-                  unregister: vm.unregisterFlush,
-                  validate: (text) async => text.trim().isEmpty ? null : vm.revsetError(text),
-                  onCommit: (text) => text.trim().isEmpty
-                      ? vm.unsetConfig(ConfigScope.repo, trunkKey)
-                      : vm.setConfig(ConfigScope.repo, trunkKey, text.trim()),
-                ),
-              ),
-            SettingsRow(
-              label: s.settingsImmutableTitle,
-              hint: immutableSummary(s, vm.immutableHeads),
-              configKey: immutableHeadsKey,
-              identifier: 'settings-immutable-commits',
-              onOpen: onImmutableCommits,
-              child: _ImmutableCount(count: vm.immutableCount),
-            ),
-          ],
-        ),
-        SettingsGroup(
-          title: s.settingsIdentity,
-          children: <Widget>[
-            SettingsRow(
-              label: s.settingsOwnEmail,
-              hint: s.settingsOwnEmailHint,
-              error: vm.errors[SettingsKeys.userEmail],
-              child: ZsSwitch(
-                label: s.settingsOwnEmailSwitch,
-                identifier: 'settings-own-email',
-                value: ownEmail,
-                onChanged: (on) => unawaited(
-                  on
-                      ? vm.setConfig(
-                          ConfigScope.repo,
-                          SettingsKeys.userEmail,
-                          vm.stringValue(SettingsKeys.userEmail, project: true) ?? '',
-                        )
-                      : vm.unsetConfig(ConfigScope.repo, SettingsKeys.userEmail),
-                ),
-              ),
-            ),
-            if (ownEmail)
-              SettingsRow(
-                label: s.settingsEmail,
-                configKey: SettingsKeys.userEmail,
-                child: SizedBox(
-                  width: 240,
-                  child: SettingsTextField(
-                    value: vm.stringValue(SettingsKeys.userEmail, project: true),
-                    label: s.settingsProjectEmail,
-                    identifier: 'settings-project-email',
-                    register: vm.registerFlush,
-                    unregister: vm.unregisterFlush,
-                    onCommit: (text) => vm.setConfig(ConfigScope.repo, SettingsKeys.userEmail, text),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        _HistoryGroup(vm: vm, onImmutableCommits: onImmutableCommits),
+        _ProjectIdentityGroup(vm: vm),
         authorFacts.create(vm: vm),
         SettingsGroup(
           title: s.settingsViewState,
@@ -238,6 +154,130 @@ class SettingsProjectTab extends StatelessWidget {
             ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The Check for remote changes row: off, every 5 or every 15 minutes.
+class _RemotePollRow extends StatelessWidget {
+  const _RemotePollRow({required this.vm});
+
+  final SettingsViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsRow(
+      label: s.settingsRemotePoll,
+      child: ZsSegmented<RemotePollSetting>(
+        variant: ZsSegmentedVariant.inset,
+        label: s.settingsRemotePoll,
+        identifier: 'settings-remote-poll',
+        segments: <ZsSegment<RemotePollSetting>>[
+          ZsSegment<RemotePollSetting>(value: RemotePollSetting.off, label: s.settingsRemotePollOff),
+          ZsSegment<RemotePollSetting>(value: RemotePollSetting.fiveMinutes, label: s.settingsRemotePoll5),
+          ZsSegment<RemotePollSetting>(value: RemotePollSetting.fifteenMinutes, label: s.settingsRemotePoll15),
+        ],
+        value: vm.remotePoll,
+        onChanged: vm.setRemotePoll,
+      ),
+    );
+  }
+}
+
+/// Settings › Project › History: Trunk, its Custom… field once chosen, and the Immutable commits row.
+class _HistoryGroup extends StatelessWidget {
+  const _HistoryGroup({required this.vm, required this.onImmutableCommits});
+
+  final SettingsViewModel vm;
+  final VoidCallback onImmutableCommits;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return SettingsGroup(
+      title: s.settingsHistory,
+      children: <Widget>[
+        _TrunkRow(vm: vm, value: vm.effective(trunkKey, project: true)),
+        if (vm.trunkCustom)
+          SettingsRow(
+            label: s.settingsTrunkCustom,
+            stack: true,
+            child: SettingsTextField(
+              value: vm.stringValue(trunkKey, project: true),
+              label: s.settingsTrunkCustom,
+              mono: true,
+              identifier: 'settings-trunk-custom',
+              register: vm.registerFlush,
+              unregister: vm.unregisterFlush,
+              validate: (text) async => text.trim().isEmpty ? null : vm.revsetError(text),
+              onCommit: (text) => text.trim().isEmpty
+                  ? vm.unsetConfig(ConfigScope.repo, trunkKey)
+                  : vm.setConfig(ConfigScope.repo, trunkKey, text.trim()),
+            ),
+          ),
+        SettingsRow(
+          label: s.settingsImmutableTitle,
+          hint: immutableSummary(s, vm.immutableHeads),
+          configKey: immutableHeadsKey,
+          identifier: 'settings-immutable-commits',
+          onOpen: onImmutableCommits,
+          child: _ImmutableCount(count: vm.immutableCount),
+        ),
+      ],
+    );
+  }
+}
+
+/// Settings › Project › Identity: the switch for a repo-scope `user.email` and, while on, its field.
+class _ProjectIdentityGroup extends StatelessWidget {
+  const _ProjectIdentityGroup({required this.vm});
+
+  final SettingsViewModel vm;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final bool ownEmail = vm.hasRepoValue(SettingsKeys.userEmail);
+    return SettingsGroup(
+      title: s.settingsIdentity,
+      children: <Widget>[
+        SettingsRow(
+          label: s.settingsOwnEmail,
+          hint: s.settingsOwnEmailHint,
+          error: vm.errors[SettingsKeys.userEmail],
+          child: ZsSwitch(
+            label: s.settingsOwnEmailSwitch,
+            identifier: 'settings-own-email',
+            value: ownEmail,
+            onChanged: (on) => unawaited(
+              on
+                  ? vm.setConfig(
+                      ConfigScope.repo,
+                      SettingsKeys.userEmail,
+                      vm.stringValue(SettingsKeys.userEmail, project: true) ?? '',
+                    )
+                  : vm.unsetConfig(ConfigScope.repo, SettingsKeys.userEmail),
+            ),
+          ),
+        ),
+        if (ownEmail)
+          SettingsRow(
+            label: s.settingsEmail,
+            configKey: SettingsKeys.userEmail,
+            child: SizedBox(
+              width: 240,
+              child: SettingsTextField(
+                value: vm.stringValue(SettingsKeys.userEmail, project: true),
+                label: s.settingsProjectEmail,
+                identifier: 'settings-project-email',
+                register: vm.registerFlush,
+                unregister: vm.unregisterFlush,
+                onCommit: (text) => vm.setConfig(ConfigScope.repo, SettingsKeys.userEmail, text),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -284,22 +324,70 @@ class _RemoteDefaultRow extends StatelessWidget {
             )
           : shown == null || options.isEmpty
           ? Text(s.settingsNoRemotes, style: ZsType.secondary.copyWith(color: colors.textDim))
-          : ZsSelect<String>(
+          : _RemoteSelect(
+              vm: vm,
               label: label,
-              mono: true,
               identifier: identifier,
-              options: <ZsSelectEntry<String>>[
-                for (final String remote in options)
-                  ZsSelectOption<String>(
-                    value: remote,
-                    // jj doesn't rewrite git.fetch / git.push when the remote goes.
-                    label: remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
-                    mono: true,
-                  ),
-              ],
-              value: shown,
-              onChanged: (remote) => _setRemote(vm, key, shown, remote),
+              configKey: key,
+              shown: shown,
+              options: options,
+              remotes: remotes,
             ),
+    );
+  }
+}
+
+/// The remote row's select: [options], [shown] chosen; a name that is not among the [remotes] is marked.
+class _RemoteSelect extends StatelessWidget {
+  const _RemoteSelect({
+    required this.vm,
+    required this.label,
+    required this.identifier,
+    required this.configKey,
+    required this.shown,
+    required this.options,
+    required this.remotes,
+  });
+
+  /// The view model the choice is written through.
+  final SettingsViewModel vm;
+
+  /// The select's label.
+  final String label;
+
+  /// The select's semantics identifier.
+  final String identifier;
+
+  /// The jj config key the choice is written to.
+  final String configKey;
+
+  /// The remote shown as chosen.
+  final String shown;
+
+  /// The remotes to choose from.
+  final List<String> options;
+
+  /// The repository's remotes.
+  final List<String> remotes;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return ZsSelect<String>(
+      label: label,
+      mono: true,
+      identifier: identifier,
+      options: <ZsSelectEntry<String>>[
+        for (final String remote in options)
+          ZsSelectOption<String>(
+            value: remote,
+            // jj doesn't rewrite git.fetch / git.push when the remote goes.
+            label: remotes.contains(remote) ? remote : s.settingsNotARemote(remote),
+            mono: true,
+          ),
+      ],
+      value: shown,
+      onChanged: (remote) => _setRemote(vm, configKey, shown, remote),
     );
   }
 }

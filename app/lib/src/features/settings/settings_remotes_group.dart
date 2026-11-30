@@ -206,15 +206,8 @@ class _RemoteRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations s = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
-    final SettingsViewModel vm = group.vm;
     final String name = remote.name;
-    final String? url = remote.url == null ? null : scrubRemoteUrl(remote.url!);
-    final String? push = remote.pushUrl == null ? null : scrubRemoteUrl(remote.pushUrl!);
-    final RemoteOutcome? note = vm.remoteNotes[name];
-    ZsMenuItem item(String label, String cmd, String id, VoidCallback run) =>
-        ZsMenuItem(label: label, cmd: cmd, identifier: id, onSelected: run);
+    final RemoteOutcome? note = group.vm.remoteNotes[name];
     // A settings row at the density (DS density.css .zs-setrow).
     final double step = ZsMetrics.of(context).rowStep;
     return ConstrainedBox(
@@ -230,73 +223,107 @@ class _RemoteRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 3,
                 children: <Widget>[
-                  Semantics(
-                    container: true,
-                    identifier: 'settings-remote-$name',
-                    label: s.settingsRemoteRow(name, url ?? s.settingsRemoteNoFetchUrl),
-                    child: ExcludeSemantics(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 3,
-                        children: <Widget>[
-                          Text(name, style: ZsType.body.copyWith(height: 1.35, color: colors.text)),
-                          if (url != null)
-                            _UrlLine(url)
-                          else
-                            Text(
-                              s.settingsRemoteNoFetchUrl,
-                              style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
-                            ),
-                          if (push != null) _UrlLine(push, lead: s.settingsRemotePushLabel),
-                        ],
-                      ),
-                    ),
-                  ),
+                  _RemoteLabel(remote: remote),
                   if (note case final RemoteRefusal refusal) _Refusal(refusal: refusal),
                   if (note case final RemoteWarning warning) _Warning(warning: warning),
                 ],
               ),
             ),
-            Transform.translate(
-              offset: const Offset(6, -2),
-              child: ZsMenuAnchor(
-                controller: group.menuOf(name),
-                semanticLabel: s.settingsRemoteMore(name),
-                onOpen: () => group.menuOpened(name),
-                onClose: group.menuClosed,
-                entries: <ZsMenuEntry>[
-                  item(
-                    s.settingsRemoteRenameItem,
-                    'jj git remote rename', // l10n-ignore: jj command
-                    'settings-remote-rename-$name',
-                    () => group.open(_Mode.rename, name),
-                  ),
-                  item(
-                    s.settingsRemoteSetUrlItem,
-                    'jj git remote set-url', // l10n-ignore: jj command
-                    'settings-remote-set-url-$name',
-                    () => group.open(_Mode.url, name),
-                  ),
-                  const ZsMenuSeparator(),
-                  item(
-                    s.settingsRemoteRemoveItem,
-                    'jj git remote remove', // l10n-ignore: jj command
-                    'settings-remote-remove-$name',
-                    () => vm.askRemove(name),
-                  ),
-                ],
-                builder: (context, controller) => ZsIconButton(
-                  icon: ZI.more,
-                  label: s.settingsRemoteMore(name),
-                  size: ZsIconButtonSize.sm,
-                  active: group.menuOpen == name,
-                  focusNode: group.moreOf(name),
-                  identifier: 'settings-remote-more-$name',
-                  onPressed: controller.open,
-                ),
-              ),
-            ),
+            _RemoteMenu(group: group, name: name),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A remote's name, its fetch URL and its push URL when it differs, read as one label.
+class _RemoteLabel extends StatelessWidget {
+  const _RemoteLabel({required this.remote});
+
+  final Remote remote;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final String name = remote.name;
+    final String? url = remote.url == null ? null : scrubRemoteUrl(remote.url!);
+    final String? push = remote.pushUrl == null ? null : scrubRemoteUrl(remote.pushUrl!);
+    return Semantics(
+      container: true,
+      identifier: 'settings-remote-$name',
+      label: s.settingsRemoteRow(name, url ?? s.settingsRemoteNoFetchUrl),
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 3,
+          children: <Widget>[
+            Text(name, style: ZsType.body.copyWith(height: 1.35, color: colors.text)),
+            if (url != null)
+              _UrlLine(url)
+            else
+              Text(
+                s.settingsRemoteNoFetchUrl,
+                style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textFaint),
+              ),
+            if (push != null) _UrlLine(push, lead: s.settingsRemotePushLabel),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A remote's ••• menu: Rename, Set URL and Remove the remote [name].
+class _RemoteMenu extends StatelessWidget {
+  const _RemoteMenu({required this.group, required this.name});
+
+  final _RemotesController group;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final SettingsViewModel vm = group.vm;
+    ZsMenuItem item(String label, String cmd, String id, VoidCallback run) =>
+        ZsMenuItem(label: label, cmd: cmd, identifier: id, onSelected: run);
+    return Transform.translate(
+      offset: const Offset(6, -2),
+      child: ZsMenuAnchor(
+        controller: group.menuOf(name),
+        semanticLabel: s.settingsRemoteMore(name),
+        onOpen: () => group.menuOpened(name),
+        onClose: group.menuClosed,
+        entries: <ZsMenuEntry>[
+          item(
+            s.settingsRemoteRenameItem,
+            'jj git remote rename', // l10n-ignore: jj command
+            'settings-remote-rename-$name',
+            () => group.open(_Mode.rename, name),
+          ),
+          item(
+            s.settingsRemoteSetUrlItem,
+            'jj git remote set-url', // l10n-ignore: jj command
+            'settings-remote-set-url-$name',
+            () => group.open(_Mode.url, name),
+          ),
+          const ZsMenuSeparator(),
+          item(
+            s.settingsRemoteRemoveItem,
+            'jj git remote remove', // l10n-ignore: jj command
+            'settings-remote-remove-$name',
+            () => vm.askRemove(name),
+          ),
+        ],
+        builder: (context, controller) => ZsIconButton(
+          icon: ZI.more,
+          label: s.settingsRemoteMore(name),
+          size: ZsIconButtonSize.sm,
+          active: group.menuOpen == name,
+          focusNode: group.moreOf(name),
+          identifier: 'settings-remote-more-$name',
+          onPressed: controller.open,
         ),
       ),
     );
@@ -585,12 +612,43 @@ class _FormView extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
+  Widget build(BuildContext context) => Semantics(
+    identifier: 'settings-remote-form',
+    container: true,
+    explicitChildNodes: true,
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) => _escape(event, onCancel),
+      child: ColoredBox(
+        color: ZsColors.of(context).flOn,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: <Widget>[
+              _FormHead(mode: mode, remote: remote),
+              _FormBody(form: form, vm: vm, mode: mode, remote: remote, onDone: onDone, onCancel: onCancel),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// The form's heading: "Add remote", or the remote's name and what the [mode] does to it.
+class _FormHead extends StatelessWidget {
+  const _FormHead({required this.mode, required this.remote});
+
+  final _Mode mode;
+  final Remote? remote;
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations s = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final Remote? remote = this.remote;
-    String? scrubbed(String? url) => remoteUrlHasCredential(url) ? scrubRemoteUrl(url!) : null;
-    void run() => unawaited(form.run(vm: vm, remote: remote, onDone: onDone));
     final String head = switch (mode) {
       _Mode.add => s.settingsRemoteAddTitle,
       _ => remote!.name,
@@ -600,170 +658,254 @@ class _FormView extends StatelessWidget {
       _Mode.rename => s.settingsRemoteRenameTitle,
       _Mode.url => s.settingsRemoteSetUrlTitle,
     };
+    return Text.rich(
+      TextSpan(
+        text: head,
+        children: <InlineSpan>[
+          if (what != null)
+            TextSpan(
+              text: '  $what',
+              style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textDim),
+            ),
+        ],
+      ),
+      style: ZsType.body.copyWith(height: 1.35, color: colors.text),
+    );
+  }
+}
+
+/// The form's fields for its [mode], the command they make, jj's refusal, Cancel and the run button.
+class _FormBody extends StatelessWidget {
+  const _FormBody({
+    required this.form,
+    required this.vm,
+    required this.mode,
+    required this.remote,
+    required this.onDone,
+    required this.onCancel,
+  });
+
+  final _FormController form;
+  final SettingsViewModel vm;
+  final _Mode mode;
+  final Remote? remote;
+  final VoidCallback onDone;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final Remote? remote = this.remote;
+    void run() => unawaited(form.run(vm: vm, remote: remote, onDone: onDone));
     final RemoteRefusal? refusal = form.refusal;
     final marks = refusal != null;
-    final String typedName = form.name.text.trim();
-    final fields = <Widget>[
-      ...switch (mode) {
-        _Mode.add => <Widget>[
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemoteName,
-            controller: form.name,
-            first: true,
-            placeholder: 'upstream', // l10n-ignore: example remote name
-            error: marks,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: <Widget>[
+        switch (mode) {
+          _Mode.add => _AddFields(form: form, onRun: run, marks: marks),
+          _Mode.rename => _RenameField(form: form, onRun: run, remote: remote, marks: marks),
+          _Mode.url => _UrlFields(form: form, onRun: run, remote: remote!),
+        },
+        _FormCommand(command: form.op(remote).command),
+        if (refusal != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 82),
+            child: _Refusal(refusal: refusal),
           ),
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemoteUrl,
-            controller: form.url,
-            mono: true,
-            placeholder: 'https://github.com/owner/repo.git', // l10n-ignore: example URL
+        _FormButtons(mode: mode, busy: form.running, onCancel: onCancel, onRun: form.ready(remote) ? run : null),
+      ],
+    );
+  }
+}
+
+/// The jj [command] the form runs, under the fields.
+class _FormCommand extends StatelessWidget {
+  const _FormCommand({required this.command});
+
+  final String command;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 82),
+      child: Semantics(
+        identifier: 'settings-remote-command',
+        container: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.codeBg,
+            border: Border.all(color: colors.flBorder),
+            borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
           ),
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemotePushUrl,
-            controller: form.push,
-            mono: true,
-            placeholder: s.settingsRemoteSameAsUrl,
-            hint: s.settingsRemoteAddPushHint,
-          ),
-        ],
-        _Mode.rename => <Widget>[
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemoteNewName,
-            controller: form.name,
-            first: true,
-            error: marks,
-            hint: s.settingsRemoteRenameHint(
-              'main@${jjRefSymbol(remote!.name)}', // l10n-ignore: example bookmark
-              'main@${typedName.isEmpty ? '…' : jjRefSymbol(typedName)}', // l10n-ignore: example bookmark
-            ),
-          ),
-        ],
-        _Mode.url => <Widget>[
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemoteUrl,
-            controller: form.url,
-            first: true,
-            mono: true,
-            placeholder: scrubbed(remote!.url),
-            hint: remoteUrlHasCredential(remote.url) ? s.settingsRemoteCredentialHint : null,
-          ),
-          _Field(
-            form: form,
-            onRun: run,
-            label: s.settingsRemotePushUrl,
-            controller: form.push,
-            mono: true,
-            placeholder: remote.pushUrl == null ? s.settingsRemoteSameAsUrl : scrubbed(remote.pushUrl),
-            hint: remote.pushUrl == null ? null : s.settingsRemotePushKeepHint,
-          ),
-        ],
-      },
-    ];
-    return Semantics(
-      identifier: 'settings-remote-form',
-      container: true,
-      explicitChildNodes: true,
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: (_, event) => _escape(event, onCancel),
-        child: ColoredBox(
-          color: colors.flOn,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 10,
-              children: <Widget>[
-                Text.rich(
-                  TextSpan(
-                    text: head,
-                    children: <InlineSpan>[
-                      if (what != null)
-                        TextSpan(
-                          text: '  $what',
-                          style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textDim),
-                        ),
-                    ],
-                  ),
-                  style: ZsType.body.copyWith(height: 1.35, color: colors.text),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: <Widget>[
-                    ...fields,
-                    Padding(
-                      padding: const EdgeInsets.only(left: 82),
-                      child: Semantics(
-                        identifier: 'settings-remote-command',
-                        container: true,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.codeBg,
-                            border: Border.all(color: colors.flBorder),
-                            borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                            child: Text(
-                              form.op(remote).command,
-                              style: ZsType.id.copyWith(height: 1.55, color: colors.textMuted),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (refusal != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 82),
-                        child: _Refusal(refusal: refusal),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        spacing: 8,
-                        children: <Widget>[
-                          ZsButton(
-                            label: s.settingsRemoteCancel,
-                            size: ZsButtonSize.md,
-                            identifier: 'settings-remote-cancel',
-                            onPressed: onCancel,
-                          ),
-                          ZsButton(
-                            label: switch (mode) {
-                              _Mode.add => s.settingsRemoteAddVerb,
-                              _Mode.rename => s.settingsRemoteRenameVerb,
-                              _Mode.url => s.settingsRemoteSetUrlVerb,
-                            },
-                            variant: ZsButtonVariant.primary,
-                            size: ZsButtonSize.md,
-                            busy: form.running,
-                            identifier: 'settings-remote-run',
-                            onPressed: form.ready(remote) ? run : null,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Text(command, style: ZsType.id.copyWith(height: 1.55, color: colors.textMuted)),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Cancel and the [mode]'s run button ([busy] while it runs; off while [onRun] is null).
+class _FormButtons extends StatelessWidget {
+  const _FormButtons({required this.mode, required this.busy, required this.onCancel, required this.onRun});
+
+  final _Mode mode;
+  final bool busy;
+  final VoidCallback onCancel;
+  final VoidCallback? onRun;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        spacing: 8,
+        children: <Widget>[
+          ZsButton(
+            label: s.settingsRemoteCancel,
+            size: ZsButtonSize.md,
+            identifier: 'settings-remote-cancel',
+            onPressed: onCancel,
+          ),
+          ZsButton(
+            label: switch (mode) {
+              _Mode.add => s.settingsRemoteAddVerb,
+              _Mode.rename => s.settingsRemoteRenameVerb,
+              _Mode.url => s.settingsRemoteSetUrlVerb,
+            },
+            variant: ZsButtonVariant.primary,
+            size: ZsButtonSize.md,
+            busy: busy,
+            identifier: 'settings-remote-run',
+            onPressed: onRun,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Add form's fields: Name (marked when jj refused, [marks]), URL and Push URL; ↩ runs the form ([onRun]).
+class _AddFields extends StatelessWidget {
+  const _AddFields({required this.form, required this.onRun, required this.marks});
+
+  final _FormController form;
+  final VoidCallback onRun;
+  final bool marks;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: <Widget>[
+        _Field(
+          form: form,
+          onRun: onRun,
+          label: s.settingsRemoteName,
+          controller: form.name,
+          first: true,
+          placeholder: 'upstream', // l10n-ignore: example remote name
+          error: marks,
+        ),
+        _Field(
+          form: form,
+          onRun: onRun,
+          label: s.settingsRemoteUrl,
+          controller: form.url,
+          mono: true,
+          placeholder: 'https://github.com/owner/repo.git', // l10n-ignore: example URL
+        ),
+        _Field(
+          form: form,
+          onRun: onRun,
+          label: s.settingsRemotePushUrl,
+          controller: form.push,
+          mono: true,
+          placeholder: s.settingsRemoteSameAsUrl,
+          hint: s.settingsRemoteAddPushHint,
+        ),
+      ],
+    );
+  }
+}
+
+/// The Rename form's New name field for [remote], marked when jj refused ([marks]); ↩ runs the form ([onRun]).
+class _RenameField extends StatelessWidget {
+  const _RenameField({required this.form, required this.onRun, required this.remote, required this.marks});
+
+  final _FormController form;
+  final VoidCallback onRun;
+
+  /// The remote being renamed; never null in the Rename form.
+  final Remote? remote;
+  final bool marks;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    final String typedName = form.name.text.trim();
+    return _Field(
+      form: form,
+      onRun: onRun,
+      label: s.settingsRemoteNewName,
+      controller: form.name,
+      first: true,
+      error: marks,
+      hint: s.settingsRemoteRenameHint(
+        'main@${jjRefSymbol(remote!.name)}', // l10n-ignore: example bookmark
+        'main@${typedName.isEmpty ? '…' : jjRefSymbol(typedName)}', // l10n-ignore: example bookmark
+      ),
+    );
+  }
+}
+
+/// The Set URL form's fields for [remote]: URL and Push URL, each showing the URL it keeps; ↩ runs the form
+/// ([onRun]).
+class _UrlFields extends StatelessWidget {
+  const _UrlFields({required this.form, required this.onRun, required this.remote});
+
+  /// [url] without its credential when it holds one, else null.
+  static String? _scrubbed(String? url) => remoteUrlHasCredential(url) ? scrubRemoteUrl(url!) : null;
+
+  final _FormController form;
+  final VoidCallback onRun;
+  final Remote remote;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations s = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: <Widget>[
+        _Field(
+          form: form,
+          onRun: onRun,
+          label: s.settingsRemoteUrl,
+          controller: form.url,
+          first: true,
+          mono: true,
+          placeholder: _scrubbed(remote.url),
+          hint: remoteUrlHasCredential(remote.url) ? s.settingsRemoteCredentialHint : null,
+        ),
+        _Field(
+          form: form,
+          onRun: onRun,
+          label: s.settingsRemotePushUrl,
+          controller: form.push,
+          mono: true,
+          placeholder: remote.pushUrl == null ? s.settingsRemoteSameAsUrl : _scrubbed(remote.pushUrl),
+          hint: remote.pushUrl == null ? null : s.settingsRemotePushKeepHint,
+        ),
+      ],
     );
   }
 }

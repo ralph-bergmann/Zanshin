@@ -63,41 +63,7 @@ class SettingsPage extends StatelessWidget {
                     ring: ZsRingPlacement.outside,
                     ringRadius: ZsMetrics.of(context).radiusChip,
                     semantics: SemanticsProperties(button: true, label: context.l10n.settingsBackTo(back)),
-                    builder: (context, status) => DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: status.pressed
-                            ? colors.flOn
-                            : status.hovered
-                            ? colors.flHover
-                            : const Color(0x00000000),
-                        borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusChip),
-                      ),
-                      child: SizedBox(
-                        height: 26,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(4, 0, 10, 0),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            spacing: 3,
-                            children: <Widget>[
-                              ZanshinIcon(
-                                ZI.chevronLeft,
-                                size: ZsIconSize.sm,
-                                color: status.hovered || status.pressed ? colors.text : colors.textMuted,
-                              ),
-                              Text(
-                                back,
-                                style: ZsType.control.copyWith(
-                                  fontWeight: FontWeight.w400,
-                                  fontVariations: const <FontVariation>[FontVariation.weight(400)],
-                                  color: status.hovered || status.pressed ? colors.text : colors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                    builder: (context, status) => _BackFace(status: status, back: back),
                   ),
                 ),
                 Padding(
@@ -121,6 +87,54 @@ class SettingsPage extends StatelessWidget {
             ),
             ...children,
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The back button's face in [status]: ‹ and the [back] tab's name.
+class _BackFace extends StatelessWidget {
+  const _BackFace({required this.status, required this.back});
+
+  final ZsControlStatus status;
+  final String back;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: status.pressed
+            ? colors.flOn
+            : status.hovered
+            ? colors.flHover
+            : const Color(0x00000000),
+        borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusChip),
+      ),
+      child: SizedBox(
+        height: 26,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 10, 0),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 3,
+            children: <Widget>[
+              ZanshinIcon(
+                ZI.chevronLeft,
+                size: ZsIconSize.sm,
+                color: status.hovered || status.pressed ? colors.text : colors.textMuted,
+              ),
+              Text(
+                back,
+                style: ZsType.control.copyWith(
+                  fontWeight: FontWeight.w400,
+                  fontVariations: const <FontVariation>[FontVariation.weight(400)],
+                  color: status.hovered || status.pressed ? colors.text : colors.textMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

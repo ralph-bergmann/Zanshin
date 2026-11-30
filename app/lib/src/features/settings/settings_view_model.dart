@@ -59,6 +59,22 @@ class SettingsViewModel extends ChangeNotifier {
     required this._readsOf,
   });
 
+  /// Add's duplicate-URL warning from jj's [warnings], with jj's hint; null for another [op] or without one.
+  static RemoteWarning? _duplicateUrlWarning(RemoteOp op, List<ZanshinWarning> warnings) {
+    final messages = <String>[
+      for (final ZanshinWarning warning in warnings)
+        if (warning.code == ZanshinWarningCode.remoteUrlDuplicate) warning.message,
+    ];
+    // CLI add.rs:111-115 @ v0.47.0 prints the hint once after the warnings.
+    return op is RemoteAdd && messages.isNotEmpty
+        ? RemoteWarning(
+            messages.join('\n'),
+            hint:
+                'If this was a mistake, run `jj git remote remove ${jjRefSymbol(op.name)}`.', // l10n-ignore: jj's text
+          )
+        : null;
+  }
+
   /// The app preferences.
   final SettingsStore store;
 
@@ -340,20 +356,7 @@ class SettingsViewModel extends ChangeNotifier {
     _notify();
     final List<ZanshinWarning> warnings;
     try {
-      warnings = await switch (op) {
-        RemoteAdd(:final String name, :final String url, :final String? pushUrl) => reads.remoteAdd(
-          name: name,
-          url: url,
-          pushUrl: pushUrl,
-        ),
-        RemoteRename(:final String name, :final String newName) => reads.remoteRename(name, newName),
-        RemoteSetUrl(:final String name, :final String? url, :final String? pushUrl) => reads.remoteSetUrl(
-          name: name,
-          url: url,
-          pushUrl: pushUrl,
-        ),
-        RemoteRemove(:final String name) => reads.remoteRemove(name),
-      };
+      warnings = await _remoteVerb(reads, op);
     } on ZanshinFfiException catch (error) {
       _log.fine('the remote verb failed: ${error.code}');
       if (generation != _generation) {
@@ -370,18 +373,7 @@ class SettingsViewModel extends ChangeNotifier {
     if (generation != _generation) {
       return null;
     }
-    final messages = <String>[
-      for (final ZanshinWarning warning in warnings)
-        if (warning.code == ZanshinWarningCode.remoteUrlDuplicate) warning.message,
-    ];
-    // CLI add.rs:111-115 @ v0.47.0 prints the hint once after the warnings.
-    final RemoteWarning? warning = op is RemoteAdd && messages.isNotEmpty
-        ? RemoteWarning(
-            messages.join('\n'),
-            hint:
-                'If this was a mistake, run `jj git remote remove ${jjRefSymbol(op.name)}`.', // l10n-ignore: jj's text
-          )
-        : null;
+    final RemoteWarning? warning = _duplicateUrlWarning(op, warnings);
     if (warning != null) {
       remoteNotes[op.name] = warning;
     }
@@ -981,3 +973,19 @@ RemoteRefusal remoteRefusal(ZanshinFfiException error, String typedName) =>
       ),
       _ => RemoteRefusal(settingsErrorText(error)),
     };
+
+/// Starts the jj verb [op] names through [reads]; the future holds jj's warnings.
+Future<List<ZanshinWarning>> _remoteVerb(SettingsRepoReads reads, RemoteOp op) => switch (op) {
+  RemoteAdd(:final String name, :final String url, :final String? pushUrl) => reads.remoteAdd(
+    name: name,
+    url: url,
+    pushUrl: pushUrl,
+  ),
+  RemoteRename(:final String name, :final String newName) => reads.remoteRename(name, newName),
+  RemoteSetUrl(:final String name, :final String? url, :final String? pushUrl) => reads.remoteSetUrl(
+    name: name,
+    url: url,
+    pushUrl: pushUrl,
+  ),
+  RemoteRemove(:final String name) => reads.remoteRemove(name),
+};

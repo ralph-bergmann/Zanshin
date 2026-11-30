@@ -325,19 +325,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   /// push happens in it. Skipped while stale or a fetch or another push runs — the error toast says why, since the
   /// caller's verbs before it already ran. True when it pushed without a failure.
   Future<bool> pushNow(PushRequest request) async {
-    if (_disposed) {
-      return false;
-    }
-    final PushSheetModel? sheet = _push;
-    if (sheet != null && !_stale && !_fetching && !_pushing && !_sheetPushing) {
-      _pushRequests++;
-      _notify();
-      unawaited(sheet.replan());
-      return false;
-    }
-    if (_stale || _fetching || _pushing || sheet != null) {
-      final bool stale = _stale;
-      _show(_pushFailedEntry((strings) => stale ? strings.staleTitle : strings.toastPushBusy));
+    if (_disposed || _pushNowDeclined()) {
       return false;
     }
     _pushing = true;
@@ -415,6 +403,24 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
         unawaited(_push?.replan());
       }
     }
+  }
+
+  /// True when [pushNow] must not push: with the Push window open and free, the window comes to the front and its
+  /// preview reads again; while stale, a fetch or another push runs, or the window pushes, the error toast says why.
+  bool _pushNowDeclined() {
+    final PushSheetModel? sheet = _push;
+    if (sheet != null && !_stale && !_fetching && !_pushing && !_sheetPushing) {
+      _pushRequests++;
+      _notify();
+      unawaited(sheet.replan());
+      return true;
+    }
+    if (_stale || _fetching || _pushing || sheet != null) {
+      final bool stale = _stale;
+      _show(_pushFailedEntry((strings) => stale ? strings.staleTitle : strings.toastPushBusy));
+      return true;
+    }
+    return false;
   }
 
   Future<void> _loadRemotes() async {
@@ -565,20 +571,7 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
   }
 
   ShellToastEntry _pushedEntry(GitPushResult result) {
-    final names = <String>[];
-    final remotes = <String>[];
-    for (final PushRemote remote in result.remotes) {
-      for (final PushRef ref in remote.refs) {
-        if (ref.status == PushRefStatus.pushed) {
-          if (!names.contains(ref.name)) {
-            names.add(ref.name);
-          }
-          if (!remotes.contains(remote.name)) {
-            remotes.add(remote.name);
-          }
-        }
-      }
-    }
+    final (:List<String> names, :List<String> remotes) = _pushedNamesAndRemotes(result);
     final bool warned = result.warnings.isNotEmpty;
     // Before the graph reloads, its layout still shows the operation it saw when the push came back.
     final String? seen = _layoutOp;
@@ -658,4 +651,23 @@ class SyncModel extends ChangeNotifier implements GraphMenuSync {
       notifyListeners();
     }
   }
+}
+
+/// The names of the refs [result] pushed and the remotes it pushed them to, each once, in the order of the result.
+({List<String> names, List<String> remotes}) _pushedNamesAndRemotes(GitPushResult result) {
+  final names = <String>[];
+  final remotes = <String>[];
+  for (final PushRemote remote in result.remotes) {
+    for (final PushRef ref in remote.refs) {
+      if (ref.status == PushRefStatus.pushed) {
+        if (!names.contains(ref.name)) {
+          names.add(ref.name);
+        }
+        if (!remotes.contains(remote.name)) {
+          remotes.add(remote.name);
+        }
+      }
+    }
+  }
+  return (names: names, remotes: remotes);
 }

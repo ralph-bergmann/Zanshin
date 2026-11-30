@@ -232,9 +232,6 @@ List<ZsMenuEntry> _entriesOf(ProjectCapsule capsule, AppLocalizations strings, Z
 class _CapsuleFace extends StatelessWidget {
   const _CapsuleFace({required this.project, required this.state});
 
-  /// `.zk-dot{width:7px;height:7px}` (DS ui_kits/desktop/kit.css:40).
-  static const double _dot = 7;
-
   final ProjectEntry project;
   final ZsControlStatus state;
 
@@ -243,19 +240,10 @@ class _CapsuleFace extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final ProjectStatus? status = project.status;
     // As the icon buttons (ZsIconButton): `.zk-proj:hover` --fl-hover, `.is-on` --fl-on (DS ui_kits/desktop/kit.css:36-37).
     final Color fill = state.selected
         ? (state.pressed ? colors.flPress : (state.hovered ? colors.flOnHover : colors.flOn))
         : (state.pressed ? colors.flOn : (state.hovered ? colors.flHover : const Color(0x00000000)));
-    // `.zk-proj-name{font-size:13px;font-weight:600;letter-spacing:var(--tracking-label)}` (DS ui_kits/desktop/kit.css:39).
-    final TextStyle name = ZsType.cardSubject.copyWith(
-      fontWeight: ZsType.fwSemibold,
-      fontVariations: const <FontVariation>[FontVariation.weight(600)],
-      fontSize: ZsType.fsBase,
-      letterSpacing: ZsType.trackingLabel * ZsType.fsBase,
-      color: colors.text,
-    );
     return SizedBox(
       height: metrics.chromeH,
       child: ZsGlass(
@@ -271,33 +259,58 @@ class _CapsuleFace extends StatelessWidget {
             ),
             child: child,
           ),
-          child: Padding(
-            // `padding:0 12px 0 8px` (DS ui_kits/desktop/kit.css:35).
-            padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 10,
-              children: <Widget>[
-                const ZsNamiMark(chip: true),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: ProjectCapsule.nameMaxWidth),
-                  child: Text(project.name, style: name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
-                ),
-                if (status != null)
-                  ZsTooltip(
-                    message: status.labelIn(context.l10n),
-                    child: SizedBox.square(
-                      dimension: _dot,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: status.colorIn(colors), shape: BoxShape.circle),
-                      ),
-                    ),
-                  ),
-                ZanshinIcon(ZI.chevronDown, size: ZsIconSize.md, color: colors.textDim),
-              ],
-            ),
-          ),
+          child: _CapsuleRow(project: project),
         ),
+      ),
+    );
+  }
+}
+
+/// The capsule's row: the mark, [project]'s name, its status dot when it has a status, and the chevron.
+class _CapsuleRow extends StatelessWidget {
+  const _CapsuleRow({required this.project});
+
+  /// `.zk-dot{width:7px;height:7px}` (DS ui_kits/desktop/kit.css:40).
+  static const double _dot = 7;
+
+  final ProjectEntry project;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ProjectStatus? status = project.status;
+    // `.zk-proj-name{font-size:13px;font-weight:600;letter-spacing:var(--tracking-label)}` (DS ui_kits/desktop/kit.css:39).
+    final TextStyle name = ZsType.cardSubject.copyWith(
+      fontWeight: ZsType.fwSemibold,
+      fontVariations: const <FontVariation>[FontVariation.weight(600)],
+      fontSize: ZsType.fsBase,
+      letterSpacing: ZsType.trackingLabel * ZsType.fsBase,
+      color: colors.text,
+    );
+    return Padding(
+      // `padding:0 12px 0 8px` (DS ui_kits/desktop/kit.css:35).
+      padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10,
+        children: <Widget>[
+          const ZsNamiMark(chip: true),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: ProjectCapsule.nameMaxWidth),
+            child: Text(project.name, style: name, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis),
+          ),
+          if (status != null)
+            ZsTooltip(
+              message: status.labelIn(context.l10n),
+              child: SizedBox.square(
+                dimension: _dot,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: status.colorIn(colors), shape: BoxShape.circle),
+                ),
+              ),
+            ),
+          ZanshinIcon(ZI.chevronDown, size: ZsIconSize.md, color: colors.textDim),
+        ],
       ),
     );
   }

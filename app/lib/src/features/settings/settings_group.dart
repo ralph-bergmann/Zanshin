@@ -25,30 +25,11 @@ class SettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
-    final String? meta = this.meta;
     final wellRadius = BorderRadius.circular(ZsMetrics.of(context).radiusWell);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
-          child: Semantics(
-            header: true,
-            child: Text.rich(
-              TextSpan(
-                text: ZsType.caps(title),
-                children: <InlineSpan>[
-                  if (meta != null)
-                    TextSpan(
-                      text: '  $meta',
-                      style: ZsType.id.copyWith(fontSize: ZsType.fsXs, letterSpacing: 0, color: colors.textFaint),
-                    ),
-                ],
-              ),
-              style: ZsType.capsLabel.copyWith(color: colors.textDim),
-            ),
-          ),
-        ),
+        _GroupHeading(title: title, meta: meta),
         if (bare)
           ...children
         else
@@ -78,6 +59,39 @@ class SettingsGroup extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The group's heading: [title] in caps, [meta] in mono beside it.
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading({required this.title, required this.meta});
+
+  final String title;
+  final String? meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? meta = this.meta;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 7),
+      child: Semantics(
+        header: true,
+        child: Text.rich(
+          TextSpan(
+            text: ZsType.caps(title),
+            children: <InlineSpan>[
+              if (meta != null)
+                TextSpan(
+                  text: '  $meta',
+                  style: ZsType.id.copyWith(fontSize: ZsType.fsXs, letterSpacing: 0, color: colors.textFaint),
+                ),
+            ],
+          ),
+          style: ZsType.capsLabel.copyWith(color: colors.textDim),
+        ),
+      ),
     );
   }
 }

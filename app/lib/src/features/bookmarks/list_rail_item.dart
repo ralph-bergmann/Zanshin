@@ -134,9 +134,6 @@ class _BookmarkListPanel extends StatefulWidget {
 }
 
 class _BookmarkListPanelState extends State<_BookmarkListPanel> {
-  /// The tree's padding: `.zk-bl` 0 6, the panel body's 10 at the bottom (DS kit.css:73, 87).
-  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
-
   late final _panel = _BookmarkListPanelController(widget.model);
 
   @override
@@ -161,35 +158,7 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
       builder: (context, child) => OverlayPortal(
         controller: _panel.portal,
         overlayLocation: OverlayChildLocation.rootOverlay,
-        overlayChildBuilder: (context) {
-          final BookmarkRow? row = _panel.renaming;
-          final Rect? at = _panel.at;
-          if (row == null || at == null) {
-            return const SizedBox.shrink();
-          }
-          final Bookmark bookmark = row.bookmark;
-          final String name = bookmark.name;
-          final String? target = bookmark.target;
-          return Positioned.fill(
-            child: GraphNameSheet(
-              request: GraphNameRequest(
-                title: strings.nameSheetRenameTitle(name),
-                label: strings.nameSheetNameLabel,
-                confirm: strings.nameSheetRename,
-                action: (text, _) => GraphBookmarkRename(name, text),
-                initialText: name,
-              ),
-              // Beside the row it was asked from.
-              anchor: (card: at, chip: null),
-              id: target == null ? '' : target.substring(0, math.min(target.length, math.max(row.prefix, 8))),
-              subject: row.subject,
-              closing: _panel.closing,
-              onClosed: _panel.closed,
-              onCancel: _panel.close,
-              onConfirm: _panel.confirm,
-            ),
-          );
-        },
+        overlayChildBuilder: (context) => _RenameOverlay(panel: _panel, strings: strings),
         child: child,
       ),
       child: Column(
@@ -209,47 +178,106 @@ class _BookmarkListPanelState extends State<_BookmarkListPanel> {
           Expanded(
             child: ListenableBuilder(
               listenable: Listenable.merge(<Listenable>[model, model.graph]),
-              builder: (context, _) {
-                final bool noMatch = model.rows.isNotEmpty && model.tree.isEmpty;
-                final notes = <String>[
-                  ..._notes(strings, model),
-                  if (noMatch && tag) strings.tagsNoMatch(model.filter),
-                  if (noMatch && !tag) strings.bookmarksNoMatch(model.filter),
-                ];
-                final List<RefTreeRow> tree = model.tree;
-                return ListView.builder(
-                  primary: true,
-                  padding: _padding,
-                  itemCount: notes.length + tree.length,
-                  itemBuilder: (context, index) {
-                    if (index < notes.length) {
-                      return _Note(notes[index]);
-                    }
-                    return switch (tree[index - notes.length]) {
-                      final RefFolderRow folder => _FolderRow(
-                        key: ValueKey<String>('folder:${folder.path}'),
-                        folder: folder,
-                        query: model.filter,
-                        onToggle: () => model.toggleFolder(folder.path),
-                      ),
-                      final RefLeafRow leaf => BookmarkRowTile(
-                        key: _keyOf(leaf.row),
-                        row: leaf.row,
-                        index: leaf.index,
-                        model: model,
-                        label: leaf.label,
-                        depth: leaf.depth,
-                        query: model.filter,
-                        onRename: _panel.rename,
-                      ),
-                    };
-                  },
-                );
-              },
+              builder: (context, _) => _PanelList(model: model, panel: _panel, strings: strings),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The rename sheet of [panel]'s row, beside that row; nothing while no rename runs.
+class _RenameOverlay extends StatelessWidget {
+  const _RenameOverlay({required this.panel, required this.strings});
+
+  final _BookmarkListPanelController panel;
+
+  /// The panel's strings, read where the panel sits rather than in the root overlay.
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final BookmarkRow? row = panel.renaming;
+    final Rect? at = panel.at;
+    if (row == null || at == null) {
+      return const SizedBox.shrink();
+    }
+    final Bookmark bookmark = row.bookmark;
+    final String name = bookmark.name;
+    final String? target = bookmark.target;
+    return Positioned.fill(
+      child: GraphNameSheet(
+        request: GraphNameRequest(
+          title: strings.nameSheetRenameTitle(name),
+          label: strings.nameSheetNameLabel,
+          confirm: strings.nameSheetRename,
+          action: (text, _) => GraphBookmarkRename(name, text),
+          initialText: name,
+        ),
+        // Beside the row it was asked from.
+        anchor: (card: at, chip: null),
+        id: target == null ? '' : target.substring(0, math.min(target.length, math.max(row.prefix, 8))),
+        subject: row.subject,
+        closing: panel.closing,
+        onClosed: panel.closed,
+        onCancel: panel.close,
+        onConfirm: panel.confirm,
+      ),
+    );
+  }
+}
+
+/// The panel's lazy list: the notes, then [model]'s tree of folders and rows.
+class _PanelList extends StatelessWidget {
+  const _PanelList({required this.model, required this.panel, required this.strings});
+
+  /// The tree's padding: `.zk-bl` 0 6, the panel body's 10 at the bottom (DS kit.css:73, 87).
+  static const _padding = EdgeInsets.fromLTRB(6, 0, 6, 10);
+
+  final ListModel model;
+  final _BookmarkListPanelController panel;
+
+  /// The panel's strings, read once in the panel's build and shared with the rename overlay.
+  final AppLocalizations strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final tag = model.kind == RefKind.tag;
+    final bool noMatch = model.rows.isNotEmpty && model.tree.isEmpty;
+    final notes = <String>[
+      ..._notes(strings, model),
+      if (noMatch && tag) strings.tagsNoMatch(model.filter),
+      if (noMatch && !tag) strings.bookmarksNoMatch(model.filter),
+    ];
+    final List<RefTreeRow> tree = model.tree;
+    return ListView.builder(
+      primary: true,
+      padding: _padding,
+      itemCount: notes.length + tree.length,
+      itemBuilder: (context, index) {
+        if (index < notes.length) {
+          return _Note(notes[index]);
+        }
+        return switch (tree[index - notes.length]) {
+          final RefFolderRow folder => _FolderRow(
+            key: ValueKey<String>('folder:${folder.path}'),
+            folder: folder,
+            query: model.filter,
+            onToggle: () => model.toggleFolder(folder.path),
+          ),
+          final RefLeafRow leaf => BookmarkRowTile(
+            key: _keyOf(leaf.row),
+            row: leaf.row,
+            index: leaf.index,
+            model: model,
+            label: leaf.label,
+            depth: leaf.depth,
+            query: model.filter,
+            onRename: panel.rename,
+          ),
+        };
+      },
     );
   }
 }
@@ -380,66 +408,89 @@ class _FolderRowState extends State<_FolderRow> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _row,
-    builder: (context, _) {
-      final ZsColors colors = ZsColors.of(context);
-      final bool inactive = ZsAppearance.of(context).inactive;
-      final RefFolderRow folder = widget.folder;
-      return Semantics(
-        container: true,
-        identifier: 'ref-folder-${folder.path}',
-        label: folder.name,
-        button: true,
-        expanded: folder.open,
-        onTap: widget.onToggle,
-        child: ExcludeSemantics(
-          child: MouseRegion(
-            onEnter: _row.enter,
-            onExit: _row.exit,
-            child: Focus(
-              focusNode: _row.focus,
-              includeSemantics: false,
-              onKeyEvent: (node, event) => rowActivateKey(event, widget.onToggle),
-              onFocusChange: _row.focusChanged,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onToggle,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: _row.hovered && !inactive ? colors.flHover : null,
-                    borderRadius: BorderRadius.circular(7),
-                    border: _row.focused && !inactive ? Border.all(color: colors.focusRing, width: 2) : null,
-                  ),
-                  child: SizedBox(
-                    height: 28,
-                    child: Padding(
-                      padding: EdgeInsets.only(left: 8 + 14.0 * folder.depth, right: 8),
-                      child: Row(
-                        spacing: 6,
-                        children: <Widget>[
-                          ZanshinIcon(
-                            folder.open ? ZI.folderOpen : ZI.folder,
-                            size: ZsIconSize.md,
-                            color: colors.textFaint,
-                          ),
-                          Expanded(
-                            child: Text.rich(
-                              TextSpan(children: rowHighlighted(folder.name, widget.query, colors.accent)),
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: ZsType.id.copyWith(color: colors.textMuted),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+    builder: (context, _) =>
+        _FolderRowView(row: _row, folder: widget.folder, query: widget.query, onToggle: widget.onToggle),
+  );
+}
+
+/// The folder row of [folder] in [row]'s hover and focus look; a click, ↩ or Space runs [onToggle].
+class _FolderRowView extends StatelessWidget {
+  const _FolderRowView({required this.row, required this.folder, required this.query, required this.onToggle});
+
+  final RowHoverFocus row;
+  final RefFolderRow folder;
+  final String query;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool inactive = ZsAppearance.of(context).inactive;
+    return Semantics(
+      container: true,
+      identifier: 'ref-folder-${folder.path}',
+      label: folder.name,
+      button: true,
+      expanded: folder.open,
+      onTap: onToggle,
+      child: ExcludeSemantics(
+        child: MouseRegion(
+          onEnter: row.enter,
+          onExit: row.exit,
+          child: Focus(
+            focusNode: row.focus,
+            includeSemantics: false,
+            onKeyEvent: (node, event) => rowActivateKey(event, onToggle),
+            onFocusChange: row.focusChanged,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: row.hovered && !inactive ? colors.flHover : null,
+                  borderRadius: BorderRadius.circular(7),
+                  border: row.focused && !inactive ? Border.all(color: colors.focusRing, width: 2) : null,
                 ),
+                child: _FolderLine(folder: folder, query: query),
               ),
             ),
           ),
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
+}
+
+/// The folder's line, 28 high and indented by its depth: its glyph and its name with [query] highlighted.
+class _FolderLine extends StatelessWidget {
+  const _FolderLine({required this.folder, required this.query});
+
+  final RefFolderRow folder;
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return SizedBox(
+      height: 28,
+      child: Padding(
+        padding: EdgeInsets.only(left: 8 + 14.0 * folder.depth, right: 8),
+        child: Row(
+          spacing: 6,
+          children: <Widget>[
+            ZanshinIcon(folder.open ? ZI.folderOpen : ZI.folder, size: ZsIconSize.md, color: colors.textFaint),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: rowHighlighted(folder.name, query, colors.accent)),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: ZsType.id.copyWith(color: colors.textMuted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

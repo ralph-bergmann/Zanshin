@@ -49,11 +49,40 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Widget labels = _RowLabels(label: label, hint: hint, error: error, configKey: configKey);
+    final VoidCallback? open = onOpen;
+    // The density (DS density.css .zs-setrow, .zs-setrow.is-stack): the minimum gains the step, the padding half of it each side.
+    final double step = ZsMetrics.of(context).rowStep;
+    if (open == null) {
+      return _ControlRow(labels: labels, control: child, stack: stack, step: step);
+    }
+    return ZsControlCore(
+      identifier: identifier,
+      onActivate: open,
+      ring: ZsRingPlacement.inside,
+      ringRadius: ZsMetrics.of(context).radiusWell,
+      semantics: SemanticsProperties(button: true, label: label, hint: hint),
+      builder: (context, status) => _NavigationRowFace(status: status, labels: labels, value: child, step: step),
+    );
+  }
+}
+
+/// The row's [label] with its optional [hint], [error] and [configKey] under it.
+class _RowLabels extends StatelessWidget {
+  const _RowLabels({required this.label, required this.hint, required this.error, required this.configKey});
+
+  final String label;
+  final String? hint;
+  final String? error;
+  final String? configKey;
+
+  @override
+  Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final String? hint = this.hint;
     final String? error = this.error;
     final String? configKey = this.configKey;
-    final Widget labels = Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 2,
       children: <Widget>[
@@ -75,64 +104,82 @@ class SettingsRow extends StatelessWidget {
           ),
       ],
     );
-    final VoidCallback? open = onOpen;
-    // The density (DS density.css .zs-setrow, .zs-setrow.is-stack): the minimum gains the step, the padding half of it each side.
-    final double step = ZsMetrics.of(context).rowStep;
+  }
+}
+
+/// A row with a [control]: beside the [labels], or full width below them when [stack]; [step] is the density's.
+class _ControlRow extends StatelessWidget {
+  const _ControlRow({required this.labels, required this.control, required this.stack, required this.step});
+
+  final Widget labels;
+  final Widget? control;
+  final bool stack;
+  final double step;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget? control = this.control;
     final double half = step / 2;
-    if (open == null) {
-      final Widget? control = child;
-      return ConstrainedBox(
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: 46 + step),
+      child: Padding(
+        padding: stack
+            ? EdgeInsets.fromLTRB(14, 10 + half, 14, 12 + half)
+            : EdgeInsets.symmetric(horizontal: 14, vertical: 8 + half),
+        child: stack
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: <Widget>[labels, ?control],
+              )
+            : Row(
+                spacing: 16,
+                children: <Widget>[
+                  Expanded(child: labels),
+                  ?control,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// A navigation row's face in [status]: the [labels], then its [value] and ›; [step] is the density's.
+class _NavigationRowFace extends StatelessWidget {
+  const _NavigationRowFace({required this.status, required this.labels, required this.value, required this.step});
+
+  final ZsControlStatus status;
+  final Widget labels;
+  final Widget? value;
+  final double step;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final Widget? value = this.value;
+    return ColoredBox(
+      color: status.pressed
+          ? colors.flPress
+          : status.hovered
+          ? colors.flOn
+          : const Color(0x00000000),
+      child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: 46 + step),
         child: Padding(
-          padding: stack
-              ? EdgeInsets.fromLTRB(14, 10 + half, 14, 12 + half)
-              : EdgeInsets.symmetric(horizontal: 14, vertical: 8 + half),
-          child: stack
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 8,
-                  children: <Widget>[labels, ?control],
-                )
-              : Row(
-                  spacing: 16,
-                  children: <Widget>[
-                    Expanded(child: labels),
-                    ?control,
-                  ],
-                ),
-        ),
-      );
-    }
-    return ZsControlCore(
-      identifier: identifier,
-      onActivate: open,
-      ring: ZsRingPlacement.inside,
-      ringRadius: ZsMetrics.of(context).radiusWell,
-      semantics: SemanticsProperties(button: true, label: label, hint: hint),
-      builder: (context, status) => ColoredBox(
-        color: status.pressed
-            ? colors.flPress
-            : status.hovered
-            ? colors.flOn
-            : const Color(0x00000000),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: 46 + step),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8 + half),
-            child: Row(
-              spacing: 16,
-              children: <Widget>[
-                Expanded(child: labels),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 10,
-                  children: <Widget>[
-                    ?child,
-                    ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: colors.textDim),
-                  ],
-                ),
-              ],
-            ),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8 + step / 2),
+          child: Row(
+            spacing: 16,
+            children: <Widget>[
+              Expanded(child: labels),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 10,
+                children: <Widget>[
+                  ?value,
+                  ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: colors.textDim),
+                ],
+              ),
+            ],
           ),
         ),
       ),
