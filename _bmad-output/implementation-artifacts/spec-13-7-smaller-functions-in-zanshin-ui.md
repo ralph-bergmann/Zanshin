@@ -24,6 +24,9 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/design/{zs_colors,zs_metrics,graph_theme}.dart
     severity: medium
+    resolved: >-
+      2026-11-30 — fixed (Ralph decided the proposal, commit 62b4f2b3): each of the 13 functions has a
+      function-level ignore of its size rules with the reason "token table: one line per token".
   - summary: >-
       No test lets the menu panel's aim-grace timer fire, so a regression in the hover handoff after
       `--delay-submenu-out` would ship.

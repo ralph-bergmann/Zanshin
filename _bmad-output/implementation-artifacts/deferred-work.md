@@ -3662,7 +3662,7 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.7 (bmad-build-auto, 2026-11-30)
 
-- **Question for Ralph: the 13 token-table functions in `zanshin_ui` keep 18 size-rule findings.** Medium.
+- ~~**Question for Ralph: the 13 token-table functions in `zanshin_ui` keep 18 size-rule findings.**~~ — RESOLVED 2026-11-30 (Ralph decided the proposal, commit 62b4f2b3): each of the 13 functions has a function-level ignore of its size rules with the reason "token table: one line per token". Medium.
   - One line per token: `zs_colors.dart` — `ZsColors` constructor, `hashCode`, `copyWith`, `lerp`, `toCss`, `==` (158 colours); `zs_metrics.dart` — `ZsMetrics` constructor, `hashCode`, `copyWith`, `toCss`, `==` (80 metrics); `graph_theme.dart` — `copyWith`, `==` (34 values). The only shrink that keeps the `ThemeExtension` API is splitting the tokens into sub-objects, which changes every call site (a non-goal of Story 13.7).
   - **Follow-up:** Ralph decides. Proposal: a function-level `// ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity` on each of the 13 with the reason "token table: one line per token" (a new accepted ignore reason). Alternative: `==`, `hashCode` and `toCss` share one private `(name, value)` entry list, which still leaves that list, the constructor, `copyWith` and `lerp` over 50 lines. Story 13.11 owns any finding left over.
 - ~~**No test lets the menu panel's aim-grace timer fire.**~~ — RESOLVED 2026-11-30 (spec-13-7-closing-aim-grace-timer-test, commit cf2aa214): two tests rest on Commit inside the safe triangle and let the timer fire. Low.
