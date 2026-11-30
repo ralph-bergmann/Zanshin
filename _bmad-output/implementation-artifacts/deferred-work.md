@@ -3674,3 +3674,18 @@ Ralph and Claude went through the inspector point by point; each point was check
 - **Question for Ralph: the graph's toast text lost its compile-time check that every `GraphAction` has a case.** Medium.
   - `app/lib/src/features/graph/graph_toasts.dart` `_text` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 53); 13.8 split it into five family switches on `_OutcomeText`, each with `default: return null`, so a new verb compiles and shows an empty success toast. One exhaustive switch over 29 subtypes cannot get under cyclomatic 20 (each `case` and each pattern `||` adds 1), so restoring the check needs an ignore.
   - **Follow-up:** Ralph decides. Proposal: one exhaustive `switch (outcome.action)` in `_text` that sends each type to its family method, with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check" (a new accepted ignore reason). Alternative: keep the split and add a toast-text test per verb whenever a verb lands.
+
+## Surfaced in Story 13.9 (bmad-build-auto, 2026-11-30)
+
+- **Question for Ralph: `RepoGraphActions.run` lost its compile-time check that every `GraphAction` has a case.** Medium.
+  - `app/lib/src/features/graph/graph_actions.dart` `run` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 33); 13.9 split it into `run`, `_runTreeVerb` and `_runRefOrOperation`, chained with `_ =>` arms and ending in an unreachable `StateError`, so a new verb compiles and throws at runtime. Same root as the 13.8 toast-text question.
+  - **Follow-up:** Ralph decides. Proposal: one exhaustive switch in `run` with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check". Alternative: keep the split and add a `run` test per verb.
+- **No committed test asserts a gap stub's dashed lead or its "~ elided" label.** Low.
+  - `app/test/features/graph/graph_gaps_test.dart:246` asserts only the `drawLine` count; its `_LoggingCanvas` (:855-880) logs neither `drawPath` nor `drawParagraph`. 13.9 moved stub painting into `GraphGaps._paintStub`, checked only by the uncommitted pixel oracle.
+  - **Follow-up:** log `drawPath` colours and `drawParagraph` offsets in `_LoggingCanvas` and assert them for a layout with a Missing edge (lineage, hover, plain, dimmed; label side).
+- **No committed test asserts `RenderGraphStackCard`'s paint calls.** Low.
+  - `app/test/features/graph/graph_stacks_test.dart` checks `debugSlots` and visibility only; the paint-call checks in `graph_card_test.dart:912-935` and `:982-995` cover `RenderGraphCard`. 13.9 split the stack card's `paint` (`_paintLayers`, `_paintSlot`, `_paintFocusRing`), checked only by the uncommitted pixel oracle.
+  - **Follow-up:** a `paintCalls`-style stack-card test: two back layers, the hatch on an immutable stack, the badge pill and stroke, the focus ring only under traditional highlighting.
+- **No test feeds `checkRouteLines` an unexplained behind-card hit.** Low.
+  - `app/test/features/graph/layout_invariant_test.dart:155`, `:167`, `:184` expect `behindCard == 0`; dropping the `hits++` branch in `_RouteCheck.addSegment` (`app/lib/src/features/graph/layout_invariant.dart`) keeps every test green.
+  - **Follow-up:** a case with a card under a segment of an unexplained edge, expecting `behindCard == 1` and `passes == false` with `gate: true`, next to the `twoLines` tests (:190-226).
