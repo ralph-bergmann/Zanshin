@@ -37,5 +37,17 @@ mode. The tool never touches the inputs or the oracles below.
     `r = rng(413 * 1_000_003 + k)` (generated once); `expected.json` per case and `<mode>` the
     output's hash and byte length.
 
+- `router/` (the line router, `docs/graph-layout.md` §14): `expected.json` holds, per case key, the
+  hash and byte length of the router's full output — every output array of `RouteClasses` and
+  `RouteGeometry`, each prefixed by its length, and every report count, as built by `routeBytes` in
+  `test/graph_layout/support/router_cases.dart`. The cases are the router test's recordings in both
+  modes at every card size of the line gate, then the 100 `fuzz/` cases in both modes at W 240,
+  H 62. Not written by `goldens.mjs`: regenerate it from `packages/zanshin_core` with
+
+  ```sh
+  dart run benchmark/router_cli.dart goldens
+  ```
+
 Hashes are FNV-1a 64 (offset basis `0xcbf29ce484222325`, prime `0x100000001b3`) over the
-canonical UTF-8 bytes including the trailing `\n`, as 16 lowercase hex digits.
+canonical UTF-8 bytes including the trailing `\n` (for `router/`, over the bytes of `routeBytes`), as
+16 lowercase hex digits.

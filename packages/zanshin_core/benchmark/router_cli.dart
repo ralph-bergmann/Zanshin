@@ -6,7 +6,11 @@
 // ```text
 // router_cli check --mode compact|free --width W --height H <input.json>
 // router_cli bench --mode compact|free --width W --height H [--runs N] [--warmup W] <input.json>
+// router_cli goldens
 // ```
+//
+// `goldens` rewrites the router goldens (`test/graph_layout/goldens/router/expected.json`): the
+// FNV-1a 64 digest of every golden case's full router output, one case per line.
 //
 // `check` lays the input out with the product engine (`computeGraphGrid`, no stacks), routes it and
 // prints one JSON line of counts: the lines per number of points, the reports and the segments inside
@@ -31,13 +35,15 @@ import 'package:zanshin_core/src/graph_layout/layout_mode.dart';
 import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 import 'package:zanshin_core/src/void_callback.dart';
 
+import '../test/graph_layout/support/router_cases.dart';
 import '../test/graph_layout/support/router_scan.dart';
 import '../test/graph_layout/support/spec_json.dart';
 
 const _usage = '''
 usage:
   router_cli check --mode compact|free --width W --height H <input.json>
-  router_cli bench --mode compact|free --width W --height H [--runs N] [--warmup W] <input.json>''';
+  router_cli bench --mode compact|free --width W --height H [--runs N] [--warmup W] <input.json>
+  router_cli goldens''';
 
 /// A usage error or an invalid input: exit code 2.
 final class _Exit2 implements Exception {
@@ -54,6 +60,7 @@ void main(List<String> args) {
     final ValueSetter<List<String>> run = switch (args.first) {
       'check' => _check,
       'bench' => _bench,
+      'goldens' => _goldens,
       _ => throw _Exit2('unknown command "${args.first}"'),
     };
     run(args.sublist(1));
@@ -213,6 +220,17 @@ void _bench(List<String> args) {
       'phases': {'class': stats(classSamples), 'geometry': stats(geometrySamples), 'bridges': stats(bridgeSamples)},
     }),
   );
+}
+
+void _goldens(List<String> args) {
+  if (args.isNotEmpty) {
+    throw _Exit2('goldens takes no arguments');
+  }
+  final Map<String, Map<String, Object>> digests = routerDigests();
+  File(routerGoldensPath)
+    ..createSync(recursive: true)
+    ..writeAsStringSync(routerGoldensJson(digests));
+  stdout.writeln('router_cli: wrote ${digests.length} cases to $routerGoldensPath');
 }
 
 /// Stopwatch ticks × 10^9 div frequency; skips the multiply when ticks are already ns.

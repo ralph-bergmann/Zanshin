@@ -19,6 +19,7 @@ import 'package:zanshin_core/src/graph_layout/route_classes.dart';
 import 'package:zanshin_core/zanshin_core.dart' as barrel;
 
 import 'invariants.dart';
+import 'support/router_cases.dart';
 import 'support/router_scan.dart';
 import 'support/spec_json.dart';
 
@@ -358,8 +359,8 @@ void main() {
     });
 
     test('a_card_size_change_recomputes_only_the_geometry_deterministically', () {
-      final _Recording rec = _recordings(LayoutMode.free).first;
-      final RouteClasses c = _route(rec.grid, rec.parentCounts);
+      final RouterRecording rec = routerRecordings(LayoutMode.free).first;
+      final RouteClasses c = routeGrid(rec.grid, rec.parentCounts);
       final List<Object> snapshot = [
         Int32List.fromList(c.columnNodes),
         Int32List.fromList(c.slots),
@@ -382,10 +383,10 @@ void main() {
 
     test('hidden_members_are_skipped_and_stack_nodes_never_share_an_entry', () {
       for (final LayoutMode mode in LayoutMode.values) {
-        for (final _Recording rec in _recordings(mode).where((r) => r.name.endsWith('stacks-mixed'))) {
+        for (final RouterRecording rec in routerRecordings(mode).where((r) => r.name.endsWith('stacks-mixed'))) {
           final GraphGridView grid = rec.grid;
           expect(grid.stackCount, greaterThan(0), reason: rec.name);
-          final RouteClasses c = _route(grid, rec.parentCounts);
+          final RouteClasses c = routeGrid(grid, rec.parentCounts);
           final RouteGeometry g = _geometry(c);
           for (var i = 0; i < grid.nodeRows.length; i++) {
             if (grid.isHidden(i)) {
@@ -585,7 +586,7 @@ void main() {
         final LayoutMode mode = round % 4 < 2 ? LayoutMode.compact : LayoutMode.free;
         final grid = GraphGridView.fromBytes(computeGraphGrid(input, mode: mode));
         final RouteGeometry g = _geometry(
-          _route(grid, _parentCounts(input)),
+          routeGrid(grid, inputParentCounts(input)),
           width: const [160.0, 240.0, 400.0][rnd.nextInt(3)],
           height: rnd.nextBool() ? 40 : 62,
         );
@@ -617,25 +618,15 @@ void main() {
   group('line gate', () {
     test('every_recording_passes_the_line_gate_at_every_card_size_in_both_modes', () {
       for (final LayoutMode mode in LayoutMode.values) {
-        for (final _Recording rec in _recordings(mode)) {
-          final RouteClasses c = _route(rec.grid, rec.parentCounts);
-          for (final double width in [160, 240, 400]) {
-            // Every card height and gap the densities give: compact (the default), balanced, comfy.
-            for (final (double height, double gapX, double gapY) in const [
-              (40.0, 56.0, 48.0),
-              (62.0, 56.0, 48.0),
-              (44.0, 62.0, 54.0),
-              (68.0, 62.0, 54.0),
-              (48.0, 68.0, 60.0),
-              (74.0, 68.0, 60.0),
-            ]) {
-              final RouteGeometry g = _geometry(c, width: width, height: height, gapX: gapX, gapY: gapY);
-              final what = '${rec.name} ${mode.name} W $width H $height gapY $gapY';
-              expect(lineFailures(g), isEmpty, reason: what);
-              expect(g.behindCards, 0, reason: '$what: no line behind a card');
-              expect(g.sharedStretches, 0, reason: '$what: no shared stretch');
-              expect(g.unsettledPorts, 0, reason: '$what: the port passes settle');
-            }
+        for (final RouterRecording rec in routerRecordings(mode)) {
+          final RouteClasses c = routeGrid(rec.grid, rec.parentCounts);
+          for (final RouteMetrics m in lineGateCardSizes) {
+            final g = RouteGeometry.compute(c, m);
+            final what = '${rec.name} ${mode.name} W ${m.width} H ${m.height} gapY ${m.gapY}';
+            expect(lineFailures(g), isEmpty, reason: what);
+            expect(g.behindCards, 0, reason: '$what: no line behind a card');
+            expect(g.sharedStretches, 0, reason: '$what: no shared stretch');
+            expect(g.unsettledPorts, 0, reason: '$what: the port passes settle');
           }
         }
       }
@@ -652,7 +643,7 @@ void main() {
         final LayoutInput input = parseSpecInput(utf8.encode(cases[i])).input;
         for (final LayoutMode mode in LayoutMode.values) {
           final grid = GraphGridView.fromBytes(computeGraphGrid(input, mode: mode));
-          final RouteClasses c = _route(grid, _parentCounts(input));
+          final RouteClasses c = routeGrid(grid, inputParentCounts(input));
           final RouteGeometry g = _geometry(c);
           expect(polylineFailures(g), isEmpty, reason: 'case $i ${mode.name}');
           for (var k = 0; k < c.edgeCount; k++) {
@@ -864,9 +855,6 @@ void _addRunBridges(List<_Bridge> out, RouteGeometry g, int h, double x0, double
   }
 }
 
-/// The recording inputs, laid out by the product engine, ready to route.
-typedef _Recording = ({String name, GraphGridView grid, Int32List parentCounts});
-
 /// Whether two orthogonal segments of different edges cross strictly inside both (1 px margin).
 int _strictCrossings(RouteGeometry g, List<int> edges) {
   var count = 0;
@@ -906,58 +894,3 @@ int _strictCrossingsOf(List<(double, double)> pa, List<(double, double)> pb) {
   }
   return count;
 }
-
-List<_Recording> _recordings(LayoutMode mode) {
-  final out = <_Recording>[];
-  for (final name in ['stacks/design-default.json', 'stacks/design-all.json']) {
-    final ({LayoutInput input, int nowMs, SpecStackFacts? facts}) parsed = parseSpecInput(
-      File('$_goldens/$name').readAsBytesSync(),
-      stacks: true,
-    );
-    final Int32List counts = parsed.facts!.parentCount;
-    out
-      ..add((
-        name: name,
-        grid: GraphGridView.fromBytes(computeGraphGrid(parsed.input, mode: mode)),
-        parentCounts: counts,
-      ))
-      ..add((
-        name: '$name stacks-mixed',
-        grid: GraphGridView.fromBytes(
-          computeGraphGrid(
-            parsed.input,
-            mode: mode,
-            stacks: parseSpecStackRequest(File('$_goldens/stacks/request-mixed.json').readAsBytesSync(), parsed.facts!),
-          ),
-        ),
-        parentCounts: counts,
-      ));
-  }
-  for (final name in ['design/design-default.json', 'fixtures/medium-narrow.input.json']) {
-    final LayoutInput input = parseSpecInput(File('$_goldens/$name').readAsBytesSync()).input;
-    out.add((
-      name: name,
-      grid: GraphGridView.fromBytes(computeGraphGrid(input, mode: mode)),
-      parentCounts: _parentCounts(input),
-    ));
-  }
-  return out;
-}
-
-Int32List _parentCounts(LayoutInput input) {
-  final counts = Int32List(input.n);
-  for (var i = 0; i < input.n; i++) {
-    counts[i] = input.parStart[i + 1] - input.parStart[i];
-  }
-  return counts;
-}
-
-RouteClasses _route(GraphGridView grid, Int32List parentCounts) => RouteClasses.compute(
-  nodeRows: grid.nodeRows,
-  nodeCols: grid.nodeCols,
-  unit: grid.unit,
-  edgeFroms: grid.edgeFroms,
-  edgeTos: grid.edgeTos,
-  edgeKinds: grid.edgeKinds,
-  parentCounts: parentCounts,
-);
