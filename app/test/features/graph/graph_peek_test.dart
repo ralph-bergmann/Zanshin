@@ -336,46 +336,38 @@ void main() {
 
   group('graphTooltipPosition', () {
     const tip = Size(120, 24);
-    const card = Rect.fromLTWH(250, 210, 240, 62);
 
-    test('centred 8 px above the card and the affordance', () {
+    test('centred 8 px above the affordance', () {
       // A bookmark circle straddling the card's top edge.
       const target = Rect.fromLTWH(300, 200, 20, 20);
-      expect(graphTooltipPosition(target, card, tip, area), const Offset(250, 200 - 8 - 24));
+      expect(graphTooltipPosition(target, tip, area), const Offset(250, 200 - 8 - 24));
     });
 
-    test('Story 10.51: a target on the bottom edge (the tag circle) gets its tooltip above the card', () {
+    test('a target on the bottom edge (the tag circle) gets its tooltip 8 px above it, over the card', () {
       const target = Rect.fromLTWH(460, 262, 20, 20);
-      expect(graphTooltipPosition(target, card, tip, area), Offset(410, card.top - 8 - 24));
+      expect(graphTooltipPosition(target, tip, area), const Offset(410, 262 - 8 - 24));
     });
 
-    test('below the card and the affordance when above would leave the area at its top', () {
-      const high = Rect.fromLTWH(250, 70, 240, 62);
-      const target = Rect.fromLTWH(460, 122, 20, 20);
-      expect(graphTooltipPosition(target, high, tip, area)?.dy, target.bottom + 8);
+    test('below the affordance when above would leave the area at its top', () {
+      const target = Rect.fromLTWH(460, 62, 20, 20);
+      expect(graphTooltipPosition(target, tip, area)?.dy, target.bottom + 8);
     });
 
     test('Story 10.51: null when neither above nor below fits', () {
-      const short = Rect.fromLTRB(76, 60, 800, 150);
-      const tall = Rect.fromLTWH(250, 70, 240, 62);
-      expect(graphTooltipPosition(const Rect.fromLTWH(460, 122, 20, 20), tall, tip, short), isNull);
+      const short = Rect.fromLTRB(76, 60, 800, 100);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 70, 20, 20), tip, short), isNull);
     });
 
-    test('Story 10.51: a card in the obscured band takes no tooltip under the chrome', () {
+    test('Story 10.51: an affordance in the obscured band takes no tooltip under the chrome', () {
       // Above the area: "above" ends over its top; "below" starts over it too.
-      const hidden = Rect.fromLTWH(250, 0, 240, 20);
-      expect(graphTooltipPosition(const Rect.fromLTWH(460, 10, 20, 20), hidden, tip, area), isNull);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 10, 20, 20), tip, area), isNull);
       // Below the area: "above" would start under its bottom.
-      const low = Rect.fromLTWH(250, 640, 240, 62);
-      expect(graphTooltipPosition(const Rect.fromLTWH(460, 692, 20, 20), low, tip, area), isNull);
+      expect(graphTooltipPosition(const Rect.fromLTWH(460, 692, 20, 20), tip, area), isNull);
     });
 
     test('clamped horizontally inside the area', () {
-      expect(graphTooltipPosition(const Rect.fromLTWH(80, 200, 20, 20), card, tip, area)?.dx, area.left);
-      expect(
-        graphTooltipPosition(const Rect.fromLTWH(790, 200, 20, 20), card, tip, area)?.dx,
-        area.right - tip.width,
-      );
+      expect(graphTooltipPosition(const Rect.fromLTWH(80, 200, 20, 20), tip, area)?.dx, area.left);
+      expect(graphTooltipPosition(const Rect.fromLTWH(790, 200, 20, 20), tip, area)?.dx, area.right - tip.width);
     });
   });
 }

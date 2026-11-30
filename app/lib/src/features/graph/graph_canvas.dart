@@ -2240,7 +2240,7 @@ class _TipLayer extends StatelessWidget {
       // Clips a tooltip parked past the corner when neither side fits.
       child: ClipRect(
         child: CustomSingleChildLayout(
-          delegate: _TipLayout(target: target, card: card, area: area),
+          delegate: _TipLayout(target: target, area: area),
           // A new affordance's tooltip is a new bubble with its own fade-in.
           child: _TipBubble(
             key: ValueKey<(String, GraphCardHoverPart)>((cardKey, hover.part)),
@@ -2271,10 +2271,9 @@ class _PeekLayout extends SingleChildLayoutDelegate {
 }
 
 class _TipLayout extends SingleChildLayoutDelegate {
-  _TipLayout({required this.target, required this.card, required this.area});
+  _TipLayout({required this.target, required this.area});
 
   final Rect target;
-  final Rect card;
   final Rect area;
 
   @override
@@ -2283,11 +2282,10 @@ class _TipLayout extends SingleChildLayoutDelegate {
   @override
   // Neither side fits: past the corner, as [_PeekLayout] does.
   Offset getPositionForChild(Size size, Size childSize) =>
-      graphTooltipPosition(target, card, childSize, area) ?? Offset(size.width, size.height);
+      graphTooltipPosition(target, childSize, area) ?? Offset(size.width, size.height);
 
   @override
-  bool shouldRelayout(_TipLayout oldDelegate) =>
-      target != oldDelegate.target || card != oldDelegate.card || area != oldDelegate.area;
+  bool shouldRelayout(_TipLayout oldDelegate) => target != oldDelegate.target || area != oldDelegate.area;
 }
 
 class _GapCalloutLayout extends SingleChildLayoutDelegate {

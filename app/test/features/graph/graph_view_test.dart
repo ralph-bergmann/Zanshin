@@ -795,6 +795,27 @@ void main() {
       variant: TargetPlatformVariant.only(TargetPlatform.macOS),
     );
 
+    testWidgets(
+      'an app that turns inactive and back keeps a press\'s focus card hidden (macOS)',
+      (tester) async {
+        await pump(tester);
+        model.select('r150');
+        await tester.pumpAndSettle();
+        final TestGesture mouse = await tester.startGesture(const Offset(790, 590), kind: PointerDeviceKind.mouse);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pumpAndSettle();
+        expect(graphFocus(tester).hasFocus, isFalse, reason: 'the inactive app parks the focus on the root scope');
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(graphFocus(tester).hasFocus, isTrue);
+        expect(cardsOf(tester).focused.value, isNull, reason: 'no focus card, so no revealed add circles');
+        await finish(tester);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    );
+
     testWidgets('a double-click on a mutable card in the view runs edit through the model', (tester) async {
       final actions = _Actions();
       create(actions: actions);

@@ -410,7 +410,10 @@ class _GraphViewController extends ChangeNotifier {
   /// question (c)).
   void _focusChanged() {
     final ValueNotifier<String?> focusedCard = cards.focused;
-    if (!focus.hasFocus) {
+    // An inactive app parks the focus on the root scope and gives it back on resume: that is no focus change of its
+    // own, so a press's hidden focus card stays hidden.
+    final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!focus.hasFocus && (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
       _pointerFocus = false;
     }
     // macOS's highlight mode stays traditional under a mouse, so a press must hide the focus card itself.

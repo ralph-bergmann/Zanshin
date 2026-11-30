@@ -48,22 +48,22 @@ Offset? graphPeekPosition(Rect card, Size size, Rect area) {
   return null;
 }
 
-/// Where a tooltip of [size] goes for the affordance [target] on [card] inside [area] (Story 10.51): 8 px above the
-/// card and the target, else 8 px below them, centred on the target and clamped horizontally inside [area]. Null when
-/// neither fits: the tooltip never covers its card.
-Offset? graphTooltipPosition(Rect target, Rect card, Size size, Rect area) {
-  final Rect span = card.expandToInclude(target);
+/// Where a tooltip of [size] goes for the affordance [target] inside [area] (Story 10.51): 8 px above the target, else
+/// 8 px below it, centred on it and clamped horizontally inside [area]; null when neither fits. A tooltip never covers
+/// the click target that shows it, but it may cover part of the card around it (the tag circle's covers the card's
+/// bottom edge); only the large peek keeps clear of the whole card.
+Offset? graphTooltipPosition(Rect target, Size size, Rect area) {
   final double x = clampDouble(
     target.center.dx - size.width / 2,
     area.left,
     math.max(area.left, area.right - size.width),
   );
   bool inside(double top) => top >= area.top && top + size.height <= area.bottom;
-  final double above = span.top - _gap - size.height;
+  final double above = target.top - _gap - size.height;
   if (inside(above)) {
     return Offset(x, above);
   }
-  final double below = span.bottom + _gap;
+  final double below = target.bottom + _gap;
   if (inside(below)) {
     return Offset(x, below);
   }
