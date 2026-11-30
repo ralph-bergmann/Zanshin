@@ -365,25 +365,7 @@ class _ScaffoldDemoState extends State<_ScaffoldDemo> {
           onPressed: () {},
         ),
       ],
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 8,
-          children: <Widget>[
-            const Text('A text field in a window that is not the catalogue takes typed input.'),
-            SizedBox(
-              width: 320,
-              child: ZsTextField(
-                controller: _note,
-                placeholder: 'Type here',
-                label: 'Note',
-                identifier: 'scaffold-text-field',
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: _NoteBody(note: _note),
     ),
     _ScaffoldKind.contentSized => ZsWindowScaffold(
       title: 'General',
@@ -402,29 +384,7 @@ class _ScaffoldDemoState extends State<_ScaffoldDemo> {
           onChanged: (tab) => setState(() => _tab = tab),
         ),
       ],
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: <Widget>[
-            Row(
-              spacing: 12,
-              children: <Widget>[
-                const Expanded(child: Text('More rows — the height follows, the top edge stays')),
-                ZsSwitch(
-                  value: _moreRows,
-                  label: 'More rows',
-                  identifier: 'scaffold-more-rows',
-                  onChanged: (more) => setState(() => _moreRows = more),
-                ),
-              ],
-            ),
-            for (var i = 1; i <= (_moreRows ? 8 : 2); i++) Text('Row $i'),
-          ],
-        ),
-      ),
+      body: _RowsBody(moreRows: _moreRows, onMoreRows: (more) => setState(() => _moreRows = more)),
     ),
     _ScaffoldKind.floating => ZsWindowScaffold(
       title: widget.kind.title,
@@ -436,6 +396,63 @@ class _ScaffoldDemoState extends State<_ScaffoldDemo> {
       ),
     ),
   };
+}
+
+/// The resizable scaffold's body: a text field on [note] that takes typed input.
+class _NoteBody extends StatelessWidget {
+  const _NoteBody({required this.note});
+
+  final ZsTextEditingController note;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: <Widget>[
+        const Text('A text field in a window that is not the catalogue takes typed input.'),
+        SizedBox(
+          width: 320,
+          child: ZsTextField(
+            controller: note,
+            placeholder: 'Type here',
+            label: 'Note',
+            identifier: 'scaffold-text-field',
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// The content-sized scaffold's body: two rows, or eight with [moreRows], which the switch sets through
+/// [onMoreRows].
+class _RowsBody extends StatelessWidget {
+  const _RowsBody({required this.moreRows, required this.onMoreRows});
+
+  final bool moreRows;
+  final ValueChanged<bool> onMoreRows;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 16, 24, 18),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: <Widget>[
+        Row(
+          spacing: 12,
+          children: <Widget>[
+            const Expanded(child: Text('More rows — the height follows, the top edge stays')),
+            ZsSwitch(value: moreRows, label: 'More rows', identifier: 'scaffold-more-rows', onChanged: onMoreRows),
+          ],
+        ),
+        for (var i = 1; i <= (moreRows ? 8 : 2); i++) Text('Row $i'),
+      ],
+    ),
+  );
 }
 
 /// Opens Story 11.3's floating shell with a demo island in every slot in a real 1440 × 900 window, resizable down to

@@ -316,21 +316,7 @@ class _Details implements GraphDetails {
     final String changeId = commitId.substring(1);
     modes.add(whitespace);
     if (whitespace != DiffWhitespace.exact) {
-      if (refuseIgnored case final error?) {
-        throw error;
-      }
-      final Diff exact = diffOf(changeId, paths: paths);
-      final List<FileDiff>? ignored = ignoredDiffs[changeId];
-      return ignored == null
-          ? exact
-          : Diff(
-              files: <FileDiff>[
-                for (final FileDiff file in ignored)
-                  if (paths.isEmpty || paths.contains(file.path)) file,
-              ],
-              operationId: exact.operationId,
-              commitIds: exact.commitIds,
-            );
+      return _ignoringWhitespace(changeId, paths);
     }
     diffs.add((changeId, paths, summary));
     if ((summary ? refuseSummary : refuseDiff) case final error?) {
@@ -392,6 +378,26 @@ class _Details implements GraphDetails {
       operationId: 'op',
       commitIds: <String>['c$changeId'],
     );
+  }
+
+  /// What [diff] answers for [changeId] on [paths] with whitespace ignored: [ignoredDiffs]' files when it has the
+  /// change, else the exact diff.
+  Diff _ignoringWhitespace(String changeId, List<String> paths) {
+    if (refuseIgnored case final error?) {
+      throw error;
+    }
+    final Diff exact = diffOf(changeId, paths: paths);
+    final List<FileDiff>? ignored = ignoredDiffs[changeId];
+    return ignored == null
+        ? exact
+        : Diff(
+            files: <FileDiff>[
+              for (final FileDiff file in ignored)
+                if (paths.isEmpty || paths.contains(file.path)) file,
+            ],
+            operationId: exact.operationId,
+            commitIds: exact.commitIds,
+          );
   }
 }
 

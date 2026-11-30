@@ -120,23 +120,7 @@ class _Rig {
     if (project) {
       graph.value = GraphMenuBinding(model: model, preferences: preferences, search: search);
     }
-    await tester.pumpWidget(
-      shellHost(
-        Center(
-          child: SizedBox(
-            width: 880,
-            height: 580,
-            child: RevsetConfigsWindow(
-              key: key,
-              settings: store,
-              graph: graph,
-              windows: windows,
-              openUrl: (url) async => urls.add(url),
-            ),
-          ),
-        ),
-      ),
-    );
+    await _pumpWindow(tester);
     await settle(tester);
   }
 
@@ -199,6 +183,25 @@ class _Rig {
       }
     }
   }
+
+  /// Pumps the window, 880 × 580, in the shell host.
+  Future<void> _pumpWindow(WidgetTester tester) => tester.pumpWidget(
+    shellHost(
+      Center(
+        child: SizedBox(
+          width: 880,
+          height: 580,
+          child: RevsetConfigsWindow(
+            key: key,
+            settings: store,
+            graph: graph,
+            windows: windows,
+            openUrl: (url) async => urls.add(url),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 void main() {

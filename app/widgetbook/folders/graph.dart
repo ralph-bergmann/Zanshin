@@ -1001,17 +1001,7 @@ class _MinimapDemoModel extends ChangeNotifier {
     _layoutOf = layoutOf;
     final String? old = _revset;
     if (old == null) {
-      final int? now = layoutOf == null ? recordedNowMs('design-default') : null;
-      _model.init(
-        FakeGraphSource((request) => _last = (_layoutOf ?? _designRecording)(request))
-          ..parentsLayout = layoutOf == null ? _allParents : null,
-        clock: () => now != null
-            ? DateTime.fromMillisecondsSinceEpoch(now)
-            : _last == null
-            ? DateTime.now()
-            : DateTime.fromMillisecondsSinceEpoch(_syntheticNowMs(_last!)),
-        mode: mode,
-      );
+      _start(mode: mode, layoutOf: layoutOf);
     }
     _model.setMode(mode);
     if (old == null ? revset == 'all()' : old != revset) {
@@ -1019,6 +1009,23 @@ class _MinimapDemoModel extends ChangeNotifier {
     }
     _revset = revset;
     return _model;
+  }
+
+  /// Starts the view model in [mode] on the fake source; without [layoutOf] the clock stands at the design
+  /// recording's "now", with a reply at the last synthetic layout's "now", or at the wall clock before the first
+  /// layout.
+  void _start({required GraphMode mode, required GraphLayoutReply? layoutOf}) {
+    final int? now = layoutOf == null ? recordedNowMs('design-default') : null;
+    _model.init(
+      FakeGraphSource((request) => _last = (_layoutOf ?? _designRecording)(request))
+        ..parentsLayout = layoutOf == null ? _allParents : null,
+      clock: () => now != null
+          ? DateTime.fromMillisecondsSinceEpoch(now)
+          : _last == null
+          ? DateTime.now()
+          : DateTime.fromMillisecondsSinceEpoch(_syntheticNowMs(_last!)),
+      mode: mode,
+    );
   }
 }
 
@@ -1348,53 +1355,8 @@ class _DemoDetails implements GraphDetails {
             FileChangeKind.removed => <Hunk>[
               _hunk(<String>['-   1     |[-fn main() {-]', '-   2     |[-}-]']),
             ],
-            _ when rust => <Hunk>[
-              _hunk(symbol: 'fn write_locked_index(', <String>[
-                ' 2451 2451|        .map_err(GitResetHeadError::from_git)?;',
-                ' 2452 2452|    let lock = out',
-                ' 2453 2453|        .into_inner()',
-                '~2454 2454|        .map_err(|err| {+{\n+}',
-                '+     2455|{+            let (source, out) = err.into_parts();+}',
-                '+     2456|{+            let path = out.get_ref().lock_path().to_owned();+}',
-                '+     2457|{+            PathError { path, source }+}',
-                '+     2458|{+        })+}',
-                '~2454 2459|{+        .map_err(+}GitResetHeadError::from_git[-(err.into_error())-])?;',
-                ' 2455 2460|    lock.commit()',
-                '~2456 2461|        .map_err(|err| {+err.error)\n+}',
-                '+     2462|{+        .context(index.path())+}',
-                '~2456 2463|{+        .map_err(+}GitResetHeadError::from_git[-(err.error)-])?;',
-                ' 2457 2464|    Ok(())',
-                ' 2458 2465|}',
-              ]),
-            ],
-            _ => <Hunk>[
-              _hunk(symbol: 'class StepperButton extends StatelessWidget {', <String>[
-                '   10   10|  @override',
-                '   11   11|  Widget build(BuildContext context) => FilledButton(',
-                '~  12   12|    child: Text(isLastStep ? [-s.functionWizard_save-]{+saveLabel+} : s.functionWizard_next),',
-                '   13   13|  );',
-              ]),
-              _hunk(symbol: 'Widget stepLabel(Widget label) => Padding(', <String>[
-                '~  42   44|  {+// Small side padding.\n+}',
-                '~  42   45|{+  +}padding: Spacing.[-spacing8-]{+spacing2+},',
-                '   43   46|  child: label,',
-              ]),
-              _hunk(symbol: 'void main() {', <String>[
-                '    7    7|',
-                ('-   8     |  // [-Tablet-] [-only: the wide test font overflows-] [-the-] [-compact-] app bar[-,-] '
-                    '[-which-] [-holds-] [-the-] [-buttons-] on a phone[-.-]'),
-                '-   9     |  [-// The-] phone [-layout-] [-is-] [-checked-] on a [-device.-]',
-                ("-  10     |[-  testWidgets('shows Funktion speichern instead of Weiter on the last step-]', "
-                    '(tester) async {'),
-                ('+        8|  // {+The+} {+tablet shows the long label.+} {+The+} {+phone+} '
-                    'app bar{+ has little room and shows the short one.+}'),
-                ("+        9|{+  testWidgets('shows Speichern instead of Weiter+} {+on+} {+the+} {+last+} {+step+} "
-                    "on a phone{+', (tester) async {+}"),
-                '+       10|  {+  await openWizard(tester, size:+} phone{+);+}',
-                '+       11|{+    await fillGeneralStep(tester);+}',
-                '   11   12|    await openWizard(tester, size: tablet);',
-              ]),
-            ],
+            _ when rust => _rustHunks(),
+            _ => _stepperHunks(),
           };
     return FileDiff(
       path: file.path,
@@ -1417,6 +1379,58 @@ class _DemoDetails implements GraphDetails {
       },
     );
   }
+
+  /// Ralph's jj example of a modified Rust file: an inlined block, one old line spread over six new ones.
+  static List<Hunk> _rustHunks() => <Hunk>[
+    _hunk(symbol: 'fn write_locked_index(', <String>[
+      ' 2451 2451|        .map_err(GitResetHeadError::from_git)?;',
+      ' 2452 2452|    let lock = out',
+      ' 2453 2453|        .into_inner()',
+      '~2454 2454|        .map_err(|err| {+{\n+}',
+      '+     2455|{+            let (source, out) = err.into_parts();+}',
+      '+     2456|{+            let path = out.get_ref().lock_path().to_owned();+}',
+      '+     2457|{+            PathError { path, source }+}',
+      '+     2458|{+        })+}',
+      '~2454 2459|{+        .map_err(+}GitResetHeadError::from_git[-(err.into_error())-])?;',
+      ' 2455 2460|    lock.commit()',
+      '~2456 2461|        .map_err(|err| {+err.error)\n+}',
+      '+     2462|{+        .context(index.path())+}',
+      '~2456 2463|{+        .map_err(+}GitResetHeadError::from_git[-(err.error)-])?;',
+      ' 2457 2464|    Ok(())',
+      ' 2458 2465|}',
+    ]),
+  ];
+
+  /// The stepper edits of any other modified file: one changed line, an inserted comment and the widget-test block
+  /// over the inline limit.
+  static List<Hunk> _stepperHunks() => <Hunk>[
+    _hunk(symbol: 'class StepperButton extends StatelessWidget {', <String>[
+      '   10   10|  @override',
+      '   11   11|  Widget build(BuildContext context) => FilledButton(',
+      '~  12   12|    child: Text(isLastStep ? [-s.functionWizard_save-]{+saveLabel+} : s.functionWizard_next),',
+      '   13   13|  );',
+    ]),
+    _hunk(symbol: 'Widget stepLabel(Widget label) => Padding(', <String>[
+      '~  42   44|  {+// Small side padding.\n+}',
+      '~  42   45|{+  +}padding: Spacing.[-spacing8-]{+spacing2+},',
+      '   43   46|  child: label,',
+    ]),
+    _hunk(symbol: 'void main() {', <String>[
+      '    7    7|',
+      ('-   8     |  // [-Tablet-] [-only: the wide test font overflows-] [-the-] [-compact-] app bar[-,-] '
+          '[-which-] [-holds-] [-the-] [-buttons-] on a phone[-.-]'),
+      '-   9     |  [-// The-] phone [-layout-] [-is-] [-checked-] on a [-device.-]',
+      ("-  10     |[-  testWidgets('shows Funktion speichern instead of Weiter on the last step-]', "
+          '(tester) async {'),
+      ('+        8|  // {+The+} {+tablet shows the long label.+} {+The+} {+phone+} '
+          'app bar{+ has little room and shows the short one.+}'),
+      ("+        9|{+  testWidgets('shows Speichern instead of Weiter+} {+on+} {+the+} {+last+} {+step+} "
+          "on a phone{+', (tester) async {+}"),
+      '+       10|  {+  await openWizard(tester, size:+} phone{+);+}',
+      '+       11|{+    await fillGeneralStep(tester);+}',
+      '   11   12|    await openWizard(tester, size: tablet);',
+    ]),
+  ];
 
   final GraphViewModel _model;
   final Map<String, String> _descriptions;
@@ -1775,103 +1789,132 @@ RecordedGraphLayout _single(
   workingCopyIndex: workingCopy ? 0 : null,
 );
 
-List<_CardCase> _cases(String ours) {
-  _CardCase c(
-    String label,
-    RecordedGraphLayout layout, {
-    bool hover = false,
-    bool selected = false,
-    bool menu = false,
-    bool focus = false,
-    bool disabled = false,
-  }) => (
-    label: label,
-    layout: layout,
-    hover: hover,
-    selected: selected,
-    menu: menu,
-    focus: focus,
-    disabled: disabled,
-  );
+List<_CardCase> _cases(String ours) => <_CardCase>[
+  ..._stateCases(),
+  ..._contentCases(),
+  ..._workspaceCases(ours),
+  ..._legendCases(),
+];
+
+/// A card case named [label] showing [layout], with the forced states.
+_CardCase _cardCase(
+  String label,
+  RecordedGraphLayout layout, {
+  bool hover = false,
+  bool selected = false,
+  bool menu = false,
+  bool focus = false,
+  bool disabled = false,
+}) => (
+  label: label,
+  layout: layout,
+  hover: hover,
+  selected: selected,
+  menu: menu,
+  focus: focus,
+  disabled: disabled,
+);
+
+/// The cases of the forced states, on a mutable card, on @ and on an immutable card, and the root.
+List<_CardCase> _stateCases() {
   const int imm = RecordedGraphLayout.flagImmutable;
   return <_CardCase>[
-    c('base', _single('kxwsnptmqrvl', prefix: 3)),
-    c('hover', _single('kywqlmnrstvp'), hover: true),
-    c('selected', _single('lpmxnvqrtzkw'), selected: true),
-    c('menu open', _single('lqvrsntmwkpx'), menu: true),
-    c('keyboard focus', _single('mrplxqwvtnks'), focus: true),
-    c('@', _single('ovknlmrotwqs', workingCopy: true)),
-    c('@ selected', _single('ovkqrtsmlnwp', workingCopy: true), selected: true),
-    c('immutable', _single('vruxwmqvnklt', flags: imm, refs: const <GraphRef>[GraphRef('main')])),
-    c('immutable hovered', _single('vrtkslwqmnop', flags: imm), hover: true),
-    c('immutable selected', _single('vrnqpsxwtklm', flags: imm), selected: true),
-    c('immutable menu open', _single('vrmzkqlstnwx', flags: imm), menu: true),
-    c('root', _single('zzzzzzzzzzzz', prefix: 1, root: true, flags: imm, content: null)),
-    c(
-      'no description',
-      _single(
-        'nqxwrptlksmv',
-        content: const GraphCommitContent(subject: '', authorName: 'Lena König'),
+    _cardCase('base', _single('kxwsnptmqrvl', prefix: 3)),
+    _cardCase('hover', _single('kywqlmnrstvp'), hover: true),
+    _cardCase('selected', _single('lpmxnvqrtzkw'), selected: true),
+    _cardCase('menu open', _single('lqvrsntmwkpx'), menu: true),
+    _cardCase('keyboard focus', _single('mrplxqwvtnks'), focus: true),
+    _cardCase('@', _single('ovknlmrotwqs', workingCopy: true)),
+    _cardCase('@ selected', _single('ovkqrtsmlnwp', workingCopy: true), selected: true),
+    _cardCase('immutable', _single('vruxwmqvnklt', flags: imm, refs: const <GraphRef>[GraphRef('main')])),
+    _cardCase('immutable hovered', _single('vrtkslwqmnop', flags: imm), hover: true),
+    _cardCase('immutable selected', _single('vrnqpsxwtklm', flags: imm), selected: true),
+    _cardCase('immutable menu open', _single('vrmzkqlstnwx', flags: imm), menu: true),
+    _cardCase('root', _single('zzzzzzzzzzzz', prefix: 1, root: true, flags: imm, content: null)),
+  ];
+}
+
+/// The cases of a card's content and its change id: no description, empty and conflicted, not loaded, divergent,
+/// hidden and a long prefix.
+List<_CardCase> _contentCases() => <_CardCase>[
+  _cardCase(
+    'no description',
+    _single(
+      'nqxwrptlksmv',
+      content: const GraphCommitContent(subject: '', authorName: 'Lena König'),
+    ),
+  ),
+  _cardCase(
+    'empty, conflict, merge',
+    _single(
+      'kxwqtzrsplmn',
+      parents: 2,
+      content: const GraphCommitContent(
+        subject: 'merge: bring iOS keyboard fix into develop',
+        authorName: 'Bob',
+        empty: true,
+        conflict: true,
       ),
     ),
-    c(
-      'empty, conflict, merge',
-      _single(
-        'kxwqtzrsplmn',
-        parents: 2,
-        content: const GraphCommitContent(
-          subject: 'merge: bring iOS keyboard fix into develop',
-          authorName: 'Bob',
-          empty: true,
-          conflict: true,
-        ),
+  ),
+  _cardCase('content not loaded', _single('tnrkslqwvmpx', content: null)),
+  _cardCase('divergent', _single('mzvwutvlqrsk', offset: 1, flags: RecordedGraphLayout.flagDivergent)),
+  _cardCase('hidden', _single('mzvqrsktlnwp', offset: 2, flags: RecordedGraphLayout.flagHidden)),
+  _cardCase('long prefix', _single('qpvuntsmrkwl', prefix: 10)),
+];
+
+/// The cases of a working copy shared with other workspaces, [ours] being our workspace, and of disabled actions.
+List<_CardCase> _workspaceCases(String ours) => <_CardCase>[
+  _cardCase(
+    '2 workspaces',
+    _single('ovkwsplmqrtz', workingCopy: true, workspaces: <String>[ours, 'ci'], workspaceName: ours),
+  ),
+  _cardCase(
+    '5 workspaces, long author',
+    _single(
+      'ovkzrtlqmwsp',
+      workingCopy: true,
+      workspaces: <String>[ours, 'ci', 'docs', 'release', 'scratch'],
+      workspaceName: ours,
+      content: const GraphCommitContent(
+        subject: 'feat(onboarding): swipe gestures + haptic feedback',
+        authorName: 'Maximilian-Alexander Featherstonehaugh',
       ),
     ),
-    c('content not loaded', _single('tnrkslqwvmpx', content: null)),
-    c('divergent', _single('mzvwutvlqrsk', offset: 1, flags: RecordedGraphLayout.flagDivergent)),
-    c('hidden', _single('mzvqrsktlnwp', offset: 2, flags: RecordedGraphLayout.flagHidden)),
-    c('long prefix', _single('qpvuntsmrkwl', prefix: 10)),
-    c(
-      '2 workspaces',
-      _single('ovkwsplmqrtz', workingCopy: true, workspaces: <String>[ours, 'ci'], workspaceName: ours),
+  ),
+  _cardCase('quoted name', _single('plkzrtwqmnsv', workspaces: <String>['my ws', ours], workspaceName: ours)),
+  _cardCase('actions disabled', _single('rtmswzvklqnp'), hover: true, disabled: true),
+];
+
+/// The cases of the bookmark legend and the tag legend.
+List<_CardCase> _legendCases() {
+  const int imm = RecordedGraphLayout.flagImmutable;
+  return <_CardCase>[
+    _cardCase(
+      'legend: ticket',
+      _single('plkmnvxoqrst', refs: const <GraphRef>[GraphRef('feature/ZAN-412_onboarding-swipe')]),
     ),
-    c(
-      '5 workspaces, long author',
-      _single(
-        'ovkzrtlqmwsp',
-        workingCopy: true,
-        workspaces: <String>[ours, 'ci', 'docs', 'release', 'scratch'],
-        workspaceName: ours,
-        content: const GraphCommitContent(
-          subject: 'feat(onboarding): swipe gestures + haptic feedback',
-          authorName: 'Maximilian-Alexander Featherstonehaugh',
-        ),
-      ),
-    ),
-    c('quoted name', _single('plkzrtwqmnsv', workspaces: <String>['my ws', ours], workspaceName: ours)),
-    c('actions disabled', _single('rtmswzvklqnp'), hover: true, disabled: true),
-    c('legend: ticket', _single('plkmnvxoqrst', refs: const <GraphRef>[GraphRef('feature/ZAN-412_onboarding-swipe')])),
-    c(
+    _cardCase(
       'legend: path + remote',
       _single('yostqsxwlmkr', refs: const <GraphRef>[GraphRef('release/1.5.x', remote: 'origin')]),
     ),
-    c(
+    _cardCase(
       'legend: + more',
       _single(
         'tnrkqlsmwvxp',
         refs: const <GraphRef>[GraphRef('riverpod'), GraphRef('exp/riverpod-3'), GraphRef('main')],
       ),
     ),
-    c(
+    _cardCase(
       'legend: sigils',
       _single(
         'kxwmqlrtsnvp',
         refs: const <GraphRef>[GraphRef('main', conflicted: true), GraphRef('dev', synced: false)],
       ),
     ),
-    c('legend: unsynced', _single('kxwplsrtmqnv', refs: const <GraphRef>[GraphRef('dev', synced: false)])),
-    // Story 10.45: the tag legend on the bottom edge (Refs Study section 1).
-    c(
+    _cardCase('legend: unsynced', _single('kxwplsrtmqnv', refs: const <GraphRef>[GraphRef('dev', synced: false)])),
+    // The tag legend on the bottom edge (Refs Study section 1).
+    _cardCase(
       'tags: bookmark + two tags',
       _single(
         'tnoyqlsvkmrw',
@@ -1879,11 +1922,11 @@ List<_CardCase> _cases(String ours) {
         tags: const <GraphRef>[GraphRef('v1.5.0-rc1'), GraphRef('v1.5.0-rc2')],
       ),
     ),
-    c(
+    _cardCase(
       'tags: immutable',
       _single('ypwulmnrkqst', flags: imm, tags: const <GraphRef>[GraphRef('v1.4.2')]),
     ),
-    c('tags: long', _single('wzpmrkoytnql', tags: const <GraphRef>[GraphRef('nightly/2026-11-14-very-long')])),
+    _cardCase('tags: long', _single('wzpmrkoytnql', tags: const <GraphRef>[GraphRef('nightly/2026-11-14-very-long')])),
   ];
 }
 
@@ -1977,21 +2020,22 @@ class _CardStatesModel extends ChangeNotifier {
       for (final GraphCardController controller in controllers) {
         controller.dispose();
       }
-      GraphCardController controllerFor(_CardCase each) {
-        final String first = each.layout.keyOf(0);
-        return GraphCardController(now: _statesNow)
-          ..hovered.value = each.hover ? first : null
-          ..selected.value = each.selected ? first : null
-          ..menuOpen.value = each.menu ? first : null
-          ..focused.value = each.focus ? first : null
-          ..actionsEnabled.value = !each.disabled;
-      }
-
       controllers
         ..clear()
-        ..addAll(<GraphCardController>[for (final _CardCase each in _all) controllerFor(each)]);
+        ..addAll(<GraphCardController>[for (final _CardCase each in _all) _controllerFor(each)]);
     }
     return _all;
+  }
+
+  /// A card controller forced to the states of [each].
+  GraphCardController _controllerFor(_CardCase each) {
+    final String first = each.layout.keyOf(0);
+    return GraphCardController(now: _statesNow)
+      ..hovered.value = each.hover ? first : null
+      ..selected.value = each.selected ? first : null
+      ..menuOpen.value = each.menu ? first : null
+      ..focused.value = each.focus ? first : null
+      ..actionsEnabled.value = !each.disabled;
   }
 }
 
@@ -2067,18 +2111,6 @@ class _ToastsModel extends ChangeNotifier {
 // ignore: extra_lints/avoid_returning_widgets
 ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
   final ZsColors colors = ZsColors.of(context);
-  InlineSpan id(String bold, String rest) => TextSpan(
-    children: <TextSpan>[
-      TextSpan(
-        text: bold,
-        style: ZsType.id.copyWith(fontSize: ZsType.fsMd, fontWeight: FontWeight.w600, color: colors.text),
-      ),
-      TextSpan(
-        text: rest,
-        style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
-      ),
-    ],
-  );
   final undo = ZsToastAction(
     label: 'Undo',
     tooltip: 'Takes back the last operation.',
@@ -2090,27 +2122,16 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
       message: TextSpan(
         children: <InlineSpan>[
           const TextSpan(text: 'Squashed '),
-          id('ov', 'knlmro'),
+          _toastId(colors, bold: 'ov', rest: 'knlmro'),
           const TextSpan(text: ' into '),
-          id('vr', 'uxwmqv'),
+          _toastId(colors, bold: 'vr', rest: 'uxwmqv'),
         ],
       ),
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
     1 => ZsToast(
-      message: toastWithWarnings(
-        colors,
-        TextSpan(
-          children: <InlineSpan>[
-            const TextSpan(text: 'Abandoned '),
-            id('ov', 'knlmro'),
-          ],
-        ),
-        const <ZanshinWarning>[
-          ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
-        ],
-      ),
+      message: _abandonedWithWarning(colors),
       actions: <ZsToastAction>[undo],
       onDismiss: dismiss,
     ),
@@ -2134,6 +2155,34 @@ ZsToast _toastSample(BuildContext context, int i, VoidCallback dismiss) {
     ),
   };
 }
+
+/// A change id in a sample toast's message: its [bold] prefix, then the [rest].
+InlineSpan _toastId(ZsColors colors, {required String bold, required String rest}) => TextSpan(
+  children: <TextSpan>[
+    TextSpan(
+      text: bold,
+      style: ZsType.id.copyWith(fontSize: ZsType.fsMd, fontWeight: FontWeight.w600, color: colors.text),
+    ),
+    TextSpan(
+      text: rest,
+      style: ZsType.id.copyWith(fontSize: ZsType.fsMd, color: colors.textMuted),
+    ),
+  ],
+);
+
+/// The message of the sample toast with a warning clause.
+InlineSpan _abandonedWithWarning(ZsColors colors) => toastWithWarnings(
+  colors,
+  TextSpan(
+    children: <InlineSpan>[
+      const TextSpan(text: 'Abandoned '),
+      _toastId(colors, bold: 'ov', rest: 'knlmro'),
+    ],
+  ),
+  const <ZanshinWarning>[
+    ZanshinWarning(code: 'jj.identity_missing', message: 'Name and email not configured.'),
+  ],
+);
 
 /// "Stale notice / Variants" (Story 10.5): the notice for each cause with "Update working copy", one busy, and the
 /// notice without the action, offering Copy.
@@ -2837,10 +2886,8 @@ class _PinnedNumbers extends StatelessWidget {
     HunkKey(oldStart: 3, oldCount: 1, newStart: 3, newCount: 1),
   ];
 
-  final ViewModelFactory<_PinnedNumbersModel> viewModelFactory;
-
-  @override
-  Widget build(BuildContext context) {
+  /// The diff: one hunk with a short line under a long one.
+  static FileDiff _diff() {
     final lines = <HunkLine>[
       _colorWords(
         '~   1    1|    let message = [-"a short note"-]{+"a line long enough to leave the well on its right edge"+};',
@@ -2849,7 +2896,7 @@ class _PinnedNumbers extends StatelessWidget {
       _colorWords('    3    3|    let c = 3;'),
       _colorWords('~   4    4|    x([-0-]{+1+});'),
     ];
-    final diff = FileDiff(
+    return FileDiff(
       path: 'src/main.rs',
       kind: FileChangeKind.modified,
       fromPath: null,
@@ -2871,6 +2918,13 @@ class _PinnedNumbers extends StatelessWidget {
       added: 2,
       fingerprint: 'f',
     );
+  }
+
+  final ViewModelFactory<_PinnedNumbersModel> viewModelFactory;
+
+  @override
+  Widget build(BuildContext context) {
+    final FileDiff diff = _diff();
     return viewModelFactory(
       init: (model) => model.start(),
       builder: (context, model, _) => Stack(
@@ -3046,6 +3100,25 @@ class _InspectorAtModel extends ChangeNotifier {
 class _CardMenuOpen extends StatelessWidget {
   const _CardMenuOpen({required this.viewModelFactory, this.tags = false});
 
+  /// The tag popover's tags: one on origin and its local copy, and a local one.
+  static const _tags = <Bookmark>[
+    Bookmark(name: 'v1.5.0-rc1', target: 'c', kind: LocalBookmark(), conflicted: false, synced: true),
+    Bookmark(
+      name: 'v1.5.0-rc1',
+      target: 'c',
+      kind: RemoteBookmark('origin', tracked: true),
+      conflicted: false,
+      synced: true,
+    ),
+    Bookmark(
+      name: 'release/2026-11',
+      target: 'c',
+      kind: LocalBookmark(),
+      conflicted: false,
+      synced: true,
+    ),
+  ];
+
   final ViewModelFactory<_CardMenuOpenModel> viewModelFactory;
   final bool tags;
 
@@ -3078,23 +3151,7 @@ class _CardMenuOpen extends StatelessWidget {
                     0,
                     blocked: null,
                     run: (_) {},
-                    tags: const <Bookmark>[
-                      Bookmark(name: 'v1.5.0-rc1', target: 'c', kind: LocalBookmark(), conflicted: false, synced: true),
-                      Bookmark(
-                        name: 'v1.5.0-rc1',
-                        target: 'c',
-                        kind: RemoteBookmark('origin', tracked: true),
-                        conflicted: false,
-                        synced: true,
-                      ),
-                      Bookmark(
-                        name: 'release/2026-11',
-                        target: 'c',
-                        kind: LocalBookmark(),
-                        conflicted: false,
-                        synced: true,
-                      ),
-                    ],
+                    tags: _tags,
                     ask: (_) {},
                     delete: (_) {},
                   )

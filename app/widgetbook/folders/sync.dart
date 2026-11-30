@@ -328,22 +328,7 @@ class _DemoSync implements RemoteSync {
   NetworkOperation<GitPushResult> push(PushRequest request) {
     final List<String> remotes = request.remotes ?? const <String>['origin'];
     if (refused) {
-      return NetworkOperation<GitPushResult>(
-        result: Future<GitPushResult>.error(
-          const ZanshinFfiException.withReport(
-            'jj.invalid_input',
-            "Failed to parse revset: Function `descripton` doesn't exist", // l10n-ignore: demo data
-            precondition: null,
-            warnings: <ZanshinWarning>[],
-            hints: <String>[
-              'Did you mean `description`?', // l10n-ignore: demo data
-              'Check the config file: /Users/me/.config/jj/config.toml', // l10n-ignore: demo data
-            ],
-          ),
-        ),
-        progress: const Stream<ProgressEvent>.empty(),
-        cancel: () async {},
-      );
+      return _refusal();
     }
     if (gitSwitcher) {
       return _now(_gitSwitcherPlan(request, tracked: _tracked));
@@ -352,87 +337,109 @@ class _DemoSync implements RemoteSync {
       return _now(_untrackedPlan(request));
     }
     if (done && !request.dryRun) {
-      return _now(
-        GitPushResult(
-          remotes: <PushRemote>[
-            PushRemote(
-              name: 'origin',
-              refs: <PushRef>[
-                _ref('main', status: PushRefStatus.pushed),
-                _ref(
-                  'feature/ZAN-412',
-                  status: PushRefStatus.leaseRejected,
-                  action: 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
-                ),
-              ],
-              alreadyMatches: const <PushRefName>[],
-              finished: true,
-            ),
-          ],
-          createdBookmarks: const <PushCreatedBookmark>[],
-          hints: const <String>[],
-          nothingChanged: false,
-          dryRun: false,
-          recorded: true,
-          newOpId: 'op2',
-          description: 'push bookmark main to git remote origin', // l10n-ignore: jj's text
-          failure: const PushFailure(
-            kind: PushFailureKind.someRefsFailed,
-            message: 'Failed to push some bookmarks', // l10n-ignore: jj's text
-            hint:
-                'Try fetching from the remote, then make the bookmark point to where you want it to be, and push '
-                'again.', // l10n-ignore: jj's text
-          ),
-        ),
-      );
+      return _now(_pushedWithRejection());
     }
     if (request.changes.isNotEmpty || request.named.isNotEmpty) {
-      return _now(
-        _result(
-          <String, List<PushRef>>{
-            for (final String remote in remotes)
-              remote: <PushRef>[
-                _ref(
-                  'push-ovknlmrozxyw',
-                  action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
-                  path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
-                  rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
-                ),
-                for (final String name in request.bookmarks) _ref(name),
-              ],
-          },
-          created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmrozxyw', changeId: 'ovknlmro')],
-        ),
-      );
+      return _now(_namedPlan(request, remotes));
     }
-    return _now(
-      _result(<String, List<PushRef>>{
-        for (final String remote in remotes)
-          remote: switch (request.mode) {
-            PushMode.deleted => const <PushRef>[],
-            PushMode.tracked => <PushRef>[_main()],
-            _ => <PushRef>[
-              _main(),
-              _ref(
-                'wip',
-                path: PushPath.skip,
-                rejection: _noDescription('3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e'),
-              ),
-              _ref(
-                'feature/ZAN-412',
-                action: remote == 'upstream'
-                    ? 'add to 9e8f7a6b5c4d' // l10n-ignore: demo data
-                    : 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
-              ),
-              _ref('v1.5.0', kind: PushRefKind.tag, action: 'add to 9e8f7a6b5c4d'), // l10n-ignore: demo data
-            ],
-          },
-      }, signPlan: signSkips ? _signPlan : null),
-    );
+    return _now(_plan(request, remotes));
   }
+
+  /// The plan of a push of a change or named bookmarks to [remotes]: a bookmark created for the working copy, aborted
+  /// for its empty description unless [request] allows it, and the bookmarks [request] names.
+  GitPushResult _namedPlan(PushRequest request, List<String> remotes) => _result(
+    <String, List<PushRef>>{
+      for (final String remote in remotes)
+        remote: <PushRef>[
+          _ref(
+            'push-ovknlmrozxyw',
+            action: 'add to 7d6c5b4a3f2e', // l10n-ignore: demo data
+            path: request.allowEmptyDescription ? PushPath.push : PushPath.abort,
+            rejection: _noDescription('7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c', workingCopy: true),
+          ),
+          for (final String name in request.bookmarks) _ref(name),
+        ],
+    },
+    created: const <PushCreatedBookmark>[PushCreatedBookmark(name: 'push-ovknlmrozxyw', changeId: 'ovknlmro')],
+  );
 
   NetworkOperation<T> _now<T>(T value) => NetworkOperation<T>(
     result: Future<T>.value(value),
+    progress: const Stream<ProgressEvent>.empty(),
+    cancel: () async {},
+  );
+
+  /// The demo plan of [request]'s mode for each of [remotes], with the sign plan when sign-on-push skips commits.
+  GitPushResult _plan(PushRequest request, List<String> remotes) => _result(<String, List<PushRef>>{
+    for (final String remote in remotes)
+      remote: switch (request.mode) {
+        PushMode.deleted => const <PushRef>[],
+        PushMode.tracked => <PushRef>[_main()],
+        _ => <PushRef>[
+          _main(),
+          _ref(
+            'wip',
+            path: PushPath.skip,
+            rejection: _noDescription('3f2e1d0c9b8a7f6e5d4c3b2a1f0e9d8c7b6a5f4e'),
+          ),
+          _ref(
+            'feature/ZAN-412',
+            action: remote == 'upstream'
+                ? 'add to 9e8f7a6b5c4d' // l10n-ignore: demo data
+                : 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
+          ),
+          _ref('v1.5.0', kind: PushRefKind.tag, action: 'add to 9e8f7a6b5c4d'), // l10n-ignore: demo data
+        ],
+      },
+  }, signPlan: signSkips ? _signPlan : null);
+
+  /// A push that ran: `main` pushed, `feature/ZAN-412` rejected by its lease.
+  GitPushResult _pushedWithRejection() => GitPushResult(
+    remotes: <PushRemote>[
+      PushRemote(
+        name: 'origin',
+        refs: <PushRef>[
+          _ref('main', status: PushRefStatus.pushed),
+          _ref(
+            'feature/ZAN-412',
+            status: PushRefStatus.leaseRejected,
+            action: 'move sideways from 1a2b3c4d5e6f to 9e8f7a6b5c4d', // l10n-ignore: demo data
+          ),
+        ],
+        alreadyMatches: const <PushRefName>[],
+        finished: true,
+      ),
+    ],
+    createdBookmarks: const <PushCreatedBookmark>[],
+    hints: const <String>[],
+    nothingChanged: false,
+    dryRun: false,
+    recorded: true,
+    newOpId: 'op2',
+    description: 'push bookmark main to git remote origin', // l10n-ignore: jj's text
+    failure: const PushFailure(
+      kind: PushFailureKind.someRefsFailed,
+      message: 'Failed to push some bookmarks', // l10n-ignore: jj's text
+      hint:
+          'Try fetching from the remote, then make the bookmark point to where you want it to be, and push '
+          'again.', // l10n-ignore: jj's text
+    ),
+  );
+
+  /// A push that refuses with a context and two hints.
+  NetworkOperation<GitPushResult> _refusal() => NetworkOperation<GitPushResult>(
+    result: Future<GitPushResult>.error(
+      const ZanshinFfiException.withReport(
+        'jj.invalid_input',
+        "Failed to parse revset: Function `descripton` doesn't exist", // l10n-ignore: demo data
+        precondition: null,
+        warnings: <ZanshinWarning>[],
+        hints: <String>[
+          'Did you mean `description`?', // l10n-ignore: demo data
+          'Check the config file: /Users/me/.config/jj/config.toml', // l10n-ignore: demo data
+        ],
+      ),
+    ),
     progress: const Stream<ProgressEvent>.empty(),
     cancel: () async {},
   );

@@ -807,7 +807,6 @@ List<Offset> _polyline(RouteGeometry g, int edge) {
 /// clearance + 4 (the cut's half length) of line to every card on its run, every bend, every crossing or junction of
 /// another edge, and every earlier mark within the clearance across; and no other edge shares its run there.
 List<String> _violations(_Placed p) {
-  final double c = p.gaps.clearance;
   final GraphLayout layout = p.layout;
   final RouteGeometry g = p.geometry;
   final out = <String>[];
@@ -819,83 +818,139 @@ List<String> _violations(_Placed p) {
       continue;
     }
     final int edge = gap.edges.single;
-    final List<Offset> line = lines[edge];
-    final Offset at = gap.point;
-    var seg = -1;
-    for (var s = 0; s + 1 < line.length; s++) {
-      final Rect r = Rect.fromPoints(line[s], line[s + 1]).inflate(.01);
-      if (r.contains(at)) {
-        seg = s;
-      }
-    }
+    final int seg = _segmentOf(lines[edge], gap.point);
     if (seg < 0) {
       out.add('gap $i is off its edge');
       continue;
     }
-    final Offset a = line[seg];
-    final Offset b = line[seg + 1];
-    final horizontal = a.dy == b.dy;
-    double along(Offset q) => horizontal ? (q.dx - at.dx).abs() : (q.dy - at.dy).abs();
-    double across(Offset q) => horizontal ? (q.dy - at.dy).abs() : (q.dx - at.dx).abs();
-    if (along(a) < c + 4 || along(b) < c + 4) {
-      out.add('gap $i sits ${math.min(along(a), along(b))} from its segment end');
+    _GapCheck(p, lines: lines, i: i, edge: edge, seg: seg, out: out).run();
+  }
+  return out;
+}
+
+/// The last segment of [line] that holds [at], or -1.
+int _segmentOf(List<Offset> line, Offset at) {
+  var seg = -1;
+  for (var s = 0; s + 1 < line.length; s++) {
+    final Rect r = Rect.fromPoints(line[s], line[s + 1]).inflate(.01);
+    if (r.contains(at)) {
+      seg = s;
     }
-    for (var n = 0; n < layout.nodeCount; n++) {
-      if (layout.rowOf(n) < 0) {
-        continue;
-      }
-      final GraphMetrics metrics = p.rows.metrics;
-      final card = Rect.fromLTWH(metrics.x(layout.colOf(n)), p.rows.top(n), metrics.cardWidth, metrics.cardHeight);
-      final lane = horizontal
-          ? Rect.fromLTRB(card.left, at.dy - 6, card.right, at.dy + 6)
-          : Rect.fromLTRB(at.dx - 6, card.top, at.dx + 6, card.bottom);
-      if (!card.overlaps(lane)) {
-        continue;
-      }
-      final double gapToCard = horizontal
-          ? math.max(card.left - at.dx, at.dx - card.right)
-          : math.max(card.top - at.dy, at.dy - card.bottom);
-      if (gapToCard < c + 4) {
-        out.add('gap $i sits $gapToCard from card $n');
-      }
+  }
+  return seg;
+}
+
+/// The checks of one scanned marker, gap [_i] on segment [_a]–[_b] of [_edge]: each adds its violations to [_out].
+class _GapCheck {
+  _GapCheck(
+    this._p, {
+    required this._lines,
+    required this._i,
+    required this._edge,
+    required int seg,
+    required this._out,
+  }) : _clearance = _p.gaps.clearance,
+       _at = _p.gaps.gaps[_i].point,
+       _a = _lines[_edge][seg],
+       _b = _lines[_edge][seg + 1],
+       _horizontal = _lines[_edge][seg].dy == _lines[_edge][seg + 1].dy;
+
+  final _Placed _p;
+  final List<List<Offset>> _lines;
+  final int _i;
+  final int _edge;
+  final List<String> _out;
+  final double _clearance;
+  final Offset _at;
+  final Offset _a;
+  final Offset _b;
+  final bool _horizontal;
+
+  /// Runs the checks: the segment's ends, the cards, the other edges, then the earlier marks.
+  void run() {
+    final double c = _clearance;
+    if (_along(_a) < c + 4 || _along(_b) < c + 4) {
+      _out.add('gap $_i sits ${math.min(_along(_a), _along(_b))} from its segment end');
     }
-    for (var k = 0; k < layout.edgeCount; k++) {
-      if (k == edge) {
+    for (var n = 0; n < _p.layout.nodeCount; n++) {
+      _checkCard(n);
+    }
+    for (var k = 0; k < _p.layout.edgeCount; k++) {
+      if (k == _edge) {
         continue;
       }
-      final List<Offset> other = lines[k];
+      final List<Offset> other = _lines[k];
       for (var s = 0; s + 1 < other.length; s++) {
-        final Offset u = other[s];
-        final Offset v = other[s + 1];
-        final oh = u.dy == v.dy;
-        if (oh != horizontal) {
-          // A crossing or a T junction on the marker's run.
-          final x = horizontal ? Offset(u.dx, at.dy) : Offset(at.dx, u.dy);
-          final Rect run = Rect.fromPoints(u, v).inflate(1);
-          final Rect mine = Rect.fromPoints(a, b).inflate(1);
-          final double toCrossing = along(x);
-          if (run.contains(x) && mine.contains(x) && toCrossing < c + 4) {
-            out.add('gap $i sits $toCrossing from a crossing with edge $k');
-          }
-        } else if (across(u) <= 3) {
-          final double lo = horizontal ? math.min(u.dx, v.dx) : math.min(u.dy, v.dy);
-          final double hi = horizontal ? math.max(u.dx, v.dx) : math.max(u.dy, v.dy);
-          final double pos = horizontal ? at.dx : at.dy;
-          if (pos >= lo - 5 && pos <= hi + 5) {
-            out.add('gap $i sits on a run shared with edge $k');
-          }
-        }
+        _checkRun(k, from: other[s], to: other[s + 1]);
       }
     }
-    for (var j = 0; j < i; j++) {
-      final Offset q = gaps[j].point;
-      final double toMark = along(q);
-      if (across(q) <= c && toMark < 3) {
-        out.add('gap $i sits $toMark from mark $j');
+    for (var j = 0; j < _i; j++) {
+      final Offset q = _p.gaps.gaps[j].point;
+      final double toMark = _along(q);
+      if (_across(q) <= c && toMark < 3) {
+        _out.add('gap $_i sits $toMark from mark $j');
       }
     }
   }
-  return out;
+
+  /// The distance of [q] from the marker across its run.
+  double _across(Offset q) => _horizontal ? (q.dy - _at.dy).abs() : (q.dx - _at.dx).abs();
+
+  /// The distance of [q] from the marker along its run.
+  double _along(Offset q) => _horizontal ? (q.dx - _at.dx).abs() : (q.dy - _at.dy).abs();
+
+  /// Card [n] keeps clearance + 4 of line to the marker when it lies on the marker's run.
+  void _checkCard(int n) {
+    final GraphLayout layout = _p.layout;
+    if (layout.rowOf(n) < 0) {
+      return;
+    }
+    final GraphMetrics metrics = _p.rows.metrics;
+    final card = Rect.fromLTWH(metrics.x(layout.colOf(n)), _p.rows.top(n), metrics.cardWidth, metrics.cardHeight);
+    final lane = _horizontal
+        ? Rect.fromLTRB(card.left, _at.dy - 6, card.right, _at.dy + 6)
+        : Rect.fromLTRB(_at.dx - 6, card.top, _at.dx + 6, card.bottom);
+    if (!card.overlaps(lane)) {
+      return;
+    }
+    final double gapToCard = _horizontal
+        ? math.max(card.left - _at.dx, _at.dx - card.right)
+        : math.max(card.top - _at.dy, _at.dy - card.bottom);
+    if (gapToCard < _clearance + 4) {
+      _out.add('gap $_i sits $gapToCard from card $n');
+    }
+  }
+
+  /// A crossing or a T junction of edge [k]'s run [from]–[to] on the marker's run keeps clearance + 4 to the marker.
+  void _checkCrossing(int k, {required Offset from, required Offset to}) {
+    final x = _horizontal ? Offset(from.dx, _at.dy) : Offset(_at.dx, from.dy);
+    final Rect run = Rect.fromPoints(from, to).inflate(1);
+    final Rect mine = Rect.fromPoints(_a, _b).inflate(1);
+    final double toCrossing = _along(x);
+    if (run.contains(x) && mine.contains(x) && toCrossing < _clearance + 4) {
+      _out.add('gap $_i sits $toCrossing from a crossing with edge $k');
+    }
+  }
+
+  /// Edge [k]'s run [from]–[to] crosses the marker's run at a distance, or does not share it at the marker.
+  void _checkRun(int k, {required Offset from, required Offset to}) {
+    final oh = from.dy == to.dy;
+    if (oh != _horizontal) {
+      _checkCrossing(k, from: from, to: to);
+    } else if (_across(from) <= 3) {
+      _checkShared(k, from: from, to: to);
+    }
+  }
+
+  /// Edge [k]'s run [from]–[to], parallel and next to the marker's run, does not reach the marker.
+  void _checkShared(int k, {required Offset from, required Offset to}) {
+    final double lo = _horizontal ? math.min(from.dx, to.dx) : math.min(from.dy, to.dy);
+    final double hi = _horizontal ? math.max(from.dx, to.dx) : math.max(from.dy, to.dy);
+    final double pos = _horizontal ? _at.dx : _at.dy;
+    if (pos >= lo - 5 && pos <= hi + 5) {
+      _out.add('gap $_i sits on a run shared with edge $k');
+    }
+  }
 }
 
 /// [base] with [missing] Missing parents per node.

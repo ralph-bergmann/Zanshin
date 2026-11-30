@@ -1222,16 +1222,7 @@ class _Rig {
     ZanshinShellPlatform.instance = shell;
     addTearDown(shell.close);
     menu = AppMenuModel(tracker, session, store, graph, projectsSearch, windows, actions, openUrl);
-    addTearDown(() {
-      menu.dispose();
-      graph.dispose();
-      tracker.dispose();
-      field.dispose();
-      text.dispose();
-      for (final key in <String>[mainWindowKey, projectsWindowKey]) {
-        windows.controllerOf(key)?.destroy();
-      }
-    });
+    addTearDown(_disposeAll);
     final WindowEntry main = await windows.create(
       key: mainWindowKey,
       title: 'Zanshin',
@@ -1307,6 +1298,18 @@ class _Rig {
   bool enabled(String label) => item(label).onSelected != null;
 
   void select(String label) => item(label).onSelected!();
+
+  /// Disposes what [setUp] made and destroys the windows it opened.
+  void _disposeAll() {
+    menu.dispose();
+    graph.dispose();
+    tracker.dispose();
+    field.dispose();
+    text.dispose();
+    for (final key in <String>[mainWindowKey, projectsWindowKey]) {
+      windows.controllerOf(key)?.destroy();
+    }
+  }
 }
 
 /// The plain items' labels of the top menu [menu], in order.

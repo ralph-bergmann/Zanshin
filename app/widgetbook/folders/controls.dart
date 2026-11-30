@@ -138,7 +138,6 @@ class StateMatrix extends StatelessWidget {
         if (rows.any((row) => row.states.contains(state))) state,
     ];
     final TextStyle head = ZsType.capsLabel.copyWith(color: colors.textDim);
-    final TextStyle faint = ZsType.meta.copyWith(color: colors.textFaint);
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
@@ -169,38 +168,8 @@ class StateMatrix extends StatelessWidget {
               for (final MatrixRow row in rows)
                 TableRow(
                   children: <Widget>[
-                    _Pad(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
-                        children: <Widget>[
-                          Text(
-                            row.name,
-                            style: ZsType.control.copyWith(color: colors.text, fontWeight: FontWeight.w500),
-                          ),
-                          Text(row.spec, style: faint),
-                        ],
-                      ),
-                    ),
-                    for (final MatrixState state in columns)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 52),
-                        child: Center(
-                          child: row.states.contains(state)
-                              ? Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-                                  // A control wider than its column (a long label, a large text scale) shrinks to fit.
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: _MatrixCell(
-                                      viewModelFactory: catalogueViewModelFactory(() => _MatrixCellModel(state)),
-                                      builder: row.build,
-                                    ),
-                                  ),
-                                )
-                              : Text('—', style: faint),
-                        ),
-                      ),
+                    _MatrixNameCell(row),
+                    for (final MatrixState state in columns) _MatrixStateCell(row, state),
                   ],
                 ),
             ],
@@ -209,6 +178,59 @@ class StateMatrix extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A matrix row's name cell: the control family over its variant.
+class _MatrixNameCell extends StatelessWidget {
+  const _MatrixNameCell(this.row);
+
+  final MatrixRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return _Pad(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 2,
+        children: <Widget>[
+          Text(
+            row.name,
+            style: ZsType.control.copyWith(color: colors.text, fontWeight: FontWeight.w500),
+          ),
+          Text(row.spec, style: ZsType.meta.copyWith(color: colors.textFaint)),
+        ],
+      ),
+    );
+  }
+}
+
+/// A matrix row's cell in one state column: the control in [state], or "—" when [row] has no such state.
+class _MatrixStateCell extends StatelessWidget {
+  const _MatrixStateCell(this.row, this.state);
+
+  final MatrixRow row;
+  final MatrixState state;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 52),
+    child: Center(
+      child: row.states.contains(state)
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+              // A control wider than its column (a long label, a large text scale) shrinks to fit.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _MatrixCell(
+                  viewModelFactory: catalogueViewModelFactory(() => _MatrixCellModel(state)),
+                  builder: row.build,
+                ),
+              ),
+            )
+          : Text('—', style: ZsType.meta.copyWith(color: ZsColors.of(context).textFaint)),
+    ),
+  );
 }
 
 /// A matrix header or name cell's padding.
@@ -903,10 +925,10 @@ Widget _splitDividerInteractive(BuildContext context) {
 // ---- TextField ----
 
 Widget _textFieldMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
-  MatrixRow(
+  const MatrixRow(
     'TextField',
     'sm 30',
-    const <MatrixState>[
+    <MatrixState>[
       MatrixState.rest,
       MatrixState.hover,
       MatrixState.focus,
@@ -914,19 +936,7 @@ Widget _textFieldMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
       MatrixState.error,
       MatrixState.readOnly,
     ],
-    (cell) => SizedBox(
-      width: 160,
-      child: ZsTextField(
-        placeholder: 'Summary',
-        controller: cell.state == MatrixState.readOnly
-            ? cell.own(() => ZsTextEditingController(text: 'feat: swipe'))
-            : null,
-        enabled: cell.state != MatrixState.disabled,
-        error: cell.state == MatrixState.error ? 'Required' : null,
-        readOnly: cell.state == MatrixState.readOnly,
-        statesController: cell.states,
-      ),
-    ),
+    _TextFieldStateCell.new,
   ),
   for (final ZsTextFieldSize size in ZsTextFieldSize.values)
     MatrixRow(
@@ -955,6 +965,28 @@ Widget _textFieldMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
     ),
   ),
 ]);
+
+/// The text field in a matrix [cell]'s state: disabled, with an error or read-only with a value.
+class _TextFieldStateCell extends StatelessWidget {
+  const _TextFieldStateCell(this.cell);
+
+  final MatrixCell cell;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 160,
+    child: ZsTextField(
+      placeholder: 'Summary',
+      controller: cell.state == MatrixState.readOnly
+          ? cell.own(() => ZsTextEditingController(text: 'feat: swipe'))
+          : null,
+      enabled: cell.state != MatrixState.disabled,
+      error: cell.state == MatrixState.error ? 'Required' : null,
+      readOnly: cell.state == MatrixState.readOnly,
+      statesController: cell.states,
+    ),
+  );
+}
 
 Widget _textFieldInteractive(BuildContext context) {
   final String? error = context.knobs.stringOrNull(label: 'error', initialValue: 'Unknown function “trunks”');
@@ -1304,21 +1336,31 @@ Widget _splitButtonMatrix(BuildContext context) => StateMatrix(<MatrixRow>[
         menuStatesController: cell.states,
       ),
     ),
-  MatrixRow(
+  const MatrixRow(
     'SplitButton',
     'secondary · 26',
-    const <MatrixState>[..._interaction, MatrixState.disabled],
-    (cell) => ZsSplitButton(
-      label: 'Squash',
-      controller: cell.menu,
-      size: ZsSplitButtonSize.sm,
-      entries: _squashMenu,
-      onPressed: () {},
-      disabledReason: cell.state == MatrixState.disabled ? 'Cannot squash merge commits' : null,
-      statesController: cell.states,
-    ),
+    <MatrixState>[..._interaction, MatrixState.disabled],
+    _SmallSplitButtonCell.new,
   ),
 ]);
+
+/// The small secondary split button in a matrix [cell].
+class _SmallSplitButtonCell extends StatelessWidget {
+  const _SmallSplitButtonCell(this.cell);
+
+  final MatrixCell cell;
+
+  @override
+  Widget build(BuildContext context) => ZsSplitButton(
+    label: 'Squash',
+    controller: cell.menu,
+    size: ZsSplitButtonSize.sm,
+    entries: _squashMenu,
+    onPressed: () {},
+    disabledReason: cell.state == MatrixState.disabled ? 'Cannot squash merge commits' : null,
+    statesController: cell.states,
+  );
+}
 
 Widget _splitButtonInteractive(BuildContext context) {
   final String label = context.knobs.string(label: 'label', initialValue: 'Split');

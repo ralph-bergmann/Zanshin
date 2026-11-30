@@ -98,21 +98,39 @@ List<String> layerViolations(Map<String, List<String>> imports) {
     if (!file.startsWith('lib/src/features/')) {
       continue;
     }
-    final String? from = _featureOf(file);
-    for (final String uri in imports[file]!) {
-      final String? target = _resolve(file, uri);
-      if (target == null) {
-        continue;
-      }
-      if (target.startsWith('lib/src/app/')) {
-        violations.add("$file imports $target: a feature never imports the app's frame");
-      }
-      final String? to = _featureOf(target);
-      if (from != null && to != null && to != from) {
-        edges.putIfAbsent(from, () => <String, String>{}).putIfAbsent(to, () => file);
-      }
+    _scanImports(file, imports[file]!, violations: violations, edges: edges);
+  }
+  violations.addAll(_cycleViolations(edges));
+  return violations;
+}
+
+/// Adds a violation per import of `lib/src/app/` among the [uris] of feature [file] to [violations], and to [edges]
+/// the other features it imports, unless an earlier file already did.
+void _scanImports(
+  String file,
+  List<String> uris, {
+  required List<String> violations,
+  required Map<String, Map<String, String>> edges,
+}) {
+  final String? from = _featureOf(file);
+  for (final uri in uris) {
+    final String? target = _resolve(file, uri);
+    if (target == null) {
+      continue;
+    }
+    if (target.startsWith('lib/src/app/')) {
+      violations.add("$file imports $target: a feature never imports the app's frame");
+    }
+    final String? to = _featureOf(target);
+    if (from != null && to != null && to != from) {
+      edges.putIfAbsent(from, () => <String, String>{}).putIfAbsent(to, () => file);
     }
   }
+}
+
+/// One violation per cycle between the features of [edges], naming its folders and its imports.
+List<String> _cycleViolations(Map<String, Map<String, String>> edges) {
+  final violations = <String>[];
   final List<String> features = edges.keys.toList()..sort();
   final reachable = <String, Set<String>>{
     for (final String feature in features) feature: _reachable(edges, feature),
@@ -123,20 +141,25 @@ List<String> layerViolations(Map<String, List<String>> imports) {
     if (inCycle.contains(feature) || !reachable[feature]!.contains(feature)) {
       continue;
     }
-    final cycle = <String>[
-      for (final String other in features)
-        if (reachable[feature]!.contains(other) && reachable[other]!.contains(feature)) other,
-    ];
+    final List<String> cycle = _cycleOf(feature, features, reachable);
     inCycle.addAll(cycle);
-    final links = <String>[
-      for (final String a in cycle)
-        for (final String b in cycle)
-          if (edges[a]![b] case final String file) '$a → $b ($file)',
-    ];
-    violations.add('the features ${cycle.join(', ')} import each other: ${links.join('; ')}');
+    violations.add('the features ${cycle.join(', ')} import each other: ${_links(cycle, edges).join('; ')}');
   }
   return violations;
 }
+
+/// The [features] on [feature]'s cycle: those it reaches that reach it back, by [reachable].
+List<String> _cycleOf(String feature, List<String> features, Map<String, Set<String>> reachable) => <String>[
+  for (final String other in features)
+    if (reachable[feature]!.contains(other) && reachable[other]!.contains(feature)) other,
+];
+
+/// Each import between two features of [cycle], by [edges]: the folders and the first file that makes it.
+List<String> _links(List<String> cycle, Map<String, Map<String, String>> edges) => <String>[
+  for (final String a in cycle)
+    for (final String b in cycle)
+      if (edges[a]![b] case final String file) '$a → $b ($file)',
+];
 
 /// The features reachable from [start] through [edges], [start] itself only on a way back to it.
 Set<String> _reachable(Map<String, Map<String, String>> edges, String start) {

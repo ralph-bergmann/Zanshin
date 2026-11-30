@@ -114,13 +114,7 @@ class SettingsRig {
     if (target != null) {
       state.show(target);
     }
-    final codeFonts = InstalledCodeFonts.withReader(
-      codeFontReader ??
-          () async {
-            final List<String>? families = codeFamilies;
-            return families ?? (throw PlatformException(code: 'unavailable'));
-          },
-    );
+    final InstalledCodeFonts codeFonts = _codeFonts();
     addTearDown(codeFonts.dispose);
     // The window disposes its view model.
     final viewModel = SettingsViewModel.withReads(
@@ -165,6 +159,15 @@ class SettingsRig {
     await tester.tap(id(identifier));
     await settle();
   }
+
+  /// The installed code fonts, read by [codeFontReader] or answered from [codeFamilies].
+  InstalledCodeFonts _codeFonts() => InstalledCodeFonts.withReader(
+    codeFontReader ??
+        () async {
+          final List<String>? families = codeFamilies;
+          return families ?? (throw PlatformException(code: 'unavailable'));
+        },
+  );
 }
 
 // The Settings window's page factories, built by hand as the app's graph builds them.

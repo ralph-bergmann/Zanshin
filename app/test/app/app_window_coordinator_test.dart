@@ -115,34 +115,7 @@ class _Rig {
     });
     final settingsState = SettingsWindowState();
     addTearDown(settingsState.dispose);
-    coordinator = AppWindowCoordinator(
-      windows: windows,
-      session: session,
-      settingsState: settingsState,
-      buildProject: () {
-        projectContents++;
-        return const _ProjectContent();
-      },
-      buildProjects: (onOpened) {
-        final content = _ProjectsContent(onOpened);
-        projectsContents.add(content);
-        return content;
-      },
-      buildRevsetConfigs: () {
-        revsetConfigsContents++;
-        return const _ProjectContent();
-      },
-      buildPush: () {
-        pushContents++;
-        return const _ProjectContent();
-      },
-      buildSettings: () {
-        settingsContents++;
-        return const _ProjectContent();
-      },
-      folderExists: folders.contains,
-      channel: channel,
-    );
+    coordinator = _coordinator(settingsState);
   }
 
   /// Starts the coordinator and opens its first window as the boot host does (created, registered), then runs its
@@ -187,6 +160,36 @@ class _Rig {
 
   /// Presses the red button of the window [key].
   void close(String key) => factory.requestClose(windows.controllerOf(key)!);
+
+  /// The coordinator over the rig's windows and session with [settingsState]; its window contents count themselves.
+  AppWindowCoordinator _coordinator(SettingsWindowState settingsState) => AppWindowCoordinator(
+    windows: windows,
+    session: session,
+    settingsState: settingsState,
+    buildProject: () {
+      projectContents++;
+      return const _ProjectContent();
+    },
+    buildProjects: (onOpened) {
+      final content = _ProjectsContent(onOpened);
+      projectsContents.add(content);
+      return content;
+    },
+    buildRevsetConfigs: () {
+      revsetConfigsContents++;
+      return const _ProjectContent();
+    },
+    buildPush: () {
+      pushContents++;
+      return const _ProjectContent();
+    },
+    buildSettings: () {
+      settingsContents++;
+      return const _ProjectContent();
+    },
+    folderExists: folders.contains,
+    channel: channel,
+  );
 }
 
 void main() {

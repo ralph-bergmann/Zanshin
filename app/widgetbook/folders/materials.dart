@@ -79,6 +79,32 @@ final materialsFolder = WidgetbookFolder(
 class _Ghosts extends StatelessWidget {
   const _Ghosts();
 
+  /// The diff ghosts: one file over a target, a hunk with its symbol, then several files with the hint.
+  static const _diffGhosts = <ZsDragGhost>[
+    ZsDragGhost(
+      kind: ZsDragGhostKind.diff,
+      label: 'graph_drag.dart',
+      status: 'M',
+      added: 12,
+      removed: 3,
+      command: 'jj squash --from wkumzvop --into nmomqylo root:app/lib/graph_drag.dart',
+    ),
+    ZsDragGhost(
+      kind: ZsDragGhostKind.diff,
+      label: 'void _runRow(GraphDropRow row) async {',
+      status: 'A',
+      added: 4,
+      command: 'jj split -r wkumzvop -A nmomqylo -i',
+    ),
+    ZsDragGhost(
+      kind: ZsDragGhostKind.diff,
+      label: '5 hunks from 3 files',
+      added: 31,
+      removed: 9,
+      hint: 'Drop on the change it belongs to',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
@@ -115,29 +141,7 @@ class _Ghosts extends StatelessWidget {
                 'jj bookmark move feature/WMMA-607_Add_new_ids_for_test_automation --to nmomqylo --allow-backwards',
             warning: 'Moves the bookmark back. A push drops the later commits from the shared branch.',
           ),
-          // Story 10.27: one file over a target, a hunk with its symbol, then several files with the hint.
-          const ZsDragGhost(
-            kind: ZsDragGhostKind.diff,
-            label: 'graph_drag.dart',
-            status: 'M',
-            added: 12,
-            removed: 3,
-            command: 'jj squash --from wkumzvop --into nmomqylo root:app/lib/graph_drag.dart',
-          ),
-          const ZsDragGhost(
-            kind: ZsDragGhostKind.diff,
-            label: 'void _runRow(GraphDropRow row) async {',
-            status: 'A',
-            added: 4,
-            command: 'jj split -r wkumzvop -A nmomqylo -i',
-          ),
-          const ZsDragGhost(
-            kind: ZsDragGhostKind.diff,
-            label: '5 hunks from 3 files',
-            added: 31,
-            removed: 9,
-            hint: 'Drop on the change it belongs to',
-          ),
+          ..._diffGhosts,
         ],
       ),
     );
@@ -216,18 +220,7 @@ class _Islands extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 12,
       children: <Widget>[
-        ZsIsland(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: ZsIslandShape.bar.gap,
-            children: <Widget>[
-              ZsIconButton(icon: ZI.undo, label: 'Undo', onPressed: () {}),
-              ZsIconButton(icon: ZI.fetch, label: 'Fetch', onPressed: () {}),
-              const ZsIslandSeparator(),
-              ZsIconButton(icon: ZI.push, label: 'Push', onPressed: () {}),
-            ],
-          ),
-        ),
+        const _IslandBar(),
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,6 +252,25 @@ class _Islands extends StatelessWidget {
             ],
           ),
         ),
+      ],
+    ),
+  );
+}
+
+/// A bar island: Undo and Fetch, a separator, then Push.
+class _IslandBar extends StatelessWidget {
+  const _IslandBar();
+
+  @override
+  Widget build(BuildContext context) => ZsIsland(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: ZsIslandShape.bar.gap,
+      children: <Widget>[
+        ZsIconButton(icon: ZI.undo, label: 'Undo', onPressed: () {}),
+        ZsIconButton(icon: ZI.fetch, label: 'Fetch', onPressed: () {}),
+        const ZsIslandSeparator(),
+        ZsIconButton(icon: ZI.push, label: 'Push', onPressed: () {}),
       ],
     ),
   );

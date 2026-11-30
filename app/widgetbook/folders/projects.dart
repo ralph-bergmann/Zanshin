@@ -125,65 +125,72 @@ void _openCloneForm(ProjectsWindowState state, {required bool busy}) {
 
 /// Presses a mouse on the row "workers…" and moves it to the middle of PERSONAL two frames later, never releasing
 /// it, so the ghost and the drop look stay on screen (Marionette cannot drag). Nothing happens when a row is missing.
-void _holdDrag(ProjectsWindowState state) {
-  void nextFrame(VoidCallback then) => WidgetsBinding.instance.addPostFrameCallback((_) => then());
-  nextFrame(
-    () => nextFrame(() {
-      if (!state.mounted) {
-        return;
-      }
-      final Offset? from = _textCentre(state.context, (text) => text.startsWith('workers'));
-      final Offset? to = _textCentre(state.context, (text) => text == 'PERSONAL');
-      if (from == null || to == null) {
-        return;
-      }
-      final int viewId = View.of(state.context).viewId;
-      const pointer = 0x11500;
-      const device = 0x11500;
-      final GestureBinding gestures = GestureBinding.instance
-        ..handlePointerEvent(
-          PointerAddedEvent(viewId: viewId, device: device, kind: PointerDeviceKind.mouse, position: from),
-        )
-        ..handlePointerEvent(
-          PointerDownEvent(
-            viewId: viewId,
-            pointer: pointer,
-            device: device,
-            kind: PointerDeviceKind.mouse,
-            position: from,
-          ),
-        );
-      Offset last = from;
-      for (final at in <Offset>[from + const Offset(0, 6), to, to + const Offset(1, 0)]) {
-        // The drag moves its ghost by each event's delta, which a synthesised event must carry itself.
-        gestures.handlePointerEvent(
-          PointerMoveEvent(
-            viewId: viewId,
-            pointer: pointer,
-            device: device,
-            kind: PointerDeviceKind.mouse,
-            position: at,
-            delta: at - last,
-          ),
-        );
-        last = at;
-      }
-      // Once the use case is gone, the held pointer is cancelled, so its ghost does not outlive it.
-      void release() => nextFrame(() {
-        if (state.mounted) {
-          release();
-          return;
-        }
-        gestures
-          ..handlePointerEvent(
-            PointerCancelEvent(viewId: viewId, pointer: pointer, device: device, kind: PointerDeviceKind.mouse),
-          )
-          ..handlePointerEvent(PointerRemovedEvent(viewId: viewId, device: device, kind: PointerDeviceKind.mouse));
-      });
-      release();
-    }),
-  );
+void _holdDrag(ProjectsWindowState state) => _nextFrame(() => _nextFrame(() => _pressAndMove(state)));
+
+/// The held pointer of [_holdDrag].
+const _dragPointer = 0x11500;
+
+/// The mouse of [_holdDrag].
+const _dragDevice = 0x11500;
+
+/// Runs [then] after the next frame.
+void _nextFrame(VoidCallback then) => WidgetsBinding.instance.addPostFrameCallback((_) => then());
+
+/// Presses the mouse on the row "workers…" and moves it to the middle of PERSONAL, never releasing it; nothing happens
+/// when [state] is gone or a row is missing.
+void _pressAndMove(ProjectsWindowState state) {
+  if (!state.mounted) {
+    return;
+  }
+  final Offset? from = _textCentre(state.context, (text) => text.startsWith('workers'));
+  final Offset? to = _textCentre(state.context, (text) => text == 'PERSONAL');
+  if (from == null || to == null) {
+    return;
+  }
+  final int viewId = View.of(state.context).viewId;
+  final GestureBinding gestures = GestureBinding.instance
+    ..handlePointerEvent(
+      PointerAddedEvent(viewId: viewId, device: _dragDevice, kind: PointerDeviceKind.mouse, position: from),
+    )
+    ..handlePointerEvent(
+      PointerDownEvent(
+        viewId: viewId,
+        pointer: _dragPointer,
+        device: _dragDevice,
+        kind: PointerDeviceKind.mouse,
+        position: from,
+      ),
+    );
+  Offset last = from;
+  for (final at in <Offset>[from + const Offset(0, 6), to, to + const Offset(1, 0)]) {
+    // The drag moves its ghost by each event's delta, which a synthesised event must carry itself.
+    gestures.handlePointerEvent(
+      PointerMoveEvent(
+        viewId: viewId,
+        pointer: _dragPointer,
+        device: _dragDevice,
+        kind: PointerDeviceKind.mouse,
+        position: at,
+        delta: at - last,
+      ),
+    );
+    last = at;
+  }
+  _releaseWhenGone(state, viewId);
 }
+
+/// Once the use case of [state] is gone, cancels the held pointer in view [viewId], so its ghost does not outlive it.
+void _releaseWhenGone(ProjectsWindowState state, int viewId) => _nextFrame(() {
+  if (state.mounted) {
+    _releaseWhenGone(state, viewId);
+    return;
+  }
+  GestureBinding.instance
+    ..handlePointerEvent(
+      PointerCancelEvent(viewId: viewId, pointer: _dragPointer, device: _dragDevice, kind: PointerDeviceKind.mouse),
+    )
+    ..handlePointerEvent(PointerRemovedEvent(viewId: viewId, device: _dragDevice, kind: PointerDeviceKind.mouse));
+});
 
 /// [child] at [size] (the Projects window's default 900 × 640), centred and scaled down to fit the panel.
 class _Sized extends StatelessWidget {

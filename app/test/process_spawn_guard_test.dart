@@ -172,55 +172,69 @@ String? _callArguments(String code, int from) {
 String _blankCommentsAndStrings(String source) {
   final out = StringBuffer();
   var i = 0;
-  void blank(int end) {
-    for (; i < end; i++) {
-      out.write(source[i] == '\n' ? '\n' : ' ');
-    }
-  }
-
   while (i < source.length) {
     if (source.startsWith('//', i)) {
       final int end = source.indexOf('\n', i);
-      blank(end < 0 ? source.length : end);
+      i = _blank(source, out, from: i, to: end < 0 ? source.length : end);
     } else if (source.startsWith('/*', i)) {
-      var depth = 0;
-      var j = i;
-      while (j < source.length) {
-        if (source.startsWith('/*', j)) {
-          depth++;
-          j += 2;
-        } else if (source.startsWith('*/', j)) {
-          depth--;
-          j += 2;
-          if (depth == 0) {
-            break;
-          }
-        } else {
-          j++;
-        }
-      }
-      blank(j);
+      i = _blank(source, out, from: i, to: _blockCommentEnd(source, i));
     } else if (source[i] == "'" || source[i] == '"' || (source[i] == 'r' && _quoteAt(source, i + 1))) {
-      final raw = source[i] == 'r';
-      final int start = raw ? i + 1 : i;
-      final String quote = source.startsWith(source[start] * 3, start) ? source[start] * 3 : source[start];
-      int j = start + quote.length;
-      while (j < source.length && !source.startsWith(quote, j)) {
-        if (quote.length == 1 && source[j] == '\n') {
-          break;
-        }
-        j += (!raw && source[j] == r'\') ? 2 : 1;
-      }
-      j = j < source.length && source.startsWith(quote, j) ? j + quote.length : j;
-      out.write(source.substring(i, start + quote.length));
-      i = start + quote.length;
-      blank(j);
+      final ({int open, int end}) literal = _stringLiteral(source, i);
+      out.write(source.substring(i, literal.open));
+      i = _blank(source, out, from: literal.open, to: literal.end);
     } else {
       out.write(source[i]);
       i++;
     }
   }
   return out.toString();
+}
+
+/// Writes [source] from [from] to [to] to [out] as spaces, newlines kept; answers where the blanking stopped.
+int _blank(String source, StringBuffer out, {required int from, required int to}) {
+  var i = from;
+  for (; i < to; i++) {
+    out.write(source[i] == '\n' ? '\n' : ' ');
+  }
+  return i;
+}
+
+/// The end of the block comment at [i] in [source], past its closing `*/`; nested comments count.
+int _blockCommentEnd(String source, int i) {
+  var depth = 0;
+  var j = i;
+  while (j < source.length) {
+    if (source.startsWith('/*', j)) {
+      depth++;
+      j += 2;
+    } else if (source.startsWith('*/', j)) {
+      depth--;
+      j += 2;
+      if (depth == 0) {
+        break;
+      }
+    } else {
+      j++;
+    }
+  }
+  return j;
+}
+
+/// The string literal at [i] in [source], raw when it starts with `r`: where its contents start, past the opening
+/// quotes (`open`), and where it ends, past the closing quotes, or where an unclosed one stops (`end`).
+({int open, int end}) _stringLiteral(String source, int i) {
+  final raw = source[i] == 'r';
+  final int start = raw ? i + 1 : i;
+  final String quote = source.startsWith(source[start] * 3, start) ? source[start] * 3 : source[start];
+  int j = start + quote.length;
+  while (j < source.length && !source.startsWith(quote, j)) {
+    if (quote.length == 1 && source[j] == '\n') {
+      break;
+    }
+    j += (!raw && source[j] == r'\') ? 2 : 1;
+  }
+  j = j < source.length && source.startsWith(quote, j) ? j + quote.length : j;
+  return (open: start + quote.length, end: j);
 }
 
 bool _quoteAt(String source, int i) => i < source.length && (source[i] == "'" || source[i] == '"');

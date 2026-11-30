@@ -44,36 +44,50 @@ class _Glyphs extends StatelessWidget {
         spacing: 10,
         runSpacing: 10,
         children: <Widget>[
-          for (final String name in ZI.all)
-            SizedBox(
-              width: colours ? 220 : 180,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: colors.border),
-                  borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 8,
-                    children: <Widget>[
-                      Text(name, style: ZsType.meta.copyWith(color: colors.textDim)),
-                      Row(
-                        spacing: 8,
-                        children: <Widget>[
-                          if (colours)
-                            for (final Color color in ladder) ZanshinIcon(name, size: ZsIconSize.md, color: color)
-                          else
-                            for (final ZsIconSize size in ZsIconSize.values) ZanshinIcon(name, size: size),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          for (final String name in ZI.all) _GlyphTile(name, colours: colours, ladder: ladder),
         ],
+      ),
+    );
+  }
+}
+
+/// One glyph's tile: its [name] over the glyph in the [ladder]'s colours (with [colours]) or at the six sizes.
+class _GlyphTile extends StatelessWidget {
+  const _GlyphTile(this.name, {required this.colours, required this.ladder});
+
+  final String name;
+  final bool colours;
+  final List<Color> ladder;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return SizedBox(
+      width: colours ? 220 : 180,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: colors.border),
+          borderRadius: BorderRadius.circular(ZsMetrics.of(context).radiusMd),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: <Widget>[
+              Text(name, style: ZsType.meta.copyWith(color: colors.textDim)),
+              Row(
+                spacing: 8,
+                children: <Widget>[
+                  if (colours)
+                    for (final Color color in ladder) ZanshinIcon(name, size: ZsIconSize.md, color: color)
+                  else
+                    for (final ZsIconSize size in ZsIconSize.values) ZanshinIcon(name, size: size),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

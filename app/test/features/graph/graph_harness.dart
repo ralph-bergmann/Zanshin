@@ -39,21 +39,16 @@ RecordedGraphLayout hugeStackLayout(int members) {
   final int base = members + 1;
   final int stack = members + 2;
   final int n = keys.length;
-  int rowOf(int i) => i == 0
-      ? 2
-      : i == stack
-      ? 1
-      : i == base
-      ? 0
-      : -1;
   return RecordedGraphLayout(
     mode: GraphMode.compact,
     unit: 1,
     rows: 3,
     colCount: 1,
     keys: keys,
-    cols: Int32List.fromList(<int>[for (var i = 0; i < n; i++) math.min(rowOf(i), 0)]),
-    nodeRows: Int32List.fromList(<int>[for (var i = 0; i < n; i++) rowOf(i)]),
+    cols: Int32List.fromList(<int>[
+      for (var i = 0; i < n; i++) math.min(_hugeStackRowOf(i, base: base, stack: stack), 0),
+    ]),
+    nodeRows: Int32List.fromList(<int>[for (var i = 0; i < n; i++) _hugeStackRowOf(i, base: base, stack: stack)]),
     parentCounts: Int32List.fromList(<int>[
       for (var i = 0; i < n; i++)
         if (i == base) 0 else 1,
@@ -101,58 +96,30 @@ RecordedGraphLayout handLayout(
   List<String>? changeIds,
   String? operationId,
   int? totalCount,
-}) {
-  // Dart's sort is not stable: sort positions by child, then by position.
-  final order = List<int>.generate(edges.length, (k) => k)
-    ..sort((a, b) {
-      final int byChild = edges[a].$1.compareTo(edges[b].$1);
-      return byChild != 0 ? byChild : a.compareTo(b);
-    });
-  final sorted = <(int, int)>[for (final int k in order) edges[k]];
-  var rows = 0;
-  var cols = 0;
-  for (final (_, int row, int col) in nodes) {
-    rows = row + unit > rows ? row + unit : rows;
-    cols = col + 1 > cols ? col + 1 : cols;
-  }
-  return RecordedGraphLayout(
-    mode: unit == 1 ? GraphMode.compact : GraphMode.free,
-    unit: unit,
-    rows: rows,
-    colCount: cols,
-    keys: <String>[for (final (String key, _, _) in nodes) key],
-    cols: Int32List.fromList(<int>[for (final (_, _, int col) in nodes) col]),
-    nodeRows: Int32List.fromList(<int>[for (final (_, int row, _) in nodes) row]),
-    parentCounts: parentCounts == null ? Int32List(nodes.length) : Int32List.fromList(parentCounts),
-    elided: Uint8List(nodes.length),
-    timestamps: timestamps,
-    refs: refs,
-    tags: tags,
-    contents: contents,
-    flags: flags == null ? null : Uint8List.fromList(flags),
-    changeIdPrefixLengths: prefixLengths == null ? null : Int32List.fromList(prefixLengths),
-    changeOffsets: offsets,
-    workingCopies: workspaces,
-    workspaceName: workspaceName,
-    commitIds: commitIds,
-    changeIds: changeIds,
-    operationId: operationId,
-    totalCount: totalCount,
-    edgeChildren: Int32List.fromList(<int>[for (final (int child, _) in sorted) child]),
-    edgeParents: Int32List.fromList(<int>[for (final (_, int parent) in sorted) parent]),
-    edgeKinds: <GraphEdgeKind>[
-      for (final int k in order)
-        if (indirect.contains(k)) GraphEdgeKind.indirect else GraphEdgeKind.direct,
-    ],
-    edgeShapes: <GraphEdgeShape>[for (final _ in sorted) GraphEdgeShape.straight],
-    bucketValues: <int>[for (final (int value, _, _) in buckets) value],
-    bucketFirstRows: Int32List.fromList(<int>[for (final (_, int first, _) in buckets) first]),
-    bucketLastRows: Int32List.fromList(<int>[for (final (_, _, int last) in buckets) last]),
-    utcOffsetMinutes: utcOffsetMinutes,
-    rootIndex: root,
-    workingCopyIndex: workingCopy,
-  );
-}
+}) => _handLayout((
+  nodes: nodes,
+  edges: edges,
+  indirect: indirect,
+  unit: unit,
+  workingCopy: workingCopy,
+  buckets: buckets,
+  root: root,
+  utcOffsetMinutes: utcOffsetMinutes,
+  timestamps: timestamps,
+  refs: refs,
+  tags: tags,
+  contents: contents,
+  flags: flags,
+  prefixLengths: prefixLengths,
+  offsets: offsets,
+  workspaces: workspaces,
+  workspaceName: workspaceName,
+  parentCounts: parentCounts,
+  commitIds: commitIds,
+  changeIds: changeIds,
+  operationId: operationId,
+  totalCount: totalCount,
+));
 
 /// A chain of [rows] commits `r0` (the oldest) … `r<rows−1>`, one per row, in column `row % cols` unless [colOf]
 /// says otherwise; [head] adds a newest commit above them all (every card moves down one pitch).
@@ -341,4 +308,104 @@ Future<void> pumpGraph(WidgetTester tester, GraphHarness harness) async {
   addTearDown(harness.v.dispose);
   addTearDown(harness.h.dispose);
   await tester.pumpWidget(harness.build());
+}
+
+/// The arguments of [handLayout].
+typedef _HandArgs = ({
+  List<(String, int, int)> nodes,
+  List<(int, int)> edges,
+  Set<int> indirect,
+  int unit,
+  int? workingCopy,
+  List<(int, int, int)> buckets,
+  int? root,
+  int utcOffsetMinutes,
+  List<int?>? timestamps,
+  List<List<GraphRef>>? refs,
+  List<List<GraphRef>>? tags,
+  List<GraphCommitContent?>? contents,
+  List<int>? flags,
+  List<int>? prefixLengths,
+  List<int?>? offsets,
+  List<List<String>>? workspaces,
+  String? workspaceName,
+  List<int>? parentCounts,
+  List<String>? commitIds,
+  List<String>? changeIds,
+  String? operationId,
+  int? totalCount,
+});
+
+/// The row of node [i] of [hugeStackLayout]: `head` 2, the stack node [stack] 1, [base] 0, a folded member -1.
+int _hugeStackRowOf(int i, {required int base, required int stack}) => i == 0
+    ? 2
+    : i == stack
+    ? 1
+    : i == base
+    ? 0
+    : -1;
+
+/// The layout [handLayout] builds from [a].
+RecordedGraphLayout _handLayout(_HandArgs a) {
+  final List<int> order = _handEdgeOrder(a.edges);
+  final sorted = <(int, int)>[for (final int k in order) a.edges[k]];
+  final (int rows, int cols) = _handExtent(a.nodes, a.unit);
+  return RecordedGraphLayout(
+    mode: a.unit == 1 ? GraphMode.compact : GraphMode.free,
+    unit: a.unit,
+    rows: rows,
+    colCount: cols,
+    keys: <String>[for (final (String key, _, _) in a.nodes) key],
+    cols: Int32List.fromList(<int>[for (final (_, _, int col) in a.nodes) col]),
+    nodeRows: Int32List.fromList(<int>[for (final (_, int row, _) in a.nodes) row]),
+    parentCounts: a.parentCounts == null ? Int32List(a.nodes.length) : Int32List.fromList(a.parentCounts!),
+    elided: Uint8List(a.nodes.length),
+    timestamps: a.timestamps,
+    refs: a.refs,
+    tags: a.tags,
+    contents: a.contents,
+    flags: a.flags == null ? null : Uint8List.fromList(a.flags!),
+    changeIdPrefixLengths: a.prefixLengths == null ? null : Int32List.fromList(a.prefixLengths!),
+    changeOffsets: a.offsets,
+    workingCopies: a.workspaces,
+    workspaceName: a.workspaceName,
+    commitIds: a.commitIds,
+    changeIds: a.changeIds,
+    operationId: a.operationId,
+    totalCount: a.totalCount,
+    edgeChildren: Int32List.fromList(<int>[for (final (int child, _) in sorted) child]),
+    edgeParents: Int32List.fromList(<int>[for (final (_, int parent) in sorted) parent]),
+    edgeKinds: _handEdgeKinds(order, a.indirect),
+    edgeShapes: <GraphEdgeShape>[for (final _ in sorted) GraphEdgeShape.straight],
+    bucketValues: <int>[for (final (int value, _, _) in a.buckets) value],
+    bucketFirstRows: Int32List.fromList(<int>[for (final (_, int first, _) in a.buckets) first]),
+    bucketLastRows: Int32List.fromList(<int>[for (final (_, _, int last) in a.buckets) last]),
+    utcOffsetMinutes: a.utcOffsetMinutes,
+    rootIndex: a.root,
+    workingCopyIndex: a.workingCopy,
+  );
+}
+
+/// The kind of each edge position in [order]: indirect when [indirect] holds it.
+List<GraphEdgeKind> _handEdgeKinds(List<int> order, Set<int> indirect) => <GraphEdgeKind>[
+  for (final int k in order)
+    if (indirect.contains(k)) GraphEdgeKind.indirect else GraphEdgeKind.direct,
+];
+
+/// The positions of [edges] sorted by child, then by position, as Dart's sort is not stable.
+List<int> _handEdgeOrder(List<(int, int)> edges) => List<int>.generate(edges.length, (k) => k)
+  ..sort((a, b) {
+    final int byChild = edges[a].$1.compareTo(edges[b].$1);
+    return byChild != 0 ? byChild : a.compareTo(b);
+  });
+
+/// The row count (the highest row plus [unit]) and the column count of [nodes].
+(int, int) _handExtent(List<(String, int, int)> nodes, int unit) {
+  var rows = 0;
+  var cols = 0;
+  for (final (_, int row, int col) in nodes) {
+    rows = row + unit > rows ? row + unit : rows;
+    cols = col + 1 > cols ? col + 1 : cols;
+  }
+  return (rows, cols);
 }

@@ -264,13 +264,7 @@ void _expectMirrors(BackendGraphLayout layout) {
   final int n = t.nodeCount;
   final GraphCuts cuts = layout.mode == GraphMode.free ? GraphCuts.compute(g.nodeRows, g.unit) : GraphCuts.none;
   if (layout.mode == GraphMode.free) {
-    final List<int> rows = <int>{
-      for (var i = 0; i < layout.nodeCount; i++)
-        if (layout.rowOf(i) >= 0) layout.rowOf(i),
-    }.toList()..sort();
-    for (var k = 1; k < rows.length; k++) {
-      expect(rows[k] - rows[k - 1], lessThanOrEqualTo(48), reason: 'no card-free stretch taller than 3 pitches');
-    }
+    _expectNoTallGaps(layout);
   }
   expect(layout.nodeCount, n + g.stackCount);
   expect(layout.shownCount, n);
@@ -283,20 +277,53 @@ void _expectMirrors(BackendGraphLayout layout) {
   expect(layout.bucketCount, g.bucketCount);
   expect(layout.runCount, g.runCount);
   for (var i = 0; i < layout.nodeCount; i++) {
-    expect(layout.rowOf(i), cuts.map(g.nodeRows[i]));
-    expect(layout.colOf(i), g.nodeCols[i]);
-    final String key = layout.keyOf(i);
-    expect(layout.indexOfKey(key), i);
-    if (i < n) {
-      expect(key, t.isHidden(i) || t.isDivergent(i) ? t.commitId(i) : t.changeId(i));
-      expect(layout.parentCountOf(i), t.parentCount(i));
-      expect(layout.isImmutable(i), t.isImmutable(i));
-    } else {
-      expect(layout.isStackNode(i), isTrue);
-      final List<int> members = layout.runMembersOf(layout.runOf(i)!);
-      expect(key, graphStackKey(layout.keyOf(members.first)));
-    }
+    _expectNodeMirrors(layout, i, cuts);
   }
+  _expectEdgeAndBucketMirrors(layout, cuts);
+  for (var i = 0; i < layout.nodeCount; i++) {
+    _expectEdgeIndex(layout, i);
+  }
+  if (layout.rootIndex case final int root) {
+    expect(t.isRoot(root), isTrue);
+  }
+  if (layout.workingCopyIndex case final int at) {
+    expect(t.isWorkingCopy(at), isTrue);
+  }
+}
+
+/// No card-free stretch of Free [layout] is taller than 3 pitches.
+void _expectNoTallGaps(BackendGraphLayout layout) {
+  final List<int> rows = <int>{
+    for (var i = 0; i < layout.nodeCount; i++)
+      if (layout.rowOf(i) >= 0) layout.rowOf(i),
+  }.toList()..sort();
+  for (var k = 1; k < rows.length; k++) {
+    expect(rows[k] - rows[k - 1], lessThanOrEqualTo(48), reason: 'no card-free stretch taller than 3 pitches');
+  }
+}
+
+/// Node [i] of [layout] mirrors its grid (its row through [cuts]) and its topology, or its run as a stack node.
+void _expectNodeMirrors(BackendGraphLayout layout, int i, GraphCuts cuts) {
+  final GraphTopologyView t = layout.topology;
+  final GraphGridView g = layout.grid;
+  expect(layout.rowOf(i), cuts.map(g.nodeRows[i]));
+  expect(layout.colOf(i), g.nodeCols[i]);
+  final String key = layout.keyOf(i);
+  expect(layout.indexOfKey(key), i);
+  if (i < t.nodeCount) {
+    expect(key, t.isHidden(i) || t.isDivergent(i) ? t.commitId(i) : t.changeId(i));
+    expect(layout.parentCountOf(i), t.parentCount(i));
+    expect(layout.isImmutable(i), t.isImmutable(i));
+  } else {
+    expect(layout.isStackNode(i), isTrue);
+    final List<int> members = layout.runMembersOf(layout.runOf(i)!);
+    expect(key, graphStackKey(layout.keyOf(members.first)));
+  }
+}
+
+/// Every edge of [layout] mirrors the grid's ends and kind, every bucket its value and rows (through [cuts]).
+void _expectEdgeAndBucketMirrors(BackendGraphLayout layout, GraphCuts cuts) {
+  final GraphGridView g = layout.grid;
   for (var k = 0; k < layout.edgeCount; k++) {
     expect(layout.childOf(k), g.edgeTos[k]);
     expect(layout.parentOf(k), g.edgeFroms[k]);
@@ -310,21 +337,17 @@ void _expectMirrors(BackendGraphLayout layout) {
     expect(layout.bucketFirstRowOf(b), cuts.map(g.bucketStarts[b]));
     expect(layout.bucketLastRowOf(b), cuts.map(g.bucketEnds[b]));
   }
-  for (var i = 0; i < layout.nodeCount; i++) {
-    final ({int start, int end}) parents = layout.parentEdges(i);
-    for (int k = parents.start; k < parents.end; k++) {
-      expect(layout.childOf(k), i);
-    }
-    final ({int start, int end}) children = layout.childEdges(i);
-    for (int s = children.start; s < children.end; s++) {
-      expect(layout.parentOf(layout.childEdgeAt(s)), i);
-    }
+}
+
+/// The edge index's ranges of node [i] of [layout] hold its parent edges and its child edges.
+void _expectEdgeIndex(BackendGraphLayout layout, int i) {
+  final ({int start, int end}) parents = layout.parentEdges(i);
+  for (int k = parents.start; k < parents.end; k++) {
+    expect(layout.childOf(k), i);
   }
-  if (layout.rootIndex case final int root) {
-    expect(t.isRoot(root), isTrue);
-  }
-  if (layout.workingCopyIndex case final int at) {
-    expect(t.isWorkingCopy(at), isTrue);
+  final ({int start, int end}) children = layout.childEdges(i);
+  for (int s = children.start; s < children.end; s++) {
+    expect(layout.parentOf(layout.childEdgeAt(s)), i);
   }
 }
 

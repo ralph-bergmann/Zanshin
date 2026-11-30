@@ -3072,8 +3072,27 @@ HunkLine _line(String spec, {bool newline = true}) {
     '#' => HunkLineKind.conflictHeader,
     _ => HunkLineKind.context,
   };
-  int? number(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
   final String body = spec.substring(spec.indexOf('|') + 1);
+  final List<Segment> segments = _segmentsOf(body);
+  if (newline && !body.contains('\n')) {
+    segments.isEmpty || segments.last.kind != SegmentKind.equal
+        ? segments.add(const Segment(kind: SegmentKind.equal, text: '\n'))
+        : segments.last = Segment(kind: SegmentKind.equal, text: '${segments.last.text}\n');
+  }
+  return HunkLine(
+    kind: kind,
+    text: segments.map((s) => s.text).join(),
+    segments: segments,
+    left: kind == HunkLineKind.conflictHeader ? null : _lineNumber(spec.substring(1, 5)),
+    right: kind == HunkLineKind.conflictHeader ? null : _lineNumber(spec.substring(6, 10)),
+  );
+}
+
+/// The line number in [digits], or null when they are blank.
+int? _lineNumber(String digits) => digits.trim().isEmpty ? null : int.parse(digits.trim());
+
+/// The segments of a [_line]'s text [body], adjacent runs of one kind joined.
+List<Segment> _segmentsOf(String body) {
   final segments = <Segment>[];
   for (final RegExpMatch match in RegExp(r'\[-([\s\S]*?)-\]|\{\+([\s\S]*?)\+\}|([^\[{]+|[\[{])').allMatches(body)) {
     final (SegmentKind segmentKind, String text) = match[1] != null
@@ -3087,18 +3106,7 @@ HunkLine _line(String spec, {bool newline = true}) {
       segments.add(Segment(kind: segmentKind, text: text));
     }
   }
-  if (newline && !body.contains('\n')) {
-    segments.isEmpty || segments.last.kind != SegmentKind.equal
-        ? segments.add(const Segment(kind: SegmentKind.equal, text: '\n'))
-        : segments.last = Segment(kind: SegmentKind.equal, text: '${segments.last.text}\n');
-  }
-  return HunkLine(
-    kind: kind,
-    text: segments.map((s) => s.text).join(),
-    segments: segments,
-    left: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(1, 5)),
-    right: kind == HunkLineKind.conflictHeader ? null : number(spec.substring(6, 10)),
-  );
+  return segments;
 }
 
 Hunk _hunk(List<HunkLine> lines, {({int start, int end}) before = (start: 4, end: 7), String? symbol}) => Hunk(

@@ -31,73 +31,9 @@ ProjectsSettings demoProjectsSettings(String home) {
       ProjectGroup(id: 'g4', name: 'Personal', order: 1),
     ],
     projects: <ProjectEntry>[
-      ProjectEntry(
-        path: '$home/code/work/mobile/myapp',
-        name: 'MyApp',
-        group: 'g2',
-        status: ProjectStatus.dirty,
-        bookmark: 'feature/new-ui',
-        lastOpened: now,
-      ),
-      ProjectEntry(
-        path: '$home/code/work/mobile/design-kit',
-        name: 'design-kit',
-        group: 'g2',
-        order: 1,
-        status: ProjectStatus.stale,
-        lastOpened: now.subtract(const Duration(days: 5)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/backend/api-server',
-        name: 'api-server',
-        group: 'g3',
-        status: ProjectStatus.ahead,
-        bookmark: 'develop',
-        lastOpened: now.subtract(const Duration(hours: 2)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/backend/workers-for-the-queue-that-retries-after-a-dropped-connection',
-        name: 'workers-for-the-queue-that-retries-after-a-dropped-connection',
-        group: 'g3',
-        order: 1,
-        status: ProjectStatus.conflict,
-        bookmark: 'fix/queue-retries-after-a-dropped-connection',
-        lastOpened: now.subtract(const Duration(days: 1, hours: 2)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/backend/billing',
-        name: 'billing',
-        group: 'g3',
-        order: 2,
-        status: ProjectStatus.diverged,
-        bookmark: 'release/2.4',
-        lastOpened: now.subtract(const Duration(days: 3)),
-      ),
-      ProjectEntry(
-        path: '$home/code/work/infra',
-        name: 'infra',
-        group: 'g1',
-        order: 2,
-        bookmark: 'main',
-        lastOpened: now.subtract(const Duration(days: 40)),
-      ),
-      ProjectEntry(
-        path: '$home/code/dotfiles',
-        name: 'dotfiles',
-        group: 'g4',
-        status: ProjectStatus.behind,
-        bookmark: 'main',
-        lastOpened: now.subtract(const Duration(days: 400)),
-      ),
-      ProjectEntry(
-        path: '$home/code/old-prototype',
-        name: 'old-prototype',
-        group: 'g4',
-        order: 1,
-        status: ProjectStatus.missing,
-        bookmark: 'main',
-      ),
-      ProjectEntry(path: '$home/code/zanshin', name: 'zanshin', order: 2, status: ProjectStatus.clean),
+      ..._mobileProjects(home, now),
+      ..._backendProjects(home, now),
+      ..._otherProjects(home, now),
     ],
   );
 }
@@ -406,3 +342,83 @@ class _NoWindowActions implements AppWindowActions {
   @override
   Future<void> openSettings({SettingsTarget? target}) async {}
 }
+
+/// The demo's projects in the Mobile group under [home], opened relative to [now].
+List<ProjectEntry> _mobileProjects(String home, DateTime now) => <ProjectEntry>[
+  ProjectEntry(
+    path: '$home/code/work/mobile/myapp',
+    name: 'MyApp',
+    group: 'g2',
+    status: ProjectStatus.dirty,
+    bookmark: 'feature/new-ui',
+    lastOpened: now,
+  ),
+  ProjectEntry(
+    path: '$home/code/work/mobile/design-kit',
+    name: 'design-kit',
+    group: 'g2',
+    order: 1,
+    status: ProjectStatus.stale,
+    lastOpened: now.subtract(const Duration(days: 5)),
+  ),
+];
+
+/// The demo's projects in the Backend group under [home], opened relative to [now].
+List<ProjectEntry> _backendProjects(String home, DateTime now) => <ProjectEntry>[
+  ProjectEntry(
+    path: '$home/code/work/backend/api-server',
+    name: 'api-server',
+    group: 'g3',
+    status: ProjectStatus.ahead,
+    bookmark: 'develop',
+    lastOpened: now.subtract(const Duration(hours: 2)),
+  ),
+  ProjectEntry(
+    path: '$home/code/work/backend/workers-for-the-queue-that-retries-after-a-dropped-connection',
+    name: 'workers-for-the-queue-that-retries-after-a-dropped-connection',
+    group: 'g3',
+    order: 1,
+    status: ProjectStatus.conflict,
+    bookmark: 'fix/queue-retries-after-a-dropped-connection',
+    lastOpened: now.subtract(const Duration(days: 1, hours: 2)),
+  ),
+  ProjectEntry(
+    path: '$home/code/work/backend/billing',
+    name: 'billing',
+    group: 'g3',
+    order: 2,
+    status: ProjectStatus.diverged,
+    bookmark: 'release/2.4',
+    lastOpened: now.subtract(const Duration(days: 3)),
+  ),
+];
+
+/// The demo's other projects under [home], opened relative to [now]: one directly in Work, two in Personal and one
+/// in no group.
+List<ProjectEntry> _otherProjects(String home, DateTime now) => <ProjectEntry>[
+  ProjectEntry(
+    path: '$home/code/work/infra',
+    name: 'infra',
+    group: 'g1',
+    order: 2,
+    bookmark: 'main',
+    lastOpened: now.subtract(const Duration(days: 40)),
+  ),
+  ProjectEntry(
+    path: '$home/code/dotfiles',
+    name: 'dotfiles',
+    group: 'g4',
+    status: ProjectStatus.behind,
+    bookmark: 'main',
+    lastOpened: now.subtract(const Duration(days: 400)),
+  ),
+  ProjectEntry(
+    path: '$home/code/old-prototype',
+    name: 'old-prototype',
+    group: 'g4',
+    order: 1,
+    status: ProjectStatus.missing,
+    bookmark: 'main',
+  ),
+  ProjectEntry(path: '$home/code/zanshin', name: 'zanshin', order: 2, status: ProjectStatus.clean),
+];

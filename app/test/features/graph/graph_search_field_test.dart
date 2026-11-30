@@ -1275,19 +1275,19 @@ GraphLayout _layout({bool extra = false, String op = 'op1', String hidden = 'hid
     commitIds: <String>[for (final String k in keys) 'c$k'],
     prefixLengths: <int>[for (final _ in keys) 2],
     operationId: extra ? 'op-all' : op,
-    contents: <GraphCommitContent?>[
-      for (final String k in keys)
-        GraphCommitContent(
-          subject: k == 'k1' ? 'Fix cache' : 'Work $k',
-          // k3 has no author: its row reads the date alone.
-          authorName: k == 'k1' ? 'Lena König' : (k == 'k3' ? '' : 'Ralph'),
-          authorEmail: k == 'k1' ? 'lena@x.org' : (k == 'k3' ? '' : 'ralph@x.org'),
-          // Two days before the rig's clock.
-          timestampMs: k == 'k1' || k == 'k3' ? DateTime.utc(2026, 10, 29).millisecondsSinceEpoch : null,
-        ),
-    ],
+    contents: <GraphCommitContent?>[for (final String k in keys) _layoutContent(k)],
   );
 }
+
+/// The content of [_layout]'s card [k].
+GraphCommitContent _layoutContent(String k) => GraphCommitContent(
+  subject: k == 'k1' ? 'Fix cache' : 'Work $k',
+  // k3 has no author: its row reads the date alone.
+  authorName: k == 'k1' ? 'Lena König' : (k == 'k3' ? '' : 'Ralph'),
+  authorEmail: k == 'k1' ? 'lena@x.org' : (k == 'k3' ? '' : 'ralph@x.org'),
+  // Two days before the rig's clock.
+  timestampMs: k == 'k1' || k == 'k3' ? DateTime.utc(2026, 10, 29).millisecondsSinceEpoch : null,
+);
 
 Future<_Rig> _start(
   WidgetTester tester, {

@@ -753,23 +753,37 @@ RecordedGraphLayout _chain(int rows) {
 /// stretch (1½ pitches), then Jun 1–10 of [lastYear]. With [lastYear] 2026 and [oneYear] every day lies in 2026 (Mar
 /// 1–30), two pitches apart.
 GraphLayout _history({int lastYear = 2025, bool oneYear = false}) {
-  int dayOf(int k) => oneYear
-      ? DateTime.utc(2026, 3, 1 + k).millisecondsSinceEpoch
-      : k < 10
-      ? DateTime.utc(2023, 12, 20 + k).millisecondsSinceEpoch
-      : k < 20
-      ? DateTime.utc(2024, 1, k - 9).millisecondsSinceEpoch
-      : DateTime.utc(lastYear, 6, k - 19).millisecondsSinceEpoch;
-  int rowOf(int k) => oneYear || k < 20 ? 32 * k : 32 * 19 + 24 + 32 * (k - 20);
   const n = 30;
   return handLayout(
-    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('h$k', rowOf(k), k % 3)],
+    <(String, int, int)>[for (int k = n - 1; k >= 0; k--) ('h$k', _historyRow(k, oneYear: oneYear), k % 3)],
     edges: <(int, int)>[for (var i = 0; i + 1 < n; i++) (i, i + 1)],
     unit: 16,
-    timestamps: <int?>[for (int k = n - 1; k >= 0; k--) dayOf(k) + 12 * 3600000],
-    buckets: <(int, int, int)>[for (var k = 0; k < n; k++) (dayOf(k), rowOf(k), rowOf(k))],
+    timestamps: <int?>[
+      for (int k = n - 1; k >= 0; k--) _historyDay(k, lastYear: lastYear, oneYear: oneYear) + 12 * 3600000,
+    ],
+    buckets: <(int, int, int)>[
+      for (var k = 0; k < n; k++)
+        (
+          _historyDay(k, lastYear: lastYear, oneYear: oneYear),
+          _historyRow(k, oneYear: oneYear),
+          _historyRow(k, oneYear: oneYear),
+        ),
+    ],
   );
 }
+
+/// The UTC day of [_history]'s card [k]: Dec 20–29 2023, Jan 1–10 2024, then Jun 1–10 of [lastYear]; with [oneYear],
+/// Mar 1–30 2026.
+int _historyDay(int k, {required int lastYear, required bool oneYear}) => oneYear
+    ? DateTime.utc(2026, 3, 1 + k).millisecondsSinceEpoch
+    : k < 10
+    ? DateTime.utc(2023, 12, 20 + k).millisecondsSinceEpoch
+    : k < 20
+    ? DateTime.utc(2024, 1, k - 9).millisecondsSinceEpoch
+    : DateTime.utc(lastYear, 6, k - 19).millisecondsSinceEpoch;
+
+/// The row of [_history]'s card [k]: two pitches apart, with a 1½-pitch stretch before card 20 unless [oneYear].
+int _historyRow(int k, {required bool oneYear}) => oneYear || k < 20 ? 32 * k : 32 * 19 + 24 + 32 * (k - 20);
 
 class _Recorder extends ShellController {
   final reported = <double>[];

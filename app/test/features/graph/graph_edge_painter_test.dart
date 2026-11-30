@@ -46,36 +46,14 @@ Set<(int, double, double, bool)> oracleCuts(RouteGeometry g, List<int> edges, Re
   final h = <(int, double, double, double)>[];
   final v = <(int, double, double, double)>[];
   for (final k in edges) {
-    final List<Offset> p = polyline(g, k);
-    for (var i = 1; i < p.length; i++) {
-      final Offset from = p[i - 1];
-      final Offset to = p[i];
-      if (to == from) {
-        continue;
-      }
-      if (to.dy == from.dy) {
-        h.add((k, to.dy, math.min(to.dx, from.dx), math.max(to.dx, from.dx)));
-      } else {
-        v.add((k, to.dx, math.min(to.dy, from.dy), math.max(to.dy, from.dy)));
-      }
-    }
+    _addRuns(polyline(g, k), k, h: h, v: v);
   }
   final out = <(int, double, double, bool)>{};
-  for (final (int he, double hy, double ha, double hb) in h) {
-    for (final (int ve, double vx, double va, double vb) in v) {
-      if (!(vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1)) {
-        continue;
+  for (final hRun in h) {
+    for (final vRun in v) {
+      if (_oracleCut(window, hRun: hRun, vRun: vRun) case final (int, double, double, bool) cut) {
+        out.add(cut);
       }
-      if (vx < window.left || vx >= window.right || hy < window.top || hy >= window.bottom) {
-        continue;
-      }
-      if (he == ve) {
-        continue;
-      }
-      final double hRoom = math.min(vx - 6 - ha, hb - vx - 6);
-      final double vRoom = math.min(hy - 6 - va, vb - hy - 6);
-      final bool vertical = hRoom < 12 && vRoom > hRoom;
-      out.add((vertical ? ve : he, vx, hy, vertical));
     }
   }
   return out;
@@ -739,4 +717,49 @@ void main() {
     expect(half.first.getTangentForOffset(0)!.position, near(polyline(painter.geometry, 1).first));
     expect(await painted(only: <int>{1}, drawn: 0), isEmpty);
   });
+}
+
+/// Adds the runs of edge [k]'s polyline [p] to [h] (edge, y, left, right) and [v] (edge, x, top, bottom).
+void _addRuns(
+  List<Offset> p,
+  int k, {
+  required List<(int, double, double, double)> h,
+  required List<(int, double, double, double)> v,
+}) {
+  for (var i = 1; i < p.length; i++) {
+    final Offset from = p[i - 1];
+    final Offset to = p[i];
+    if (to == from) {
+      continue;
+    }
+    if (to.dy == from.dy) {
+      h.add((k, to.dy, math.min(to.dx, from.dx), math.max(to.dx, from.dx)));
+    } else {
+      v.add((k, to.dx, math.min(to.dy, from.dy), math.max(to.dy, from.dy)));
+    }
+  }
+}
+
+/// The cut where the horizontal run [hRun] crosses the vertical run [vRun] of another edge inside both by 1 px and
+/// inside [window], with the edge that breaks; null when they do not.
+(int, double, double, bool)? _oracleCut(
+  Rect window, {
+  required (int, double, double, double) hRun,
+  required (int, double, double, double) vRun,
+}) {
+  final (int he, double hy, double ha, double hb) = hRun;
+  final (int ve, double vx, double va, double vb) = vRun;
+  if (!(vx > ha + 1 && vx < hb - 1 && hy > va + 1 && hy < vb - 1)) {
+    return null;
+  }
+  if (vx < window.left || vx >= window.right || hy < window.top || hy >= window.bottom) {
+    return null;
+  }
+  if (he == ve) {
+    return null;
+  }
+  final double hRoom = math.min(vx - 6 - ha, hb - vx - 6);
+  final double vRoom = math.min(hy - 6 - va, vb - hy - 6);
+  final bool vertical = hRoom < 12 && vRoom > hRoom;
+  return (vertical ? ve : he, vx, hy, vertical);
 }
