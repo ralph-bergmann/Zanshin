@@ -29,7 +29,7 @@ replicates the jj CLI's observable behaviour at the pinned version, and
 | `crates/zanshin-parity`                                     | parity oracle: runs the stock jj CLI and compares                                                      |
 | `crates/zanshin-mcp`                                        | an MCP server over the same operations (experimental)                                                  |
 | `docs/`                                                     | ADRs, the FFI ABI, graph layout, coverage, setup                                                       |
-| `spikes/`                                                   | throwaway experiments; `graph-layout-ab` still generates the graph recordings                          |
+| `scripts/graph-layout/`                                     | regenerates the layout goldens and the catalogue's graph recordings (run by hand)                      |
 | `_bmad-output/`                                             | planning artifacts and the design system (see [How this project is built](#how-this-project-is-built)) |
 
 ## Toolchain

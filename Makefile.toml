@@ -337,11 +337,8 @@ set -euo pipefail
 # ci.yml is Story 1.9's deliverable; landing the check here means `cargo make
 # test` (the single entry point) gates it now and 1.9 inherits it for free.
 
-# The detached spike workspace (spikes/, ADR-0001) is deliberately NOT part of
-# CI per AC-7 and carries its own Cargo.lock — exclude it so its Cargo.toml
-# neither inflates the count nor gets hygiene-checked with the real members.
-manifests=$(git ls-files '*Cargo.toml' ':(exclude)spikes/')
-count=$(git ls-files '*Cargo.toml' ':(exclude)spikes/' | wc -l | tr -d '[:space:]')
+manifests=$(git ls-files '*Cargo.toml')
+count=$(git ls-files '*Cargo.toml' | wc -l | tr -d '[:space:]')
 
 # Sanity: the workspace manifest set is fixed (root + six crates). A count
 # mismatch means a crate was added or removed without anyone revisiting this

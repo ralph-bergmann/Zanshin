@@ -3,7 +3,7 @@
 Generated — do not edit by hand. Regenerate from the repository root (`dart` on PATH):
 
 ```sh
-node spikes/graph-layout-ab/tools/goldens.mjs
+node scripts/graph-layout/goldens.mjs
 ```
 
 Every output is `docs/graph-layout.md` §3's canonical form from the product CLI
@@ -19,7 +19,7 @@ mode. The tool never touches the inputs or the oracles below.
   `now_ms` = newest ts + 60 s) — `tiny-all` (tiny-3-commits `all()`) and `medium-narrow`
   (medium-1k-commits, the NARROW revset) in full; `hashes.json` holds every fixture case's revset,
   `now_ms` and `utc_offset_min`, and for `medium-all` and `large-all` (medium-1k-commits and
-  large-10k-commits `all()`, whose inputs are `spikes/graph-layout-ab/inputs/fixture-*.json`) the
+  large-10k-commits `all()`, whose inputs are `scripts/graph-layout/inputs/fixture-*.json`, not committed) the
   input's and each mode's output's hash and byte length.
 - `fuzz/`: `cases.jsonl` holds 100 canonical inputs, one per line (case k =
   `genInput(rng(411 * 1_000_003 + k))` of `tools/fuzz.mjs`, generated once); `expected.json` per

@@ -1,3 +1,0 @@
-# Build output and the probe's generated inputs and results (`out/`) of this detached spike.
-target/
-/out/

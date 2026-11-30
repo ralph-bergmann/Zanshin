@@ -4,24 +4,26 @@
 // packages/zanshin_core/test/graph_layout/goldens/. Every output comes from the product CLI
 // (packages/zanshin_core/benchmark/graph_layout_cli.dart) over the COMMITTED inputs, one file per
 // mode, named <input>.<mode>.json. The inputs and the oracles are never touched here: they stay as
-// tools/design-input.mjs, fuzz.mjs, stacks.mjs, js_oracle.mjs and the dumper wrote them.
+// the layout spike's tools (design-input.mjs, fuzz.mjs, stacks.mjs, js_oracle.mjs) and its dumper
+// wrote them; the spike, spikes/graph-layout-ab, is in the git history before 2026-11-30.
 //
-//   node spikes/graph-layout-ab/tools/goldens.mjs
+//   node scripts/graph-layout/goldens.mjs
 //
-// Needs: dart on PATH and the spike's inputs/fixture-medium-all.json and fixture-large-all.json.
-// Deterministic: a second run leaves `git status` clean. Exit code 1 on any failure.
+// Needs: dart on PATH and inputs/fixture-medium-all.json and fixture-large-all.json next to this
+// script (not committed: the spike's dumper wrote them). Deterministic: a second run leaves
+// `git status` clean. Exit code 1 on any failure.
 
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const spike = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repo = path.resolve(spike, "../..");
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, "../..");
 const core = path.join(repo, "packages/zanshin_core");
 const out = path.join(core, "test/graph_layout/goldens");
-const work = path.join(spike, "outputs/goldens");
-const BIN = path.join(spike, "outputs/bin/graph_layout_core");
+const work = path.join(repo, "target/graph-layout/goldens");
+const BIN = path.join(repo, "target/graph-layout/bin/graph_layout_core");
 const MODES = ["compact", "free"];
 const REVS = ["default", "all"];
 const STATES = ["default", "expanded", "mixed"];
@@ -76,13 +78,13 @@ function main() {
     for (const mode of MODES) write(`fixtures/${name}.${mode}.json`, layout(committed(`fixtures/${name}.input.json`), mode));
   }
 
-  // The large fixture dumps as hashes: their inputs are the spike's, too big to commit.
+  // The large fixture dumps as hashes: their inputs are too big to commit.
   const hashes = JSON.parse(fs.readFileSync(committed("fixtures/hashes.json"), "utf8"));
   for (const name of Object.keys(hashes)) {
     if (name === "tiny-all" || name === "medium-narrow") continue;
     const record = hashes[name];
-    const inFile = path.join(spike, "inputs", `fixture-${name}.json`);
-    if (!fs.existsSync(inFile)) fail(`missing ${inFile}: regenerate the spike's fixture inputs (README \`## Run\`)`);
+    const inFile = path.join(here, "inputs", `fixture-${name}.json`);
+    if (!fs.existsSync(inFile)) fail(`missing ${inFile}: the dumper of spikes/graph-layout-ab (git history) writes it`);
     const bytes = fs.readFileSync(inFile);
     if (fnv1a64(bytes) !== record.input.fnv1a64) fail(`${inFile} is not the input hashes.json records for ${name}`);
     hashes[name] = { fixture: record.fixture, revset: record.revset, now_ms: record.now_ms, utc_offset_min: record.utc_offset_min, input: record.input };
@@ -127,7 +129,7 @@ function readme(caseCount, stackCaseCount) {
 Generated — do not edit by hand. Regenerate from the repository root (\`dart\` on PATH):
 
 \`\`\`sh
-node spikes/graph-layout-ab/tools/goldens.mjs
+node scripts/graph-layout/goldens.mjs
 \`\`\`
 
 Every output is \`docs/graph-layout.md\` §3's canonical form from the product CLI
@@ -143,7 +145,7 @@ mode. The tool never touches the inputs or the oracles below.
   \`now_ms\` = newest ts + 60 s) — \`tiny-all\` (tiny-3-commits \`all()\`) and \`medium-narrow\`
   (medium-1k-commits, the NARROW revset) in full; \`hashes.json\` holds every fixture case's revset,
   \`now_ms\` and \`utc_offset_min\`, and for \`medium-all\` and \`large-all\` (medium-1k-commits and
-  large-10k-commits \`all()\`, whose inputs are \`spikes/graph-layout-ab/inputs/fixture-*.json\`) the
+  large-10k-commits \`all()\`, whose inputs are \`scripts/graph-layout/inputs/fixture-*.json\`, not committed) the
   input's and each mode's output's hash and byte length.
 - \`fuzz/\`: \`cases.jsonl\` holds ${caseCount} canonical inputs, one per line (case k =
   \`genInput(rng(${SEED} * 1_000_003 + k))\` of \`tools/fuzz.mjs\`, generated once); \`expected.json\` per
@@ -161,8 +163,20 @@ mode. The tool never touches the inputs or the oracles below.
     \`r = rng(${STACK_SEED} * 1_000_003 + k)\` (generated once); \`expected.json\` per case and \`<mode>\` the
     output's hash and byte length.
 
+- \`router/\` (the line router, \`docs/graph-layout.md\` §14): \`expected.json\` holds, per case key, the
+  hash and byte length of the router's full output — every output array of \`RouteClasses\` and
+  \`RouteGeometry\`, each prefixed by its length, and every report count, as built by \`routeBytes\` in
+  \`test/graph_layout/support/router_cases.dart\`. The cases are the router test's recordings in both
+  modes at every card size of the line gate, then the 100 \`fuzz/\` cases in both modes at W 240,
+  H 62. Not written by \`goldens.mjs\`: regenerate it from \`packages/zanshin_core\` with
+
+  \`\`\`sh
+  dart run benchmark/router_cli.dart goldens
+  \`\`\`
+
 Hashes are FNV-1a 64 (offset basis \`0xcbf29ce484222325\`, prime \`0x100000001b3\`) over the
-canonical UTF-8 bytes including the trailing \`\\n\`, as 16 lowercase hex digits.
+canonical UTF-8 bytes including the trailing \`\\n\` (for \`router/\`, over the bytes of \`routeBytes\`), as
+16 lowercase hex digits.
 `;
 }
 

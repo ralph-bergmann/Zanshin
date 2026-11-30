@@ -151,7 +151,7 @@ const RULES: &[(Pattern, &str, Need)] = &[
     (Pattern::Prefix("_bmad-output/"), "planning", Need::Nothing),
     (Pattern::Prefix("_bmad/"), "planning", Need::Nothing),
     (Pattern::Prefix("docs/"), "docs", Need::Nothing),
-    (Pattern::Prefix("spikes/"), "spikes", Need::Nothing),
+    (Pattern::Prefix("scripts/"), "scripts run by hand", Need::Nothing),
     (Pattern::Prefix("stuff/"), "notes", Need::Nothing),
     (Pattern::Prefix(".claude/"), "agent config", Need::Nothing),
     (Pattern::Exact("LICENSE"), "license", Need::Nothing),
@@ -986,9 +986,9 @@ mod tests {
         );
         assert_eq!(classify("crates/zanshin-jj/README.md").1, Need::Nothing);
         assert_eq!(
-            classify("spikes/ffi-payload-bench/dart/pubspec.yaml").1,
+            classify("scripts/graph-layout/goldens.mjs").1,
             Need::Nothing,
-            "a spike's pubspec is no workspace member"
+            "a script run by hand plans no step"
         );
         assert_eq!(
             classify("packages/.DS_Store").1,

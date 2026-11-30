@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Story 4.11: the product layout engine behind docs/graph-layout.md §6's CLI, for the shipped
-// scope only. Its output is the goldens' source (tools/goldens.mjs, spikes/graph-layout-ab).
+// scope only. Its output is the goldens' source (scripts/graph-layout/goldens.mjs).
 //
 // ```text
 // graph_layout_cli layout --mode compact|free [--stacks R] <input.json> <output.json>
