@@ -3689,3 +3689,24 @@ Ralph and Claude went through the inspector point by point; each point was check
 - ~~**No test feeds `checkRouteLines` an unexplained behind-card hit.**~~ — RESOLVED 2026-11-30 (spec-13-9-closing-gap-stub-stack-card-behind-card-tests, commit 20b1f26d): a test feeds an unexplained and an explained behind-card hit. Low.
   - `app/test/features/graph/layout_invariant_test.dart:155`, `:167`, `:184` expect `behindCard == 0`; dropping the `hits++` branch in `_RouteCheck.addSegment` (`app/lib/src/features/graph/layout_invariant.dart`) keeps every test green.
   - **Follow-up:** a case with a card under a segment of an unexplained edge, expecting `behindCard == 1` and `passes == false` with `gate: true`, next to the `twoLines` tests (:190-226).
+
+## Surfaced in Story 13.10 (bmad-build-auto, 2026-11-30)
+
+- **Question for Ralph: `AppMenuModel.actionName` lost its compile-time check that every `GraphAction` has a case.** Medium.
+  - `app/lib/src/app/menu/app_menu_model.dart` `actionName` was one exhaustive `switch` over the sealed `GraphAction` (cyclomatic 32); 13.10 split it into `actionName` (the change verbs) and `_refOrOperationName` (bookmark, tag and operation actions, undo/redo), chained with a `_ =>` arm and ending in an unreachable `StateError`, so a new verb compiles and throws at runtime. Same root as the 13.8 toast-text and 13.9 `run` questions.
+  - **Follow-up:** Ralph decides. Proposal: one exhaustive switch in `actionName` with `// ignore: extra_lints/avoid_high_cyclomatic_complexity` and the reason "exhaustive switch over a sealed type: one case per subtype keeps the compile-time check". Alternative: keep the split and add a menu-label test per verb.
+- **No test asserts `immutableSummary`, the hint on the Project tab's Immutable commits row.** Low.
+  - `grep -rn immutableSummary app/test` finds nothing; the Immutable commits tests (`app/test/features/settings/settings_window_test.dart:850-1000`) never read the hint. 13.10 moved the per-built-in names into `_builtinSummaryNames` (`app/lib/src/features/settings/settings_project_tab.dart:33`).
+  - **Follow-up:** an `immutableSummary` test group in `app/test/features/settings/immutable_heads_test.dart`: all four built-ins, a partial set, none, a bookmark-first case.
+- **No test feeds `tomlStringValue` a `\u` or `\U` escape.** Low.
+  - Only `app/test/features/settings/immutable_heads_test.dart:65-89` calls it, without a unicode escape; 13.10 moved the index advance into `_writeUnicodeEscape` (`app/lib/src/features/settings/immutable_heads.dart`).
+  - **Follow-up:** add `"café"`, a `\U0001F600` case and an invalid `\uZZZZ` to the existing `tomlStringValue` test.
+- **`tomlStringValue` throws a `RangeError` on a `\u` escape with a sign or a `\U` code point above 0x10FFFF.** Low.
+  - `int.tryParse(..., radix: 16)` accepts `-001` and values above 0x10FFFF, then `writeCharCode` throws; the same code as at `519ec60d`, moved verbatim into `_writeUnicodeEscape` (`app/lib/src/features/settings/immutable_heads.dart`). jj's own TOML parser refuses such a file first.
+  - **Follow-up:** treat a signed or out-of-range code like invalid digits (keep the escape as written), with a test.
+- **No test asserts the Undo/Redo labels of `GraphBookmarkCreate`, `GraphBookmarkDelete`, `GraphBookmarkMove` and `GraphBookmarkRename`.** Low.
+  - `app/test/app/menu/app_menu_model_test.dart:511-629` covers the other ref and operation verbs; these four arms now sit in `_refOrOperationName` behind a `_ =>` arm.
+  - **Follow-up:** one `actionName` expectation per verb (the actionName question's alternative needs them).
+- **No test holds Return on a Projects tree group or presses → on a project row.** Low.
+  - `app/test/features/projects/projects_window_test.dart:170-322` sends single key events only; 13.10 moved the repeat guard into `_enterKey` and the project-row `ignored` into `_rightKey` (`app/lib/src/features/projects/projects_tree.dart`).
+  - **Follow-up:** a held-↩ case (toggles once) and a → on a project (no change) next to the "← collapses a group" test.
