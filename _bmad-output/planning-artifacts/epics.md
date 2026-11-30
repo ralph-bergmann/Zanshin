@@ -16446,3 +16446,562 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 **Related:** 13.6–13.10.
 
 ---
+
+## Epic 14: Findings of the code review of 2026-11-30
+
+> **Granularity:** backlog-level, like Epics 9–13. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
+>
+> **Tags:** `[fix]`: the story changes behaviour. `[refactor]`: the story moves code and changes no behaviour. `[docs]`: documents and comments only. `[UI]`: the change touches widgets, so the story checks the touched windows in the running catalogue or app.
+>
+> **Added 2026-11-30 (Claude, at Ralph's request for a code review; the stories are not yet reviewed by Ralph, the decisions below are his).** Source: `_bmad-output/planning-artifacts/research/technical-code-review-2026-11-30.md`. The finding ids below (A1, G2, J1, …) are the report's.
+
+**What the findings rest on.** Eight reviewers read the code. A second pass of five (report §9; findings N1–N9) and a third of seven (report §10; findings D1–D43) read what the first left out, except the tests. Nothing was built or run, and no finding was reproduced. The report marks each finding as read by Claude, read in part, or reported by a reviewer only. A `[fix]` story therefore starts by reproducing each finding it owns, in a test where possible. A finding that does not reproduce gets no fix; it is closed in the ledger with the reason.
+
+**Decisions (Ralph, 2026-11-30).**
+- **14.a** Copying several diff lines keeps the line breaks. In side by side only the side the selection started on is copied.
+- **14.b** One sweep: story and epic references (3,316 comment lines) leave the comments, the schema and the ARB descriptions, and the 555 comment lines that cite jj v0.46.0 get the pinned tag.
+- **14.c** The graph shows a failed watcher with its stale notice, for now. Before it is built, Ralph sees in the design how the graph shows it, with the failure simulated: the real error will probably never occur, so a simulation is the only way to see it.
+- **14.d** Closing Projects during a clone asks. The sheet also offers to close the window by itself once the clone is done.
+- **14.e** Both steps: after the handle-scoped worker methods are folded into `RepoHandle`, one table-driven `HandleRequestCommand` replaces the per-verb command classes. The rule on the sealed `WorkerCommand` hierarchy changes with it.
+- **14.f** The naming rule changes to "the jj command path, verbatim". No export is renamed.
+- **14.g** `crates/zanshin-jj/src/cancel.rs` becomes an allowed place for `unsafe`. `Isolate.run` in the minimap and the router gets no exception yet: first a benchmark of `Isolate.run` against a long-lived helper isolate, if one can be built (14.14).
+
+**House rules for this epic.**
+- **Reproduce first** (above).
+- **CLI parity is decided.** A finding whose fix is to match the CLI's observable behaviour (J1–J3, J5–J9) needs no decision from Ralph: fix it. Each gets a scenario in the parity oracle (`crates/zanshin-parity/tests/oracle/scenarios.rs`) where the oracle can see it.
+- **Measure before optimising.** No performance finding of the report was measured. 14.14 measures first and drops what does not show.
+- **`[refactor]` stories change no behaviour**, as in Epics 12 and 13. Existing tests change only where a symbol is renamed or a file moves.
+- **The gate** is the definition of done for every story, as always.
+
+**Sequencing.** 14.1–14.8 and 14.17–14.21 are fixes and independent of each other; 14.3 first, because it holds the one finding rated high, then 14.18 and 14.20, whose findings block everyday paths (pushing a change without a description, saving a name with a bracket). 14.9 before 14.10 and 14.11 (the edition changes the code they move). 14.13 after 14.4, 14.5 and 14.17–14.19, so the fixes land in the files before they are split. 14.14's benchmark before 14.16 writes the `Isolate.run` rule (decision 14.g); the rest of 14.16 can run at any time.
+
+---
+
+### Story 14.1: jj read side behaves like the CLI [fix]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Five places where `zanshin-jj` keeps its own copy of something the CLI builds once, and the copies drifted (report §2.4).
+
+**Scope.**
+1. J1: `immutable_heads_expression` returns the heads with `root()`, as `parse_immutable_heads_expression` does (`frontend/src/revset_util.rs:57-58` @ v0.47.1); `git push` with `immutable_heads() = "none()"` on a remote without known refs then pushes. `immutable_expression` then only adds `.ancestors()` and builds the same set as today. The doc comment at `revset.rs:1176-1178` is corrected with it.
+2. J2: revset parsing uses the loaded `[fileset-aliases]`. One function builds the `RevsetParseContext` for `revset.rs` and `template.rs`.
+3. J8: `working_copy_status` reads copy records from every parent of `@`.
+4. J9: the builtin layer no longer sets `revsets.log`; jj-cli's default `builtin_log()` applies.
+5. J4: `diff_lines` reads with no inline-alternation limit, so a requested line keeps both numbers.
+
+**Non-goals.** The write verbs (14.2). Splitting `config.rs` (14.11).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test or oracle scenario per item that fails before the change.
+- `cargo make test` is green.
+
+**Related:** 14.2, 14.11.
+
+---
+
+### Story 14.2: jj write verbs behave like the CLI [fix]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Four small differences from `jj` in the write path; none changes repository data (report §2.4).
+
+**Scope.**
+1. J3: `abandon` builds its targets from the evaluated revset, so the op description and `abandoned_change_ids` follow the CLI's order and hold no duplicate.
+2. J6: `git remote add` / `remove` / `rename` write `RemoteName::as_symbol()` into the op description.
+3. J7: `resolve` checks in the v0.47.1 order (not normal files, executable bit, then sides).
+4. J5: `bookmark_create`, `bookmark_delete`, `file_track`, `file_untrack` and `abandon(&[])` refuse a missing argument before the pre-verb snapshot (`with_checked_verb`).
+
+**Non-goals.** Refactoring the verb wrappers beyond item 4 (14.11).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- An oracle scenario for a multi-target abandon in ancestor-first order, and for a remote name that needs quoting.
+- A test that an empty argument writes no operation on a dirty working copy.
+
+**Related:** 14.1.
+
+---
+
+### Story 14.3: Closing a project, cloning and the menu do not wait on the network or act on the wrong window [fix] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Closing or switching a project waits for the old repository's fetch, poll or push, and nothing cancels it (A1, rated high). The same queues cause A2. A3–A7 are smaller faults in the same files (report §2.1).
+
+**Scope.**
+1. A1: `SyncModel` keeps the `cancel` of its fetch, poll and push and calls it in `dispose()`; the session closes the old handle without holding its serial queue.
+2. A2: a clone runs outside the session queue. Closing Projects while a clone or creation runs asks (decision 14.d): cancel the clone, keep the window open, or close the window by itself once the clone is done.
+3. A3: the zone handler in `main.dart` logs through the logging façade.
+4. A4: the Change, Go and graph View items are enabled only while the project window is key.
+5. A5: `PushSheetModel.push` leaves `pushing` on any error. A6: the "Opened" toast goes when the session's repository changes. A7: the push sheet's Fetch fix-it goes through `SyncModel.fetch()`.
+6. D22: the last-opened label counts calendar days once past 24 hours, so "1d ago" is never older than "yesterday". D23: the labels in an idle Projects window follow a minute tick while the window is active.
+
+**Non-goals.** Splitting `projects_tree.dart`, `projects_window.dart` or `push_sheet.dart` (14.13).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test with a fetch that never ends: closing the project returns, and the fetch is cancelled.
+- Marionette: close and switch a project during a fetch; ⌘⌫ in Projects changes nothing in the graph.
+
+**Related:** 14.7 (the worker side of close).
+
+---
+
+### Story 14.4: Graph — scroll, drag and reload do not cross [fix] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Six findings where scroll, drag and reload reactions meet in `_CanvasController` and `GraphViewModel` (report §2.2). G2 can run a verb on the wrong change.
+
+**Scope.**
+1. G2: the drop target is resolved again when the canvas scrolls during a drag. Reproduce first: it is read from the code only.
+2. G3: a layout request in flight when a drag starts does not land during the drag; the reload runs after it.
+3. G1: a far "Go to" jump notifies the minimap and the overlay layers.
+4. G4 (decision 14.c): the graph shows a failed watcher with its stale notice and clears `degraded` on the next good event. First the design: Ralph sees how the graph shows it before anything is built. The failure is simulated, in the design and in a catalogue use case, because the real error will probably never occur.
+5. G5: abandon clears the selection only when the selected change was abandoned.
+6. G6: the drag ghost's `OverlayEntry` is disposed.
+
+**Non-goals.** Splitting the two controllers (14.13).
+
+**Depends on.** Ralph's go on the design, for item 4 only.
+
+**Witnesses.**
+- A test per item; for G3 a load that completes while `drag.holding`.
+- Marionette: a far jump moves the minimap band with the canvas.
+
+**Related:** 14.13.
+
+---
+
+### Story 14.5: Inspector — what is shown is what is sent [fix] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Nine findings in the inspector, the diff and the search (report §2.3), and one of the second pass (N3, report §9.2). Most come from state kept twice: text controllers and model drafts.
+
+**Scope.**
+1. I1 (decision 14.a): copying several diff lines keeps the line breaks; in side by side only the side the selection started on is copied. The two tests that pin the joined text change with it.
+2. I2: the composer stays blocked until an entry newer than the finished action has loaded.
+3. I3: one source for the composer and describe text.
+4. I7: a whole-file pick is sent as an exact-file fileset (`root-file:`), not as a prefix.
+5. I4, I6: the squash plan read gets the serial and operation guard the other reads have. I5: the Viewed toggle is off while another file's diff is shown. I8: `opened` is cleared with `gaps`. I9: `/` does not fire on `?`.
+6. N3: in side by side, the line menu on the left half of a line opened from an unchanged gap carries that line's number. `_SideCell` finds its source among the rows shown, not only in `hunk.lines`.
+
+**Non-goals.** Splitting `graph_inspector.dart` (14.13). The non-lazy diff body (in the ledger).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test per item; for I7 a change that deletes `foo` and adds `foo/a.txt`.
+- Marionette: copy from a unified and a side-by-side diff and compare the clipboard.
+
+**Related:** 14.13.
+
+---
+
+### Story 14.6: Zs controls and the window chrome — keyboard, focus and hover [fix] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Six findings in `packages/zanshin_ui` and the runner (report §2.6), and four of the second pass (N6–N9, report §9.2).
+
+**Scope.**
+1. U1: a keyboard move of the highlight scrolls it into view, in `ZsMenuPanel` and `ZsSelect`.
+2. U2: an open menu or select list closes when its window stops being key.
+3. U3: typeahead ignores a key pressed with ⌘, ⌃ or ⌥. Check first that Flutter reports a character with ⌘ held.
+4. U4: hover follows disable and enable; the "disabled with a reason" wrapper keeps one tree shape.
+5. U5: the tabs variant of `ZsSegmented` has the tab role; `_CoreSemantics` forwards `role`.
+6. U6: `MainWindowChrome` undoes its full-screen changes when the entry fails, as `WindowChromeHost` does.
+7. N6: the disabled large primary button keeps its glass blur. It fades through `ZsFade`, not through the `Opacity` of `ZsControlCore`. Reproduce first in the catalogue, over a busy backdrop.
+8. N7: the resize-edge line stays after a drag is released while the pointer is on the edge.
+9. N8: a chosen `ZsRadio` takes no hover from its row, and a radio's own hover does not depend on the highlight mode. N9: a split-button part shows `--text` on keyboard focus.
+
+**Non-goals.** The token tables (14.15).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- Widget tests for U1, U3, U4, U5 and N7–N9.
+- Marionette on the catalogue: a select with more rows than fit the window; the disabled large primary beside the enabled one.
+
+**Related:** 14.15.
+
+---
+
+### Story 14.7: Bridge and FFI — close order, guards and what the log says [fix]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Eight low-severity findings in `packages/zanshin_core` and `crates/zanshin-ffi` (report §2.5), and five of the third pass (D1–D3, D5, D6, report §10.2). None is a known failure; several remove an assumption that only a comment holds.
+
+**Scope.**
+1. B1: `_doClose` clears the event sink before it kills the worker.
+2. B2: every C-string adapter rejects an interior NUL on the calling side; the dispatch log names the error's type and leaves its text out.
+3. B3: a compile-time check that `RepoSession` is `Send`; the SAFETY comments name the per-handle scheduler. `ZanshinBuf`'s `Send`/`Sync` impls go, or their comment is corrected.
+4. B4: a panic hook logs location and message. B5: one FFI call shell enters a span inside `catch` (shared with 14.10).
+5. B6: the watcher's rule and log text match the code, or the latest `OpHeadsChanged` is kept.
+6. B7: the decoders materialise their lists. B8: `_lastPreconditions` and unattached cancel tokens are released.
+7. D1: `diffLines` returns its lines with the call's warnings (`WarnedList<HunkLine>`), like every other handle verb; its one caller follows. D2: `abandon` rejects an interior NUL, with the other verbs of item 2 (the third-pass reports list them).
+8. D3: a cancel remembered for a queued network call is forgotten when that call never starts. D6: `zanshin_git_push` and `zanshin_fix` release their cancel token when the request reader refuses; passing the token as a scalar argument, as `zanshin_git_remote_changes` does, is one way.
+9. D5: an unknown `ResolveTool` is refused with `ffi.invalid_argument`, as the sibling readers do; the wrapper's error list names the case.
+
+**Non-goals.** The request-reader and error-constructor helpers (14.10).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A test per item where one can be written; B3 fails to compile when `RepoSession` holds an `Rc`.
+- `cargo make test` is green, coverage included.
+
+**Related:** 14.3, 14.10.
+
+---
+
+### Story 14.8: The gate sees the lint plugin, Swift and new advisories [fix]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Four inputs the gate plan does not see (report §2.7).
+
+**Scope.**
+1. X1: the gate stamp holds the revision and dirty state of the `extra_lints` checkout, and `flutter --version`.
+2. X2: a change under `packages/zanshin_shell_macos/macos/` plans `test-runner`.
+3. X3: `test-cargo-deny` is planned when the last green run is older than a set number of days.
+4. X4: a run with both removed and new coverage entries fails unless the removal is acknowledged; the extern-coverage guard requires a positive `FNDA` line.
+
+**Non-goals.** New gate steps.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- A `gate_plan.rs` test per rule.
+- After a commit in `../lints`, `cargo make test` plans the `*-analyze` steps.
+
+**Related:** Story 13.11 (the plugin in the gate).
+
+---
+
+### Story 14.9: Rust edition 2024, and lints that check the `unsafe` and panic rules [refactor]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** The workspace is on edition 2021 with Rust 1.99.1, with no recorded reason. The rules "every `unsafe` block has a SAFETY comment" and "no `unwrap` / `expect` in code reachable from FFI" are checked by review only (report §5).
+
+**Scope.**
+1. `edition = "2024"` and `resolver = "3"` in `Cargo.toml`; `rustfmt.toml` follows and its comment names the current toolchain. `cargo fix --edition`, then the diff by hand.
+2. `[workspace.lints]`: `unsafe_op_in_unsafe_fn`, `clippy::undocumented_unsafe_blocks`. For `zanshin-jj` and `zanshin-ffi` also `clippy::unwrap_used` and `clippy::expect_used` outside tests, if the findings are few; report the count before fixing.
+3. `#[allow]` with a WHY becomes `#[expect(…, reason = "…")]`; `crates/zanshin-ffi/src/op_log.rs:753` gets its reason.
+4. `crates/zanshin-jj/src/copy_cache.rs`: no `expect`, and the SPDX line. The SPDX line also for `AppDelegate.swift` and `RunnerTests.swift`; `.editorconfig` says MIT.
+
+**Non-goals.** Rewriting nested `if let` into let chains everywhere: only where a file is touched anyway.
+
+**Depends on.** Nothing. `crates/zanshin-jj/src/cancel.rs` is an allowed place for `unsafe` (decision 14.g); its blocks keep their SAFETY comments.
+
+**Witnesses.**
+- `cargo make test-full` is green; `coverage-baseline.txt` does not drop.
+- The regenerated FFI header and bindings are part of the change if `cbindgen` output moves.
+
+**Related:** 14.10, 14.11.
+
+---
+
+### Story 14.10: `zanshin-ffi` — one call shell, one request reader, smaller files [refactor]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** Three five-line patterns repeat 73 to 115 times, and `envelope.rs` and `repo.rs` hold several jobs each (report §3).
+
+**Scope.**
+1. One call shell (`debug!`, `catch`, token) for the wrappers; one closure-taking request reader; `FfiErrorObj::new(code, context)`; the string and id vector helpers in one module. The reader replaces `root` in `metaedit_duplicate_fix.rs:46-54` (D4), a safe function that returns a table with a caller-chosen lifetime: the new one keeps the borrow inside the closure. The `strings` helpers carry two contracts under one name (absent is empty; absent is `None`), so the merged module needs two names.
+2. `envelope.rs`: the code constants to `codes.rs`, the noun builders to their noun files. `repo.rs`: session, verbs and fetch apart.
+3. Remove `handle::validate_handle`, `vec_into_ffi_buf` and `zanshin_buffer_free` with their test and allow-list entry, after checking that nothing calls them.
+4. The common error ladder is described once in `docs/ffi-abi.md`; the wrappers' doc comments refer to it.
+
+**Non-goals.** Renaming exports: decision 14.f keeps the names and changes the rule. `pub(crate)` for the whole crate.
+
+**Depends on.** 14.9.
+
+**Witnesses.**
+- No behaviour change: the FFI tests pass unchanged.
+- `zanshin_ffi.h` and `bindings.dart` are regenerated and committed.
+
+**Related:** 14.7.
+
+---
+
+### Story 14.11: `zanshin-jj` — `repo.rs` and `config.rs` split, shared helpers [refactor]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** `repo.rs` has 6,023 lines and `config.rs` 5,089; the same error mappers and verb tails exist in up to eight modules (report §3).
+
+**Scope.**
+1. `repo.rs`: the `impl Repo` blocks into files per verb family. `config.rs`: stack loading, typed getters, repo-config writers.
+2. One home for the error mappers (`be`, `jj`, `res`, `rev`), for `finish_tree_rewrite`, for the finish used with a `CommandEnv`, and for the saturating `usize` to `u32` conversion.
+3. `with_checked_verb` is the only place for argument checks.
+4. The nine owned `ChangeId` parameters become borrows and their `#[allow]` goes.
+
+**Non-goals.** Merging the tag and bookmark tracking code: upstream duplicates it too, and mirrored code eases a pin bump.
+
+**Depends on.** 14.9; 14.1 and 14.2, so the fixes land first.
+
+**Witnesses.**
+- No behaviour change: `tests/it` and the parity oracle pass unchanged.
+- The per-file coverage of every new file is at or above the floor.
+
+**Related:** 14.1, 14.2.
+
+---
+
+### Story 14.12: `zanshin_core` — a verb is written in fewer places [refactor]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** A verb is spelled in six places for about 100 verbs: adapter, command class, switch arm, handler, `ZanshinWorker.verb` and `RepoHandle.verb` (report §3).
+
+**Scope.**
+1. The handle-scoped `ZanshinWorker` methods move into `RepoHandle`; the tests that used them to reach `ffi.invalid_handle` use `send`.
+2. `_lookUp` and `_withHandle` take a `HandleScopedCommand`, so a command that forgets the marker does not compile.
+3. One `okPayload<T>` helper for the decoders' ok-and-payload guard (today 8 copies of `_okEnvelope`, 43 `if (!env.ok)` and 54 `payload is! fbs.X`). One rule for a field Rust always writes: the decoders either all refuse an absent value as `ffi.unknown` or all read it as empty; the rule goes into `project-context.md`.
+4. `zanshin_core.dart` exports every type a public `RepoHandle` method returns.
+5. Second step (decision 14.e), after items 1–4: the request bytes of a handle-scoped verb are built on the main isolate, and one `HandleRequestCommand` (handle id, request kind, bytes) replaces the per-verb command classes. The worker dispatches over a table keyed by the request-kind enum, so the `switch` stays exhaustive. The rule on the sealed `WorkerCommand` hierarchy in `project-context.md` is rewritten in the same change.
+
+**Non-goals.** One-copy replies (14.14).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- No behaviour change: the package's tests pass with the same count.
+- The line counts of `zanshin_worker.dart`, `worker_command.dart` and `repo_handle.dart` before, after items 1–4 and after item 5, in the story's notes.
+- A request kind without a table entry does not compile.
+
+**Related:** 14.14.
+
+---
+
+### Story 14.13: The app's largest files split; shared helpers in one place [refactor] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** `graph_inspector.dart` has 6,886 lines; eight more files in `app/lib` have more than 1,800. Small helpers exist up to six times (report §3).
+
+**Scope.**
+1. `graph_inspector.dart` into `part` files along the report's cut (view model, header, title, describe form, meta, chips, actions, changes, composer); `graphBlockedReason` and `graphShortId` into a small shared file.
+2. `_CanvasController`: drop targeting with auto-scroll, and the peek and tooltip timers, into their own classes. `GraphViewModel`: the request queue and the action runner.
+3. The widget-free diff model out of `inspector_diff_view.dart`.
+4. `projects_tree.dart`, `projects_window.dart`, `push_sheet.dart`, `operation_changes_model.dart`, `graph_search_field.dart`, `graph_card_menu.dart`: controller, model and views apart.
+5. One home each for: revset and shell quoting (in `zanshin_core`, with one rule), the `git` remote name, "is the focus in a text field", the jj error text, the serial queue.
+
+**Non-goals.** Changing who owns selection and drag state (a later story, once the files are split).
+
+**Depends on.** 14.4, 14.5, 14.17, 14.18, 14.19.
+
+**Witnesses.**
+- No behaviour change: `flutter test` in `app` passes with the same count.
+- Marionette: the inspector, the graph and Projects behave as before.
+
+**Related:** Stories 13.8–13.10.
+
+---
+
+### Story 14.14: Measure, then cut rebuilds, copies and discarded work [refactor] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** The report lists performance findings (§4); none was measured.
+
+**Scope.**
+1. Measure these on a large repository and keep the numbers in the story: a menu-bar rebuild per model notification; an inspector rebuild per content page; a diff hover; a change of the pinned cards; a window resize (`ZsRoot` builds a `ThemeData` per build); the worker calls per jj operation; the copies per reply. From the second pass (report §9.4): the edge paths rebuilt on every paint; the gap placer on a long dashed edge; the router's detour phase on a merge-heavy recording; `ZsMetrics.of` resolving on every call. From the third pass (report §10.7): tree-id lists that may carry their whole reply buffer back to the worker; the rail panels and the operation view rebuilding on every graph notify; `_menuEntriesOf` per Projects row; the config editor laying out its whole draft per rebuild.
+2. Benchmark `Isolate.run` against a long-lived helper isolate for the minimap raster and the edge router (decision 14.g), if such a benchmark can be built; say so if it cannot. The numbers decide whether the two sites change or become exceptions to the `Isolate.run` rule (14.16).
+3. Fix what the numbers show, in the order of cost. Candidates the report names: a value-equal menu state; narrower inspector listeners; a per-hunk hover notifier; `pinnedKeys` out of the child delegate; a memoised theme; `TransferableTypedData` for every reply; `FlatBufferBuilder::collapse()`; the summary diff without hunks; pending search entries dropped when superseded.
+
+**Non-goals.** A fix without a number.
+
+**Depends on.** 14.12 for the reply path; 14.13 for the inspector and canvas.
+
+**Witnesses.**
+- Before and after numbers for every fix.
+- No behaviour change.
+
+**Related:** `docs/perf/`.
+
+---
+
+### Story 14.15: `zanshin_ui` — token tables from the DS, duplicate state machines merged [refactor] [UI]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** `zs_colors.dart` writes each of 156 tokens about nine times by hand; the menu session and the resize drag exist twice (report §3).
+
+**Scope.**
+1. `ZsColors`, and if it pays `ZsMetrics`, `ZsElevation` and `GraphTheme`: generated from `design_system/tokens/*.css` as committed output, or held in an enum-indexed list so `lerp`, `==`, `hashCode` and `copyWith` are loops. Propose one before building.
+2. One menu session controller for `ZsMenuAnchor` and `ZsSelect`; one drag core for `ZsResizeEdge` and `ZsSplitDivider`.
+3. `zanshin_ui` no longer depends on `zanshin_settings` for `AccentSource`.
+4. If a table stays hand-written: a test per field that `copyWith`, `lerp`, `==` and `hashCode` include it, as `GraphTheme` has. The second pass counted every field and found none missing (report §9.1); nothing in the gate would catch the next one.
+
+**Non-goals.** New tokens or controls.
+
+**Depends on.** 14.6.
+
+**Witnesses.**
+- The token tests against the DS CSS pass unchanged.
+- Marionette on the catalogue: the state matrices of the touched controls look as before.
+
+**Related:** the `design-artifacts` skill.
+
+---
+
+### Story 14.16: The documents say what the code does [docs]
+*(Added 2026-11-30, Claude — code review.)*
+
+**Motivation.** `project-context.md` is the binding rule file and describes things that do not exist; at 998 lines it no longer fits one read (report §6).
+
+**Scope.**
+1. `project-context.md` states the current rules once: no amendment history in the rules (that goes to an ADR or a changelog section at the end), and the file fits one read. Correct at least: `max_width` (120), the dependency list (`rmcp`, `insta`, `tokio`), `zanshin-mcp` marked as planned, the crate list, the watcher's channel, the SDK and `ffigen` versions, `crates/zanshin-jj/src/cancel.rs` as an allowed place for `unsafe` (decision 14.g), the FFI naming rule "the jj command path, verbatim" (decision 14.f), the dates in the front matter. The `Isolate.run` rule for the minimap and the router is written after 14.14's benchmark.
+2. `CLAUDE.md` and `project-context.md` name `frontend/` among the jj source folders.
+3. One sweep (decision 14.b): story and epic references leave the comments, the `.fbs` schema and the ARB descriptions; jj anchors name the pinned tag once per file. The generated header, bindings and accessors are regenerated.
+4. The "jj-lib shortcut" in `CLAUDE.md` and `project-context.md` names `$CARGO_HOME/registry/src/` with `~/.cargo` as its default. On Ralph's machine `CARGO_HOME` points elsewhere, and `~/.cargo/registry/src` holds no jj-lib 0.47.1.
+5. References to things that are gone (report §6, §9.4): `spikes/graph-layout-lab/` in `route_classes.dart`, `layout_engine.dart` and `docs/graph-layout.md` (14 lines); the root-merge refusal in the doc comments of `revert.rs`, `duplicate.rs`, `repo.rs`, `rebase.rs` and three rows of the oracle's `refusal_order.rs`, after checking each against v0.47.1; `remote.dart:22-23`; the counts in `request_bytes.dart:22-27`; `dsSyncedThrough`.
+6. Doc comments that describe an older state (report §10.7; the third-pass reports list each line): in `repo_handle.dart` the five "no warning" notes and the `lastPrecondition` list; nine in `worker_command.dart`; about fifteen in `crates/zanshin-ffi/src` and `schemas/envelope.fbs`, among them the request-kind note that omits `MovementRequest`; the wrapper counts in `docs/ffi-abi.md`; what `project-context.md` says the oracle reads; the fixture-hash note in `gen_fixture.rs`.
+
+**Non-goals.** `epics.md`, the ledger and the story files.
+
+**Depends on.** 14.14's benchmark, for the `Isolate.run` rule only.
+
+**Witnesses.**
+- Each corrected statement is checked against the file it describes.
+- `rg` finds no `Story N` or `Epic N` in a comment of the swept folders.
+
+**Related:** 14.9.
+
+---
+
+### Story 14.17: Card, bookmark and ref actions reach the commit the user picked [fix] [UI]
+*(Added 2026-11-30, Claude — code review, second pass.)*
+
+**Motivation.** Four findings of the second pass where an action names its target by something that can mean another commit (report §9.2): typed text the backend reads as an id (N1), a commit id the pre-verb snapshot has just replaced (N2), the first shown ancestor in place of the parent (N4), a symbol jj resolves as a tag first (N5). Two reviewers also found a node key read as a change id in five places (report §9.4).
+
+**Scope.**
+1. N1: `bookmark move --to` takes a revset through schema, FFI, `zanshin-jj`, handle and action, as `jj bookmark move --to` does and as `new` already takes `revsets`. The "Move to…" sheet offers `--allow-backwards`, as the move picker does. A drag keeps sending the card's key.
+2. N2: reproduce first; the report rates it plausible. If it reproduces, a verb on the working-copy card of a divergent change acts on `@` as it is after the pre-verb snapshot. Propose one of two ways before building: the UI sends `@` for that card, or the adapter maps the replaced commit id to its successor.
+3. N4: the destination of `jj squash -r X` comes only from a direct first-parent edge of a node with one parent. Without one there is no flash and no selection move, and the toast says "into its parent".
+4. N5: when a tag has the bookmark's name (or `name@remote`), "New change here" on the bookmark row sends the commit the row shows as the parent, and shows that command.
+5. A parent shown under its commit id (divergent or hidden) is found by the inspector's meta line, the move picker's row and the gap callout. A toast shortens such a key as `graphShortIdOf` does.
+6. Small items of the same files (report §9.4): the tag popover's Track and Untrack rows show their jj command; `_CountStatus` formats its counts as the search field does; the inspector's chips and its absent parent open their menu from the keyboard; the three strings joined or case-folded in code become ARB entries.
+
+**Non-goals.** Splitting `graph_card_menu.dart` (14.13). Ref-name rules per path component (report §9.4): first check whether the Refs Study chose the whole-name rule.
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- N1: an oracle scenario for `bookmark move --to <revset>`, and a test from the sheet to the handle that types `@-`.
+- N2: a divergent `@` with a changed tracked file; the verb's operation names the commit that holds the change.
+- N4: a view that hides the parent; toast, flash and selection.
+- N5: a bookmark and a tag `v1` on different commits; the new change's parent.
+- Marionette: Move to… with `@-`.
+
+**Related:** 14.4, 14.5, 14.13.
+
+---
+
+### Story 14.18: Push sheet — Allow, rename and keys work [fix] [UI]
+*(Added 2026-11-30, Claude — code review, third pass.)*
+
+**Motivation.** Six findings in `push_sheet.dart` (D16–D21, report §10.4). Two block a path the design system calls the normal case: a change without a description cannot be pushed from the sheet, because "Allow" never enables its checkbox (D16), and "Rename mine…" cannot be confirmed with the name it proposes (D17). Claude read both chains.
+
+**Scope.**
+1. D16: a checkbox gets its `disabledReason` only while it is disabled (`onChanged == null`), on ref rows and on the change row. The test helper measures "enabled" on the control, not as `onChanged != null`.
+2. D17: the proposed name goes to `GraphNameSheet.initialText` (as if typed), not to `GraphNameRequest.initialText` (the current name), so ↩ confirms `jj bookmark rename fix fix-2`.
+3. D18: ↩ and Esc reach the sheet whichever control has focus; Push takes focus again when it turns enabled while the scope itself holds it. Reproduce first: it is read from Flutter's focus rules only.
+4. D19: one `ready` rule (phase ready and no fix-it running) for the remote chips, the mode chips, Allow and the change checkbox.
+5. D20: a rename confirmed while the sheet re-plans is not dropped. D21: the rename popover is keyed by its row.
+6. Small items of the same file (report §10.7), each only if Ralph wants it: an Allow can be taken back; the tone of an action line comes from a typed kind, not from its text prefix.
+
+**Non-goals.** Splitting `push_sheet.dart` (14.13). The Fetch chip in the done state (not asked for by the story that built the sheet; a design question).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- D16: a change plan rejected for `noDescription`; tap Allow, tap the change checkbox, expect `model.changeOn`.
+- D17: open "Rename mine…", send ↩ without typing, expect `rename fix fix-2`.
+- D18: tick a row with the pointer, let the check finish, send ↩, expect a push; an empty plan, send Esc, expect the sheet to close.
+- Marionette: push a change without a description from the sheet.
+
+**Related:** 14.3 (A5, A7), 14.13.
+
+---
+
+### Story 14.19: Rail panels — flyout, bookmark rows, undo timeline and shell widths [fix] [UI]
+*(Added 2026-11-30, Claude — code review, third pass.)*
+
+**Motivation.** Nine findings in the floating shell, the bookmark and tag lists and the undo timeline (D7–D15, report §10.3). D7 makes the row menu's verbs fail in a narrow window, where the pinned panel shows as a flyout.
+
+**Scope.**
+1. D7: a tap in a menu or popover opened from the flyout does not close the flyout. Reproduce first in a window narrower than the collapse width; check the Masks… popover and the options menu of the operation view in the same run.
+2. D8: a local bookmark's row state compares with the first tracked remote that is not in sync; zero or unknown distances on both sides are not "diverged".
+3. D9: the newest operation row keeps its element when an operation lands, so focus on Undo, Redo or Restore survives. Check whether a landing operation can move another row's Restore under a resting pointer; if it can, propose a guard before building one.
+4. D10: a closing inspector keeps its effective width during its exit while a panel is pinned. D11: the panel's maximum is computed with the inspector at its minimum, and the inspector's with the panel at its minimum.
+5. D12: Back from "Show changes" returns to the row it was opened from, at the same scroll offset. D14: an older operation row shows that it has focus.
+6. D13: the bookmark and tag row menu opens from the keyboard, and the row's verbs are custom semantics actions, as Restore already is in the undo timeline.
+7. D15: a confirmed delete or rename that the runner refuses says so.
+
+**Non-goals.** Splitting `operation_changes_model.dart` (14.13). The calm hold for the rail panels' menus (report §10.7; ledger line 1398 covers other slots).
+
+**Depends on.** Nothing.
+
+**Witnesses.**
+- D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet.
+- D8: `bookmarkRowState` with a synced `origin` and an `upstream` that is behind.
+- D9: focus Undo, send ↩, let the source return a new head, expect focus on the same button.
+- D10, D11: `ShellLayout.resolve` at 1150 px and 1100 px.
+
+**Related:** 14.6, 14.13, 14.17.
+
+---
+
+### Story 14.20: Settings — what a page writes is what jj reads [fix] [UI]
+*(Added 2026-11-30, Claude — code review, third pass.)*
+
+**Motivation.** Eleven findings in the Settings pages and the boot splash (D24–D34, report §10.5). Two change what jj reads: revset symbols are quoted by a rule wider than jj's identifier (D24), and string values go to `jj config set` as raw text, so a value is refused or stored as something else (D25). Claude read both chains.
+
+**Scope.**
+1. D24: bookmark chips and trunk choices quote names with `jjRefSymbol`'s rule; `name@remote` quotes each part. The one quoting home of 14.13 item 5 then holds this copy too.
+2. D25: for a string-typed key, Settings sends a TOML basic string (escaped `\` and `"`); `git.fetch` and the integer keys stay as they are. The Result line and the bytes sent agree.
+3. D31 and N5 are one decision for Ralph: does a bookmark chip, and "New change here" on a bookmark row, mean the bookmark even when a tag has its name? If yes, the chip writes `bookmarks(exact:"<name>")`.
+4. D32: a `present(…)` term is read as a chip only when its inner text is one identifier or one string literal; otherwise it stays custom, so `parse(alias).compose() == alias`.
+5. Config file page. D26: Show and the jump after a refused save bring the marked line into view. D29: the changed-on-disk notice is cleared when the file equals the saved text again, or Reload reads the file.
+6. Remotes. D27: an open form keeps its State when the list changes above it (key the wrapper in `SettingsGroup`). D28: the group drops a form whose remote is gone. D30: VoiceOver reads the push URL when it differs.
+7. D33: the author fact takes no gap while it shows nothing. D34: an error of the splash cannot block the main window, and a failed main window does not leave the splash up; first find out whether one of these calls can fail.
+
+**Non-goals.** A source hint for a value that a workspace-scope or environment value overrides, and a "jj's default" entry in the trunk select (report §10.7; design questions). The splash's minimum show time of 3 s against the spec's 1 s (Ralph's call).
+
+**Depends on.** Ralph's answer, for item 3 only.
+
+**Witnesses.**
+- D24: `const ImmutableHeads(bookmarks: ['c++20', 'foo-', 'a@b']).compose()` quotes all three; with the stock CLI `jj log -r 'present(c++20)'` is a syntax error.
+- D25: Identity › Name `Jane Doe [C]` is saved and read back unchanged; Trunk › Custom `"my trunk"` is stored with its quotes.
+- D29: edit, change the file to X and back, Reload, expect the saved text.
+- Marionette: add the bookmark `c++20` on Immutable commits, then open the graph.
+
+**Related:** 14.1 (J1: all switches off writes `none()`), 14.13, 14.17.
+
+---
+
+### Story 14.21: The parity oracle compares what its scenarios claim [fix]
+*(Added 2026-11-30, Claude — code review, third pass.)*
+
+**Motivation.** The oracle's machinery has no fault that makes a scenario pass by construction, but its captured state leaves out what some scenarios are named for (D35–D43, report §10.6). The house rule of this epic leans on it: every CLI-parity fix gets an oracle scenario.
+
+**Scope.**
+1. D35: the state gets an aspect for remote bookmarks and remote tags with their tracking state, and one for local tags.
+2. D36: an aspect "conflict labels" per conflicted commit, so a labelled merge is compared when the commit is not `@`. Compare the label strings of `squash_split.rs` and `select_tree.rs` with the CLI in the same change.
+3. D37: the two timestamp scenarios start from a fixed author timestamp, so "updated" and "kept" read differently.
+4. D38: the three root-merge rows of `refusal_order.rs` are deleted or rewritten, and `revert_root_merge_refused` gets a name that says both sides succeed.
+5. D39: a test asserts that the scenario table and the id list have the same length. D43: `creation_read_back` checks that `jj bookmark list` ran.
+6. D40: the test helper builds a conflicted ref without removes, as jj does. D42: the driver and `pin_test_env` remove `JJ_EDITOR`, `JJ_TIMESTAMP`, `JJ_OP_TIMESTAMP` and `JJ_RANDOMNESS_SEED`.
+7. D41: the six jj crates below `jj-lib` and `jj-cli` are pinned exactly in `[workspace.dependencies]`, or a test reads their versions from `Cargo.lock`. The pin-bump steps in `project-context.md` name them.
+
+**Non-goals.** Reading the 511 scenarios one by one (the third pass opened about ten). Comparing commit predecessors, signatures, operation hostname and username, or the kind of a refusal (report §10.7): propose them after item 1 shows what a new aspect costs in ledger entries.
+
+**Depends on.** Nothing. Do item 1 before a 14.1 or 14.2 scenario that needs the remote view.
+
+**Witnesses.**
+- D35: with `op_revert --what remote-tracking` made to leave `b-mark@origin` untracked, `op_revert_what_remote_tracking` fails.
+- D36: with the label text in `revert.rs` changed, `revert_conflict` fails.
+- D37: with the author update dropped from `update_author_timestamp`, the scenario fails.
+- Each witness is run once by hand and reverted; the story notes say so.
+- `cargo make test` is green; new differences are fixed or recorded in the oracle's ledger with a reason.
+
+**Related:** 14.1, 14.2, 14.16.
+
+---
