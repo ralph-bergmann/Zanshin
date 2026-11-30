@@ -284,11 +284,13 @@ String _unescape(String body) {
 }
 
 /// Writes the `\u` or `\U` escape whose [letter] sits at index [at] of [body] to [out]; returns how many hex digits it
-/// consumed (none when they are missing or invalid, and then the escape stays as written).
+/// consumed (none when they are missing, invalid or above U+10FFFF, and then the escape stays as written).
 int _writeUnicodeEscape(StringBuffer out, {required String body, required int at, required String letter}) {
   final length = letter == 'u' ? 4 : 8;
-  final int? code = at + length < body.length ? int.tryParse(body.substring(at + 1, at + 1 + length), radix: 16) : null;
-  if (code == null) {
+  // Exactly [length] hex digits: int.tryParse alone would accept a sign.
+  final String? digits = RegExp('[0-9a-fA-F]{$length}').matchAsPrefix(body, at + 1)?[0];
+  final int? code = digits == null ? null : int.parse(digits, radix: 16);
+  if (code == null || code > 0x10FFFF) {
     out.write('\\$letter');
     return 0;
   }

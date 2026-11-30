@@ -302,6 +302,43 @@ void main() {
       expect(rig.focused, 'projects row group:g1', reason: 'from a project, ← steps to its group');
     });
 
+    testWidgets('a held ↩ toggles a group once', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusSearch();
+      await rig.key(LogicalKeyboardKey.arrowDown);
+      expect(rig.focused, 'projects row group:g1');
+      Matcher expanded(bool on) => isSemantics(isExpanded: on, hasExpandedState: true);
+      expect(tester.getSemantics(rig.row('WORK')), expanded(true));
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(tester.getSemantics(rig.row('WORK')), expanded(false), reason: 'the key down toggles Work');
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(tester.getSemantics(rig.row('WORK')), expanded(false), reason: 'the repeat does not toggle it back');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(tester.getSemantics(rig.row('WORK')), expanded(false), reason: 'the key up does not toggle it back');
+      expect(find.text('MOBILE'), findsNothing);
+    });
+
+    testWidgets('→ on a project changes nothing', (tester) async {
+      final rig = _Rig(tester);
+      await rig.pump();
+      await rig.focusSearch();
+      await rig.key(LogicalKeyboardKey.arrowDown);
+      await rig.key(LogicalKeyboardKey.end);
+      await rig.key(LogicalKeyboardKey.arrowUp);
+      final top = 'projects row project:${rig.home}/code/top';
+      expect(rig.focused, top);
+
+      await rig.key(LogicalKeyboardKey.arrowRight);
+      expect(rig.focused, top, reason: '→ on a project keeps the focus');
+      expect(find.text('MOBILE'), findsOneWidget, reason: '→ on a project leaves the tree as it is');
+      expect(find.text('MyApp'), findsOneWidget);
+    });
+
     testWidgets('↩ opens a project; a missing one does not open', (tester) async {
       final rig = _Rig(tester);
       await rig.pump();

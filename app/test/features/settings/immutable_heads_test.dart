@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zanshin/l10n/app_localizations_en.dart';
 import 'package:zanshin/src/features/settings/immutable_heads.dart';
+import 'package:zanshin/src/features/settings/settings_project_tab.dart';
 import 'package:zanshin/src/features/settings/settings_window_state.dart';
 import 'package:zanshin/src/features/window/app_window_actions.dart';
 import 'package:zanshin_core/zanshin_core.dart' show TopologyRef, TopologyRefKind;
@@ -86,6 +88,73 @@ void main() {
     expect(tomlStringValue('["origin", "upstream"]'), isNull);
     expect(tomlStringValue('42'), isNull);
     expect(tomlStringValue(null), isNull);
+    expect(
+      tomlStringValue(
+        r'"caf\u'
+        '00e9"',
+      ),
+      'café',
+    );
+    expect(tomlStringValue(r'"\U0001F600"'), '😀');
+    expect(tomlStringValue(r'"\U0010FFFF"'), String.fromCharCode(0x10FFFF));
+  });
+
+  test('tomlStringValue keeps an invalid, signed, too big or short unicode escape as written', () {
+    for (final escape in <String>[r'\uZZZZ', r'\u-001', r'\u+0041', r'\UFFFFFFFF', r'\U00110000', r'\U-0000041']) {
+      expect(tomlStringValue('"a$escape b"'), 'a$escape b', reason: escape);
+    }
+    expect(tomlStringValue(r'"\u00"'), r'\u00');
+  });
+
+  group('immutableSummary', () {
+    final s = AppLocalizationsEn();
+    String summary(ImmutableHeads heads) => immutableSummary(s, heads);
+
+    test("all four built-ins are jj's default, not capitalized, even before a bookmark", () {
+      expect(summary(const ImmutableHeads()), s.settingsImmutableSummaryDefault);
+      expect(
+        summary(const ImmutableHeads(bookmarks: <String>['develop'])),
+        '${s.settingsImmutableSummaryDefault}, develop',
+      );
+    });
+
+    test("some built-ins name them in jj's order, then other people's changes and a custom revset", () {
+      expect(
+        summary(const ImmutableHeads(builtins: <String>{'tags()', 'trunk()'})),
+        'Trunk, tags',
+      );
+      expect(
+        summary(
+          const ImmutableHeads(
+            builtins: <String>{'trunk()', 'untracked_remote_bookmarks()', 'untracked_remote_tags()'},
+          ),
+        ),
+        'Trunk, untracked remote bookmarks, untracked remote tags',
+      );
+      expect(
+        summary(const ImmutableHeads(builtins: <String>{'untracked_remote_tags()'}, others: true, custom: 'x')),
+        'Untracked remote tags, other people’s changes, a custom revset',
+      );
+    });
+
+    test('nothing on, a blank custom revset included, is only root()', () {
+      expect(summary(const ImmutableHeads(builtins: <String>{}, custom: ' ')), s.settingsImmutableSummaryNone);
+    });
+
+    test('a bookmark first stays as written; a label first is capitalized', () {
+      expect(
+        summary(const ImmutableHeads(builtins: <String>{}, bookmarks: <String>['develop', 'release'], custom: 'x')),
+        'develop, release, ${s.settingsImmutableSummaryCustom}',
+      );
+      expect(
+        summary(const ImmutableHeads(builtins: <String>{}, custom: 'x')),
+        'A custom revset',
+      );
+      expect(
+        summary(const ImmutableHeads(builtins: <String>{}, bookmarks: <String>['develop'], others: true)),
+        'Other people’s changes, develop',
+      );
+    });
   });
 
   group('SettingsWindowState', () {

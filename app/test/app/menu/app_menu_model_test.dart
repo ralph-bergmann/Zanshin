@@ -540,6 +540,17 @@ void main() {
     expect(name(const GraphTagSet(<String>['v9'], revision: 'k')), 'Set Tag v9');
   });
 
+  test('Undo and Redo name the bookmark create, delete, move and rename verbs', () {
+    final model = GraphViewModel();
+    addTearDown(model.dispose);
+    final AppLocalizations s = platformStrings();
+    String name(GraphAction action) => AppMenuModel.actionName(s, model, action);
+    expect(name(const GraphBookmarkCreate(<String>['a', 'b'])), 'Create Bookmark a, b');
+    expect(name(const GraphBookmarkDelete(<String>['a'])), 'Delete Bookmark a');
+    expect(name(const GraphUndo(GraphBookmarkMove(<String>['a']))), 'Move Bookmark a');
+    expect(name(const GraphBookmarkRename('old', 'new')), 'Rename Bookmark old');
+  });
+
   test('Undo and Redo name the drop verbs (Story 10.10)', () {
     final model = GraphViewModel();
     addTearDown(model.dispose);
