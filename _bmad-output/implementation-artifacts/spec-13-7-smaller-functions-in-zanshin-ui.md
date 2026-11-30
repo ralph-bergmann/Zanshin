@@ -34,6 +34,9 @@ deferred:
     location: >-
       packages/zanshin_ui/lib/src/controls/zs_menu_panel.dart (_enterAfterAim)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-7-closing-aim-grace-timer-test, commit cf2aa214): two tests in
+      zs_menu_anchor_test.dart rest on Commit inside the safe triangle for delaySubmenuOut and let the timer fire.
 ---
 
 <intent-contract>
