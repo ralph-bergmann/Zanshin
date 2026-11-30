@@ -40,6 +40,15 @@ class ZsHoverPressBuilder extends StatefulWidget {
 }
 
 class _ZsHoverPressBuilderState extends State<ZsHoverPressBuilder> {
+  // The pointer's hit path outlives an element removed mid-press, and a recognizer that ends while its element leaves
+  // the tree still reports the cancel: a release checks that the element is still mounted. Static because
+  // `avoid_widget_methods` reports an instance method on a `State`.
+  static void _release(_ZsHoverPressBuilderState state) {
+    if (state.mounted) {
+      state.setState(() => state._pressed = false);
+    }
+  }
+
   var _hovered = false;
   var _pressed = false;
 
@@ -53,17 +62,15 @@ class _ZsHoverPressBuilderState extends State<ZsHoverPressBuilder> {
       child: widget.onTap == null
           ? Listener(
               onPointerDown: (event) => event.buttons & kPrimaryButton != 0 ? setState(() => _pressed = true) : null,
-              // The pointer's hit path outlives an element removed mid-press.
-              onPointerUp: (_) => mounted ? setState(() => _pressed = false) : null,
-              onPointerCancel: (_) => mounted ? setState(() => _pressed = false) : null,
+              onPointerUp: (_) => _release(this),
+              onPointerCancel: (_) => _release(this),
               child: child,
             )
           : GestureDetector(
               excludeFromSemantics: true,
               onTapDown: (_) => setState(() => _pressed = true),
-              // A recognizer that ends while its element leaves the tree still reports the cancel.
-              onTapUp: (_) => mounted ? setState(() => _pressed = false) : null,
-              onTapCancel: () => mounted ? setState(() => _pressed = false) : null,
+              onTapUp: (_) => _release(this),
+              onTapCancel: () => _release(this),
               onTap: widget.onTap,
               child: child,
             ),

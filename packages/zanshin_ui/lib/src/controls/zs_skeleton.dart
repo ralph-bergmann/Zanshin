@@ -98,72 +98,95 @@ class _ZsSkeletonState extends State<ZsSkeleton> with SingleTickerProviderStateM
     if (!_shown) {
       return const SizedBox.shrink();
     }
-    final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
     final Widget shape = switch (widget.kind) {
       ZsSkeletonKind.bar => SizedBox(
         width: widget.width ?? double.infinity,
         height: widget.height,
         child: _SkeletonBar(sweep: _sweep, width: widget.width, height: widget.height, radius: widget.radius),
       ),
-      ZsSkeletonKind.card => DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.cardSolid,
-          border: Border.all(color: colors.borderStrong),
-          borderRadius: BorderRadius.circular(metrics.radiusCard),
-        ),
-        child: SizedBox.fromSize(
-          size: ZsSkeleton._card,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: LayoutBuilder(
-              builder: (context, box) => Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 9,
-                children: <Widget>[
-                  Row(
-                    spacing: 8,
-                    children: <Widget>[
-                      _SkeletonBar(sweep: _sweep, width: 38, height: 9),
-                      _SkeletonBar(sweep: _sweep, width: box.maxWidth * .58, height: 9),
-                    ],
-                  ),
-                  _SkeletonBar(sweep: _sweep, width: box.maxWidth * .36, height: 7),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-      ZsSkeletonKind.row => SizedBox(
-        height: 30 + ZsMetrics.of(context).rowStep,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            spacing: 8,
-            children: <Widget>[
-              _SkeletonBar(sweep: _sweep, width: 14, height: 14, radius: 3),
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: widget.width ?? double.infinity),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 8,
-                    child: _SkeletonBar(sweep: _sweep, height: 8),
-                  ),
-                ),
-              ),
-              _SkeletonBar(sweep: _sweep, width: 34, height: 8),
-            ],
-          ),
-        ),
-      ),
+      ZsSkeletonKind.card => _SkeletonCard(sweep: _sweep),
+      ZsSkeletonKind.row => _SkeletonRow(sweep: _sweep, width: widget.width),
     };
     return ExcludeSemantics(
       child: widget.identifier == null ? shape : Semantics(identifier: widget.identifier, child: shape),
     );
   }
+}
+
+/// A change card's outline on the card material: a short and a long bar over a shorter one.
+class _SkeletonCard extends StatelessWidget {
+  const _SkeletonCard({required this.sweep});
+
+  final Animation<double> sweep;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.cardSolid,
+        border: Border.all(color: colors.borderStrong),
+        borderRadius: BorderRadius.circular(metrics.radiusCard),
+      ),
+      child: SizedBox.fromSize(
+        size: ZsSkeleton._card,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: LayoutBuilder(
+            builder: (context, box) => Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 9,
+              children: <Widget>[
+                Row(
+                  spacing: 8,
+                  children: <Widget>[
+                    _SkeletonBar(sweep: sweep, width: 38, height: 9),
+                    _SkeletonBar(sweep: sweep, width: box.maxWidth * .58, height: 9),
+                  ],
+                ),
+                _SkeletonBar(sweep: sweep, width: box.maxWidth * .36, height: 7),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A file or project row's outline: an icon, a name at most [width] wide and a short tail.
+class _SkeletonRow extends StatelessWidget {
+  const _SkeletonRow({required this.sweep, required this.width});
+
+  final Animation<double> sweep;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 30 + ZsMetrics.of(context).rowStep,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        spacing: 8,
+        children: <Widget>[
+          _SkeletonBar(sweep: sweep, width: 14, height: 14, radius: 3),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width ?? double.infinity),
+              child: SizedBox(
+                width: double.infinity,
+                height: 8,
+                child: _SkeletonBar(sweep: sweep, height: 8),
+              ),
+            ),
+          ),
+          _SkeletonBar(sweep: sweep, width: 34, height: 8),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One `--skeleton` bar with the [sweep]'s band; [radius] defaults to `--radius-xs`.

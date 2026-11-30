@@ -421,89 +421,38 @@ class _EdgeStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZsLocalizations strings = zsStrings(context);
-    final double value = edge.value;
     final double grow = resize.side._grow;
     final ValueChanged<double> onChanged = resize.onChanged;
     final ValueChanged<double>? onChangeEnd = resize.onChangeEnd;
     final hasOverlay = Overlay.maybeOf(context) != null;
     final ZsMotion edgeMotion = ZsMotion.of(context);
     void startReset() => edge.startReset(resize.defaultValue, edgeMotion.durExpand, onChanged, onChangeEnd);
-    final shortcuts = <ShortcutActivator, Intent>{
-      const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(
-        () => edge.by(-grow * ZsResizeEdge._step, onChanged, onChangeEnd),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(
-        () => edge.by(grow * ZsResizeEdge._step, onChanged, onChangeEnd),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): VoidCallbackIntent(
-        () => edge.by(-grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
-      ),
-      const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): VoidCallbackIntent(
-        () => edge.by(grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
-      ),
-      const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => edge.toMin(onChanged, onChangeEnd)),
-      const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => edge.toMax(onChanged, onChangeEnd)),
-      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(startReset),
-      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(startReset),
-    };
     final MouseCursor cursor = edge.cursor(resize.side);
     Widget strip = ZsControlCore(
       identifier: resize.identifier,
       statesController: resize.statesController,
       activateOnKeys: false,
       activateOnTap: false,
-      shortcuts: shortcuts,
+      shortcuts: _edgeShortcuts(
+        edge,
+        grow: grow,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+        startReset: startReset,
+      ),
       actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
       cursor: cursor,
       ring: ZsRingPlacement.outside,
-      semantics: SemanticsProperties(
-        slider: true,
-        label: resize.label,
-        value: _points(strings, value),
-        increasedValue: _points(strings, edge.clamp(value + ZsResizeEdge._step)),
-        decreasedValue: _points(strings, edge.clamp(value - ZsResizeEdge._step)),
-        onIncrease: () => edge.by(ZsResizeEdge._step, onChanged, onChangeEnd),
-        onDecrease: () => edge.by(-ZsResizeEdge._step, onChanged, onChangeEnd),
+      semantics: _edgeSemantics(zsStrings(context), edge, resize.label, onChanged: onChanged, onChangeEnd: onChangeEnd),
+      builder: (inner, status) => _EdgeGestures(
+        resize: resize,
+        edge: edge,
+        status: status,
+        hasOverlay: hasOverlay,
+        delayResize: edgeMotion.delayResize,
+        stripBox: () => context.findRenderObject()! as RenderBox,
+        onReset: startReset,
       ),
-      builder: (inner, status) {
-        final ZsMotion motion = ZsMotion.of(inner);
-        // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
-        final bool shown =
-            !resize.inert && (edge.dragging || status.pressed || (status.hovered && (edge.aged || !edge.inside)));
-        return MouseRegion(
-          onEnter: (_) => edge.hover(true, inert: resize.inert, delay: edgeMotion.delayResize),
-          onExit: (_) => edge.hover(false, inert: resize.inert, delay: edgeMotion.delayResize),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            dragStartBehavior: DragStartBehavior.down,
-            onHorizontalDragStart: (details) =>
-                edge.dragStart(details, hasOverlay: hasOverlay, onDragStart: resize.onDragStart),
-            onHorizontalDragUpdate: (details) => edge.dragUpdate(
-              details,
-              box: context.findRenderObject()! as RenderBox,
-              grow: grow,
-              onChanged: onChanged,
-            ),
-            onHorizontalDragEnd: (_) => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
-            onHorizontalDragCancel: () => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
-            onDoubleTap: startReset,
-            child: ZsLerpBuilder<double>(
-              value: shown ? 1 : 0,
-              lerp: (a, b, t) => a + (b - a) * t,
-              duration: motion.durHover,
-              curve: motion.easeState,
-              builder: (context, opacity, _) => _EdgeLine(
-                side: resize.side,
-                color: ZsColors.of(context).edgeHov,
-                opacity: opacity,
-                metrics: ZsMetrics.of(context),
-              ),
-            ),
-          ),
-        );
-      },
     );
     if (hasOverlay) {
       strip = OverlayPortal(
@@ -513,6 +462,115 @@ class _EdgeStrip extends StatelessWidget {
       );
     }
     return IgnorePointer(ignoring: resize.inert, child: strip);
+  }
+}
+
+/// The strip as a VoiceOver slider named [label], stepping by a step.
+SemanticsProperties _edgeSemantics(
+  ZsLocalizations strings,
+  _EdgeDrag edge,
+  String label, {
+  required ValueChanged<double> onChanged,
+  required ValueChanged<double>? onChangeEnd,
+}) {
+  final double value = edge.value;
+  return SemanticsProperties(
+    slider: true,
+    label: label,
+    value: _points(strings, value),
+    increasedValue: _points(strings, edge.clamp(value + ZsResizeEdge._step)),
+    decreasedValue: _points(strings, edge.clamp(value - ZsResizeEdge._step)),
+    onIncrease: () => edge.by(ZsResizeEdge._step, onChanged, onChangeEnd),
+    onDecrease: () => edge.by(-ZsResizeEdge._step, onChanged, onChangeEnd),
+  );
+}
+
+/// The strip's keys: ← → by a step (with Shift by a big step), Home End to the ends, Return to the default.
+Map<ShortcutActivator, Intent> _edgeShortcuts(
+  _EdgeDrag edge, {
+  required double grow,
+  required ValueChanged<double> onChanged,
+  required ValueChanged<double>? onChangeEnd,
+  required VoidCallback startReset,
+}) => <ShortcutActivator, Intent>{
+  const SingleActivator(LogicalKeyboardKey.arrowLeft): VoidCallbackIntent(
+    () => edge.by(-grow * ZsResizeEdge._step, onChanged, onChangeEnd),
+  ),
+  const SingleActivator(LogicalKeyboardKey.arrowRight): VoidCallbackIntent(
+    () => edge.by(grow * ZsResizeEdge._step, onChanged, onChangeEnd),
+  ),
+  const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true): VoidCallbackIntent(
+    () => edge.by(-grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
+  ),
+  const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true): VoidCallbackIntent(
+    () => edge.by(grow * ZsResizeEdge._bigStep, onChanged, onChangeEnd),
+  ),
+  const SingleActivator(LogicalKeyboardKey.home): VoidCallbackIntent(() => edge.toMin(onChanged, onChangeEnd)),
+  const SingleActivator(LogicalKeyboardKey.end): VoidCallbackIntent(() => edge.toMax(onChanged, onChangeEnd)),
+  const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(startReset),
+  const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(startReset),
+};
+
+/// The strip's hover, drag and double tap around its line, shown while hovered, pressed or dragged.
+class _EdgeGestures extends StatelessWidget {
+  const _EdgeGestures({
+    required this.resize,
+    required this.edge,
+    required this.status,
+    required this.hasOverlay,
+    required this.delayResize,
+    required this.stripBox,
+    required this.onReset,
+  });
+
+  final ZsResizeEdge resize;
+  final _EdgeDrag edge;
+  final ZsControlStatus status;
+  final bool hasOverlay;
+
+  /// `--delay-resize`, read where the strip reads its tokens.
+  final Duration delayResize;
+
+  /// The whole strip's box, which a drag measures against.
+  final ValueGetter<RenderBox> stripBox;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsMotion motion = ZsMotion.of(context);
+    final double grow = resize.side._grow;
+    final ValueChanged<double>? onChangeEnd = resize.onChangeEnd;
+    // A hover the pointer makes waits `--delay-resize`; a forced one (the state matrix) shows at once.
+    final bool shown =
+        !resize.inert && (edge.dragging || status.pressed || (status.hovered && (edge.aged || !edge.inside)));
+    return MouseRegion(
+      onEnter: (_) => edge.hover(true, inert: resize.inert, delay: delayResize),
+      onExit: (_) => edge.hover(false, inert: resize.inert, delay: delayResize),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: (details) =>
+            edge.dragStart(details, hasOverlay: hasOverlay, onDragStart: resize.onDragStart),
+        onHorizontalDragUpdate: (details) =>
+            edge.dragUpdate(details, box: stripBox(), grow: grow, onChanged: resize.onChanged),
+        onHorizontalDragEnd: (_) => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
+        onHorizontalDragCancel: () => edge.dragEnd(onDragEnd: resize.onDragEnd, onChangeEnd: onChangeEnd),
+        onDoubleTap: onReset,
+        child: ZsLerpBuilder<double>(
+          value: shown ? 1 : 0,
+          lerp: (a, b, t) => a + (b - a) * t,
+          duration: motion.durHover,
+          curve: motion.easeState,
+          builder: (context, opacity, _) => _EdgeLine(
+            side: resize.side,
+            color: ZsColors.of(context).edgeHov,
+            opacity: opacity,
+            metrics: ZsMetrics.of(context),
+          ),
+        ),
+      ),
+    );
   }
 }
 

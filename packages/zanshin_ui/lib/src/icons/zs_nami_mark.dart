@@ -197,6 +197,12 @@ class RenderZsNamiMark extends RenderBox {
         canvas.drawRRect(shape.shift(part.offset).inflate(part.spreadRadius), part.toPaint());
       }
     }
+    _paintTile(canvas, shape, tile);
+    _paintWaves(canvas, tile, side);
+  }
+
+  /// The tile's night gradient with the gold glow over it.
+  void _paintTile(Canvas canvas, RRect shape, Rect tile) {
     final ZsColors colors = _colors;
     final Color gold400 = colors.gold400;
     canvas
@@ -222,6 +228,11 @@ class RenderZsNamiMark extends RenderBox {
             ],
           ).createShader(tile),
       );
+  }
+
+  /// The waves, scaled from the mark's box to the [side] of [tile].
+  void _paintWaves(Canvas canvas, Rect tile, double side) {
+    final ZsColors colors = _colors;
     final double scale = side / _box;
     final bool heavy = side <= _heavyUpTo;
     canvas

@@ -62,54 +62,81 @@ class ZsOptionLink extends StatelessWidget implements ZsControl {
       semantics: SemanticsProperties(button: true, label: label),
       ring: ZsRingPlacement.inside,
       ringRadius: radius,
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final ZsMotion motion = ZsMotion.of(context);
-        final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.pressed);
-        final bool lit = status.hovered || status.pressed;
-        const clear = Color(0x00000000);
-        final String? action = this.action;
-        final String? shortcut = this.shortcut;
-        final TextStyle sansMd = zsSans(ZsType.fsMd);
-        return ZsLerpBuilder<(Color, Color)>(
-          value: (
-            status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
-            lit ? colors.text : colors.textMuted,
-          ),
-          lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
-          duration: status.pressed ? motion.durInstant : motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) => DecoratedBox(
-            decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(radius)),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: _minHeight + ZsMetrics.of(context).rowStep),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Row(
-                  spacing: 12,
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: look.$2),
-                      ),
-                    ),
-                    if (action != null || shortcut != null)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 6,
-                        children: <Widget>[
-                          if (action != null) Text(action, style: sansMd.copyWith(color: rung.dim)),
-                          if (shortcut != null) Text(shortcut, style: sansMd.copyWith(color: rung.faint)),
-                        ],
-                      ),
-                  ],
+      builder: (context, status) => _OptionLinkBody(link: this, status: status, radius: radius),
+    );
+  }
+}
+
+/// [link]'s fill and label colour for [status], lerped between states.
+class _OptionLinkBody extends StatelessWidget {
+  const _OptionLinkBody({required this.link, required this.status, required this.radius});
+
+  final ZsOptionLink link;
+  final ZsControlStatus status;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.pressed);
+    final bool lit = status.hovered || status.pressed;
+    const clear = Color(0x00000000);
+    return ZsLerpBuilder<(Color, Color)>(
+      value: (
+        status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
+        lit ? colors.text : colors.textMuted,
+      ),
+      lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) => _OptionLinkFace(link: link, look: look, rung: rung, radius: radius),
+    );
+  }
+}
+
+/// [link]'s row painted in [look]: the label left, the action and shortcut right in [rung]'s colours.
+class _OptionLinkFace extends StatelessWidget {
+  const _OptionLinkFace({required this.link, required this.look, required this.rung, required this.radius});
+
+  final ZsOptionLink link;
+  final (Color, Color) look;
+  final ZsTextRung rung;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? action = link.action;
+    final String? shortcut = link.shortcut;
+    final TextStyle sansMd = zsSans(ZsType.fsMd);
+    return DecoratedBox(
+      decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(radius)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: ZsOptionLink._minHeight + ZsMetrics.of(context).rowStep),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            spacing: 12,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  link.label,
+                  style: zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: look.$2),
                 ),
               ),
-            ),
+              if (action != null || shortcut != null)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: <Widget>[
+                    if (action != null) Text(action, style: sansMd.copyWith(color: rung.dim)),
+                    if (shortcut != null) Text(shortcut, style: sansMd.copyWith(color: rung.faint)),
+                  ],
+                ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

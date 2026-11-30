@@ -166,17 +166,15 @@ class ZsTextEditingController extends TextEditingController {
       if (selecting) ...<int>[selection.start, selection.end],
       if (marking) ...<int>[error.start, error.end],
     }.toList()..sort();
+    final TextRange? selected = selecting ? selection : null;
+    final TextRange? marked = marking ? error : null;
     return TextSpan(
       style: style,
       children: <InlineSpan>[
         for (var i = 0; i + 1 < cuts.length; i++)
           TextSpan(
             text: text.substring(cuts[i], cuts[i + 1]),
-            style: selecting && cuts[i] >= selection.start && cuts[i] < selection.end
-                ? TextStyle(color: colors.selectionText)
-                : marking && cuts[i] >= error.start && cuts[i] < error.end
-                ? TextStyle(color: colors.rem)
-                : null,
+            style: _segmentStyle(cuts[i], selected: selected, marked: marked, colors: colors),
           ),
       ],
     );
@@ -204,30 +202,8 @@ KeyEventResult zsFieldKeys(KeyEvent event, ZsFieldListController? list, ValueGet
     return KeyEventResult.ignored;
   }
   final LogicalKeyboardKey key = event.logicalKey;
-  if (list != null && list.attached) {
-    if (key == LogicalKeyboardKey.arrowDown) {
-      list.next();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowUp) {
-      list.previous();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.home) {
-      list.first();
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.end) {
-      list.last();
-      return KeyEventResult.handled;
-    }
-    if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && list.activate()) {
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.escape) {
-      list.detach();
-      return KeyEventResult.handled;
-    }
+  if (list != null && list.attached && _listKey(key, list)) {
+    return KeyEventResult.handled;
   }
   if (key == LogicalKeyboardKey.escape && event is KeyDownEvent && onEscape()) {
     return KeyEventResult.handled;
@@ -292,50 +268,106 @@ class ZsWellPainter extends CustomPainter {
 /// for a field built on another text widget (the config file editor); [undo] must be that field's undo controller.
 // WHY: public API of the control, the builder that a field's `contextMenuBuilder` calls.
 // ignore: extra_lints/avoid_returning_widgets
-Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHistoryController undo) {
-  void run(VoidCallback action) {
-    action();
-    state.hideToolbar();
-  }
+Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHistoryController undo) =>
+    // The selection overlay lays the menu out in global coordinates (the toolbar's follower undoes the field's
+    // offset), as material's desktop toolbar relies on.
+    CustomSingleChildLayout(
+      delegate: _AtPointLayout(state.contextMenuAnchors.primaryAnchor),
+      child: TextFieldTapRegion(
+        child: ZsMenuPanel(
+          entries: _textMenuEntries(state, undo, zsStrings(context)),
+          takeFocus: false,
+          onActivated: (item) => item.onSelected?.call(),
+          onDismiss: state.hideToolbar,
+        ),
+      ),
+    );
 
+/// The states the catalogue forces through [states]; none without one.
+Set<WidgetState> zsForcedStatesOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};
+
+/// The colour of the text segment starting at [start]: `--selection-text` inside [selected], else `--rem` inside
+/// [marked], else none.
+TextStyle? _segmentStyle(
+  int start, {
+  required TextRange? selected,
+  required TextRange? marked,
+  required ZsColors colors,
+}) {
+  if (selected != null && start >= selected.start && start < selected.end) {
+    return TextStyle(color: colors.selectionText);
+  }
+  if (marked != null && start >= marked.start && start < marked.end) {
+    return TextStyle(color: colors.rem);
+  }
+  return null;
+}
+
+/// Moves, activates or detaches the attached [list] on [key]; true when the key is handled.
+bool _listKey(LogicalKeyboardKey key, ZsFieldListController list) {
+  if (key == LogicalKeyboardKey.arrowDown) {
+    list.next();
+    return true;
+  }
+  if (key == LogicalKeyboardKey.arrowUp) {
+    list.previous();
+    return true;
+  }
+  if (key == LogicalKeyboardKey.home) {
+    list.first();
+    return true;
+  }
+  if (key == LogicalKeyboardKey.end) {
+    list.last();
+    return true;
+  }
+  if ((key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter) && list.activate()) {
+    return true;
+  }
+  if (key == LogicalKeyboardKey.escape) {
+    list.detach();
+    return true;
+  }
+  return false;
+}
+
+/// The text menu's rows for [state], each enabled per the field's state; picking one runs it and hides the menu.
+List<ZsMenuEntry> _textMenuEntries(EditableTextState state, UndoHistoryController undo, ZsLocalizations strings) {
   const SelectionChangedCause cause = SelectionChangedCause.toolbar;
-  final TextEditingValue value = state.textEditingValue;
-  final String text = value.text;
-  final TextSelection selection = value.selection;
-  final ZsLocalizations strings = zsStrings(context);
+  final TextEditingValue(:String text, :TextSelection selection) = state.textEditingValue;
   final bool readOnly = state.widget.readOnly;
   final UndoHistoryValue history = undo.value;
-  final entries = <ZsMenuEntry>[
+  return <ZsMenuEntry>[
     ZsMenuItem(
       label: strings.textMenuUndo,
       shortcut: '⌘Z',
       enabled: !readOnly && history.canUndo,
-      onSelected: () => run(undo.undo),
+      onSelected: () => _runAndHide(state, undo.undo),
     ),
     ZsMenuItem(
       label: strings.textMenuRedo,
       shortcut: '⇧⌘Z',
       enabled: !readOnly && history.canRedo,
-      onSelected: () => run(undo.redo),
+      onSelected: () => _runAndHide(state, undo.redo),
     ),
     const ZsMenuSeparator(),
     ZsMenuItem(
       label: strings.textMenuCut,
       shortcut: '⌘X',
       enabled: state.cutEnabled,
-      onSelected: () => run(() => state.cutSelection(cause)),
+      onSelected: () => _runAndHide(state, () => state.cutSelection(cause)),
     ),
     ZsMenuItem(
       label: strings.textMenuCopy,
       shortcut: '⌘C',
       enabled: state.copyEnabled,
-      onSelected: () => run(() => state.copySelection(cause)),
+      onSelected: () => _runAndHide(state, () => state.copySelection(cause)),
     ),
     ZsMenuItem(
       label: strings.textMenuPaste,
       shortcut: '⌘V',
       enabled: state.pasteEnabled,
-      onSelected: () => run(() => unawaited(state.pasteText(cause))),
+      onSelected: () => _runAndHide(state, () => unawaited(state.pasteText(cause))),
     ),
     const ZsMenuSeparator(),
     ZsMenuItem(
@@ -344,26 +376,16 @@ Widget zsTextContextMenu(BuildContext context, EditableTextState state, UndoHist
       // Flutter follows the native macOS text menu, which has no Select all (`selectAllEnabled` is false there); the
       // DS's menu has it, enabled while not everything is selected.
       enabled: text.isNotEmpty && !(selection.start == 0 && selection.end == text.length),
-      onSelected: () => run(() => state.selectAll(cause)),
+      onSelected: () => _runAndHide(state, () => state.selectAll(cause)),
     ),
   ];
-  // The selection overlay lays the menu out in global coordinates (the toolbar's follower undoes the field's
-  // offset), as material's desktop toolbar relies on.
-  return CustomSingleChildLayout(
-    delegate: _AtPointLayout(state.contextMenuAnchors.primaryAnchor),
-    child: TextFieldTapRegion(
-      child: ZsMenuPanel(
-        entries: entries,
-        takeFocus: false,
-        onActivated: (item) => item.onSelected?.call(),
-        onDismiss: state.hideToolbar,
-      ),
-    ),
-  );
 }
 
-/// The states the catalogue forces through [states]; none without one.
-Set<WidgetState> zsForcedStatesOf(WidgetStatesController? states) => states?.value ?? const <WidgetState>{};
+/// Runs a text menu row's [action] and hides [state]'s menu.
+void _runAndHide(EditableTextState state, VoidCallback action) {
+  action();
+  state.hideToolbar();
+}
 
 ZsWellLook _lerpWell(ZsWellLook a, ZsWellLook b, double t) => (
   fill: Color.lerp(a.fill, b.fill, t)!,
@@ -589,115 +611,19 @@ class _TextFieldBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZsTextField widget = control;
-    final ZsTextEditingController controller = field.controller;
-    final FocusNode focus = field.focus;
     final bool disabled = !widget.enabled || widget.disabledReason != null;
-    final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final ZsMotion motion = ZsMotion.of(context);
-    final bool inactive = ZsAppearance.of(context).inactive;
-    final TextStyle style = _fieldStyle(colors, widget);
-    final String? placeholder = widget.placeholder;
     // Read by buildTextSpan in this frame's EditableText build, which follows this one.
-    controller._errorRange = widget.errorRange;
-    final Widget input = Stack(
-      alignment: widget.multiline ? AlignmentDirectional.topStart : AlignmentDirectional.centerStart,
-      children: <Widget>[
-        if (placeholder != null && controller.text.isEmpty)
-          ExcludeSemantics(
-            child: Text(placeholder, style: style.copyWith(color: colors.textFaint), maxLines: 1, softWrap: false),
-          ),
-        Material(
-          type: MaterialType.transparency,
-          child: TextField(
-            controller: controller,
-            focusNode: focus,
-            undoController: field.undo,
-            decoration: null,
-            style: style,
-            readOnly: widget.readOnly,
-            enabled: !disabled,
-            cursorColor: inactive ? zsFieldClear : (widget.error != null ? colors.error : colors.accentLine),
-            maxLines: widget.multiline ? null : 1,
-            minLines: widget.multiline ? 2 : null,
-            keyboardType: widget.multiline ? TextInputType.multiline : TextInputType.text,
-            inputFormatters: widget.inputFormatters,
-            onChanged: widget.onChanged,
-            onSubmitted: widget.onSubmitted,
-            contextMenuBuilder: widget.contextMenu
-                ? (context, state) => zsTextContextMenu(context, state, field.undo)
-                : null,
-          ),
-        ),
-      ],
-    );
-    final double height = widget.size == ZsTextFieldSize.sm ? metrics.controlMd : metrics.controlLg;
-    final Widget well = ZsLerpBuilder<ZsWellLook>(
-      value: _wellLook(colors, widget, hasFocus: focus.hasFocus, hovering: field.hovered, inactive: inactive),
-      lerp: _lerpWell,
-      duration: motion.durHover,
-      curve: motion.easeState,
-      builder: (context, look, child) => CustomPaint(
-        painter: ZsWellPainter(look: look, radius: metrics.radiusMd, halo: metrics.fieldHalo, dashed: widget.readOnly),
-        child: child,
-      ),
-      child: widget.multiline
-          ? ConstrainedBox(
-              // `min-height:62px`, `padding:8px 10px` (DS components/forms/forms.css:103).
-              constraints: const BoxConstraints(minHeight: 62),
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: input),
-            )
-          : SizedBox(
-              height: height,
-              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: input),
-            ),
-    );
-    Widget result = MouseRegion(
-      cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.text,
-      onEnter: field.enter,
-      onExit: field.exit,
-      child: GestureDetector(
-        excludeFromSemantics: true,
-        onTap: disabled ? null : focus.requestFocus,
-        child: Focus(
-          canRequestFocus: false,
-          skipTraversal: true,
-          includeSemantics: false,
-          onKeyEvent: (node, event) => zsFieldKeys(event, widget.fieldList, _passEscape),
-          child: well,
-        ),
-      ),
-    );
+    field.controller._errorRange = widget.errorRange;
     final String? error = widget.error;
     // One structure with and without a message, so the EditableText keeps its state and focus when it toggles.
-    result = Column(
+    Widget result = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: ZsTextField._messageGap,
       children: <Widget>[
-        result,
-        if (error != null && error.isNotEmpty)
-          ExcludeSemantics(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 1),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 5,
-                children: <Widget>[
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
-                    child: ZanshinIcon(ZI.alert, size: ZsIconSize.sm, color: colors.rem),
-                  ),
-                  Expanded(
-                    child: Text(
-                      error,
-                      style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.rem),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        _FieldFrame(field: field, control: widget, disabled: disabled),
+        if (error != null && error.isNotEmpty) _FieldMessage(error),
       ],
     );
     final String? reason = widget.disabledReason;
@@ -720,5 +646,143 @@ class _TextFieldBody extends StatelessWidget {
       );
     }
     return result;
+  }
+}
+
+/// The field's well around its input, with the hover, the click that focuses it and the list keys.
+class _FieldFrame extends StatelessWidget {
+  const _FieldFrame({required this.field, required this.control, required this.disabled});
+
+  final ZsFieldController field;
+  final ZsTextField control;
+  final bool disabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final bool inactive = ZsAppearance.of(context).inactive;
+    final FocusNode focus = field.focus;
+    final Widget input = _FieldInput(field: field, control: control, disabled: disabled, inactive: inactive);
+    final double height = control.size == ZsTextFieldSize.sm ? metrics.controlMd : metrics.controlLg;
+    final Widget well = ZsLerpBuilder<ZsWellLook>(
+      value: _wellLook(colors, control, hasFocus: focus.hasFocus, hovering: field.hovered, inactive: inactive),
+      lerp: _lerpWell,
+      duration: motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, child) => CustomPaint(
+        painter: ZsWellPainter(look: look, radius: metrics.radiusMd, halo: metrics.fieldHalo, dashed: control.readOnly),
+        child: child,
+      ),
+      child: control.multiline
+          ? ConstrainedBox(
+              // `min-height:62px`, `padding:8px 10px` (DS components/forms/forms.css:103).
+              constraints: const BoxConstraints(minHeight: 62),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), child: input),
+            )
+          : SizedBox(
+              height: height,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: input),
+            ),
+    );
+    return MouseRegion(
+      cursor: disabled ? SystemMouseCursors.basic : SystemMouseCursors.text,
+      onEnter: field.enter,
+      onExit: field.exit,
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onTap: disabled ? null : focus.requestFocus,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          onKeyEvent: (node, event) => zsFieldKeys(event, control.fieldList, _passEscape),
+          child: well,
+        ),
+      ),
+    );
+  }
+}
+
+/// The placeholder and the editable text.
+class _FieldInput extends StatelessWidget {
+  const _FieldInput({required this.field, required this.control, required this.disabled, required this.inactive});
+
+  final ZsFieldController field;
+  final ZsTextField control;
+  final bool disabled;
+  final bool inactive;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle style = _fieldStyle(colors, control);
+    final String? placeholder = control.placeholder;
+    final bool multiline = control.multiline;
+    return Stack(
+      alignment: multiline ? AlignmentDirectional.topStart : AlignmentDirectional.centerStart,
+      children: <Widget>[
+        if (placeholder != null && field.controller.text.isEmpty)
+          ExcludeSemantics(
+            child: Text(placeholder, style: style.copyWith(color: colors.textFaint), maxLines: 1, softWrap: false),
+          ),
+        Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: field.controller,
+            focusNode: field.focus,
+            undoController: field.undo,
+            decoration: null,
+            style: style,
+            readOnly: control.readOnly,
+            enabled: !disabled,
+            cursorColor: inactive ? zsFieldClear : (control.error != null ? colors.error : colors.accentLine),
+            maxLines: multiline ? null : 1,
+            minLines: multiline ? 2 : null,
+            keyboardType: multiline ? TextInputType.multiline : TextInputType.text,
+            inputFormatters: control.inputFormatters,
+            onChanged: control.onChanged,
+            onSubmitted: control.onSubmitted,
+            contextMenuBuilder: control.contextMenu
+                ? (context, state) => zsTextContextMenu(context, state, field.undo)
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The error message under the field: the alert icon and [message] in `--rem`.
+class _FieldMessage extends StatelessWidget {
+  const _FieldMessage(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(left: 1),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 5,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: ZanshinIcon(ZI.alert, size: ZsIconSize.sm, color: colors.rem),
+            ),
+            Expanded(
+              child: Text(
+                message,
+                style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.rem),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

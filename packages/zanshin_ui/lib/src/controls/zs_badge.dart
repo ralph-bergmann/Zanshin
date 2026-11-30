@@ -231,36 +231,7 @@ class _BadgePill extends StatelessWidget {
       ),
       child: dot
           ? const SizedBox.square(dimension: ZsBadge._dot)
-          : ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: ZsBadge._side,
-                minHeight: ZsBadge._side,
-                maxHeight: ZsBadge._side,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: ZsBadge._padX),
-                child: ClipRect(
-                  child: Center(
-                    widthFactor: 1,
-                    child: AnimatedBuilder(
-                      animation: rollIn,
-                      builder: (context, child) => Opacity(
-                        opacity: rollIn.value,
-                        child: Transform.translate(
-                          offset: Offset(0, ZsBadge._roll * m * (1 - rollIn.value)),
-                          child: child,
-                        ),
-                      ),
-                      child: Text(
-                        _badgeText(shown, max),
-                        style: zsMono(ZsType.fs2xs, weight: FontWeight.w700).copyWith(color: ink),
-                        softWrap: false,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          : _BadgeCount(rollIn: rollIn, text: _badgeText(shown, max), ink: ink, m: m),
     );
     pill = AnimatedBuilder(
       animation: presence,
@@ -277,6 +248,43 @@ class _BadgePill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The pill's number, rising into place on [rollIn].
+class _BadgeCount extends StatelessWidget {
+  const _BadgeCount({required this.rollIn, required this.text, required this.ink, required this.m});
+
+  final Animation<double> rollIn;
+  final String text;
+  final Color ink;
+
+  /// The `--motion` factor the rise is scaled by.
+  final double m;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minWidth: ZsBadge._side, minHeight: ZsBadge._side, maxHeight: ZsBadge._side),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: ZsBadge._padX),
+      child: ClipRect(
+        child: Center(
+          widthFactor: 1,
+          child: AnimatedBuilder(
+            animation: rollIn,
+            builder: (context, child) => Opacity(
+              opacity: rollIn.value,
+              child: Transform.translate(offset: Offset(0, ZsBadge._roll * m * (1 - rollIn.value)), child: child),
+            ),
+            child: Text(
+              text,
+              style: zsMono(ZsType.fs2xs, weight: FontWeight.w700).copyWith(color: ink),
+              softWrap: false,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _BadgePainter extends CustomPainter {

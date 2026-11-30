@@ -445,23 +445,31 @@ class ZsMenuPanelController extends ChangeNotifier {
     }
     _subTimer?.cancel();
     if (_sub >= 0 && _sub != index && _aiming(position)) {
-      _subTimer = Timer(motion.delaySubmenuOut, () {
-        if (_disposed) {
-          return;
-        }
-        _hi = index;
-        notifyListeners();
-        if (entry.submenu != null) {
-          _openSub(index, byKey: false);
-        } else {
-          _closeSub();
-        }
-      });
+      _subTimer = Timer(motion.delaySubmenuOut, () => _enterAfterAim(index, entry));
       return;
     }
     _keyboard = false;
     _hi = index;
     notifyListeners();
+    _scheduleSub(index, entry, motion);
+  }
+
+  /// The pointer reached [entry] while aiming at the open submenu, and the aim's grace is over.
+  void _enterAfterAim(int index, ZsMenuItem entry) {
+    if (_disposed) {
+      return;
+    }
+    _hi = index;
+    notifyListeners();
+    if (entry.submenu != null) {
+      _openSub(index, byKey: false);
+    } else {
+      _closeSub();
+    }
+  }
+
+  /// Opens [entry]'s submenu after the hover delay, or closes the open one after its delay.
+  void _scheduleSub(int index, ZsMenuItem entry, ZsMotion motion) {
     if (entry.submenu != null) {
       if (_sub != index) {
         _subTimer = Timer(motion.delaySubmenu, () {
@@ -526,6 +534,15 @@ class ZsMenuPanelController extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     final LogicalKeyboardKey key = event.logicalKey;
+    // The key groups are tried in this order; null means the key is not that group's.
+    return _moveKey(key) ??
+        _activateKey(event, key, blink: blink, blinkFor: motion.durBlink, onActivated: onActivated) ??
+        _closeKey(key, submenu: submenu, onDismiss: onDismiss) ??
+        _typeKey(event.character, motion.durTypeahead);
+  }
+
+  /// ↑ ↓ Home End move the highlight; null for another key.
+  KeyEventResult? _moveKey(LogicalKeyboardKey key) {
     final List<ZsMenuEntry> entries = _entries;
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
       final down = key == LogicalKeyboardKey.arrowDown;
@@ -543,14 +560,26 @@ class ZsMenuPanelController extends ChangeNotifier {
       notifyListeners();
       return KeyEventResult.handled;
     }
+    return null;
+  }
+
+  /// Return, Space and → activate the highlighted row or open its submenu; null for another key.
+  KeyEventResult? _activateKey(
+    KeyEvent event,
+    LogicalKeyboardKey key, {
+    required bool blink,
+    required Duration blinkFor,
+    required ValueChanged<ZsMenuItem> onActivated,
+  }) {
     if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
       if (event is KeyDownEvent) {
         _keyboard = true;
-        activateEntry(_hi, blink: blink, blinkFor: motion.durBlink, onActivated: onActivated);
+        activateEntry(_hi, blink: blink, blinkFor: blinkFor, onActivated: onActivated);
       }
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowRight) {
+      final List<ZsMenuEntry> entries = _entries;
       final ZsMenuEntry? highlighted = _hi >= 0 && _hi < entries.length ? entries[_hi] : null;
       if (highlighted case ZsMenuItem(submenu: final List<ZsMenuEntry> _?, actionable: true)) {
         _keyboard = true;
@@ -558,6 +587,11 @@ class ZsMenuPanelController extends ChangeNotifier {
       }
       return KeyEventResult.handled;
     }
+    return null;
+  }
+
+  /// ← (in a submenu) and Esc dismiss the panel, Tab stays in it; null for another key.
+  KeyEventResult? _closeKey(LogicalKeyboardKey key, {required bool submenu, required VoidCallback onDismiss}) {
     if (key == LogicalKeyboardKey.arrowLeft) {
       if (submenu) {
         onDismiss();
@@ -571,9 +605,13 @@ class ZsMenuPanelController extends ChangeNotifier {
     if (key == LogicalKeyboardKey.tab) {
       return KeyEventResult.handled;
     }
-    final String? character = event.character;
+    return null;
+  }
+
+  /// A printable [character] moves the highlight by typeahead.
+  KeyEventResult _typeKey(String? character, Duration typeahead) {
     if (character != null && character.length == 1 && character.trim().isNotEmpty) {
-      _type(character, motion.durTypeahead);
+      _type(character, typeahead);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -594,40 +632,10 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final ZsMenuPanel widget = panel;
-    final children = <Widget>[];
-    final String? subject = widget.subject;
-    final Widget? leading = widget.headLeading;
-    if (subject != null || leading != null) {
-      children.add(_Head(subject: subject, leading: leading));
-    }
-    for (var i = 0; i < widget.entries.length; i++) {
-      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
-      children.add(switch (widget.entries[i]) {
-        ZsMenuSeparator() => _Separator(key: key),
-        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
-        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
-        final ZsMenuItem item => _PanelRow(panel: panel, controller: controller, index: i, item: item, rowKey: key),
-      });
-    }
-    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
-    // and padding come off the content's.
-    const double edges = 2 * (_padding + ZsSurface.borderWidth);
-    final Widget body = ConstrainedBox(
-      constraints: BoxConstraints(
-        minWidth: math.max(0, widget.minWidth - edges),
-        maxWidth: math.max(0, widget.maxWidth - edges),
-      ),
-      child: IntrinsicWidth(
-        child: SingleChildScrollView(
-          controller: widget.scrollController,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
-        ),
-      ),
-    );
     return Semantics(
       container: true,
       explicitChildNodes: true,
-      label: widget.semanticLabel ?? subject,
+      label: widget.semanticLabel ?? widget.subject,
       child: ZsSurfaceTransition(
         motion: ZsSurfaceMotion.menu,
         closing: widget.closing,
@@ -651,9 +659,55 @@ class _Panel extends StatelessWidget {
             onExit: (_) => controller._leave(),
             child: DefaultTextStyle.merge(
               style: TextStyle(color: colors.text),
-              child: ZsMenuMaterial(padding: const EdgeInsets.all(_padding), child: body),
+              child: ZsMenuMaterial(
+                padding: const EdgeInsets.all(_padding),
+                child: _PanelBody(panel: panel, controller: controller),
+              ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The panel's head and rows in its width, scrolling when taller than the window.
+class _PanelBody extends StatelessWidget {
+  const _PanelBody({required this.panel, required this.controller});
+
+  final ZsMenuPanel panel;
+  final ZsMenuPanelController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsMenuPanel widget = panel;
+    final children = <Widget>[];
+    final String? subject = widget.subject;
+    final Widget? leading = widget.headLeading;
+    if (subject != null || leading != null) {
+      children.add(_Head(subject: subject, leading: leading));
+    }
+    for (var i = 0; i < widget.entries.length; i++) {
+      final Key? key = widget.rowKeys != null && i < widget.rowKeys!.length ? widget.rowKeys![i] : null;
+      children.add(switch (widget.entries[i]) {
+        ZsMenuSeparator() => _Separator(key: key),
+        ZsMenuHeader(:final String label) => _Header(key: key, label: label, first: i == 0 && children.isEmpty),
+        ZsMenuNote(:final String label, :final Widget? leading) => _Note(key: key, label: label, leading: leading),
+        final ZsMenuItem item => _PanelRow(panel: panel, controller: controller, index: i, item: item, rowKey: key),
+      });
+    }
+    // The widths hold for the border box (`box-sizing:border-box`, DS components/base.css:2): the material's border
+    // and padding come off the content's.
+    const double edges = 2 * (_Panel._padding + ZsSurface.borderWidth);
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minWidth: math.max(0, widget.minWidth - edges),
+        maxWidth: math.max(0, widget.maxWidth - edges),
+      ),
+      child: IntrinsicWidth(
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: 1, children: children),
         ),
       ),
     );
@@ -849,86 +903,16 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final rung = ZsTextRung.of(colors, hovered: true);
     final bool danger = item.danger;
     final Color fill = highlighted ? (danger ? colors.dangerHover : colors.accent) : const Color(0x00000000);
     final Color text = danger ? colors.rem : (highlighted ? colors.accentInk : colors.text);
-    final Color icon = danger ? colors.rem : (highlighted ? colors.accentInk : colors.textMuted);
-    final Color side = danger && highlighted
-        ? colors.rem
-        : (highlighted ? colors.accentInk : (blinking ? colors.textMuted : rung.faint));
-    final Color check = highlighted && !danger ? colors.accentInk : (blinking ? colors.textMuted : colors.accentText);
-    final Color chevron = highlighted && !danger ? colors.accentInk : (blinking ? colors.textMuted : colors.textDim);
-    final bool? checked = item.checked;
-    final String? glyph = item.icon;
-    final Widget lead = checked != null
-        ? (checked ? ZanshinIcon(ZI.check, size: ZsIconSize.sm, color: check) : const SizedBox.shrink())
-        : (glyph != null ? ZanshinIcon(glyph, size: ZsIconSize.md, color: icon) : const SizedBox.shrink());
-    final String? cmd = item.cmd;
-    final String? shortcut = item.shortcut;
-    TextStyle labelStyle = item.mono
-        ? zsMono(ZsType.fsMd, height: ZsType.lhSnug).copyWith(color: text)
-        : zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: text);
-    if (item.strong) {
-      labelStyle = zsWeighted(labelStyle, ZsType.fwSemibold);
-    }
-    final Widget labelText = Text(item.label, style: labelStyle, maxLines: 1, overflow: TextOverflow.ellipsis);
-    final Color? dot = item.dot;
-    final double? cmdMax = cmdMaxWidth;
-    Widget? cmdText = cmd == null
-        ? null
-        : Text(
-            cmd,
-            style: zsMono(ZsType.fsSm).copyWith(color: side),
-            maxLines: 1,
-            softWrap: false,
-            overflow: cmdMax == null ? TextOverflow.clip : TextOverflow.ellipsis,
-          );
-    if (cmdText != null && cmdMax != null) {
-      cmdText = ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: cmdMax),
-        child: cmdText,
-      );
-    }
     final String? note = item.note;
-    final String? noteIcon = item.noteIcon;
-    final Widget line = Row(
-      spacing: 10,
-      children: <Widget>[
-        SizedBox(width: 16, child: Center(child: lead)),
-        Expanded(
-          child: dot == null
-              ? labelText
-              // `.zs-pm-l{display:flex;align-items:center;gap:8px;min-width:0}` (DS menus.css:58).
-              : Row(
-                  spacing: 8,
-                  children: <Widget>[
-                    Flexible(child: labelText),
-                    _MenuDot(color: dot, ring: highlighted && !danger ? colors.accentInk : null),
-                  ],
-                ),
-        ),
-        if (cmdText != null || shortcut != null || item.submenu != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: <Widget>[
-              ?cmdText,
-              if (shortcut != null)
-                Text(
-                  shortcut,
-                  style: zsSans(ZsType.fsMd).copyWith(color: side, letterSpacing: .02 * ZsType.fsMd),
-                  softWrap: false,
-                ),
-              if (item.submenu != null)
-                Transform.translate(
-                  // `margin-right:-3px` (DS components/menus/menus.css:22).
-                  offset: const Offset(3, 0),
-                  child: ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: chevron),
-                ),
-            ],
-          ),
-      ],
+    final Widget line = _RowLine(
+      item: item,
+      cmdMaxWidth: cmdMaxWidth,
+      highlighted: highlighted,
+      blinking: blinking,
+      text: text,
     );
     final double height = _height + metrics.rowStep;
     Widget row = DecoratedBox(
@@ -938,49 +922,266 @@ class _Row extends StatelessWidget {
               height: height,
               child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: line),
             )
-          // The row grows to fit its second line, 1 under the first, padding 5 above and below (Inspector Extras
-          // Study `.xs-mrow`, `.xs-msub`); the note starts under the label.
           : ConstrainedBox(
               constraints: BoxConstraints(minHeight: height),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 1,
-                  children: <Widget>[
-                    line,
-                    Padding(
-                      padding: const EdgeInsets.only(left: 26),
-                      child: Row(
-                        spacing: 5,
-                        children: <Widget>[
-                          if (noteIcon != null)
-                            ZanshinIcon(
-                              noteIcon,
-                              size: ZsIconSize.xs,
-                              color: highlighted ? text : colors.textFaint,
-                            ),
-                          Flexible(
-                            child: Text(
-                              note,
-                              style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(
-                                color: highlighted ? text : colors.textDim,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              child: _NotedLines(
+                line: line,
+                note: _RowNote(note: note, icon: item.noteIcon, highlighted: highlighted, text: text),
               ),
             ),
     );
     if (!item.enabled) {
       row = Opacity(opacity: metrics.disabledOpacity, child: row);
     }
+    return _RowSemantics(
+      item: item,
+      highlighted: highlighted,
+      submenuOpen: submenuOpen,
+      onEnter: onEnter,
+      onTap: onTap,
+      child: row,
+    );
+  }
+}
+
+/// A row's [line] with its [note] under it.
+class _NotedLines extends StatelessWidget {
+  const _NotedLines({required this.line, required this.note});
+
+  final Widget line;
+  final Widget note;
+
+  // The row grows to fit its second line, 1 under the first, padding 5 above and below (Inspector Extras Study
+  // `.xs-mrow`, `.xs-msub`); the note starts under the label.
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 1,
+      children: <Widget>[line, note],
+    ),
+  );
+}
+
+/// A row's first line: the check or icon, the label and the trailing command, shortcut and chevron.
+class _RowLine extends StatelessWidget {
+  const _RowLine({
+    required this.item,
+    required this.cmdMaxWidth,
+    required this.highlighted,
+    required this.blinking,
+    required this.text,
+  });
+
+  final ZsMenuItem item;
+  final double? cmdMaxWidth;
+  final bool highlighted;
+  final bool blinking;
+  final Color text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 10,
+    children: <Widget>[
+      SizedBox(
+        width: 16,
+        child: Center(
+          child: _RowLead(item: item, highlighted: highlighted, blinking: blinking),
+        ),
+      ),
+      Expanded(
+        child: _RowLabel(item: item, highlighted: highlighted, text: text),
+      ),
+      if (item.cmd != null || item.shortcut != null || item.submenu != null)
+        _RowTrail(item: item, cmdMaxWidth: cmdMaxWidth, highlighted: highlighted, blinking: blinking),
+    ],
+  );
+}
+
+/// A row's check or icon in its 16 px column.
+class _RowLead extends StatelessWidget {
+  const _RowLead({required this.item, required this.highlighted, required this.blinking});
+
+  final ZsMenuItem item;
+  final bool highlighted;
+  final bool blinking;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool danger = item.danger;
+    final Color icon = danger ? colors.rem : (highlighted ? colors.accentInk : colors.textMuted);
+    final Color check = highlighted && !danger ? colors.accentInk : (blinking ? colors.textMuted : colors.accentText);
+    final bool? checked = item.checked;
+    final String? glyph = item.icon;
+    return checked != null
+        ? (checked ? ZanshinIcon(ZI.check, size: ZsIconSize.sm, color: check) : const SizedBox.shrink())
+        : (glyph != null ? ZanshinIcon(glyph, size: ZsIconSize.md, color: icon) : const SizedBox.shrink());
+  }
+}
+
+/// A row's label in [text], with its status dot when it has one.
+class _RowLabel extends StatelessWidget {
+  const _RowLabel({required this.item, required this.highlighted, required this.text});
+
+  final ZsMenuItem item;
+  final bool highlighted;
+  final Color text;
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle labelStyle = item.mono
+        ? zsMono(ZsType.fsMd, height: ZsType.lhSnug).copyWith(color: text)
+        : zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: text);
+    if (item.strong) {
+      labelStyle = zsWeighted(labelStyle, ZsType.fwSemibold);
+    }
+    final Widget labelText = Text(item.label, style: labelStyle, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final Color? dot = item.dot;
+    return dot == null
+        ? labelText
+        // `.zs-pm-l{display:flex;align-items:center;gap:8px;min-width:0}` (DS menus.css:58).
+        : Row(
+            spacing: 8,
+            children: <Widget>[
+              Flexible(child: labelText),
+              _MenuDot(color: dot, ring: highlighted && !item.danger ? ZsColors.of(context).accentInk : null),
+            ],
+          );
+  }
+}
+
+/// A row's command, shortcut and submenu chevron.
+class _RowTrail extends StatelessWidget {
+  const _RowTrail({required this.item, required this.cmdMaxWidth, required this.highlighted, required this.blinking});
+
+  final ZsMenuItem item;
+  final double? cmdMaxWidth;
+  final bool highlighted;
+  final bool blinking;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final rung = ZsTextRung.of(colors, hovered: true);
+    final bool danger = item.danger;
+    final Color side = danger && highlighted
+        ? colors.rem
+        : (highlighted ? colors.accentInk : (blinking ? colors.textMuted : rung.faint));
+    final Color chevron = highlighted && !danger ? colors.accentInk : (blinking ? colors.textMuted : colors.textDim);
+    final String? cmd = item.cmd;
+    final String? shortcut = item.shortcut;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: <Widget>[
+        if (cmd != null) _RowCommand(cmd: cmd, maxWidth: cmdMaxWidth, color: side),
+        if (shortcut != null)
+          Text(
+            shortcut,
+            style: zsSans(ZsType.fsMd).copyWith(color: side, letterSpacing: .02 * ZsType.fsMd),
+            softWrap: false,
+          ),
+        if (item.submenu != null)
+          Transform.translate(
+            // `margin-right:-3px` (DS components/menus/menus.css:22).
+            offset: const Offset(3, 0),
+            child: ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: chevron),
+          ),
+      ],
+    );
+  }
+}
+
+/// A row's command in mono, ending in an ellipsis beyond [maxWidth] when it has one.
+class _RowCommand extends StatelessWidget {
+  const _RowCommand({required this.cmd, required this.maxWidth, required this.color});
+
+  final String cmd;
+  final double? maxWidth;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final double? cmdMax = maxWidth;
+    final Widget cmdText = Text(
+      cmd,
+      style: zsMono(ZsType.fsSm).copyWith(color: color),
+      maxLines: 1,
+      softWrap: false,
+      overflow: cmdMax == null ? TextOverflow.clip : TextOverflow.ellipsis,
+    );
+    return cmdMax == null
+        ? cmdText
+        : ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: cmdMax),
+            child: cmdText,
+          );
+  }
+}
+
+/// A row's second line under its label: the note, with its icon when it has one.
+class _RowNote extends StatelessWidget {
+  const _RowNote({required this.note, required this.icon, required this.highlighted, required this.text});
+
+  final String note;
+  final String? icon;
+  final bool highlighted;
+  final Color text;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String? noteIcon = icon;
+    return Padding(
+      padding: const EdgeInsets.only(left: 26),
+      child: Row(
+        spacing: 5,
+        children: <Widget>[
+          if (noteIcon != null)
+            ZanshinIcon(
+              noteIcon,
+              size: ZsIconSize.xs,
+              color: highlighted ? text : colors.textFaint,
+            ),
+          Flexible(
+            child: Text(
+              note,
+              style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(
+                color: highlighted ? text : colors.textDim,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row's VoiceOver node, pointer handling and tooltip around its drawn [child].
+class _RowSemantics extends StatelessWidget {
+  const _RowSemantics({
+    required this.item,
+    required this.highlighted,
+    required this.submenuOpen,
+    required this.onEnter,
+    required this.onTap,
+    required this.child,
+  });
+
+  final ZsMenuItem item;
+  final bool highlighted;
+  final bool submenuOpen;
+  final ValueChanged<Offset> onEnter;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool? checked = item.checked;
     final Widget semantics = Semantics(
       container: true,
       identifier: item.identifier,
@@ -997,7 +1198,7 @@ class _Row extends StatelessWidget {
       child: ExcludeSemantics(
         child: MouseRegion(
           onEnter: (event) => onEnter(event.position),
-          child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: item.enabled ? onTap : null, child: row),
+          child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: item.enabled ? onTap : null, child: child),
         ),
       ),
     );

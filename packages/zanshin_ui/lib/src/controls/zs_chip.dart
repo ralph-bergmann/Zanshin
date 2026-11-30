@@ -122,60 +122,104 @@ class ZsChip extends StatelessWidget implements ZsControl {
       excludeChildSemantics: kind != ZsChipKind.filter,
       ring: ZsRingPlacement.outside,
       ringRadius: radius,
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final ZsMotion motion = ZsMotion.of(context);
-        final bool contrast = ZsAppearance.of(context).increasedContrast;
-        final bool dashed = kind == ZsChipKind.add && !status.hovered && !status.pressed;
-        final TextStyle style = mono
-            ? zsMono(ZsType.fsId)
-            : zsSans(small ? ZsType.fsId : ZsType.fsMd, weight: FontWeight.w500);
-        final EdgeInsets padding = switch (kind) {
-          ZsChipKind.filter => const EdgeInsets.fromLTRB(9, 0, 3, 0),
-          ZsChipKind.add => const EdgeInsets.fromLTRB(8, 0, 10, 0),
-          _ => EdgeInsets.symmetric(horizontal: small ? 8 : 10),
-        };
-        final String? glyph = kind == ZsChipKind.add ? ZI.plus : icon;
-        return ZsLerpBuilder<_ChipLook>(
-          value: _chipLook(colors, status, kind: kind, on: on, contrast: contrast),
-          lerp: _lerpChip,
-          duration: status.pressed ? motion.durInstant : motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) => CustomPaint(
-            painter: _ChipPainter(look: look, radius: radius, dashed: dashed),
-            child: SizedBox(
-              height: small ? metrics.controlXs : metrics.controlSm,
-              child: Padding(
-                padding: padding,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: kind == ZsChipKind.filter ? 4 : 5,
-                  children: <Widget>[
-                    if (glyph != null)
-                      ZanshinIcon(
-                        glyph,
-                        size: kind == ZsChipKind.add ? ZsIconSize.xs : ZsIconSize.sm,
-                        color: look.text,
-                      ),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: kind == ZsChipKind.filter ? _maxLabel : double.infinity),
-                      child: ExcludeSemantics(
-                        child: Text(
-                          label,
-                          style: style.copyWith(color: look.text),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    if (kind == ZsChipKind.filter) _RemoveButton(label: label, onPressed: remove),
-                  ],
-                ),
-              ),
+      builder: (context, status) => _ChipFace(
+        chip: this,
+        status: status,
+        radius: radius,
+        height: small ? metrics.controlXs : metrics.controlSm,
+        remove: remove,
+      ),
+    );
+  }
+}
+
+/// The painted face of [chip] for [status], fading between its looks.
+class _ChipFace extends StatelessWidget {
+  const _ChipFace({
+    required this.chip,
+    required this.status,
+    required this.radius,
+    required this.height,
+    required this.remove,
+  });
+
+  final ZsChip chip;
+  final ZsControlStatus status;
+  final double radius;
+  final double height;
+  final VoidCallback? remove;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsChipKind kind = chip.kind;
+    final small = chip.size == ZsChipSize.sm;
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final bool contrast = ZsAppearance.of(context).increasedContrast;
+    final bool dashed = kind == ZsChipKind.add && !status.hovered && !status.pressed;
+    final TextStyle style = chip.mono
+        ? zsMono(ZsType.fsId)
+        : zsSans(small ? ZsType.fsId : ZsType.fsMd, weight: FontWeight.w500);
+    final EdgeInsets padding = switch (kind) {
+      ZsChipKind.filter => const EdgeInsets.fromLTRB(9, 0, 3, 0),
+      ZsChipKind.add => const EdgeInsets.fromLTRB(8, 0, 10, 0),
+      _ => EdgeInsets.symmetric(horizontal: small ? 8 : 10),
+    };
+    return ZsLerpBuilder<_ChipLook>(
+      value: _chipLook(colors, status, kind: kind, on: chip.on, contrast: contrast),
+      lerp: _lerpChip,
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) => CustomPaint(
+        painter: _ChipPainter(look: look, radius: radius, dashed: dashed),
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: padding,
+            child: _ChipContent(chip: chip, text: look.text, style: style, remove: remove),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [chip]'s glyph, label and, for a filter chip, its ✕, in [text].
+class _ChipContent extends StatelessWidget {
+  const _ChipContent({required this.chip, required this.text, required this.style, required this.remove});
+
+  final ZsChip chip;
+  final Color text;
+  final TextStyle style;
+  final VoidCallback? remove;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsChipKind kind = chip.kind;
+    final String? glyph = kind == ZsChipKind.add ? ZI.plus : chip.icon;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: kind == ZsChipKind.filter ? 4 : 5,
+      children: <Widget>[
+        if (glyph != null)
+          ZanshinIcon(
+            glyph,
+            size: kind == ZsChipKind.add ? ZsIconSize.xs : ZsIconSize.sm,
+            color: text,
+          ),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: kind == ZsChipKind.filter ? ZsChip._maxLabel : double.infinity),
+          child: ExcludeSemantics(
+            child: Text(
+              chip.label,
+              style: style.copyWith(color: text),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-        );
-      },
+        ),
+        if (kind == ZsChipKind.filter) _RemoveButton(label: chip.label, onPressed: remove),
+      ],
     );
   }
 }
@@ -221,35 +265,57 @@ _ChipLook _chipLook(
   required bool on,
   required bool contrast,
 }) {
-  final bool hover = s.hovered;
-  final bool press = s.pressed;
   final Color edge = contrast && kind != ZsChipKind.add
       ? (kind == ZsChipKind.toggle && on ? c.accentLine : c.borderStrong)
       : _clear;
   if (kind == ZsChipKind.toggle && on) {
-    return (
-      fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
-      text: hover || press ? c.text : c.accentText,
-      edge: edge,
-    );
+    return _toggleOnLook(c, s, edge);
   }
   if (kind == ZsChipKind.not && on) {
-    return (
-      fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
-      text: hover || press ? c.text : c.rem,
-      edge: edge,
-    );
+    return _notOnLook(c, s, edge);
   }
   if (kind == ZsChipKind.add) {
-    return (
-      fill: press ? c.flOn : (hover ? c.flHover : _clear),
-      text: hover || press ? c.text : c.textMuted,
-      edge: c.borderStrong,
-    );
+    return _addLook(c, s);
   }
   if (kind == ZsChipKind.filter) {
     return (fill: c.flOn, text: c.text, edge: edge);
   }
+  return _neutralLook(c, s, edge);
+}
+
+_ChipLook _toggleOnLook(ZsColors c, ZsControlStatus s, Color edge) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
+  return (
+    fill: press ? c.accentRing : (hover ? c.accentSoftHi : c.accentSoft),
+    text: hover || press ? c.text : c.accentText,
+    edge: edge,
+  );
+}
+
+_ChipLook _notOnLook(ZsColors c, ZsControlStatus s, Color edge) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
+  return (
+    fill: press ? c.remBgPress : (hover ? c.remBgHover : c.remBg),
+    text: hover || press ? c.text : c.rem,
+    edge: edge,
+  );
+}
+
+_ChipLook _addLook(ZsColors c, ZsControlStatus s) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
+  return (
+    fill: press ? c.flOn : (hover ? c.flHover : _clear),
+    text: hover || press ? c.text : c.textMuted,
+    edge: c.borderStrong,
+  );
+}
+
+_ChipLook _neutralLook(ZsColors c, ZsControlStatus s, Color edge) {
+  final bool hover = s.hovered;
+  final bool press = s.pressed;
   return (
     fill: press ? c.flPress : (hover ? c.flOn : c.flHover),
     text: hover || press ? c.text : c.textMuted,

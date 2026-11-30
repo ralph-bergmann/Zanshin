@@ -407,6 +407,41 @@ List<ZsMenuEntry> _entriesOf<T>(ZsSelect<T> select, String customLabel) => <ZsMe
   return (y + ZsSelect._inset, rowTop);
 }
 
+/// The top of a list [height] high laid over [trigger] with the chosen row (at [rowTop] in [content]) centred on it,
+/// and how far the list scrolls when the window's top pushes it down.
+(double, double) _overTop(
+  Rect trigger,
+  Size window, {
+  required double rowTop,
+  required double rowHeight,
+  required double content,
+  required double height,
+}) {
+  double top = trigger.top - rowTop + ((trigger.height - rowHeight) / 2).roundToDouble() - 1;
+  var scroll = 0.0;
+  if (top < ZsSelect._margin) {
+    final double under = ZsSelect._margin - top;
+    top += under;
+    // The content is taller than the list exactly when the window caps the height.
+    if (content > height) {
+      scroll = math.min(under, content - height);
+    }
+  }
+  if (top + height > window.height - ZsSelect._margin) {
+    top -= top + height - (window.height - ZsSelect._margin);
+  }
+  return (top, scroll);
+}
+
+/// The top of a list [height] high below [trigger], lifted to stay inside the window.
+double _belowTop(Rect trigger, Size window, double height) {
+  final double top = trigger.bottom + ZsSelect._below;
+  if (top + height > window.height - ZsSelect._margin) {
+    return math.max(ZsSelect._margin, window.height - ZsSelect._margin - height);
+  }
+  return top;
+}
+
 /// The select's anchor: the trigger, and the list it opens.
 class _SelectAnchor<T> extends StatelessWidget {
   const _SelectAnchor({required this.select, required this.controller});
@@ -426,7 +461,6 @@ class _SelectAnchor<T> extends StatelessWidget {
     final String customLabel = zsStrings(context).selectCustom;
     // Read here, not in the pointer-up callback: a release can reach the listener after the select left the tree.
     final Duration blinkFor = ZsMotion.of(context).durBlink;
-    void open() => controller._open(enabled: enabled, rows: rows);
     return RawMenuAnchor(
       controller: controller._menu,
       consumeOutsideTaps: true,
@@ -441,32 +475,69 @@ class _SelectAnchor<T> extends StatelessWidget {
         customLabel: customLabel,
         rowHeight: ZsSelect._row + metrics.rowStep,
       ),
-      builder: (context, menu, child) => Listener(
-        onPointerDown: (event) => controller._pointerDown(event, enabled: enabled, rows: rows),
-        onPointerUp: (event) => controller._pointerUp(event, blinkFor: blinkFor, focus: focus),
-        child: ZsControlCore(
-          identifier: select.identifier,
-          focusNode: focus,
-          statesController: select.statesController,
-          onActivate: open,
-          activateOnTap: false,
-          enabled: select.onChanged != null,
-          disabledReason: select.disabledReason,
-          shortcuts: <ShortcutActivator, Intent>{
-            const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(open),
-            const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(open),
-          },
-          actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
-          semantics: SemanticsProperties(
-            button: true,
-            label: label == null ? valueText : '$label: $valueText',
-            expanded: controller._menu.isOpen,
-          ),
-          ring: ZsRingPlacement.outside,
-          ringRadius: metrics.radiusMd,
-          builder: (context, status) =>
-              _SelectTrigger<T>(select: select, controller: controller, status: status, current: current),
-        ),
+      builder: (context, menu, child) => _SelectTriggerControl<T>(
+        select: select,
+        controller: controller,
+        current: current,
+        focus: focus,
+        enabled: enabled,
+        rows: rows,
+        blinkFor: blinkFor,
+        semanticLabel: label == null ? valueText : '$label: $valueText',
+        ringRadius: metrics.radiusMd,
+      ),
+    );
+  }
+}
+
+/// The trigger as a control: its pointer gestures, keys, focus and semantics.
+class _SelectTriggerControl<T> extends StatelessWidget {
+  const _SelectTriggerControl({
+    required this.select,
+    required this.controller,
+    required this.current,
+    required this.focus,
+    required this.enabled,
+    required this.rows,
+    required this.blinkFor,
+    required this.semanticLabel,
+    required this.ringRadius,
+  });
+
+  final ZsSelect<T> select;
+  final _SelectController controller;
+  final ZsSelectOption<T>? current;
+  final FocusNode focus;
+  final bool enabled;
+  final int rows;
+  final Duration blinkFor;
+  final String semanticLabel;
+  final double ringRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => controller._open(enabled: enabled, rows: rows);
+    return Listener(
+      onPointerDown: (event) => controller._pointerDown(event, enabled: enabled, rows: rows),
+      onPointerUp: (event) => controller._pointerUp(event, blinkFor: blinkFor, focus: focus),
+      child: ZsControlCore(
+        identifier: select.identifier,
+        focusNode: focus,
+        statesController: select.statesController,
+        onActivate: open,
+        activateOnTap: false,
+        enabled: select.onChanged != null,
+        disabledReason: select.disabledReason,
+        shortcuts: <ShortcutActivator, Intent>{
+          const SingleActivator(LogicalKeyboardKey.arrowDown): VoidCallbackIntent(open),
+          const SingleActivator(LogicalKeyboardKey.arrowUp): VoidCallbackIntent(open),
+        },
+        actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+        semantics: SemanticsProperties(button: true, label: semanticLabel, expanded: controller._menu.isOpen),
+        ring: ZsRingPlacement.outside,
+        ringRadius: ringRadius,
+        builder: (context, status) =>
+            _SelectTrigger<T>(select: select, controller: controller, status: status, current: current),
       ),
     );
   }
@@ -505,36 +576,49 @@ class _SelectTrigger<T> extends StatelessWidget {
       curve: motion.easeState,
       builder: (context, look, _) => CustomPaint(
         painter: _TriggerPainter(look: look, radius: metrics.radiusMd),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: ZsSelect._minWidth),
-          child: SizedBox(
-            height: metrics.controlMd,
-            child: Padding(
-              // `padding:0 5px 0 10px` inside the 1 px edge (DS components/forms/forms.css:112).
-              padding: const EdgeInsets.fromLTRB(11, 0, 6, 0),
-              // `justify-content:space-between`: the chevron keeps to the right edge (forms.css:112).
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                spacing: 8,
-                children: <Widget>[
-                  Flexible(
-                    child: Text(
-                      current?.label ?? '—',
-                      style: style,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  ZanshinIcon(ZI.updown, size: ZsIconSize.sm, color: colors.textDim),
-                ],
-              ),
-            ),
-          ),
+        child: _TriggerContent(
+          text: current?.label ?? '—',
+          style: style,
+          height: metrics.controlMd,
+          chevronColor: colors.textDim,
         ),
       ),
     );
   }
+}
+
+/// The trigger's value and chevron inside its well.
+class _TriggerContent extends StatelessWidget {
+  const _TriggerContent({required this.text, required this.style, required this.height, required this.chevronColor});
+
+  final String text;
+  final TextStyle style;
+  final double height;
+  final Color chevronColor;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minWidth: ZsSelect._minWidth),
+    child: SizedBox(
+      height: height,
+      child: Padding(
+        // `padding:0 5px 0 10px` inside the 1 px edge (DS components/forms/forms.css:112).
+        padding: const EdgeInsets.fromLTRB(11, 0, 6, 0),
+        // `justify-content:space-between`: the chevron keeps to the right edge (forms.css:112).
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          spacing: 8,
+          children: <Widget>[
+            Flexible(
+              child: Text(text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            ZanshinIcon(ZI.updown, size: ZsIconSize.sm, color: chevronColor),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The open list, placed over or below the trigger.
@@ -569,26 +653,9 @@ class _SelectList<T> extends StatelessWidget {
     final (double content, double rowTop) = _geometryOf(select, rowHeight);
     final double maxHeight = math.max(0, window.height - 2 * ZsSelect._margin);
     final double height = math.min(content, maxHeight);
-    double top;
-    var scroll = 0.0;
-    if (over) {
-      top = trigger.top - rowTop + ((trigger.height - rowHeight) / 2).roundToDouble() - 1;
-      if (top < ZsSelect._margin) {
-        final double under = ZsSelect._margin - top;
-        top += under;
-        if (content > maxHeight) {
-          scroll = math.min(under, content - height);
-        }
-      }
-      if (top + height > window.height - ZsSelect._margin) {
-        top -= top + height - (window.height - ZsSelect._margin);
-      }
-    } else {
-      top = trigger.bottom + ZsSelect._below;
-      if (top + height > window.height - ZsSelect._margin) {
-        top = math.max(ZsSelect._margin, window.height - ZsSelect._margin - height);
-      }
-    }
+    final (double top, double scroll) = over
+        ? _overTop(trigger, window, rowTop: rowTop, rowHeight: rowHeight, content: content, height: height)
+        : (_belowTop(trigger, window, height), 0.0);
     final double minWidth = math.min(
       ZsSelect._maxWidth,
       over ? trigger.width + ZsSelect._extraWidth : trigger.width,

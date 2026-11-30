@@ -163,16 +163,10 @@ class _ZsSegmentedState<T> extends State<ZsSegmented<T>> with SingleTickerProvid
     final metrics = ZsMetrics.of(context);
     final ZsColors colors = ZsColors.of(context);
     final tabs = widget.variant == ZsSegmentedVariant.tabs;
-    final small = widget.size == ZsSegmentedSize.sm;
     // The track's padding `2px` (tabs `3px`) and the segment heights `calc(--control-* − 4px)` (tabs `− 6px`) (DS
     // components/forms/forms.css:7, :9, :17, :19, :21-22).
     final double pad = tabs ? 3 : 2;
-    final double height = switch ((widget.variant, small)) {
-      (_, true) => metrics.controlXs - 4,
-      (ZsSegmentedVariant.tabs, false) => metrics.controlLg - 6,
-      (ZsSegmentedVariant.inset, false) => metrics.controlMd - 4,
-      (ZsSegmentedVariant.standard, false) => metrics.controlSm - 4,
-    };
+    final double height = _segmentHeight(metrics, widget.variant, small: widget.size == ZsSegmentedSize.sm);
     final double trackRadius = tabs ? metrics.radiusCard : metrics.radiusMd;
     final double segmentRadius = tabs ? metrics.radiusChip : metrics.radiusSm;
     final ZsSegmented<T> control = widget;
@@ -252,10 +246,7 @@ class _SegmentedController {
     if (event is KeyUpEvent || !_nodes.any((node) => node.hasPrimaryFocus)) {
       return KeyEventResult.ignored;
     }
-    final LogicalKeyboardKey key = event.logicalKey;
-    final step = key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown
-        ? 1
-        : (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp ? -1 : 0);
+    final int step = _arrowStep(event.logicalKey);
     if (step == 0) {
       return KeyEventResult.ignored;
     }
@@ -276,6 +267,23 @@ class _SegmentedController {
     return KeyEventResult.handled;
   }
 }
+
+/// A segment's height for [variant]: `calc(--control-* − 4px)`, tabs `− 6px` (DS components/forms/forms.css:9, :17,
+/// :19, :21-22).
+double _segmentHeight(ZsMetrics metrics, ZsSegmentedVariant variant, {required bool small}) {
+  final look = (variant, small);
+  return switch (look) {
+    (_, true) => metrics.controlXs - 4,
+    (ZsSegmentedVariant.tabs, false) => metrics.controlLg - 6,
+    (ZsSegmentedVariant.inset, false) => metrics.controlMd - 4,
+    (ZsSegmentedVariant.standard, false) => metrics.controlSm - 4,
+  };
+}
+
+/// The focus step of an arrow [key]: 1 for → and ↓, −1 for ← and ↑, 0 for another key.
+int _arrowStep(LogicalKeyboardKey key) => key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.arrowDown
+    ? 1
+    : (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowUp ? -1 : 0);
 
 int _selectedOf<T>(ZsSegmented<T> control) => control.segments.indexWhere((segment) => segment.value == control.value);
 
@@ -323,7 +331,6 @@ class _Segment<T> extends StatelessWidget {
     final ZsSegmented<T> widget = control;
     final ZsSegment<T> segment = widget.segments[index];
     final tabs = widget.variant == ZsSegmentedVariant.tabs;
-    final small = widget.size == ZsSegmentedSize.sm;
     final List<WidgetStatesController>? controllers = widget.statesControllers;
     return ZsControlCore(
       focusNode: focusNode,
@@ -341,44 +348,97 @@ class _Segment<T> extends StatelessWidget {
       ),
       ring: ZsRingPlacement.inside,
       ringRadius: radius,
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final ZsMotion motion = ZsMotion.of(context);
-        final bool lit = status.selected || status.hovered || status.pressed;
-        final Color fill = status.pressed && !status.selected ? colors.flHover : const Color(0x00000000);
-        final double fontSize = small ? ZsType.fsXs : (tabs ? ZsType.fsControl : ZsType.fsMd);
-        // `padding:0 9px` · tabs `0 14px` · inset `0 10px` · sm `0 7px` (DS components/forms/forms.css:9, :19, :21-22).
-        final double padX = small ? 7 : (tabs ? 14 : (widget.variant == ZsSegmentedVariant.inset ? 10 : 9));
-        final String? icon = segment.icon;
-        final Widget? leading = segment.leading;
-        final String? label = segment.label;
-        return ZsLerpBuilder<(Color, Color)>(
-          value: (fill, lit ? colors.text : colors.textMuted),
-          lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
-          duration: status.pressed ? motion.durInstant : motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) => DecoratedBox(
-            decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(radius)),
-            child: SizedBox(
-              height: height,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: padX),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: tabs ? 7 : 5,
-                  children: <Widget>[
-                    if (leading != null)
-                      leading
-                    else if (icon != null)
-                      ZanshinIcon(icon, size: tabs ? ZsIconSize.md : ZsIconSize.sm, color: look.$2),
-                    if (label != null) Text(label, style: zsSans(fontSize).copyWith(color: look.$2), softWrap: false),
-                  ],
-                ),
-              ),
-            ),
+      builder: (context, status) =>
+          _SegmentFace(segment: segment, control: control, status: status, height: height, radius: radius),
+    );
+  }
+}
+
+/// A segment's fill and content as [status] shows them.
+class _SegmentFace<T> extends StatelessWidget {
+  const _SegmentFace({
+    required this.segment,
+    required this.control,
+    required this.status,
+    required this.height,
+    required this.radius,
+  });
+
+  final ZsSegment<T> segment;
+  final ZsSegmented<T> control;
+  final ZsControlStatus status;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final bool lit = status.selected || status.hovered || status.pressed;
+    final Color fill = status.pressed && !status.selected ? colors.flHover : const Color(0x00000000);
+    return ZsLerpBuilder<(Color, Color)>(
+      value: (fill, lit ? colors.text : colors.textMuted),
+      lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) => DecoratedBox(
+        decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(radius)),
+        child: SizedBox(
+          height: height,
+          child: _SegmentContent(
+            variant: control.variant,
+            small: control.size == ZsSegmentedSize.sm,
+            icon: segment.icon,
+            leading: segment.leading,
+            label: segment.label,
+            ink: look.$2,
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+/// A segment's leading widget or icon and its label in [ink], padded for [variant].
+class _SegmentContent extends StatelessWidget {
+  const _SegmentContent({
+    required this.variant,
+    required this.small,
+    required this.icon,
+    required this.leading,
+    required this.label,
+    required this.ink,
+  });
+
+  final ZsSegmentedVariant variant;
+  final bool small;
+  final String? icon;
+  final Widget? leading;
+  final String? label;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = variant == ZsSegmentedVariant.tabs;
+    final double fontSize = small ? ZsType.fsXs : (tabs ? ZsType.fsControl : ZsType.fsMd);
+    // `padding:0 9px` · tabs `0 14px` · inset `0 10px` · sm `0 7px` (DS components/forms/forms.css:9, :19, :21-22).
+    final double padX = small ? 7 : (tabs ? 14 : (variant == ZsSegmentedVariant.inset ? 10 : 9));
+    final String? glyph = icon;
+    final Widget? lead = leading;
+    final String? text = label;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: padX),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: tabs ? 7 : 5,
+        children: <Widget>[
+          if (lead != null)
+            lead
+          else if (glyph != null)
+            ZanshinIcon(glyph, size: tabs ? ZsIconSize.md : ZsIconSize.sm, color: ink),
+          if (text != null) Text(text, style: zsSans(fontSize).copyWith(color: ink), softWrap: false),
+        ],
+      ),
     );
   }
 }

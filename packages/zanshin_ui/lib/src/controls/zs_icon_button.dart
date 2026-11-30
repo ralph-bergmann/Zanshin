@@ -121,48 +121,8 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
       ),
       ring: size == ZsIconButtonSize.lg ? ZsRingPlacement.inside : ZsRingPlacement.outside,
       ringRadius: radius,
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final ZsMotion motion = ZsMotion.of(context);
-        final bool contrast = ZsAppearance.of(context).increasedContrast;
-        final Color rest = size == ZsIconButtonSize.md ? colors.textMuted : colors.textDim;
-        final bool on = status.selected;
-        final Color fill = on
-            ? (status.pressed ? colors.flPress : (status.hovered ? colors.flOnHover : colors.flOn))
-            : (status.pressed ? colors.flOn : (status.hovered ? colors.flHover : zsButtonClear));
-        final bool lit = on || status.hovered || status.pressed;
-        return ZsLerpBuilder<ZsButtonLook>(
-          value: zsButtonFlat(
-            fill,
-            lit ? colors.text : rest,
-            edge: on && contrast ? colors.borderStrong : zsButtonClear,
-          ),
-          lerp: lerpZsButtonLook,
-          duration: status.pressed ? motion.durInstant : motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) => CustomPaint(
-            painter: ZsButtonLookPainter(look, radius),
-            child: SizedBox.square(
-              dimension: side,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: <Widget>[
-                  Center(
-                    child: busy
-                        ? ZsSpinner(size: glyph, color: look.icon)
-                        : ZanshinIcon(icon, size: glyph, color: look.icon),
-                  ),
-                  Positioned(
-                    top: badgeAt.top,
-                    right: badgeAt.right,
-                    child: ZsBadge(count: badge),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context, status) =>
+          _IconButtonBody(button: this, status: status, side: side, radius: radius, glyph: glyph, badgeAt: badgeAt),
     );
     if (!tooltip) {
       return button;
@@ -173,6 +133,95 @@ class ZsIconButton extends StatelessWidget implements ZsControl {
       child: button,
     );
   }
+}
+
+/// [button]'s look for [status], lerped between states.
+class _IconButtonBody extends StatelessWidget {
+  const _IconButtonBody({
+    required this.button,
+    required this.status,
+    required this.side,
+    required this.radius,
+    required this.glyph,
+    required this.badgeAt,
+  });
+
+  final ZsIconButton button;
+  final ZsControlStatus status;
+  final double side;
+  final double radius;
+  final ZsIconSize glyph;
+  final EdgeInsets badgeAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final bool contrast = ZsAppearance.of(context).increasedContrast;
+    final Color rest = button.size == ZsIconButtonSize.md ? colors.textMuted : colors.textDim;
+    final bool on = status.selected;
+    final bool lit = on || status.hovered || status.pressed;
+    return ZsLerpBuilder<ZsButtonLook>(
+      value: zsButtonFlat(
+        _iconButtonFill(colors, status),
+        lit ? colors.text : rest,
+        edge: on && contrast ? colors.borderStrong : zsButtonClear,
+      ),
+      lerp: lerpZsButtonLook,
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) =>
+          _IconButtonFace(button: button, look: look, side: side, radius: radius, glyph: glyph, badgeAt: badgeAt),
+    );
+  }
+}
+
+/// The fill for [status]: an active button `--fl-on` → hover `--fl-on-hover` → pressed `--fl-press`, else clear →
+/// hover `--fl-hover` → pressed `--fl-on`.
+Color _iconButtonFill(ZsColors colors, ZsControlStatus status) => status.selected
+    ? (status.pressed ? colors.flPress : (status.hovered ? colors.flOnHover : colors.flOn))
+    : (status.pressed ? colors.flOn : (status.hovered ? colors.flHover : zsButtonClear));
+
+/// [button] painted in [look]: its icon or spinner, and the badge on its corner.
+class _IconButtonFace extends StatelessWidget {
+  const _IconButtonFace({
+    required this.button,
+    required this.look,
+    required this.side,
+    required this.radius,
+    required this.glyph,
+    required this.badgeAt,
+  });
+
+  final ZsIconButton button;
+  final ZsButtonLook look;
+  final double side;
+  final double radius;
+  final ZsIconSize glyph;
+  final EdgeInsets badgeAt;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: ZsButtonLookPainter(look, radius),
+    child: SizedBox.square(
+      dimension: side,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: <Widget>[
+          Center(
+            child: button.busy
+                ? ZsSpinner(size: glyph, color: look.icon)
+                : ZanshinIcon(button.icon, size: glyph, color: look.icon),
+          ),
+          Positioned(
+            top: badgeAt.top,
+            right: badgeAt.right,
+            child: ZsBadge(count: button.badge),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// An icon button's size (DS components/actions/IconButton.d.ts).

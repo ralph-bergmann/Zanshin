@@ -85,84 +85,135 @@ class ZsDisclosure extends StatelessWidget implements ZsControl {
       semantics: SemanticsProperties(button: true, expanded: open, label: label, value: meta),
       ring: ZsRingPlacement.inside,
       ringRadius: metrics.radiusMd,
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.pressed);
-        final bool lit = status.hovered || status.pressed;
-        const clear = Color(0x00000000);
-        final String? meta = this.meta;
-        return ZsLerpBuilder<(Color, Color)>(
-          value: (
-            status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
-            lit ? colors.text : colors.textMuted,
-          ),
-          lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
-          duration: status.pressed ? motion.durInstant : motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) => DecoratedBox(
-            decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(metrics.radiusMd)),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: ZsDisclosure._header),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
-                child: Row(
-                  spacing: 6,
-                  children: <Widget>[
-                    ZsLerpBuilder<double>(
-                      value: open ? 1 : 0,
-                      lerp: (a, b, t) => a + (b - a) * t,
-                      duration: motion.durExpand,
-                      curve: motion.easeGlide,
-                      builder: (context, turn, child) => Transform.rotate(angle: turn * math.pi / 2, child: child),
-                      child: ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: colors.textDim),
-                    ),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: zsSans(
-                          ZsType.fsMd,
-                          weight: FontWeight.w600,
-                          height: ZsType.lhSnug,
-                        ).copyWith(color: look.$2),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (meta != null) Text(meta, style: zsMono(ZsType.fsSm).copyWith(color: rung.faint)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (context, status) =>
+          _DisclosureHeader(disclosure: this, status: status, radius: metrics.radiusMd, motion: motion),
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         header,
-        ExcludeSemantics(
-          excluding: !open,
-          child: ZsLerpBuilder<double>(
-            value: open ? 1 : 0,
-            lerp: (a, b, t) => a + (b - a) * t,
-            duration: motion.durPanel,
-            curve: motion.easeState,
-            builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
-            child: ZsLerpBuilder<double>(
-              value: open ? 1 : 0,
-              lerp: (a, b, t) => a + (b - a) * t,
-              duration: motion.durExpand,
-              curve: motion.easeGlide,
-              builder: (context, height, child) => ClipRect(
-                child: Align(alignment: Alignment.topCenter, heightFactor: height, child: child),
-              ),
-              child: ExcludeFocus(excluding: !open, child: child),
-            ),
-          ),
-        ),
+        _DisclosureBody(open: open, motion: motion, child: child),
       ],
     );
   }
+}
+
+/// [disclosure]'s header for [status]: its fill and label colour fade between the states.
+class _DisclosureHeader extends StatelessWidget {
+  const _DisclosureHeader({required this.disclosure, required this.status, required this.radius, required this.motion});
+
+  final ZsDisclosure disclosure;
+  final ZsControlStatus status;
+  final double radius;
+  final ZsMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final rung = ZsTextRung.of(colors, hovered: status.hovered, raised: status.pressed);
+    final bool lit = status.hovered || status.pressed;
+    const clear = Color(0x00000000);
+    return ZsLerpBuilder<(Color, Color)>(
+      value: (
+        status.pressed ? colors.flOn : (status.hovered ? colors.flHover : clear),
+        lit ? colors.text : colors.textMuted,
+      ),
+      lerp: (a, b, t) => (Color.lerp(a.$1, b.$1, t)!, Color.lerp(a.$2, b.$2, t)!),
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) => DecoratedBox(
+        decoration: BoxDecoration(color: look.$1, borderRadius: BorderRadius.circular(radius)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: ZsDisclosure._header),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
+            child: _DisclosureRow(
+              disclosure: disclosure,
+              text: look.$2,
+              chevronColor: colors.textDim,
+              metaColor: rung.faint,
+              motion: motion,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [disclosure]'s header row: the turning chevron, the label in [text] and the mono meta in [metaColor].
+class _DisclosureRow extends StatelessWidget {
+  const _DisclosureRow({
+    required this.disclosure,
+    required this.text,
+    required this.chevronColor,
+    required this.metaColor,
+    required this.motion,
+  });
+
+  final ZsDisclosure disclosure;
+  final Color text;
+  final Color chevronColor;
+  final Color metaColor;
+  final ZsMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? meta = disclosure.meta;
+    return Row(
+      spacing: 6,
+      children: <Widget>[
+        ZsLerpBuilder<double>(
+          value: disclosure.open ? 1 : 0,
+          lerp: (a, b, t) => a + (b - a) * t,
+          duration: motion.durExpand,
+          curve: motion.easeGlide,
+          builder: (context, turn, child) => Transform.rotate(angle: turn * math.pi / 2, child: child),
+          child: ZanshinIcon(ZI.chevronRight, size: ZsIconSize.sm, color: chevronColor),
+        ),
+        Expanded(
+          child: Text(
+            disclosure.label,
+            style: zsSans(ZsType.fsMd, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(color: text),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (meta != null) Text(meta, style: zsMono(ZsType.fsSm).copyWith(color: metaColor)),
+      ],
+    );
+  }
+}
+
+/// The section [child]: its height follows [open] on `--dur-expand`, its opacity on `--dur-panel`; hidden from
+/// VoiceOver and focus while closed.
+class _DisclosureBody extends StatelessWidget {
+  const _DisclosureBody({required this.open, required this.motion, required this.child});
+
+  final bool open;
+  final ZsMotion motion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    excluding: !open,
+    child: ZsLerpBuilder<double>(
+      value: open ? 1 : 0,
+      lerp: (a, b, t) => a + (b - a) * t,
+      duration: motion.durPanel,
+      curve: motion.easeState,
+      builder: (context, opacity, child) => Opacity(opacity: opacity, child: child),
+      child: ZsLerpBuilder<double>(
+        value: open ? 1 : 0,
+        lerp: (a, b, t) => a + (b - a) * t,
+        duration: motion.durExpand,
+        curve: motion.easeGlide,
+        builder: (context, height, child) => ClipRect(
+          child: Align(alignment: Alignment.topCenter, heightFactor: height, child: child),
+        ),
+        child: ExcludeFocus(excluding: !open, child: child),
+      ),
+    ),
+  );
 }

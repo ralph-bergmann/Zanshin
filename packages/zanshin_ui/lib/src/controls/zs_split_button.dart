@@ -109,7 +109,6 @@ class _SplitShape extends StatelessWidget {
   Widget build(BuildContext context) {
     final String label = button.label;
     final String? disabledReason = button.disabledReason;
-    final String? menuDisabledReason = button.menuDisabledReason;
     final String? identifier = button.identifier;
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
@@ -117,17 +116,7 @@ class _SplitShape extends StatelessWidget {
     final primary = button.variant == ZsButtonVariant.primary;
     final bool contrast = ZsAppearance.of(context).increasedContrast;
     final double radius = small ? 8 : metrics.radiusBtn;
-    final ZsButtonLook rest = primary
-        ? (
-            fillA: colors.primaryFillA,
-            fillB: colors.primaryFillB,
-            ring: colors.primaryRing,
-            edge: zsButtonClear,
-            text: colors.text,
-            icon: colors.primaryIcon,
-          )
-        : zsButtonFlat(colors.flHover, colors.textMuted, edge: contrast ? colors.borderStrong : zsButtonClear);
-    final String more = zsStrings(context).splitButtonMore(label);
+    final ZsButtonLook rest = _splitRestLook(colors, primary: primary, contrast: contrast);
     Widget labelPart = _SplitPart(
       button: button,
       leading: true,
@@ -142,19 +131,6 @@ class _SplitShape extends StatelessWidget {
     if (tip != null) {
       labelPart = ZsTooltip(message: tip, cmd: button.cmd, child: labelPart);
     }
-    Widget chevron = _SplitPart(
-      button: button,
-      leading: false,
-      radius: radius,
-      onActivate: menuDisabledReason == null ? controller.open : null,
-      disabledReason: menuDisabledReason,
-      semanticLabel: more,
-      identifier: identifier == null ? null : '$identifier-more',
-      states: button.menuStatesController,
-    );
-    if (menuDisabledReason == null) {
-      chevron = ZsTooltip(message: more, child: chevron);
-    }
     final Color gold = colors.gold;
     return CustomPaint(
       painter: ZsButtonLookPainter(rest, radius),
@@ -165,21 +141,68 @@ class _SplitShape extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             labelPart,
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 7),
-              child: SizedBox(
-                width: 1,
-                child: ColoredBox(
-                  color: primary ? gold.withValues(alpha: gold.a * .45) : colors.flBorder,
-                ),
-              ),
-            ),
-            chevron,
+            _SplitDivider(color: primary ? gold.withValues(alpha: gold.a * .45) : colors.flBorder),
+            _SplitChevron(button: button, controller: controller, radius: radius),
           ],
         ),
       ),
     );
   }
+}
+
+/// [button]'s chevron part, which opens [controller]'s menu, with its "More … actions" tooltip while enabled.
+class _SplitChevron extends StatelessWidget {
+  const _SplitChevron({required this.button, required this.controller, required this.radius});
+
+  final ZsSplitButton button;
+  final ZsMenuController controller;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? menuDisabledReason = button.menuDisabledReason;
+    final String? identifier = button.identifier;
+    final String more = zsStrings(context).splitButtonMore(button.label);
+    final Widget chevron = _SplitPart(
+      button: button,
+      leading: false,
+      radius: radius,
+      onActivate: menuDisabledReason == null ? controller.open : null,
+      disabledReason: menuDisabledReason,
+      semanticLabel: more,
+      identifier: identifier == null ? null : '$identifier-more',
+      states: button.menuStatesController,
+    );
+    return menuDisabledReason == null ? ZsTooltip(message: more, child: chevron) : chevron;
+  }
+}
+
+/// A split button's rest fill and ring: the gold primary, or the quiet `--fl-hover` with its contrast edge.
+ZsButtonLook _splitRestLook(ZsColors colors, {required bool primary, required bool contrast}) => primary
+    ? (
+        fillA: colors.primaryFillA,
+        fillB: colors.primaryFillB,
+        ring: colors.primaryRing,
+        edge: zsButtonClear,
+        text: colors.text,
+        icon: colors.primaryIcon,
+      )
+    : zsButtonFlat(colors.flHover, colors.textMuted, edge: contrast ? colors.borderStrong : zsButtonClear);
+
+/// The 1 px divider between a split button's parts, inset 7 top and bottom.
+class _SplitDivider extends StatelessWidget {
+  const _SplitDivider({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: SizedBox(
+      width: 1,
+      child: ColoredBox(color: color),
+    ),
+  );
 }
 
 /// One part of [button]: its own control, painting its half's hover and press step over the shape; the [leading] part
@@ -217,55 +240,98 @@ class _SplitPart extends StatelessWidget {
     // side; give ZsFocusRing per-corner radii if that shows.
     ring: ZsRingPlacement.inside,
     ringRadius: radius,
-    builder: (context, status) {
-      final ZsColors colors = ZsColors.of(context);
-      final Color gold = colors.gold;
-      final ZsMotion motion = ZsMotion.of(context);
-      final primary = button.variant == ZsButtonVariant.primary;
-      final small = button.size == ZsSplitButtonSize.sm;
-      final bool lit = status.hovered || status.pressed;
-      final Color fill = primary
-          ? (status.pressed
-                ? gold.withValues(alpha: gold.a * .28)
-                : (status.hovered ? gold.withValues(alpha: gold.a * .16) : zsButtonClear))
-          : (status.pressed ? colors.flPress : (status.hovered ? colors.flOn : zsButtonClear));
-      return ZsLerpBuilder<ZsButtonLook>(
-        value: zsButtonFlat(fill, primary || lit ? colors.text : colors.textMuted),
-        lerp: lerpZsButtonLook,
-        duration: status.pressed ? motion.durInstant : motion.durHover,
-        curve: motion.easeState,
-        builder: (context, look, _) {
-          final Color color = look.text;
-          return CustomPaint(
-            painter: _HalfPainter(look.fillA, radius, leading: leading),
-            child: leading
-                ? Padding(
-                    padding: EdgeInsets.symmetric(horizontal: small ? 10 : 12),
-                    child: Center(
-                      widthFactor: 1,
-                      child: Text(
-                        button.label,
-                        style: ZsType.control.copyWith(color: color, fontSize: small ? ZsType.fsMd : null),
-                        softWrap: false,
-                      ),
-                    ),
-                  )
-                : Padding(
-                    padding: EdgeInsets.symmetric(horizontal: small ? 6 : 7),
-                    child: Center(
-                      widthFactor: 1,
-                      child: ZanshinIcon(
-                        ZI.chevronDown,
-                        size: ZsIconSize.sm,
-                        color: primary ? gold : color.withValues(alpha: color.a * .8),
-                      ),
-                    ),
-                  ),
-          );
-        },
-      );
-    },
+    builder: (context, status) => _SplitPartFace(button: button, leading: leading, radius: radius, status: status),
   );
+}
+
+/// The fill of a split button's part for [status]: quiet `--fl-on` / `--fl-press`, primary gold at 16 % / 28 %.
+Color _splitPartFill(ZsColors colors, ZsControlStatus status, {required bool primary}) {
+  final Color gold = colors.gold;
+  if (primary) {
+    return status.pressed
+        ? gold.withValues(alpha: gold.a * .28)
+        : (status.hovered ? gold.withValues(alpha: gold.a * .16) : zsButtonClear);
+  }
+  return status.pressed ? colors.flPress : (status.hovered ? colors.flOn : zsButtonClear);
+}
+
+/// The face of one part of [button] for [status], fading between its looks.
+class _SplitPartFace extends StatelessWidget {
+  const _SplitPartFace({required this.button, required this.leading, required this.radius, required this.status});
+
+  final ZsSplitButton button;
+  final bool leading;
+  final double radius;
+  final ZsControlStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final primary = button.variant == ZsButtonVariant.primary;
+    final bool lit = status.hovered || status.pressed;
+    return ZsLerpBuilder<ZsButtonLook>(
+      value: zsButtonFlat(
+        _splitPartFill(colors, status, primary: primary),
+        primary || lit ? colors.text : colors.textMuted,
+      ),
+      lerp: lerpZsButtonLook,
+      duration: status.pressed ? motion.durInstant : motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) =>
+          _SplitPartContent(button: button, leading: leading, radius: radius, look: look, gold: colors.gold),
+    );
+  }
+}
+
+/// One part of [button] painted in [look]: the [leading] part's label, or the chevron.
+class _SplitPartContent extends StatelessWidget {
+  const _SplitPartContent({
+    required this.button,
+    required this.leading,
+    required this.radius,
+    required this.look,
+    required this.gold,
+  });
+
+  final ZsSplitButton button;
+  final bool leading;
+  final double radius;
+  final ZsButtonLook look;
+  final Color gold;
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = button.variant == ZsButtonVariant.primary;
+    final small = button.size == ZsSplitButtonSize.sm;
+    final Color color = look.text;
+    return CustomPaint(
+      painter: _HalfPainter(look.fillA, radius, leading: leading),
+      child: leading
+          ? Padding(
+              padding: EdgeInsets.symmetric(horizontal: small ? 10 : 12),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  button.label,
+                  style: ZsType.control.copyWith(color: color, fontSize: small ? ZsType.fsMd : null),
+                  softWrap: false,
+                ),
+              ),
+            )
+          : Padding(
+              padding: EdgeInsets.symmetric(horizontal: small ? 6 : 7),
+              child: Center(
+                widthFactor: 1,
+                child: ZanshinIcon(
+                  ZI.chevronDown,
+                  size: ZsIconSize.sm,
+                  color: primary ? gold : color.withValues(alpha: color.a * .8),
+                ),
+              ),
+            ),
+    );
+  }
 }
 
 /// Fills a split button's part, rounded on its outer side only.

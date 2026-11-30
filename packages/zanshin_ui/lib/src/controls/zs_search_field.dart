@@ -133,25 +133,13 @@ class _SearchFieldBody extends StatelessWidget {
     final ZsSearchField widget = control;
     final Set<WidgetState> forced = zsForcedStatesOf(widget.statesController);
     final ZsColors colors = ZsColors.of(context);
-    final metrics = ZsMetrics.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final appearance = ZsAppearance.of(context);
     final bool inactive = appearance.inactive;
     final FocusNode focus = field.focus;
     final bool hasFocus = focus.hasFocus || forced.contains(WidgetState.focused);
-    final bool focused = hasFocus && !inactive;
     final bool hover = (field.hovered || forced.contains(WidgetState.hovered)) && !inactive;
-    final _SearchLook look = (
-      fill: !focused && hover ? colors.flOn : colors.flHover,
-      border: focused
-          ? colors.accentLine
-          : (appearance.increasedContrast && !inactive ? colors.borderStrong : zsFieldClear),
-      halo: focused ? colors.accentRing : zsFieldClear,
-      placeholder: ZsTextRung.of(colors, hovered: hover).faint,
-    );
-    final bool query = field.controller.text.isNotEmpty;
-    final String? shortcut = widget.shortcutLabel;
-    final TextStyle style = zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: colors.text);
+    final _SearchLook look = _searchLook(colors, appearance, focused: hasFocus && !inactive, hover: hover);
     final String placeholder = widget.placeholder ?? zsStrings(context).searchPlaceholder;
     return Semantics(
       identifier: widget.identifier,
@@ -177,68 +165,143 @@ class _SearchFieldBody extends StatelessWidget {
               lerp: _lerpSearch,
               duration: motion.durHover,
               curve: motion.easeState,
-              builder: (context, look, _) => CustomPaint(
-                painter: ZsWellPainter(
-                  look: (fill: look.fill, border: look.border, halo: look.halo),
-                  radius: metrics.radiusBtn,
-                  halo: metrics.fieldHalo,
-                ),
-                child: SizedBox(
-                  height: metrics.controlMd,
-                  child: Padding(
-                    // `padding:0 5px 0 9px` inside the 1 px edge (DS components/forms/forms.css:61).
-                    padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
-                    child: Row(
-                      spacing: 7,
-                      children: <Widget>[
-                        ExcludeSemantics(
-                          child: ZanshinIcon(ZI.search, size: ZsIconSize.md, color: colors.textDim),
-                        ),
-                        Expanded(
-                          child: Stack(
-                            alignment: AlignmentDirectional.centerStart,
-                            children: <Widget>[
-                              if (!query)
-                                ExcludeSemantics(
-                                  child: Text(
-                                    placeholder,
-                                    style: style.copyWith(color: look.placeholder),
-                                    maxLines: 1,
-                                    softWrap: false,
-                                  ),
-                                ),
-                              Material(
-                                type: MaterialType.transparency,
-                                child: TextField(
-                                  controller: field.controller,
-                                  focusNode: focus,
-                                  undoController: field.undo,
-                                  decoration: null,
-                                  style: style,
-                                  cursorColor: inactive ? zsFieldClear : colors.accentLine,
-                                  onChanged: widget.onChanged,
-                                  contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, field.undo),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (query)
-                          _ClearButton(
-                            onPressed: () =>
-                                field.clearQuery(onChanged: widget.onChanged, onClear: widget.onClear, refocus: true),
-                          )
-                        else if (shortcut != null && !hasFocus)
-                          Padding(padding: const EdgeInsets.only(right: 3), child: ZsKbd(shortcut)),
-                      ],
-                    ),
-                  ),
-                ),
+              builder: (context, look, _) => _SearchWell(
+                field: field,
+                control: widget,
+                look: look,
+                placeholder: placeholder,
+                hasFocus: hasFocus,
+                inactive: inactive,
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The search field's colours: the fill, the edge, the halo and the placeholder.
+_SearchLook _searchLook(ZsColors colors, ZsAppearance appearance, {required bool focused, required bool hover}) => (
+  fill: !focused && hover ? colors.flOn : colors.flHover,
+  border: focused
+      ? colors.accentLine
+      : (appearance.increasedContrast && !appearance.inactive ? colors.borderStrong : zsFieldClear),
+  halo: focused ? colors.accentRing : zsFieldClear,
+  placeholder: ZsTextRung.of(colors, hovered: hover).faint,
+);
+
+/// The field's well in [look]: the search mark, the text and the ✕ or key cap.
+class _SearchWell extends StatelessWidget {
+  const _SearchWell({
+    required this.field,
+    required this.control,
+    required this.look,
+    required this.placeholder,
+    required this.hasFocus,
+    required this.inactive,
+  });
+
+  final ZsFieldController field;
+  final ZsSearchField control;
+  final _SearchLook look;
+  final String placeholder;
+  final bool hasFocus;
+  final bool inactive;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final bool query = field.controller.text.isNotEmpty;
+    final String? shortcut = control.shortcutLabel;
+    return CustomPaint(
+      painter: ZsWellPainter(
+        look: (fill: look.fill, border: look.border, halo: look.halo),
+        radius: metrics.radiusBtn,
+        halo: metrics.fieldHalo,
+      ),
+      child: SizedBox(
+        height: metrics.controlMd,
+        child: Padding(
+          // `padding:0 5px 0 9px` inside the 1 px edge (DS components/forms/forms.css:61).
+          padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+          child: Row(
+            spacing: 7,
+            children: <Widget>[
+              ExcludeSemantics(
+                child: ZanshinIcon(ZI.search, size: ZsIconSize.md, color: colors.textDim),
+              ),
+              Expanded(
+                child: _SearchInput(
+                  field: field,
+                  onChanged: control.onChanged,
+                  placeholder: placeholder,
+                  query: query,
+                  placeholderColor: look.placeholder,
+                  inactive: inactive,
+                ),
+              ),
+              if (query)
+                _ClearButton(
+                  onPressed: () =>
+                      field.clearQuery(onChanged: control.onChanged, onClear: control.onClear, refocus: true),
+                )
+              else if (shortcut != null && !hasFocus)
+                Padding(padding: const EdgeInsets.only(right: 3), child: ZsKbd(shortcut)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The query's text field, with the [placeholder] under it while there is no query.
+class _SearchInput extends StatelessWidget {
+  const _SearchInput({
+    required this.field,
+    required this.onChanged,
+    required this.placeholder,
+    required this.query,
+    required this.placeholderColor,
+    required this.inactive,
+  });
+
+  final ZsFieldController field;
+  final ValueChanged<String>? onChanged;
+  final String placeholder;
+
+  /// Whether the field holds a query, which hides the [placeholder].
+  final bool query;
+  final Color placeholderColor;
+  final bool inactive;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle style = zsSans(ZsType.fsControl, height: ZsType.lhSnug).copyWith(color: colors.text);
+    return Stack(
+      alignment: AlignmentDirectional.centerStart,
+      children: <Widget>[
+        if (!query)
+          ExcludeSemantics(
+            child: Text(placeholder, style: style.copyWith(color: placeholderColor), maxLines: 1, softWrap: false),
+          ),
+        Material(
+          type: MaterialType.transparency,
+          child: TextField(
+            controller: field.controller,
+            focusNode: field.focus,
+            undoController: field.undo,
+            decoration: null,
+            style: style,
+            cursorColor: inactive ? zsFieldClear : colors.accentLine,
+            onChanged: onChanged,
+            contextMenuBuilder: (context, state) => zsTextContextMenu(context, state, field.undo),
+          ),
+        ),
+      ],
     );
   }
 }

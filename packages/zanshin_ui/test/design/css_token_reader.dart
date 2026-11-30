@@ -164,23 +164,11 @@ class CssTokenSheet {
     return true;
   }
 
-  /// The rules in import order.
-  final List<CssRule> rules;
-
-  /// Every custom property [appearance] resolves to, as raw text after `var()` and `calc()`.
-  Map<String, String> resolveRaw(ZsAppearance appearance) {
+  /// The cascade's winning declaration for every custom property [appearance] sets, with its rank.
+  static Map<String, (List<int>, CssDeclaration)> _winners(List<CssRule> rules, ZsAppearance appearance) {
     final best = <String, (List<int>, CssDeclaration)>{};
-    for (final CssRule rule in rules) {
-      if (rule.media != null) {
-        continue;
-      }
-      int? specificity;
-      for (final CssAlternative alternative in rule.alternatives) {
-        if (_matches(alternative.conditions, appearance) &&
-            (specificity == null || alternative.specificity > specificity)) {
-          specificity = alternative.specificity;
-        }
-      }
+    for (final rule in rules) {
+      final int? specificity = rule.media == null ? _specificity(rule, appearance) : null;
       if (specificity == null) {
         continue;
       }
@@ -192,29 +180,59 @@ class CssTokenSheet {
         }
       }
     }
-    final resolved = <String, String>{};
-    String resolve(String name, List<String> stack) {
-      if (resolved[name] case final String value) {
-        return value;
-      }
-      if (stack.contains(name)) {
-        throw FormatException('var() cycle through $name');
-      }
-      final (List<int>, CssDeclaration)? entry = best[name];
-      if (entry == null) {
-        throw FormatException('var($name) is not declared');
-      }
-      final String value = _evaluateCalc(
-        entry.$2.value.replaceAllMapped(RegExp(r'var\((--[\w-]+)\)'), (m) => resolve(m.group(1)!, [...stack, name])),
-      );
-      if (value.contains('var(')) {
-        throw FormatException('unsupported var() in $name: $value');
-      }
-      return resolved[name] = value;
-    }
+    return best;
+  }
 
+  /// The largest specificity of [rule]'s alternatives that match [appearance], or null when none does.
+  static int? _specificity(CssRule rule, ZsAppearance appearance) {
+    int? specificity;
+    for (final CssAlternative alternative in rule.alternatives) {
+      if (_matches(alternative.conditions, appearance) &&
+          (specificity == null || alternative.specificity > specificity)) {
+        specificity = alternative.specificity;
+      }
+    }
+    return specificity;
+  }
+
+  /// Resolves the custom property [name] against [best] into [resolved], following `var()` through [stack].
+  static String _resolveVar(
+    String name,
+    List<String> stack,
+    Map<String, (List<int>, CssDeclaration)> best,
+    Map<String, String> resolved,
+  ) {
+    if (resolved[name] case final String value) {
+      return value;
+    }
+    if (stack.contains(name)) {
+      throw FormatException('var() cycle through $name');
+    }
+    final (List<int>, CssDeclaration)? entry = best[name];
+    if (entry == null) {
+      throw FormatException('var($name) is not declared');
+    }
+    final String value = _evaluateCalc(
+      entry.$2.value.replaceAllMapped(
+        RegExp(r'var\((--[\w-]+)\)'),
+        (m) => _resolveVar(m.group(1)!, [...stack, name], best, resolved),
+      ),
+    );
+    if (value.contains('var(')) {
+      throw FormatException('unsupported var() in $name: $value');
+    }
+    return resolved[name] = value;
+  }
+
+  /// The rules in import order.
+  final List<CssRule> rules;
+
+  /// Every custom property [appearance] resolves to, as raw text after `var()` and `calc()`.
+  Map<String, String> resolveRaw(ZsAppearance appearance) {
+    final Map<String, (List<int>, CssDeclaration)> best = _winners(rules, appearance);
+    final resolved = <String, String>{};
     for (final String name in best.keys) {
-      resolve(name, const <String>[]);
+      _resolveVar(name, const <String>[], best, resolved);
     }
     return resolved;
   }
@@ -240,27 +258,39 @@ class CssTokenSheet {
         drift.add('${rule.file}:${rule.line}: unknown @media feature $media');
         continue;
       }
-      final twinKey = <String>{
-        for (final CssAlternative alternative in rule.alternatives)
-          CssAlternative(<String, String?>{...alternative.conditions, feature.$1: feature.$2}, 0).key,
-      };
-      CssRule? twin;
-      for (final CssRule candidate in rules) {
-        if (candidate.media == null &&
-            candidate.alternatives.map((a) => a.key).toSet().containsAll(twinKey) &&
-            twinKey.containsAll(candidate.alternatives.map((a) => a.key))) {
-          twin = candidate;
-        }
+      drift.addAll(_driftFromTwin(rule, _twinOf(rule, feature), media));
+    }
+    return drift;
+  }
+
+  /// The attribute rule [rule] mirrors under the media [feature], or null when there is none.
+  CssRule? _twinOf(CssRule rule, (String, String) feature) {
+    final twinKey = <String>{
+      for (final CssAlternative alternative in rule.alternatives)
+        CssAlternative(<String, String?>{...alternative.conditions, feature.$1: feature.$2}, 0).key,
+    };
+    CssRule? twin;
+    for (final CssRule candidate in rules) {
+      if (candidate.media == null &&
+          candidate.alternatives.map((a) => a.key).toSet().containsAll(twinKey) &&
+          twinKey.containsAll(candidate.alternatives.map((a) => a.key))) {
+        twin = candidate;
       }
-      final Map<String, String> copy = _declarations(rule);
-      final Map<String, String> original = twin == null ? const <String, String>{} : _declarations(twin);
-      for (final name in <String>{...copy.keys, ...original.keys}) {
-        if (copy[name] != original[name]) {
-          drift.add(
-            '$name (${rule.file}:${rule.line}, @media $media): the @media copy says ${copy[name] ?? 'nothing'}, '
-            'its attribute twin ${original[name] ?? 'nothing'}',
-          );
-        }
+    }
+    return twin;
+  }
+
+  /// One message per declaration of the `@media` [rule] and its [twin] that differ.
+  List<String> _driftFromTwin(CssRule rule, CssRule? twin, String media) {
+    final Map<String, String> copy = _declarations(rule);
+    final Map<String, String> original = twin == null ? const <String, String>{} : _declarations(twin);
+    final drift = <String>[];
+    for (final name in <String>{...copy.keys, ...original.keys}) {
+      if (copy[name] != original[name]) {
+        drift.add(
+          '$name (${rule.file}:${rule.line}, @media $media): the @media copy says ${copy[name] ?? 'nothing'}, '
+          'its attribute twin ${original[name] ?? 'nothing'}',
+        );
       }
     }
     return drift;
@@ -277,11 +307,7 @@ Object? parseCssValue(String name, String value) {
     return _stack(v);
   }
   if (name.startsWith('--type-')) {
-    final RegExpMatch? m = RegExp(r'^(\d+)\s+([\d.]+)px/([\d.]+)\s+(.+)$').firstMatch(v);
-    if (m == null) {
-      throw FormatException('unparsed type role $name: $v');
-    }
-    return (int.parse(m.group(1)!), double.parse(m.group(2)!), double.parse(m.group(3)!), _stack(m.group(4)!));
+    return _typeRole(name, v);
   }
   if (v == 'none') {
     return null;
@@ -303,19 +329,10 @@ Object? parseCssValue(String name, String value) {
   if (_isColor(v)) {
     return _color(v);
   }
-  if (v.contains(' ') && (v.contains('rgba(') || v.contains('#') || v.contains('transparent'))) {
+  if (_isShadow(v)) {
     return ZsShadowStack(<ZsShadow>[for (final String part in _splitTop(v, ',')) _shadow(part)]);
   }
-  final RegExpMatch? number = RegExp(r'^(-?[\d.]+)(px|ms|em|%)?$').firstMatch(v);
-  if (number == null) {
-    throw FormatException('unparsed value $name: $v');
-  }
-  final String digits = number.group(1)!;
-  return switch (number.group(2)) {
-    'ms' => Duration(milliseconds: int.parse(digits)),
-    'px' || 'em' || '%' => double.parse(digits),
-    _ => digits.contains('.') ? double.parse(digits) : int.parse(digits),
-  };
+  return _number(name, v);
 }
 
 /// Compares the DS's resolved tokens [css] with the token layer's [app] for one appearance; every message names the
@@ -341,6 +358,33 @@ String appearanceLabel(ZsAppearance appearance) => <String>[
   if (appearance.fullScreen) 'full screen',
   if (appearance.density != ZsDensity.compact) appearance.density.name,
 ].join(', ');
+
+/// The type role [v] of the token [name] as `(weight, size, line height, stack)`.
+(int, double, double, String) _typeRole(String name, String v) {
+  final RegExpMatch? m = RegExp(r'^(\d+)\s+([\d.]+)px/([\d.]+)\s+(.+)$').firstMatch(v);
+  if (m == null) {
+    throw FormatException('unparsed type role $name: $v');
+  }
+  return (int.parse(m.group(1)!), double.parse(m.group(2)!), double.parse(m.group(3)!), _stack(m.group(4)!));
+}
+
+/// Whether [v] is a shadow list: lengths with a colour.
+bool _isShadow(String v) => v.contains(' ') && (v.contains('rgba(') || v.contains('#') || v.contains('transparent'));
+
+/// The number [v] of the token [name]: a [Duration] for ms, a double for a length, em or percentage, else an int or a
+/// double.
+Object _number(String name, String v) {
+  final RegExpMatch? number = RegExp(r'^(-?[\d.]+)(px|ms|em|%)?$').firstMatch(v);
+  if (number == null) {
+    throw FormatException('unparsed value $name: $v');
+  }
+  final String digits = number.group(1)!;
+  return switch (number.group(2)) {
+    'ms' => Duration(milliseconds: int.parse(digits)),
+    'px' || 'em' || '%' => double.parse(digits),
+    _ => digits.contains('.') ? double.parse(digits) : int.parse(digits),
+  };
+}
 
 /// [text] with every comment replaced by spaces, so line numbers stay.
 String _stripComments(String text) => text.replaceAllMapped(
@@ -384,68 +428,8 @@ int _closing(String text, int open, String openChar, String closeChar) {
   throw FormatException('unbalanced $openChar at $open');
 }
 
-List<CssRule> _parseFile(String file, int fileIndex, String raw) {
-  final String text = _stripComments(raw);
-  final rules = <CssRule>[];
-  void parseBlock(int start, int end, String? media) {
-    var i = start;
-    while (i < end) {
-      while (i < end && text[i].trim().isEmpty) {
-        i++;
-      }
-      if (i >= end) {
-        return;
-      }
-      if (text.startsWith('@media', i)) {
-        final int open = text.indexOf('{', i);
-        final int close = _closing(text, open, '{', '}');
-        final String feature = text.substring(i + 6, open).replaceAll(RegExp(r'[\s()]'), '');
-        parseBlock(open + 1, close, feature);
-        i = close + 1;
-        continue;
-      }
-      final int open = text.indexOf('{', i);
-      final int close = text.indexOf('}', open);
-      final String selector = text.substring(i, open).trim();
-      final String body = text.substring(open + 1, close);
-      final declarations = <CssDeclaration>[];
-      int offset = open + 1;
-      for (final String part in _splitTop(body, ';')) {
-        final String trimmed = part.trim();
-        if (trimmed.startsWith('--')) {
-          final int colon = trimmed.indexOf(':');
-          declarations.add(
-            CssDeclaration(
-              trimmed.substring(0, colon).trim(),
-              trimmed.substring(colon + 1).trim(),
-              _lineOf(text, offset + part.indexOf('--')),
-              declarations.length,
-            ),
-          );
-        }
-        offset += part.length + 1;
-      }
-      if (declarations.isNotEmpty) {
-        rules.add(
-          CssRule(
-            file: file,
-            fileIndex: fileIndex,
-            line: _lineOf(text, i),
-            alternatives: <CssAlternative>[
-              for (final String alternative in _splitTop(selector, ',')) ..._parseCompound(alternative),
-            ],
-            declarations: declarations,
-            media: media,
-          ),
-        );
-      }
-      i = close + 1;
-    }
-  }
-
-  parseBlock(0, text.length, null);
-  return rules;
-}
+List<CssRule> _parseFile(String file, int fileIndex, String raw) =>
+    _CssFileParser(file, fileIndex, _stripComments(raw)).parse();
 
 /// The alternatives one compound selector stands for; none when it can never match one element.
 List<CssAlternative> _parseCompound(String source) {
@@ -461,37 +445,11 @@ List<CssAlternative> _parseCompound(String source) {
       i += 5;
     } else if (text[i] == '[') {
       final int close = text.indexOf(']', i);
-      final String body = text.substring(i + 1, close);
-      final int eq = body.indexOf('=');
-      final String attribute = eq < 0 ? body : body.substring(0, eq);
-      final String? value = eq < 0 ? null : body.substring(eq + 1).replaceAll('"', '').replaceAll("'", '');
-      final String? condition = _attributes[attribute];
-      if (condition == null) {
-        throw FormatException('unsupported attribute $attribute in "$source"');
-      }
-      alternatives = [
-        for (final (c, s) in alternatives) (<String, String?>{...c, condition: value}, s + 1),
-      ];
+      alternatives = _withAttribute(alternatives, text.substring(i + 1, close), source);
       i = close + 1;
     } else if (text.startsWith(':is(', i)) {
       final int close = _closing(text, i + 3, '(', ')');
-      final List<List<CssAlternative>> arguments = [
-        for (final String argument in _splitTop(text.substring(i + 4, close), ',')) _parseCompound(argument),
-      ];
-      var argumentSpecificity = 0;
-      for (final argument in arguments) {
-        for (final alternative in argument) {
-          if (alternative.specificity > argumentSpecificity) {
-            argumentSpecificity = alternative.specificity;
-          }
-        }
-      }
-      alternatives = [
-        for (final (c, s) in alternatives)
-          for (final List<CssAlternative> argument in arguments)
-            for (final CssAlternative alternative in argument)
-              (<String, String?>{...c, ...alternative.conditions}, s + argumentSpecificity),
-      ];
+      alternatives = _withIs(alternatives, text.substring(i + 4, close));
       i = close + 1;
     } else {
       throw FormatException('unsupported selector "${text.substring(i)}" in "$source"');
@@ -503,6 +461,52 @@ List<CssAlternative> _parseCompound(String source) {
   ];
 }
 
+/// [alternatives] each with the attribute selector [body] (`data-theme="night"`) of the compound [source] added.
+List<(Map<String, String?>, int)> _withAttribute(
+  List<(Map<String, String?>, int)> alternatives,
+  String body,
+  String source,
+) {
+  final int eq = body.indexOf('=');
+  final String attribute = eq < 0 ? body : body.substring(0, eq);
+  final String? value = eq < 0 ? null : body.substring(eq + 1).replaceAll('"', '').replaceAll("'", '');
+  final String? condition = _attributes[attribute];
+  if (condition == null) {
+    throw FormatException('unsupported attribute $attribute in "$source"');
+  }
+  return [
+    for (final (c, s) in alternatives) (<String, String?>{...c, condition: value}, s + 1),
+  ];
+}
+
+/// [alternatives] crossed with every alternative of the `:is()` argument list [inner], which adds its largest
+/// argument's specificity.
+List<(Map<String, String?>, int)> _withIs(List<(Map<String, String?>, int)> alternatives, String inner) {
+  final List<List<CssAlternative>> arguments = [
+    for (final String argument in _splitTop(inner, ',')) _parseCompound(argument),
+  ];
+  final int argumentSpecificity = _largestSpecificity(arguments);
+  return [
+    for (final (c, s) in alternatives)
+      for (final List<CssAlternative> argument in arguments)
+        for (final CssAlternative alternative in argument)
+          (<String, String?>{...c, ...alternative.conditions}, s + argumentSpecificity),
+  ];
+}
+
+/// The largest specificity among [arguments]' alternatives, 0 for none.
+int _largestSpecificity(List<List<CssAlternative>> arguments) {
+  var argumentSpecificity = 0;
+  for (final argument in arguments) {
+    for (final alternative in argument) {
+      if (alternative.specificity > argumentSpecificity) {
+        argumentSpecificity = alternative.specificity;
+      }
+    }
+  }
+  return argumentSpecificity;
+}
+
 /// Evaluates every `calc()` in [value] (+, −, ×, / over px lengths and plain numbers) to `<n>px`.
 String _evaluateCalc(String value) {
   if (!value.startsWith('calc(')) {
@@ -512,39 +516,49 @@ String _evaluateCalc(String value) {
       .allMatches(value.substring(4))
       .map((m) => m.group(0)!)
       .toList();
-  var position = 0;
+  final double result = _CalcParser(tokens).expression();
+  return '${result == result.roundToDouble() ? result.toInt() : result}px';
+}
+
+/// A recursive-descent reader of one `calc()` expression's [tokens].
+class _CalcParser {
+  _CalcParser(this.tokens);
+
+  final List<String> tokens;
+  var _position = 0;
+
+  /// A sum or difference of terms.
   double expression() {
-    double term() {
-      double factor() {
-        final String token = tokens[position++];
-        if (token == '(') {
-          final double inner = expression();
-          position++; // ')'
-          return inner;
-        }
-        return double.parse(token.replaceAll('px', ''));
-      }
-
-      double result = factor();
-      while (position < tokens.length && (tokens[position] == '*' || tokens[position] == '/')) {
-        final String operator = tokens[position++];
-        final double right = factor();
-        result = operator == '*' ? result * right : result / right;
-      }
-      return result;
-    }
-
-    double result = term();
-    while (position < tokens.length && (tokens[position] == '+' || tokens[position] == '-')) {
-      final String operator = tokens[position++];
-      final double right = term();
+    double result = _term();
+    while (_position < tokens.length && (tokens[_position] == '+' || tokens[_position] == '-')) {
+      final String operator = tokens[_position++];
+      final double right = _term();
       result = operator == '+' ? result + right : result - right;
     }
     return result;
   }
 
-  final double result = expression();
-  return '${result == result.roundToDouble() ? result.toInt() : result}px';
+  /// A product or quotient of factors.
+  double _term() {
+    double result = _factor();
+    while (_position < tokens.length && (tokens[_position] == '*' || tokens[_position] == '/')) {
+      final String operator = tokens[_position++];
+      final double right = _factor();
+      result = operator == '*' ? result * right : result / right;
+    }
+    return result;
+  }
+
+  /// A number or a parenthesized expression.
+  double _factor() {
+    final String token = tokens[_position++];
+    if (token == '(') {
+      final double inner = expression();
+      _position++; // ')'
+      return inner;
+    }
+    return double.parse(token.replaceAll('px', ''));
+  }
 }
 
 String _stack(String value) => _splitTop(value, ',').map((f) => f.trim().replaceAll('"', '')).join(', ');
@@ -624,6 +638,90 @@ Object _gradient(String value) {
     ),
     linear: _linear(layers[1]),
   );
+}
+
+/// The rules of one token file's comment-free [text], `@media` blocks included.
+class _CssFileParser {
+  _CssFileParser(this.file, this.fileIndex, this.text);
+
+  final String file;
+  final int fileIndex;
+  final String text;
+  final _rules = <CssRule>[];
+
+  /// Parses the whole file.
+  List<CssRule> parse() {
+    _parseBlock(0, text.length, null);
+    return _rules;
+  }
+
+  /// Parses the rules from [start] to [end], inside the `@media` feature [media] or at the top.
+  void _parseBlock(int start, int end, String? media) {
+    var i = start;
+    while (i < end) {
+      while (i < end && text[i].trim().isEmpty) {
+        i++;
+      }
+      if (i >= end) {
+        return;
+      }
+      if (text.startsWith('@media', i)) {
+        final int open = text.indexOf('{', i);
+        final int close = _closing(text, open, '{', '}');
+        final String feature = text.substring(i + 6, open).replaceAll(RegExp(r'[\s()]'), '');
+        _parseBlock(open + 1, close, feature);
+        i = close + 1;
+        continue;
+      }
+      i = _parseRule(i, media);
+    }
+  }
+
+  /// Parses the rule whose selector starts at [i] and returns the position after it.
+  int _parseRule(int i, String? media) {
+    final int open = text.indexOf('{', i);
+    final int close = text.indexOf('}', open);
+    final String selector = text.substring(i, open).trim();
+    final List<CssDeclaration> declarations = _declarationsIn(open, close);
+    if (declarations.isNotEmpty) {
+      _rules.add(
+        CssRule(
+          file: file,
+          fileIndex: fileIndex,
+          line: _lineOf(text, i),
+          alternatives: <CssAlternative>[
+            for (final String alternative in _splitTop(selector, ',')) ..._parseCompound(alternative),
+          ],
+          declarations: declarations,
+          media: media,
+        ),
+      );
+    }
+    return close + 1;
+  }
+
+  /// The custom properties of the rule body between the braces at [open] and [close].
+  List<CssDeclaration> _declarationsIn(int open, int close) {
+    final String body = text.substring(open + 1, close);
+    final declarations = <CssDeclaration>[];
+    int offset = open + 1;
+    for (final String part in _splitTop(body, ';')) {
+      final String trimmed = part.trim();
+      if (trimmed.startsWith('--')) {
+        final int colon = trimmed.indexOf(':');
+        declarations.add(
+          CssDeclaration(
+            trimmed.substring(0, colon).trim(),
+            trimmed.substring(colon + 1).trim(),
+            _lineOf(text, offset + part.indexOf('--')),
+            declarations.length,
+          ),
+        );
+      }
+      offset += part.length + 1;
+    }
+    return declarations;
+  }
 }
 
 /// A colour as CSS writes it; anything else as itself.

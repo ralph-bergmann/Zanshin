@@ -334,29 +334,43 @@ List<String> _lintSvg(String name, String xml) {
       for (final RegExpMatch a in RegExp(r'([\w:-]+)="([^"]*)"').allMatches(element.group(2)!))
         a.group(1)!: a.group(2)!,
     };
-    for (final MapEntry<String, String>(key: attribute, :value) in attributes.entries) {
-      if (const <String>{'class', 'style', 'id', 'transform', 'filter'}.contains(attribute)) {
-        problems.add('$name: <$tag $attribute>');
-      }
-      if (const <String>{'fill', 'stroke', 'color', 'stop-color'}.contains(attribute) &&
-          value != 'currentColor' &&
-          value != 'none') {
-        problems.add('$name: <$tag $attribute="$value">, only currentColor or none');
-      }
-      if (!attribute.startsWith('xmlns') && RegExp(r'\d*\.\d{3,}').hasMatch(value)) {
-        problems.add('$name: <$tag $attribute> has more than 2 decimals');
-      }
-    }
+    problems.addAll(_attributeProblems(name, tag, attributes));
     if (tag == 'rect') {
-      final double width = double.tryParse(attributes['width'] ?? '') ?? 0;
-      final double height = double.tryParse(attributes['height'] ?? '') ?? 0;
-      final double half = width < height ? width / 2 : height / 2;
-      for (final radius in const <String>['rx', 'ry']) {
-        final double? value = double.tryParse(attributes[radius] ?? '');
-        if (value != null && value > half) {
-          problems.add('$name: <rect $radius="$value"> is more than half the shorter side ($half)');
-        }
-      }
+      problems.addAll(_rectProblems(name, attributes));
+    }
+  }
+  return problems;
+}
+
+/// The attributes of the element [tag] in the file [name] that the icon rules forbid.
+List<String> _attributeProblems(String name, String tag, Map<String, String> attributes) {
+  final problems = <String>[];
+  for (final MapEntry<String, String>(key: attribute, :value) in attributes.entries) {
+    if (const <String>{'class', 'style', 'id', 'transform', 'filter'}.contains(attribute)) {
+      problems.add('$name: <$tag $attribute>');
+    }
+    if (const <String>{'fill', 'stroke', 'color', 'stop-color'}.contains(attribute) &&
+        value != 'currentColor' &&
+        value != 'none') {
+      problems.add('$name: <$tag $attribute="$value">, only currentColor or none');
+    }
+    if (!attribute.startsWith('xmlns') && RegExp(r'\d*\.\d{3,}').hasMatch(value)) {
+      problems.add('$name: <$tag $attribute> has more than 2 decimals');
+    }
+  }
+  return problems;
+}
+
+/// The corner radii of a `<rect>` in the file [name] that exceed half its shorter side.
+List<String> _rectProblems(String name, Map<String, String> attributes) {
+  final problems = <String>[];
+  final double width = double.tryParse(attributes['width'] ?? '') ?? 0;
+  final double height = double.tryParse(attributes['height'] ?? '') ?? 0;
+  final double half = width < height ? width / 2 : height / 2;
+  for (final radius in const <String>['rx', 'ry']) {
+    final double? value = double.tryParse(attributes[radius] ?? '');
+    if (value != null && value > half) {
+      problems.add('$name: <rect $radius="$value"> is more than half the shorter side ($half)');
     }
   }
   return problems;

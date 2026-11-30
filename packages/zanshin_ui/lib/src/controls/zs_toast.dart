@@ -142,7 +142,6 @@ class _ZsToastState extends State<ZsToast> {
   Widget build(BuildContext context) {
     final ZsToastTone tone = widget.tone;
     final InlineSpan message = widget.message;
-    final List<ZsToastAction> actions = widget.actions;
     final metrics = ZsMetrics.of(context);
     final ZsColors colors = ZsColors.of(context);
     final String? glyph = switch (tone) {
@@ -150,40 +149,6 @@ class _ZsToastState extends State<ZsToast> {
       ZsToastTone.warn => ZI.conflict,
       ZsToastTone.error => ZI.alert,
     };
-    final String? hover = widget.tooltip;
-    Widget text = Text.rich(
-      message,
-      style: ZsType.control.copyWith(color: colors.text),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-    );
-    if (hover != null) {
-      text = ZsTooltip(message: hover, placement: ZsTooltipPlacement.above, mono: widget.tooltipMono, child: text);
-    }
-    final Widget row = Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: <Widget>[
-        if (glyph != null)
-          ZanshinIcon(glyph, size: ZsIconSize.md, color: tone == ZsToastTone.warn ? colors.warn : colors.rem),
-        Flexible(child: ExcludeSemantics(child: text)),
-        for (final (int i, ZsToastAction action) in actions.indexed)
-          Padding(
-            // `margin-left:4px` (DS components/overlays/overlays.css:17).
-            padding: EdgeInsets.only(left: i == 0 ? 4 : 0),
-            child: _ActionButton(
-              action: action,
-              focusNode: _nodes.node(i, skip: widget.actionFocusSkip),
-            ),
-          ),
-        if (widget.onDismiss case final VoidCallback dismiss)
-          _DismissButton(
-            onPressed: dismiss,
-            focusNode: _nodes.node(actions.length, skip: widget.actionFocusSkip),
-          ),
-      ],
-    );
     return Semantics(
       container: true,
       identifier: widget.identifier,
@@ -209,9 +174,59 @@ class _ZsToastState extends State<ZsToast> {
           },
           // `padding:0 5px 0 15px`; the glyph's `margin-left:-3px` (DS components/overlays/overlays.css:4, :9).
           padding: EdgeInsets.only(left: glyph == null ? 15 : 12, right: 5),
-          child: row,
+          child: _ToastRow(toast: widget, nodes: _nodes, glyph: glyph),
         ),
       ),
+    );
+  }
+}
+
+/// The toast's glyph, message, action buttons and ×, in a row.
+class _ToastRow extends StatelessWidget {
+  const _ToastRow({required this.toast, required this.nodes, required this.glyph});
+
+  final ZsToast toast;
+  final _ToastNodes nodes;
+  final String? glyph;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final List<ZsToastAction> actions = toast.actions;
+    final String? glyph = this.glyph;
+    final String? hover = toast.tooltip;
+    Widget text = Text.rich(
+      toast.message,
+      style: ZsType.control.copyWith(color: colors.text),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (hover != null) {
+      text = ZsTooltip(message: hover, placement: ZsTooltipPlacement.above, mono: toast.tooltipMono, child: text);
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: <Widget>[
+        if (glyph != null)
+          ZanshinIcon(glyph, size: ZsIconSize.md, color: toast.tone == ZsToastTone.warn ? colors.warn : colors.rem),
+        Flexible(child: ExcludeSemantics(child: text)),
+        for (final (int i, ZsToastAction action) in actions.indexed)
+          Padding(
+            // `margin-left:4px` (DS components/overlays/overlays.css:17).
+            padding: EdgeInsets.only(left: i == 0 ? 4 : 0),
+            child: _ActionButton(
+              action: action,
+              focusNode: nodes.node(i, skip: toast.actionFocusSkip),
+            ),
+          ),
+        if (toast.onDismiss case final VoidCallback dismiss)
+          _DismissButton(
+            onPressed: dismiss,
+            focusNode: nodes.node(actions.length, skip: toast.actionFocusSkip),
+          ),
+      ],
     );
   }
 }

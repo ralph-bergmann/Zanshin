@@ -268,83 +268,23 @@ class _SplitBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZsLocalizations strings = zsStrings(context);
-    final double value = drag.value;
-    final double total = divider.total;
     final sideBySide = divider.axis == Axis.horizontal;
-    final ValueChanged<double> onChanged = divider.onChanged;
-    final ValueChanged<double>? onChangeEnd = divider.onChangeEnd;
     final hasOverlay = Overlay.maybeOf(context) != null;
-    void reset() => drag.reset(divider.defaultValue, onChanged, onChangeEnd);
-    void start(DragStartDetails details) => drag.start(details, hasOverlay: hasOverlay);
+    // The box is this band's own, found from this context.
     void update(DragUpdateDetails details) => drag.update(
       details,
       box: context.findRenderObject()! as RenderBox,
       sideBySide: sideBySide,
-      onChanged: onChanged,
+      onChanged: divider.onChanged,
     );
-    void end([Object? _]) => drag.end(onChangeEnd);
-    final LogicalKeyboardKey less = sideBySide ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowUp;
-    final LogicalKeyboardKey more = sideBySide ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown;
-    final shortcuts = <ShortcutActivator, Intent>{
-      SingleActivator(less): VoidCallbackIntent(() => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd)),
-      SingleActivator(more): VoidCallbackIntent(() => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd)),
-      SingleActivator(less, shift: true): VoidCallbackIntent(
-        () => drag.by(-ZsSplitDivider._bigStep, onChanged, onChangeEnd),
-      ),
-      SingleActivator(more, shift: true): VoidCallbackIntent(
-        () => drag.by(ZsSplitDivider._bigStep, onChanged, onChangeEnd),
-      ),
-      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(reset),
-      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(reset),
-    };
     final MouseCursor cursor = sideBySide ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow;
-    Widget band = ZsControlCore(
-      identifier: divider.identifier,
-      statesController: divider.statesController,
-      activateOnKeys: false,
-      activateOnTap: false,
-      shortcuts: shortcuts,
-      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+    Widget band = _BandControl(
+      divider: divider,
+      drag: drag,
+      sideBySide: sideBySide,
+      hasOverlay: hasOverlay,
       cursor: cursor,
-      ring: ZsRingPlacement.inside,
-      ringRadius: 4,
-      semantics: SemanticsProperties(
-        slider: true,
-        label: divider.label,
-        value: _share(strings, value, total),
-        increasedValue: _share(strings, drag.clamp(value + ZsSplitDivider._step), total),
-        decreasedValue: _share(strings, drag.clamp(value - ZsSplitDivider._step), total),
-        onIncrease: () => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd),
-        onDecrease: () => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd),
-      ),
-      builder: (inner, status) {
-        final ZsColors colors = ZsColors.of(inner);
-        final bool active = drag.dragging || status.hovered || status.pressed;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: sideBySide ? start : null,
-          onHorizontalDragUpdate: sideBySide ? update : null,
-          onHorizontalDragEnd: sideBySide ? end : null,
-          onHorizontalDragCancel: sideBySide ? end : null,
-          onVerticalDragStart: sideBySide ? null : start,
-          onVerticalDragUpdate: sideBySide ? null : update,
-          onVerticalDragEnd: sideBySide ? null : end,
-          onVerticalDragCancel: sideBySide ? null : end,
-          onDoubleTap: reset,
-          child: CustomPaint(
-            size: sideBySide ? const Size.fromWidth(ZsSplitDivider.band) : const Size.fromHeight(ZsSplitDivider.band),
-            painter: _DividerPainter(
-              sideBySide: sideBySide,
-              active: active,
-              grip: colors.flBorder,
-              line: colors.accent,
-            ),
-          ),
-        );
-      },
+      onUpdate: update,
     );
     final String? tooltip = divider.tooltip;
     if (tooltip != null) {
@@ -361,6 +301,131 @@ class _SplitBand extends StatelessWidget {
       width: sideBySide ? ZsSplitDivider.band : null,
       height: sideBySide ? null : ZsSplitDivider.band,
       child: band,
+    );
+  }
+}
+
+/// The band as a control: its keys, focus ring and slider semantics.
+class _BandControl extends StatelessWidget {
+  const _BandControl({
+    required this.divider,
+    required this.drag,
+    required this.sideBySide,
+    required this.hasOverlay,
+    required this.cursor,
+    required this.onUpdate,
+  });
+
+  final ZsSplitDivider divider;
+  final _SplitDrag drag;
+  final bool sideBySide;
+  final bool hasOverlay;
+  final MouseCursor cursor;
+  final GestureDragUpdateCallback onUpdate;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueChanged<double> onChanged = divider.onChanged;
+    final ValueChanged<double>? onChangeEnd = divider.onChangeEnd;
+    void reset() => drag.reset(divider.defaultValue, onChanged, onChangeEnd);
+    final LogicalKeyboardKey less = sideBySide ? LogicalKeyboardKey.arrowLeft : LogicalKeyboardKey.arrowUp;
+    final LogicalKeyboardKey more = sideBySide ? LogicalKeyboardKey.arrowRight : LogicalKeyboardKey.arrowDown;
+    final shortcuts = <ShortcutActivator, Intent>{
+      SingleActivator(less): VoidCallbackIntent(() => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd)),
+      SingleActivator(more): VoidCallbackIntent(() => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd)),
+      SingleActivator(less, shift: true): VoidCallbackIntent(
+        () => drag.by(-ZsSplitDivider._bigStep, onChanged, onChangeEnd),
+      ),
+      SingleActivator(more, shift: true): VoidCallbackIntent(
+        () => drag.by(ZsSplitDivider._bigStep, onChanged, onChangeEnd),
+      ),
+      const SingleActivator(LogicalKeyboardKey.enter): VoidCallbackIntent(reset),
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): VoidCallbackIntent(reset),
+    };
+    return ZsControlCore(
+      identifier: divider.identifier,
+      statesController: divider.statesController,
+      activateOnKeys: false,
+      activateOnTap: false,
+      shortcuts: shortcuts,
+      actions: <Type, Action<Intent>>{VoidCallbackIntent: VoidCallbackAction()},
+      cursor: cursor,
+      ring: ZsRingPlacement.inside,
+      ringRadius: 4,
+      semantics: _bandSemantics(zsStrings(context), divider, drag),
+      builder: (inner, status) => _BandGrip(
+        divider: divider,
+        drag: drag,
+        status: status,
+        sideBySide: sideBySide,
+        hasOverlay: hasOverlay,
+        onUpdate: onUpdate,
+        onReset: reset,
+      ),
+    );
+  }
+}
+
+/// The band's slider semantics: its share of [divider]'s total, stepped by the arrow keys' step.
+SemanticsProperties _bandSemantics(ZsLocalizations strings, ZsSplitDivider divider, _SplitDrag drag) {
+  final double value = drag.value;
+  final double total = divider.total;
+  final ValueChanged<double> onChanged = divider.onChanged;
+  final ValueChanged<double>? onChangeEnd = divider.onChangeEnd;
+  return SemanticsProperties(
+    slider: true,
+    label: divider.label,
+    value: _share(strings, value, total),
+    increasedValue: _share(strings, drag.clamp(value + ZsSplitDivider._step), total),
+    decreasedValue: _share(strings, drag.clamp(value - ZsSplitDivider._step), total),
+    onIncrease: () => drag.by(ZsSplitDivider._step, onChanged, onChangeEnd),
+    onDecrease: () => drag.by(-ZsSplitDivider._step, onChanged, onChangeEnd),
+  );
+}
+
+/// The band's drag and double-click gestures over its grip in [status].
+class _BandGrip extends StatelessWidget {
+  const _BandGrip({
+    required this.divider,
+    required this.drag,
+    required this.status,
+    required this.sideBySide,
+    required this.hasOverlay,
+    required this.onUpdate,
+    required this.onReset,
+  });
+
+  final ZsSplitDivider divider;
+  final _SplitDrag drag;
+  final ZsControlStatus status;
+  final bool sideBySide;
+  final bool hasOverlay;
+  final GestureDragUpdateCallback onUpdate;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final bool active = drag.dragging || status.hovered || status.pressed;
+    void start(DragStartDetails details) => drag.start(details, hasOverlay: hasOverlay);
+    void end([Object? _]) => drag.end(divider.onChangeEnd);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      dragStartBehavior: DragStartBehavior.down,
+      onHorizontalDragStart: sideBySide ? start : null,
+      onHorizontalDragUpdate: sideBySide ? onUpdate : null,
+      onHorizontalDragEnd: sideBySide ? end : null,
+      onHorizontalDragCancel: sideBySide ? end : null,
+      onVerticalDragStart: sideBySide ? null : start,
+      onVerticalDragUpdate: sideBySide ? null : onUpdate,
+      onVerticalDragEnd: sideBySide ? null : end,
+      onVerticalDragCancel: sideBySide ? null : end,
+      onDoubleTap: onReset,
+      child: CustomPaint(
+        size: sideBySide ? const Size.fromWidth(ZsSplitDivider.band) : const Size.fromHeight(ZsSplitDivider.band),
+        painter: _DividerPainter(sideBySide: sideBySide, active: active, grip: colors.flBorder, line: colors.accent),
+      ),
     );
   }
 }

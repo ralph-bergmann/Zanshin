@@ -113,7 +113,6 @@ class _RadioRow<T> extends StatelessWidget {
     final ZsColors colors = ZsColors.of(context);
     final String? reason = option.disabledReason;
     final bool enabled = onChanged != null && reason == null;
-    final String? hint = option.hint;
     // The radio's own semantics (checked, enabled, in a mutually exclusive group) merge into this node; it adds only
     // the label and the reason, so no flag of the two overlaps.
     Widget row = Semantics(
@@ -132,19 +131,7 @@ class _RadioRow<T> extends StatelessWidget {
               ZsRadio<T>(value: option.value, enabled: enabled, rowHovered: hovered),
               Flexible(
                 child: ExcludeSemantics(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 2,
-                    children: <Widget>[
-                      Text(
-                        option.label,
-                        style: zsSans(ZsType.fsControl, height: 15 / ZsType.fsControl).copyWith(color: colors.text),
-                      ),
-                      if (hint != null)
-                        Text(hint, style: zsSans(ZsType.fsId, height: 1.4).copyWith(color: colors.textDim)),
-                    ],
-                  ),
+                  child: _RadioRowLabel(label: option.label, hint: option.hint, colors: colors),
                 ),
               ),
             ],
@@ -162,5 +149,31 @@ class _RadioRow<T> extends StatelessWidget {
       );
     }
     return row;
+  }
+}
+
+/// An option's label and its dim hint line.
+class _RadioRowLabel extends StatelessWidget {
+  const _RadioRowLabel({required this.label, required this.hint, required this.colors});
+
+  final String label;
+  final String? hint;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? hint = this.hint;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 2,
+      children: <Widget>[
+        Text(
+          label,
+          style: zsSans(ZsType.fsControl, height: 15 / ZsType.fsControl).copyWith(color: colors.text),
+        ),
+        if (hint != null) Text(hint, style: zsSans(ZsType.fsId, height: 1.4).copyWith(color: colors.textDim)),
+      ],
+    );
   }
 }

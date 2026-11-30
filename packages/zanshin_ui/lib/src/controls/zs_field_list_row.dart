@@ -214,7 +214,6 @@ class _FieldListRowBody extends StatelessWidget {
       icon: row.active && !row.danger ? colors.accentText : rest,
       edge: row.active && appearance.increasedContrast ? colors.accentLine : clear,
     );
-    final String? glyph = row.icon;
     final Color text = row.danger ? colors.rem : colors.textMuted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -225,35 +224,51 @@ class _FieldListRowBody extends StatelessWidget {
         lerp: _lerpRow,
         duration: pressed ? motion.durInstant : motion.durHover,
         curve: motion.easeState,
-        builder: (context, look, _) => CustomPaint(
-          painter: _RowPainter(look: look, radius: ZsMetrics.of(context).radiusMd),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: ZsFieldListRow._minHeight + ZsMetrics.of(context).rowStep),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                spacing: 10,
-                children: <Widget>[
-                  SizedBox(
-                    width: ZsFieldListRow._iconColumn,
-                    child: row.leading != null
-                        ? Center(child: row.leading)
-                        : glyph == null
-                        ? null
-                        : Center(
-                            child: ZanshinIcon(glyph, size: ZsIconSize.md, color: look.icon),
-                          ),
-                  ),
-                  Expanded(
-                    child: DefaultTextStyle.merge(
-                      style: zsSans(ZsType.fsBase, height: ZsType.lhSnug).copyWith(color: text),
-                      child: row.child,
-                    ),
-                  ),
-                  if (row.shown) ZanshinIcon(ZI.check, size: ZsIconSize.md, color: colors.accentText),
-                ],
+        builder: (context, look, _) => _FieldListRowFace(row: row, look: look, text: text, colors: colors),
+      ),
+    );
+  }
+}
+
+/// [row] painted in [look]: its icon column, its content in [text], and the shown check.
+class _FieldListRowFace extends StatelessWidget {
+  const _FieldListRowFace({required this.row, required this.look, required this.text, required this.colors});
+
+  final ZsFieldListRow row;
+  final _RowLook look;
+  final Color text;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final String? glyph = row.icon;
+    return CustomPaint(
+      painter: _RowPainter(look: look, radius: ZsMetrics.of(context).radiusMd),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: ZsFieldListRow._minHeight + ZsMetrics.of(context).rowStep),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            spacing: 10,
+            children: <Widget>[
+              SizedBox(
+                width: ZsFieldListRow._iconColumn,
+                child: row.leading != null
+                    ? Center(child: row.leading)
+                    : glyph == null
+                    ? null
+                    : Center(
+                        child: ZanshinIcon(glyph, size: ZsIconSize.md, color: look.icon),
+                      ),
               ),
-            ),
+              Expanded(
+                child: DefaultTextStyle.merge(
+                  style: zsSans(ZsType.fsBase, height: ZsType.lhSnug).copyWith(color: text),
+                  child: row.child,
+                ),
+              ),
+              if (row.shown) ZanshinIcon(ZI.check, size: ZsIconSize.md, color: colors.accentText),
+            ],
           ),
         ),
       ),

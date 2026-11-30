@@ -127,13 +127,7 @@ class _ZsSurfaceState extends State<ZsSurface> {
       clip: widget.clip,
       padding: widget.padding,
       arrow: widget.arrow,
-      child: DefaultTextStyle.merge(
-        style: TextStyle(color: text),
-        child: IconTheme.merge(
-          data: IconThemeData(color: text),
-          child: widget.child,
-        ),
-      ),
+      child: _SurfaceInk(text: text, child: widget.child),
     );
     if (fade < 1) {
       surface = Opacity(opacity: fade, child: surface);
@@ -167,6 +161,23 @@ class _ZsSurfaceState extends State<ZsSurface> {
       ),
     );
   }
+}
+
+/// The surface's content in `--text`, for its text and its icons.
+class _SurfaceInk extends StatelessWidget {
+  const _SurfaceInk({required this.text, required this.child});
+
+  final Color text;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DefaultTextStyle.merge(
+    style: TextStyle(color: text),
+    child: IconTheme.merge(
+      data: IconThemeData(color: text),
+      child: child,
+    ),
+  );
 }
 
 /// The outer shape of a [size] box at [radius], each corner clamped to half the shorter side.
@@ -506,25 +517,7 @@ class _RenderSurfaceBox extends RenderPadding {
     if (tint != null) {
       canvas.drawRRect(outer, Paint()..color = tint);
     }
-    for (final ZsShadow part in _shadow.inset) {
-      final RRect hole = inner.shift(Offset(part.dx, part.dy)).deflate(part.spread);
-      final double reach = part.dx.abs() + part.dy.abs() + part.spread.abs() + part.blur * 1.5 + 1;
-      final paint = Paint()..color = part.color;
-      if (part.blur > 0) {
-        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, part.blur / 2);
-      }
-      canvas
-        ..save()
-        ..clipRRect(inner)
-        ..drawPath(
-          Path()
-            ..fillType = PathFillType.evenOdd
-            ..addRect(inner.outerRect.inflate(reach))
-            ..addRRect(hole),
-          paint,
-        )
-        ..restore();
-    }
+    _paintInsetShadows(canvas, inner);
     if (border != null) {
       canvas.drawDRRect(outer, inner, Paint()..color = border);
     }
@@ -554,5 +547,28 @@ class _RenderSurfaceBox extends RenderPadding {
   void dispose() {
     _clipLayer.layer = null;
     super.dispose();
+  }
+
+  /// The inset parts of the shadow, each clipped to [inner].
+  void _paintInsetShadows(Canvas canvas, RRect inner) {
+    for (final ZsShadow part in _shadow.inset) {
+      final RRect hole = inner.shift(Offset(part.dx, part.dy)).deflate(part.spread);
+      final double reach = part.dx.abs() + part.dy.abs() + part.spread.abs() + part.blur * 1.5 + 1;
+      final paint = Paint()..color = part.color;
+      if (part.blur > 0) {
+        paint.maskFilter = MaskFilter.blur(BlurStyle.normal, part.blur / 2);
+      }
+      canvas
+        ..save()
+        ..clipRRect(inner)
+        ..drawPath(
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(inner.outerRect.inflate(reach))
+            ..addRRect(hole),
+          paint,
+        )
+        ..restore();
+    }
   }
 }

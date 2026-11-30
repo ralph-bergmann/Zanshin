@@ -27,31 +27,9 @@ abstract final class ZsAppTheme {
   /// resolved.
   static ThemeData build(ZsAppearance appearance) {
     final colors = ZsColors.resolve(appearance);
-    final ColorScheme scheme = switch (appearance.theme) {
-      // Only primary, secondary, surface, onSurface and error are mapped; the other roles keep Material's defaults,
-      // which the Zs controls (11.11) do not read. Claude's proposal (Story 11.1): secondary mirrors the accent.
-      ZsTheme.night => ColorScheme.dark(
-        primary: colors.accent,
-        onPrimary: colors.accentInk,
-        secondary: colors.accent,
-        onSecondary: colors.accentInk,
-        surface: colors.cardSolid,
-        onSurface: colors.text,
-        error: colors.error,
-      ),
-      ZsTheme.paper => ColorScheme.light(
-        primary: colors.accent,
-        onPrimary: colors.accentInk,
-        secondary: colors.accent,
-        onSecondary: colors.accentInk,
-        surface: colors.cardSolid,
-        onSurface: colors.text,
-        error: colors.error,
-      ),
-    };
     return ThemeData(
       brightness: appearance.theme.brightness,
-      colorScheme: scheme,
+      colorScheme: _colorScheme(appearance.theme, colors),
       scaffoldBackgroundColor: colors.canvasBase,
       fontFamily: ZsType.sansFamily,
       textTheme: _textTheme(colors),
@@ -85,6 +63,30 @@ abstract final class ZsAppTheme {
       textButtonTheme: const TextButtonThemeData(style: _arrowButton),
     );
   }
+
+  /// The Material colour scheme of [theme] from [colors].
+  static ColorScheme _colorScheme(ZsTheme theme, ZsColors colors) => switch (theme) {
+    // Only primary, secondary, surface, onSurface and error are mapped; the other roles keep Material's defaults,
+    // which the Zs controls do not read. Claude's proposal: secondary mirrors the accent.
+    ZsTheme.night => ColorScheme.dark(
+      primary: colors.accent,
+      onPrimary: colors.accentInk,
+      secondary: colors.accent,
+      onSecondary: colors.accentInk,
+      surface: colors.cardSolid,
+      onSurface: colors.text,
+      error: colors.error,
+    ),
+    ZsTheme.paper => ColorScheme.light(
+      primary: colors.accent,
+      onPrimary: colors.accentInk,
+      secondary: colors.accent,
+      onSecondary: colors.accentInk,
+      surface: colors.cardSolid,
+      onSurface: colors.text,
+      error: colors.error,
+    ),
+  };
 
   /// The Material text styles from the type roles, in `--text`.
   ///

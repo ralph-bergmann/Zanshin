@@ -354,7 +354,6 @@ class _AreaBody extends StatelessWidget {
       ..readShell(context)
       ..scheduleTabStop();
     final metrics = ZsMetrics.of(context);
-    final ScrollController? horizontal = area.horizontalController;
     final bool show = view.show(area.alwaysShowScrollBars);
     final bool jumpToSpot = view.jumpToSpot(area.jumpToClickedSpot);
     return NotificationListener<ScrollMetricsNotification>(
@@ -371,67 +370,113 @@ class _AreaBody extends StatelessWidget {
           child: ZsFocusRing(
             visible: view.focused,
             placement: ZsRingPlacement.inside,
-            child: Builder(
-              builder: (context) => MouseRegion(
-                onHover: (event) => view.pointerHover(event.localPosition, context.size!, metrics.scrollGutter),
-                onExit: view.pointerExit,
-                // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight
-                // constraints and hugs a short scrollable under loose ones (a popover below its max height).
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: <Widget>[
-                    // WHY: on macOS the default scroll behaviour wraps every scrollable in a `RawScrollbar` of its
-                    // own, a second bar beside this one while scrolling; the area draws the only bar.
-                    ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                      child: area.child,
-                    ),
-                    Positioned(
-                      top: ZsScrollArea._inset,
-                      bottom: ZsScrollArea._inset,
-                      right: 0,
-                      width: metrics.scrollGutter,
-                      child: _HitWhen(
-                        active: view.scrollsVertically,
-                        child: _Bar(
-                          axis: Axis.vertical,
-                          controller: area.controller,
-                          visible: show,
-                          hovered: view.hover == Axis.vertical,
-                          dragging: view.drag == Axis.vertical,
-                          drag: view.vertical,
-                          jumpToSpot: jumpToSpot,
-                        ),
-                      ),
-                    ),
-                    if (horizontal != null)
-                      Positioned(
-                        left: ZsScrollArea._inset,
-                        right: ZsScrollArea._inset,
-                        bottom: 0,
-                        height: metrics.scrollGutter,
-                        child: _HitWhen(
-                          active: () => _scrolls(horizontal),
-                          child: _Bar(
-                            axis: Axis.horizontal,
-                            controller: horizontal,
-                            visible: show,
-                            hovered: view.hover == Axis.horizontal,
-                            dragging: view.drag == Axis.horizontal,
-                            drag: view.horizontal,
-                            jumpToSpot: jumpToSpot,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            child: _AreaContent(area: area, view: view, metrics: metrics, show: show, jumpToSpot: jumpToSpot),
           ),
         ),
       ),
     );
   }
+}
+
+/// The content with its bars, tracking which bar the pointer is over.
+class _AreaContent extends StatelessWidget {
+  const _AreaContent({
+    required this.area,
+    required this.view,
+    required this.metrics,
+    required this.show,
+    required this.jumpToSpot,
+  });
+
+  final ZsScrollArea area;
+  final _ScrollAreaView view;
+  final ZsMetrics metrics;
+  final bool show;
+  final bool jumpToSpot;
+
+  @override
+  Widget build(BuildContext context) {
+    final ScrollController? horizontal = area.horizontalController;
+    return MouseRegion(
+      onHover: (event) => view.pointerHover(event.localPosition, context.size!, metrics.scrollGutter),
+      onExit: view.pointerExit,
+      // WHY: the content is the one non-positioned child, so the area takes its size — it fills under tight
+      // constraints and hugs a short scrollable under loose ones (a popover below its max height).
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: <Widget>[
+          // WHY: on macOS the default scroll behaviour wraps every scrollable in a `RawScrollbar` of its
+          // own, a second bar beside this one while scrolling; the area draws the only bar.
+          ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+            child: area.child,
+          ),
+          Positioned(
+            top: ZsScrollArea._inset,
+            bottom: ZsScrollArea._inset,
+            right: 0,
+            width: metrics.scrollGutter,
+            child: _AreaBar(
+              axis: Axis.vertical,
+              controller: area.controller,
+              active: view.scrollsVertically,
+              view: view,
+              show: show,
+              jumpToSpot: jumpToSpot,
+            ),
+          ),
+          if (horizontal != null)
+            Positioned(
+              left: ZsScrollArea._inset,
+              right: ZsScrollArea._inset,
+              bottom: 0,
+              height: metrics.scrollGutter,
+              child: _AreaBar(
+                axis: Axis.horizontal,
+                controller: horizontal,
+                active: () => _scrolls(horizontal),
+                view: view,
+                show: show,
+                jumpToSpot: jumpToSpot,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The bar along [axis], taking the pointer only while [active] says its axis scrolls.
+class _AreaBar extends StatelessWidget {
+  const _AreaBar({
+    required this.axis,
+    required this.controller,
+    required this.active,
+    required this.view,
+    required this.show,
+    required this.jumpToSpot,
+  });
+
+  final Axis axis;
+  final ScrollController controller;
+  final ValueGetter<bool> active;
+  final _ScrollAreaView view;
+  final bool show;
+  final bool jumpToSpot;
+
+  @override
+  Widget build(BuildContext context) => _HitWhen(
+    active: active,
+    child: _Bar(
+      axis: axis,
+      controller: controller,
+      visible: show,
+      hovered: view.hover == axis,
+      dragging: view.drag == axis,
+      drag: axis == Axis.vertical ? view.vertical : view.horizontal,
+      jumpToSpot: jumpToSpot,
+    ),
+  );
 }
 
 /// Takes the pointer only while [active] says so, asked at hit-test time: a bar whose axis does not scroll leaves

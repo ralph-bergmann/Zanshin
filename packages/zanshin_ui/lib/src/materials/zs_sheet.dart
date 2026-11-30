@@ -156,28 +156,7 @@ class _ZsSheetState extends State<ZsSheet> with SingleTickerProviderStateMixin {
     Widget layer = FadeTransition(
       key: _layer,
       opacity: fade,
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          BlockSemantics(
-            blocking: !closing,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.basic,
-              child: ColoredBox(color: colors.scrim),
-            ),
-          ),
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(ZsSheet._margin / 2),
-              child: SizedBox(
-                width: widget.width,
-                height: widget.height,
-                child: _SheetPanel(sheet: widget, controller: _sheet, colors: colors, elevation: elevation),
-              ),
-            ),
-          ),
-        ],
-      ),
+      child: _SheetLayer(sheet: widget, controller: _sheet, colors: colors, elevation: elevation),
     );
     final ZsGlassFilter? blur = elevation.scrimBlur;
     if (blur != null) {
@@ -341,6 +320,41 @@ class _SheetController extends ChangeNotifier {
     }
     opener.requestFocus();
   }
+}
+
+/// The faded layer's content: the scrim, which blocks the window's semantics while the sheet is open, and the sheet
+/// centred in its margin.
+class _SheetLayer extends StatelessWidget {
+  const _SheetLayer({required this.sheet, required this.controller, required this.colors, required this.elevation});
+
+  final ZsSheet sheet;
+  final _SheetController controller;
+  final ZsColors colors;
+  final ZsElevation elevation;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: <Widget>[
+      BlockSemantics(
+        blocking: !sheet.closing,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.basic,
+          child: ColoredBox(color: colors.scrim),
+        ),
+      ),
+      Center(
+        child: Padding(
+          padding: const EdgeInsets.all(ZsSheet._margin / 2),
+          child: SizedBox(
+            width: sheet.width,
+            height: sheet.height,
+            child: _SheetPanel(sheet: sheet, controller: controller, colors: colors, elevation: elevation),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The sheet itself: the dialog route VoiceOver reads, entering and leaving on its surface, with the content in the

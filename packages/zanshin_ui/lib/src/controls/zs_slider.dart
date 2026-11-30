@@ -167,63 +167,87 @@ class ZsSlider extends StatelessWidget implements ZsControl {
         onIncrease: () => by(step),
         onDecrease: () => by(-step),
       ),
-      builder: (context, status) {
-        final ZsColors colors = ZsColors.of(context);
-        final ZsElevation elevation = ZsElevation.of(context);
-        final ZsMotion motion = ZsMotion.of(context);
-        final metrics = ZsMetrics.of(context);
-        final bool drag = status.pressed;
-        final _SliderLook target = (
-          groove: status.hovered ? colors.trackHover : colors.track,
-          edge: status.hovered ? colors.trackEdgeHover : colors.trackEdge,
-          readout: drag ? colors.text : colors.textDim,
-          shadow: status.hovered ? elevation.thumbShadowHover : elevation.thumbShadow,
-        );
-        return ZsLerpBuilder<_SliderLook>(
-          value: target,
-          lerp: _lerpSlider,
-          duration: motion.durHover,
-          curve: motion.easeState,
-          builder: (context, look, _) {
-            final Widget track = _TrackListener(
-              slider: this,
-              child: _SliderTrack(
-                width: width,
-                fraction: (value - min) / (max - min),
-                marks: <double>[for (final double m in _marks) (m - min) / (max - min)],
-                fill: colors.accentLine,
-                groove: look.groove,
-                edge: look.edge,
-                tick: colors.tick,
-                thumb: colors.thumb,
-                thumbEdge: colors.thumbEdge,
-                shadow: look.shadow,
-                halo: drag ? colors.accentRing : null,
-                ring: status.focusVisible ? colors.focusRing : null,
-                ringGap: metrics.focusOffset,
-                ringWidth: metrics.focusW,
-              ),
-            );
-            if (!showValue) {
-              return track;
-            }
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: ZsSlider._readoutGap,
-              children: <Widget>[
-                track,
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: ZsSlider._readoutWidth),
-                  child: Text(
-                    _format(this, value),
-                    style: zsMono(ZsType.fsSm, height: 1.35).copyWith(color: look.readout),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (context, status) => _SliderFace(slider: this, status: status),
+    );
+  }
+}
+
+/// The slider in [status]: its look eased between states.
+class _SliderFace extends StatelessWidget {
+  const _SliderFace({required this.slider, required this.status});
+
+  final ZsSlider slider;
+  final ZsControlStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final ZsElevation elevation = ZsElevation.of(context);
+    final ZsMotion motion = ZsMotion.of(context);
+    final _SliderLook target = (
+      groove: status.hovered ? colors.trackHover : colors.track,
+      edge: status.hovered ? colors.trackEdgeHover : colors.trackEdge,
+      readout: status.pressed ? colors.text : colors.textDim,
+      shadow: status.hovered ? elevation.thumbShadowHover : elevation.thumbShadow,
+    );
+    return ZsLerpBuilder<_SliderLook>(
+      value: target,
+      lerp: _lerpSlider,
+      duration: motion.durHover,
+      curve: motion.easeState,
+      builder: (context, look, _) => _SliderBody(slider: slider, status: status, look: look),
+    );
+  }
+}
+
+/// The track, and the readout beside it when the slider shows one, in [look].
+class _SliderBody extends StatelessWidget {
+  const _SliderBody({required this.slider, required this.status, required this.look});
+
+  final ZsSlider slider;
+  final ZsControlStatus status;
+  final _SliderLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final ZsSlider s = slider;
+    final Widget track = _TrackListener(
+      slider: s,
+      child: _SliderTrack(
+        width: s.width,
+        fraction: (s.value - s.min) / (s.max - s.min),
+        marks: <double>[for (final double m in s._marks) (m - s.min) / (s.max - s.min)],
+        fill: colors.accentLine,
+        groove: look.groove,
+        edge: look.edge,
+        tick: colors.tick,
+        thumb: colors.thumb,
+        thumbEdge: colors.thumbEdge,
+        shadow: look.shadow,
+        halo: status.pressed ? colors.accentRing : null,
+        ring: status.focusVisible ? colors.focusRing : null,
+        ringGap: metrics.focusOffset,
+        ringWidth: metrics.focusW,
+      ),
+    );
+    if (!s.showValue) {
+      return track;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: ZsSlider._readoutGap,
+      children: <Widget>[
+        track,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: ZsSlider._readoutWidth),
+          child: Text(
+            _format(s, s.value),
+            style: zsMono(ZsType.fsSm, height: 1.35).copyWith(color: look.readout),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -370,6 +394,36 @@ class _RenderSliderTrack extends RenderBox {
     final _SliderTrack c = _config;
     final double midY = offset.dy + size.height / 2;
     final double fraction = c.fraction.clamp(0, 1);
+    _paintGroove(canvas, offset, midY, fraction);
+    final double travel = size.width - ZsSlider._thumb;
+    for (final double mark in c.marks) {
+      final double x = offset.dx + ZsSlider._thumb / 2 + travel * mark.clamp(0, 1);
+      canvas.drawRect(Rect.fromLTWH(x, offset.dy + _tickTop, 1, _tickHeight), Paint()..color = c.tick);
+    }
+    _paintKnob(canvas, Offset(offset.dx + ZsSlider._thumb / 2 + travel * fraction, midY));
+  }
+
+  @override
+  double computeMinIntrinsicWidth(double height) => _config.width;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => _config.width;
+
+  @override
+  double computeMinIntrinsicHeight(double width) => ZsSlider._trackHeight;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => ZsSlider._trackHeight;
+
+  @override
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties.add(DoubleProperty('fraction', _config.fraction));
+  }
+
+  /// The groove centred on [midY], its edge ring, and the accent fill up to [fraction].
+  void _paintGroove(Canvas canvas, Offset offset, double midY, double fraction) {
+    final _SliderTrack c = _config;
     final groove = RRect.fromRectAndRadius(
       Rect.fromLTWH(offset.dx, midY - _groove / 2, size.width, _groove),
       const Radius.circular(_groove / 2),
@@ -382,12 +436,11 @@ class _RenderSliderTrack extends RenderBox {
       ..clipRect(Rect.fromLTWH(offset.dx, groove.top, size.width * fraction, _groove))
       ..drawRRect(groove, Paint()..color = c.fill)
       ..restore();
-    final double travel = size.width - ZsSlider._thumb;
-    for (final double mark in c.marks) {
-      final double x = offset.dx + ZsSlider._thumb / 2 + travel * mark.clamp(0, 1);
-      canvas.drawRect(Rect.fromLTWH(x, offset.dy + _tickTop, 1, _tickHeight), Paint()..color = c.tick);
-    }
-    final centre = Offset(offset.dx + ZsSlider._thumb / 2 + travel * fraction, midY);
+  }
+
+  /// The knob at [centre] with its focus ring, drag halo and shadow.
+  void _paintKnob(Canvas canvas, Offset centre) {
+    final _SliderTrack c = _config;
     const double r = ZsSlider._thumb / 2;
     final Color? ring = c.ring;
     if (ring != null && ring.a > 0) {
@@ -419,23 +472,5 @@ class _RenderSliderTrack extends RenderBox {
     canvas
       ..drawCircle(centre, r + 1, Paint()..color = c.thumbEdge)
       ..drawOval(knob, Paint()..color = c.thumb);
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _config.width;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) => _config.width;
-
-  @override
-  double computeMinIntrinsicHeight(double width) => ZsSlider._trackHeight;
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => ZsSlider._trackHeight;
-
-  @override
-  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-    super.debugFillProperties(properties);
-    properties.add(DoubleProperty('fraction', _config.fraction));
   }
 }

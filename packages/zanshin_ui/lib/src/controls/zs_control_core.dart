@@ -430,9 +430,6 @@ class _CoreBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final ZsControlCore widget = this.control;
     final bool disabled = _disabledOf(widget);
-    final bool interactive = !disabled && !widget.busy;
-    final VoidCallback? onActivate = widget.onActivate;
-    final FocusNode focus = core.focusFor(widget.focusNode);
     final String? reason = widget.disabledReason;
     final SemanticsProperties s = widget.semantics;
     final status = ZsControlStatus(
@@ -440,39 +437,93 @@ class _CoreBody extends StatelessWidget {
       busy: widget.busy,
       inactive: core._inactive,
     );
-    Widget visual = widget.builder(context, status);
-    final ZsRingPlacement? ring = widget.ring;
+    // The builder and the enclosing tooltip are read from this context, above the core's own Focus and tooltip.
+    final Widget visual = _CoreVisual(
+      control: widget,
+      status: status,
+      disabled: disabled,
+      child: widget.builder(context, status),
+    );
+    final String? hint = reason ?? s.hint;
+    final Widget control = _CoreSemantics(
+      core: core,
+      control: widget,
+      disabled: disabled,
+      value: widget.busy ? zsStrings(context).busyValue : s.value,
+      hint: hint,
+      tooltip: _tooltipFor(context, s.label, hint),
+      child: _CoreInput(core: core, control: widget, disabled: disabled, child: visual),
+    );
+    if (reason != null) {
+      return ZsTooltip(
+        message: reason,
+        child: IgnorePointer(child: ExcludeFocus(child: control)),
+      );
+    }
+    return control;
+  }
+}
+
+/// [child], the control's look, with [control]'s focus ring, the disabled dimming and the excluded child semantics.
+class _CoreVisual extends StatelessWidget {
+  const _CoreVisual({required this.control, required this.status, required this.disabled, required this.child});
+
+  final ZsControlCore control;
+  final ZsControlStatus status;
+  final bool disabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget visual = child;
+    final ZsRingPlacement? ring = control.ring;
     if (ring != null) {
       visual = ZsFocusRing(
         visible: status.focusVisible,
         placement: ring,
-        radius: widget.ringRadius,
+        radius: control.ringRadius,
         child: visual,
       );
     }
-    if (disabled && widget.dimWhenDisabled) {
+    if (disabled && control.dimWhenDisabled) {
       visual = Opacity(opacity: ZsMetrics.of(context).disabledOpacity, child: visual);
     }
-    if (widget.excludeChildSemantics) {
+    if (control.excludeChildSemantics) {
       visual = ExcludeSemantics(child: visual);
     }
-    final String? hint = reason ?? s.hint;
-    Widget control = Focus(
+    return visual;
+  }
+}
+
+/// The keys, focus, hover, pointer and tap handling of [control] around [child].
+class _CoreInput extends StatelessWidget {
+  const _CoreInput({required this.core, required this.control, required this.disabled, required this.child});
+
+  final _CoreController core;
+  final ZsControlCore control;
+  final bool disabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final VoidCallback? onActivate = control.onActivate;
+    final FocusNode focus = core.focusFor(control.focusNode);
+    return Focus(
       canRequestFocus: false,
       skipTraversal: true,
       includeSemantics: false,
       onKeyEvent: (node, event) => core._handleKey(
         event,
         focus: focus,
-        activateOnKeys: widget.activateOnKeys,
+        activateOnKeys: control.activateOnKeys,
         onActivate: onActivate,
       ),
       child: FocusableActionDetector(
         enabled: !disabled,
         focusNode: focus,
-        shortcuts: widget.shortcuts,
-        actions: widget.actions,
-        mouseCursor: widget.busy ? SystemMouseCursors.progress : widget.cursor,
+        shortcuts: control.shortcuts,
+        actions: control.actions,
+        mouseCursor: control.busy ? SystemMouseCursors.progress : control.cursor,
         onShowFocusHighlight: core._handleFocusHighlight,
         onFocusChange: core._handleFocusChange,
         child: MouseRegion(
@@ -485,21 +536,49 @@ class _CoreBody extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               excludeFromSemantics: true,
-              onTap: onActivate == null || !widget.activateOnTap ? null : () => core._activate(onActivate),
-              child: visual,
+              onTap: onActivate == null || !control.activateOnTap ? null : () => core._activate(onActivate),
+              child: child,
             ),
           ),
         ),
       ),
     );
-    control = Semantics(
+  }
+}
+
+/// [control]'s semantics node around [child], with the [value], [hint] and [tooltip] the core worked out.
+class _CoreSemantics extends StatelessWidget {
+  const _CoreSemantics({
+    required this.core,
+    required this.control,
+    required this.disabled,
+    required this.value,
+    required this.hint,
+    required this.tooltip,
+    required this.child,
+  });
+
+  final _CoreController core;
+  final ZsControlCore control;
+  final bool disabled;
+  final String? value;
+  final String? hint;
+  final String? tooltip;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final SemanticsProperties s = control.semantics;
+    final VoidCallback? onActivate = control.onActivate;
+    final bool interactive = !disabled && !control.busy;
+    return Semantics(
       container: true,
-      identifier: widget.identifier,
+      identifier: control.identifier,
       enabled: !disabled,
       label: s.label,
-      value: widget.busy ? zsStrings(context).busyValue : s.value,
+      value: value,
       hint: hint,
-      tooltip: _tooltipFor(context, s.label, hint),
+      tooltip: tooltip,
       button: s.button,
       link: s.link,
       toggled: s.toggled,
@@ -517,15 +596,8 @@ class _CoreBody extends StatelessWidget {
       onIncrease: disabled ? null : s.onIncrease,
       onDecrease: disabled ? null : s.onDecrease,
       onTap: interactive ? (s.onTap ?? (onActivate == null ? null : () => core._activate(onActivate))) : null,
-      child: control,
+      child: child,
     );
-    if (reason != null) {
-      control = ZsTooltip(
-        message: reason,
-        child: IgnorePointer(child: ExcludeFocus(child: control)),
-      );
-    }
-    return control;
   }
 }
 

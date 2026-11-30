@@ -135,59 +135,7 @@ class ZsDragGhost extends StatelessWidget {
     final metrics = ZsMetrics.of(context);
     final ZsElevation elevation = ZsElevation.of(context);
     final ZsMotion motion = ZsMotion.of(context);
-    final Color? dot = this.dot;
-    final bookmark = kind == ZsDragGhostKind.bookmark;
     final String? words = hideWords ? null : command ?? target ?? hint;
-    final bool on = command != null || target != null;
-    final diff = kind == ZsDragGhostKind.diff;
-    final String? status = diff ? this.status : null;
-    final TextStyle labelStyle = bookmark
-        ? zsMono(ZsType.fsMd, weight: FontWeight.w600, height: 1.2).copyWith(color: colors.text)
-        : status != null
-        ? zsMono(ZsType.fsMd, height: 1.2).copyWith(color: colors.text)
-        : zsSans(ZsType.fsControl, weight: FontWeight.w500, height: 1.2).copyWith(color: colors.text);
-    final Widget chip = Transform.rotate(
-      key: chipKey,
-      angle: tilt * motion.motion,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: maxWidth),
-        child: SizedBox(
-          height: bookmark ? bookmarkHeight : height,
-          child: ZsSurface(
-            fill: colors.cardSolidHi,
-            border: colors.accentLine,
-            shadow: elevation.shadowDrag,
-            radius: bookmark ? metrics.radiusPill : metrics.radiusCard,
-            padding: bookmark ? const EdgeInsets.fromLTRB(9, 0, 12, 0) : const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: bookmark ? 6 : (diff ? 9 : 8),
-              children: <Widget>[
-                if (kind == ZsDragGhostKind.group)
-                  ZanshinIcon(ZI.folder, size: ZsIconSize.md, color: colors.textDim)
-                else if (bookmark)
-                  ZanshinIcon(ZI.bookmark, size: ZsIconSize.sm, color: colors.textMuted)
-                else if (dot != null)
-                  SizedBox.square(
-                    dimension: _dot,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                    ),
-                  ),
-                if (kind == ZsDragGhostKind.change && workingCopy) _AtBadge(colors: colors, radius: metrics.radiusXs),
-                if (kind == ZsDragGhostKind.change && changeId != null)
-                  _ChangeId(colors: colors, id: changeId!, prefix: prefix),
-                if (status != null) _FileStatus(colors: colors, status: status),
-                Flexible(
-                  child: Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: labelStyle),
-                ),
-                if (diff) _DiffStat(colors: colors, added: added, removed: removed),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
     return IgnorePointer(
       child: ExcludeSemantics(
         child: AnimatedOpacity(
@@ -199,31 +147,16 @@ class ZsDragGhost extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: <Widget>[
-              chip,
+              _GhostChip(ghost: this, colors: colors, metrics: metrics, elevation: elevation, motion: motion),
               if (words != null)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: wordsMaxWidth),
-                  child: ZsSurface(
-                    fill: colors.tooltipBg,
-                    border: on ? colors.accentLine : colors.tooltipBorder,
-                    shadow: elevation.shadowTooltip,
-                    radius: metrics.radiusChip,
-                    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 4,
-                      children: <Widget>[
-                        Text(
-                          words,
-                          style: (command != null ? zsMono(ZsType.fsId, height: 1.3) : zsSans(ZsType.fsSm, height: 1.2))
-                              .copyWith(color: on ? colors.text : colors.textDim),
-                        ),
-                        if (warning case final String warning)
-                          Text(warning, style: zsSans(ZsType.fsSm, height: 1.3).copyWith(color: colors.warn)),
-                      ],
-                    ),
-                  ),
+                _GhostWords(
+                  words: words,
+                  command: command != null,
+                  on: command != null || target != null,
+                  warning: warning,
+                  colors: colors,
+                  metrics: metrics,
+                  elevation: elevation,
                 ),
             ],
           ),
@@ -231,6 +164,155 @@ class ZsDragGhost extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The ghost's tilted chip: the pill of a bookmark, the card of every other kind.
+class _GhostChip extends StatelessWidget {
+  const _GhostChip({
+    required this.ghost,
+    required this.colors,
+    required this.metrics,
+    required this.elevation,
+    required this.motion,
+  });
+
+  final ZsDragGhost ghost;
+  final ZsColors colors;
+  final ZsMetrics metrics;
+  final ZsElevation elevation;
+  final ZsMotion motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final bookmark = ghost.kind == ZsDragGhostKind.bookmark;
+    return Transform.rotate(
+      key: ghost.chipKey,
+      angle: ZsDragGhost.tilt * motion.motion,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: ZsDragGhost.maxWidth),
+        child: SizedBox(
+          height: bookmark ? ZsDragGhost.bookmarkHeight : ZsDragGhost.height,
+          child: ZsSurface(
+            fill: colors.cardSolidHi,
+            border: colors.accentLine,
+            shadow: elevation.shadowDrag,
+            radius: bookmark ? metrics.radiusPill : metrics.radiusCard,
+            padding: bookmark ? const EdgeInsets.fromLTRB(9, 0, 12, 0) : const EdgeInsets.symmetric(horizontal: 12),
+            child: _GhostChipRow(ghost: ghost, colors: colors, metrics: metrics),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The chip's content: the lead (folder, bookmark glyph, dot, `@`, id, status box), the label, a diff's ±.
+class _GhostChipRow extends StatelessWidget {
+  const _GhostChipRow({required this.ghost, required this.colors, required this.metrics});
+
+  final ZsDragGhost ghost;
+  final ZsColors colors;
+  final ZsMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsDragGhostKind kind = ghost.kind;
+    final Color? dot = ghost.dot;
+    final String? changeId = ghost.changeId;
+    final bookmark = kind == ZsDragGhostKind.bookmark;
+    final diff = kind == ZsDragGhostKind.diff;
+    final String? status = diff ? ghost.status : null;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: bookmark ? 6 : (diff ? 9 : 8),
+      children: <Widget>[
+        if (kind == ZsDragGhostKind.group)
+          ZanshinIcon(ZI.folder, size: ZsIconSize.md, color: colors.textDim)
+        else if (bookmark)
+          ZanshinIcon(ZI.bookmark, size: ZsIconSize.sm, color: colors.textMuted)
+        else if (dot != null)
+          SizedBox.square(
+            dimension: ZsDragGhost._dot,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+          ),
+        if (kind == ZsDragGhostKind.change && ghost.workingCopy) _AtBadge(colors: colors, radius: metrics.radiusXs),
+        if (kind == ZsDragGhostKind.change && changeId != null)
+          _ChangeId(colors: colors, id: changeId, prefix: ghost.prefix),
+        if (status != null) _FileStatus(colors: colors, status: status),
+        Flexible(
+          child: Text(
+            ghost.label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: _ghostLabelStyle(bookmark: bookmark, status: status, colors: colors),
+          ),
+        ),
+        if (diff) _DiffStat(colors: colors, added: ghost.added, removed: ghost.removed),
+      ],
+    );
+  }
+}
+
+/// The label's style: 600 `--fs-md` mono on a bookmark, `--fs-md` mono beside a status box, else `--fs-control` 500.
+TextStyle _ghostLabelStyle({required bool bookmark, required String? status, required ZsColors colors}) => bookmark
+    ? zsMono(ZsType.fsMd, weight: FontWeight.w600, height: 1.2).copyWith(color: colors.text)
+    : status != null
+    ? zsMono(ZsType.fsMd, height: 1.2).copyWith(color: colors.text)
+    : zsSans(ZsType.fsControl, weight: FontWeight.w500, height: 1.2).copyWith(color: colors.text);
+
+/// The words under the chip: the command, the target or the hint, and a warning line.
+class _GhostWords extends StatelessWidget {
+  const _GhostWords({
+    required this.words,
+    required this.command,
+    required this.on,
+    required this.warning,
+    required this.colors,
+    required this.metrics,
+    required this.elevation,
+  });
+
+  final String words;
+
+  /// Whether [words] is the jj command (mono).
+  final bool command;
+
+  /// Whether [words] names a valid drop (a command or a target).
+  final bool on;
+  final String? warning;
+  final ZsColors colors;
+  final ZsMetrics metrics;
+  final ZsElevation elevation;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: ZsDragGhost.wordsMaxWidth),
+    child: ZsSurface(
+      fill: colors.tooltipBg,
+      border: on ? colors.accentLine : colors.tooltipBorder,
+      shadow: elevation.shadowTooltip,
+      radius: metrics.radiusChip,
+      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: <Widget>[
+          Text(
+            words,
+            style: (command ? zsMono(ZsType.fsId, height: 1.3) : zsSans(ZsType.fsSm, height: 1.2)).copyWith(
+              color: on ? colors.text : colors.textDim,
+            ),
+          ),
+          if (warning case final String warning)
+            Text(warning, style: zsSans(ZsType.fsSm, height: 1.3).copyWith(color: colors.warn)),
+        ],
+      ),
+    ),
+  );
 }
 
 /// What a [ZsDragGhost] carries (DS components/overlays/DragGhost.prompt.md:12). Story 10.10 adds the graph's kinds.

@@ -65,12 +65,6 @@ class ZsTooltipBubble extends StatelessWidget {
       ZsTooltipPlacement.right => Offset(-drift, 0),
       ZsTooltipPlacement.left => Offset(drift, 0),
     };
-    final TextStyle mono = zsMono(ZsType.fsSm, height: 1.35);
-    final TextStyle label = (this.mono ? mono : zsSans(ZsType.fsId, weight: FontWeight.w500, height: 1.35)).copyWith(
-      color: colors.text,
-    );
-    final String? shortcut = this.shortcut;
-    final String? cmd = this.cmd;
     return ExcludeSemantics(
       child: Semantics(
         identifier: identifier,
@@ -87,44 +81,60 @@ class ZsTooltipBubble extends StatelessWidget {
                 shadow: ZsElevation.of(context).shadowTooltip,
                 radius: ZsMetrics.of(context).radiusChip,
                 padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
-                // `width:max-content` with `.zs-tip-l{justify-content:space-between}`: the bubble is as wide as
-                // its widest line, and the shortcut keeps to its right edge (DS components/controls/controls.css:38,
-                // :44).
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 2,
-                    children: <Widget>[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        spacing: 14,
-                        children: <Widget>[
-                          Flexible(child: Text(message, style: label)),
-                          if (shortcut != null)
-                            Text(
-                              shortcut,
-                              style: zsWeighted(label, FontWeight.w400).copyWith(color: colors.textDim),
-                              softWrap: false,
-                            ),
-                        ],
-                      ),
-                      if (cmd != null)
-                        Text(
-                          cmd,
-                          style: mono.copyWith(color: colors.textDim),
-                          softWrap: false,
-                        ),
-                    ],
-                  ),
-                ),
+                child: _BubbleLines(message: message, shortcut: shortcut, cmd: cmd, mono: mono),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The bubble's label with its shortcut, and the command under it.
+class _BubbleLines extends StatelessWidget {
+  const _BubbleLines({required this.message, required this.shortcut, required this.cmd, required this.mono});
+
+  final String message;
+  final String? shortcut;
+  final String? cmd;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle monoStyle = zsMono(ZsType.fsSm, height: 1.35);
+    final TextStyle label = (mono ? monoStyle : zsSans(ZsType.fsId, weight: FontWeight.w500, height: 1.35)).copyWith(
+      color: colors.text,
+    );
+    final String? shortcut = this.shortcut;
+    final String? cmd = this.cmd;
+    // `width:max-content` with `.zs-tip-l{justify-content:space-between}`: the bubble is as wide as its widest line,
+    // and the shortcut keeps to its right edge (DS components/controls/controls.css:38, :44).
+    return IntrinsicWidth(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 2,
+        children: <Widget>[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: 14,
+            children: <Widget>[
+              Flexible(child: Text(message, style: label)),
+              if (shortcut != null)
+                Text(
+                  shortcut,
+                  style: zsWeighted(label, FontWeight.w400).copyWith(color: colors.textDim),
+                  softWrap: false,
+                ),
+            ],
+          ),
+          if (cmd != null) Text(cmd, style: monoStyle.copyWith(color: colors.textDim), softWrap: false),
+        ],
       ),
     );
   }

@@ -72,16 +72,29 @@ class ZsLink extends StatelessWidget implements ZsControl {
         lerp: (a, b, t) => Color.lerp(a, b, t)!,
         duration: status.pressed ? motion.durInstant : motion.durHover,
         curve: motion.easeState,
-        builder: (context, color, _) {
-          final TextStyle style = DefaultTextStyle.of(context).style.copyWith(color: color);
-          return CustomPaint(
-            foregroundPainter: underline ? _UnderlinePainter(color: color, offset: _underlineOffset) : null,
-            child: Text(external ? '$label ↗' : label, style: style, softWrap: false),
-          );
-        },
+        builder: (context, color, _) => _LinkText(label: label, external: external, underline: underline, color: color),
       );
     },
   );
+}
+
+/// The link's text in [color] and the surrounding type, underlined when [underline].
+class _LinkText extends StatelessWidget {
+  const _LinkText({required this.label, required this.external, required this.underline, required this.color});
+
+  final String label;
+  final bool external;
+  final bool underline;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = DefaultTextStyle.of(context).style.copyWith(color: color);
+    return CustomPaint(
+      foregroundPainter: underline ? _UnderlinePainter(color: color, offset: ZsLink._underlineOffset) : null,
+      child: Text(external ? '$label ↗' : label, style: style, softWrap: false),
+    );
+  }
 }
 
 /// A 1 px underline [offset] below the text's baseline box (`text-decoration-thickness:1px`).

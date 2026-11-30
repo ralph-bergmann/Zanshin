@@ -181,112 +181,19 @@ class ZsColors extends ThemeExtension<ZsColors> {
     final onPaper = appearance.theme == ZsTheme.paper;
     ZsColors colors = onPaper ? ZsColors.paper : ZsColors.night;
     if (appearance.family != ZsAccentFamily.multicolor) {
-      // DS tokens/accents.css:28-53: the family, then the derived `--focus-ring`.
-      final ZsAccentTokens family = appearance.family.tokensIn(appearance.theme);
-      colors = colors.copyWith(
-        accent: family.accent,
-        accentInk: family.accentInk,
-        accentLine: family.accentLine,
-        accentText: family.accentText,
-        accentSoft: family.accentSoft,
-        accentSoftHi: family.accentSoftHi,
-        accentRing: family.accentRing,
-        accentSelect: family.accentSelect,
-        accentLiveLine: family.accentLiveLine,
-        accentLiveRing: family.accentLiveRing,
-        accentLiveText: family.accentLiveText,
-        focusRing: family.accentLine,
-      );
+      colors = _withFamily(colors, appearance.family.tokensIn(appearance.theme));
     }
     if (appearance.reduceTransparency) {
-      // DS tokens/transparency.css:9 (paper :10).
-      colors = onPaper
-          ? colors.copyWith(
-              flBg: const Color(0xFFFFFDFA),
-              flBgStrong: const Color(0xFFFFFDFA),
-              scrim: const Color.fromRGBO(58, 46, 34, .28),
-            )
-          : colors.copyWith(
-              flBg: const Color(0xFF1A1F35),
-              flBgStrong: const Color(0xFF1A1F35),
-              scrim: const Color.fromRGBO(7, 9, 20, .62),
-            );
+      colors = _withReducedTransparency(colors, onPaper: onPaper);
     }
     if (appearance.increasedContrast) {
-      // DS tokens/contrast.css:21 (paper :22).
-      colors = onPaper
-          ? colors.copyWith(
-              border: const Color(0xFF8F877F),
-              borderStrong: const Color(0xFF867E75),
-              flBorder: const Color(0xFF867E75),
-              edge: const Color(0xFF857D74),
-              edgeHov: const Color(0xFF5F5852),
-              track: const Color(0xFFEFEBE6),
-              trackHover: const Color(0xFFEFEBE6),
-              trackEdge: const Color(0xFF867E75),
-              trackEdgeHover: const Color(0xFF5F5852),
-              tick: const Color(0xFF8A8279),
-              scrollThumb: const Color(0xFF8A8279),
-              scrollThumbHover: const Color(0xFF6F675F),
-              scrollThumbDrag: const Color(0xFF5F5852),
-              textDim: const Color(0xFF5F5852),
-              textFaint: const Color(0xFF655E57),
-              flBg: const Color(0xFFFFFDFA),
-              flBgStrong: const Color(0xFFFFFDFA),
-              scrim: const Color.fromRGBO(58, 46, 34, .36),
-            )
-          : colors.copyWith(
-              border: const Color(0xFF6F7792),
-              borderStrong: const Color(0xFF78809C),
-              flBorder: const Color(0xFF78809C),
-              edge: const Color(0xFF7C84A0),
-              edgeHov: const Color(0xFFA6ADC6),
-              track: const Color(0xFF232941),
-              trackHover: const Color(0xFF232941),
-              trackEdge: const Color(0xFF78809C),
-              trackEdgeHover: const Color(0xFFA6ADC6),
-              tick: const Color(0xFF767E9A),
-              scrollThumb: const Color(0xFF767E9A),
-              scrollThumbHover: const Color(0xFF8F97B2),
-              scrollThumbDrag: const Color(0xFFA6ADC6),
-              textDim: const Color(0xFFAAB1CA),
-              textFaint: const Color(0xFFA3AAC3),
-              flBg: const Color(0xFF1A1F35),
-              flBgStrong: const Color(0xFF1A1F35),
-              scrim: const Color.fromRGBO(7, 9, 20, .7),
-            );
+      colors = _withIncreasedContrast(colors, onPaper: onPaper);
     }
     if (appearance.inactive) {
-      // DS tokens/inactive.css:17 (paper :18).
-      colors = onPaper
-          ? colors.copyWith(
-              accent: const Color(0xFFA69E96),
-              accentInk: const Color(0xFF26242C),
-              accentLine: const Color(0xFF867E75),
-              accentText: const Color(0xFF514C47),
-              accentSoft: const Color.fromRGBO(58, 46, 34, .07),
-              accentSoftHi: const Color.fromRGBO(58, 46, 34, .11),
-              accentRing: const Color.fromRGBO(58, 46, 34, .14),
-              accentSelect: const Color.fromRGBO(58, 46, 34, .12),
-              focusRing: const Color(0x00000000),
-            )
-          : colors.copyWith(
-              accent: const Color(0xFF8A90A8),
-              accentInk: const Color(0xFF141831),
-              accentLine: const Color(0xFF8189A5),
-              accentText: const Color(0xFFB3B9D0),
-              accentSoft: const Color.fromRGBO(231, 233, 242, .08),
-              accentSoftHi: const Color.fromRGBO(231, 233, 242, .14),
-              accentRing: const Color.fromRGBO(231, 233, 242, .16),
-              accentSelect: const Color.fromRGBO(231, 233, 242, .16),
-              focusRing: const Color(0x00000000),
-            );
+      colors = _withInactive(colors, onPaper: onPaper);
     }
     if (appearance.inactive && appearance.increasedContrast) {
-      // DS tokens/inactive.css:26 (paper :27): the neutral line would equal the contrast card edge.
-      colors = onPaper
-          ? colors.copyWith(accentLine: const Color(0xFF26242C))
-          : colors.copyWith(accentLine: const Color(0xFFE7E9F2));
+      colors = _withInactiveContrast(colors, onPaper: onPaper);
     }
     return colors;
   }
@@ -664,6 +571,109 @@ class ZsColors extends ThemeExtension<ZsColors> {
 
   /// The colours of the nearest [Theme], or [night] when it carries none.
   static ZsColors of(BuildContext context) => Theme.of(context).extension<ZsColors>() ?? night;
+
+  /// [colors] in the accent [family], with the derived `--focus-ring` (DS tokens/accents.css:28-53).
+  static ZsColors _withFamily(ZsColors colors, ZsAccentTokens family) => colors.copyWith(
+    accent: family.accent,
+    accentInk: family.accentInk,
+    accentLine: family.accentLine,
+    accentText: family.accentText,
+    accentSoft: family.accentSoft,
+    accentSoftHi: family.accentSoftHi,
+    accentRing: family.accentRing,
+    accentSelect: family.accentSelect,
+    accentLiveLine: family.accentLiveLine,
+    accentLiveRing: family.accentLiveRing,
+    accentLiveText: family.accentLiveText,
+    focusRing: family.accentLine,
+  );
+
+  /// [colors] under reduce transparency (DS tokens/transparency.css:9, paper :10).
+  static ZsColors _withReducedTransparency(ZsColors colors, {required bool onPaper}) => onPaper
+      ? colors.copyWith(
+          flBg: const Color(0xFFFFFDFA),
+          flBgStrong: const Color(0xFFFFFDFA),
+          scrim: const Color.fromRGBO(58, 46, 34, .28),
+        )
+      : colors.copyWith(
+          flBg: const Color(0xFF1A1F35),
+          flBgStrong: const Color(0xFF1A1F35),
+          scrim: const Color.fromRGBO(7, 9, 20, .62),
+        );
+
+  /// [colors] under increased contrast (DS tokens/contrast.css:21, paper :22).
+  static ZsColors _withIncreasedContrast(ZsColors colors, {required bool onPaper}) => onPaper
+      ? colors.copyWith(
+          border: const Color(0xFF8F877F),
+          borderStrong: const Color(0xFF867E75),
+          flBorder: const Color(0xFF867E75),
+          edge: const Color(0xFF857D74),
+          edgeHov: const Color(0xFF5F5852),
+          track: const Color(0xFFEFEBE6),
+          trackHover: const Color(0xFFEFEBE6),
+          trackEdge: const Color(0xFF867E75),
+          trackEdgeHover: const Color(0xFF5F5852),
+          tick: const Color(0xFF8A8279),
+          scrollThumb: const Color(0xFF8A8279),
+          scrollThumbHover: const Color(0xFF6F675F),
+          scrollThumbDrag: const Color(0xFF5F5852),
+          textDim: const Color(0xFF5F5852),
+          textFaint: const Color(0xFF655E57),
+          flBg: const Color(0xFFFFFDFA),
+          flBgStrong: const Color(0xFFFFFDFA),
+          scrim: const Color.fromRGBO(58, 46, 34, .36),
+        )
+      : colors.copyWith(
+          border: const Color(0xFF6F7792),
+          borderStrong: const Color(0xFF78809C),
+          flBorder: const Color(0xFF78809C),
+          edge: const Color(0xFF7C84A0),
+          edgeHov: const Color(0xFFA6ADC6),
+          track: const Color(0xFF232941),
+          trackHover: const Color(0xFF232941),
+          trackEdge: const Color(0xFF78809C),
+          trackEdgeHover: const Color(0xFFA6ADC6),
+          tick: const Color(0xFF767E9A),
+          scrollThumb: const Color(0xFF767E9A),
+          scrollThumbHover: const Color(0xFF8F97B2),
+          scrollThumbDrag: const Color(0xFFA6ADC6),
+          textDim: const Color(0xFFAAB1CA),
+          textFaint: const Color(0xFFA3AAC3),
+          flBg: const Color(0xFF1A1F35),
+          flBgStrong: const Color(0xFF1A1F35),
+          scrim: const Color.fromRGBO(7, 9, 20, .7),
+        );
+
+  /// [colors] in an inactive window (DS tokens/inactive.css:17, paper :18).
+  static ZsColors _withInactive(ZsColors colors, {required bool onPaper}) => onPaper
+      ? colors.copyWith(
+          accent: const Color(0xFFA69E96),
+          accentInk: const Color(0xFF26242C),
+          accentLine: const Color(0xFF867E75),
+          accentText: const Color(0xFF514C47),
+          accentSoft: const Color.fromRGBO(58, 46, 34, .07),
+          accentSoftHi: const Color.fromRGBO(58, 46, 34, .11),
+          accentRing: const Color.fromRGBO(58, 46, 34, .14),
+          accentSelect: const Color.fromRGBO(58, 46, 34, .12),
+          focusRing: const Color(0x00000000),
+        )
+      : colors.copyWith(
+          accent: const Color(0xFF8A90A8),
+          accentInk: const Color(0xFF141831),
+          accentLine: const Color(0xFF8189A5),
+          accentText: const Color(0xFFB3B9D0),
+          accentSoft: const Color.fromRGBO(231, 233, 242, .08),
+          accentSoftHi: const Color.fromRGBO(231, 233, 242, .14),
+          accentRing: const Color.fromRGBO(231, 233, 242, .16),
+          accentSelect: const Color.fromRGBO(231, 233, 242, .16),
+          focusRing: const Color(0x00000000),
+        );
+
+  /// [colors] in an inactive window under increased contrast (DS tokens/inactive.css:26, paper :27): the neutral line
+  /// would equal the contrast card edge.
+  static ZsColors _withInactiveContrast(ZsColors colors, {required bool onPaper}) => onPaper
+      ? colors.copyWith(accentLine: const Color(0xFF26242C))
+      : colors.copyWith(accentLine: const Color(0xFFE7E9F2));
 
   /// `--night-0` (DS tokens/colors.css:12).
   final Color night0;

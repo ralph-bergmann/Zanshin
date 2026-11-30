@@ -114,7 +114,6 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
   Widget build(BuildContext context) {
     final ZsColors colors = ZsColors.of(context);
     final metrics = ZsMetrics.of(context);
-    final ZsLocalizations strings = zsStrings(context);
     final String? cmd = widget.cmd;
     final Widget? body = widget.body;
     final ZsConfirmDialog dialog = widget;
@@ -143,74 +142,116 @@ class _ZsConfirmDialogState extends State<ZsConfirmDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 10,
               children: <Widget>[
-                Row(
-                  spacing: 8,
-                  children: <Widget>[
-                    if (widget.tone == ZsConfirmTone.warn)
-                      ZanshinIcon(ZI.conflict, size: ZsIconSize.lg, color: colors.warn),
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(
-                          color: colors.text,
-                          letterSpacing: ZsType.trackingDialog * ZsType.fsLg,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                _ConfirmTitle(dialog: dialog, colors: colors),
                 if (body != null)
                   DefaultTextStyle.merge(
                     style: zsSans(ZsType.fsControl, height: ZsType.lhUi).copyWith(color: colors.textMuted),
                     child: body,
                   ),
-                if (cmd != null)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.codeBg,
-                      border: Border.all(color: colors.flBorder),
-                      borderRadius: BorderRadius.circular(metrics.radiusMd),
-                    ),
-                    child: Padding(
-                      // `padding:8px 10px` inside the 1 px border (DS components/controls/controls.css:134).
-                      padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
-                      child: Text(cmd, style: zsMono(ZsType.fsId, height: 1.55).copyWith(color: colors.textMuted)),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    spacing: 8,
-                    children: <Widget>[
-                      Expanded(
-                        child: destructive
-                            ? Text(
-                                strings.confirmShortcutHint,
-                                style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                      ZsButton(
-                        label: widget.cancelLabel ?? strings.confirmCancel,
-                        size: ZsButtonSize.md,
-                        focusNode: _nodes.cancel,
-                        onPressed: () => dialog.busy ? null : dialog.onCancel(),
-                      ),
-                      ZsButton(
-                        label: widget.confirmLabel,
-                        size: ZsButtonSize.md,
-                        variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
-                        focusNode: _nodes.confirm,
-                        busy: widget.busy,
-                        onPressed: () => dialog.busy ? null : dialog.onConfirm(),
-                      ),
-                    ],
-                  ),
-                ),
+                if (cmd != null) _ConfirmCommand(cmd: cmd, colors: colors, radius: metrics.radiusMd),
+                _ConfirmFooter(dialog: dialog, destructive: destructive, nodes: _nodes, colors: colors),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// [dialog]'s title, after the warn tone's `conflict` mark.
+class _ConfirmTitle extends StatelessWidget {
+  const _ConfirmTitle({required this.dialog, required this.colors});
+
+  final ZsConfirmDialog dialog;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: <Widget>[
+      if (dialog.tone == ZsConfirmTone.warn) ZanshinIcon(ZI.conflict, size: ZsIconSize.lg, color: colors.warn),
+      Expanded(
+        child: Text(
+          dialog.title,
+          style: zsSans(ZsType.fsLg, weight: FontWeight.w600, height: ZsType.lhSnug).copyWith(
+            color: colors.text,
+            letterSpacing: ZsType.trackingDialog * ZsType.fsLg,
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+/// The exact jj command [cmd] in its mono well.
+class _ConfirmCommand extends StatelessWidget {
+  const _ConfirmCommand({required this.cmd, required this.colors, required this.radius});
+
+  final String cmd;
+  final ZsColors colors;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: colors.codeBg,
+      border: Border.all(color: colors.flBorder),
+      borderRadius: BorderRadius.circular(radius),
+    ),
+    child: Padding(
+      // `padding:8px 10px` inside the 1 px border (DS components/controls/controls.css:134).
+      padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
+      child: Text(cmd, style: zsMono(ZsType.fsId, height: 1.55).copyWith(color: colors.textMuted)),
+    ),
+  );
+}
+
+/// [dialog]'s footer: the destructive shortcut hint, Cancel and the confirm button on [nodes].
+class _ConfirmFooter extends StatelessWidget {
+  const _ConfirmFooter({
+    required this.dialog,
+    required this.destructive,
+    required this.nodes,
+    required this.colors,
+  });
+
+  final ZsConfirmDialog dialog;
+  final bool destructive;
+  final _ConfirmNodes nodes;
+  final ZsColors colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsLocalizations strings = zsStrings(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        spacing: 8,
+        children: <Widget>[
+          Expanded(
+            child: destructive
+                ? Text(
+                    strings.confirmShortcutHint,
+                    style: zsSans(ZsType.fsSm, height: ZsType.lhSnug).copyWith(color: colors.textFaint),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          ZsButton(
+            label: dialog.cancelLabel ?? strings.confirmCancel,
+            size: ZsButtonSize.md,
+            focusNode: nodes.cancel,
+            onPressed: () => dialog.busy ? null : dialog.onCancel(),
+          ),
+          ZsButton(
+            label: dialog.confirmLabel,
+            size: ZsButtonSize.md,
+            variant: destructive ? ZsButtonVariant.destructive : ZsButtonVariant.primary,
+            focusNode: nodes.confirm,
+            busy: dialog.busy,
+            onPressed: () => dialog.busy ? null : dialog.onConfirm(),
+          ),
+        ],
       ),
     );
   }
