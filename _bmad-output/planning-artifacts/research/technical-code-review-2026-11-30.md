@@ -18,8 +18,19 @@ Zwei weitere Lesedurchgänge über die zuvor ungelesenen Teile stehen in §9 und
 selbst nachgelesen und betreffen alltägliche Wege: Im Push-Sheet gibt „Allow" die Checkbox nicht frei (D16), und
 „Rename mine…" lässt sich mit dem vorgeschlagenen Namen nicht bestätigen (D17). Settings setzt Revset-Symbole
 nach einer falschen Regel in Anführungszeichen (D24) und schickt Textwerte roh an `jj config set` (D25).
-Die in §1 und §9.5 genannten Lücken sind damit geschlossen. Ungelesen bleiben die Tests, die zwei
-Szenario-Listen des Parity-Orakels und generierter Code (§10.8).
+Die in §1 und §9.5 genannten Lücken sind damit geschlossen.
+
+Ein Pilot hat danach einen Teil der Tests geprüft (§11): 444 Tests der Oberfläche und alle 511 Szenarien des
+Parity-Orakels. Die Tests schreiben selten etwas Falsches fest. Zwei Tests nageln den Kopier-Fehler I1 fest, und
+einer erwartet im Kartenmenü einen Text, der von Story und Design-System abweicht (T2, Ralphs Entscheidung).
+Häufiger können die Tests einen Fehler nicht sehen: Der Nachweis läuft gegen das Modell oder eine Attrappe, und
+kein Orakel-Szenario nennt das Ergebnis, das es erwartet.
+
+Eine zweite Runde hat die Tests von Inspektor, Graph-Aktionen, Rail-Panels und Projects gelesen (§12), rund 640
+Tests. Dort schreiben mehr Tests einen bekannten Fehler fest: sechs der 31 betrachteten Fehler, darunter die
+Dateiform `root:` aus I7, die in 58 Zeilen von vier Testdateien steht. Acht Fehler verdeckt eine Attrappe, elf haben keinen Test. Die
+Reviewer bemerkten dabei elf mögliche Fehler am Produkt (P1 bis P11); zwei kleine habe ich selbst nachgelesen.
+Ungelesen bleiben rund 163.000 Testzeilen und generierter Code (§10.8, §12.8).
 
 Die Schwächen sind struktureller Art:
 
@@ -661,9 +672,8 @@ Die Reviewer haben diese Punkte gemeldet, ohne sie als Fehler einzustufen. Ich h
 
 ### 10.8 Weiterhin ungelesen
 
-- Die Tests, rund 185.000 Zeilen, und die Inline-Testmodule der Rust-Dateien.
-- Die zwei Szenario-Listen des Orakels, `scenarios.rs` und `git_scenarios.rs`, zusammen 8.300 Zeilen. Der
-  Reviewer hat etwa zehn der 511 Szenarien geöffnet.
+- Die Tests und die Inline-Testmodule der Rust-Dateien. Ein Pilot hat danach gut 21.000 Testzeilen gelesen,
+  darunter die zwei Szenario-Listen des Orakels (§11).
 - Die Verb-Rümpfe in `zanshin-jj` gegen die Fehlerlisten der Wrapper; der Reviewer hat Signaturen und
   Argumentreihenfolge geprüft und nur wenige Rümpfe gelesen.
 - Generierter Code: `envelope_generated.rs`, die Dart-Builder, `bindings.dart`, `main.inject.dart`.
@@ -680,3 +690,338 @@ Die Reviewer haben diese Punkte gemeldet, ohne sie als Fehler einzustufen. Ich h
   Analyse-Protokolle.
 - Meine Schätzung vor dem Start war falsch: Ich hatte etwa vier Reviewer genannt und die Restbereiche zu klein
   beschrieben. Nach den Protokollen des ersten Durchgangs waren es rund 38.000 Zeilen und sieben Reviewer.
+
+## 11. Dritter Nachtrag: Pilot zur Prüfung der Tests
+
+Ralphs Einwand: Die Tests nageln den Stand fest, also muss auch geprüft werden, ob sie das richtige Verhalten
+festnageln. Die Tests umfassen rund 204.000 Zeilen ohne die Inline-Testmodule (nachgezählt über die
+Testordner von `app`, den drei Dart-Paketen und den drei Rust-Crates; §1 nennt 185.000). Ein Pilot mit vier
+Reviewern hat gut 21.000 davon gelesen: 444 Tests der Oberfläche und alle 511 Szenarien des Parity-Orakels.
+Ausgeführt wurde kein Test.
+
+Die Tests schreiben selten etwas Falsches fest. Viele Fehler können sie aber nicht sehen, weil der Nachweis
+gegen das Modell oder eine Attrappe läuft, wo das Widget oder das echte jj gefragt wäre.
+
+### 11.1 Was gelesen wurde
+
+| Bereich | Gelesen laut Reviewer | Tests |
+|---|---|---|
+| Push-Sheet und Sync: fünf Testdateien, `fake_remote_sync.dart` | alle Zeilen | 139 |
+| Kartenmenü, Move-Sheet, Ref-Popover, Diff-Ansicht des Inspektors | alle Zeilen | 181 |
+| Settings: sechs Testdateien und ihre Helfer | alle Zeilen | 124 |
+| `scenarios.rs` und `git_scenarios.rs` des Parity-Orakels | alle 8.298 Zeilen | 511 Szenarien |
+
+Jeder Reviewer hat dieselben Fragen gestellt: Was steht als Attrappe für das Echte ein? Folgt die Erwartung
+aus Design-System, Story oder CLI? Kann der Test scheitern? Misst ein Helfer nur einen Stellvertreter?
+
+### 11.2 Tests, die etwas Falsches festschreiben
+
+| # | Befund | Stand |
+|---|---|---|
+| T1 | Zwei Tests schreiben den Kopier-Fehler I1 fest. Der erste erwartet neun Zeilen ohne Trenner (`inspector_diff_view_test.dart:2739-2757`), der zweite in Side-by-side linke und rechte Zellen hintereinander (`:2885`). | gelesen |
+| T2 | Das Menü einer unveränderlichen Karte zeigt nur „Immutable", und der Test erwartet genau das (`graph_card_menu_test.dart:155`, `:174`; `app_en.arb:1822`). Story 10.15 und die DS-Karte nennen „Immutable · ‹Grund›" (`epics.md:11301`, `card-menu.card.html:51`). | gelesen |
+| T3 | Die Settings-Tests schreiben den Roh-Text fest, der hinter D25 steht, zum Beispiel `set user user.name Ralph Stein` (`settings_window_test.dart:273`, `:309`, `:793`, `:806`, `:897`). Der Nachweis der Story verlangt es so: „with the typed value" (`epics.md:14581`). | gelesen |
+| T4 | Der Compose-Test und der Trunk-Test benutzen nur Namen, bei denen die falsche Regel aus D24 und jjs Regel dasselbe ergeben (`immutable_heads_test.dart:25-32`, `settings_window_test.dart:782-795`). | teils |
+| T5 | Die Tests zur Custom-Revset-Prüfung hinterlegen den Fehler für den eigenen Ausdruck allein (`settings_window_test.dart:933-942`, `:959-970`). Die Story verlangt, den ganzen Alias zu prüfen (`epics.md:14499`). | Reviewer |
+
+Zu T2: Ob eine spätere Entscheidung den Grund im Menü gestrichen hat, hat der Reviewer nicht gefunden. Das ist
+ein neuer Befund am Produkt und eine Frage an Ralph. Dieselbe DS-Karte zeigt zwischen „Insert after" und
+„Revert" einen Trenner, den die Story nicht nennt; der Test folgt der Story.
+
+Zu T3: D25 steckt damit schon in der Story 11.7 und nicht erst im Code.
+
+Kein Test in den drei Oberflächen-Bereichen erwartet einen Text, den jj nicht lesen könnte. Die Befehle, die
+die Push-Tests erwarten, sind laut Reviewer bei v0.47.1 gültig.
+
+### 11.3 Attrappen und Helfer, die Fehler verdecken
+
+| # | Befund | Verdeckt | Stand |
+|---|---|---|---|
+| T6 | Die Config-Attrappe hat eine eigene Regel: Zahlen und Listen bleiben roh, alles andere bekommt Anführungszeichen (`fake_projects_environment.dart:152-153`). Das echte `jj config set` liest zuerst TOML. `configUnset` gelingt auch für einen Schlüssel, den die Datei nicht hat; keine Attrappe merkt sich das Repository eines Schreibens. | D25 | gelesen |
+| T7 | Die Revset-Attrappe hält jeden Ausdruck für gültig und bietet als Bookmarks nur `main`, `dev` und `develop` an (`fake_settings_reads.dart:94-109`). | D24, D31, D32 | gelesen |
+| T8 | `FakeRemoteSync` kann nichts abbrechen und keinen Probelauf anhalten: `cancel` ist leer und wird nicht aufgezeichnet (`fake_remote_sync.dart:159`), `pushGate` wirkt nur auf echte Pushes (`:148`). | A1, D20 | gelesen |
+| T9 | Push-Testdaten in einer Form, die die Brücke nie liefert: Konflikt- und Untracked-Zeilen ohne `explicitRefusal` (`push_sheet_test.dart:690-713`, `:782-790`), `remoteUntracked` ohne Klasse (`:456-470`). | falsche Zweige im Sheet | Reviewer |
+| T10 | Die Aktions-Attrappe des Kartenmenüs nimmt jede Aktion und jeden Text an, lehnt nie ab und liefert ein leeres Ergebnis (`graph_card_menu_test.dart:1636-1663`). Viele Tests vergleichen dazu nur den gedruckten Befehl; `GraphNew` mit `parents` und mit `revsets` druckt denselben Text. | N1, N4 | Reviewer |
+| T11 | Bookmark- und Tag-Zeilen der Testdaten tragen `'c$_b'` als Ziel (`graph_card_menu_test.dart:378-381`), `Bookmark.target` ist aber eine Change-Id. Laut Reviewer verschieben drei Tests deshalb ein Ref auf die Karte, auf der es schon liegt. | leere Auswahl im Move-Picker | teils |
+| T12 | In keinem Fixture unterscheiden sich Schlüssel, Change-Id und Commit-Id einer Karte. Eine divergente oder verborgene Karte kommt nie vor. | N2, Schlüssel als Change-Id gelesen (§9.4) | Reviewer |
+| T13 | Die Attrappe für das Nachlesen einer Lücke liefert immer alle Zeilen (`inspector_diff_view_test.dart:870-872`). Das echte Lesen endet am Dateiende. Laut Reviewer speichert `expand` dann eine geöffnete Lücke ohne Zeilen, und die Zahl der Zeile sinkt, ohne dass etwas erscheint. | einen möglichen neuen Fehler | Reviewer |
+| T14 | Alle Attrappen antworten innerhalb von Microtasks. Eine ganze Verb-Kette ist fertig, bevor die Oberfläche neu baut. | D28 | Reviewer |
+
+Helfer, die einen Stellvertreter messen: `checkbox()` liest „aktiv" als `onChanged != null`
+(`push_sheet_test.dart:877`, gelesen); mehrere Widget-Tests lesen den Zustand des Modells statt des Controls;
+`numbers()` im Diff-Test sieht keine Trenner; `rig.tap` trifft ein gesperrtes Control, ohne dass der Test es
+merkt.
+
+### 11.4 Tests, die nicht scheitern können
+
+| # | Stelle | Warum | Stand |
+|---|---|---|---|
+| T15 | `remote_sync_test.dart:72-80` | Bloßer Push, `--tracked` und `--deleted` erwarten alle einen leeren Plan. Vertauschte Flags fielen nicht auf. | gelesen |
+| T16 | `sync_model_test.dart:599-612` | Der Plan des Rigs ist laut Reviewer leer, `canPush` ist also vor, während und nach dem Fetch falsch. Die Bedingung `!_fetching` lässt sich entfernen, ohne dass ein Test bricht. | teils |
+| T17 | `graph_card_menu_test.dart:229` | `expect(ran, isEmpty)` folgt auf eine Schleife, die nie eine Aktion auslöst. | gelesen |
+| T18 | `graph_card_menu_test.dart:836-838`, `:1125-1132`; `graph_move_sheet_test.dart:232-236` | Die geprüfte Liste bleibt auf beiden Wegen leer; eine Attrappe wirft immer; `.toSet()` entfernt die Wiederholungen, die der Test zählen will. | Reviewer |
+| T19 | `settings_remotes_group_test.dart:267-268`, `:418-419`; `settings_config_file_page_test.dart:158-160`; `settings_window_test.dart:803`, `:262-274` | Unter anderem: Das geöffnete Formular ersetzt die Zeile mit der Warnung, sie ist also in jedem Fall weg; `writes == 1` zählt ein Ereignis, das die Attrappe selbst auslöst. | Reviewer |
+
+Dazu kommen laut den Reviewern lose Vergleiche (`findsWidgets`, `isNotNull`, `containsAll`), wo ein genauer
+gemeint war, und Prüfungen, die nur das Fehlen von etwas zeigen (`skippedOn` wird nur als `isNull` geprüft).
+
+### 11.5 Die Szenarien des Parity-Orakels
+
+Der Reviewer fand kein Szenario, bei dem die beiden Seiten verschiedene Befehle bekommen, und keines, dessen
+Aufbau den behaupteten Zustand verfehlt, bis auf T24. Die sechs Einträge im Ledger des Orakels sind nicht
+veraltet.
+
+| # | Befund | Schwere | Stand |
+|---|---|---|---|
+| T20 | Die Operation, auf der die Arbeitskopie aufgezeichnet ist, wird nicht verglichen. `capture` lädt nur das Repository (`state.rs:108-117`). Nur 26 Szenarien lesen sie selbst zurück. In den übrigen rund 480 fiele ein Verb nicht auf, das seine Operation schreibt und die Arbeitskopie auf der alten stehen lässt. | mittel | teils |
+| T21 | Kein Szenario nennt das Ergebnis, das es erwartet. `Scenario` hat kein Feld dafür (`scenarios.rs:78-95`), ein Szenario besteht, sobald beide Seiten übereinstimmen. Ein Name mit `_refused` oder `_noop` wird nie geprüft. Rund 110 Szenarien vergleichen eine Ablehnung als einen Wahrheitswert. | mittel | gelesen |
+| T22 | Rückgabewerte werden nie verglichen. `colocation_outcome` behält nur, ob ein Fehler kam (`scenarios.rs:5568-5573`); die zwei Status-Szenarien, zwei Interdiff-Szenarien und ein weiteres prüfen damit fast nichts. | niedrig | gelesen |
+| T23 | Kein Szenario lässt squash, split, commit, diffedit oder restore in einem Konflikt enden. Die von Hand gesetzten Konflikt-Labels in `squash_split.rs` und `select_tree.rs` werden nie erzeugt. | mittel | Reviewer |
+| T24 | `describe_environment_trailers` beschreibt einen Commit, der weder unveränderlich noch die Arbeitskopie ist (`scenarios.rs:2924-2934`). Beide geprüften Merkmale sind immer „n", auch bei einer falschen Umsetzung. | niedrig | Reviewer |
+| T25 | Der Zustand auf der Platte ist nur Text. Das Ausführbar-Bit wird in vier Szenarien verglichen. | niedrig | Reviewer |
+
+Zu T21: Nach einem Pin-Wechsel, der ein Flag umbenennt, lehnt die CLI mit einem clap-Fehler ab. Jedes
+Ablehnungs-Szenario auf einer sauberen Arbeitskopie stimmt dann weiter überein. Den bekannten Fall
+`revert_root_merge_refused` (D38) erklärt dieselbe Lücke.
+
+Die bekannten Lücken aus §10.6 hat der Reviewer ausgezählt: fünf Szenarien für Remote-Bookmarks und
+Tracking (D35), eines für Konflikt-Labels (D36), drei für Zeitstempel (D37), zwei Signier-Szenarien ohne
+Signier-Backend, rund 48 Szenarien, deren Warnungen nur gezählt werden.
+
+Verben ohne ein Szenario in den zwei Listen, laut Reviewer: `git_import`, `git_export`, `file_track`,
+`file_untrack`, `tag_unsigned`, `arrange`, `remote_changes`, die vier `git_remote_*` (nur Ablehnungen in einer
+anderen Datei), dazu die lesenden Verben. Nie gesetzte Optionen unter anderem: `allow_empty_description`,
+`allow_private` und `allow_conflicts` bei `git_push`, `--into` bei `restore` und `absorb`,
+`allow_cross_workspace` bei `undo`.
+
+### 11.6 Warum die bekannten Fehler durchkamen
+
+Die Reviewer haben für 26 bekannte Fehler ihres Bereichs nachgesehen, welcher Test sie hätte finden müssen.
+
+| Ursache | Fehler |
+|---|---|
+| Ein Test schreibt den Fehler oder seine Form fest | I1, D24, D25, D31 |
+| Eine Attrappe oder ein Helfer verdeckt ihn | A1, D20, D28, N1, N2 |
+| Der Test prüft etwas anderes | A7, D17, D26, D30 |
+| Es gibt keinen Test | A5, D16, D18, D19, D21, D27, D29, D32, D33, I7, I8, N3, N4 |
+
+Zu I7: Die Einordnung gilt für die Dateien des Piloten. In den Tests von Inspektor, Aktionen und Drag ist
+die Form festgeschrieben (T32, §12.2).
+
+Zu D16 eine Korrektur gegenüber §10.4: Der Helfer `checkbox()` liest zwar `onChanged != null`, verdeckt hat den
+Fehler aber, dass kein Widget-Test je auf einen Allow-Chip tippt (`push_sheet_test.dart:422-426`). Der
+Nachweis der Story lief gegen das Modell (`push_sheet_model_test.dart:115-120`).
+
+Zu D17: Der Test prüft, dass das Popover `fix-2` vorschlägt, und tippt dann `fix-mine`, bevor er bestätigt
+(`push_sheet_test.dart:996-1010`, gelesen).
+
+Zu N1: Der Test tippt `'@- '` und `'@'`, prüft nur das Feld und bestätigt nie
+(`graph_card_menu_test.dart:1445-1462`, gelesen). Die Kette aus Fixture und Orakel belegt, dass der gezeigte
+Text für die CLI gültig ist; nichts belegt, dass das Handle dasselbe tut.
+
+### 11.7 Lücken
+
+Verhalten ohne einen Test, der scheitern würde, laut den Reviewern das Wichtigste:
+
+- Nichts verbindet die Settings-Oberfläche mit einem echten `jj config set` oder einer echten
+  Alias-Auflösung. `repo_settings_reads_test.dart` hat schon einen echten Worker.
+- Im Push-Sheet betätigt kein Widget-Test die Modus-Chips, Done, die Fortschrittsanzeige oder die Prüfzeile.
+  Tastatur nach einem deaktivierten Push ist ungetestet.
+- „Rename…" und „Move to…" werden in keinem Test über die Oberfläche bestätigt; der Hauptknopf des
+  Namens-Sheets wird nie getippt.
+- Im Diff-Test klickt nichts mit der rechten Taste auf eine Code-Zeile. Der Inspektor-Test tut es
+  (§12.9); offen ist dort nur die Zeile aus einer geöffneten Lücke.
+- Trunk › Custom, „Fetch from", „Push to" und das Projekt-E-Mail-Feld der Settings haben keinen Test für das
+  Schreiben.
+
+Zwei weitere mögliche Fehler am Produkt, beide nur plausibel: `tomlString` zeigt einen Text mit Rückstrich als
+ungültiges TOML (`immutable_heads.dart:205-209`); Trunk › Custom mit leerem Feld entfernt im Repo-Scope einen
+Wert, der im User-Scope steht (`settings_project_tab.dart:215-217`).
+
+### 11.8 Was der Pilot über den Rest sagt
+
+Vier Reviewer haben rund 3,3 Mio. Tokens verbraucht. Die Funde wiederholen drei Ursachen: Der Nachweis läuft
+gegen das Modell, eine Attrappe hat eine eigene Regel, oder ein Szenario nennt sein erwartetes Ergebnis nicht.
+Diese Ursachen lassen sich an der Wurzel beheben, ohne die übrigen rund 183.000 Testzeilen zu lesen:
+
+- Die Attrappen an das Echte angleichen und je Oberfläche einen Test gegen einen echten Worker ergänzen.
+- Für jeden Fix in Epic 14 den Nachweis auf der richtigen Ebene verlangen: das Control im Widget-Test tippen,
+  und wo jj etwas liest oder ablehnt, gegen einen echten Worker oder das Orakel prüfen.
+- Im Orakel das erwartete Ergebnis je Szenario festhalten und die fehlenden Aspekte ergänzen.
+
+Lesen lohnt danach noch dort, wo die Review Fehler der Oberfläche fand und die Tests ungelesen sind: der große
+Inspektor-Test (7.078 Zeilen), `graph_actions_test.dart`, die Tests der Rail-Panels und von Projects. Für die
+Rust-Tests bleibt der Vorschlag, sie zu mutieren statt zu lesen. Beides ist Ralphs Entscheidung.
+
+In Epic 14 steht der Pilot so: eine Hausregel zum Nachweis auf der Ebene des Fehlers; die Attrappen in der
+Fix-Story, die sie braucht (14.3, 14.5, 14.17, 14.18, 14.20); das Orakel in 14.21, Punkte 8 bis 12; die Tests,
+die nicht scheitern können, und die Lücken ohne Fix-Story in der neuen Story 14.22. T2 ist als Frage an Ralph
+in 14.17 vermerkt.
+
+### 11.9 Zum Ablauf
+
+- Der Dart-Sprachserver hat funktioniert, der Rust-Sprachserver ist wieder abgestürzt.
+- Abweichungen: einmal `2>&1`, zweimal `git ls-tree`, einmal `git grep` gegen `../jj` am Tag (ein zweiter
+  Versuch wurde vom Berechtigungssystem abgelehnt), einmal `sed` auf `/dev/null`, mehrfach `ls`.
+- Nach den vier Läufen war `git status` leer.
+- `graph_inspector_test.dart` passte nicht in den Piloten; angekündigt hatte ich „Kartenmenü mit Inspektor".
+
+## 12. Vierter Nachtrag: drei weitere Testbereiche
+
+Nach dem Piloten haben drei Reviewer die Tests der Bereiche gelesen, in denen die Review Fehler der Oberfläche
+fand: Inspektor, Graph-Aktionen mit Drag und Toasts, Rail-Panels mit Projects. Das sind knapp 20.000 Zeilen und
+rund 640 Tests. Ausgeführt wurde wieder nichts. Die Befunde zählen ab T26 weiter; mögliche Fehler am Produkt
+heißen P1 bis P11.
+
+Das Muster des Piloten wiederholt sich. Neu sind zwei Dinge: In diesen Bereichen schreiben mehr Tests einen
+bekannten Fehler fest, und die Tests gegen den echten Worker haben eine eigene Schwäche (T54).
+
+### 12.1 Was gelesen wurde
+
+| Bereich | Zeilen | Tests |
+|---|---|---|
+| Inspektor: `graph_inspector_test.dart`, `graph_harness.dart` | 7.489 | 228 |
+| Graph: `graph_actions_test.dart`, `graph_drag_test.dart`, `graph_toasts_test.dart`, `scripted_graph_source.dart` | 4.423 | 150 |
+| Rail-Panels und Projects: zehn Testdateien, drei Helfer | 7.958 | 262 |
+
+Zugeschnitten habe ich enger als die Bereiche heißen. Ungelesen blieben unter anderem
+`operation_changes_model_test.dart`, `worker_project_repos_test.dart`, `project_capsule_test.dart`,
+`app_menu_model_test.dart` und `graph_view_model_test.dart`; die Reviewer haben dort einzelne Stellen
+aufgeschlagen.
+
+### 12.2 Tests, die etwas Falsches festschreiben
+
+| # | Befund | Stand |
+|---|---|---|
+| T26 | Die Breitenformel aus D11 ist erwartet: bei 1192 px `panelMax == 300` und `inspectorMax == 460` (`shell_layout_test.dart:102-108`, `pinned_panel_test.dart:117-129`). Laut Reviewer verlangt schon Story 11.3 diese Formel. | gelesen |
+| T27 | Ein getrackter Remote-Tag ohne Abstände gilt als „diverged" (`list_model_test.dart:443-448`). Das ist die zweite Hälfte von D8. | gelesen |
+| T28 | Nach Esc aus „Show changes" liegt der Fokus auf dem Listen-Container (`operation_changes_model_test.dart:518`). Das ist D12. | gelesen |
+| T29 | 30 Stunden zurück heißt „yesterday", 39 Stunden zurück „1d ago" (`relative_time_test.dart:21-22`). Das ist D22. Laut Reviewer benutzt auch die Undo-Timeline dieselbe Funktion. | gelesen |
+| T30 | „Track" auf dem alten Toast soll nach einem Projektwechsel noch auf dem alten Repository laufen (`home_page_test.dart:521-538`). Das ist A6. Der Test besteht nur, weil die Attrappe nach `close()` weiter antwortet (T39). | gelesen |
+| T31 | Die Change-Einträge des Menüs laufen in einem Rig, das nie ein Hauptfenster zum Key-Fenster macht (`app_menu_model_test.dart:427-439`). Das ist A4. | teils |
+| T32 | I7 ist breit festgeschrieben: `root:<Pfad>` steht laut Reviewern in 21 Erwartungen des Inspektor-Tests und in je neun des Aktions- und des Drag-Tests; nachgezählt enthalten 58 Zeilen der vier Dateien `root:`. Die Form kommt aus den Nachweisen von Story 10.48. §11.6 führte I7 unter „kein Test"; das galt nur für die Dateien des Piloten. | teils |
+| T33 | „A new operation closes the squash form" (`graph_inspector_test.dart:5014-5028`) schreibt die Regel fest, aus der I4 entsteht. Der Fix muss die Regel enger fassen und den Test mit ihr. | Reviewer |
+| T34 | „Abandon: the selection clears" (`graph_view_model_test.dart:715-724`) gehört zu G5. Story 10.9 sagt dasselbe (`epics.md:10592`); der Fehler steht also schon in der Story. | Reviewer |
+| T35 | Der Undo-Toast soll „Undid jj abandon ovknlmrozz" zeigen, mit voller Id (`graph_toasts_test.dart:345`, `:355`). Die Fixture-Ids haben zehn Buchstaben. Der Code kürzt nur Ids mit 32 Buchstaben (`graph_toasts.dart:517-524`); in der App erscheint der erwartete Text nie. | gelesen |
+| T36 | Der Fuß des Describe-Formulars soll den Befehl mit dem vollen Schlüssel zeigen (`graph_inspector_test.dart:1717`, `:1720`). Entscheidung 16.35 verlangt höchstens den eindeutigen Präfix, mindestens acht Zeichen (`epics.md:10464`). Siehe P1. | gelesen |
+| T37 | Das Konflikt-Zeichen einer Dateizeile soll `warn` tragen (`graph_inspector_test.dart:4853`, `:4884`). Die DS-Karte nennt `--conflict` (`content.css:31`), Story 10.51 „wie die Konflikt-Flag im Kopf", und die ist `warn`. Story und Design-System widersprechen sich. | Reviewer |
+| T38 | Ein Drag-Test scrollt in seinem Aufbau unter einem ruhenden Zeiger und braucht danach das Menü auf dem alten Ziel (`graph_drag_test.dart:1210-1260`). Das ist das Verhalten von G2; der Test bricht mit dem Fix. | Reviewer |
+
+Kleineres, laut den Reviewern: Ein Verb ohne Wirkung meldet „Nothing changed.", die CLI sagt bei `bookmark move`
+„No bookmarks to update." (`graph_toasts_test.dart:591-598`). Ein Gruppentitel nennt noch v0.46.0
+(`graph_actions_test.dart:1643`; Entscheidung 14.b). Der Tooltip eines Ordners mit Konflikt hat einen anderen
+Wortlaut als im Design-System.
+
+Keiner der drei Reviewer fand einen erwarteten jj-Befehl, den die CLI bei v0.47.1 nicht lesen könnte.
+
+### 12.3 Attrappen und Helfer, die Fehler verdecken
+
+| # | Befund | Verdeckt | Stand |
+|---|---|---|---|
+| T39 | `FakeProjectRepo.close()` antwortet sofort und lässt sich als einziger Aufruf nicht anhalten. `read()` und `trackBookmarks()` gelingen auch nach `close()` (`fake_projects.dart:197-223`). | A1, A6 | gelesen |
+| T40 | Alle Flyout-Tests benutzen Demo-Panels aus reinem Text (`shell_host.dart:52-69`). Die echten Panels werden nur angeheftet bei 1440 px geprüft, nie im Flyout. | D7 | teils |
+| T41 | Die Timeline-Attrappe lehnt jedes Verb mit „busy" ab, ändert das Log nie und meldet kein Ereignis (`fake_undo_timeline.dart:378-400`). | D9; laut Reviewer auch der Nachweis „a refusal shows its message" aus Story 11.9 | gelesen |
+| T42 | `RecordingGraphActions.run` antwortet in einem Microtask mit festem Ergebnis; keine Aktion ändert die Listen (`fake_bookmark_list.dart:163-192`). | D15 | Reviewer |
+| T43 | Das Projects-Fenster liest `DateTime.now()` direkt (`projects_window.dart:1185`); die Tests können keine Uhr setzen und prüfen nur „now". | D23 | Reviewer |
+| T44 | Die Aktions-Attrappe des Inspektors nimmt jede Aktion an, liest weder Pfade noch Hunks, meldet nie eine neue Arbeitskopie und zählt Operationen mit einem eigenen Zähler (`graph_inspector_test.dart:6909-6957`). Das Layout liefert nach jedem Verb dieselben sechs Knoten. | I2, I7 | teils |
+| T45 | Der Squash-Plan der Attrappe antwortet sofort, lässt sich nicht anhalten und schreibt keine Operation (`graph_inspector_test.dart:348-356`). | I4, I6 | Reviewer |
+| T46 | In allen Fixtures der drei Bereiche gilt Schlüssel gleich Change-Id gleich Commit-Id. Keine Karte ist verborgen, divergent oder unveränderlich, jede Kante ist direkt, der Commit-Präfix ist immer 0. `parents` sind Layout-Schlüssel, das echte `Change.parents` sind Change-Ids. | N2, N4, die Schlüssel-Befunde aus §9.4 | Reviewer |
+| T47 | `ScriptedGraphSource.layout()` antwortet in einem Microtask, und kein Drag-Test hält eine Anfrage über einen Drag-Beginn. Die Quelle meldet nach einem eigenen Verb kein Ereignis; der echte Watcher tut das. | G3; die Zahl der Reloads nach einem Drop | Reviewer |
+| T48 | `_Drops` liefert für jede Quelle und jedes Ziel die vorgegebenen Zeilen, auch für die Wurzel und eine unveränderliche Karte (`graph_drag_test.dart:1484-1500`). | den Nachweis aus Story 10.27, dass beide keine Ziele sind | Reviewer |
+
+Helfer, die einen Stellvertreter messen, laut den Reviewern: Das Optionsmenü des Diffs und der Layout-Umschalter
+werden nie getippt, die Tests rufen `onSelected` und `onChanged` direkt. `closeForm()` steht für Esc. „Tab
+landet auf der Zeile" wird aus `canRequestFocus` gelesen, Tab wird nie gedrückt. Die Einfügemarke beim
+Umsortieren in Projects wird nur als Zustand des Controllers geprüft.
+
+### 12.4 Tests, die nicht scheitern können
+
+| # | Stelle | Warum | Stand |
+|---|---|---|---|
+| T49 | `graph_inspector_test.dart:4214-4253`, `:4976-5012` | „Save runs the drop with the edited text" tippt nichts. Erwartet wird der Text, den der Plan selbst liefert. Kein Test in `app/test` bearbeitet das Squash-Formular. | gelesen |
+| T50 | `graph_inspector_test.dart:1600-1617` | „A remote chip does not drag" liest die Nutzlast nach dem Loslassen der Maus, und Loslassen bricht immer ab. | gelesen |
+| T51 | `graph_inspector_test.dart:1742-1767` | „⌘↩ saves nothing" besteht auch ohne die ⌘↩-Bindung. Es ist das einzige ⌘↩ der Datei; kein Test speichert oder startet damit, obwohl zwei Storys das verlangen. | teils |
+| T52 | `graph_inspector_test.dart:1549-1557`, `:1559-1578`, `:1918-1926`, `:5464-5466` | Unter anderem: Die Überschreibung kommt nach dem einzigen Lesen; zwei verglichene Werte sind dasselbe Objekt; die „aktuelle Zeile" wird an einer Farbe erkannt, die jede Zeile hat. | Reviewer |
+| T53 | `graph_drag_test.dart:753-771` | „After a drop the held reload runs once, when the verb finished": Es läuft kein Verb. Ein Change-Drag bricht beim Loslassen ab, solange das Menü nicht offen ist (`graph_drag.dart:211`). | teils |
+| T54 | `graph_actions_test.dart:911-925`, `:927-949`, `:1262-1272`, `:1305-1306`, `:1312-1325`, `:432-442`, `:365-377` | Diese Tests laufen gegen den echten Worker, wählen aber Quelle und Ziel so, dass sie jjs Vorgaben gleichen: Quelle `@`, Ziel der Elternteil, die einzige Datei. Ob `from`, `into`, `to`, `paths` und `-A` ankommen, zeigt keiner. | teils |
+| T55 | `graph_drag_test.dart:147-168` | „drop-menu.txt holds every command the drop menu shows" baut die Liste ohne die drei Diff-Zeilen. Die gepinnte CLI führt deren sechs Befehlsformen nie aus. | Reviewer |
+| T56 | `projects_window_test.dart:2215-2224`, `:581-587` | „Neutralises the selection" vergleicht zwei Theme-Farben und sieht keine Zeile an. „A cancelled picker does nothing" besteht auch, wenn der Knopf nicht verdrahtet ist. | gelesen |
+
+Dazu laut den Reviewern mehrere Zeit- und Schwellen-Tests, die nur eine Seite prüfen: „gone after 6.5 s" sieht
+erst nach 6,7 Sekunden hin, die 5-px-Schwelle des Drags wird mit 4,2 px und dem halben Weg geprüft.
+
+### 12.5 Warum die bekannten Fehler dieser Bereiche durchkamen
+
+| Ursache | Fehler |
+|---|---|
+| Ein Test schreibt den Fehler fest | A4, A6, D11, D12, D22, I7 |
+| Eine Attrappe verdeckt ihn | A1, D7, D9, G3, I2, I4, I6, N4 |
+| Der Test prüft etwas anderes | D10, D14, G2, G4, G5, I3 |
+| Es gibt keinen Test | A2, D8, D13, D15, D23, G6, I5, I8, I9, N2, N3 |
+
+D8 steht unter „kein Test", weil kein Fixture ein lokales Ref mit zwei abweichenden Remotes hat; die zweite
+Hälfte ist in T27 festgeschrieben. N2 und N4 hatte der Pilot aus Sicht der Kartenmenü-Tests anders eingeordnet.
+
+### 12.6 Mögliche Fehler am Produkt
+
+Die Reviewer sollten Tests prüfen, haben beim Lesen aber Folgendes am Produkt bemerkt. Nichts davon ist
+reproduziert.
+
+| # | Befund | Stand |
+|---|---|---|
+| P1 | Der Fuß des Describe-Formulars baut den Befehl aus dem vollen Schlüssel (`graph_inspector.dart:3197-3198`), der Squash-Befehl an derselben Stelle aus der kurzen Id (`:2072`). In einem echten Repository stehen dort 32 Zeichen. | gelesen |
+| P2 | Nach einem Stale-Fehler lässt ein späterer Fehler anderer Art `_stale` gesetzt (`undo_timeline_model.dart:158-165`; laut Reviewer auch `list_model.dart:229-236`). Die Timeline zeigt dann weiter den Stale-Hinweis und verdeckt den Fehler. | teils |
+| P3 | Undo- und Redo-Toast kürzen nur Ids aus 32 Buchstaben (`graph_toasts.dart:517-524`). Der Schlüssel einer verborgenen oder divergenten Karte ist eine Commit-Id mit 40 Hex-Zeichen und bleibt ungekürzt. Gleiche Wurzel wie §9.4. | teils |
+| P4 | `GraphRevert` und `GraphNew()` ohne Ziel lesen die Change-Id von `@` aus `status()` und schicken sie (`graph_actions.dart:963`, `:1053`). Bei einem divergenten `@` wird die Id laut Reviewer abgelehnt, obwohl der gezeigte Befehl mit `@` gültig ist. Gleiche Klasse wie N2. | teils |
+| P5 | Zu I2: „Commit, dann Commit" fand der Reviewer im Code nicht. Nach einem Split auf `@` aber ist der Knopf, bis das neue Layout da ist, als „Commit all" aktiv; ein zweites ⌘↩ würde den Rest committen. | Reviewer |
+| P6 | Zu I3, zwei weitere Wege: Nach Describe über den Titel zeigt der Composer den alten Text und den neuen Befehl. Ein Describe-Formular, das über einen Reload offen bleibt, behält seine alte Vorbelegung, und Save überschreibt die neuere Beschreibung ohne Hinweis. | Reviewer |
+| P7 | Eine Vorschau des Drags bleibt nach einem Operations-Ereignis für das aktuelle Ziel stehen; der Cache wird erst beim nächsten Zielwechsel geleert (`graph_drag.dart:261-297`). Story 10.10 verlangt das Leeren bei jedem Ereignis. jj prüft das Verb erneut, die Wirkung ist klein. | Reviewer |
+| P8 | VoiceOver erreicht „Show changes" auf älteren Operationszeilen nicht: Der Knopf erscheint nur bei Hover oder Tastaturfokus, und die Zeile bietet nur Restore als eigene Aktion. Gleiche Klasse wie D13. | Reviewer |
+| P9 | Der Inspektor fragt `changeActions` mit der Change-Id und führt die Verben mit dem Schlüssel aus. Bei einer Karte, deren Schlüssel die Commit-Id ist, gilt die Vorschau einem anderen Commit oder fällt weg. Gleiche Klasse wie §9.4. | Reviewer |
+| P10 | Die Schutzprüfung der Undo-Timeline und der Name des Undo lesen nur die geladene Seite von 50 Operationen (`undo_timeline_model.dart:72-83`). | Reviewer |
+| P11 | Ein Bookmark auf einem divergenten Change: Auswahl und „New" nehmen den ersten Commit des Change im Layout, nicht den, auf den das Bookmark zeigt. Story 10.14 verlangt es laut Reviewer so; das ist eine Frage an die Story. | Reviewer |
+
+### 12.7 Lücken
+
+Laut den Reviewern das Wichtigste, über die Listen oben hinaus:
+
+- Kein echter Test zeigt, dass die Verben des Drags richtig am Handle ankommen: Squash auf einen Commit, der
+  nicht der Elternteil ist, `bookmark move` mit Ziel, `--allow-backwards` und `--from`, `new` mit Eltern,
+  `rename` mit Überschreiben.
+- Befehle, die die gepinnte CLI nie ausführt: die Diff-Drops, `jj commit`, `jj split`, `jj restore`, die
+  Tag-Verben, `jj describe -m`, Undo, Redo und `op restore`. Die zwei Fixture-Dateien haben 29 Zeilen.
+- Kein Test setzt ein echtes Panel in das Flyout. Unter 1052 px öffnet nichts ein Zeilenmenü, das
+  Rename-Popover oder „Show changes".
+- Kein Test schließt oder wechselt ein Projekt, während ein Netzaufruf oder ein Clone gehalten wird.
+- Das gezeichnete Drop-Menü wird nicht gelesen; geprüft werden Geometrie und Zeilendaten.
+- Kein Test zeigt, was der Nutzer sieht, wenn der Runner ein bestätigtes Verb abweist: Delete-Sheet, Rename,
+  Undo, Redo, Restore.
+
+### 12.8 Was das für den Rest heißt
+
+Die drei Reviewer haben rund 2,8 Mio. Tokens verbraucht. Gelesen sind jetzt rund 41.000 von 204.000
+Testzeilen. Die Ursachen sind dieselben wie im Piloten, und sie sind in Epic 14 an der Wurzel gefasst. Neu
+ist T54: Auch ein Test gegen den echten Worker beweist nichts, wenn seine Argumente jjs Vorgaben gleichen.
+
+Ungelesen bleiben der Rest von `app/test` (rund 29.000 Zeilen, vor allem Leinwand, Karten, Suche und
+Fenster), `zanshin_ui` (12.000), `zanshin_core` (29.000), die Rust-Tests (80.000) und die übrigen Dateien
+des Orakels (4.000). Weiterlesen bringt nach zwei Runden vor allem Wiederholungen; für die Rust-Tests bleibt
+der Vorschlag, sie zu mutieren.
+
+In Epic 14 steht die Runde so: Die festgeschriebenen Tests und die Attrappen bei der Fix-Story, die sie
+ändert (14.3, 14.4, 14.5, 14.17, 14.19). T49 bis T56 in Story 14.22. P1 bis P10 als „erst reproduzieren" in
+der Story ihres Bereichs. T37 und P11 als Fragen an Ralph.
+
+### 12.9 Zum Ablauf
+
+- Eine Aussage aus meinem ersten Eintrag war falsch: Story 14.5 und §11.7 sagten, kein Test klicke mit der
+  rechten Taste auf eine Code-Zeile. `graph_inspector_test.dart:6272` tut das. Die Lücke ist enger: eine Zeile
+  aus einer geöffneten Lücke, Side-by-side, linke Hälfte. Die Story ist korrigiert.
+- Abweichungen: Zwei Reviewer haben Suchausgaben mit `head` gekürzt, einer mit `cut` und `tr`, einer
+  `2>/dev/null` benutzt. Mein Auftrag hatte `head` ganz verboten; die Regel des Projekts erlaubt es als Filter
+  auf Befehlsausgaben. Dazu einmal `sed` auf `/dev/null`, einmal `git ls-tree` und viermal `git grep` gegen
+  `../jj` am Tag.
+- Den Dart-Sprachserver haben zwei Reviewer je einmal benutzt, der dritte gar nicht.
+- Nach den drei Läufen zeigte `git status` dieselben zwei geänderten Planungsdateien wie davor.
+- Der Zuschnitt wich von meiner Ankündigung ab: Der zweite Reviewer las auch die Drag- und Toast-Tests, der
+  dritte nur die Dateien mit bekannten Fehlern.

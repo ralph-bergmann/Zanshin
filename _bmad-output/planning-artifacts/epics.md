@@ -16451,11 +16451,11 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 
 > **Granularity:** backlog-level, like Epics 9–13. Full acceptance criteria are written per story (via `bmad-create-story`) when it is scheduled.
 >
-> **Tags:** `[fix]`: the story changes behaviour. `[refactor]`: the story moves code and changes no behaviour. `[docs]`: documents and comments only. `[UI]`: the change touches widgets, so the story checks the touched windows in the running catalogue or app.
+> **Tags:** `[fix]`: the story changes behaviour. `[refactor]`: the story moves code and changes no behaviour. `[docs]`: documents and comments only. `[test]`: tests and test helpers only. `[UI]`: the change touches widgets, so the story checks the touched windows in the running catalogue or app.
 >
 > **Added 2026-11-30 (Claude, at Ralph's request for a code review; the stories are not yet reviewed by Ralph, the decisions below are his).** Source: `_bmad-output/planning-artifacts/research/technical-code-review-2026-11-30.md`. The finding ids below (A1, G2, J1, …) are the report's.
 
-**What the findings rest on.** Eight reviewers read the code. A second pass of five (report §9; findings N1–N9) and a third of seven (report §10; findings D1–D43) read what the first left out, except the tests. Nothing was built or run, and no finding was reproduced. The report marks each finding as read by Claude, read in part, or reported by a reviewer only. A `[fix]` story therefore starts by reproducing each finding it owns, in a test where possible. A finding that does not reproduce gets no fix; it is closed in the ledger with the reason.
+**What the findings rest on.** Eight reviewers read the code. A second pass of five (report §9; findings N1–N9) and a third of seven (report §10; findings D1–D43) read what the first left out, except the tests. A pilot of four reviewers then read 444 tests of the UI and the 511 scenarios of the parity oracle, about 21,000 of 204,000 test lines (report §11; findings T1–T25). Three more then read the tests of the inspector, of graph actions with drag and toasts, and of the rail panels with Projects: about 640 tests in 20,000 lines (report §12; findings T26–T56, and P1–P11 for what they noticed in the product). Nothing was built or run, and no finding was reproduced. The report marks each finding as read by Claude, read in part, or reported by a reviewer only. A `[fix]` story therefore starts by reproducing each finding it owns, in a test where possible. A finding that does not reproduce gets no fix; it is closed in the ledger with the reason.
 
 **Decisions (Ralph, 2026-11-30).**
 - **14.a** Copying several diff lines keeps the line breaks. In side by side only the side the selection started on is copied.
@@ -16468,12 +16468,13 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 
 **House rules for this epic.**
 - **Reproduce first** (above).
+- **The witness runs at the level of the defect.** The pilot on the tests looked at 26 known defects: 13 had no test, and 9 passed a test that ran against a stand-in or checked something next to the defect (report §11.6). A witness for a defect in a widget taps or types into the control in a widget test and reads the control. A witness for what jj reads, writes or refuses runs against a real worker or the oracle. A stand-in the witness leans on gets the real thing's rule in the same story (report §11.3); the stories below name theirs.
 - **CLI parity is decided.** A finding whose fix is to match the CLI's observable behaviour (J1–J3, J5–J9) needs no decision from Ralph: fix it. Each gets a scenario in the parity oracle (`crates/zanshin-parity/tests/oracle/scenarios.rs`) where the oracle can see it.
 - **Measure before optimising.** No performance finding of the report was measured. 14.14 measures first and drops what does not show.
 - **`[refactor]` stories change no behaviour**, as in Epics 12 and 13. Existing tests change only where a symbol is renamed or a file moves.
 - **The gate** is the definition of done for every story, as always.
 
-**Sequencing.** 14.1–14.8 and 14.17–14.21 are fixes and independent of each other; 14.3 first, because it holds the one finding rated high, then 14.18 and 14.20, whose findings block everyday paths (pushing a change without a description, saving a name with a bracket). 14.9 before 14.10 and 14.11 (the edition changes the code they move). 14.13 after 14.4, 14.5 and 14.17–14.19, so the fixes land in the files before they are split. 14.14's benchmark before 14.16 writes the `Isolate.run` rule (decision 14.g); the rest of 14.16 can run at any time.
+**Sequencing.** 14.1–14.8 and 14.17–14.21 are fixes and independent of each other; 14.3 first, because it holds the one finding rated high, then 14.18 and 14.20, whose findings block everyday paths (pushing a change without a description, saving a name with a bracket). 14.9 before 14.10 and 14.11 (the edition changes the code they move). 14.13 after 14.4, 14.5 and 14.17–14.19, so the fixes land in the files before they are split. 14.14's benchmark before 14.16 writes the `Isolate.run` rule (decision 14.g); the rest of 14.16 can run at any time. 14.21 before the 14.1 and 14.2 scenarios, so they are written with an expected outcome. 14.22 after 14.3, 14.4, 14.5 and 14.17–14.20, so it does not rewrite a test a fix is about to change.
 
 ---
 
@@ -16542,7 +16543,11 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 **Depends on.** Nothing.
 
 **Witnesses.**
-- A test with a fetch that never ends: closing the project returns, and the fetch is cancelled.
+- A test with a fetch that never ends: closing the project returns, and the fetch is cancelled. `FakeRemoteSync.cancel` records its call and ends the held call as cancelled; today it is empty (T8).
+- A5: an error that is not an FFI error, thrown by the stand-in's push.
+- A1, A6: `FakeProjectRepo.close()` can be held, and `read` and `trackBookmarks` fail after it, as a closed handle does (T39). `home_page_test.dart:521-538` expects Track to run on the old repository after a switch (T30); it changes with A6.
+- A4: the menu test's rig makes the main window key, and one test with Projects key expects the Change items off; today the rig has no key window (T31).
+- D22: `relative_time_test.dart:21-22` expects "yesterday" at 30 hours and "1d ago" at 39 (T29); it changes. D23: the Projects window takes its clock from outside, so a test can set it (T43).
 - Marionette: close and switch a project during a fetch; ⌘⌫ in Projects changes nothing in the graph.
 
 **Related:** 14.7 (the worker side of close).
@@ -16561,13 +16566,16 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 4. G4 (decision 14.c): the graph shows a failed watcher with its stale notice and clears `degraded` on the next good event. First the design: Ralph sees how the graph shows it before anything is built. The failure is simulated, in the design and in a catalogue use case, because the real error will probably never occur.
 5. G5: abandon clears the selection only when the selected change was abandoned.
 6. G6: the drag ghost's `OverlayEntry` is disposed.
+7. P7 (a reviewer's report; reproduce first): an operation event clears the drop preview of the current target too, as Story 10.10 item 4 asks; today the cache is cleared on the next target change (`graph_drag.dart:261-297`).
 
 **Non-goals.** Splitting the two controllers (14.13).
 
 **Depends on.** Ralph's go on the design, for item 4 only.
 
 **Witnesses.**
-- A test per item; for G3 a load that completes while `drag.holding`.
+- A test per item; for G3 a load that completes while `drag.holding`. The scripted source holds the layout request across `drag.start`; no drag test does that today (T47).
+- G2: `graph_drag_test.dart:1210-1260` scrolls under a resting pointer in its setup and needs the menu on the old target (T38); it changes with the fix.
+- G5: the witness abandons a change that is not selected; `graph_view_model_test.dart:715-724` abandons the selected one (T34). Story 10.9's "abandon: nothing is selected" gets a dated note.
 - Marionette: a far jump moves the minimap band with the canvas.
 
 **Related:** 14.13.
@@ -16586,13 +16594,22 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 4. I7: a whole-file pick is sent as an exact-file fileset (`root-file:`), not as a prefix.
 5. I4, I6: the squash plan read gets the serial and operation guard the other reads have. I5: the Viewed toggle is off while another file's diff is shown. I8: `opened` is cleared with `gaps`. I9: `/` does not fire on `?`.
 6. N3: in side by side, the line menu on the left half of a line opened from an unchanged gap carries that line's number. `_SideCell` finds its source among the rows shown, not only in `hunk.lines`.
+7. T13 (a reviewer's report; reproduce first): a gap read that returns fewer lines than asked, or none, does not leave an opened gap without lines. The test's gap read can return fewer lines, as the real read does at the end of a file.
+8. P1: the describe form's footer and its Save tooltip show the command with the short id, as the squash form in the same footer does (decision 16.35). Today they are built from the full key (`graph_inspector.dart:3197-3198`), and the test expects that (`graph_inspector_test.dart:1717`, `:1720`; T36).
+9. Two reports of a reviewer on I2 and I3; they guide "reproduce first" (P5, P6). I2: commit then commit did not show in the code; after a split on `@` the button reads "Commit all" and is enabled until the new layout lands. I3: describing `@` through its title leaves the composer's fields on the old text, and a describe form that stays open over a reload keeps its old prefill, so Save writes it over the newer description.
+10. T37 is a decision for Ralph: the conflict glyph of a file or folder row is `--warn` in the app and in Story 10.51, and `--conflict` on the design system's card (`content.css:31`).
+11. The stand-ins of the inspector tests (T44, T45): after a commit or split the action stand-in reports the new working copy and the layout changes, both count operations with one counter, and the squash plan can be held and writes its snapshot operation.
 
 **Non-goals.** Splitting `graph_inspector.dart` (14.13). The non-lazy diff body (in the ledger).
 
-**Depends on.** Nothing.
+**Depends on.** Ralph's answer, for item 10 only.
 
 **Witnesses.**
 - A test per item; for I7 a change that deletes `foo` and adds `foo/a.txt`.
+- I1: the two tests that expect the joined text (`inspector_diff_view_test.dart:2739-2757`, `:2885`; T1) expect the line breaks and one side.
+- I7: the tests that expect `root:<path>` change in `graph_inspector_test.dart`, `graph_actions_test.dart`, `graph_drag_test.dart` and `graph_toasts_test.dart` (T32). The form comes from Story 10.48's witnesses; they get a dated note.
+- I4: "a new operation closes the squash form" (`graph_inspector_test.dart:5014-5028`; T33) changes with the narrower rule.
+- N3: side by side, a secondary tap on the left half of a line opened from a gap. Today's tests right-click lines of a hunk only (`graph_inspector_test.dart:6391-6448`).
 - Marionette: copy from a unified and a side-by-side diff and compare the clipboard.
 
 **Related:** 14.13.
@@ -16878,13 +16895,17 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 4. N5: when a tag has the bookmark's name (or `name@remote`), "New change here" on the bookmark row sends the commit the row shows as the parent, and shows that command.
 5. A parent shown under its commit id (divergent or hidden) is found by the inspector's meta line, the move picker's row and the gap callout. A toast shortens such a key as `graphShortIdOf` does.
 6. Small items of the same files (report §9.4): the tag popover's Track and Untrack rows show their jj command; `_CountStatus` formats its counts as the search field does; the inspector's chips and its absent parent open their menu from the keyboard; the three strings joined or case-folded in code become ARB entries.
+7. T2 is a decision for Ralph: the menu of an immutable card shows "Immutable" and its test expects that (`graph_card_menu_test.dart:155`, `:174`). Story 10.15 and the design system's card show "Immutable · ‹reason›" (`card-menu.card.html:51`). If the reason belongs there, the note carries 10.6's reason and the test expects it.
+8. The stand-ins of the card-menu tests (T10–T12): the action stand-in can refuse and return a no-op, and a test compares the action's fields where two actions print the same command; the bookmark and tag rows of the fixtures point at change ids; one fixture has a card whose key is not its change id, and a hidden card. The fixtures of the action, drag, toast and inspector tests get the same card and one edge that is not direct (T46); `handLayout(indirect:)` exists and no test in these files uses it.
+9. Three reports of a reviewer; reproduce first. P3: the Undo and Redo toasts cut a commit-id key too; today they cut only ids of 32 letters (`graph_toasts.dart:517-524`), and the test expects a full id that its ten-letter fixture ids let through (`graph_toasts_test.dart:345`; T35). P4: `GraphRevert` and `GraphNew()` without a target send `@`, as the command they show does, not the change id read from `status()` (`graph_actions.dart:963`, `:1053`). P9: the inspector asks `changeActions` with the same id it runs the verbs with.
+10. P11 is a question for Ralph: for a bookmark on a divergent change, the row's pick and its New use the first commit of that change in the layout, not the commit the bookmark points at. Story 10.14 (f) asks for it that way.
 
 **Non-goals.** Splitting `graph_card_menu.dart` (14.13). Ref-name rules per path component (report §9.4): first check whether the Refs Study chose the whole-name rule.
 
-**Depends on.** Nothing.
+**Depends on.** Ralph's answers, for items 7 and 10 only.
 
 **Witnesses.**
-- N1: an oracle scenario for `bookmark move --to <revset>`, and a test from the sheet to the handle that types `@-`.
+- N1: an oracle scenario for `bookmark move --to <revset>`, and a test from the sheet to the handle that types `@-` and confirms with ↩. Today's test types and never confirms (`graph_card_menu_test.dart:1445-1462`).
 - N2: a divergent `@` with a changed tracked file; the verb's operation names the commit that holds the change.
 - N4: a view that hides the parent; toast, flash and selection.
 - N5: a bookmark and a tag `v1` on different commits; the new change's parent.
@@ -16906,14 +16927,15 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 4. D19: one `ready` rule (phase ready and no fix-it running) for the remote chips, the mode chips, Allow and the change checkbox.
 5. D20: a rename confirmed while the sheet re-plans is not dropped. D21: the rename popover is keyed by its row.
 6. Small items of the same file (report §10.7), each only if Ralph wants it: an Allow can be taken back; the tone of an action line comes from a typed kind, not from its text prefix.
+7. The stand-ins of the push tests (T8, T9): `FakeRemoteSync` can hold a dry run, so a test can act while the sheet re-plans (D20); the conflicted, untracked and remote-untracked rows of the fixtures carry the fields the bridge sends with them (`explicitRefusal`, the class).
 
 **Non-goals.** Splitting `push_sheet.dart` (14.13). The Fetch chip in the done state (not asked for by the story that built the sheet; a design question).
 
 **Depends on.** Nothing.
 
 **Witnesses.**
-- D16: a change plan rejected for `noDescription`; tap Allow, tap the change checkbox, expect `model.changeOn`.
-- D17: open "Rename mine…", send ↩ without typing, expect `rename fix fix-2`.
+- D16: in a widget test, a change plan rejected for `noDescription`; tap Allow, tap the change checkbox, expect `model.changeOn` and the command with `--allow-empty-description`. The story that built the sheet proved this against the model only, and no widget test taps an Allow chip.
+- D17: open "Rename mine…", send ↩ without typing, expect `rename fix fix-2`. Today's test types another name before it confirms (`push_sheet_test.dart:996-1010`).
 - D18: tick a row with the pointer, let the check finish, send ↩, expect a push; an empty plan, send Esc, expect the sheet to close.
 - Marionette: push a change without a description from the sheet.
 
@@ -16934,6 +16956,8 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 5. D12: Back from "Show changes" returns to the row it was opened from, at the same scroll offset. D14: an older operation row shows that it has focus.
 6. D13: the bookmark and tag row menu opens from the keyboard, and the row's verbs are custom semantics actions, as Restore already is in the undo timeline.
 7. D15: a confirmed delete or rename that the runner refuses says so.
+8. The stand-ins of the panel tests (T40–T42): one test mounts a real panel body in the flyout, below the collapse width; the timeline stand-in can accept a verb and land an operation; the runner stand-in of the bookmark tests can be busy and can be held.
+9. Three reports of a reviewer; reproduce first. P2: a read error that is not "stale" clears the stale state of the undo timeline and of the list model; today `_stale` stays set and the timeline keeps its stale notice over the error (`undo_timeline_model.dart:158-165`). P8: an older operation row offers "Show changes" to VoiceOver, with item 6. P10: the undo guard and the Undo name when the target lies beyond the loaded page of 50 operations.
 
 **Non-goals.** Splitting `operation_changes_model.dart` (14.13). The calm hold for the rail panels' menus (report §10.7; ledger line 1398 covers other slots).
 
@@ -16943,7 +16967,9 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 - D7: at 1000 px, pin Bookmarks, secondary-tap a local row, tap Rename…, pump 300 ms, expect the name sheet.
 - D8: `bookmarkRowState` with a synced `origin` and an `upstream` that is behind.
 - D9: focus Undo, send ↩, let the source return a new head, expect focus on the same button.
-- D10, D11: `ShellLayout.resolve` at 1150 px and 1100 px.
+- D10, D11: `ShellLayout.resolve` at 1150 px and 1100 px. `shell_layout_test.dart:102-108` and `pinned_panel_test.dart:117-129` expect today's formula (T26); they change, and Story 11.3 item 11 gets a dated note.
+- D8: `list_model_test.dart:443-448` expects `diverged` for a tracked remote tag without distances (T27); it changes.
+- D12: `operation_changes_model_test.dart:518` expects focus on the list after Esc (T28); it changes, and the log of the test is long enough to scroll.
 
 **Related:** 14.6, 14.13, 14.17.
 
@@ -16962,6 +16988,9 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 5. Config file page. D26: Show and the jump after a refused save bring the marked line into view. D29: the changed-on-disk notice is cleared when the file equals the saved text again, or Reload reads the file.
 6. Remotes. D27: an open form keeps its State when the list changes above it (key the wrapper in `SettingsGroup`). D28: the group drops a form whose remote is gone. D30: VoiceOver reads the push URL when it differs.
 7. D33: the author fact takes no gap while it shows nothing. D34: an error of the splash cannot block the main window, and a failed main window does not leave the splash up; first find out whether one of these calls can fail.
+8. The stand-ins of the Settings tests (T6, T7, T14). The config stand-in has a quoting rule of its own; propose one of two ways before building: it applies jj's rule (a TOML value if the text parses, else a string), or the tests that read a value back move to a real worker. `configUnset` fails for a key the file does not hold, as jj does, and a write records its repository. The revset stand-in refuses a symbol the test did not register, and offers a bookmark whose name needs quotes. A stand-in can hold its answer, so a test sees the page between two verbs (D28).
+9. The tests that pin the raw text change with item 2 (T3: `settings_window_test.dart:273`, `:309`, `:793`, `:806`, `:897`). Story 11.7's witness "with the typed value" gets a dated note that the value is sent as a TOML string.
+10. Three reports of a reviewer; reproduce first. T5: the Custom field of Immutable commits is checked as the whole alias the page would write, as Story 11.7 asks, not as the typed term alone (`settings_immutable_page.dart:172`). `tomlString` shows a text with a backslash as invalid TOML (`immutable_heads.dart:205-209`). Trunk › Custom with an empty field removes, in the repo scope, a value that the user scope holds (`settings_project_tab.dart:215-217`).
 
 **Non-goals.** A source hint for a value that a workspace-scope or environment value overrides, and a "jj's default" entry in the trunk select (report §10.7; design questions). The splash's minimum show time of 3 s against the spec's 1 s (Ralph's call).
 
@@ -16971,6 +17000,7 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 - D24: `const ImmutableHeads(bookmarks: ['c++20', 'foo-', 'a@b']).compose()` quotes all three; with the stock CLI `jj log -r 'present(c++20)'` is a syntax error.
 - D25: Identity › Name `Jane Doe [C]` is saved and read back unchanged; Trunk › Custom `"my trunk"` is stored with its quotes.
 - D29: edit, change the file to X and back, Reload, expect the saved text.
+- One test from a Settings page through a real worker: the page writes a name and a trunk alias, `jj config get` and the alias resolution read them. `repo_settings_reads_test.dart` already starts a real worker.
 - Marionette: add the bookmark `c++20` on Immutable commits, then open the graph.
 
 **Related:** 14.1 (J1: all switches off writes `none()`), 14.13, 14.17.
@@ -16980,7 +17010,7 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 ### Story 14.21: The parity oracle compares what its scenarios claim [fix]
 *(Added 2026-11-30, Claude — code review, third pass.)*
 
-**Motivation.** The oracle's machinery has no fault that makes a scenario pass by construction, but its captured state leaves out what some scenarios are named for (D35–D43, report §10.6). The house rule of this epic leans on it: every CLI-parity fix gets an oracle scenario.
+**Motivation.** The oracle's machinery has no fault that makes a scenario pass by construction, but its captured state leaves out what some scenarios are named for (D35–D43, report §10.6). The pilot then read all 511 scenarios (T20–T25, report §11.5): no scenario states the outcome it expects, and three more things are never compared. The house rule of this epic leans on the oracle: every CLI-parity fix gets a scenario.
 
 **Scope.**
 1. D35: the state gets an aspect for remote bookmarks and remote tags with their tracking state, and one for local tags.
@@ -16990,8 +17020,13 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 5. D39: a test asserts that the scenario table and the id list have the same length. D43: `creation_read_back` checks that `jj bookmark list` ran.
 6. D40: the test helper builds a conflicted ref without removes, as jj does. D42: the driver and `pin_test_env` remove `JJ_EDITOR`, `JJ_TIMESTAMP`, `JJ_OP_TIMESTAMP` and `JJ_RANDOMNESS_SEED`.
 7. D41: the six jj crates below `jj-lib` and `jj-cli` are pinned exactly in `[workspace.dependencies]`, or a test reads their versions from `Cargo.lock`. The pin-bump steps in `project-context.md` name them.
+8. T21: `Scenario` gets a field for the outcome it expects: done, no-op or refused. The comparison fails when both sides agree on another outcome, so a scenario named `_refused` can no longer pass because both sides succeed, or because the CLI refuses with a usage error after a pin bump. Fill the field for all 511 scenarios from what they do today, and list every scenario whose name and outcome disagree for Ralph.
+9. T20: an aspect for the operation the working copy is recorded at, built on `wc_op_label`, so a verb that writes its operation and leaves the working copy on the old one fails in every scenario and not only in the 26 that read it back.
+10. T22: the scenarios that exist for a return value compare it: the colocation status and the two short-prefix interdiff scenarios. `colocation_outcome` keeps the value and not only whether an error came.
+11. T23: one scenario each for a squash and a split that end in a conflict, so the conflict labels set by hand in `squash_split.rs` and `select_tree.rs` are produced and compared. Needs item 2.
+12. T24: `describe_environment_trailers` describes a commit that is immutable or the working copy, so its two aspects can differ.
 
-**Non-goals.** Reading the 511 scenarios one by one (the third pass opened about ten). Comparing commit predecessors, signatures, operation hostname and username, or the kind of a refusal (report §10.7): propose them after item 1 shows what a new aspect costs in ledger entries.
+**Non-goals.** Comparing commit predecessors, signatures, operation hostname and username, the kind of a refusal beyond item 8, or the executable bit in every scenario (T25; report §10.7): propose them after item 1 shows what a new aspect costs in ledger entries. Scenarios for the verbs and options that have none (report §11.5): a fix story adds the scenario its finding needs.
 
 **Depends on.** Nothing. Do item 1 before a 14.1 or 14.2 scenario that needs the remote view.
 
@@ -16999,9 +17034,40 @@ The toasts live in `ShellToasts` (`app/lib/src/features/shell/shell_toasts.dart`
 - D35: with `op_revert --what remote-tracking` made to leave `b-mark@origin` untracked, `op_revert_what_remote_tracking` fails.
 - D36: with the label text in `revert.rs` changed, `revert_conflict` fails.
 - D37: with the author update dropped from `update_author_timestamp`, the scenario fails.
+- T21: with the expected outcome of `revert_root_merge_refused` set to refused, the scenario fails (both sides succeed, D38).
+- T20: with the working-copy update skipped after one verb's transaction, a scenario without a read-back fails.
 - Each witness is run once by hand and reverted; the story notes say so.
 - `cargo make test` is green; new differences are fixed or recorded in the oracle's ledger with a reason.
 
 **Related:** 14.1, 14.2, 14.16.
+
+---
+
+### Story 14.22: Tests fail on what their names claim [test]
+*(Added 2026-11-30, Claude — code review, pilot on the tests.)*
+
+**Motivation.** The pilot and the round after it found tests that cannot fail on what they are named for, and helpers that measure a stand-in for the thing asserted (T15–T19, report §11.3 and §11.4; T49–T56, report §12.4). The stand-ins that hide a known defect are corrected in the fix story that needs them (14.3, 14.4, 14.5, 14.17–14.20); this story holds the rest.
+
+**Scope.**
+1. T15: in `remote_sync_test.dart` the plain push, `--tracked` and `--deleted` each get a repository in which their plans differ, so swapped flags fail.
+2. T16: the rig of `sync_model_test.dart` has a row that can be pushed, so `canPush` is true before and after the fetch and false during it.
+3. T17, T18: the card-menu loop runs the items it lists before it expects nothing ran; the list checked at `graph_card_menu_test.dart:836-838` is filled on one of its two paths; the stand-in at `:1125-1132` throws only where the test says so; `graph_move_sheet_test.dart:232-236` counts repeats on the list, not on a set.
+4. T19: the five Settings assertions the report lists assert what their test names say.
+5. Helpers read the control: `checkbox()` reads whether the control is disabled, `rig.tap` fails on a blocked control, `numbers()` sees separators. A widget test named for a control reads the control and not the model.
+6. One test each for the gaps no fix story owns (report §11.7): the push sheet's mode chips, Done, progress and check row; "Rename…" confirmed through the name sheet's main button; the Settings writes of Trunk › Custom, Fetch from, Push to and the project's Email.
+7. T54: the tests of `graph_actions_test.dart` run against the real worker, but several pick a source and a target that equal jj's defaults. They get arguments that differ from the defaults: a squash into a commit that is not the parent, with a second file that stays behind; `bookmark move --to` a commit that is not `@`; `new -A` with the child's new parent checked; `-r` and absorb's `--from` on a commit that is not `@`. One new test each for `--allow-backwards`, `--from`, `GraphNew(parents:)` and a rename that overwrites.
+8. T49–T52, in `graph_inspector_test.dart`: the squash form is edited before Save; ⌘↩ saves the describe form and runs the composer and the squash form; the remote chip's payload is read while the pointer is down; the three tests of T52 assert what they are named for.
+9. T53, T55, in `graph_drag_test.dart`: the held-reload test runs a verb; `drop-menu.txt` holds the three diff rows too, so the pinned CLI runs their commands.
+10. T56, in `projects_window_test.dart`: the inactive-window test reads a row; the cancelled-picker test checks that the picker was called.
+
+**Non-goals.** Reading the tests that are still unread, and mutation testing of the Rust tests: both are Ralph's decision (report §12.8). Loose matchers (`findsWidgets`, `isNotNull`) outside the tests this story touches.
+
+**Depends on.** Nothing. After 14.3, 14.4, 14.5 and 14.17–14.20 it does not rewrite a test a fix is about to change.
+
+**Witnesses.**
+- For each changed test, the story notes name the one-line change to the production code that makes it fail. Each is run once by hand and reverted.
+- A test that fails after its repair shows a defect. The defect goes to the ledger, and the repaired test is committed together with its fix.
+
+**Related:** 14.3, 14.5, 14.17, 14.18, 14.20, 14.21.
 
 ---
