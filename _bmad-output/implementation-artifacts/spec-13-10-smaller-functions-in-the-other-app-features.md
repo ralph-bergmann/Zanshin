@@ -36,6 +36,9 @@ deferred:
     location: >-
       app/lib/src/features/settings/settings_project_tab.dart:33
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca): an
+      immutableSummary group in immutable_heads_test.dart covers all, partial, none and bookmark-first cases.
   - summary: >-
       No test feeds tomlStringValue a `\u` or `\U` escape.
     evidence: |-
@@ -45,6 +48,9 @@ deferred:
     location: >-
       app/lib/src/features/settings/immutable_heads.dart (_writeUnicodeEscape)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca): the
+      tomlStringValue test checks "café", \U0001F600 and \U0010FFFF.
   - summary: >-
       tomlStringValue throws a RangeError on a `\u` escape with a sign (`\u-001`) or a `\U` code point above 0x10FFFF.
     evidence: |-
@@ -54,6 +60,10 @@ deferred:
     location: >-
       app/lib/src/features/settings/immutable_heads.dart (_writeUnicodeEscape)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca):
+      _writeUnicodeEscape accepts only 4 or 8 hex digits up to U+10FFFF; any other escape is kept as written, with a
+      test.
   - summary: >-
       No test asserts the Undo/Redo labels of GraphBookmarkCreate, GraphBookmarkDelete, GraphBookmarkMove and
       GraphBookmarkRename.
@@ -65,6 +75,9 @@ deferred:
     location: >-
       app/test/app/menu/app_menu_model_test.dart:511
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca):
+      app_menu_model_test.dart asserts actionName for the four bookmark verbs.
   - summary: >-
       No test holds Return on a Projects tree group or presses the right arrow on a project row.
     evidence: |-
@@ -74,6 +87,9 @@ deferred:
     location: >-
       app/lib/src/features/projects/projects_tree.dart (_enterKey, _rightKey)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-10-closing-summary-unicode-bookmark-labels-tree-keys, commit c7ac7eca):
+      projects_window_test.dart holds ↩ on a group (toggles once) and presses → on a project (no change).
 ---
 
 <intent-contract>
