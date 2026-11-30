@@ -3713,6 +3713,6 @@ Ralph and Claude went through the inspector point by point; each point was check
 
 ## Surfaced in Story 13.11 (bmad-build-auto, 2026-11-30)
 
-- **The process-spawn guard's scanner throws a `RangeError` on an unclosed, non-raw string literal whose last character is a backslash.** Low.
+- ~~**The process-spawn guard's scanner throws a `RangeError` on an unclosed, non-raw string literal whose last character is a backslash.**~~ — RESOLVED 2026-11-30 (spec-13-11-closing-string-literal-end-clamp, commit 334923ec): `_stringLiteral` clamps `end` to `source.length`; a test covers `"a\` and `"""a\`. Low.
   - `app/test/process_spawn_guard_test.dart` `_stringLiteral` steps `j += 2` past `source.length`, and `_blank` then reads `source[source.length]`; the same code stood inline in `_blankCommentsAndStrings` before 13.11 moved it. It needs a Dart source file that ends inside an unclosed string, which the analyzer would refuse first.
   - **Follow-up:** clamp `end` with `math.min(j, source.length)` in `_stringLiteral`.

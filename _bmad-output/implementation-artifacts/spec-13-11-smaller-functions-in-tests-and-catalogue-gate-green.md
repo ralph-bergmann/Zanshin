@@ -22,6 +22,9 @@ deferred:
     location: >-
       app/test/process_spawn_guard_test.dart (_stringLiteral)
     severity: low
+    resolved: >-
+      2026-11-30 — fixed (spec-13-11-closing-string-literal-end-clamp, commit 334923ec): `_stringLiteral` clamps
+      `end` to `source.length`; a test covers `"a\` and `"""a\`.
 ---
 
 <intent-contract>
