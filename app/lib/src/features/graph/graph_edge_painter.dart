@@ -32,55 +32,9 @@ class GraphEdgePainter {
     required this.theme,
     this.gapCuts = const <int, List<GraphEdgeCut>>{},
   }) : assert(geometry.classes.edgeCount == layout.edgeCount, 'the geometry is not of this layout') {
-    final int e = layout.edgeCount;
-    final Int32List starts = geometry.pointStarts;
-    final Float64List points = geometry.points;
-    _bounds = Float64List(4 * e);
-    _dashed = Uint8List(e);
-    for (var k = 0; k < e; k++) {
-      double left = double.infinity;
-      double top = double.infinity;
-      double right = double.negativeInfinity;
-      double bottom = double.negativeInfinity;
-      for (int q = starts[k]; q < starts[k + 1]; q++) {
-        left = math.min(left, points[2 * q]);
-        right = math.max(right, points[2 * q]);
-        top = math.min(top, points[2 * q + 1]);
-        bottom = math.max(bottom, points[2 * q + 1]);
-      }
-      _bounds
-        ..[4 * k] = left
-        ..[4 * k + 1] = top
-        ..[4 * k + 2] = right
-        ..[4 * k + 3] = bottom;
-      _dashed[k] = layout.kindOf(k) == GraphEdgeKind.indirect ? 1 : 0;
-    }
-    final order = List<int>.generate(e, (k) => k)..sort((a, b) => _bounds[4 * a + 1].compareTo(_bounds[4 * b + 1]));
-    _order = Int32List.fromList(order);
-    _tops = Float64List(e);
-    _blockBottoms = Float64List((e + _block - 1) ~/ _block)
-      ..fillRange(0, (e + _block - 1) ~/ _block, double.negativeInfinity);
-    for (var q = 0; q < e; q++) {
-      final int k = order[q];
-      _tops[q] = _bounds[4 * k + 1];
-      _blockBottoms[q ~/ _block] = math.max(_blockBottoms[q ~/ _block], _bounds[4 * k + 3]);
-    }
-    _lineage = Uint8List(layout.nodeCount);
-    final int? at = layout.workingCopyIndex;
-    if (at != null) {
-      _lineage[at] = 1;
-      final stack = <int>[at];
-      while (stack.isNotEmpty) {
-        final (:int start, :int end) = layout.parentEdges(stack.removeLast());
-        for (var k = start; k < end; k++) {
-          final int parent = layout.parentOf(k);
-          if (_lineage[parent] == 0) {
-            _lineage[parent] = 1;
-            stack.add(parent);
-          }
-        }
-      }
-    }
+    _indexBounds();
+    _indexOrder();
+    _markLineage();
   }
 
   // DS graph.css:65-69 and GraphEdge.d.ts: widths, the dash (3 on, 5 off), the dim, the corner radius. Public for the
@@ -148,6 +102,34 @@ class GraphEdgePainter {
     }
     return out;
   }
+
+  /// Adds the arc-length piece [a]–[b] of [metric] to [into], minus [holes] (sorted by start).
+  static void _addPiece(Path into, PathMetric metric, List<(double, double)> holes, double a, double b) {
+    var from = a;
+    for (final (double start, double end) in holes) {
+      if (end <= from) {
+        continue;
+      }
+      if (start >= b) {
+        break;
+      }
+      if (start > from) {
+        into.addPath(metric.extractPath(from, start), Offset.zero);
+      }
+      from = math.max(from, end);
+      if (from >= b) {
+        return;
+      }
+    }
+    into.addPath(metric.extractPath(from, b), Offset.zero);
+  }
+
+  /// A butt-capped stroke of [color] and [width]; a [dimmed] one fades to [fade] of its alpha.
+  static Paint _strokePaint(Color color, double width, double fade, {bool dimmed = false}) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.butt
+    ..strokeWidth = width
+    ..color = dimmed ? color.withValues(alpha: color.a * fade) : color;
 
   /// The layout painted.
   final GraphLayout layout;
@@ -262,54 +244,15 @@ class GraphEdgePainter {
     if (edges.isEmpty) {
       return;
     }
-    final Map<int, List<GraphEdgeCut>> cuts = cutsIn(visible);
-    final Rect clip = visible.inflate(_margin);
-    // Paths relative to the window's corner, so a far plane position keeps its float precision.
-    final double dx = visible.left;
-    final double dy = visible.top;
-    final groups = List<Path?>.filled(5, null);
-    for (final k in edges) {
-      final (:GraphEdgeTone tone, :bool dimmed) = classify(k, highlight);
-      final int group = switch (tone) {
-        GraphEdgeTone.normal => dimmed ? 1 : 0,
-        GraphEdgeTone.hovered => 2,
-        GraphEdgeTone.lineage => dimmed ? 4 : 3,
-      };
-      if (drawn >= 1) {
-        _addStroke(groups[group] ??= Path(), k, clip, cuts[k], dx, dy);
-      } else {
-        final stroke = Path();
-        _addStroke(stroke, k, clip, cuts[k], dx, dy);
-        (groups[group] ??= Path()).addPath(_prefix(stroke, drawn), Offset.zero);
-      }
-    }
+    final List<Path?> groups = _groupStrokes(edges, visible, highlight, drawn);
     final double fade = 1 - dimDrop * highlight.dim.clamp(0, 1);
-    Paint stroke(Color color, double width, {bool dimmed = false}) => Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.butt
-      ..strokeWidth = width
-      ..color = dimmed ? color.withValues(alpha: color.a * fade) : color;
     final Canvas canvas = context.canvas
       ..save()
-      ..translate(origin.dx + dx, origin.dy + dy);
+      ..translate(origin.dx + visible.left, origin.dy + visible.top);
     for (var g = 0; g < groups.length; g++) {
       final Path? path = groups[g];
-      if (path == null) {
-        continue;
-      }
-      switch (g) {
-        case 0 || 1:
-          canvas.drawPath(path, stroke(theme.edge, lineWidth, dimmed: g == 1));
-        case 2:
-          canvas.drawPath(path, stroke(theme.edgeHover, lineWidth));
-        default:
-          canvas
-            ..drawPath(
-              path,
-              stroke(theme.lineageGlow, lineageWidth, dimmed: g == 4)
-                ..maskFilter = const MaskFilter.blur(BlurStyle.normal, glowSigma),
-            )
-            ..drawPath(path, stroke(theme.lineage, lineageWidth, dimmed: g == 4));
+      if (path != null) {
+        _drawGroup(canvas, path, g, fade);
       }
     }
     canvas.restore();
@@ -363,33 +306,123 @@ class GraphEdgePainter {
       for (final GraphEdgeCut cut in cuts ?? const <GraphEdgeCut>[]) ?arc.cut(cut, _cutHalf),
       for (final GraphEdgeCut cut in gapCuts[edge] ?? const <GraphEdgeCut>[]) ?arc.cut(cut, gapCutHalf),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
-    void piece(double a, double b) {
-      var from = a;
-      for (final (double start, double end) in holes) {
-        if (end <= from) {
-          continue;
-        }
-        if (start >= b) {
-          break;
-        }
-        if (start > from) {
-          into.addPath(metric.extractPath(from, start), Offset.zero);
-        }
-        from = math.max(from, end);
-        if (from >= b) {
-          return;
-        }
-      }
-      into.addPath(metric.extractPath(from, b), Offset.zero);
-    }
-
     if (!dashed) {
-      piece(0, total);
+      _addPiece(into, metric, holes, 0, total);
       return;
     }
     final (double lo, double hi) = arc.visible(clip);
     for (double at = (lo / dashPeriod).floorToDouble() * dashPeriod; at < math.min(hi, total); at += dashPeriod) {
-      piece(at, math.min(at + dashOn, total));
+      _addPiece(into, metric, holes, at, math.min(at + dashOn, total));
+    }
+  }
+
+  /// Draws tone group [group]'s [path] on [canvas]: a line, or the lineage's glow and stroke; [fade] dims the dimmed
+  /// groups.
+  void _drawGroup(Canvas canvas, Path path, int group, double fade) {
+    switch (group) {
+      case 0 || 1:
+        canvas.drawPath(path, _strokePaint(theme.edge, lineWidth, fade, dimmed: group == 1));
+      case 2:
+        canvas.drawPath(path, _strokePaint(theme.edgeHover, lineWidth, fade));
+      default:
+        canvas
+          ..drawPath(
+            path,
+            _strokePaint(theme.lineageGlow, lineageWidth, fade, dimmed: group == 4)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, glowSigma),
+          )
+          ..drawPath(path, _strokePaint(theme.lineage, lineageWidth, fade, dimmed: group == 4));
+    }
+  }
+
+  /// Per tone group (normal, normal dimmed, hovered, lineage, lineage dimmed), the strokes of [edges] for a paint of
+  /// [visible], relative to its corner; a group without an edge stays null.
+  List<Path?> _groupStrokes(List<int> edges, Rect visible, GraphEdgeHighlight highlight, double drawn) {
+    final Map<int, List<GraphEdgeCut>> cuts = cutsIn(visible);
+    final Rect clip = visible.inflate(_margin);
+    // Paths relative to the window's corner, so a far plane position keeps its float precision.
+    final double dx = visible.left;
+    final double dy = visible.top;
+    final groups = List<Path?>.filled(5, null);
+    for (final k in edges) {
+      final (:GraphEdgeTone tone, :bool dimmed) = classify(k, highlight);
+      final int group = switch (tone) {
+        GraphEdgeTone.normal => dimmed ? 1 : 0,
+        GraphEdgeTone.hovered => 2,
+        GraphEdgeTone.lineage => dimmed ? 4 : 3,
+      };
+      if (drawn >= 1) {
+        _addStroke(groups[group] ??= Path(), k, clip, cuts[k], dx, dy);
+      } else {
+        final stroke = Path();
+        _addStroke(stroke, k, clip, cuts[k], dx, dy);
+        (groups[group] ??= Path()).addPath(_prefix(stroke, drawn), Offset.zero);
+      }
+    }
+    return groups;
+  }
+
+  /// Fills [_bounds] with each edge's polyline bounds and [_dashed] with its Indirect flag.
+  void _indexBounds() {
+    final int e = layout.edgeCount;
+    final Int32List starts = geometry.pointStarts;
+    final Float64List points = geometry.points;
+    _bounds = Float64List(4 * e);
+    _dashed = Uint8List(e);
+    for (var k = 0; k < e; k++) {
+      double left = double.infinity;
+      double top = double.infinity;
+      double right = double.negativeInfinity;
+      double bottom = double.negativeInfinity;
+      for (int q = starts[k]; q < starts[k + 1]; q++) {
+        left = math.min(left, points[2 * q]);
+        right = math.max(right, points[2 * q]);
+        top = math.min(top, points[2 * q + 1]);
+        bottom = math.max(bottom, points[2 * q + 1]);
+      }
+      _bounds
+        ..[4 * k] = left
+        ..[4 * k + 1] = top
+        ..[4 * k + 2] = right
+        ..[4 * k + 3] = bottom;
+      _dashed[k] = layout.kindOf(k) == GraphEdgeKind.indirect ? 1 : 0;
+    }
+  }
+
+  /// Fills [_order], [_tops] and [_blockBottoms] from [_bounds]: the edges by ascending top, and each block's largest
+  /// bottom.
+  void _indexOrder() {
+    final int e = layout.edgeCount;
+    final order = List<int>.generate(e, (k) => k)..sort((a, b) => _bounds[4 * a + 1].compareTo(_bounds[4 * b + 1]));
+    _order = Int32List.fromList(order);
+    _tops = Float64List(e);
+    _blockBottoms = Float64List((e + _block - 1) ~/ _block)
+      ..fillRange(0, (e + _block - 1) ~/ _block, double.negativeInfinity);
+    for (var q = 0; q < e; q++) {
+      final int k = order[q];
+      _tops[q] = _bounds[4 * k + 1];
+      _blockBottoms[q ~/ _block] = math.max(_blockBottoms[q ~/ _block], _bounds[4 * k + 3]);
+    }
+  }
+
+  /// Fills [_lineage]: @ and every ancestor of it over the layout edges.
+  void _markLineage() {
+    _lineage = Uint8List(layout.nodeCount);
+    final int? at = layout.workingCopyIndex;
+    if (at == null) {
+      return;
+    }
+    _lineage[at] = 1;
+    final stack = <int>[at];
+    while (stack.isNotEmpty) {
+      final (:int start, :int end) = layout.parentEdges(stack.removeLast());
+      for (var k = start; k < end; k++) {
+        final int parent = layout.parentOf(k);
+        if (_lineage[parent] == 0) {
+          _lineage[parent] = 1;
+          stack.add(parent);
+        }
+      }
     }
   }
 }
@@ -682,6 +715,14 @@ final class _Arc {
   final _knotS = <double>[];
   final _knotU = <double>[];
 
+  /// The start of the polyline arc-length range [visible] collects; scratch state written only by [visible] and its
+  /// [_clipSegment].
+  double _lo = 0;
+
+  /// The end of the polyline arc-length range [visible] collects; scratch state written only by [visible] and its
+  /// [_clipSegment].
+  double _hi = 0;
+
   /// The rounded path's arc length at the polyline's arc length [s].
   double map(double s) {
     var j = 0;
@@ -723,34 +764,39 @@ final class _Arc {
 
   /// The rounded arc-length range of the parts of the polyline inside [rect] ((0, 0) when none).
   (double, double) visible(Rect rect) {
-    double lo = double.infinity;
-    double hi = double.negativeInfinity;
+    _lo = double.infinity;
+    _hi = double.negativeInfinity;
     for (var i = 1; i < p.length ~/ 2; i++) {
-      final double x1 = p[2 * i - 2];
-      final double y1 = p[2 * i - 1];
-      final double x2 = p[2 * i];
-      final double y2 = p[2 * i + 1];
-      // An axis-parallel segment: clip its moving coordinate to the rect, after checking the fixed one.
-      final horizontal = y1 == y2;
-      final fixed = horizontal ? y1 : x1;
-      if (horizontal ? (fixed < rect.top || fixed > rect.bottom) : (fixed < rect.left || fixed > rect.right)) {
-        continue;
-      }
-      final a = horizontal ? x1 : y1;
-      final b = horizontal ? x2 : y2;
-      final double min = horizontal ? rect.left : rect.top;
-      final double max = horizontal ? rect.right : rect.bottom;
-      if (math.max(a, b) < min || math.min(a, b) > max) {
-        continue;
-      }
-      final double from = a.clamp(min, max);
-      final double to = b.clamp(min, max);
-      final double s1 = _s[i - 1] + (from - a).abs();
-      final double s2 = _s[i - 1] + (to - a).abs();
-      lo = math.min(lo, math.min(s1, s2));
-      hi = math.max(hi, math.max(s1, s2));
+      _clipSegment(i, rect);
     }
-    return lo > hi ? (0, 0) : (map(lo), map(hi));
+    return _lo > _hi ? (0, 0) : (map(_lo), map(_hi));
+  }
+
+  /// Widens [_lo]–[_hi] to the polyline arc length of segment [i]'s part inside [rect].
+  void _clipSegment(int i, Rect rect) {
+    final double x1 = p[2 * i - 2];
+    final double y1 = p[2 * i - 1];
+    final double x2 = p[2 * i];
+    final double y2 = p[2 * i + 1];
+    // An axis-parallel segment: clip its moving coordinate to the rect, after checking the fixed one.
+    final horizontal = y1 == y2;
+    final fixed = horizontal ? y1 : x1;
+    if (horizontal ? (fixed < rect.top || fixed > rect.bottom) : (fixed < rect.left || fixed > rect.right)) {
+      return;
+    }
+    final a = horizontal ? x1 : y1;
+    final b = horizontal ? x2 : y2;
+    final double min = horizontal ? rect.left : rect.top;
+    final double max = horizontal ? rect.right : rect.bottom;
+    if (math.max(a, b) < min || math.min(a, b) > max) {
+      return;
+    }
+    final double from = a.clamp(min, max);
+    final double to = b.clamp(min, max);
+    final double s1 = _s[i - 1] + (from - a).abs();
+    final double s2 = _s[i - 1] + (to - a).abs();
+    _lo = math.min(_lo, math.min(s1, s2));
+    _hi = math.max(_hi, math.max(s1, s2));
   }
 
   double _length(int i) {

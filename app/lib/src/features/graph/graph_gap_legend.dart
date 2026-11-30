@@ -281,46 +281,58 @@ class _LegendChip extends StatelessWidget {
           ),
         ),
       ),
-      child: CompositedTransformTarget(
-        link: control.link,
-        child: Focus(
-          onKeyEvent: control.onKey,
-          onFocusChange: control.focusChanged,
-          child: MouseRegion(
-            onEnter: control.chipEntered,
-            onExit: control.chipExited,
-            child: Semantics(
-              button: true,
-              label: label,
-              identifier: 'graph-gap-legend',
-              onTap: control.activate,
-              excludeSemantics: true,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
-                child: SizedBox(
-                  height: 28,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 6,
-                    children: <Widget>[
-                      CustomPaint(
-                        size: const Size(12, 18),
-                        painter: _LegendGlyph(_LegendKind.dashed, line: colors.edge, cut: ink),
-                      ),
-                      Text(
-                        label,
-                        style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
-                      ),
-                    ],
+      child: _LegendTarget(control: control, label: label, ink: ink),
+    );
+  }
+}
+
+/// The chip itself: the popover's anchor, focusable and hoverable, its glyph and [label] in [ink].
+class _LegendTarget extends StatelessWidget {
+  const _LegendTarget({required this.control, required this.label, required this.ink});
+
+  final _LegendControl control;
+  final String label;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => CompositedTransformTarget(
+    link: control.link,
+    child: Focus(
+      onKeyEvent: control.onKey,
+      onFocusChange: control.focusChanged,
+      child: MouseRegion(
+        onEnter: control.chipEntered,
+        onExit: control.chipExited,
+        child: Semantics(
+          button: true,
+          label: label,
+          identifier: 'graph-gap-legend',
+          onTap: control.activate,
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(7, 0, 9, 0),
+            child: SizedBox(
+              height: 28,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: <Widget>[
+                  CustomPaint(
+                    size: const Size(12, 18),
+                    painter: _LegendGlyph(_LegendKind.dashed, line: ZsColors.of(context).edge, cut: ink),
                   ),
-                ),
+                  Text(
+                    label,
+                    style: ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1, color: ink),
+                  ),
+                ],
               ),
             ),
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The popover's shift left of the [chip]'s left edge that keeps it 8 inside the window's right edge, like View
@@ -360,15 +372,7 @@ class _LegendPopover extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: <Widget>[
-            Text(
-              strings.gapLegendTitle,
-              style: ZsType.cardSubject.copyWith(
-                fontSize: ZsType.fsBase,
-                fontWeight: FontWeight.w600,
-                fontVariations: const <FontVariation>[FontVariation.weight(600)],
-                color: colors.text,
-              ),
-            ),
+            const _LegendTitle(),
             _LegendRow(
               kind: _LegendKind.solid,
               title: strings.gapLegendSolid,
@@ -394,19 +398,48 @@ class _LegendPopover extends StatelessWidget {
               name: name,
             ),
             Text(strings.gapLegendNote, style: text),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ZsButton(
-                label: strings.gapLegendShow('all()'), // l10n-ignore: jj revset
-                onPressed: onShowAll,
-                identifier: 'graph-gap-legend-show-all',
-              ),
-            ),
+            _LegendShowAll(onShowAll: onShowAll),
           ],
         ),
       ),
     );
   }
+}
+
+/// The legend's "Show in `all()`".
+class _LegendShowAll extends StatelessWidget {
+  const _LegendShowAll({required this.onShowAll});
+
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ZsButton(
+        label: strings.gapLegendShow('all()'), // l10n-ignore: jj revset
+        onPressed: onShowAll,
+        identifier: 'graph-gap-legend-show-all',
+      ),
+    );
+  }
+}
+
+/// The legend popover's title.
+class _LegendTitle extends StatelessWidget {
+  const _LegendTitle();
+
+  @override
+  Widget build(BuildContext context) => Text(
+    context.l10n.gapLegendTitle,
+    style: ZsType.cardSubject.copyWith(
+      fontSize: ZsType.fsBase,
+      fontWeight: FontWeight.w600,
+      fontVariations: const <FontVariation>[FontVariation.weight(600)],
+      color: ZsColors.of(context).text,
+    ),
+  );
 }
 
 /// One legend row: [kind]'s glyph, then [title] — [what], and how many [times] the graph shows it when it does.

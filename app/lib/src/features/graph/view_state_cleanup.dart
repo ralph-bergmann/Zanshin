@@ -40,6 +40,10 @@ class ViewStateCleanup {
     return colon < 0 ? viewedKey : viewedKey.substring(0, colon);
   }
 
+  /// The revset term that finds [id]: a change id's or a commit id's, or null for neither.
+  static String? _termOf(String id) =>
+      _changeId.hasMatch(id) ? 'change_id($id)' : (_commitId.hasMatch(id) ? 'commit_id($id)' : null);
+
   /// The graph whose first layout starts the pass.
   final GraphViewModel graph;
 
@@ -77,9 +81,7 @@ class ViewStateCleanup {
     final queried = <String>{};
     final terms = <String>[];
     for (final id in ids) {
-      final String? term = _changeId.hasMatch(id)
-          ? 'change_id($id)'
-          : (_commitId.hasMatch(id) ? 'commit_id($id)' : null);
+      final String? term = _termOf(id);
       if (term != null) {
         queried.add(id);
         terms.add(term);
@@ -114,7 +116,12 @@ class ViewStateCleanup {
     if (gone.isEmpty) {
       return;
     }
-    // Read again: a toggle or a mark may have landed while the query ran.
+    _drop(gone);
+  }
+
+  /// Drops [gone]'s ids from the Viewed marks and the stack toggles, each read again: a toggle or a mark may have
+  /// landed while the query ran.
+  void _drop(Set<String> gone) {
     final Set<String> keys = viewed.load();
     final Set<String> keptKeys = keys.where((key) => !gone.contains(_idOf(key))).toSet();
     if (keptKeys.length != keys.length) {

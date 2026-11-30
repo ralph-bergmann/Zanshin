@@ -277,66 +277,11 @@ MinimapLabels minimapLabels(
   required AppLocalizations strings,
   required int nowMs,
 }) {
-  final int offset = layout.utcOffsetMinutes;
-  final int nowYear = graphYearOf(nowMs, utcOffsetMinutes: offset);
-  String label(int day) => graphDayLabel(strings, day, nowMs: nowMs, utcOffsetMinutes: offset);
-  Map<int, String> yearTexts(List<MinimapYear> years) => <int, String>{
-    for (final MinimapYear y in years) ...<int, String>{
-      y.year: graphYearLabel(strings, y.year),
-      if (y.below case final int below) below: graphYearLabel(strings, below),
-    },
-  };
+  final int nowYear = graphYearOf(nowMs, utcOffsetMinutes: layout.utcOffsetMinutes);
   if (layout.mode == GraphMode.free) {
-    final axis = GraphDayAxis.of(layout, rows);
-    final years = <MinimapYear>[
-      for (final GraphAxisYear y in axis.years.reversed) (y: y.y, year: y.year, below: y.below),
-    ];
-    // The axis lists its days oldest first (y decreasing); the minimap reads them top-down.
-    return MinimapLabels(
-      <double>[for (int b = axis.length - 1; b >= 0; b--) axis.labelYs[b]],
-      <String>[for (int b = axis.length - 1; b >= 0; b--) label(axis.values[b])],
-      free: true,
-      years: years,
-      nowYear: nowYear,
-      yearTexts: yearTexts(years),
-    );
+    return _freeLabels(layout, rows, strings, nowMs: nowMs, nowYear: nowYear);
   }
-  final int? root = layout.rootIndex;
-  final newest = <int, int>{};
-  for (var node = 0; node < layout.nodeCount; node++) {
-    final int row = layout.rowOf(node);
-    final int? ts = layout.timestampOf(node);
-    if (row < 0 || layout.isFolded(node) || node == root || ts == null) {
-      continue;
-    }
-    final int? seen = newest[row];
-    if (seen == null || ts > seen) {
-      newest[row] = ts;
-    }
-  }
-  // A higher row lies higher up: descending rows are ascending y.
-  final List<int> order = newest.keys.toList()..sort((a, b) => b.compareTo(a));
-  final ys = <double>[];
-  final texts = <String>[];
-  final labelYears = <int>[];
-  double last = double.infinity;
-  final double half = rows.metrics.cardHeight / 2;
-  for (final row in order) {
-    final int day = graphLocalDay(newest[row]!, utcOffsetMinutes: offset);
-    if (day < last) {
-      last = day.toDouble();
-      ys.add(rows.topOfRow(row) + half);
-      texts.add(label(day));
-      labelYears.add(graphYearOf(day, utcOffsetMinutes: offset));
-    }
-  }
-  final years = <MinimapYear>[
-    for (var i = 1; i < ys.length; i++)
-      if (labelYears[i] != labelYears[i - 1])
-        (y: (ys[i - 1] + ys[i]) / 2, year: labelYears[i - 1], below: labelYears[i]),
-    if (ys.isNotEmpty) (y: ys.last, year: labelYears.last, below: null),
-  ];
-  return MinimapLabels(ys, texts, free: false, years: years, nowYear: nowYear, yearTexts: yearTexts(years));
+  return _compactLabels(layout, rows, strings, nowMs: nowMs, nowYear: nowYear);
 }
 
 /// The day the minimap names at plane y [planeY] (graph-view.jsx:495-499): Free, the first label at or below
@@ -515,6 +460,95 @@ double minimapJumpTarget(
 }
 
 Future<Uint8List> _isolateRaster(MinimapRasterInput input) => Isolate.run(() => rasterMinimap(input));
+
+/// [day]'s minimap label in [layout]'s time zone.
+String _dayLabel(GraphLayout layout, AppLocalizations strings, {required int day, required int nowMs}) =>
+    graphDayLabel(strings, day, nowMs: nowMs, utcOffsetMinutes: layout.utcOffsetMinutes);
+
+/// Each year of [years] (above and below each boundary) as its label text.
+Map<int, String> _yearTexts(AppLocalizations strings, List<MinimapYear> years) => <int, String>{
+  for (final MinimapYear y in years) ...<int, String>{
+    y.year: graphYearLabel(strings, y.year),
+    if (y.below case final int below) below: graphYearLabel(strings, below),
+  },
+};
+
+/// Free's minimap labels: one per [GraphDayAxis] day at its label y, with the axis's year boundaries.
+MinimapLabels _freeLabels(
+  GraphLayout layout,
+  VerticalLayout rows,
+  AppLocalizations strings, {
+  required int nowMs,
+  required int nowYear,
+}) {
+  final axis = GraphDayAxis.of(layout, rows);
+  final years = <MinimapYear>[
+    for (final GraphAxisYear y in axis.years.reversed) (y: y.y, year: y.year, below: y.below),
+  ];
+  // The axis lists its days oldest first (y decreasing); the minimap reads them top-down.
+  return MinimapLabels(
+    <double>[for (int b = axis.length - 1; b >= 0; b--) axis.labelYs[b]],
+    <String>[for (int b = axis.length - 1; b >= 0; b--) _dayLabel(layout, strings, day: axis.values[b], nowMs: nowMs)],
+    free: true,
+    years: years,
+    nowYear: nowYear,
+    yearTexts: _yearTexts(strings, years),
+  );
+}
+
+/// Compact's minimap labels: a row's card centre when its newest day is older than the last label's, and a year
+/// boundary midway between two labels of different years.
+MinimapLabels _compactLabels(
+  GraphLayout layout,
+  VerticalLayout rows,
+  AppLocalizations strings, {
+  required int nowMs,
+  required int nowYear,
+}) {
+  final int offset = layout.utcOffsetMinutes;
+  final Map<int, int> newest = _newestPerRow(layout);
+  // A higher row lies higher up: descending rows are ascending y.
+  final List<int> order = newest.keys.toList()..sort((a, b) => b.compareTo(a));
+  final ys = <double>[];
+  final texts = <String>[];
+  final labelYears = <int>[];
+  double last = double.infinity;
+  final double half = rows.metrics.cardHeight / 2;
+  for (final row in order) {
+    final int day = graphLocalDay(newest[row]!, utcOffsetMinutes: offset);
+    if (day < last) {
+      last = day.toDouble();
+      ys.add(rows.topOfRow(row) + half);
+      texts.add(_dayLabel(layout, strings, day: day, nowMs: nowMs));
+      labelYears.add(graphYearOf(day, utcOffsetMinutes: offset));
+    }
+  }
+  final years = <MinimapYear>[
+    for (var i = 1; i < ys.length; i++)
+      if (labelYears[i] != labelYears[i - 1])
+        (y: (ys[i - 1] + ys[i]) / 2, year: labelYears[i - 1], below: labelYears[i]),
+    if (ys.isNotEmpty) (y: ys.last, year: labelYears.last, below: null),
+  ];
+  return MinimapLabels(ys, texts, free: false, years: years, nowYear: nowYear, yearTexts: _yearTexts(strings, years));
+}
+
+/// Per row of [layout], the newest timestamp of its laid-out nodes (the root and nodes without one left out).
+Map<int, int> _newestPerRow(GraphLayout layout) {
+  final int? root = layout.rootIndex;
+  final newest = <int, int>{};
+  for (var node = 0; node < layout.nodeCount; node++) {
+    final int row = layout.rowOf(node);
+    final int? ts = layout.timestampOf(node);
+    if (row < 0 || layout.isFolded(node) || node == root || ts == null) {
+      continue;
+    }
+    final int? seen = newest[row];
+    if (seen == null || ts > seen) {
+      newest[row] = ts;
+    }
+  }
+  return newest;
+}
 
 /// The minimap's scroll offset for [frame] under [mapping]: 0 while the canvas has no position.
 double _msOf(GraphMinimapFrame frame, MinimapMapping mapping) {
@@ -1108,14 +1142,8 @@ class _MinimapStrip extends StatelessWidget {
       cursor: SystemMouseCursors.basic,
       onHover: view.hovered,
       onExit: view.exited,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) => view.pointerDown(event, ShellScope.maybeOf(context)),
-        onPointerMove: (event) => view.pointerMove(event, ShellScope.maybeOf(context)),
-        onPointerUp: view.pointerEnd,
-        onPointerCancel: view.pointerEnd,
-        onPointerSignal: (event) => view.pointerSignal(event, ShellScope.maybeOf(context)),
-        onPointerPanZoomUpdate: (event) => view.panZoomUpdate(event, ShellScope.maybeOf(context)),
+      child: _StripListener(
+        view: view,
         child: CustomPaint(
           size: size,
           painter: _BandPainter(frame: frame, mapping: mapping, color: colors.flHover),
@@ -1141,6 +1169,26 @@ class _MinimapStrip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The strip's pointer handling: press, drag, release, wheel and trackpad scroll, routed to [view].
+class _StripListener extends StatelessWidget {
+  const _StripListener({required this.view, required this.child});
+
+  final _MinimapController view;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (event) => view.pointerDown(event, ShellScope.maybeOf(context)),
+    onPointerMove: (event) => view.pointerMove(event, ShellScope.maybeOf(context)),
+    onPointerUp: view.pointerEnd,
+    onPointerCancel: view.pointerEnd,
+    onPointerSignal: (event) => view.pointerSignal(event, ShellScope.maybeOf(context)),
+    onPointerPanZoomUpdate: (event) => view.panZoomUpdate(event, ShellScope.maybeOf(context)),
+    child: child,
+  );
 }
 
 /// [frame]'s route polylines (CSR offsets, x/y pairs) with each end carried on to its card's centre. The router runs
@@ -1322,6 +1370,53 @@ class _OverlayPainter extends CustomPainter {
       _pills(canvas, cy, ms);
       return;
     }
+    _paintInLayer(canvas, size, vTop, vBot, ms);
+    _mark(canvas, selected, colors.accentLine, ms);
+    _mark(canvas, workingCopy, colors.co, ms);
+    final double? hov = hover.value;
+    if (hov != null) {
+      _paintHoverLine(canvas, hov);
+    }
+    canvas.drawLine(
+      Offset(minimapSplit, cy),
+      Offset(strip, cy),
+      Paint()
+        ..color = colors.atChrome
+        ..strokeWidth = 1,
+    );
+    // The years (Story 10.31): each boundary heads the section below it with the older year; the top section's year
+    // sticks as a header — none when the whole history lies in this year.
+    final years = <({double sy, int year})>[
+      for (final MinimapYear y in labels.years)
+        if (y.below != null) (sy: mapping.my(y.y) - ms, year: y.below!),
+    ];
+    final int? sticky = _stickyYear(years);
+    _paintDayLabels(canvas, cy, ms, hov, sticky);
+    for (final y in years) {
+      if (y.sy > _stickyHeight && y.sy < size.height - 4) {
+        final TextPainter painter = text(labels.yearTexts[y.year]!, _Text.year);
+        painter.paint(canvas, Offset(minimapSplit - 4 - painter.width, y.sy + 3));
+      }
+    }
+    if (sticky != null) {
+      _paintSticky(canvas, sticky);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OverlayPainter old) =>
+      old.frame != frame ||
+      old.mapping != mapping ||
+      !identical(old.inLayer, inLayer) ||
+      old.raster != raster ||
+      !identical(old.labels, labels) ||
+      old.selected != selected ||
+      old.workingCopy != workingCopy ||
+      old.pills != pills ||
+      !identical(old.colors, colors);
+
+  /// The in layer clipped to the band from [vTop] to [vBot] at minimap scroll offset [ms].
+  void _paintInLayer(Canvas canvas, Size size, double vTop, double vBot, double ms) {
     final ui.Image? image = inLayer;
     if (image != null && vBot > vTop) {
       canvas
@@ -1335,41 +1430,39 @@ class _OverlayPainter extends CustomPainter {
         )
         ..restore();
     }
-    _mark(canvas, selected, colors.accentLine, ms);
-    _mark(canvas, workingCopy, colors.co, ms);
-    final double? hov = hover.value;
-    if (hov != null) {
-      final dash = Paint()
-        ..color = colors.textDim
-        ..strokeWidth = 1;
-      for (double x = minimapSplit; x < strip; x += 4) {
-        canvas.drawLine(Offset(x, hov), Offset(math.min(x + 2, strip), hov), dash);
-      }
+  }
+
+  /// The dashed hover line at strip y [hov].
+  void _paintHoverLine(Canvas canvas, double hov) {
+    final double strip = mapping.strip;
+    final dash = Paint()
+      ..color = colors.textDim
+      ..strokeWidth = 1;
+    for (double x = minimapSplit; x < strip; x += 4) {
+      canvas.drawLine(Offset(x, hov), Offset(math.min(x + 2, strip), hov), dash);
     }
-    canvas.drawLine(
-      Offset(minimapSplit, cy),
-      Offset(strip, cy),
-      Paint()
-        ..color = colors.atChrome
-        ..strokeWidth = 1,
-    );
-    // The years (Story 10.31): each boundary heads the section below it with the older year; the top section's year
-    // sticks as a header — none when the whole history lies in this year.
-    final List<MinimapYear> labelYears = labels.years;
-    final years = <({double sy, int year})>[
-      for (final MinimapYear y in labelYears)
-        if (y.below != null) (sy: mapping.my(y.y) - ms, year: y.below!),
-    ];
+  }
+
+  /// The year the sticky header shows for the boundaries [years] (strip y, the year below): the last one under the
+  /// header, else the top section's year unless the whole history lies in this year; null for none.
+  int? _stickyYear(List<({double sy, int year})> years) {
     int? sticky;
     for (final y in years) {
       if (y.sy <= _stickyHeight) {
         sticky = y.year;
       }
     }
-    final int? firstYear = labelYears.firstOrNull?.year;
+    final int? firstYear = labels.years.firstOrNull?.year;
     if (sticky == null && firstYear != null && (years.isNotEmpty || firstYear != labels.nowYear)) {
       sticky = firstYear;
     }
+    return sticky;
+  }
+
+  /// The day labels, thinned in content y, except those the band's centre [cy], the hover line [hov] or the
+  /// [sticky] header cover; [ms] is the minimap's scroll offset.
+  void _paintDayLabels(Canvas canvas, double cy, double ms, double? hov, int? sticky) {
+    final List<MinimapYear> labelYears = labels.years;
     // The labels are thinned in content y, so scrolling never trades a label for its neighbour (Ralph 2026-11-07);
     // the pill, the hover line and the sticky year only hide the ones they cover.
     double last = double.negativeInfinity;
@@ -1388,39 +1481,23 @@ class _OverlayPainter extends CustomPainter {
       final TextPainter painter = text(labels.texts[i], _Text.label);
       painter.paint(canvas, Offset(minimapSplit - 4 - painter.width, sy - painter.height / 2));
     }
-    for (final y in years) {
-      if (y.sy > _stickyHeight && y.sy < size.height - 4) {
-        final TextPainter painter = text(labels.yearTexts[y.year]!, _Text.year);
-        painter.paint(canvas, Offset(minimapSplit - 4 - painter.width, y.sy + 3));
-      }
-    }
-    if (sticky != null) {
-      final TextPainter painter = text(labels.yearTexts[sticky]!, _Text.year);
-      const double right = minimapSplit - 4;
-      final rect = Rect.fromLTRB(right - painter.width - 8, 0, right, painter.height + 6);
-      canvas.drawRect(
-        rect,
-        Paint()
-          ..shader = ui.Gradient.linear(rect.topLeft, rect.topLeft + const Offset(8, 0), <Color>[
-            colors.flBgSolid.withValues(alpha: 0),
-            colors.flBgSolid,
-          ]),
-      );
-      painter.paint(canvas, Offset(right - painter.width, 3));
-    }
   }
 
-  @override
-  bool shouldRepaint(_OverlayPainter old) =>
-      old.frame != frame ||
-      old.mapping != mapping ||
-      !identical(old.inLayer, inLayer) ||
-      old.raster != raster ||
-      !identical(old.labels, labels) ||
-      old.selected != selected ||
-      old.workingCopy != workingCopy ||
-      old.pills != pills ||
-      !identical(old.colors, colors);
+  /// The sticky year header for [sticky] at the strip's top, faded in from its left.
+  void _paintSticky(Canvas canvas, int sticky) {
+    final TextPainter painter = text(labels.yearTexts[sticky]!, _Text.year);
+    const double right = minimapSplit - 4;
+    final rect = Rect.fromLTRB(right - painter.width - 8, 0, right, painter.height + 6);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = ui.Gradient.linear(rect.topLeft, rect.topLeft + const Offset(8, 0), <Color>[
+          colors.flBgSolid.withValues(alpha: 0),
+          colors.flBgSolid,
+        ]),
+    );
+    painter.paint(canvas, Offset(right - painter.width, 3));
+  }
 
   void _pills(Canvas canvas, double cy, double ms) {
     final double? hov = hover.value;

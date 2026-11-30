@@ -86,68 +86,105 @@ class _GraphNameSheetState extends State<GraphNameSheet> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _changes,
-    builder: (context, _) {
-      final AppLocalizations strings = context.l10n;
-      final ZsColors colors = ZsColors.of(context);
-      final String text = _sheet.text.text.trim();
-      final GraphNameRequest request = widget.request;
-      final bool refName = request.refName;
-      final String? error = _sheet.error(strings, text, refName: refName);
-      final String title = request.title;
-      final int? unsigned = text.isEmpty || error != null ? null : _sheet.unsigned.countFor(text, widget.unsigned);
-      final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
-      void confirm() => _sheet.confirm(
-        closing: () => widget.closing,
-        refName: refName,
-        strings: strings,
-        read: widget.unsigned,
-        onConfirm: widget.onConfirm,
-      );
-      return GraphRefPopover(
-        anchor: widget.anchor,
-        width: GraphRefPopover.nameWidth,
-        title: title,
-        id: widget.id,
-        subject: widget.subject,
-        command: text.isEmpty ? _emptyCommand(request, widget.id) : request.action(text, widget.id).command,
-        confirmLabel: request.confirm,
-        onConfirm: text.isEmpty || error != null || _sheet.unchanged(text) ? null : confirm,
-        onCancel: widget.onCancel,
-        initialFocus: _sheet.focus,
-        closing: widget.closing,
-        onClosed: widget.onClosed,
-        identifier: 'name-sheet',
-        children: <Widget>[
-          ZsTextField(
-            controller: _sheet.text,
-            focusNode: _sheet.focus,
-            mono: true,
-            label: request.label,
-            placeholder: request.label,
-            identifier: 'name-sheet-field',
-            error: error,
-            inputFormatters: refName ? <TextInputFormatter>[_sheet.clean] : null,
-            onChanged: _sheet.changed,
-            onSubmitted: (_) => confirm(),
+    builder: (context, _) => _NameSheetBody(sheet: _sheet, config: widget),
+  );
+}
+
+/// The name popover as [sheet] stands: the field, the replacement note and the warn line.
+class _NameSheetBody extends StatelessWidget {
+  const _NameSheetBody({required this.sheet, required this.config});
+
+  final _NameSheetController sheet;
+  final GraphNameSheet config;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final String text = sheet.text.text.trim();
+    final GraphNameRequest request = config.request;
+    final bool refName = request.refName;
+    final String? error = sheet.error(strings, text, refName: refName);
+    final String title = request.title;
+    final int? unsigned = text.isEmpty || error != null ? null : sheet.unsigned.countFor(text, config.unsigned);
+    final TextStyle note = ZsType.body.copyWith(fontSize: ZsType.fsSm, color: colors.textDim);
+    void confirm() => sheet.confirm(
+      closing: () => config.closing,
+      refName: refName,
+      strings: strings,
+      read: config.unsigned,
+      onConfirm: config.onConfirm,
+    );
+    return GraphRefPopover(
+      anchor: config.anchor,
+      width: GraphRefPopover.nameWidth,
+      title: title,
+      id: config.id,
+      subject: config.subject,
+      command: text.isEmpty ? _emptyCommand(request, config.id) : request.action(text, config.id).command,
+      confirmLabel: request.confirm,
+      onConfirm: text.isEmpty || error != null || sheet.unchanged(text) ? null : confirm,
+      onCancel: config.onCancel,
+      initialFocus: sheet.focus,
+      closing: config.closing,
+      onClosed: config.onClosed,
+      identifier: 'name-sheet',
+      children: <Widget>[
+        _NameField(sheet: sheet, label: request.label, error: error, refName: refName, confirm: confirm),
+        if (sheet.replaced && error == null)
+          Text(strings.nameSheetReplaced, key: const ValueKey<String>('name-sheet-replaced'), style: note),
+        if (unsigned != null)
+          _UnsignedLine(
+            text: strings.nameSheetUnsigned(unsigned),
+            style: note.copyWith(height: 1.4, color: colors.warn),
           ),
-          if (_sheet.replaced && error == null)
-            Text(
-              strings.nameSheetReplaced,
-              key: const ValueKey<String>('name-sheet-replaced'),
-              style: note,
-            ),
-          if (unsigned != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                strings.nameSheetUnsigned(unsigned),
-                key: const ValueKey<String>('name-sheet-unsigned'),
-                style: note.copyWith(height: 1.4, color: colors.warn),
-              ),
-            ),
-        ],
-      );
-    },
+      ],
+    );
+  }
+}
+
+/// The mono name field, cleaned for a [refName]; ↩ confirms.
+class _NameField extends StatelessWidget {
+  const _NameField({
+    required this.sheet,
+    required this.label,
+    required this.error,
+    required this.refName,
+    required this.confirm,
+  });
+
+  final _NameSheetController sheet;
+  final String label;
+  final String? error;
+  final bool refName;
+  final VoidCallback confirm;
+
+  @override
+  Widget build(BuildContext context) => ZsTextField(
+    controller: sheet.text,
+    focusNode: sheet.focus,
+    mono: true,
+    label: label,
+    placeholder: label,
+    identifier: 'name-sheet-field',
+    error: error,
+    inputFormatters: refName ? <TextInputFormatter>[sheet.clean] : null,
+    onChanged: sheet.changed,
+    onSubmitted: (_) => confirm(),
+  );
+}
+
+/// The warn line naming the unsigned commits a tag of the typed name would make immutable.
+class _UnsignedLine extends StatelessWidget {
+  const _UnsignedLine({required this.text, required this.style});
+
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Text(text, key: const ValueKey<String>('name-sheet-unsigned'), style: style),
   );
 }
 

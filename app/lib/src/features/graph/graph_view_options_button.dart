@@ -239,27 +239,7 @@ class _ViewOptionsPopover extends StatelessWidget {
         spacing: 2,
         children: <Widget>[
           ZsPopoverHeader(strings.graphViewTitle),
-          ZsOptionRow(
-            label: strings.graphLayout,
-            child: ZsSegmented<GraphMode>(
-              segments: <ZsSegment<GraphMode>>[
-                ZsSegment<GraphMode>(
-                  value: GraphMode.free,
-                  label: strings.graphLayoutFree,
-                  tooltip: strings.graphLayoutFreeTooltip,
-                ),
-                ZsSegment<GraphMode>(
-                  value: GraphMode.compact,
-                  label: strings.graphLayoutCompact,
-                  tooltip: strings.graphLayoutCompactTooltip,
-                ),
-              ],
-              value: options.layout,
-              onChanged: preferences.setLayout,
-              label: strings.graphLayout,
-              identifier: 'graph-layout',
-            ),
-          ),
+          _LayoutRow(preferences: preferences),
           ZsOptionRow(
             label: strings.graphDetailedCards,
             child: ZsSwitch(
@@ -281,19 +261,7 @@ class _ViewOptionsPopover extends StatelessWidget {
               ),
             ),
           ),
-          ZsOptionRow(
-            label: strings.graphCardWidth,
-            child: ZsSlider(
-              value: options.cardWidth,
-              onChanged: preferences.setCardWidth,
-              min: GraphMetrics.minCardWidth,
-              max: GraphMetrics.maxCardWidth,
-              step: GraphPreferences.cardWidthStep,
-              unit: strings.graphCardWidthUnit,
-              label: strings.graphCardWidth,
-              identifier: 'graph-card-width',
-            ),
-          ),
+          _CardWidthRow(preferences: preferences),
           const ZsPopoverSeparator(),
           ZsOptionLink(
             label: strings.graphMoreSettings,
@@ -302,6 +270,64 @@ class _ViewOptionsPopover extends StatelessWidget {
             identifier: 'graph-more-settings',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The Layout row: Free or Compact.
+class _LayoutRow extends StatelessWidget {
+  const _LayoutRow({required this.preferences});
+
+  final GraphPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return ZsOptionRow(
+      label: strings.graphLayout,
+      child: ZsSegmented<GraphMode>(
+        segments: <ZsSegment<GraphMode>>[
+          ZsSegment<GraphMode>(
+            value: GraphMode.free,
+            label: strings.graphLayoutFree,
+            tooltip: strings.graphLayoutFreeTooltip,
+          ),
+          ZsSegment<GraphMode>(
+            value: GraphMode.compact,
+            label: strings.graphLayoutCompact,
+            tooltip: strings.graphLayoutCompactTooltip,
+          ),
+        ],
+        value: preferences.options.layout,
+        onChanged: preferences.setLayout,
+        label: strings.graphLayout,
+        identifier: 'graph-layout',
+      ),
+    );
+  }
+}
+
+/// The Card width row: a slider over the card widths.
+class _CardWidthRow extends StatelessWidget {
+  const _CardWidthRow({required this.preferences});
+
+  final GraphPreferences preferences;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return ZsOptionRow(
+      label: strings.graphCardWidth,
+      child: ZsSlider(
+        value: preferences.options.cardWidth,
+        onChanged: preferences.setCardWidth,
+        min: GraphMetrics.minCardWidth,
+        max: GraphMetrics.maxCardWidth,
+        step: GraphPreferences.cardWidthStep,
+        unit: strings.graphCardWidthUnit,
+        label: strings.graphCardWidth,
+        identifier: 'graph-card-width',
       ),
     );
   }

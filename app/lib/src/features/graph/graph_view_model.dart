@@ -89,6 +89,58 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     return false;
   }
 
+  /// The nodes of [layout] new since [old] reached from [starts] through new nodes only, at most [graphGapFlashCap].
+  static Set<int> _gapReached(GraphLayout old, GraphLayout layout, List<int> starts) {
+    bool isNew(int node) => old.indexOfKey(layout.keyOf(node)) == null;
+    final reached = <int>{};
+    final work = <int>[
+      for (final int start in starts)
+        if (isNew(start) && reached.add(start)) start,
+    ];
+    while (work.isNotEmpty && reached.length < graphGapFlashCap) {
+      final (:int start, :int end) = layout.parentEdges(work.removeLast());
+      for (var e = start; e < end && reached.length < graphGapFlashCap; e++) {
+        final int parent = layout.parentOf(e);
+        if (isNew(parent) && reached.add(parent)) {
+          work.add(parent);
+        }
+      }
+    }
+    return reached;
+  }
+
+  /// Those of [reached] from which one of [target]'s targets is reached through them; a target folded in all() is
+  /// reached through its stack card.
+  static Set<int> _gapToTargets(GraphLayout layout, GraphGapTarget target, Set<int> reached) {
+    final flashed = <int>{};
+    final back = <int>[for (final String key in target.targets) ?layout.placeOfKey(key)];
+    while (back.isNotEmpty) {
+      final (:int start, :int end) = layout.childEdges(back.removeLast());
+      for (var slot = start; slot < end; slot++) {
+        final int child = layout.childOf(layout.childEdgeAt(slot));
+        if (reached.contains(child) && flashed.add(child)) {
+          back.add(child);
+        }
+      }
+    }
+    return flashed;
+  }
+
+  /// The keys [action] flashes once its operation lands.
+  static List<String> _flashOf(
+    GraphAction action,
+    ({String? anchor, String? destination}) plan,
+    AbsorbResult? absorbed,
+  ) => <String>[
+    if (action is GraphSquash) ?plan.destination,
+    if (action is GraphBookmarkMove) ?action.to,
+    if (action is GraphRebase) ...<String>[...action.source, ...action.revisions],
+    if (action is GraphCommit) action.id,
+    if (action is GraphSplit) action.id,
+    if (action is GraphRestore) action.id,
+    ...?absorbed?.rewrittenChangeIds,
+  ];
+
   /// The graph's drag-and-drop (Story 10.10).
   final drag = GraphDrag();
   final _now = ValueNotifier<int>(0);
@@ -591,40 +643,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
     ({GraphLayout old, GraphGapTarget gap, List<String> hidden}) gap,
     GraphLayout layout,
   ) {
-    bool isNew(int node) => gap.old.indexOfKey(layout.keyOf(node)) == null;
     final starts = <int>[for (final String key in gap.hidden) ?layout.indexOfKey(key)];
-    // The new nodes reached from the hidden parents through new nodes only.
-    final reached = <int>{};
-    final work = <int>[
-      for (final int start in starts)
-        if (isNew(start) && reached.add(start)) start,
-    ];
-    while (work.isNotEmpty && reached.length < graphGapFlashCap) {
-      final (:int start, :int end) = layout.parentEdges(work.removeLast());
-      for (var e = start; e < end && reached.length < graphGapFlashCap; e++) {
-        final int parent = layout.parentOf(e);
-        if (isNew(parent) && reached.add(parent)) {
-          work.add(parent);
-        }
-      }
-    }
-    var flashed = reached;
+    final Set<int> reached = _gapReached(gap.old, layout, starts);
     final GraphGapTarget target = gap.gap;
-    if (!target.missing) {
-      // Those of them from which a target is reached through them.
-      flashed = <int>{};
-      // A target folded in all() is reached through its stack card.
-      final back = <int>[for (final String key in target.targets) ?layout.placeOfKey(key)];
-      while (back.isNotEmpty) {
-        final (:int start, :int end) = layout.childEdges(back.removeLast());
-        for (var slot = start; slot < end; slot++) {
-          final int child = layout.childOf(layout.childEdgeAt(slot));
-          if (reached.contains(child) && flashed.add(child)) {
-            back.add(child);
-          }
-        }
-      }
-    }
+    final Set<int> flashed = target.missing ? reached : _gapToTargets(layout, target, reached);
     final int? reveal = starts.where(flashed.contains).firstOrNull ?? starts.firstOrNull;
     final int? place = reveal == null ? null : layout.placeOfKey(layout.keyOf(reveal));
     return (place == null ? null : layout.keyOf(place), <String>{for (final int node in flashed) layout.keyOf(node)});
@@ -724,36 +746,53 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       }
       final AbsorbResult? absorbed = action is GraphAbsorb ? await actions.absorb(action.id) : null;
       final MutationResult result = absorbed == null ? await actions.run(action) : _absorbMutation(absorbed);
-      _running = null;
-      final GraphOutcome outcome = _succeeded(
-        action,
-        result,
-        wrote: result.committed,
-        plan: plan,
-        absorbed: absorbed,
-      );
-      if (outcome.undoable) {
-        // Its hints ride with the first layout of a new operation.
-        _landing = outcome;
-        _landingDrop = dropped;
-      }
-      _publish(outcome);
-      _requestLayout();
-      _notify();
-      return GraphActionDone(outcome);
+      return _done(action, result, plan: plan, absorbed: absorbed, dropped: dropped);
     } on ZanshinFfiException catch (error) {
-      _log.warning('${action.runtimeType} refused: ${error.code}');
-      _finish();
-      _publish(GraphOutcome(action, error: error));
-      if (error.code == 'jj.stale_working_copy') {
-        _requestLayout();
-      }
-      return GraphActionRefused(error);
+      return _refused(action, error);
     } catch (_) {
       // A programming error (a closed handle, an interior NUL) must not leave the runner busy forever.
       _finish();
       rethrow;
     }
+  }
+
+  /// Ends the run of [action] that succeeded with [result]: the outcome is published and, when it wrote an
+  /// operation, its hints wait for the first layout of that operation ([dropped] when a drop ran it).
+  GraphActionDone _done(
+    GraphAction action,
+    MutationResult result, {
+    required ({String? anchor, String? destination}) plan,
+    required AbsorbResult? absorbed,
+    required GraphDropOrigin? dropped,
+  }) {
+    _running = null;
+    final GraphOutcome outcome = _succeeded(
+      action,
+      result,
+      wrote: result.committed,
+      plan: plan,
+      absorbed: absorbed,
+    );
+    if (outcome.undoable) {
+      // Its hints ride with the first layout of a new operation.
+      _landing = outcome;
+      _landingDrop = dropped;
+    }
+    _publish(outcome);
+    _requestLayout();
+    _notify();
+    return GraphActionDone(outcome);
+  }
+
+  /// Ends the run of [action] that jj refused with [error]; a stale working copy reloads to show it.
+  GraphActionRefused _refused(GraphAction action, ZanshinFfiException error) {
+    _log.warning('${action.runtimeType} refused: ${error.code}');
+    _finish();
+    _publish(GraphOutcome(action, error: error));
+    if (error.code == 'jj.stale_working_copy') {
+      _requestLayout();
+    }
+    return GraphActionRefused(error);
   }
 
   /// Ends a run that reloads nothing.
@@ -828,6 +867,26 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
   }) {
     final String? born = result.newChangeIds.firstOrNull;
     final String? selected = _selected;
+    // The cases of the two are disjoint: at most one of them moves the selection.
+    _followBorn(action, born, selected);
+    _followRemoved(action, result, selected, plan: plan, absorbed: absorbed);
+    if (born != null &&
+        (action is GraphNew || action is GraphRevert || action is GraphCommit || action is GraphDuplicate)) {
+      _explicit = (key: born, alignment: GraphRevealAlignment.covered);
+    }
+    final outcome = GraphOutcome(
+      action,
+      result: result,
+      undoable: wrote,
+      anchor: plan.anchor,
+      flash: _flashOf(action, plan, absorbed),
+    );
+    _recordUndo(action, outcome, wrote: wrote);
+    return outcome;
+  }
+
+  /// Moves the selection [selected] to the [born] change after a New on it, a Revert or a Commit of it.
+  void _followBorn(GraphAction action, String? born, String? selected) {
     switch (action) {
       case GraphNew(:final List<String> parents, :final String? revsetTarget, :final List<String> insertAfter):
         if (born != null &&
@@ -845,6 +904,20 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         if (born != null && selected == id) {
           _selected = born;
         }
+      default:
+        break;
+    }
+  }
+
+  /// Clears or moves the selection [selected] when an Abandon, a Squash or an Absorb removed its change.
+  void _followRemoved(
+    GraphAction action,
+    MutationResult result,
+    String? selected, {
+    required ({String? anchor, String? destination}) plan,
+    required AbsorbResult? absorbed,
+  }) {
+    switch (action) {
       case GraphAbandon():
         _selected = null;
       case GraphSquash():
@@ -862,25 +935,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       default:
         break;
     }
-    if (born != null &&
-        (action is GraphNew || action is GraphRevert || action is GraphCommit || action is GraphDuplicate)) {
-      _explicit = (key: born, alignment: GraphRevealAlignment.covered);
-    }
-    final outcome = GraphOutcome(
-      action,
-      result: result,
-      undoable: wrote,
-      anchor: plan.anchor,
-      flash: <String>[
-        if (action is GraphSquash) ?plan.destination,
-        if (action is GraphBookmarkMove) ?action.to,
-        if (action is GraphRebase) ...<String>[...action.source, ...action.revisions],
-        if (action is GraphCommit) action.id,
-        if (action is GraphSplit) action.id,
-        if (action is GraphRestore) action.id,
-        ...?absorbed?.rewrittenChangeIds,
-      ],
-    );
+  }
+
+  /// The undo and redo state after [action], whose [outcome] [wrote] an operation or not.
+  void _recordUndo(GraphAction action, GraphOutcome outcome, {required bool wrote}) {
     switch (action) {
       case GraphUndo():
         _undoable = null;
@@ -895,7 +953,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
           _redoable = null;
         }
     }
-    return outcome;
   }
 
   /// Drops [undoable] and [redoable] once the op-log head is no longer their operation.
@@ -1052,7 +1109,37 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
 
   void _land(GraphLoad load) {
     final GraphLayout layout = load.layout;
-    final GraphLayout? previous = _layout;
+    _landTransition(_layout, layout);
+    _layout = layout;
+    _warnings = load.warnings;
+    _precondition = load.precondition;
+    _revsetError = null;
+    _error = null;
+    _stale = null;
+    _followHiddenCommit(layout);
+    _landGap(layout);
+    final String? selected = _selected;
+    if (selected != null && layout.indexOfKey(selected) == null) {
+      _selected = null;
+    }
+    _landReveal(layout);
+    // An expand's members fade in once, with the layout its request brought.
+    _entering = _enteringNext;
+    _enteringNext = null;
+    if (_pulseOnLand case final String key? when layout.indexOfKey(key) != null) {
+      _pulse.value = GraphPulse(key, ++_pulseSerial);
+    }
+    _pulseOnLand = null;
+    // A layout landing while the action still runs keeps its anchor for the reload after it.
+    if (_running == null) {
+      _anchorHint = null;
+    }
+    _now.value = _nowMs;
+  }
+
+  /// The transition from [previous] to [layout]: the running one continued on the same operation, or a new one when a
+  /// new operation moves or bears a change; a new operation takes the pending hints either way.
+  void _landTransition(GraphLayout? previous, GraphLayout layout) {
     final String? op = layout.operationId;
     final String? was = previous?.operationId;
     final GraphTransition? last = _transition;
@@ -1081,12 +1168,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         _flash.value = GraphFlash(<String>{...flash}, ++_flashSerial);
       }
     }
-    _layout = layout;
-    _warnings = load.warnings;
-    _precondition = load.precondition;
-    _revsetError = null;
-    _error = null;
-    _stale = null;
+  }
+
+  /// A hidden commit shown by its commit id: the selection, the reveal and the pulse follow it to [layout]'s key.
+  void _followHiddenCommit(GraphLayout layout) {
     if (_hiddenCommitId case (:final String key, :final String commitId)
         when layout.indexOfKey(key) == null && layout.indexOfKey(commitId) != null) {
       if (_selected == key) {
@@ -1100,6 +1185,10 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
       }
     }
     _hiddenCommitId = null;
+  }
+
+  /// An opened gap: [layout] reveals its first shown change and flashes the changes it brought.
+  void _landGap(GraphLayout layout) {
     if (_gap case final gap?) {
       _gap = null;
       final (String? reveal, Set<String> flashed) = _gapLanding(gap, layout);
@@ -1110,10 +1199,11 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         _flash.value = GraphFlash(flashed, ++_flashSerial);
       }
     }
-    final String? selected = _selected;
-    if (selected != null && layout.indexOfKey(selected) == null) {
-      _selected = null;
-    }
+  }
+
+  /// The reveal [layout] asks the canvas for: an explicit one, else @ on a recentre; the change a transition bears is
+  /// revealed after its glide instead.
+  void _landReveal(GraphLayout layout) {
     final ({String? key, GraphRevealAlignment alignment})? explicit = _explicit;
     final String? workingCopy = _workingCopyKey(layout);
     String? target = explicit != null ? explicit.key ?? workingCopy : (_recentre ? workingCopy : null);
@@ -1126,18 +1216,6 @@ class GraphViewModel extends ChangeNotifier implements UndoTimelineActions {
         : GraphReveal(target, alignment: explicit?.alignment ?? GraphRevealAlignment.centre);
     _explicit = null;
     _recentre = false;
-    // An expand's members fade in once, with the layout its request brought.
-    _entering = _enteringNext;
-    _enteringNext = null;
-    if (_pulseOnLand case final String key? when layout.indexOfKey(key) != null) {
-      _pulse.value = GraphPulse(key, ++_pulseSerial);
-    }
-    _pulseOnLand = null;
-    // A layout landing while the action still runs keeps its anchor for the reload after it.
-    if (_running == null) {
-      _anchorHint = null;
-    }
-    _now.value = _nowMs;
   }
 
   void _fail(ZanshinFfiException error) {

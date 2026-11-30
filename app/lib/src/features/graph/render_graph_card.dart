@@ -76,6 +76,10 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   static bool _inPill(Rect? rect, Offset p) =>
       rect != null && RRect.fromRectAndRadius(rect, const Radius.circular(_pillH / 2)).contains(p);
 
+  /// The width of a pill holding [items].
+  static double _pillWidth(List<_Item> items) =>
+      1 + _pillPadL + _icon + items.fold(0.0, (sum, each) => sum + each.gapBefore + each.width) + _pillPadR + 1;
+
   // A press released within the DS drag threshold clicks, as on macOS; past it nothing opens (without a slop a render
   // recognizer would take `kTouchSlop`, 18 px).
   late final _tap =
@@ -397,152 +401,17 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   @override
   void paint(PaintingContext context, Offset offset) {
     final Canvas canvas = context.canvas;
-    final GraphTheme t = _theme;
     final RRect rrect = _cardRRect;
-    final bool wc = _data.isWorkingCopy;
-    final bool hover = _hoverShown;
     canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-
-    // Rings: ZsShadowStack is front-first, so paint it reversed.
-    // Story 10.10: a drop target wins (graph.css:8 `.zs-card.is-drop`).
-    final bool drop = _dropTarget;
-    final ZsShadowStack? ring = drop
-        ? _elevation.ringDrop
-        : wc
-        ? (_selected ? _elevation.ringWcSelect : _elevation.ringWc)
-        : _selected
-        ? _elevation.ringSelect
-        : null;
-    if (ring != null) {
-      for (final BoxShadow shadow in ring.boxShadows.reversed) {
-        canvas.drawRRect(rrect.shift(shadow.offset).inflate(shadow.spreadRadius), shadow.toPaint());
-      }
-    }
-
-    // Fill and the @ tint (graph.css:2-6, :85): the menu's hover look wins, the @ fill wins over hover.
-    canvas.drawRRect(rrect, Paint()..color = drop || _menuOpen || (hover && !wc) ? t.cardFillHover : t.cardFill);
-    if (wc && !_menuOpen && !drop) {
-      canvas.drawRRect(
-        rrect,
-        Paint()
-          ..shader = ZsLinearGradient(
-            angle: 135,
-            stops: <ZsGradientStop>[
-              ZsGradientStop(t.workingCopyTint, percent: 0),
-              ZsGradientStop(t.workingCopyTint.withValues(alpha: 0), percent: 70),
-            ],
-          ).createShader(_card),
-      );
-    }
-    if (_data.immutable) {
-      paintGraphHatch(canvas, rrect, period: _hatchPeriod, color: t.hatch);
-    }
-    final Color border = drop
-        ? t.dropTargetLine
-        : _dragFrom
-        ? t.cardSelectedBorder
-        : _menuOpen
-        ? t.cardBorderHover
-        : wc
-        ? t.workingCopyLine
-        : _selected
-        ? t.cardSelectedBorder
-        : hover
-        ? t.cardBorderHover
-        : t.cardBorder;
-    final borderPaint = Paint()
-      ..color = border
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    // Story 10.27: the card dragged files or hunks come from draws its border dashed (graph.css:87 `.is-drag-from`).
-    if (_dragFrom && !drop) {
-      paintGraphDash(canvas, rrect.deflate(.5), borderPaint);
-    } else {
-      canvas.drawRRect(rrect.deflate(.5), borderPaint);
-    }
-    // Then the content, clipped to the padding box so no text overflows W − 24.
-    canvas
-      ..save()
-      ..clipRect(
-        Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),
-      );
-    for (final _Item item in _items) {
-      _paintItem(canvas, item);
-    }
-    final GraphCardSkeleton? skeleton = _skeleton;
-    final Rect? bar = _bar;
-    if (skeleton != null && bar != null) {
-      paintZsSkeletonBar(
-        canvas,
-        bar,
-        t: skeleton.sweep.value,
-        base: skeleton.base,
-        high: skeleton.high,
-        radius: _metrics.radiusXs,
-        motion: _motion.motion,
-      );
-    }
-    canvas.restore();
-
-    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
-      final double w = _metrics.focusW;
-      canvas.drawRRect(
-        rrect.inflate(_metrics.focusOffsetCard + w / 2),
-        Paint()
-          ..color = t.focusRing
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w,
-      );
-    }
-
-    final Rect? legend = _legend;
-    if (legend != null) {
-      _paintPill(
-        canvas,
-        legend,
-        _icons.bookmarkFilled,
-        _legendItems,
-        border: wc
-            ? t.workingCopyLine
-            : _selected
-            ? t.cardSelectedBorder
-            : hover
-            ? t.cardBorderHover
-            : t.cardBorder,
-      );
-    }
-    // The tag legend is calmer (refs-study.css `.rs-tg`): its border stays plain.
-    final Rect? tagLegend = _tagLegend;
-    if (tagLegend != null) {
-      _paintPill(canvas, tagLegend, _icons.tag, _tagLegendItems, border: t.cardBorder);
-    }
-
-    final double v = _reveal.value;
-    final Rect? add = _add;
-    final Rect? tagAdd = _tagAdd;
-    // While v > 0 and nothing reveals them, the add circles fade out.
-    if (v > 0 && (add != null || tagAdd != null)) {
-      final double alpha =
-          _motion.easeState.transform(v) * (_controller.actionsEnabled.value ? 1 : _metrics.disabledOpacity);
-      final double scale = 1 - .15 * _motion.motion * (1 - _motion.easeGlide.transform(v));
-      // graph.css:96: the pointer over an add circle lights its glyph only.
-      if (add != null) {
-        _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
-      }
-      if (tagAdd != null) {
-        _paintAffordance(
-          canvas,
-          tagAdd,
-          _icons.tag,
-          alpha: alpha,
-          scale: scale,
-          lit: false,
-          glyphLit: _pointerOnTagAdd,
-        );
-      }
-    }
+    _paintRing(canvas, rrect);
+    _paintFill(canvas, rrect);
+    _paintBorder(canvas, rrect);
+    _paintContent(canvas);
+    _paintFocusRing(canvas, rrect);
+    _paintLegends(canvas);
+    _paintAdds(canvas);
     canvas.restore();
   }
 
@@ -603,6 +472,171 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         if (d.expandedRunSize case final int count)
           CustomSemanticsAction(label: _strings.stackCollapseTooltip(count)): _semanticCollapse,
       };
+  }
+
+  /// The selection or drop ring around [rrect].
+  void _paintRing(Canvas canvas, RRect rrect) {
+    // Rings: ZsShadowStack is front-first, so paint it reversed.
+    // A drop target wins (graph.css:8 `.zs-card.is-drop`).
+    final ZsShadowStack? ring;
+    if (_dropTarget) {
+      ring = _elevation.ringDrop;
+    } else if (_data.isWorkingCopy) {
+      ring = _selected ? _elevation.ringWcSelect : _elevation.ringWc;
+    } else {
+      ring = _selected ? _elevation.ringSelect : null;
+    }
+    if (ring != null) {
+      for (final BoxShadow shadow in ring.boxShadows.reversed) {
+        canvas.drawRRect(rrect.shift(shadow.offset).inflate(shadow.spreadRadius), shadow.toPaint());
+      }
+    }
+  }
+
+  /// The card's fill, the @ tint and the immutable hatch.
+  void _paintFill(Canvas canvas, RRect rrect) {
+    final GraphTheme t = _theme;
+    final bool wc = _data.isWorkingCopy;
+    final bool drop = _dropTarget;
+    // Fill and the @ tint (graph.css:2-6, :85): the menu's hover look wins, the @ fill wins over hover.
+    canvas.drawRRect(
+      rrect,
+      Paint()..color = drop || _menuOpen || (_hoverShown && !wc) ? t.cardFillHover : t.cardFill,
+    );
+    if (wc && !_menuOpen && !drop) {
+      canvas.drawRRect(
+        rrect,
+        Paint()
+          ..shader = ZsLinearGradient(
+            angle: 135,
+            stops: <ZsGradientStop>[
+              ZsGradientStop(t.workingCopyTint, percent: 0),
+              ZsGradientStop(t.workingCopyTint.withValues(alpha: 0), percent: 70),
+            ],
+          ).createShader(_card),
+      );
+    }
+    if (_data.immutable) {
+      paintGraphHatch(canvas, rrect, period: _hatchPeriod, color: t.hatch);
+    }
+  }
+
+  /// The card's border: solid, or dashed on the card dragged files or hunks come from.
+  void _paintBorder(Canvas canvas, RRect rrect) {
+    final GraphTheme t = _theme;
+    final bool drop = _dropTarget;
+    final Color border = drop
+        ? t.dropTargetLine
+        : _dragFrom
+        ? t.cardSelectedBorder
+        : _menuOpen
+        ? t.cardBorderHover
+        : _stateBorder();
+    final borderPaint = Paint()
+      ..color = border
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    // graph.css:87 `.is-drag-from`.
+    if (_dragFrom && !drop) {
+      paintGraphDash(canvas, rrect.deflate(.5), borderPaint);
+    } else {
+      canvas.drawRRect(rrect.deflate(.5), borderPaint);
+    }
+  }
+
+  /// The border colour of the card's own state (working copy, selected, hovered), shared by the bookmark legend.
+  Color _stateBorder() {
+    final GraphTheme t = _theme;
+    if (_data.isWorkingCopy) {
+      return t.workingCopyLine;
+    } else if (_selected) {
+      return t.cardSelectedBorder;
+    } else if (_hoverShown) {
+      return t.cardBorderHover;
+    }
+    return t.cardBorder;
+  }
+
+  /// The card's content and the skeleton bar, clipped to the padding box.
+  void _paintContent(Canvas canvas) {
+    // Clipped to the padding box so no text overflows W − 24.
+    canvas
+      ..save()
+      ..clipRect(
+        Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),
+      );
+    for (final _Item item in _items) {
+      _paintItem(canvas, item);
+    }
+    final GraphCardSkeleton? skeleton = _skeleton;
+    final Rect? bar = _bar;
+    if (skeleton != null && bar != null) {
+      paintZsSkeletonBar(
+        canvas,
+        bar,
+        t: skeleton.sweep.value,
+        base: skeleton.base,
+        high: skeleton.high,
+        radius: _metrics.radiusXs,
+        motion: _motion.motion,
+      );
+    }
+    canvas.restore();
+  }
+
+  /// The keyboard focus ring around [rrect], shown only in the traditional highlight mode.
+  void _paintFocusRing(Canvas canvas, RRect rrect) {
+    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+      final double w = _metrics.focusW;
+      canvas.drawRRect(
+        rrect.inflate(_metrics.focusOffsetCard + w / 2),
+        Paint()
+          ..color = _theme.focusRing
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w,
+      );
+    }
+  }
+
+  /// The bookmark and tag legends.
+  void _paintLegends(Canvas canvas) {
+    final Rect? legend = _legend;
+    if (legend != null) {
+      _paintPill(canvas, legend, _icons.bookmarkFilled, _legendItems, border: _stateBorder());
+    }
+    // The tag legend is calmer (refs-study.css `.rs-tg`): its border stays plain.
+    final Rect? tagLegend = _tagLegend;
+    if (tagLegend != null) {
+      _paintPill(canvas, tagLegend, _icons.tag, _tagLegendItems, border: _theme.cardBorder);
+    }
+  }
+
+  /// The add-bookmark and add-tag circles while they reveal or fade out.
+  void _paintAdds(Canvas canvas) {
+    final double v = _reveal.value;
+    final Rect? add = _add;
+    final Rect? tagAdd = _tagAdd;
+    // While v > 0 and nothing reveals them, the add circles fade out.
+    if (v > 0 && (add != null || tagAdd != null)) {
+      final double alpha =
+          _motion.easeState.transform(v) * (_controller.actionsEnabled.value ? 1 : _metrics.disabledOpacity);
+      final double scale = 1 - .15 * _motion.motion * (1 - _motion.easeGlide.transform(v));
+      // graph.css:96: the pointer over an add circle lights its glyph only.
+      if (add != null) {
+        _paintAffordance(canvas, add, _icons.bookmark, alpha: alpha, scale: scale, lit: false, glyphLit: _pointerOnAdd);
+      }
+      if (tagAdd != null) {
+        _paintAffordance(
+          canvas,
+          tagAdd,
+          _icons.tag,
+          alpha: alpha,
+          scale: scale,
+          lit: false,
+          glyphLit: _pointerOnTagAdd,
+        );
+      }
+    }
   }
 
   void _sync() {
@@ -745,71 +779,122 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
   TextPainter _plain(String text, TextStyle style) => _paragraph(TextSpan(text: text, style: style));
 
   void _layoutLines() {
-    final GraphTheme t = _theme;
     final GraphCardData d = _data;
-    final GraphCommitContent? content = d.content;
     final double avail = math.max(0, _card.width - 2 * _metrics.cardPadX);
     final double gap = _detailed ? _metaGap : _compactGap;
     // A compact card reserves the bar's slot only while the bar shows, so a card without a loader lays out as before.
-    final bool waiting = content == null && !d.isRoot && _skeleton != null;
-
-    // The subject (graph.css:11-14).
-    final Color subjectColor = d.immutable ? t.cardTextMuted : t.cardText;
-    final TextPainter subject = d.isRoot
-        ? _plain(
-            'root()', // l10n-ignore: jj's text
-            _subjectRegular.copyWith(
-              fontFamily: ZsType.monoFamily,
-              fontFamilyFallback: const <String>[ZsType.sansFamily],
-              color: t.cardTextMuted,
-            ),
-          )
-        : content != null && content.subject.isEmpty
-        ? _plain(
-            '(no description set)', // l10n-ignore: jj's text
-            _subjectRegular.copyWith(fontStyle: FontStyle.italic, color: d.immutable ? t.cardTextMuted : t.cardTextDim),
-          )
-        : _plain(content?.subject ?? '', ZsType.cardSubject.copyWith(color: subjectColor));
+    final bool waiting = d.content == null && !d.isRoot && _skeleton != null;
+    final TextPainter subject = _subjectText();
     final subjectItem = _Item.text(GraphCardSlot.subject, subject);
-
-    // The @ slots (graph.css:38-45).
-    final bool named = d.workingCopies.isNotEmpty;
-    final String? ours = d.workspaceName;
-    final _Item? badge = d.isWorkingCopy
-        ? _Item.text(
-            GraphCardSlot.atBadge,
-            _plain(
-              named && ours != null ? '${jjRefSymbol(ours)}@' : '@',
-              _weight(_mono11, FontWeight.w700).copyWith(height: 1, color: t.atBadgeText),
-            ),
-            deco: _Deco.badge,
+    final TextStyle meta = ZsType.meta.copyWith(color: _theme.cardTextDim);
+    final List<String> others = d.otherWorkspaces;
+    final line = _CardLine(
+      card: this,
+      gap: gap,
+      named: d.workingCopies.isNotEmpty,
+      others: others.length,
+      badge: _atBadgeItem(),
+      tags: _workspaceTagItems(others),
+      id: _idItem(),
+      author: _metaItem(GraphCardSlot.author, d.author, meta),
+      date: _metaItem(GraphCardSlot.date, _relative, meta),
+      subject: subjectItem,
+      flags: _flagItems(meta),
+    );
+    // The yield order (epics.md:8831-8832): detailed — the author shrinks (dropped below one character), then tags
+    // fold into +N, then names shorten below 96 (to 24), then the date goes; compact — the subject first.
+    if (_detailed) {
+      _shrinkAuthor(line, avail, meta);
+    } else {
+      line.subjectW = _compactSubjectWidth(line, subject, avail, waiting: waiting);
+    }
+    line.yieldTo(avail);
+    final List<(_Item, double)> items = line.items();
+    _folded = others.length > line.shown ? others.sublist(line.shown) : const <String>[];
+    for (final (_Item item, double width) in items) {
+      item.width = width;
+      item.text?.layout(maxWidth: math.max(0, item.deco == _Deco.none ? width : width - 2 * _slotPadX));
+    }
+    _placeLines(items, subjectItem, avail, gap);
+    final double barWidth = _detailed ? avail * _skeletonShare : line.subjectW;
+    final Rect subjectRect = subjectItem.rect;
+    _bar = waiting && barWidth > 0
+        ? Rect.fromLTWH(
+            subjectRect.left,
+            subjectRect.center.dy - _skeletonBarH / 2,
+            barWidth,
+            _skeletonBarH,
           )
         : null;
-    final List<String> others = d.otherWorkspaces;
-    final tags = <_Item>[
-      for (final String name in others.take(2))
-        _Item.text(
-          GraphCardSlot.workspaceTag,
-          _plain(
-            '${jjRefSymbol(name)}@',
-            _weight(_mono11, FontWeight.w600).copyWith(height: 1, color: t.cardTextMuted),
-          ),
-          deco: _Deco.tag,
+  }
+
+  /// The subject (graph.css:11-14): `root()`, jj's no-description text or the description's first line.
+  TextPainter _subjectText() {
+    final GraphTheme t = _theme;
+    final GraphCardData d = _data;
+    final GraphCommitContent? content = d.content;
+    if (d.isRoot) {
+      return _plain(
+        'root()', // l10n-ignore: jj's text
+        _subjectRegular.copyWith(
+          fontFamily: ZsType.monoFamily,
+          fontFamilyFallback: const <String>[ZsType.sansFamily],
+          color: t.cardTextMuted,
         ),
-    ];
-    final plusTags = <int, _Item>{};
-    _Item plus(int n) => plusTags.putIfAbsent(
-      n,
-      () => _Item.text(
-        GraphCardSlot.moreTag,
-        _plain('+$n', _mono11.copyWith(height: 1, color: t.cardTextDim)),
+      );
+    }
+    if (content != null && content.subject.isEmpty) {
+      return _plain(
+        '(no description set)', // l10n-ignore: jj's text
+        _subjectRegular.copyWith(fontStyle: FontStyle.italic, color: d.immutable ? t.cardTextMuted : t.cardTextDim),
+      );
+    }
+    final Color subjectColor = d.immutable ? t.cardTextMuted : t.cardText;
+    return _plain(content?.subject ?? '', ZsType.cardSubject.copyWith(color: subjectColor));
+  }
+
+  /// The @ badge (graph.css:38-45) on the working copy, named after its workspace when there are several.
+  _Item? _atBadgeItem() {
+    final GraphCardData d = _data;
+    if (!d.isWorkingCopy) {
+      return null;
+    }
+    final String? ours = d.workspaceName;
+    return _Item.text(
+      GraphCardSlot.atBadge,
+      _plain(
+        d.workingCopies.isNotEmpty && ours != null ? '${jjRefSymbol(ours)}@' : '@',
+        _weight(_mono11, FontWeight.w700).copyWith(height: 1, color: _theme.atBadgeText),
+      ),
+      deco: _Deco.badge,
+    );
+  }
+
+  /// The tags of the first two of the [others] workspaces whose working copy this is.
+  List<_Item> _workspaceTagItems(List<String> others) => <_Item>[
+    for (final String name in others.take(2))
+      _Item.text(
+        GraphCardSlot.workspaceTag,
+        _plain(
+          '${jjRefSymbol(name)}@',
+          _weight(_mono11, FontWeight.w600).copyWith(height: 1, color: _theme.cardTextMuted),
+        ),
         deco: _Deco.tag,
       ),
-    );
+  ];
 
-    // The id (graph.css:34-35; commit_templater.rs:2316-2321 @ v0.46.0): one paragraph, no gap between the spans.
-    final (:String prefix, :String rest, :String offset) = d.idParts(detailed: _detailed);
-    final id = _Item.text(
+  /// The `+N` tag for [n] folded workspaces.
+  _Item _moreTagItem(int n) => _Item.text(
+    GraphCardSlot.moreTag,
+    _plain('+$n', _mono11.copyWith(height: 1, color: _theme.cardTextDim)),
+    deco: _Deco.tag,
+  );
+
+  /// The id (graph.css:34-35; commit_templater.rs:2316-2321 @ v0.46.0): one paragraph, no gap between the spans.
+  _Item _idItem() {
+    final GraphTheme t = _theme;
+    final (:String prefix, :String rest, :String offset) = _data.idParts(detailed: _detailed);
+    return _Item.text(
       GraphCardSlot.id,
       _paragraph(
         TextSpan(
@@ -826,111 +911,65 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
         ),
       ),
     );
+  }
 
-    final TextStyle meta = ZsType.meta.copyWith(color: t.cardTextDim);
-    final String? authorText = d.author;
-    final _Item? author = _detailed && authorText != null
-        ? _Item.text(GraphCardSlot.author, _plain(authorText, meta))
-        : null;
-    final _Item? date = _detailed && _relative != null
-        ? _Item.text(GraphCardSlot.date, _plain(_relative!, meta))
-        : null;
-    final flags = <_Item>[
+  /// A detailed card's [text] in the [kind] slot (the author, the date); null on a compact card or without text.
+  _Item? _metaItem(GraphCardSlot kind, String? text, TextStyle meta) =>
+      _detailed && text != null ? _Item.text(kind, _plain(text, meta)) : null;
+
+  /// The flags after the meta line: empty (detailed only), conflict, merge.
+  List<_Item> _flagItems(TextStyle meta) {
+    final GraphTheme t = _theme;
+    final GraphCommitContent? content = _data.content;
+    return <_Item>[
       if (_detailed && (content?.empty ?? false))
         _Item.text(
           GraphCardSlot.empty,
           _plain(_strings.cardEmpty, meta.copyWith(fontStyle: FontStyle.italic, color: t.cardTextFaint)),
         ),
       if (content?.conflict ?? false) _Item.icon(GraphCardSlot.conflict, _icons.conflict, t.conflict),
-      if (d.merge) _Item.icon(GraphCardSlot.merge, _icons.merge, t.cardTextDim),
+      if (_data.merge) _Item.icon(GraphCardSlot.merge, _icons.merge, t.cardTextDim),
     ];
+  }
 
-    // The yield order (Story 10.3, epics.md:8831-8832): detailed — the author shrinks (dropped below one character),
-    // then tags fold into +N, then names shorten below 96 (to 24), then the date goes; compact — the subject first.
-    int shown = tags.length;
-    double cap = _slotMax;
-    double authorW = author?.natural ?? 0;
-    var showDate = date != null;
-    double subjectW = 0;
-    // A name slot (the named badge, a tag) is at most `cap` wide; the plain @ badge and +N never shorten.
-    double slot(_Item item) => item.kind == GraphCardSlot.workspaceTag || (item.kind == GraphCardSlot.atBadge && named)
-        ? math.min(cap, item.natural)
-        : item.natural;
-    List<(_Item, double)> line() => <(_Item, double)>[
-      if (badge != null) (badge, slot(badge)),
-      for (final _Item tag in tags.take(shown)) (tag, slot(tag)),
-      if (others.length > shown) (plus(others.length - shown), slot(plus(others.length - shown))),
-      (id, id.natural),
-      if (_detailed) ...<(_Item, double)>[
-        if (author != null && authorW > 0) (author, authorW),
-        if (date != null && showDate) (date, date.natural),
-      ] else if (subjectW > 0)
-        (subjectItem, subjectW),
-      for (final _Item flag in flags) (flag, flag.natural),
-    ];
-    double total() {
-      final List<(_Item, double)> items = line();
-      return items.fold<double>(0, (sum, item) => sum + item.$2) + gap * math.max(0, items.length - 1);
+  /// Shrinks the author of a detailed [line] by what it overflows [avail]; below one character it drops.
+  void _shrinkAuthor(_CardLine line, double avail, TextStyle meta) {
+    if (line.author == null) {
+      return;
     }
-
-    if (_detailed) {
-      if (author != null) {
-        final double lineWidth = total();
-        if (lineWidth > avail) {
-          final double oneChar = _plain(authorText!.characters.first, meta).width;
-          authorW = math.max(0, authorW - (lineWidth - avail));
-          if (authorW < oneChar) {
-            authorW = 0;
-          }
-        }
-      }
-    } else {
-      final double rest = total();
-      final double ellipsis = _plain('…', subject.text!.style!).width;
-      // Without content the slot holds the skeleton bar, up to its 58 %.
-      subjectW = math.min(waiting ? avail * _skeletonShare : subject.width, avail - rest - gap);
-      if (subjectW < ellipsis) {
-        subjectW = 0;
+    final double lineWidth = line.total();
+    if (lineWidth > avail) {
+      final double oneChar = _plain(_data.author!.characters.first, meta).width;
+      line.authorW = math.max(0, line.authorW - (lineWidth - avail));
+      if (line.authorW < oneChar) {
+        line.authorW = 0;
       }
     }
-    while (total() > avail && shown > 0) {
-      shown--;
-    }
-    while (total() > avail && cap > _slotMin) {
-      cap = math.max(_slotMin, cap - 1);
-    }
-    if (total() > avail) {
-      showDate = false;
-    }
+  }
 
-    final List<(_Item, double)> items = line();
-    _folded = others.length > shown ? others.sublist(shown) : const <String>[];
-    for (final (_Item item, double width) in items) {
-      item.width = width;
-      item.text?.layout(maxWidth: math.max(0, item.deco == _Deco.none ? width : width - 2 * _slotPadX));
-    }
-    double lineHeight(Iterable<_Item> line) => line.fold(0, (h, item) => math.max(h, item.height));
+  /// A compact card's subject width: what the [line] leaves of [avail], 0 below an ellipsis.
+  double _compactSubjectWidth(_CardLine line, TextPainter subject, double avail, {required bool waiting}) {
+    final double rest = line.total();
+    final double ellipsis = _plain('…', subject.text!.style!).width;
+    // Without content the slot holds the skeleton bar, up to its 58 %.
+    final double width = math.min(waiting ? avail * _skeletonShare : subject.width, avail - rest - line.gap);
+    return width < ellipsis ? 0 : width;
+  }
+
+  /// Places the line [items]: below the subject on a detailed card, centred on a compact one.
+  void _placeLines(List<(_Item, double)> items, _Item subjectItem, double avail, double gap) {
     if (_detailed) {
+      final TextPainter subject = subjectItem.text!;
       subjectItem.width = math.min(subject.width, avail);
       subject.layout(maxWidth: avail);
       final double h1 = subject.height;
-      final double h2 = lineHeight(items.map((e) => e.$1));
+      final double h2 = items.fold<double>(0, (h, item) => math.max(h, item.$1.height));
       final double top = _card.top + (_card.height - h1 - _lineGap - h2) / 2;
       _place(<_Item>[subjectItem], top + h1 / 2, gap);
       _place(<_Item>[for (final (_Item item, _) in items) item], top + h1 + _lineGap + h2 / 2, gap);
     } else {
       _place(<_Item>[for (final (_Item item, _) in items) item], _card.center.dy, gap);
     }
-    final double barWidth = _detailed ? avail * _skeletonShare : subjectW;
-    final Rect subjectRect = subjectItem.rect;
-    _bar = waiting && barWidth > 0
-        ? Rect.fromLTWH(
-            subjectRect.left,
-            subjectRect.center.dy - _skeletonBarH / 2,
-            barWidth,
-            _skeletonBarH,
-          )
-        : null;
   }
 
   void _place(List<_Item> line, double centreY, double gap) {
@@ -1003,42 +1042,65 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
     final (:String prefix, :String main, :String remote, :String sigil, :String rest) = graphLegendParts(refs.first);
     final int more = refs.length - 1;
     final double ch = _plain('0', _mono11).width;
-    _Item item(String text, TextStyle style, {double gap = _pillGap}) =>
-        _Item.text(kind, _plain(text, style))..gapBefore = gap;
     // The render order (epics.md:8909): prefix · main · @remote · sigil · rest · +N.
-    final _Item? prefixItem = prefix.isEmpty ? null : item(prefix, dim);
-    final _Item? mainItem = main.isEmpty ? null : item(main, bold);
-    final _Item? remoteItem = remote.isEmpty ? null : item(remote, dim);
-    final _Item? sigilItem = sigil.isEmpty ? null : item(sigil, bold, gap: 0);
-    final _Item? restItem = rest.isEmpty ? null : item(rest, dim);
+    final _Item? prefixItem = _pillItem(kind, prefix, dim);
+    final _Item? mainItem = _pillItem(kind, main, bold);
+    final _Item? remoteItem = _pillItem(kind, remote, dim);
+    final _Item? sigilItem = _pillItem(kind, sigil, bold, gap: 0);
+    final _Item? restItem = _pillItem(kind, rest, dim);
     final _Item? moreItem = more <= 0
         ? null
-        : item('+$more', dim.copyWith(fontSize: ZsType.fsXs), gap: _pillGap + _pillMoreGap);
+        : _pillItem(kind, '+$more', dim.copyWith(fontSize: ZsType.fsXs), gap: _pillGap + _pillMoreGap);
     final items = <_Item>[?prefixItem, ?mainItem, ?remoteItem, ?sigilItem, ?restItem, ?moreItem];
     for (final each in items) {
       each.width = identical(each, prefixItem) ? math.min(each.natural, 4 * ch) : each.natural;
     }
-    // At most W/2 − 34 (the 2026-10-14 note): the prefix shrinks first, then the rest, the remote, the main; the sigil
-    // and +N go last, whole.
+    // The prefix shrinks first, then the rest, the remote, the main; the sigil and +N go last, whole.
+    _shrinkPill(
+      items,
+      <_Item?>[prefixItem, restItem, remoteItem, mainItem, sigilItem, moreItem],
+      sigil: sigilItem,
+      more: moreItem,
+      ch: ch,
+    );
+    final double pillWidth = _pillWidth(items);
+    final legend = Rect.fromLTWH(right - pillWidth, top, pillWidth, _pillH);
+    _placePill(items, legend, into);
+    return legend;
+  }
+
+  /// A legend pill's [text] in [style], [gap] after the one before; null for an empty text.
+  _Item? _pillItem(GraphCardSlot kind, String text, TextStyle style, {double gap = _pillGap}) =>
+      text.isEmpty ? null : (_Item.text(kind, _plain(text, style))..gapBefore = gap);
+
+  /// Shrinks the pill's [items] in [order] until the pill is at most W/2 − 34 wide (the 2026-10-14 note); [sigil] and
+  /// [more] go whole, an item narrower than [ch] goes.
+  void _shrinkPill(
+    List<_Item> items,
+    List<_Item?> order, {
+    required _Item? sigil,
+    required _Item? more,
+    required double ch,
+  }) {
     final double maxWidth = math.max(0, _card.width / 2 - 34);
-    double width() =>
-        1 + _pillPadL + _icon + items.fold(0.0, (sum, each) => sum + each.gapBefore + each.width) + _pillPadR + 1;
-    for (final each in <_Item?>[prefixItem, restItem, remoteItem, mainItem, sigilItem, moreItem]) {
+    for (final each in order) {
       if (each == null) {
         continue;
       }
-      final double pillWidth = width();
+      final double pillWidth = _pillWidth(items);
       if (pillWidth <= maxWidth) {
         continue;
       }
-      final bool whole = identical(each, sigilItem) || identical(each, moreItem);
+      final bool whole = identical(each, sigil) || identical(each, more);
       each.width = whole ? 0 : math.max(0, each.width - (pillWidth - maxWidth));
       if (each.width < ch) {
         items.remove(each);
       }
     }
-    final double pillWidth = width();
-    final legend = Rect.fromLTWH(right - pillWidth, top, pillWidth, _pillH);
+  }
+
+  /// Lays out the pill's [items] left to right in [legend], after its glyph, into [into].
+  void _placePill(List<_Item> items, Rect legend, List<_Item> into) {
     double x = legend.left + 1 + _pillPadL + _icon;
     for (final each in items) {
       x += each.gapBefore;
@@ -1047,7 +1109,6 @@ class RenderGraphCard extends RenderBox implements MouseTrackerAnnotation {
       x += each.width;
       into.add(each);
     }
-    return legend;
   }
 
   void _paintPill(Canvas canvas, Rect rect, ui.Picture? glyph, List<_Item> items, {required Color border}) {
@@ -1344,6 +1405,98 @@ class _Item {
       : text == null
       ? _icon
       : text!.height;
+}
+
+/// A card's meta line (a compact card's only line) while the card fits it into its width: its items and how far each
+/// has yielded.
+class _CardLine {
+  _CardLine({
+    required this.card,
+    required this.gap,
+    required this.named,
+    required this.others,
+    required this.badge,
+    required this.tags,
+    required this.id,
+    required this.author,
+    required this.date,
+    required this.subject,
+    required this.flags,
+  }) : shown = tags.length,
+       authorW = author?.natural ?? 0,
+       showDate = date != null;
+
+  final RenderGraphCard card;
+  final double gap;
+
+  /// Whether the @ badge carries its workspace's name, which makes it a name slot.
+  final bool named;
+
+  /// How many other workspaces have their working copy here.
+  final int others;
+  final _Item? badge;
+  final List<_Item> tags;
+  final _Item id;
+  final _Item? author;
+  final _Item? date;
+  final _Item subject;
+  final List<_Item> flags;
+  final _plusTags = <int, _Item>{};
+
+  /// How many workspace tags show before the rest fold into `+N`.
+  int shown;
+
+  /// The widest a name slot may be.
+  double cap = _slotMax;
+  double authorW;
+  bool showDate;
+  double subjectW = 0;
+
+  /// The line's items with the widths they get now.
+  List<(_Item, double)> items() {
+    final _Item? badge = this.badge;
+    final _Item? author = this.author;
+    final _Item? date = this.date;
+    return <(_Item, double)>[
+      if (badge != null) (badge, _slot(badge)),
+      for (final _Item tag in tags.take(shown)) (tag, _slot(tag)),
+      if (others > shown) (_plus(others - shown), _slot(_plus(others - shown))),
+      (id, id.natural),
+      if (card._detailed) ...<(_Item, double)>[
+        if (author != null && authorW > 0) (author, authorW),
+        if (date != null && showDate) (date, date.natural),
+      ] else if (subjectW > 0)
+        (subject, subjectW),
+      for (final _Item flag in flags) (flag, flag.natural),
+    ];
+  }
+
+  /// The line's width now, gaps included.
+  double total() {
+    final List<(_Item, double)> line = items();
+    return line.fold<double>(0, (sum, item) => sum + item.$2) + gap * math.max(0, line.length - 1);
+  }
+
+  /// Folds tags into `+N`, then shortens the name slots, then drops the date, until the line fits [avail].
+  void yieldTo(double avail) {
+    while (total() > avail && shown > 0) {
+      shown--;
+    }
+    while (total() > avail && cap > _slotMin) {
+      cap = math.max(_slotMin, cap - 1);
+    }
+    if (total() > avail) {
+      showDate = false;
+    }
+  }
+
+  /// A name slot (the named badge, a tag) is at most [cap] wide; the plain @ badge and +N never shorten.
+  double _slot(_Item item) => item.kind == GraphCardSlot.workspaceTag || (item.kind == GraphCardSlot.atBadge && named)
+      ? math.min(cap, item.natural)
+      : item.natural;
+
+  /// The one `+N` tag per count.
+  _Item _plus(int n) => _plusTags.putIfAbsent(n, () => card._moreTagItem(n));
 }
 
 // The card's geometry (DS components/graph/graph.css:1-24, :33-53, :87-96).

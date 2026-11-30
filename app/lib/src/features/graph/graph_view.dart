@@ -281,87 +281,16 @@ class _GraphViewController extends ChangeNotifier {
       return KeyEventResult.handled;
     }
     final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
-      // A click still in its double-click window must not select after Esc.
-      cards.cancelClick();
-      final ValueNotifier<String?> menuOpen = cards.menuOpen;
-      if (menuOpen.value != null) {
-        menuOpen.value = null;
-        return KeyEventResult.handled;
-      }
-      final ValueNotifier<String?> selected = cards.selected;
-      if (selected.value != null) {
-        selected.value = null;
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
+    if (_onEscape(key) case final KeyEventResult result) {
+      return result;
     }
     // The card keys act only on the graph itself: a sheet in an OverlayPortal (the name sheet) is the graph's focus
     // child, and the ↩ or Space its field leaves to the text input would otherwise select the focus card.
     if (!node.hasPrimaryFocus) {
       return KeyEventResult.ignored;
     }
-    final ValueNotifier<String?> focusedCard = cards.focused;
-    final ValueChanged<String>? expandStack = cards.onExpandStack;
-    if (key == LogicalKeyboardKey.contextMenu ||
-        (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed)) {
-      // The keyboard's right-click (Story 10.45): the focused card's menu, anchored at the card.
-      if (_pointerFocus) {
-        _pointerFocus = false;
-        _focusChanged();
-      }
-      final String? focused = focusedCard.value;
-      final GraphLayout? layout = _model.layout;
-      final int? node = focused == null ? null : layout?.indexOfKey(focused);
-      final Rect? rect = node == null || layout!.isStackNode(node) ? null : cards.cardRect?.call(focused!);
-      if (rect == null) {
-        return KeyEventResult.ignored;
-      }
-      cards.openMenu(focused!, rect);
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space) {
-      if (_pointerFocus) {
-        _pointerFocus = false;
-        _focusChanged();
-      }
-      final String? focused = focusedCard.value;
-      final GraphLayout? layout = _model.layout;
-      final int? node = focused == null ? null : layout?.indexOfKey(focused);
-      if (node != null && layout!.isStackNode(node)) {
-        // A stack card expands; it is never selected (Story 10.17).
-        expandStack?.call(focused!);
-        return KeyEventResult.handled;
-      }
-      if (focused != null) {
-        cards.select(focused);
-        return KeyEventResult.handled;
-      }
-    }
-    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.arrowRight) {
-      // The macOS outline convention: ← collapses a focused member's expanded run, → expands a focused stack card.
-      if (_pointerFocus) {
-        _pointerFocus = false;
-        _focusChanged();
-      }
-      final String? focused = focusedCard.value;
-      final GraphLayout? layout = _model.layout;
-      final int? node = focused == null ? null : layout?.indexOfKey(focused);
-      final int? run = node == null ? null : layout!.runOf(node);
-      if (run == null) {
-        return KeyEventResult.ignored;
-      }
-      final collapsed = layout!.stackNodeOf(run) != null;
-      if (key == LogicalKeyboardKey.arrowLeft && !collapsed) {
-        cards.onCollapseStack?.call(focused!);
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowRight && layout.isStackNode(node!)) {
-        expandStack?.call(focused!);
-        return KeyEventResult.handled;
-      }
-    }
-    return KeyEventResult.ignored;
+    // The order of the key groups is load-bearing: each returns null for a key it leaves to the next.
+    return _onContextMenu(key) ?? _onActivate(key) ?? _onArrow(key) ?? KeyEventResult.ignored;
   }
 
   @override
@@ -382,6 +311,100 @@ class _GraphViewController extends ChangeNotifier {
   void _dragTick() => _dragTicks.value++;
 
   void _edit(String key) => unawaited(_model.edit(key));
+
+  /// Esc closes an open card menu, else clears the selection; null for every other key.
+  KeyEventResult? _onEscape(LogicalKeyboardKey key) {
+    if (key != LogicalKeyboardKey.escape) {
+      return null;
+    }
+    // A click still in its double-click window must not select after Esc.
+    cards.cancelClick();
+    final ValueNotifier<String?> menuOpen = cards.menuOpen;
+    if (menuOpen.value != null) {
+      menuOpen.value = null;
+      return KeyEventResult.handled;
+    }
+    final ValueNotifier<String?> selected = cards.selected;
+    if (selected.value != null) {
+      selected.value = null;
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// The context-menu key or ⇧F10, the keyboard's right-click: the focused card's menu, anchored at the
+  /// card; null for every other key.
+  KeyEventResult? _onContextMenu(LogicalKeyboardKey key) {
+    if (!(key == LogicalKeyboardKey.contextMenu ||
+        (key == LogicalKeyboardKey.f10 && HardwareKeyboard.instance.isShiftPressed))) {
+      return null;
+    }
+    _endPointerFocus();
+    final String? focused = cards.focused.value;
+    final GraphLayout? layout = _model.layout;
+    final int? node = focused == null ? null : layout?.indexOfKey(focused);
+    final Rect? rect = node == null || layout!.isStackNode(node) ? null : cards.cardRect?.call(focused!);
+    if (rect == null) {
+      return KeyEventResult.ignored;
+    }
+    cards.openMenu(focused!, rect);
+    return KeyEventResult.handled;
+  }
+
+  /// Enter or Space selects the focus card, or expands a focused stack card; null when it does neither.
+  KeyEventResult? _onActivate(LogicalKeyboardKey key) {
+    if (key != LogicalKeyboardKey.enter && key != LogicalKeyboardKey.numpadEnter && key != LogicalKeyboardKey.space) {
+      return null;
+    }
+    _endPointerFocus();
+    final String? focused = cards.focused.value;
+    final GraphLayout? layout = _model.layout;
+    final int? node = focused == null ? null : layout?.indexOfKey(focused);
+    if (node != null && layout!.isStackNode(node)) {
+      // A stack card expands; it is never selected.
+      cards.onExpandStack?.call(focused!);
+      return KeyEventResult.handled;
+    }
+    if (focused != null) {
+      cards.select(focused);
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  /// The macOS outline convention: ← collapses a focused member's expanded run, → expands a focused stack card; null
+  /// when it does neither.
+  KeyEventResult? _onArrow(LogicalKeyboardKey key) {
+    if (key != LogicalKeyboardKey.arrowLeft && key != LogicalKeyboardKey.arrowRight) {
+      return null;
+    }
+    _endPointerFocus();
+    final String? focused = cards.focused.value;
+    final GraphLayout? layout = _model.layout;
+    final int? node = focused == null ? null : layout?.indexOfKey(focused);
+    final int? run = node == null ? null : layout!.runOf(node);
+    if (run == null) {
+      return KeyEventResult.ignored;
+    }
+    final collapsed = layout!.stackNodeOf(run) != null;
+    if (key == LogicalKeyboardKey.arrowLeft && !collapsed) {
+      cards.onCollapseStack?.call(focused!);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight && layout.isStackNode(node!)) {
+      cards.onExpandStack?.call(focused!);
+      return KeyEventResult.handled;
+    }
+    return null;
+  }
+
+  /// A card key ends a press's focus: the focus card shows again.
+  void _endPointerFocus() {
+    if (_pointerFocus) {
+      _pointerFocus = false;
+      _focusChanged();
+    }
+  }
 
   /// While the graph has focus, the focus card is the selection, else @ (the roving focus rests there, design
   /// question (c)).
@@ -476,30 +499,12 @@ class _GraphBody extends StatelessWidget {
           fit: StackFit.expand,
           children: <Widget>[
             if (layout != null)
-              GraphCanvas(
-                key: const ValueKey<String>('graph-canvas'),
+              _GraphCanvasLayer(
+                graph: graph,
                 layout: layout,
                 cards: cards,
-                options: graph.options,
                 insets: insets,
-                reveal: model.reveal,
-                pulse: model.pulse,
-                pendingKeys: model.pendingKeys,
-                anchorHint: model.anchorHint,
-                content: model.content,
-                onUserScroll: (amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount),
-                onWorkingCopyDirection: model.setWorkingCopyDirection,
-                minimapSource: model.minimapSource,
                 inspectorOpen: (shell?.inspectorWidth ?? 0) > 0,
-                entering: model.entering,
-                onExpandStack: model.expandStack,
-                onCollapseStack: model.collapseStack,
-                flash: model.flash,
-                // Through the graph search, else through the model alone.
-                onShowGap: (gap) => unawaited(graph.search?.showGap(gap) ?? model.showGap(gap).then((_) {})),
-                showChange: model.showChange,
-                transition: model.transition,
-                drag: model.drag,
               ),
             if (layout != null)
               GraphCardMenu(
@@ -521,6 +526,53 @@ class _GraphBody extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The model's [layout] on a [GraphCanvas], with the shell's [insets] and whether its inspector is open.
+class _GraphCanvasLayer extends StatelessWidget {
+  const _GraphCanvasLayer({
+    required this.graph,
+    required this.layout,
+    required this.cards,
+    required this.insets,
+    required this.inspectorOpen,
+  });
+
+  final GraphView graph;
+  final GraphLayout layout;
+  final GraphCardController cards;
+  final EdgeInsets insets;
+  final bool inspectorOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphViewModel model = graph.model;
+    return GraphCanvas(
+      key: const ValueKey<String>('graph-canvas'),
+      layout: layout,
+      cards: cards,
+      options: graph.options,
+      insets: insets,
+      reveal: model.reveal,
+      pulse: model.pulse,
+      pendingKeys: model.pendingKeys,
+      anchorHint: model.anchorHint,
+      content: model.content,
+      onUserScroll: (amount) => ShellScope.maybeOf(context)?.reportUserScroll(amount),
+      onWorkingCopyDirection: model.setWorkingCopyDirection,
+      minimapSource: model.minimapSource,
+      inspectorOpen: inspectorOpen,
+      entering: model.entering,
+      onExpandStack: model.expandStack,
+      onCollapseStack: model.collapseStack,
+      flash: model.flash,
+      // Through the graph search, else through the model alone.
+      onShowGap: (gap) => unawaited(graph.search?.showGap(gap) ?? model.showGap(gap).then((_) {})),
+      showChange: model.showChange,
+      transition: model.transition,
+      drag: model.drag,
     );
   }
 }
@@ -574,75 +626,111 @@ class _GraphDragGhostLayer extends StatelessWidget {
       if (payload == null) {
         return const SizedBox.shrink();
       }
-      final AppLocalizations strings = context.l10n;
-      // The pointer is a window position; the overlay's units are zoomed (Story 11.20).
-      final Offset pointer = drag.dropPoint ?? drag.pointer;
-      final RenderObject? overlay = Overlay.maybeOf(context)?.context.findRenderObject();
-      final Offset at =
-          (overlay is RenderBox && overlay.hasSize ? overlay.globalToLocal(pointer) : pointer) + graphGhostOffset;
-      final GraphDropRow? row = drag.highlightedRow;
-      // A change drag runs only a menu row: no command before the menu (its footer names it).
-      final String? command = drag.highlightedTarget == null || payload is GraphChangeDrag ? null : row?.command;
-      final String? hint = command != null
-          ? null
-          : drag.target != null && drag.refusal != null
-          ? drag.refusal
-          : switch (payload) {
-              GraphBookmarkDrag() => strings.dragHintBookmark,
-              GraphDiffDrag() => strings.dragHintDiff,
-              GraphChangeDrag() => strings.dragHintChange,
-            };
-      return Stack(
-        children: <Widget>[
-          Positioned(
-            left: at.dx,
-            top: at.dy,
-            child: switch (payload) {
-              GraphChangeDrag(
-                :final String changeId,
-                :final int prefix,
-                :final String subject,
-                :final bool workingCopy,
-              ) =>
-                ZsDragGhost(
-                  chipKey: drag.ghostKey,
-                  kind: ZsDragGhostKind.change,
-                  label: subject,
-                  changeId: changeId,
-                  prefix: prefix,
-                  workingCopy: workingCopy,
-                  command: command,
-                  hint: hint,
-                  hideWords: drag.menuOpen || drag.running,
-                  muted: drag.overMenu,
-                ),
-              GraphBookmarkDrag(:final String name) => ZsDragGhost(
-                chipKey: drag.ghostKey,
-                kind: ZsDragGhostKind.bookmark,
-                label: name,
-                command: command,
-                warning: command != null && (row?.backwards ?? false) ? strings.dragBackwardsWarning : null,
-                hint: hint,
-                hideWords: drag.menuOpen || drag.running,
-                muted: drag.overMenu,
-              ),
-              GraphDiffDrag(:final String? status, :final String? symbol, :final int added, :final int removed) =>
-                ZsDragGhost(
-                  chipKey: drag.ghostKey,
-                  kind: ZsDragGhostKind.diff,
-                  label: symbol ?? graphDiffLabel(strings, payload.what),
-                  status: status,
-                  added: added,
-                  removed: removed,
-                  command: command,
-                  hint: hint,
-                  hideWords: drag.menuOpen || drag.running,
-                  muted: drag.overMenu,
-                ),
-            },
-          ),
-        ],
-      );
+      return _GraphDragGhostAt(drag: drag, payload: payload);
     },
   );
+}
+
+/// The ghost of [payload] at the pointer, its command or hint taken from [drag].
+class _GraphDragGhostAt extends StatelessWidget {
+  const _GraphDragGhostAt({required this.drag, required this.payload});
+
+  final GraphDrag drag;
+  final GraphDragPayload payload;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    // The pointer is a window position; the overlay's units are zoomed.
+    final Offset pointer = drag.dropPoint ?? drag.pointer;
+    final RenderObject? overlay = Overlay.maybeOf(context)?.context.findRenderObject();
+    final Offset at =
+        (overlay is RenderBox && overlay.hasSize ? overlay.globalToLocal(pointer) : pointer) + graphGhostOffset;
+    final GraphDropRow? row = drag.highlightedRow;
+    // A change drag runs only a menu row: no command before the menu (its footer names it).
+    final String? command = drag.highlightedTarget == null || payload is GraphChangeDrag ? null : row?.command;
+    final String? hint = command != null
+        ? null
+        : drag.target != null && drag.refusal != null
+        ? drag.refusal
+        : switch (payload) {
+            GraphBookmarkDrag() => strings.dragHintBookmark,
+            GraphDiffDrag() => strings.dragHintDiff,
+            GraphChangeDrag() => strings.dragHintChange,
+          };
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: at.dx,
+          top: at.dy,
+          child: _GraphDragGhostChip(drag: drag, payload: payload, row: row, command: command, hint: hint),
+        ),
+      ],
+    );
+  }
+}
+
+/// The ghost chip for [payload]: a change, a bookmark (with the backwards warning of [row]) or a diff.
+class _GraphDragGhostChip extends StatelessWidget {
+  const _GraphDragGhostChip({
+    required this.drag,
+    required this.payload,
+    required this.row,
+    required this.command,
+    required this.hint,
+  });
+
+  final GraphDrag drag;
+  final GraphDragPayload payload;
+  final GraphDropRow? row;
+  final String? command;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final GraphDragPayload payload = this.payload;
+    return switch (payload) {
+      GraphChangeDrag(
+        :final String changeId,
+        :final int prefix,
+        :final String subject,
+        :final bool workingCopy,
+      ) =>
+        ZsDragGhost(
+          chipKey: drag.ghostKey,
+          kind: ZsDragGhostKind.change,
+          label: subject,
+          changeId: changeId,
+          prefix: prefix,
+          workingCopy: workingCopy,
+          command: command,
+          hint: hint,
+          hideWords: drag.menuOpen || drag.running,
+          muted: drag.overMenu,
+        ),
+      GraphBookmarkDrag(:final String name) => ZsDragGhost(
+        chipKey: drag.ghostKey,
+        kind: ZsDragGhostKind.bookmark,
+        label: name,
+        command: command,
+        warning: command != null && (row?.backwards ?? false) ? strings.dragBackwardsWarning : null,
+        hint: hint,
+        hideWords: drag.menuOpen || drag.running,
+        muted: drag.overMenu,
+      ),
+      GraphDiffDrag(:final String? status, :final String? symbol, :final int added, :final int removed) => ZsDragGhost(
+        chipKey: drag.ghostKey,
+        kind: ZsDragGhostKind.diff,
+        label: symbol ?? graphDiffLabel(strings, payload.what),
+        status: status,
+        added: added,
+        removed: removed,
+        command: command,
+        hint: hint,
+        hideWords: drag.menuOpen || drag.running,
+        muted: drag.overMenu,
+      ),
+    };
+  }
 }

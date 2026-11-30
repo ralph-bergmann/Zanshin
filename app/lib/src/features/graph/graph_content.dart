@@ -102,14 +102,7 @@ class GraphContent extends ChangeNotifier {
         }
         _queued = null;
         final GraphLayout layout = next.layout;
-        final ids = <String>{
-          for (final int node in next.nodes)
-            // The root card shows `root()` and never waits for content.
-            if (node != layout.rootIndex &&
-                layout.contentOf(node) == null &&
-                !_cache.containsKey(layout.commitIdOf(node)))
-              layout.commitIdOf(node),
-        };
+        final Set<String> ids = _missingIds(layout, next.nodes);
         if (ids.isEmpty) {
           continue;
         }
@@ -130,4 +123,12 @@ class GraphContent extends ChangeNotifier {
       _running = false;
     }
   }
+
+  /// The commit ids of [nodes] whose content is neither inline nor cached.
+  Set<String> _missingIds(GraphLayout layout, List<int> nodes) => <String>{
+    for (final int node in nodes)
+      // The root card shows `root()` and never waits for content.
+      if (node != layout.rootIndex && layout.contentOf(node) == null && !_cache.containsKey(layout.commitIdOf(node)))
+        layout.commitIdOf(node),
+  };
 }

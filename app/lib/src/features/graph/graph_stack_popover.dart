@@ -197,46 +197,12 @@ class _PopoverBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final GraphLayout layout = popover.layout;
     final List<int> members = layout.runMembersOf(layout.runOf(popover.node)!);
-    final GraphCardController cards = popover.controller;
-    final ValueNotifier<int> now = cards.now;
-    final String key = layout.keyOf(popover.node);
-    int memberAt(int row) => members[members.length - 1 - row];
     // A row at the density (DS components/density.css: a fixed height gains the step).
     final double rowHeight = graphStackRowHeight + ZsMetrics.of(context).rowStep;
-    final Widget list = MouseRegion(
-      onEnter: (_) => cards.holdHover(),
-      onExit: (_) => cards.leave(key),
-      child: ZsMenuMaterial(
-        padding: const EdgeInsets.all(_pad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            SizedBox(
-              height: math.min(members.length, graphStackMaxRows) * rowHeight,
-              child: ListView.builder(
-                controller: scroll,
-                padding: EdgeInsets.zero,
-                itemExtent: rowHeight,
-                itemCount: members.length,
-                itemBuilder: (context, row) => MouseRegion(
-                  key: ValueKey<String>('graph-stack-row-${layout.keyOf(memberAt(row))}'),
-                  onEnter: (_) => rows.enter(row),
-                  onExit: rows.exit,
-                  child: _StackRow(
-                    data: GraphCardData.of(layout, memberAt(row), content: popover.content),
-                    nowMs: now.value,
-                  ),
-                ),
-              ),
-            ),
-            _StackHint(count: members.length),
-          ],
-        ),
-      ),
-    );
     final int? callout = rows.callout;
-    final int? calloutMember = callout != null && callout < members.length ? memberAt(callout) : null;
+    final int? calloutMember = callout != null && callout < members.length
+        ? members[members.length - 1 - callout]
+        : null;
     return ExcludeSemantics(
       child: IgnorePointer(
         ignoring: popover.closing,
@@ -256,27 +222,113 @@ class _PopoverBody extends StatelessWidget {
             children: <Widget>[
               LayoutId(
                 id: _Part.list,
-                child: FadeTransition(opacity: fade, child: list),
+                child: FadeTransition(
+                  opacity: fade,
+                  child: _StackList(
+                    popover: popover,
+                    rows: rows,
+                    scroll: scroll,
+                    members: members,
+                    rowHeight: rowHeight,
+                  ),
+                ),
               ),
               if (calloutMember != null)
                 LayoutId(
                   id: _Part.callout,
-                  child: FadeTransition(
-                    opacity: motion,
-                    child: MouseRegion(
-                      onEnter: (_) => cards.holdHover(),
-                      onExit: (_) => cards.leave(key),
-                      child: GraphPeek(
-                        key: ValueKey<String>('graph-stack-callout-${layout.keyOf(calloutMember)}'),
-                        data: GraphCardData.of(layout, calloutMember, content: popover.content),
-                        nowMs: now.value,
-                        operationId: layout.operationId,
-                      ),
-                    ),
-                  ),
+                  child: _StackCallout(popover: popover, member: calloutMember, motion: motion),
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The member list, newest on top, with its hint line.
+class _StackList extends StatelessWidget {
+  const _StackList({
+    required this.popover,
+    required this.rows,
+    required this.scroll,
+    required this.members,
+    required this.rowHeight,
+  });
+
+  final GraphStackPopover popover;
+  final _RowRest rows;
+  final ScrollController scroll;
+  final List<int> members;
+  final double rowHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphLayout layout = popover.layout;
+    final GraphCardController cards = popover.controller;
+    final ValueNotifier<int> now = cards.now;
+    final String key = layout.keyOf(popover.node);
+    return MouseRegion(
+      onEnter: (_) => cards.holdHover(),
+      onExit: (_) => cards.leave(key),
+      child: ZsMenuMaterial(
+        padding: const EdgeInsets.all(_pad),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(
+              height: math.min(members.length, graphStackMaxRows) * rowHeight,
+              child: ListView.builder(
+                controller: scroll,
+                padding: EdgeInsets.zero,
+                itemExtent: rowHeight,
+                itemCount: members.length,
+                itemBuilder: (context, row) {
+                  final int member = members[members.length - 1 - row];
+                  return MouseRegion(
+                    key: ValueKey<String>('graph-stack-row-${layout.keyOf(member)}'),
+                    onEnter: (_) => rows.enter(row),
+                    onExit: rows.exit,
+                    child: _StackRow(
+                      data: GraphCardData.of(layout, member, content: popover.content),
+                      nowMs: now.value,
+                    ),
+                  );
+                },
+              ),
+            ),
+            _StackHint(count: members.length),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The peek of the member the pointer rests on, fading in with [motion].
+class _StackCallout extends StatelessWidget {
+  const _StackCallout({required this.popover, required this.member, required this.motion});
+
+  final GraphStackPopover popover;
+  final int member;
+  final Animation<double> motion;
+
+  @override
+  Widget build(BuildContext context) {
+    final GraphLayout layout = popover.layout;
+    final GraphCardController cards = popover.controller;
+    final String key = layout.keyOf(popover.node);
+    return FadeTransition(
+      opacity: motion,
+      child: MouseRegion(
+        onEnter: (_) => cards.holdHover(),
+        onExit: (_) => cards.leave(key),
+        child: GraphPeek(
+          key: ValueKey<String>('graph-stack-callout-${layout.keyOf(member)}'),
+          data: GraphCardData.of(layout, member, content: popover.content),
+          nowMs: cards.now.value,
+          operationId: layout.operationId,
         ),
       ),
     );
@@ -361,23 +413,7 @@ class _StackRow extends StatelessWidget {
       child: Row(
         spacing: 10,
         children: <Widget>[
-          Text.rich(
-            TextSpan(
-              style: ZsType.id.copyWith(color: colors.textFaint),
-              children: <InlineSpan>[
-                TextSpan(
-                  text: changeId.substring(0, prefix),
-                  style: ZsType.id.copyWith(
-                    fontWeight: FontWeight.w700,
-                    fontVariations: const <FontVariation>[FontVariation.weight(700)],
-                    color: colors.text,
-                  ),
-                ),
-                TextSpan(text: changeId.substring(prefix, shown)),
-                if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
-              ],
-            ),
-          ),
+          _StackRowId(data: data, prefix: prefix, shown: shown),
           Expanded(
             child: content == null
                 ? const SizedBox.shrink()
@@ -393,6 +429,38 @@ class _StackRow extends StatelessWidget {
               graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: data.utcOffsetMinutes),
               style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textFaint),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A member row's change id: the bold unique prefix, the rest up to [shown] and the offset.
+class _StackRowId extends StatelessWidget {
+  const _StackRowId({required this.data, required this.prefix, required this.shown});
+
+  final GraphCardData data;
+  final int prefix;
+  final int shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String changeId = data.changeId;
+    return Text.rich(
+      TextSpan(
+        style: ZsType.id.copyWith(color: colors.textFaint),
+        children: <InlineSpan>[
+          TextSpan(
+            text: changeId.substring(0, prefix),
+            style: ZsType.id.copyWith(
+              fontWeight: FontWeight.w700,
+              fontVariations: const <FontVariation>[FontVariation.weight(700)],
+              color: colors.text,
+            ),
+          ),
+          TextSpan(text: changeId.substring(prefix, shown)),
+          if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
         ],
       ),
     );

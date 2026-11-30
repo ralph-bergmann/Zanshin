@@ -1095,61 +1095,7 @@ class RepoGraphActions implements GraphActions {
       GraphAbandon(:final List<String> ids) => handle.abandon(ids),
       GraphRevert(:final String id) => _revertBeforeAt(handle, id),
       GraphSquash() => _squash(handle, action),
-      GraphCommit(:final List<String> message, :final List<String> paths, hunks: null) => handle.commit(
-        message: message,
-        paths: paths,
-      ),
-      GraphCommit(:final List<String> message, :final HunkChoice hunks) => _commitTree(handle, message, hunks),
-      GraphSplit() => _split(handle, action),
-      GraphRestore(:final String? changesIn, :final List<String> paths, keep: null) => handle.restore(
-        changesIn: changesIn,
-        paths: paths,
-      ),
-      GraphRestore(:final String? changesIn, :final HunkChoice keep, :final List<String> right) => _restoreTree(
-        handle,
-        changesIn,
-        keep,
-        right,
-      ),
-      GraphBookmarkCreate(:final List<String> names, :final String? revision) => handle.bookmarkCreate(
-        names,
-        revision: revision,
-      ),
-      GraphBookmarkDelete() => handle.bookmarkDelete(action.patterns),
-      GraphBookmarkMove(
-        :final List<String> names,
-        :final List<String> from,
-        :final String? to,
-        :final bool allowBackwards,
-      ) =>
-        handle.bookmarkMove(
-          names,
-          from: from,
-          to: to,
-          allowBackwards: allowBackwards,
-        ),
-      GraphBookmarkRename(:final String oldName, :final String newName, :final bool overwriteExisting) =>
-        handle.bookmarkRename(
-          oldName,
-          newName,
-          overwriteExisting: overwriteExisting,
-        ),
-      GraphBookmarkTrack(:final String symbol) => handle.bookmarkTrack(<String>[symbol]),
-      GraphBookmarkUntrack(:final String symbol) => handle.bookmarkUntrack(<String>[symbol]),
-      GraphBookmarkForget(:final String pattern) => handle.bookmarkForget(<String>[pattern]),
-      GraphTagSet(:final List<String> names, :final String? revision, :final bool allowMove) => handle.tagSet(
-        names,
-        revision: revision,
-        allowMove: allowMove,
-      ),
-      GraphTagDelete() => handle.tagDelete(action.patterns),
-      GraphTagTrack(:final String symbol) => handle.tagTrack(<String>[symbol]),
-      GraphTagUntrack(:final String symbol) => handle.tagUntrack(<String>[symbol]),
-      GraphUndo() => handle.undo(),
-      GraphRedo() => handle.redo(),
-      GraphOpRestore(:final String operation) => handle.opRestore(operation),
-      GraphLoggedOperation() => throw ArgumentError.value(action, 'action', 'an op-log entry is not a verb'),
-      GraphAbsorb() => throw ArgumentError.value(action, 'action', 'absorb runs through absorb()'),
+      _ => _runTreeVerb(handle, action),
     };
   }
 
@@ -1159,6 +1105,73 @@ class RepoGraphActions implements GraphActions {
   @override
   Future<String> headOpId() async => (await _repo.handle.opLog(limit: 1)).first.id;
 }
+
+/// The commit, split and restore verbs of [RepoGraphActions.run], each with or without a hunk selection; the rest go
+/// on to the ref and operation verbs.
+Future<MutationResult> _runTreeVerb(RepoHandle handle, GraphAction action) => switch (action) {
+  GraphCommit(:final List<String> message, :final List<String> paths, hunks: null) => handle.commit(
+    message: message,
+    paths: paths,
+  ),
+  GraphCommit(:final List<String> message, :final HunkChoice hunks) => RepoGraphActions._commitTree(
+    handle,
+    message,
+    hunks,
+  ),
+  GraphSplit() => RepoGraphActions._split(handle, action),
+  GraphRestore(:final String? changesIn, :final List<String> paths, keep: null) => handle.restore(
+    changesIn: changesIn,
+    paths: paths,
+  ),
+  GraphRestore(:final String? changesIn, :final HunkChoice keep, :final List<String> right) =>
+    RepoGraphActions._restoreTree(handle, changesIn, keep, right),
+  _ => _runRefOrOperation(handle, action),
+};
+
+/// The bookmark, tag and operation verbs of [RepoGraphActions.run].
+Future<MutationResult> _runRefOrOperation(RepoHandle handle, GraphAction action) => switch (action) {
+  GraphBookmarkCreate(:final List<String> names, :final String? revision) => handle.bookmarkCreate(
+    names,
+    revision: revision,
+  ),
+  GraphBookmarkDelete() => handle.bookmarkDelete(action.patterns),
+  GraphBookmarkMove(
+    :final List<String> names,
+    :final List<String> from,
+    :final String? to,
+    :final bool allowBackwards,
+  ) =>
+    handle.bookmarkMove(
+      names,
+      from: from,
+      to: to,
+      allowBackwards: allowBackwards,
+    ),
+  GraphBookmarkRename(:final String oldName, :final String newName, :final bool overwriteExisting) =>
+    handle.bookmarkRename(
+      oldName,
+      newName,
+      overwriteExisting: overwriteExisting,
+    ),
+  GraphBookmarkTrack(:final String symbol) => handle.bookmarkTrack(<String>[symbol]),
+  GraphBookmarkUntrack(:final String symbol) => handle.bookmarkUntrack(<String>[symbol]),
+  GraphBookmarkForget(:final String pattern) => handle.bookmarkForget(<String>[pattern]),
+  GraphTagSet(:final List<String> names, :final String? revision, :final bool allowMove) => handle.tagSet(
+    names,
+    revision: revision,
+    allowMove: allowMove,
+  ),
+  GraphTagDelete() => handle.tagDelete(action.patterns),
+  GraphTagTrack(:final String symbol) => handle.tagTrack(<String>[symbol]),
+  GraphTagUntrack(:final String symbol) => handle.tagUntrack(<String>[symbol]),
+  GraphUndo() => handle.undo(),
+  GraphRedo() => handle.redo(),
+  GraphOpRestore(:final String operation) => handle.opRestore(operation),
+  GraphLoggedOperation() => throw ArgumentError.value(action, 'action', 'an op-log entry is not a verb'),
+  GraphAbsorb() => throw ArgumentError.value(action, 'action', 'absorb runs through absorb()'),
+  // The change verbs never reach here: run() and _runTreeVerb() take them first.
+  _ => throw StateError('run() handles ${action.runtimeType}'),
+};
 
 /// What a drag previews (Story 10.10). A failed call throws [ZanshinFfiException].
 abstract interface class GraphDrops {

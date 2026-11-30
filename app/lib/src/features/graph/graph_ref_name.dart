@@ -14,24 +14,36 @@ String graphCleanRefName(String text) => text.replaceAll(_refused, '_');
 /// The first whole-name rule [text] breaks, or null when it is empty or valid (Story 10.46): a lone `@`; starts with
 /// `/`; ends with `/`; starts with `.`; ends with `.lock`; ends with `.`; contains `..`; contains `//`; contains `@{`.
 /// `@` elsewhere stays allowed.
-String? graphRefNameError(AppLocalizations strings, String text) => text.isEmpty
-    ? null
-    : text == '@'
-    ? strings.refNameAlone('@')
-    : text.startsWith('/')
-    ? strings.refNameStart('/')
-    : text.endsWith('/')
-    ? strings.refNameEnd('/')
-    : text.startsWith('.')
-    ? strings.refNameStart('.')
-    : text.endsWith('.lock')
-    ? strings.refNameEnd('.lock')
-    : text.endsWith('.')
-    ? strings.refNameEnd('.')
-    : text.contains('..')
-    ? strings.refNameContain('..')
-    : text.contains('//')
-    ? strings.refNameContain('//')
-    : text.contains('@{')
-    ? strings.refNameContain('@{')
-    : null;
+String? graphRefNameError(AppLocalizations strings, String text) {
+  if (text.isEmpty) {
+    return null;
+  }
+  if (text == '@') {
+    return strings.refNameAlone('@');
+  }
+  if (text.startsWith('/')) {
+    return strings.refNameStart('/');
+  }
+  if (text.endsWith('/')) {
+    return strings.refNameEnd('/');
+  }
+  if (text.startsWith('.')) {
+    return strings.refNameStart('.');
+  }
+  if (text.endsWith('.lock')) {
+    return strings.refNameEnd('.lock');
+  }
+  if (text.endsWith('.')) {
+    return strings.refNameEnd('.');
+  }
+  if (text.contains('..')) {
+    return strings.refNameContain('..');
+  }
+  if (text.contains('//')) {
+    return strings.refNameContain('//');
+  }
+  if (text.contains('@{')) {
+    return strings.refNameContain('@{');
+  }
+  return null;
+}

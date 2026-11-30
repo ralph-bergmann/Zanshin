@@ -24,16 +24,16 @@ class RecordedGraphLayout extends GraphLayout {
     required this.unit,
     required this.rows,
     required this.colCount,
-    required List<String> keys,
-    required Int32List cols,
+    required this._keys,
+    required this._cols,
     required Int32List nodeRows,
-    required Int32List parentCounts,
-    required Uint8List elided,
-    required Int32List edgeChildren,
-    required Int32List edgeParents,
-    required List<GraphEdgeKind> edgeKinds,
-    required List<GraphEdgeShape> edgeShapes,
-    List<int?>? timestamps,
+    required this._parentCounts,
+    required this._elided,
+    required this._edgeChildren,
+    required this._edgeParents,
+    required this._edgeKinds,
+    required this._edgeShapes,
+    this._timestamps,
     List<int>? bucketValues,
     Int32List? bucketFirstRows,
     Int32List? bucketLastRows,
@@ -42,74 +42,28 @@ class RecordedGraphLayout extends GraphLayout {
     this.workingCopyIndex,
     this.totalCount,
     this.operationId,
-    List<String>? changeIds,
-    List<String>? commitIds,
+    this._changeIds,
+    this._commitIds,
     Int32List? changeIdPrefixLengths,
-    List<int?>? changeOffsets,
-    Uint8List? flags,
-    List<List<GraphRef>>? refs,
-    List<List<GraphRef>>? tags,
-    List<List<String>>? workingCopies,
-    List<GraphCommitContent?>? contents,
+    this._changeOffsets,
+    this._flags,
+    this._refs,
+    this._tags,
+    this._workingCopies,
+    this._contents,
     this.workspaceName,
-    List<List<int>> runMembers = const <List<int>>[],
+    this._runMembers = const <List<int>>[],
     List<int?>? runStackNodes,
-  }) : _runMembers = runMembers,
-       _runStackNodes = runStackNodes ?? List<int?>.filled(runMembers.length, null),
-       _keys = keys,
-       _changeIds = changeIds,
-       _commitIds = commitIds,
+  }) : _runStackNodes = runStackNodes ?? List<int?>.filled(_runMembers.length, null),
        _givenPrefixLengths = changeIdPrefixLengths,
-       _changeOffsets = changeOffsets,
-       _flags = flags,
-       _refs = refs,
-       _tags = tags,
-       _workingCopies = workingCopies,
-       _contents = contents,
-       _cols = cols,
        _rows = nodeRows,
-       _parentCounts = parentCounts,
-       _elided = elided,
-       _timestamps = timestamps,
-       _edgeChildren = edgeChildren,
-       _edgeParents = edgeParents,
-       _edgeKinds = edgeKinds,
-       _edgeShapes = edgeShapes,
        _bucketValues = bucketValues ?? const <int>[],
        _bucketFirstRows = bucketFirstRows ?? Int32List(0),
        _bucketLastRows = bucketLastRows ?? Int32List(0),
        version = nextGraphLayoutVersion() {
-    final int n = keys.length;
-    final int e = edgeChildren.length;
-    assert(cols.length == n && nodeRows.length == n && parentCounts.length == n && elided.length == n);
-    assert(timestamps == null || timestamps.length == n);
-    assert(changeIds == null || changeIds.length == n);
-    assert(commitIds == null || commitIds.length == n);
-    assert(changeIdPrefixLengths == null || changeIdPrefixLengths.length == n);
-    assert(changeOffsets == null || changeOffsets.length == n);
-    assert(flags == null || flags.length == n);
-    assert(refs == null || refs.length == n);
-    assert(tags == null || tags.length == n);
-    assert(workingCopies == null || workingCopies.length == n);
-    assert(contents == null || contents.length == n);
-    assert(edgeParents.length == e && edgeKinds.length == e && edgeShapes.length == e);
-    assert(_bucketFirstRows.length == _bucketValues.length && _bucketLastRows.length == _bucketValues.length);
-    for (var i = 0; i < n; i++) {
-      _indexOfKey[keys[i]] = i;
-    }
-    assert(_runStackNodes.length == runMembers.length);
-    _runOf = Int32List(n)..fillRange(0, n, -1);
-    for (var r = 0; r < runMembers.length; r++) {
-      for (final int member in runMembers[r]) {
-        _runOf[member] = r;
-      }
-      final int? stack = _runStackNodes[r];
-      if (stack != null) {
-        _runOf[stack] = r;
-        _stackCount++;
-      }
-    }
-    _edges = GraphEdgeIndex.build(edgeChildren, edgeParents, n);
+    assert(_nodeLengthsMatch(this));
+    assert(_edgeLengthsMatch(this));
+    _buildIndexes();
   }
 
   /// Joins a docs/graph-layout.md §2 input (the view facts: `key` ?? `id`, `parent_count` ?? the parent entries,
@@ -131,161 +85,44 @@ class RecordedGraphLayout extends GraphLayout {
   }) {
     final input = jsonDecode(inputJson) as Map<String, Object?>;
     final output = jsonDecode(outputJson) as Map<String, Object?>;
-    final inNodes = input['nodes']! as List<Object?>;
-    final outNodes = output['nodes']! as List<Object?>;
-    // Format 4 (§3 amended, Story 4.13): n + S nodes, a folded member null, then the stack nodes in run order.
-    final runMembers = <List<int>>[];
-    final runStackNodes = <int?>[];
-    for (final Object? entry in (output['runs'] as List<Object?>?) ?? const <Object?>[]) {
-      final run = entry! as Map<String, Object?>;
-      runMembers.add(<int>[for (final Object? m in run['members']! as List<Object?>) m! as int]);
-      runStackNodes.add(run['node'] as int?);
-      if ((run['node'] == null) != (run['state'] == 'expanded')) {
-        throw FormatException('run ${runMembers.length - 1} is ${run['state']} with node ${run['node']}');
-      }
-    }
-    final int n = inNodes.length;
-    final int total = n + runStackNodes.nonNulls.length;
-    if (outNodes.length != total) {
-      throw FormatException('input has $n nodes and ${total - n} stacks, output ${outNodes.length} nodes');
-    }
-    final keys = <String>[];
-    final cols = Int32List(total);
-    final nodeRows = Int32List(total);
-    final parentCounts = Int32List(total);
-    final elided = Uint8List(total);
-    final timestamps = <int?>[];
-    final flags = Uint8List(total);
-    int? workingCopy;
-    int? root;
-    for (var i = 0; i < n; i++) {
-      final node = inNodes[i]! as Map<String, Object?>;
-      final parents = node['parents']! as List<Object?>;
-      keys.add((node['key'] ?? node['id'])! as String);
-      if (node['immutable'] == true || node['is_root'] == true) {
-        flags[i] = flagImmutable;
-      }
-      parentCounts[i] = (node['parent_count'] as int?) ?? parents.length;
-      elided[i] = parents.where((p) => (p! as Map<String, Object?>)['kind'] == 'missing').length;
-      timestamps.add(node['ts_ms'] as int?);
-      if (node['working_copy'] == 'this') {
-        workingCopy = i;
-      }
-      if (node['is_root'] == true) {
-        root = i;
-      }
-      final cell = outNodes[i] as Map<String, Object?>?;
-      cols[i] = (cell?['col'] as int?) ?? -1;
-      nodeRows[i] = (cell?['row'] as int?) ?? -1;
-    }
-    // A stack node: its oldest member's stack key, its newest member's timestamp, immutable when every member is.
-    for (var r = 0; r < runMembers.length; r++) {
-      final int? s = runStackNodes[r];
-      if (s == null) {
-        continue;
-      }
-      if (s != keys.length) {
-        throw FormatException('run $r has stack node $s, expected ${keys.length}');
-      }
-      final List<int> members = runMembers[r];
-      keys.add(graphStackKey(keys[members.first]));
-      timestamps.add(timestamps[members.last]);
-      parentCounts[s] = 1;
-      if (members.every((m) => flags[m] & flagImmutable != 0)) {
-        flags[s] = flagImmutable;
-      }
-      final cell = outNodes[s]! as Map<String, Object?>;
-      cols[s] = cell['col']! as int;
-      nodeRows[s] = cell['row']! as int;
-    }
-    final outEdges = output['edges']! as List<Object?>;
-    final int e = outEdges.length;
-    final edgeChildren = Int32List(e);
-    final edgeParents = Int32List(e);
-    final edgeKinds = <GraphEdgeKind>[];
-    final edgeShapes = <GraphEdgeShape>[];
-    for (var k = 0; k < e; k++) {
-      final edge = outEdges[k]! as Map<String, Object?>;
-      edgeChildren[k] = edge['to']! as int;
-      edgeParents[k] = edge['from']! as int;
-      edgeKinds.add(GraphEdgeKind.values.byName(edge['kind']! as String));
-      edgeShapes.add(switch (edge['route']) {
-        'straight' => GraphEdgeShape.straight,
-        'merge' => GraphEdgeShape.merge,
-        'branch_off' => GraphEdgeShape.branchOff,
-        final Object? route => throw FormatException('unknown route $route'),
-      });
-    }
-    final outBuckets = output['buckets']! as List<Object?>;
-    final bucketValues = <int>[];
-    final bucketFirstRows = Int32List(outBuckets.length);
-    final bucketLastRows = Int32List(outBuckets.length);
-    for (var b = 0; b < outBuckets.length; b++) {
-      final bucket = outBuckets[b]! as Map<String, Object?>;
-      if (bucket['kind'] != 'day') {
-        throw FormatException('unknown bucket kind ${bucket['kind']}');
-      }
-      bucketValues.add(bucket['value']! as int);
-      bucketFirstRows[b] = bucket['start']! as int;
-      bucketLastRows[b] = bucket['end']! as int;
-    }
-    // Free rows read shortened, as BackendGraphLayout reads a worker's reply (Story 10.31, 2026-11-07).
+    final _SpecRuns runs = _readRuns(output);
+    final nodes = _SpecNodes.read(input['nodes']! as List<Object?>, output['nodes']! as List<Object?>, runs);
+    final _SpecEdges edges = _readEdges(output['edges']! as List<Object?>);
+    final _SpecBuckets buckets = _readBuckets(output['buckets']! as List<Object?>);
     final GraphMode mode = GraphMode.values.byName(output['mode']! as String);
     final unit = output['unit']! as int;
     final rows = output['rows']! as int;
-    final GraphCuts cuts = mode == GraphMode.free ? GraphCuts.compute(nodeRows, unit) : GraphCuts.none;
-    for (var i = 0; i < total; i++) {
-      nodeRows[i] = cuts.map(nodeRows[i]);
-    }
-    for (var b = 0; b < bucketValues.length; b++) {
-      bucketFirstRows[b] = cuts.map(bucketFirstRows[b]);
-      bucketLastRows[b] = cuts.map(bucketLastRows[b]);
-    }
+    final GraphCuts cuts = _shorten(mode, unit, nodes.rows, buckets);
     return RecordedGraphLayout(
       mode: mode,
       unit: unit,
       rows: rows == 0 ? 0 : cuts.map(rows - unit) + unit,
       colCount: output['lanes']! as int,
-      keys: keys,
-      cols: cols,
-      nodeRows: nodeRows,
-      parentCounts: parentCounts,
-      elided: elided,
-      timestamps: timestamps,
-      edgeChildren: edgeChildren,
-      edgeParents: edgeParents,
-      edgeKinds: edgeKinds,
-      edgeShapes: edgeShapes,
-      bucketValues: bucketValues,
-      bucketFirstRows: bucketFirstRows,
-      bucketLastRows: bucketLastRows,
+      keys: nodes.keys,
+      cols: nodes.cols,
+      nodeRows: nodes.rows,
+      parentCounts: nodes.parentCounts,
+      elided: nodes.elided,
+      timestamps: nodes.timestamps,
+      edgeChildren: edges.children,
+      edgeParents: edges.parents,
+      edgeKinds: edges.kinds,
+      edgeShapes: edges.shapes,
+      bucketValues: buckets.values,
+      bucketFirstRows: buckets.firstRows,
+      bucketLastRows: buckets.lastRows,
       utcOffsetMinutes: (input['utc_offset_min'] as int?) ?? 0,
-      rootIndex: root,
-      workingCopyIndex: workingCopy,
+      rootIndex: nodes.root,
+      workingCopyIndex: nodes.workingCopy,
       operationId: operationId,
       totalCount: totalCount,
-      flags: flags,
+      flags: nodes.flags,
       // A stack node has no content and no refs of its own: the card reads its members'.
-      contents: content == null
-          ? null
-          : <GraphCommitContent?>[
-              for (var i = 0; i < n; i++) content(i, keys[i]),
-              for (var i = n; i < total; i++) null,
-            ],
-      refs: refs == null
-          ? null
-          : <List<GraphRef>>[
-              for (var i = 0; i < n; i++) refs(i, keys[i]),
-              for (var i = n; i < total; i++) const <GraphRef>[],
-            ],
-      tags: tags == null
-          ? null
-          : <List<GraphRef>>[
-              for (var i = 0; i < n; i++) tags(i, keys[i]),
-              for (var i = n; i < total; i++) const <GraphRef>[],
-            ],
-      runMembers: runMembers,
-      runStackNodes: runStackNodes,
+      contents: nodes.perNode(content, null),
+      refs: nodes.perNode(refs, const <GraphRef>[]),
+      tags: nodes.perNode(tags, const <GraphRef>[]),
+      runMembers: runs.members,
+      runStackNodes: runs.stackNodes,
     );
   }
 
@@ -297,6 +134,41 @@ class RecordedGraphLayout extends GraphLayout {
 
   /// The `flags` bit of a divergent node.
   static const flagDivergent = 4;
+
+  /// Whether every per-node array of [layout] that is given holds one entry per node.
+  static bool _nodeLengthsMatch(RecordedGraphLayout layout) {
+    final int n = layout._keys.length;
+    return layout._cols.length == n &&
+        layout._rows.length == n &&
+        layout._parentCounts.length == n &&
+        layout._elided.length == n &&
+        _fits(layout._timestamps, n) &&
+        _fits(layout._changeIds, n) &&
+        _fits(layout._commitIds, n) &&
+        _fits(layout._givenPrefixLengths, n) &&
+        _fits(layout._changeOffsets, n) &&
+        _fits(layout._flags, n) &&
+        _fits(layout._refs, n) &&
+        _fits(layout._tags, n) &&
+        _fits(layout._workingCopies, n) &&
+        _fits(layout._contents, n);
+  }
+
+  /// Whether [layout]'s per-edge arrays hold one entry per edge, its bucket arrays one per bucket and its stack nodes
+  /// one per run.
+  static bool _edgeLengthsMatch(RecordedGraphLayout layout) {
+    final int e = layout._edgeChildren.length;
+    final int b = layout._bucketValues.length;
+    return layout._edgeParents.length == e &&
+        layout._edgeKinds.length == e &&
+        layout._edgeShapes.length == e &&
+        layout._bucketFirstRows.length == b &&
+        layout._bucketLastRows.length == b &&
+        layout._runStackNodes.length == layout._runMembers.length;
+  }
+
+  /// Whether [list] is absent or holds [n] entries.
+  static bool _fits(List<Object?>? list, int n) => list == null || list.length == n;
 
   @override
   final String? workspaceName;
@@ -507,5 +379,194 @@ class RecordedGraphLayout extends GraphLayout {
     return lengths;
   }
 
+  /// Indexes the keys, the runs (each member and stack node to its run, counting the stack nodes) and the edges.
+  void _buildIndexes() {
+    final int n = _keys.length;
+    for (var i = 0; i < n; i++) {
+      _indexOfKey[_keys[i]] = i;
+    }
+    _runOf = Int32List(n)..fillRange(0, n, -1);
+    for (var r = 0; r < _runMembers.length; r++) {
+      for (final int member in _runMembers[r]) {
+        _runOf[member] = r;
+      }
+      final int? stack = _runStackNodes[r];
+      if (stack != null) {
+        _runOf[stack] = r;
+        _stackCount++;
+      }
+    }
+    _edges = GraphEdgeIndex.build(_edgeChildren, _edgeParents, n);
+  }
+
   bool _flag(int node, int bit) => (_flags?[node] ?? 0) & bit != 0;
+}
+
+/// The runs of a §3 output: each run's members and its stack node (null for an expanded run).
+typedef _SpecRuns = ({List<List<int>> members, List<int?> stackNodes});
+
+/// The edges of a §3 output, one entry per edge.
+typedef _SpecEdges = ({Int32List children, Int32List parents, List<GraphEdgeKind> kinds, List<GraphEdgeShape> shapes});
+
+/// A value of the recorded [node] with [key]: its content, refs or tags.
+typedef _PerNodeOf<T> = T Function(int node, String key);
+
+/// The day buckets of a §3 output, one entry per bucket.
+typedef _SpecBuckets = ({List<int> values, Int32List firstRows, Int32List lastRows});
+
+/// The runs of [output]. Format 4 (§3 amended): n + S nodes, a folded member null, then the stack nodes in run order.
+_SpecRuns _readRuns(Map<String, Object?> output) {
+  final runMembers = <List<int>>[];
+  final runStackNodes = <int?>[];
+  for (final Object? entry in (output['runs'] as List<Object?>?) ?? const <Object?>[]) {
+    final run = entry! as Map<String, Object?>;
+    runMembers.add(<int>[for (final Object? m in run['members']! as List<Object?>) m! as int]);
+    runStackNodes.add(run['node'] as int?);
+    if ((run['node'] == null) != (run['state'] == 'expanded')) {
+      throw FormatException('run ${runMembers.length - 1} is ${run['state']} with node ${run['node']}');
+    }
+  }
+  return (members: runMembers, stackNodes: runStackNodes);
+}
+
+/// The edges of [outEdges], each with its kind and its route's shape.
+_SpecEdges _readEdges(List<Object?> outEdges) {
+  final int e = outEdges.length;
+  final edgeChildren = Int32List(e);
+  final edgeParents = Int32List(e);
+  final edgeKinds = <GraphEdgeKind>[];
+  final edgeShapes = <GraphEdgeShape>[];
+  for (var k = 0; k < e; k++) {
+    final edge = outEdges[k]! as Map<String, Object?>;
+    edgeChildren[k] = edge['to']! as int;
+    edgeParents[k] = edge['from']! as int;
+    edgeKinds.add(GraphEdgeKind.values.byName(edge['kind']! as String));
+    edgeShapes.add(switch (edge['route']) {
+      'straight' => GraphEdgeShape.straight,
+      'merge' => GraphEdgeShape.merge,
+      'branch_off' => GraphEdgeShape.branchOff,
+      final Object? route => throw FormatException('unknown route $route'),
+    });
+  }
+  return (children: edgeChildren, parents: edgeParents, kinds: edgeKinds, shapes: edgeShapes);
+}
+
+/// The day buckets of [outBuckets].
+_SpecBuckets _readBuckets(List<Object?> outBuckets) {
+  final bucketValues = <int>[];
+  final bucketFirstRows = Int32List(outBuckets.length);
+  final bucketLastRows = Int32List(outBuckets.length);
+  for (var b = 0; b < outBuckets.length; b++) {
+    final bucket = outBuckets[b]! as Map<String, Object?>;
+    if (bucket['kind'] != 'day') {
+      throw FormatException('unknown bucket kind ${bucket['kind']}');
+    }
+    bucketValues.add(bucket['value']! as int);
+    bucketFirstRows[b] = bucket['start']! as int;
+    bucketLastRows[b] = bucket['end']! as int;
+  }
+  return (values: bucketValues, firstRows: bucketFirstRows, lastRows: bucketLastRows);
+}
+
+/// The cuts of a [mode] layout, applied in place to [nodeRows] and [buckets]' rows. Free rows read shortened, as
+/// BackendGraphLayout reads a worker's reply.
+GraphCuts _shorten(GraphMode mode, int unit, Int32List nodeRows, _SpecBuckets buckets) {
+  final GraphCuts cuts = mode == GraphMode.free ? GraphCuts.compute(nodeRows, unit) : GraphCuts.none;
+  for (var i = 0; i < nodeRows.length; i++) {
+    nodeRows[i] = cuts.map(nodeRows[i]);
+  }
+  for (var b = 0; b < buckets.values.length; b++) {
+    buckets.firstRows[b] = cuts.map(buckets.firstRows[b]);
+    buckets.lastRows[b] = cuts.map(buckets.lastRows[b]);
+  }
+  return cuts;
+}
+
+/// The per-node arrays of a §2 input joined with its §3 output: the input's nodes, then the stack nodes.
+class _SpecNodes {
+  _SpecNodes(this.inputCount, int total)
+    : cols = Int32List(total),
+      rows = Int32List(total),
+      parentCounts = Int32List(total),
+      elided = Uint8List(total),
+      flags = Uint8List(total);
+
+  /// The nodes of [inNodes] joined with [outNodes], then [runs]' stack nodes.
+  factory _SpecNodes.read(List<Object?> inNodes, List<Object?> outNodes, _SpecRuns runs) {
+    final int n = inNodes.length;
+    final int total = n + runs.stackNodes.nonNulls.length;
+    if (outNodes.length != total) {
+      throw FormatException('input has $n nodes and ${total - n} stacks, output ${outNodes.length} nodes');
+    }
+    return _SpecNodes(n, total)
+      .._readInput(inNodes, outNodes)
+      .._addStacks(runs, outNodes);
+  }
+
+  final int inputCount;
+  final Int32List cols;
+  final Int32List rows;
+  final Int32List parentCounts;
+  final Uint8List elided;
+  final Uint8List flags;
+  final keys = <String>[];
+  final timestamps = <int?>[];
+  int? workingCopy;
+  int? root;
+
+  /// One entry per node: [of]'s for an input node, [empty] for a stack node; null without [of].
+  List<T>? perNode<T>(_PerNodeOf<T>? of, T empty) => of == null
+      ? null
+      : <T>[
+          for (var i = 0; i < inputCount; i++) of(i, keys[i]),
+          for (var i = inputCount; i < cols.length; i++) empty,
+        ];
+
+  /// Reads the input's nodes, each with its output cell (row and column −1 for a folded member).
+  void _readInput(List<Object?> inNodes, List<Object?> outNodes) {
+    for (var i = 0; i < inputCount; i++) {
+      final node = inNodes[i]! as Map<String, Object?>;
+      final parents = node['parents']! as List<Object?>;
+      keys.add((node['key'] ?? node['id'])! as String);
+      if (node['immutable'] == true || node['is_root'] == true) {
+        flags[i] = RecordedGraphLayout.flagImmutable;
+      }
+      parentCounts[i] = (node['parent_count'] as int?) ?? parents.length;
+      elided[i] = parents.where((p) => (p! as Map<String, Object?>)['kind'] == 'missing').length;
+      timestamps.add(node['ts_ms'] as int?);
+      if (node['working_copy'] == 'this') {
+        workingCopy = i;
+      }
+      if (node['is_root'] == true) {
+        root = i;
+      }
+      final cell = outNodes[i] as Map<String, Object?>?;
+      cols[i] = (cell?['col'] as int?) ?? -1;
+      rows[i] = (cell?['row'] as int?) ?? -1;
+    }
+  }
+
+  /// Adds [runs]' stack nodes: each its oldest member's stack key, its newest member's timestamp, one parent, and
+  /// immutable when every member is.
+  void _addStacks(_SpecRuns runs, List<Object?> outNodes) {
+    for (var r = 0; r < runs.members.length; r++) {
+      final int? s = runs.stackNodes[r];
+      if (s == null) {
+        continue;
+      }
+      if (s != keys.length) {
+        throw FormatException('run $r has stack node $s, expected ${keys.length}');
+      }
+      final List<int> members = runs.members[r];
+      keys.add(graphStackKey(keys[members.first]));
+      timestamps.add(timestamps[members.last]);
+      parentCounts[s] = 1;
+      if (members.every((m) => flags[m] & RecordedGraphLayout.flagImmutable != 0)) {
+        flags[s] = RecordedGraphLayout.flagImmutable;
+      }
+      final cell = outNodes[s]! as Map<String, Object?>;
+      cols[s] = cell['col']! as int;
+      rows[s] = cell['row']! as int;
+    }
+  }
 }

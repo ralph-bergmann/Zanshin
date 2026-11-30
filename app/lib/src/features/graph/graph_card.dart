@@ -569,22 +569,22 @@ int graphLocalDay(int tsMs, {required int utcOffsetMinutes}) {
 /// are left out. The date is spoken ("40 minutes ago", not the card's "40m"), then ", day label" unless the spoken
 /// text is the day label.
 String graphCardLabel(AppLocalizations strings, GraphCardData data, {required int nowMs, bool detailed = true}) {
+  final (:String prefix, :String rest, :String offset) = data.idParts(detailed: detailed);
+  final String? author = data.author;
+  final String? date = _spokenCardDate(strings, data, nowMs: nowMs);
+  return <String>[
+    ..._cardLabelHead(strings, data),
+    '$prefix$rest$offset',
+    ?author,
+    ?date,
+    ..._cardLabelFlags(strings, data),
+  ].join(', ');
+}
+
+/// The label parts before the id: the working copy notes, "Immutable" and the subject.
+List<String> _cardLabelHead(AppLocalizations strings, GraphCardData data) {
   final GraphCommitContent? content = data.content;
   final List<String> others = data.otherWorkspaces;
-  final (:String prefix, :String rest, :String offset) = data.idParts(detailed: detailed);
-  final int? ts = data.timestampMs;
-  final int off = data.utcOffsetMinutes;
-  final String? relative = ts == null ? null : _spokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: off);
-  final String? day = ts == null
-      ? null
-      : graphDayLabel(
-          strings,
-          graphLocalDay(ts, utcOffsetMinutes: off),
-          nowMs: nowMs,
-          utcOffsetMinutes: off,
-          withYear: true,
-        );
-  final String? author = data.author;
   final String? workspace = data.workspaceName;
   return <String>[
     if (data.isWorkingCopy && data.workingCopies.isNotEmpty && workspace != null)
@@ -599,14 +599,36 @@ String graphCardLabel(AppLocalizations strings, GraphCardData data, {required in
       strings.cardNoDescription
     else if (content != null)
       content.subject,
-    '$prefix$rest$offset',
-    ?author,
-    if (relative != null && relative == day) relative else if (relative != null) '$relative, $day',
+  ];
+}
+
+/// The spoken date, then ", day label" unless the spoken text is the day label; null without a timestamp.
+String? _spokenCardDate(AppLocalizations strings, GraphCardData data, {required int nowMs}) {
+  final int? ts = data.timestampMs;
+  if (ts == null) {
+    return null;
+  }
+  final int off = data.utcOffsetMinutes;
+  final String relative = _spokenRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: off);
+  final String day = graphDayLabel(
+    strings,
+    graphLocalDay(ts, utcOffsetMinutes: off),
+    nowMs: nowMs,
+    utcOffsetMinutes: off,
+    withYear: true,
+  );
+  return relative == day ? relative : '$relative, $day';
+}
+
+/// The label parts after the date: empty, conflict, merge, then hidden or divergent.
+List<String> _cardLabelFlags(AppLocalizations strings, GraphCardData data) {
+  final GraphCommitContent? content = data.content;
+  return <String>[
     if (content?.empty ?? false) strings.cardEmpty,
     if (content?.conflict ?? false) strings.cardConflict,
     if (data.merge) strings.cardMerge,
     if (data.hidden) strings.cardHidden else if (data.divergent) strings.cardDivergent,
-  ].join(', ');
+  ];
 }
 
 /// [graphRelativeDate] as VoiceOver speaks it: "now", "N minutes ago", "N hours ago", "N days ago", else the same

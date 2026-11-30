@@ -53,6 +53,16 @@ class GraphGaps {
   /// The tallest gap box: a marker's 26 px (a stub's is _stubGlyph + 7 = 23 px, its label inside that height).
   static const double _tallest = 26;
 
+  /// [color], faded to [fade] of its alpha when [dimmed].
+  static Color _faded(Color color, bool dimmed, double fade) =>
+      dimmed ? color.withValues(alpha: color.a * fade) : color;
+
+  /// A stub lead's stroke of [color] and [width], faded when [dimmed].
+  static Paint _leadPaint(Color color, double width, bool dimmed, double fade) => Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = width
+    ..color = _faded(color, dimmed, fade);
+
   /// The layout placed.
   final GraphLayout layout;
 
@@ -128,78 +138,103 @@ class GraphGaps {
     if (shown.isEmpty) {
       return;
     }
-    final GraphTheme theme = edges.theme;
     final double fade = 1 - GraphEdgePainter.dimDrop * highlight.dim.clamp(0, 1);
-    Color faded(Color color, bool dimmed) => dimmed ? color.withValues(alpha: color.a * fade) : color;
     for (final g in shown) {
-      final GraphGap gap = gaps[g];
-      final bool lineage;
-      final bool hover;
-      final bool dimmed;
-      if (gap.isStub) {
-        final Uint8List? focus = highlight.focus;
-        lineage = highlight.lineage && edges.inLineage(gap.node);
-        hover = g == hovered || (focus != null ? focus[gap.node] != 0 : highlight.hoveredNode == gap.node);
-        dimmed = g != hovered && focus != null && focus[gap.node] == 0;
-      } else {
-        final styles = <GraphEdgeStyle>[for (final e in gap.edges) edges.classify(e, highlight)];
-        lineage = styles.any((s) => s.tone == GraphEdgeTone.lineage);
-        hover = g == hovered || styles.any((s) => s.tone == GraphEdgeTone.hovered);
-        dimmed = g != hovered && styles.every((s) => s.dimmed);
-      }
-      final Color cut = faded(
-        lineage
-            ? theme.lineage
-            : hover
-            ? theme.gapCutHover
-            : theme.gapCut,
-        dimmed,
-      );
-      final double x = origin.dx + gap.x;
-      final double y = origin.dy + gap.y;
-      if (gap.isStub) {
-        final double top = origin.dy + gap.top;
-        final lead = Path();
-        for (var at = 0.0; at < _stubGlyph - 4; at += GraphEdgePainter.dashPeriod) {
-          lead
-            ..moveTo(x, top + at)
-            ..lineTo(x, top + math.min(at + GraphEdgePainter.dashOn, _stubGlyph - 4));
-        }
-        Paint stroke(Color color, double width) => Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..color = faded(color, dimmed);
-        if (lineage) {
-          canvas
-            ..drawPath(
-              lead,
-              stroke(theme.lineageGlow, GraphEdgePainter.lineageWidth)
-                ..maskFilter = const MaskFilter.blur(BlurStyle.normal, GraphEdgePainter.glowSigma),
-            )
-            ..drawPath(lead, stroke(theme.lineage, GraphEdgePainter.lineageWidth));
-        } else {
-          canvas.drawPath(lead, stroke(hover ? theme.edgeHover : theme.edge, GraphEdgePainter.lineWidth));
-        }
-        if (gap.labelBox case final Rect box) {
-          final painter = TextPainter(
-            text: TextSpan(
-              text: label,
-              style: ZsType.code.copyWith(
-                fontSize: ZsType.fsSm,
-                height: 1,
-                color: faded(hover ? theme.gapTextHover : theme.gapText, dimmed),
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-          )..layout();
-          final double left = gap.label == GraphGapLabel.right ? box.left : box.right - painter.width;
-          painter
-            ..paint(canvas, Offset(origin.dx + left, y - painter.height / 2))
-            ..dispose();
-        }
-      }
-      graphPaintGapCuts(canvas, Offset(x, y), cut, vertical: gap.vertical);
+      _paintGap(canvas, origin, g, edges: edges, label: label, highlight: highlight, hovered: hovered, fade: fade);
+    }
+  }
+
+  /// Paints gap [g] at [origin]: a stub's lead and label, then the `//` in its tone under [highlight].
+  void _paintGap(
+    Canvas canvas,
+    Offset origin,
+    int g, {
+    required GraphEdgePainter edges,
+    required String label,
+    required GraphEdgeHighlight highlight,
+    required int? hovered,
+    required double fade,
+  }) {
+    final GraphTheme theme = edges.theme;
+    final GraphGap gap = gaps[g];
+    final bool lineage;
+    final bool hover;
+    final bool dimmed;
+    if (gap.isStub) {
+      final Uint8List? focus = highlight.focus;
+      lineage = highlight.lineage && edges.inLineage(gap.node);
+      hover = g == hovered || (focus != null ? focus[gap.node] != 0 : highlight.hoveredNode == gap.node);
+      dimmed = g != hovered && focus != null && focus[gap.node] == 0;
+    } else {
+      final styles = <GraphEdgeStyle>[for (final e in gap.edges) edges.classify(e, highlight)];
+      lineage = styles.any((s) => s.tone == GraphEdgeTone.lineage);
+      hover = g == hovered || styles.any((s) => s.tone == GraphEdgeTone.hovered);
+      dimmed = g != hovered && styles.every((s) => s.dimmed);
+    }
+    final Color cut = _faded(
+      lineage
+          ? theme.lineage
+          : hover
+          ? theme.gapCutHover
+          : theme.gapCut,
+      dimmed,
+      fade,
+    );
+    if (gap.isStub) {
+      _paintStub(canvas, origin, gap, theme, label, lineage: lineage, hover: hover, dimmed: dimmed, fade: fade);
+    }
+    graphPaintGapCuts(canvas, Offset(origin.dx + gap.x, origin.dy + gap.y), cut, vertical: gap.vertical);
+  }
+
+  /// Paints stub [gap]'s dashed lead and its [label] at [origin] in [theme]'s tones.
+  void _paintStub(
+    Canvas canvas,
+    Offset origin,
+    GraphGap gap,
+    GraphTheme theme,
+    String label, {
+    required bool lineage,
+    required bool hover,
+    required bool dimmed,
+    required double fade,
+  }) {
+    final double x = origin.dx + gap.x;
+    final double y = origin.dy + gap.y;
+    final double top = origin.dy + gap.top;
+    final lead = Path();
+    for (var at = 0.0; at < _stubGlyph - 4; at += GraphEdgePainter.dashPeriod) {
+      lead
+        ..moveTo(x, top + at)
+        ..lineTo(x, top + math.min(at + GraphEdgePainter.dashOn, _stubGlyph - 4));
+    }
+    if (lineage) {
+      canvas
+        ..drawPath(
+          lead,
+          _leadPaint(theme.lineageGlow, GraphEdgePainter.lineageWidth, dimmed, fade)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, GraphEdgePainter.glowSigma),
+        )
+        ..drawPath(lead, _leadPaint(theme.lineage, GraphEdgePainter.lineageWidth, dimmed, fade));
+    } else {
+      canvas.drawPath(lead, _leadPaint(hover ? theme.edgeHover : theme.edge, GraphEdgePainter.lineWidth, dimmed, fade));
+    }
+    if (gap.labelBox case final Rect box) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: ZsType.code.copyWith(
+            fontSize: ZsType.fsSm,
+            height: 1,
+            color: _faded(hover ? theme.gapTextHover : theme.gapText, dimmed, fade),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      final double left = gap.label == GraphGapLabel.right ? box.left : box.right - painter.width;
+      painter
+        ..paint(canvas, Offset(origin.dx + left, y - painter.height / 2))
+        ..dispose();
     }
   }
 }
@@ -401,6 +436,45 @@ final class _Placer {
     return lo;
   }
 
+  /// [node]'s end stub at [x] below its card's [bottom], its label on side [label].
+  static GraphGap _stub(int node, double x, double bottom, GraphGapLabel? label) => GraphGap(
+    kind: GraphGapKind.missing,
+    node: node,
+    edges: const <int>[],
+    x: x,
+    y: bottom + _stubGlyph,
+    top: bottom,
+    label: label,
+  );
+
+  /// Indirect [edge]'s marker on segment [s], [u] from its child-side end.
+  static GraphGap _marker(int child, int edge, _Segment s, double u, {bool fallback = false}) => GraphGap(
+    kind: GraphGapKind.indirect,
+    node: child,
+    edges: <int>[edge],
+    x: s.x2 + s.ux * u,
+    y: s.y2 + s.uy * u,
+    vertical: !s.horizontal,
+    fallback: fallback,
+  );
+
+  /// The free runs of a segment [length] long outside the blocked parts [bad] (sorted by start), into [free].
+  static void _addFreeRuns(List<(double, double)> bad, double length, List<(double, double)> free) {
+    var a = 0.0;
+    for (final (double b0, double b1) in bad) {
+      if (b0 > a) {
+        free.add((a, math.min(b0, length)));
+      }
+      a = math.max(a, b1);
+      if (a >= length) {
+        break;
+      }
+    }
+    if (a < length) {
+      free.add((a, length));
+    }
+  }
+
   final GraphLayout layout;
   final RouteGeometry geometry;
   final VerticalLayout rows;
@@ -416,11 +490,7 @@ final class _Placer {
   GraphGaps place() {
     final int e = layout.edgeCount;
     final gapOfEdge = Int32List(e)..fillRange(0, e, -1);
-    for (var node = 0; node < layout.nodeCount; node++) {
-      if (layout.rowOf(node) >= 0 && layout.missingCountOf(node) > 0) {
-        _stubs(node);
-      }
-    }
+    _placeStubs();
     final grouped = <int>{};
     for (var k = 0; k < e; k++) {
       if (layout.kindOf(k) != GraphEdgeKind.indirect) {
@@ -443,6 +513,15 @@ final class _Placer {
       _mark(gap.point);
     }
     return GraphGaps._(layout, geometry, clearance, List<GraphGap>.unmodifiable(_gaps), _cuts, gapOfEdge);
+  }
+
+  /// Places the stubs of every shown node with Missing edges.
+  void _placeStubs() {
+    for (var node = 0; node < layout.nodeCount; node++) {
+      if (layout.rowOf(node) >= 0 && layout.missingCountOf(node) > 0) {
+        _stubs(node);
+      }
+    }
   }
 
   void _mark(Offset point) =>
@@ -496,52 +575,16 @@ final class _Placer {
         : const <double>[0, .28, -.28, .14, -.14];
     final xs = <double>[];
     for (var j = 0; j < layout.missingCountOf(node); j++) {
-      double? chosen;
-      double? best;
-      double bestDistance = double.negativeInfinity;
-      for (final f in fractions) {
-        final double x = cx + f * w;
-        double distance = double.infinity;
-        for (final p in <double>[...ports, ...xs]) {
-          distance = math.min(distance, (x - p).abs());
-        }
-        if (distance >= 14) {
-          chosen = x;
-          break;
-        }
-        if (distance > bestDistance) {
-          bestDistance = distance;
-          best = x;
-        }
-      }
-      xs.add(chosen ?? best!);
+      xs.add(_stubX(cx, w, fractions, ports, xs));
     }
     for (final x in xs) {
-      bool free(Rect box) {
-        for (final p in <double>[...ports, ...xs]) {
-          if (p != x && p >= box.left - 6 && p <= box.right + 6) {
-            return false;
-          }
-        }
-        return rows.visibleNodes(box, 0).isEmpty;
-      }
-
-      GraphGap stub(GraphGapLabel? label) => GraphGap(
-        kind: GraphGapKind.missing,
-        node: node,
-        edges: const <int>[],
-        x: x,
-        y: bottom + _stubGlyph,
-        top: bottom,
-        label: label,
-      );
-      final GraphGap right = stub(GraphGapLabel.right);
-      final GraphGap left = stub(GraphGapLabel.left);
-      final GraphGap gap = free(right.labelBox!)
+      final GraphGap right = _stub(node, x, bottom, GraphGapLabel.right);
+      final GraphGap left = _stub(node, x, bottom, GraphGapLabel.left);
+      final GraphGap gap = _labelFree(right.labelBox!, x, ports, xs)
           ? right
-          : free(left.labelBox!)
+          : _labelFree(left.labelBox!, x, ports, xs)
           ? left
-          : stub(null);
+          : _stub(node, x, bottom, null);
       _gaps.add(gap);
       _mark(gap.point);
       _mark(Offset(x, bottom + 4));
@@ -549,6 +592,38 @@ final class _Placer {
         _mark(box.center);
       }
     }
+  }
+
+  /// The next stub's x on a card centred at [cx] and [w] wide: the first of [fractions] ≥ 14 px from [ports] and the
+  /// stubs placed before ([xs]), else the one farthest from them.
+  double _stubX(double cx, double w, List<double> fractions, List<double> ports, List<double> xs) {
+    double? best;
+    double bestDistance = double.negativeInfinity;
+    for (final f in fractions) {
+      final double x = cx + f * w;
+      double distance = double.infinity;
+      for (final p in <double>[...ports, ...xs]) {
+        distance = math.min(distance, (x - p).abs());
+      }
+      if (distance >= 14) {
+        return x;
+      }
+      if (distance > bestDistance) {
+        bestDistance = distance;
+        best = x;
+      }
+    }
+    return best!;
+  }
+
+  /// Whether the stub at [x]'s label [box] is clear of the other ports and stubs ([ports], [xs]) and of every card.
+  bool _labelFree(Rect box, double x, List<double> ports, List<double> xs) {
+    for (final p in <double>[...ports, ...xs]) {
+      if (p != x && p >= box.left - 6 && p <= box.right + 6) {
+        return false;
+      }
+    }
+    return rows.visibleNodes(box, 0).isEmpty;
   }
 
   void _group(int child) {
@@ -592,47 +667,9 @@ final class _Placer {
       return GraphGap(kind: GraphGapKind.indirect, node: child, edges: <int>[edge], x: 0, y: 0, fallback: true);
     }
     final segments = <_Segment>[for (var i = 0; i + 1 < m; i++) _segment(edge, p, i)];
-    GraphGap at(_Segment s, double u, {bool fallback = false}) => GraphGap(
-      kind: GraphGapKind.indirect,
-      node: child,
-      edges: <int>[edge],
-      x: s.x2 + s.ux * u,
-      y: s.y2 + s.uy * u,
-      vertical: !s.horizontal,
-      fallback: fallback,
-    );
-    for (final wantHorizontal in const <bool>[false, true]) {
-      for (int i = segments.length - 1; i >= 0; i--) {
-        final _Segment s = segments[i];
-        if (s.horizontal != wantHorizontal) {
-          continue;
-        }
-        final double need = s.horizontal ? 2 * c + 6 : 2 * c + 2;
-        final double m0 = i == segments.length - 1 ? c - 4 : c;
-        final double m1 = i == 0 ? c - 4 : c;
-        for (final (double f0, double f1) in s.free) {
-          final double lo = math.max(f0, m0);
-          final double hi = math.min(f1, s.length - m1);
-          if (hi - lo >= need) {
-            return at(s, lo + math.min((hi - lo) / 2, need / 2 + 6));
-          }
-        }
-      }
-    }
-    _Segment? best;
-    var bestU = 0.0;
-    var longest = -1.0;
-    for (final s in segments) {
-      for (final (double f0, double f1) in s.free) {
-        if (f1 - f0 > longest) {
-          longest = f1 - f0;
-          best = s;
-          bestU = (f0 + f1) / 2;
-        }
-      }
-    }
-    if (best != null) {
-      return at(best, bestU, fallback: true);
+    final GraphGap? spot = _scan(segments, child, edge) ?? _longestFree(segments, child, edge);
+    if (spot != null) {
+      return spot;
     }
     return GraphGap(
       kind: GraphGapKind.indirect,
@@ -654,83 +691,132 @@ final class _Placer {
     final double length = (x2 - x1).abs() + (y2 - y1).abs();
     final double ux = (x1 - x2) / length;
     final double uy = (y1 - y2) / length;
-    double u(double x, double y) => (x - x2) * ux + (y - y2) * uy;
-    final double c = clearance;
+    final segment = _Segment(x2, y2, ux, uy, length, horizontal: horizontal, free: <(double, double)>[]);
     final bad = <(double, double)>[];
-    final RouteGeometry g = geometry;
-    final Float64List horizontalYs = g.horizontalYs;
     if (!horizontal) {
-      final x = x1;
-      final double ya = math.min(y1, y2);
-      final double yb = math.max(y1, y2);
-      // Crossings and T junctions of other edges' horizontal runs.
-      for (int h = _lowerBound(horizontalYs, ya - 1); h < horizontalYs.length && horizontalYs[h] <= yb + 1; h++) {
-        if (g.horizontalEdges[h] != edge && x >= g.horizontalLefts[h] - 1 && x <= g.horizontalRights[h] + 1) {
-          final double at = u(x, horizontalYs[h]);
-          bad.add((at - (c - 1), at + (c - 1)));
-        }
-      }
-      for (final int q in _verticals.overlapping(x - 3, x + 3, ya, yb)) {
-        if (g.verticalEdges[q] != edge) {
-          final double a = u(x, g.verticalTops[q]);
-          final double b = u(x, g.verticalBottoms[q]);
-          bad.add((math.min(a, b) - 5, math.max(a, b) + 5));
-        }
-      }
-      for (final int node in rows.visibleNodes(Rect.fromLTRB(x - 6, ya - 1, x + 6, yb + 1), 0)) {
-        final Rect r = _card(node);
-        final double a = u(x, r.top);
-        final double b = u(x, r.bottom);
-        bad.add((math.min(a, b) - (c - 4), math.max(a, b) + (c - 4)));
-      }
-      for (final Offset q in _marksIn(Rect.fromLTRB(x - c, ya - c, x + c, yb + c))) {
-        final double at = u(x, q.dy);
-        bad.add((at - 3, at + 3));
-      }
+      _blockVertical(edge, segment, x1, math.min(y1, y2), math.max(y1, y2), bad);
     } else {
-      final y = y1;
-      final double xa = math.min(x1, x2);
-      final double xb = math.max(x1, x2);
-      for (final int q in _verticals.overlapping(xa - 1, xb + 1, y - 1, y + 1)) {
-        if (g.verticalEdges[q] != edge) {
-          final double at = u(g.verticalXs[q], y);
-          bad.add((at - (c - 1), at + (c - 1)));
-        }
-      }
-      for (int h = _lowerBound(horizontalYs, y - 3); h < horizontalYs.length && horizontalYs[h] <= y + 3; h++) {
-        if (g.horizontalEdges[h] != edge && g.horizontalLefts[h] <= xb && g.horizontalRights[h] >= xa) {
-          final double a = u(g.horizontalLefts[h], y);
-          final double b = u(g.horizontalRights[h], y);
-          bad.add((math.min(a, b) - 5, math.max(a, b) + 5));
-        }
-      }
-      for (final int node in rows.visibleNodes(Rect.fromLTRB(xa - 1, y - 6, xb + 1, y + 6), 0)) {
-        final Rect r = _card(node);
-        final double a = u(r.left, y);
-        final double b = u(r.right, y);
-        bad.add((math.min(a, b) - (c - 4), math.max(a, b) + (c - 4)));
-      }
-      for (final Offset q in _marksIn(Rect.fromLTRB(xa - c, y - c, xb + c, y + c))) {
-        final double at = u(q.dx, y);
-        bad.add((at - 3, at + 3));
-      }
+      _blockHorizontal(edge, segment, y1, math.min(x1, x2), math.max(x1, x2), bad);
     }
     bad.sort((a, b) => a.$1.compareTo(b.$1));
-    final free = <(double, double)>[];
-    var a = 0.0;
-    for (final (double b0, double b1) in bad) {
-      if (b0 > a) {
-        free.add((a, math.min(b0, length)));
-      }
-      a = math.max(a, b1);
-      if (a >= length) {
-        break;
+    _addFreeRuns(bad, length, segment.free);
+    return segment;
+  }
+
+  /// The clearance scan's marker of [edge] on [segments] (vertical runs first, each from the child's end), or null
+  /// when no run has room.
+  GraphGap? _scan(List<_Segment> segments, int child, int edge) {
+    for (final wantHorizontal in const <bool>[false, true]) {
+      for (int i = segments.length - 1; i >= 0; i--) {
+        final _Segment s = segments[i];
+        if (s.horizontal != wantHorizontal) {
+          continue;
+        }
+        if (_scanSegment(s, i, segments.length, child, edge) case final GraphGap gap) {
+          return gap;
+        }
       }
     }
-    if (a < length) {
-      free.add((a, length));
+    return null;
+  }
+
+  /// The marker on segment [i] (of [count]) [s] when a free run has room, or null.
+  GraphGap? _scanSegment(_Segment s, int i, int count, int child, int edge) {
+    final double c = clearance;
+    final double need = s.horizontal ? 2 * c + 6 : 2 * c + 2;
+    final double m0 = i == count - 1 ? c - 4 : c;
+    final double m1 = i == 0 ? c - 4 : c;
+    for (final (double f0, double f1) in s.free) {
+      final double lo = math.max(f0, m0);
+      final double hi = math.min(f1, s.length - m1);
+      if (hi - lo >= need) {
+        return _marker(child, edge, s, lo + math.min((hi - lo) / 2, need / 2 + 6));
+      }
     }
-    return _Segment(x2, y2, ux, uy, length, horizontal: horizontal, free: free);
+    return null;
+  }
+
+  /// The fallback marker of [edge]: the middle of the longest free run of [segments], or null when none has one.
+  GraphGap? _longestFree(List<_Segment> segments, int child, int edge) {
+    _Segment? best;
+    var bestU = 0.0;
+    var longest = -1.0;
+    for (final s in segments) {
+      for (final (double f0, double f1) in s.free) {
+        if (f1 - f0 > longest) {
+          longest = f1 - f0;
+          best = s;
+          bestU = (f0 + f1) / 2;
+        }
+      }
+    }
+    if (best != null) {
+      return _marker(child, edge, best, bestU, fallback: true);
+    }
+    return null;
+  }
+
+  /// Adds to [bad] the parts of vertical segment [s] (at [x], from [ya] to [yb]) of [edge] that other runs, cards and
+  /// earlier marks block.
+  void _blockVertical(int edge, _Segment s, double x, double ya, double yb, List<(double, double)> bad) {
+    final double c = clearance;
+    final RouteGeometry g = geometry;
+    final Float64List horizontalYs = g.horizontalYs;
+    // Crossings and T junctions of other edges' horizontal runs.
+    for (int h = _lowerBound(horizontalYs, ya - 1); h < horizontalYs.length && horizontalYs[h] <= yb + 1; h++) {
+      if (g.horizontalEdges[h] != edge && x >= g.horizontalLefts[h] - 1 && x <= g.horizontalRights[h] + 1) {
+        final double at = s.u(x, horizontalYs[h]);
+        bad.add((at - (c - 1), at + (c - 1)));
+      }
+    }
+    for (final int q in _verticals.overlapping(x - 3, x + 3, ya, yb)) {
+      if (g.verticalEdges[q] != edge) {
+        final double a = s.u(x, g.verticalTops[q]);
+        final double b = s.u(x, g.verticalBottoms[q]);
+        bad.add((math.min(a, b) - 5, math.max(a, b) + 5));
+      }
+    }
+    for (final int node in rows.visibleNodes(Rect.fromLTRB(x - 6, ya - 1, x + 6, yb + 1), 0)) {
+      final Rect r = _card(node);
+      final double a = s.u(x, r.top);
+      final double b = s.u(x, r.bottom);
+      bad.add((math.min(a, b) - (c - 4), math.max(a, b) + (c - 4)));
+    }
+    for (final Offset q in _marksIn(Rect.fromLTRB(x - c, ya - c, x + c, yb + c))) {
+      final double at = s.u(x, q.dy);
+      bad.add((at - 3, at + 3));
+    }
+  }
+
+  /// Adds to [bad] the parts of horizontal segment [s] (at [y], from [xa] to [xb]) of [edge] that other runs, cards
+  /// and earlier marks block.
+  void _blockHorizontal(int edge, _Segment s, double y, double xa, double xb, List<(double, double)> bad) {
+    final double c = clearance;
+    final RouteGeometry g = geometry;
+    final Float64List horizontalYs = g.horizontalYs;
+    for (final int q in _verticals.overlapping(xa - 1, xb + 1, y - 1, y + 1)) {
+      if (g.verticalEdges[q] != edge) {
+        final double at = s.u(g.verticalXs[q], y);
+        bad.add((at - (c - 1), at + (c - 1)));
+      }
+    }
+    for (int h = _lowerBound(horizontalYs, y - 3); h < horizontalYs.length && horizontalYs[h] <= y + 3; h++) {
+      if (g.horizontalEdges[h] != edge && g.horizontalLefts[h] <= xb && g.horizontalRights[h] >= xa) {
+        final double a = s.u(g.horizontalLefts[h], y);
+        final double b = s.u(g.horizontalRights[h], y);
+        bad.add((math.min(a, b) - 5, math.max(a, b) + 5));
+      }
+    }
+    for (final int node in rows.visibleNodes(Rect.fromLTRB(xa - 1, y - 6, xb + 1, y + 6), 0)) {
+      final Rect r = _card(node);
+      final double a = s.u(r.left, y);
+      final double b = s.u(r.right, y);
+      bad.add((math.min(a, b) - (c - 4), math.max(a, b) + (c - 4)));
+    }
+    for (final Offset q in _marksIn(Rect.fromLTRB(xa - c, y - c, xb + c, y + c))) {
+      final double at = s.u(q.dx, y);
+      bad.add((at - 3, at + 3));
+    }
   }
 }
 
@@ -814,4 +900,7 @@ final class _Segment {
   final double length;
   final bool horizontal;
   final List<(double, double)> free;
+
+  /// The u coordinate (distance from the child-side end along the segment) of the point ([x], [y]).
+  double u(double x, double y) => (x - x2) * ux + (y - y2) * uy;
 }

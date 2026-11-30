@@ -370,52 +370,19 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       _geometryChanged = false;
       _applyAnchor(maxX, maxY);
     }
-    final GraphReveal? reveal = _reveal;
-    if (reveal != null && !identical(reveal, _consumedReveal)) {
-      _consumedReveal = reveal;
-      final Offset? target = _revealTarget(reveal.key, reveal.alignment, maxX, maxY);
-      if (target != null) {
-        final Offset distance = target - _scroll;
-        final bool near = distance.dx.abs() <= 3 * view.width && distance.dy.abs() <= 3 * view.height;
-        if (reveal.animate && near && motion.durMove > Duration.zero) {
-          SchedulerBinding.instance.addPostFrameCallback(
-            (_) => _revealNow(reveal.key, reveal.alignment, animate: true),
-          );
-        } else {
-          _correctTo(horizontalOffset, target.dx);
-          _correctTo(verticalOffset, target.dy);
-        }
-      }
-    }
+    _consumeReveal(maxX, maxY, view);
     // Extents come from the data alone, so they are applied before any child is built.
     _applyExtent(horizontalOffset, maxX);
     _applyExtent(verticalOffset, maxY);
 
     final Offset scroll = _scroll;
-    final double cacheX = _cacheFor(view.width);
-    final double cacheY = _cacheFor(view.height);
-    final window = Rect.fromLTRB(
-      scroll.dx - cacheX - _insets.left,
-      scroll.dy - cacheY - _insets.top,
-      scroll.dx + view.width + cacheX - _insets.left,
-      scroll.dy + view.height + cacheY - _insets.top,
-    );
-    final List<int> nodes = vertical.visibleNodes(window, graphCardOverhang);
+    final List<int> nodes = vertical.visibleNodes(_cacheWindow(scroll, view), graphCardOverhang);
     final size = Size(_metrics.cardWidth + 2 * graphCardOverhang, _metrics.cardHeight + 2 * graphCardOverhang);
     for (final node in nodes) {
       _layoutNode(node, size, scroll);
     }
     final Set<int> laidOut = nodes.toSet();
-    if (_pinnedKeys.isNotEmpty) {
-      // A pinned card stays laid out (off screen, unpainted) instead of entering the keep-alive bucket, whose
-      // vicinity could be taken by another node after a reload.
-      for (final String key in _pinnedKeys) {
-        final int? node = _layout.placeOfKey(key);
-        if (node != null && laidOut.add(node)) {
-          _layoutNode(node, size, scroll);
-        }
-      }
-    }
+    _layoutPinned(laidOut, size, scroll);
     _syncTransition(laidOut, scroll);
     if (_transitionElapsed < motion.durFlip) {
       // A card that glides out of the window stays laid out until it lands.
@@ -537,6 +504,55 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
   double _cacheFor(double extent) =>
       scrollCacheExtent.style == CacheExtentStyle.viewport ? scrollCacheExtent.value * extent : scrollCacheExtent.value;
 
+  /// Scrolls to a new reveal once: animated after this frame when it asks for that and is near, else at once.
+  void _consumeReveal(double maxX, double maxY, Size view) {
+    final GraphReveal? reveal = _reveal;
+    if (reveal == null || identical(reveal, _consumedReveal)) {
+      return;
+    }
+    _consumedReveal = reveal;
+    final Offset? target = _revealTarget(reveal.key, reveal.alignment, maxX, maxY);
+    if (target == null) {
+      return;
+    }
+    final Offset distance = target - _scroll;
+    final bool near = distance.dx.abs() <= 3 * view.width && distance.dy.abs() <= 3 * view.height;
+    if (reveal.animate && near && motion.durMove > Duration.zero) {
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => _revealNow(reveal.key, reveal.alignment, animate: true),
+      );
+    } else {
+      _correctTo(horizontalOffset, target.dx);
+      _correctTo(verticalOffset, target.dy);
+    }
+  }
+
+  /// The plane rect whose cards are built: the [view] at [scroll], grown by the cache extent.
+  Rect _cacheWindow(Offset scroll, Size view) {
+    final double cacheX = _cacheFor(view.width);
+    final double cacheY = _cacheFor(view.height);
+    return Rect.fromLTRB(
+      scroll.dx - cacheX - _insets.left,
+      scroll.dy - cacheY - _insets.top,
+      scroll.dx + view.width + cacheX - _insets.left,
+      scroll.dy + view.height + cacheY - _insets.top,
+    );
+  }
+
+  /// Lays out the pinned cards not [laidOut] yet.
+  void _layoutPinned(Set<int> laidOut, Size size, Offset scroll) {
+    if (_pinnedKeys.isNotEmpty) {
+      // A pinned card stays laid out (off screen, unpainted) instead of entering the keep-alive bucket, whose
+      // vicinity could be taken by another node after a reload.
+      for (final String key in _pinnedKeys) {
+        final int? node = _layout.placeOfKey(key);
+        if (node != null && laidOut.add(node)) {
+          _layoutNode(node, size, scroll);
+        }
+      }
+    }
+  }
+
   /// Applies a new [transition] of the layout being laid out, once: the screen-space deltas of the cards [laidOut]
   /// now and of the cards that were on screen in the last pass, from the last pass's rects (a running transition is
   /// finished by them, its landed rects).
@@ -562,29 +578,49 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     if (last == null || identical(last.layout, _layout)) {
       return;
     }
-    final GraphLayout from = last.layout;
-    final GraphMetrics metrics = last.metrics;
-    final EdgeInsets insets = last.insets;
-    final card = Size(metrics.cardWidth, metrics.cardHeight);
-    Offset was(int node) =>
-        Offset(insets.left + metrics.x(from.colOf(node)), insets.top + last.vertical.top(node)) - last.scroll;
-    Offset now(int node) => cardRect(node).topLeft - scroll;
-
-    if (t.continues(running) && identical(from, running!.to)) {
-      // The same landing on a later layout: each effect keeps its origin and retargets to the card's new rect.
-      for (final MapEntry(key: old, value: fx) in carried.entries) {
-        final int? node = _layout.placeOfKey(from.keyOf(old));
-        if (node == null) {
-          continue;
-        }
-        effects[node] = (kind: fx.kind, delta: fx.delta + was(old) - now(node));
-        if (fx.kind == _FxKind.glide && !laidOut.contains(node)) {
-          glideOut.add(node);
-        }
-      }
+    if (t.continues(running) && identical(last.layout, running!.to)) {
+      _carryEffects(carried, last, laidOut, scroll, effects: effects, glideOut: glideOut);
       return;
     }
+    final GraphMetrics metrics = last.metrics;
+    final card = Size(metrics.cardWidth, metrics.cardHeight);
+    _startEffects(t, last, laidOut, scroll, card: card, effects: effects);
+    _glideOutEffects(last, laidOut, scroll, card: card, effects: effects, glideOut: glideOut);
+  }
 
+  /// The same landing on a later layout: each [carried] effect keeps its origin and retargets to the card's new rect.
+  void _carryEffects(
+    Map<int, ({_FxKind kind, Offset delta})> carried,
+    _Pass last,
+    Set<int> laidOut,
+    Offset scroll, {
+    required Map<int, ({_FxKind kind, Offset delta})> effects,
+    required List<int> glideOut,
+  }) {
+    final GraphLayout from = last.layout;
+    for (final MapEntry(key: old, value: fx) in carried.entries) {
+      final int? node = _layout.placeOfKey(from.keyOf(old));
+      if (node == null) {
+        continue;
+      }
+      effects[node] = (kind: fx.kind, delta: fx.delta + _was(last, old) - _now(node, scroll));
+      if (fx.kind == _FxKind.glide && !laidOut.contains(node)) {
+        glideOut.add(node);
+      }
+    }
+  }
+
+  /// A new landing's effects on the cards [laidOut]: the born card grows from the drop or the anchor, the dropped card
+  /// glides from the ghost, every other card glides from its old rect or arrives.
+  void _startEffects(
+    GraphTransition t,
+    _Pass last,
+    Set<int> laidOut,
+    Offset scroll, {
+    required Size card,
+    required Map<int, ({_FxKind kind, Offset delta})> effects,
+  }) {
+    final GraphLayout from = last.layout;
     final String? born = t.born;
     final int? bornNode = born == null || from.indexOfKey(born) != null ? null : _layout.placeOfKey(born);
     final int? anchorWas = t.anchor == null ? null : from.placeOfKey(t.anchor!);
@@ -593,28 +629,48 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
     for (final node in laidOut) {
       if (node == bornNode && (dropped != null || anchorWas != null)) {
         // Centred on the drop's ghost, else on the anchor's old rect.
-        final Offset centre = dropped?.rect.center ?? was(anchorWas!) + card.center(Offset.zero);
-        effects[node] = (kind: _FxKind.birth, delta: centre - (now(node) + cardRect(node).size.center(Offset.zero)));
+        final Offset centre = dropped?.rect.center ?? _was(last, anchorWas!) + card.center(Offset.zero);
+        effects[node] = (
+          kind: _FxKind.birth,
+          delta: centre - (_now(node, scroll) + cardRect(node).size.center(Offset.zero)),
+        );
         continue;
       }
       if (node == droppedNode) {
         // The dropped card glides from where the ghost let go of it.
-        final Offset delta = dropped!.rect.topLeft - now(node);
+        final Offset delta = dropped!.rect.topLeft - _now(node, scroll);
         if (delta != Offset.zero) {
           effects[node] = (kind: _FxKind.glide, delta: delta);
         }
         continue;
       }
-      final int? old = from.placeOfKey(_layout.keyOf(node));
-      if (old == null) {
-        effects[node] = (kind: _FxKind.arrival, delta: Offset.zero);
-      } else if (was(old) - now(node) case final delta when delta != Offset.zero) {
-        effects[node] = (kind: _FxKind.glide, delta: delta);
-      }
+      _moveEffect(node, last, scroll, effects);
     }
+  }
+
+  /// A laid-out [node]'s effect: an arrival when it is new, a glide from its old rect when it moved.
+  void _moveEffect(int node, _Pass last, Offset scroll, Map<int, ({_FxKind kind, Offset delta})> effects) {
+    final int? old = last.layout.placeOfKey(_layout.keyOf(node));
+    if (old == null) {
+      effects[node] = (kind: _FxKind.arrival, delta: Offset.zero);
+    } else if (_was(last, old) - _now(node, scroll) case final delta when delta != Offset.zero) {
+      effects[node] = (kind: _FxKind.glide, delta: delta);
+    }
+  }
+
+  /// The cards on screen in the [last] pass that are not laid out now glide out to their new rect.
+  void _glideOutEffects(
+    _Pass last,
+    Set<int> laidOut,
+    Offset scroll, {
+    required Size card,
+    required Map<int, ({_FxKind kind, Offset delta})> effects,
+    required List<int> glideOut,
+  }) {
+    final GraphLayout from = last.layout;
     final Rect view = Offset.zero & last.view;
     for (final int old in last.nodes) {
-      final Offset oldOrigin = was(old);
+      final Offset oldOrigin = _was(last, old);
       if (!(oldOrigin & card).overlaps(view)) {
         continue;
       }
@@ -622,12 +678,22 @@ class RenderGraphViewport extends RenderTwoDimensionalViewport implements MouseT
       if (node == null || laidOut.contains(node) || effects.containsKey(node)) {
         continue;
       }
-      if (oldOrigin - now(node) case final delta when delta != Offset.zero) {
+      if (oldOrigin - _now(node, scroll) case final delta when delta != Offset.zero) {
         effects[node] = (kind: _FxKind.glide, delta: delta);
         glideOut.add(node);
       }
     }
   }
+
+  /// [node]'s screen origin in the [last] pass.
+  Offset _was(_Pass last, int node) {
+    final EdgeInsets insets = last.insets;
+    return Offset(insets.left + last.metrics.x(last.layout.colOf(node)), insets.top + last.vertical.top(node)) -
+        last.scroll;
+  }
+
+  /// [node]'s screen origin now, at [scroll].
+  Offset _now(int node, Offset scroll) => cardRect(node).topLeft - scroll;
 
   /// [node]'s transition effect now: its shift from its laid-out position, its scale about its centre and its opacity;
   /// null at rest.

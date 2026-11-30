@@ -122,7 +122,6 @@ class _GraphDropMenuState extends State<GraphDropMenu> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
-    final ZsColors colors = ZsColors.of(context);
     final ZsMotion motion = ZsMotion.of(context);
     final metrics = ZsMetrics.of(context);
     final List<GraphDropRow> rows = widget.rows;
@@ -134,11 +133,88 @@ class _GraphDropMenuState extends State<GraphDropMenu> with SingleTickerProvider
     final int hi = widget.highlight.clamp(0, math.max(0, rows.length - 1));
     final children = <Widget>[];
     for (var i = 0; i < rows.length; i++) {
-      final GraphDropRow row = rows[i];
-      final on = i == hi;
-      final Color ink = on ? colors.accentInk : colors.text;
-      final Color side = on ? colors.accentInk : colors.textDim;
-      final Widget cell = DecoratedBox(
+      children.add(
+        Positioned.fromRect(
+          rect: geometry.rows[i],
+          child: _DropRowCell(row: rows[i], on: i == hi),
+        ),
+      );
+    }
+    final GraphDropRow? shown = rows.isEmpty ? null : rows[hi];
+    final Rect footer = geometry.footer;
+    children.add(
+      Positioned.fromRect(
+        rect: footer,
+        child: _DropFooter(command: shown?.command ?? '', above: widget.above),
+      ),
+    );
+    return Semantics(
+      identifier: 'graph-drop-menu',
+      label: strings.dropMenuLabel,
+      liveRegion: true,
+      container: true,
+      child: _DropMenuFade(
+        fade: _fade,
+        motion: motion,
+        above: widget.above,
+        child: SizedBox.fromSize(
+          size: geometry.size,
+          child: ZsMenuMaterial(child: Stack(children: children)),
+        ),
+      ),
+    );
+  }
+}
+
+/// [child] fading and growing in with [fade], from the side that faces the card.
+class _DropMenuFade extends StatelessWidget {
+  const _DropMenuFade({required this.fade, required this.motion, required this.above, required this.child});
+
+  final Animation<double> fade;
+  final ZsMotion motion;
+  final bool above;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: fade,
+    builder: (context, child) {
+      final double t = motion.easeGlide.transform(fade.value);
+      // Through ZsFade, not an Opacity: the glass keeps its blur while it fades.
+      return ZsFade(
+        opacity: t.clamp(0, 1),
+        child: Transform.scale(
+          scale: 1 - .03 * motion.motion * (1 - t),
+          alignment: above ? Alignment.bottomCenter : Alignment.topCenter,
+          child: child,
+        ),
+      );
+    },
+    child: child,
+  );
+}
+
+/// One drop row: its glyph, its label and its short verb in mono, solid `--accent` while [on].
+class _DropRowCell extends StatelessWidget {
+  const _DropRowCell({required this.row, required this.on});
+
+  final GraphDropRow row;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final metrics = ZsMetrics.of(context);
+    final Color ink = on ? colors.accentInk : colors.text;
+    final Color side = on ? colors.accentInk : colors.textDim;
+    return Semantics(
+      identifier: 'graph-drop-${row.kind.name}',
+      selected: on,
+      button: true,
+      label: row.label(strings),
+      hint: row.command,
+      child: DecoratedBox(
         decoration: BoxDecoration(
           color: on ? colors.accent : const Color(0x00000000),
           borderRadius: BorderRadius.circular(metrics.radiusMd),
@@ -164,69 +240,37 @@ class _GraphDropMenuState extends State<GraphDropMenu> with SingleTickerProvider
             ],
           ),
         ),
-      );
-      children.add(
-        Positioned.fromRect(
-          rect: geometry.rows[i],
-          child: Semantics(
-            identifier: 'graph-drop-${row.kind.name}',
-            selected: on,
-            button: true,
-            label: row.label(strings),
-            hint: row.command,
-            child: cell,
-          ),
-        ),
-      );
-    }
-    final GraphDropRow? shown = rows.isEmpty ? null : rows[hi];
-    final Rect footer = geometry.footer;
-    children.add(
-      Positioned.fromRect(
-        rect: footer,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: widget.above
-                ? Border(top: BorderSide(color: colors.border))
-                : Border(bottom: BorderSide(color: colors.border)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                shown?.command ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textMuted),
-              ),
-            ),
-          ),
-        ),
       ),
     );
-    return Semantics(
-      identifier: 'graph-drop-menu',
-      label: strings.dropMenuLabel,
-      liveRegion: true,
-      container: true,
-      child: AnimatedBuilder(
-        animation: _fade,
-        builder: (context, child) {
-          final double t = motion.easeGlide.transform(_fade.value);
-          // Through ZsFade, not an Opacity: the glass keeps its blur while it fades (Story 11.3).
-          return ZsFade(
-            opacity: t.clamp(0, 1),
-            child: Transform.scale(
-              scale: 1 - .03 * motion.motion * (1 - t),
-              alignment: widget.above ? Alignment.bottomCenter : Alignment.topCenter,
-              child: child,
-            ),
-          );
-        },
-        child: SizedBox.fromSize(
-          size: geometry.size,
-          child: ZsMenuMaterial(child: Stack(children: children)),
+  }
+}
+
+/// The footer with the highlighted row's full [command], ruled off on the list's side.
+class _DropFooter extends StatelessWidget {
+  const _DropFooter({required this.command, required this.above});
+
+  final String command;
+  final bool above;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: above
+            ? Border(top: BorderSide(color: colors.border))
+            : Border(bottom: BorderSide(color: colors.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            command,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: ZsType.id.copyWith(fontSize: ZsType.fsSm, color: colors.textMuted),
+          ),
         ),
       ),
     );

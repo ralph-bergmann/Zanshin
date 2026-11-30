@@ -322,6 +322,9 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
   Rect _card = Rect.zero;
   var _detailed = true;
 
+  /// The dates text [_shownDates] chose in the last layout; scratch state written only by it.
+  String? _datesShown;
+
   /// The facts shown.
   GraphStackData get data => _data;
   set data(GraphStackData value) {
@@ -484,140 +487,15 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     const double o = graphCardOverhang;
     _card = Rect.fromLTWH(o, o, math.max(0, size.width - 2 * o), math.max(0, size.height - 2 * o));
     _detailed = _card.height >= _metrics.cardHDetailed;
-    final GraphTheme t = _theme;
-    final GraphStackData d = _data;
     final double avail = math.max(0, _card.width - 2 * _metrics.cardPadX);
-
-    final TextPainter badge = _paragraph(
-      TextSpan(
-        text: '${d.count}',
-        style: _weight(ZsType.id, FontWeight.w600).copyWith(fontSize: ZsType.fsXs, height: 1, color: t.cardText),
-      ),
-    );
+    final TextPainter badge = _badgeText();
     final double badgeW = math.max(_badgeH, badge.width + 2 * _badgePadX);
-    final GraphCommitContent? newest = d.newest.content;
-    final TextPainter subject = newest != null && newest.subject.isEmpty
-        ? _paragraph(
-            TextSpan(
-              text: '(no description set)', // l10n-ignore: jj's text
-              style: _weight(ZsType.cardSubject, FontWeight.w400).copyWith(
-                fontStyle: FontStyle.italic,
-                color: d.immutable ? t.cardTextMuted : t.cardTextDim,
-              ),
-            ),
-          )
-        : _paragraph(
-            TextSpan(
-              text: newest?.subject ?? '',
-              style: ZsType.cardSubject.copyWith(color: d.immutable ? t.cardTextMuted : t.cardText),
-            ),
-          );
-    InlineSpan id(GraphCardData member) {
-      final (:String prefix, :String rest, :String offset) = member.idParts(detailed: false);
-      return TextSpan(
-        children: <InlineSpan>[
-          TextSpan(
-            text: prefix,
-            style: _weight(ZsType.id, FontWeight.w700).copyWith(color: t.cardText),
-          ),
-          TextSpan(text: '$rest$offset'),
-        ],
-      );
-    }
-
-    // One paragraph: oldest‥newest like the dates, the separator faint (graph.css:31); its 1 px padding rides on the
-    // letter spacing.
-    final TextPainter range = _paragraph(
-      TextSpan(
-        style: ZsType.id.copyWith(color: t.cardTextFaint),
-        children: <InlineSpan>[
-          id(d.oldest),
-          TextSpan(text: '‥', style: ZsType.id.copyWith(letterSpacing: 2)), // l10n-ignore: a range separator
-          id(d.newest),
-        ],
-      ),
-    );
-    final TextStyle meta = ZsType.meta.copyWith(color: t.cardTextDim);
-    final String? authorsText = _detailed ? d.authors : null;
-    final String? datesText = _detailed ? d.dates(_strings, _controller.now.value) : null;
-    final TextPainter? authors = authorsText == null ? null : _paragraph(TextSpan(text: authorsText, style: meta));
-    final TextPainter? full = datesText == null ? null : _paragraph(TextSpan(text: datesText, style: meta));
-    final bool conflict = d.conflict;
-
-    double x0 = _card.left + _metrics.cardPadX;
-    void place(GraphStackSlot kind, double width, double centreY, TextPainter? text, {double height = 0}) {
-      final double h = height > 0 ? height : text?.height ?? 0;
-      text?.layout(maxWidth: math.max(0, kind == GraphStackSlot.badge ? width - 2 * _badgePadX : width));
-      _slots.add((kind, Rect.fromLTWH(x0, centreY - h / 2, width, h), text));
-      x0 += width;
-    }
-
+    final TextPainter subject = _subjectText();
+    final TextPainter range = _rangeText();
     if (_detailed) {
-      // Line 2's yield: the authors shrink (gone below one character), then the dates take the narrower short form and
-      // end in "…" — they go only below one character (2026-11-07, Ralph: a stack card always shows its period). The
-      // authors stand only beside the full dates.
-      final double fixed = range.width + (conflict ? _metaGap + _icon : 0);
-      final double room = avail - fixed - _metaGap;
-      double firstChar(String text) => _paragraph(TextSpan(text: text.characters.first, style: meta)).width;
-      var dates = full;
-      var datesShown = datesText;
-      if (full != null && full.width > room) {
-        final String? shortText = d.shortDates(_strings);
-        final TextPainter? short = shortText == null ? null : _paragraph(TextSpan(text: shortText, style: meta));
-        if (short != null && short.width < full.width) {
-          dates = short;
-          datesShown = shortText;
-        }
-      }
-      double datesW = dates == null ? 0 : math.min(dates.width, room);
-      if (datesShown != null && datesW < firstChar(datesShown)) {
-        datesW = 0;
-      }
-      double authorsW = 0;
-      if (authors != null && dates == full) {
-        authorsW = math.min(authors.width, math.max(0, room - (datesW > 0 ? datesW + _metaGap : 0)));
-        if (authorsW < firstChar(authorsText!)) {
-          authorsW = 0;
-        }
-      }
-      final double h1 = math.max(_badgeH, subject.height);
-      final double h2 = range.height;
-      final double top = _card.top + (_card.height - h1 - _lineGap - h2) / 2;
-      final double c1 = top + h1 / 2;
-      place(GraphStackSlot.badge, badgeW, c1, badge, height: _badgeH);
-      x0 += _gap;
-      place(GraphStackSlot.subject, math.max(0, math.min(subject.width, avail - badgeW - _gap)), c1, subject);
-      final double c2 = top + h1 + _lineGap + h2 / 2;
-      x0 = _card.left + _metrics.cardPadX;
-      place(GraphStackSlot.range, math.min(range.width, avail), c2, range);
-      if (authorsW > 0) {
-        x0 += _metaGap;
-        place(GraphStackSlot.authors, authorsW, c2, authors);
-      }
-      if (datesW > 0) {
-        x0 += _metaGap;
-        place(GraphStackSlot.dates, datesW, c2, dates);
-      }
-      if (conflict) {
-        x0 += _metaGap;
-        place(GraphStackSlot.conflict, _icon, c2, null, height: _icon);
-      }
+      _layoutDetailed(badge: badge, badgeW: badgeW, subject: subject, range: range, avail: avail);
     } else {
-      // One line: the subject yields first.
-      final double c = _card.center.dy;
-      final double rest = badgeW + _gap + range.width + _gap + (conflict ? _gap + _icon : 0);
-      final double subjectW = math.max(0, math.min(subject.width, avail - rest));
-      place(GraphStackSlot.badge, badgeW, c, badge, height: _badgeH);
-      x0 += _gap;
-      place(GraphStackSlot.range, math.min(range.width, math.max(0, avail - badgeW - _gap)), c, range);
-      if (subjectW > 0) {
-        x0 += _gap;
-        place(GraphStackSlot.subject, subjectW, c, subject);
-      }
-      if (conflict) {
-        x0 += _gap;
-        place(GraphStackSlot.conflict, _icon, c, null, height: _icon);
-      }
+      _layoutCompact(badge: badge, badgeW: badgeW, subject: subject, range: range, avail: avail);
     }
   }
 
@@ -631,16 +509,7 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
     canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-    // Back to front (CSS paints the first shadow on top): 14/−6 border, 14/−7 fill, 7/−3 border, 7/−4 fill.
-    for (final (double dy, double spread) in const <(double, double)>[(14, -6), (7, -3)]) {
-      final RRect inner = _layer(dy, spread - 1);
-      canvas
-        ..drawRRect(_layer(dy, spread), Paint()..color = border)
-        ..drawRRect(inner, Paint()..color = fill);
-      if (_data.immutable) {
-        paintGraphHatch(canvas, inner, period: _hatchPeriod, color: t.hatch);
-      }
-    }
+    _paintLayers(canvas, fill, border);
     final RRect rrect = _cardRRect;
     canvas.drawRRect(rrect, Paint()..color = fill);
     if (_data.immutable) {
@@ -659,36 +528,10 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
         Rect.fromLTRB(_card.left + _metrics.cardPadX, _card.top, _card.right - _metrics.cardPadX, _card.bottom),
       );
     for (final (GraphStackSlot kind, Rect rect, TextPainter? text) in _slots) {
-      switch (kind) {
-        case GraphStackSlot.badge:
-          final pill = RRect.fromRectAndRadius(rect, const Radius.circular(_badgeH / 2));
-          canvas
-            ..drawRRect(pill, Paint()..color = _badgeFill)
-            ..drawRRect(
-              pill.deflate(.5),
-              Paint()
-                ..color = border
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1,
-            );
-          text?.paint(canvas, rect.center - Offset(text.width / 2, text.height / 2));
-        case GraphStackSlot.conflict:
-          _paintIcon(canvas, _conflictIcon, rect.topLeft, t.conflict);
-        case GraphStackSlot.subject || GraphStackSlot.range || GraphStackSlot.authors || GraphStackSlot.dates:
-          text?.paint(canvas, Offset(rect.left, rect.center.dy - text.height / 2));
-      }
+      _paintSlot(canvas, kind, rect, text, border);
     }
     canvas.restore();
-    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
-      final double w = _metrics.focusW;
-      canvas.drawRRect(
-        rrect.inflate(_metrics.focusOffsetCard + w / 2),
-        Paint()
-          ..color = t.focusRing
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w,
-      );
-    }
+    _paintFocusRing(canvas, rrect);
     canvas.restore();
   }
 
@@ -729,6 +572,236 @@ class RenderGraphStackCard extends RenderBox implements MouseTrackerAnnotation {
       ..textDirection = TextDirection.ltr
       ..onTap = _expand
       ..onExpand = _expand;
+  }
+
+  /// The badge's count.
+  TextPainter _badgeText() => _paragraph(
+    TextSpan(
+      text: '${_data.count}',
+      style: _weight(ZsType.id, FontWeight.w600).copyWith(fontSize: ZsType.fsXs, height: 1, color: _theme.cardText),
+    ),
+  );
+
+  /// The newest member's subject, or jj's no-description text.
+  TextPainter _subjectText() {
+    final GraphTheme t = _theme;
+    final GraphStackData d = _data;
+    final GraphCommitContent? newest = d.newest.content;
+    if (newest != null && newest.subject.isEmpty) {
+      return _paragraph(
+        TextSpan(
+          text: '(no description set)', // l10n-ignore: jj's text
+          style: _weight(ZsType.cardSubject, FontWeight.w400).copyWith(
+            fontStyle: FontStyle.italic,
+            color: d.immutable ? t.cardTextMuted : t.cardTextDim,
+          ),
+        ),
+      );
+    }
+    return _paragraph(
+      TextSpan(
+        text: newest?.subject ?? '',
+        style: ZsType.cardSubject.copyWith(color: d.immutable ? t.cardTextMuted : t.cardText),
+      ),
+    );
+  }
+
+  /// One paragraph: oldest‥newest like the dates, the separator faint (graph.css:31); its 1 px padding rides on the
+  /// letter spacing.
+  TextPainter _rangeText() => _paragraph(
+    TextSpan(
+      style: ZsType.id.copyWith(color: _theme.cardTextFaint),
+      children: <InlineSpan>[
+        _idSpan(_data.oldest),
+        TextSpan(text: '‥', style: ZsType.id.copyWith(letterSpacing: 2)), // l10n-ignore: a range separator
+        _idSpan(_data.newest),
+      ],
+    ),
+  );
+
+  /// A [member]'s short id: the bold unique prefix, then the rest and the offset.
+  InlineSpan _idSpan(GraphCardData member) {
+    final (:String prefix, :String rest, :String offset) = member.idParts(detailed: false);
+    return TextSpan(
+      children: <InlineSpan>[
+        TextSpan(
+          text: prefix,
+          style: _weight(ZsType.id, FontWeight.w700).copyWith(color: _theme.cardText),
+        ),
+        TextSpan(text: '$rest$offset'),
+      ],
+    );
+  }
+
+  /// Two lines: the badge and the subject, then the range, the authors, the dates and the conflict glyph.
+  void _layoutDetailed({
+    required TextPainter badge,
+    required double badgeW,
+    required TextPainter subject,
+    required TextPainter range,
+    required double avail,
+  }) {
+    final GraphStackData d = _data;
+    final TextStyle meta = ZsType.meta.copyWith(color: _theme.cardTextDim);
+    final String? authorsText = d.authors;
+    final String? datesText = d.dates(_strings, _controller.now.value);
+    final TextPainter? authors = authorsText == null ? null : _paragraph(TextSpan(text: authorsText, style: meta));
+    final TextPainter? full = datesText == null ? null : _paragraph(TextSpan(text: datesText, style: meta));
+    // Line 2's yield: the authors shrink (gone below one character), then the dates take the narrower short form and
+    // end in "…" — they go only below one character (2026-11-07, Ralph: a stack card always shows its period). The
+    // authors stand only beside the full dates.
+    final double fixed = range.width + (d.conflict ? _metaGap + _icon : 0);
+    final double room = avail - fixed - _metaGap;
+    final TextPainter? dates = _shownDates(full, datesText, room, meta);
+    final double datesW = dates == null ? 0 : _fitWidth(dates.width, room, _datesShown!, meta);
+    double authorsW = 0;
+    if (authors != null && dates == full) {
+      authorsW = _fitWidth(authors.width, math.max(0, room - (datesW > 0 ? datesW + _metaGap : 0)), authorsText!, meta);
+    }
+    _placeDetailed(
+      badge: badge,
+      badgeW: badgeW,
+      subject: subject,
+      range: range,
+      avail: avail,
+      authors: authors,
+      authorsW: authorsW,
+      dates: dates,
+      datesW: datesW,
+    );
+  }
+
+  /// The full [datesText] in [full], or the short dates when the full ones overflow [room] and the short ones are
+  /// narrower; the chosen text goes to [_datesShown].
+  TextPainter? _shownDates(TextPainter? full, String? datesText, double room, TextStyle meta) {
+    if (full != null && full.width > room) {
+      final String? shortText = _data.shortDates(_strings);
+      final TextPainter? short = shortText == null ? null : _paragraph(TextSpan(text: shortText, style: meta));
+      if (short != null && short.width < full.width) {
+        _datesShown = shortText;
+        return short;
+      }
+    }
+    _datesShown = datesText;
+    return full;
+  }
+
+  /// [width] cut to [room]; 0 below the width of [text]'s first character.
+  double _fitWidth(double width, double room, String text, TextStyle meta) {
+    final double fitted = math.min(width, room);
+    return fitted < _paragraph(TextSpan(text: text.characters.first, style: meta)).width ? 0 : fitted;
+  }
+
+  /// Places a detailed card's slots; the authors and the dates only when they have room.
+  void _placeDetailed({
+    required TextPainter badge,
+    required double badgeW,
+    required TextPainter subject,
+    required TextPainter range,
+    required double avail,
+    required TextPainter? authors,
+    required double authorsW,
+    required TextPainter? dates,
+    required double datesW,
+  }) {
+    final double left = _card.left + _metrics.cardPadX;
+    final double h1 = math.max(_badgeH, subject.height);
+    final double h2 = range.height;
+    final double top = _card.top + (_card.height - h1 - _lineGap - h2) / 2;
+    final double c1 = top + h1 / 2;
+    double x = _place(left, GraphStackSlot.badge, badgeW, c1, badge, height: _badgeH);
+    _place(x + _gap, GraphStackSlot.subject, math.max(0, math.min(subject.width, avail - badgeW - _gap)), c1, subject);
+    final double c2 = top + h1 + _lineGap + h2 / 2;
+    x = _place(left, GraphStackSlot.range, math.min(range.width, avail), c2, range);
+    if (authorsW > 0) {
+      x = _place(x + _metaGap, GraphStackSlot.authors, authorsW, c2, authors);
+    }
+    if (datesW > 0) {
+      x = _place(x + _metaGap, GraphStackSlot.dates, datesW, c2, dates);
+    }
+    if (_data.conflict) {
+      _place(x + _metaGap, GraphStackSlot.conflict, _icon, c2, null, height: _icon);
+    }
+  }
+
+  /// One line: the subject yields first.
+  void _layoutCompact({
+    required TextPainter badge,
+    required double badgeW,
+    required TextPainter subject,
+    required TextPainter range,
+    required double avail,
+  }) {
+    final bool conflict = _data.conflict;
+    final double c = _card.center.dy;
+    final double rest = badgeW + _gap + range.width + _gap + (conflict ? _gap + _icon : 0);
+    final double subjectW = math.max(0, math.min(subject.width, avail - rest));
+    double x = _place(_card.left + _metrics.cardPadX, GraphStackSlot.badge, badgeW, c, badge, height: _badgeH);
+    x = _place(x + _gap, GraphStackSlot.range, math.min(range.width, math.max(0, avail - badgeW - _gap)), c, range);
+    if (subjectW > 0) {
+      x = _place(x + _gap, GraphStackSlot.subject, subjectW, c, subject);
+    }
+    if (conflict) {
+      _place(x + _gap, GraphStackSlot.conflict, _icon, c, null, height: _icon);
+    }
+  }
+
+  /// Lays out [text] in a [width] wide [kind] slot at [x], centred on [centreY], and returns the slot's right edge.
+  double _place(double x, GraphStackSlot kind, double width, double centreY, TextPainter? text, {double height = 0}) {
+    final double h = height > 0 ? height : text?.height ?? 0;
+    text?.layout(maxWidth: math.max(0, kind == GraphStackSlot.badge ? width - 2 * _badgePadX : width));
+    _slots.add((kind, Rect.fromLTWH(x, centreY - h / 2, width, h), text));
+    return x + width;
+  }
+
+  /// The two cards behind, back to front (CSS paints the first shadow on top): 14/−6 border, 14/−7 fill, 7/−3 border,
+  /// 7/−4 fill.
+  void _paintLayers(Canvas canvas, Color fill, Color border) {
+    for (final (double dy, double spread) in const <(double, double)>[(14, -6), (7, -3)]) {
+      final RRect inner = _layer(dy, spread - 1);
+      canvas
+        ..drawRRect(_layer(dy, spread), Paint()..color = border)
+        ..drawRRect(inner, Paint()..color = fill);
+      if (_data.immutable) {
+        paintGraphHatch(canvas, inner, period: _hatchPeriod, color: _theme.hatch);
+      }
+    }
+  }
+
+  /// One laid-out slot: the badge pill and its count, the conflict glyph or a text.
+  void _paintSlot(Canvas canvas, GraphStackSlot kind, Rect rect, TextPainter? text, Color border) {
+    switch (kind) {
+      case GraphStackSlot.badge:
+        final pill = RRect.fromRectAndRadius(rect, const Radius.circular(_badgeH / 2));
+        canvas
+          ..drawRRect(pill, Paint()..color = _badgeFill)
+          ..drawRRect(
+            pill.deflate(.5),
+            Paint()
+              ..color = border
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1,
+          );
+        text?.paint(canvas, rect.center - Offset(text.width / 2, text.height / 2));
+      case GraphStackSlot.conflict:
+        _paintIcon(canvas, _conflictIcon, rect.topLeft, _theme.conflict);
+      case GraphStackSlot.subject || GraphStackSlot.range || GraphStackSlot.authors || GraphStackSlot.dates:
+        text?.paint(canvas, Offset(rect.left, rect.center.dy - text.height / 2));
+    }
+  }
+
+  /// The keyboard focus ring around [rrect], shown only in the traditional highlight mode.
+  void _paintFocusRing(Canvas canvas, RRect rrect) {
+    if (_focused && !_inactive && FocusManager.instance.highlightMode == FocusHighlightMode.traditional) {
+      final double w = _metrics.focusW;
+      canvas.drawRRect(
+        rrect.inflate(_metrics.focusOffsetCard + w / 2),
+        Paint()
+          ..color = _theme.focusRing
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w,
+      );
+    }
   }
 
   void _sync() {

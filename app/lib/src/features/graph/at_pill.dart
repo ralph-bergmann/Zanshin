@@ -84,25 +84,7 @@ class _AtPillFace extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 8,
           children: <Widget>[
-            Container(
-              height: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: graph.atBadgeFill,
-                borderRadius: BorderRadius.circular(metrics.radiusXs),
-              ),
-              child: Text(
-                '@',
-                style: ZsType.id.copyWith(
-                  fontSize: ZsType.fsSm,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
-                  fontVariations: const <FontVariation>[FontVariation.weight(700)],
-                  color: graph.atBadgeText,
-                ),
-              ),
-            ),
+            _AtBadge(metrics: metrics, graph: graph),
             Text(strings.atPillLabel, style: ZsType.control.copyWith(color: colors.text)),
             AnimatedRotation(
               turns: turns,
@@ -115,4 +97,30 @@ class _AtPillFace extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The @ badge at the pill's start: "@" on the graph's badge fill.
+class _AtBadge extends StatelessWidget {
+  const _AtBadge({required this.metrics, required this.graph});
+
+  final ZsMetrics metrics;
+  final GraphTheme graph;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 16,
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: graph.atBadgeFill, borderRadius: BorderRadius.circular(metrics.radiusXs)),
+    child: Text(
+      '@',
+      style: ZsType.id.copyWith(
+        fontSize: ZsType.fsSm,
+        height: 1,
+        fontWeight: FontWeight.w700,
+        fontVariations: const <FontVariation>[FontVariation.weight(700)],
+        color: graph.atBadgeText,
+      ),
+    ),
+  );
 }

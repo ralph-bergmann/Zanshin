@@ -427,27 +427,41 @@ class GraphDrag extends ChangeNotifier {
     if (_payload == null) {
       return false;
     }
+    // The order matters: ⌥ is followed on key up too, and a key up goes no further.
+    return _altKey(event) ?? (event is! KeyUpEvent && (_escapeKey(event) ?? _arrowKey(event) ?? false));
+  }
+
+  /// Follows ⌥ for [event] on either ⌥ key and passes it on (false); null for any other key.
+  bool? _altKey(KeyEvent event) {
     final LogicalKeyboardKey key = event.logicalKey;
-    if (key == LogicalKeyboardKey.altLeft || key == LogicalKeyboardKey.altRight) {
-      final bool alt = HardwareKeyboard.instance.isAltPressed;
-      if (alt != _alt) {
-        _alt = alt;
-        // Once the menu is open its row stays: ⌥ picked it when the menu opened.
-        if (!_arrowed && !_menu) {
-          _highlight = defaultIndex;
-        }
-        notifyListeners();
+    if (key != LogicalKeyboardKey.altLeft && key != LogicalKeyboardKey.altRight) {
+      return null;
+    }
+    final bool alt = HardwareKeyboard.instance.isAltPressed;
+    if (alt != _alt) {
+      _alt = alt;
+      // Once the menu is open its row stays: ⌥ picked it when the menu opened.
+      if (!_arrowed && !_menu) {
+        _highlight = defaultIndex;
       }
-      return false;
+      notifyListeners();
     }
-    if (event is KeyUpEvent) {
-      return false;
+    return false;
+  }
+
+  /// Cancels the drag on Escape and takes [event] (true); null for any other key.
+  bool? _escapeKey(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return null;
     }
-    if (key == LogicalKeyboardKey.escape) {
-      _consumed = event;
-      cancel();
-      return true;
-    }
+    _consumed = event;
+    cancel();
+    return true;
+  }
+
+  /// Moves the highlight on ↓ or ↑ while the preview has rows and takes [event] (true); null otherwise.
+  bool? _arrowKey(KeyEvent event) {
+    final LogicalKeyboardKey key = event.logicalKey;
     final int count = _preview?.rows.length ?? 0;
     if (count > 0 && (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp)) {
       _consumed = event;
@@ -456,7 +470,7 @@ class GraphDrag extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-    return false;
+    return null;
   }
 }
 
@@ -842,20 +856,7 @@ GraphDropPreview graphDropRows(
 }) {
   final outcomes = <GraphDropKind, ActionOutcome>{};
   for (final DropAction a in actions.actions) {
-    final GraphDropKind? kind = switch ((payload, a.verb, a.location)) {
-      (GraphChangeDrag(), DropVerb.rebaseSource, _onto) => GraphDropKind.moveHere,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _onto) => GraphDropKind.moveOnly,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _after) => GraphDropKind.insertAfter,
-      (GraphChangeDrag(), DropVerb.rebaseRevisions, _before) => GraphDropKind.insertBefore,
-      (GraphChangeDrag(), DropVerb.squash, _onto) => GraphDropKind.squash,
-      (GraphChangeDrag(), DropVerb.newMerge, _onto) => GraphDropKind.newMerge,
-      (GraphChangeDrag(), DropVerb.duplicate, _onto) => GraphDropKind.duplicate,
-      (GraphBookmarkDrag(), DropVerb.bookmarkMove, _onto) => GraphDropKind.bookmark,
-      (GraphDiffDrag(), DropVerb.squash, _onto) => GraphDropKind.moveInto,
-      (GraphDiffDrag(), DropVerb.split, _after) => GraphDropKind.newAfter,
-      (GraphDiffDrag(), DropVerb.split, _before) => GraphDropKind.newBefore,
-      _ => null,
-    };
+    final GraphDropKind? kind = _dropKind(payload, a);
     if (kind != null) {
       outcomes.putIfAbsent(kind, () => a.outcome);
     }
@@ -875,38 +876,7 @@ GraphDropPreview graphDropRows(
     if (outcome.status != ActionStatus.available) {
       continue;
     }
-    final ({GraphAction run, GraphAction shown}) action = switch (payload) {
-      GraphChangeDrag(:final String key, :final String short) => _changeAction(
-        kind,
-        key,
-        targetKey,
-        short,
-        targetShort,
-      ),
-      GraphBookmarkDrag(:final String name) => (
-        run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
-        shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
-      ),
-      GraphDiffDrag() => (
-        run: _diffAction(kind, payload, payload.key, targetKey),
-        shown: _diffAction(kind, payload, payload.short, targetShort),
-      ),
-    };
-    rows.add(
-      GraphDropRow(
-        kind: kind,
-        command: action.shown.command,
-        action: action.run,
-        name: payload is GraphBookmarkDrag ? payload.name : null,
-        backwards: outcome.allowBackwardsNeeded,
-        // A partial pick never empties its source, so jj never combines its descriptions.
-        combine:
-            kind == GraphDropKind.moveInto &&
-            outcome.combinedDescriptionNeeded &&
-            payload is GraphDiffDrag &&
-            payload.whole,
-      ),
-    );
+    rows.add(_dropRow(payload, kind, outcome, targetKey: targetKey, targetShort: targetShort));
   }
   return (rows: rows, refusal: rows.isEmpty ? refusal : null);
 }
@@ -920,6 +890,63 @@ int graphDropDefault(List<GraphDropRow> rows, {required bool alt}) {
     }
   }
   return 0;
+}
+
+/// The drop row [action]'s verb and location stand for when [payload] is dragged, or null for none of the eight.
+GraphDropKind? _dropKind(GraphDragPayload payload, DropAction action) =>
+    switch ((payload, action.verb, action.location)) {
+      (GraphChangeDrag(), DropVerb.rebaseSource, _onto) => GraphDropKind.moveHere,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _onto) => GraphDropKind.moveOnly,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _after) => GraphDropKind.insertAfter,
+      (GraphChangeDrag(), DropVerb.rebaseRevisions, _before) => GraphDropKind.insertBefore,
+      (GraphChangeDrag(), DropVerb.squash, _onto) => GraphDropKind.squash,
+      (GraphChangeDrag(), DropVerb.newMerge, _onto) => GraphDropKind.newMerge,
+      (GraphChangeDrag(), DropVerb.duplicate, _onto) => GraphDropKind.duplicate,
+      (GraphBookmarkDrag(), DropVerb.bookmarkMove, _onto) => GraphDropKind.bookmark,
+      (GraphDiffDrag(), DropVerb.squash, _onto) => GraphDropKind.moveInto,
+      (GraphDiffDrag(), DropVerb.split, _after) => GraphDropKind.newAfter,
+      (GraphDiffDrag(), DropVerb.split, _before) => GraphDropKind.newBefore,
+      _ => null,
+    };
+
+/// The Available [kind] row for [payload] dropped on [targetKey] (shown as [targetShort]), with [outcome]'s flags.
+GraphDropRow _dropRow(
+  GraphDragPayload payload,
+  GraphDropKind kind,
+  ActionOutcome outcome, {
+  required String targetKey,
+  required String targetShort,
+}) {
+  final ({GraphAction run, GraphAction shown}) action = switch (payload) {
+    GraphChangeDrag(:final String key, :final String short) => _changeAction(
+      kind,
+      key,
+      targetKey,
+      short,
+      targetShort,
+    ),
+    GraphBookmarkDrag(:final String name) => (
+      run: GraphBookmarkMove(<String>[name], to: targetKey, allowBackwards: outcome.allowBackwardsNeeded),
+      shown: GraphBookmarkMove(<String>[name], to: targetShort, allowBackwards: outcome.allowBackwardsNeeded),
+    ),
+    GraphDiffDrag() => (
+      run: _diffAction(kind, payload, payload.key, targetKey),
+      shown: _diffAction(kind, payload, payload.short, targetShort),
+    ),
+  };
+  return GraphDropRow(
+    kind: kind,
+    command: action.shown.command,
+    action: action.run,
+    name: payload is GraphBookmarkDrag ? payload.name : null,
+    backwards: outcome.allowBackwardsNeeded,
+    // A partial pick never empties its source, so jj never combines its descriptions.
+    combine:
+        kind == GraphDropKind.moveInto &&
+        outcome.combinedDescriptionNeeded &&
+        payload is GraphDiffDrag &&
+        payload.whole,
+  );
 }
 
 ({GraphAction run, GraphAction shown}) _changeAction(

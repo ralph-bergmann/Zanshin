@@ -82,7 +82,6 @@ class GraphGapCallout extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
-    final TextStyle mid = ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1.2, color: colors.textDim);
     return SizedBox(
       width: graphGapCalloutWidth,
       child: ZsMenuMaterial(
@@ -105,54 +104,7 @@ class GraphGapCallout extends StatelessWidget {
                 color: colors.text,
               ),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.symmetric(horizontal: BorderSide(color: colors.border)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 2,
-                  children: <Widget>[
-                    _NodeRow(layout: layout, node: gap.node, content: content),
-                    Padding(
-                      padding: const EdgeInsets.only(left: 10),
-                      child: Row(
-                        spacing: 8,
-                        children: <Widget>[
-                          CustomPaint(
-                            size: const Size(16, 22),
-                            painter: _GlyphPainter(stub: gap.isStub, line: colors.edge, cut: colors.textFaint),
-                          ),
-                          Text(gap.isStub ? strings.gapOlderHistory : strings.gapHiddenCommits, style: mid),
-                        ],
-                      ),
-                    ),
-                    if (gap.isStub)
-                      FutureBuilder<List<String>>(
-                        future: hidden,
-                        builder: (context, snapshot) {
-                          if (hidden != null && snapshot.connectionState != ConnectionState.done) {
-                            return const _SkeletonRow(key: ValueKey<String>('gap-callout-skeleton'));
-                          }
-                          return Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              for (final String id in snapshot.data ?? const <String>[]) _HiddenRow(id: id),
-                            ],
-                          );
-                        },
-                      )
-                    else
-                      for (final int edge in gap.edges)
-                        _NodeRow(layout: layout, node: layout.parentOf(edge), content: content),
-                  ],
-                ),
-              ),
-            ),
+            _Chain(layout: layout, gap: gap, content: content, hidden: hidden),
             Text(
               switch (gap.kind) {
                 GraphGapKind.indirect => strings.gapDescIndirect,
@@ -161,25 +113,111 @@ class GraphGapCallout extends StatelessWidget {
               },
               style: ZsType.meta.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.textDim),
             ),
-            Wrap(
-              spacing: 10,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                ZsButton(
-                  label: strings.gapShowIn('all()'), // l10n-ignore: jj revset
-                  onPressed: onShow,
-                  identifier: 'graph-gap-show-all',
-                ),
-                Text(
-                  strings.gapShowInHint,
-                  style: ZsType.meta.copyWith(fontSize: ZsType.fsSm, color: colors.textDim),
-                ),
-              ],
-            ),
+            _ShowAll(onShow: onShow),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The callout's chain between two rules: the child's row, the glyph with its caption, then the shown ancestors'
+/// rows or a stub's hidden parents.
+class _Chain extends StatelessWidget {
+  const _Chain({required this.layout, required this.gap, required this.content, required this.hidden});
+
+  final GraphLayout layout;
+  final GraphGap gap;
+  final GraphContent? content;
+  final Future<List<String>>? hidden;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final TextStyle mid = ZsType.code.copyWith(fontSize: ZsType.fsSm, height: 1.2, color: colors.textDim);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.symmetric(horizontal: BorderSide(color: colors.border)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 2,
+          children: <Widget>[
+            _NodeRow(layout: layout, node: gap.node, content: content),
+            Padding(
+              padding: const EdgeInsets.only(left: 10),
+              child: Row(
+                spacing: 8,
+                children: <Widget>[
+                  CustomPaint(
+                    size: const Size(16, 22),
+                    painter: _GlyphPainter(stub: gap.isStub, line: colors.edge, cut: colors.textFaint),
+                  ),
+                  Text(gap.isStub ? strings.gapOlderHistory : strings.gapHiddenCommits, style: mid),
+                ],
+              ),
+            ),
+            if (gap.isStub)
+              _HiddenParents(hidden: hidden)
+            else
+              for (final int edge in gap.edges) _NodeRow(layout: layout, node: layout.parentOf(edge), content: content),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A stub's hidden parents' rows, a skeleton while [hidden] loads.
+class _HiddenParents extends StatelessWidget {
+  const _HiddenParents({required this.hidden});
+
+  final Future<List<String>>? hidden;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+    future: hidden,
+    builder: (context, snapshot) {
+      if (hidden != null && snapshot.connectionState != ConnectionState.done) {
+        return const _SkeletonRow(key: ValueKey<String>('gap-callout-skeleton'));
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[for (final String id in snapshot.data ?? const <String>[]) _HiddenRow(id: id)],
+      );
+    },
+  );
+}
+
+/// "Show in `all()`" with its hint.
+class _ShowAll extends StatelessWidget {
+  const _ShowAll({required this.onShow});
+
+  final VoidCallback? onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        ZsButton(
+          label: strings.gapShowIn('all()'), // l10n-ignore: jj revset
+          onPressed: onShow,
+          identifier: 'graph-gap-show-all',
+        ),
+        Text(
+          strings.gapShowInHint,
+          style: ZsType.meta.copyWith(fontSize: ZsType.fsSm, color: ZsColors.of(context).textDim),
+        ),
+      ],
     );
   }
 }

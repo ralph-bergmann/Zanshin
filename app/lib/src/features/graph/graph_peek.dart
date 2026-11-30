@@ -181,14 +181,111 @@ class GraphPeek extends StatelessWidget {
     final AppLocalizations strings = context.l10n;
     final ZsColors colors = ZsColors.of(context);
     final GraphCardData d = data;
-    final GraphCommitContent? content = d.content;
+    final String body = _peekBody(d.content);
+    final String? hint = _peekHint(d, strings);
+    return SizedBox(
+      width: graphPeekWidth,
+      child: ZsMenuMaterial(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: <Widget>[
+            if (d.immutable && !d.isRoot) _PeekEyebrow(operationId: operationId, commitId: d.commitId),
+            _PeekSubject(data: d),
+            if (body.isNotEmpty) _PeekDescription(body: body, descLines: descLines),
+            // The change's tags: the tag glyph, then the names.
+            if (d.tags.isNotEmpty) _PeekTags(tags: d.tags),
+            _PeekMeta(data: d, nowMs: nowMs),
+            if (distance case final String line) _PeekDistance(line: line),
+            if (actions case final List<Widget> buttons when buttons.isNotEmpty)
+              _PeekFooter(
+                // Too wide for one row (a long translation), the buttons stack, left-aligned.
+                child: OverflowBar(
+                  spacing: 6,
+                  overflowSpacing: 6,
+                  alignment: MainAxisAlignment.spaceBetween,
+                  children: buttons,
+                ),
+              )
+            else if (hint != null && actions == null)
+              _PeekFooter(
+                child: Text(hint, style: ZsType.meta.copyWith(color: colors.textDim)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The body below the subject: the description after its first line.
+String _peekBody(GraphCommitContent? content) => switch (content?.description) {
+  final String text when text.contains('\n') => text.substring(text.indexOf('\n') + 1).trim(),
+  _ => '',
+};
+
+/// The hint line for [d]: mutable, immutable or @; none on the root.
+String? _peekHint(GraphCardData d, AppLocalizations strings) => d.isRoot
+    ? null
+    : d.isWorkingCopy
+    ? strings.peekHintWorkingCopy
+    : d.immutable
+    ? strings.peekHintImmutable
+    : strings.peekHintMutable;
+
+/// The eyebrow of an immutable change: `HatchSwatch`, IMMUTABLE and " · ‹reason›" once it is known.
+class _PeekEyebrow extends StatelessWidget {
+  const _PeekEyebrow({required this.operationId, required this.commitId});
+
+  final String? operationId;
+  final String? commitId;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    return ImmutableReasonBuilder(
+      operationId: operationId,
+      commitId: commitId,
+      builder: (context, reason) => Row(
+        spacing: 6,
+        children: <Widget>[
+          const HatchSwatch(),
+          Flexible(
+            child: Text(
+              reason == null
+                  ? ZsType.caps(strings.peekImmutable)
+                  : strings.peekImmutableReason(ZsType.caps(strings.peekImmutable), reason),
+              style: ZsType.capsLabel.copyWith(color: colors.textMuted),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The full subject: `root()`, the skeleton bar while the content loads, "no description", or the subject.
+class _PeekSubject extends StatelessWidget {
+  const _PeekSubject({required this.data});
+
+  final GraphCardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final GraphCommitContent? content = data.content;
     final TextStyle subjectStyle = ZsType.cardSubject.copyWith(
       fontSize: ZsType.fsBase,
       fontWeight: FontWeight.w600,
       fontVariations: const <FontVariation>[FontVariation.weight(600)],
       color: colors.text,
     );
-    final Widget subject = d.isRoot
+    return data.isRoot
         ? Text(
             'root()', // l10n-ignore: jj's text
             style: subjectStyle.copyWith(fontFamily: ZsType.monoFamily, color: colors.textMuted),
@@ -216,14 +313,69 @@ class GraphPeek extends StatelessWidget {
           )
         : content.subject.isEmpty
         ? Text(
-            strings.cardNoDescription,
+            context.l10n.cardNoDescription,
             style: subjectStyle.copyWith(fontStyle: FontStyle.italic, color: colors.textDim),
           )
         : Text(content.subject, style: subjectStyle);
-    final String changeId = d.changeId;
-    final int idLength = changeId.length;
-    final int prefix = d.prefixLength.clamp(0, idLength);
-    final int shown = math.max(prefix, 8).clamp(0, idLength);
+  }
+}
+
+/// The description's [body], cut to [descLines] when set.
+class _PeekDescription extends StatelessWidget {
+  const _PeekDescription({required this.body, required this.descLines});
+
+  final String body;
+  final int? descLines;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    body,
+    key: const ValueKey<String>('peek-description'),
+    maxLines: descLines,
+    overflow: descLines == null ? null : TextOverflow.ellipsis,
+    style: ZsType.meta.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: ZsColors.of(context).textDim),
+  );
+}
+
+/// The tag glyph, then the names of [tags].
+class _PeekTags extends StatelessWidget {
+  const _PeekTags({required this.tags});
+
+  final List<GraphRef> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Wrap(
+      key: const ValueKey<String>('peek-tags'),
+      spacing: 6,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        ZanshinIcon(ZI.tag, size: ZsIconSize.sm, color: colors.textDim),
+        for (final GraphRef tag in tags)
+          Text(
+            tag.remote == null ? tag.name : '${tag.name}@${tag.remote}',
+            style: ZsType.id.copyWith(color: colors.textDim),
+          ),
+      ],
+    );
+  }
+}
+
+/// The meta row: the change id, the commit id, the author and the relative date at [nowMs].
+class _PeekMeta extends StatelessWidget {
+  const _PeekMeta({required this.data, required this.nowMs});
+
+  final GraphCardData data;
+  final int nowMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations strings = context.l10n;
+    final ZsColors colors = ZsColors.of(context);
+    final GraphCardData d = data;
+    final GraphCommitContent? content = d.content;
     final String authorName = content?.authorName.trim() ?? '';
     final String authorEmail = content?.authorEmail.trim() ?? '';
     final String? author = authorName.isNotEmpty
@@ -231,154 +383,106 @@ class GraphPeek extends StatelessWidget {
         : authorEmail.isEmpty
         ? null
         : authorEmail;
-    // The body below the subject: the description after its first line.
-    final String body = switch (content?.description) {
-      final String text when text.contains('\n') => text.substring(text.indexOf('\n') + 1).trim(),
-      _ => '',
-    };
     final String? commitId = d.commitId;
     final int? ts = d.timestampMs;
-    final TextStyle meta = ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textDim);
     final TextStyle faintId = ZsType.id.copyWith(fontSize: ZsType.fsId, color: colors.textFaint);
-    final String? hint = d.isRoot
-        ? null
-        : d.isWorkingCopy
-        ? strings.peekHintWorkingCopy
-        : d.immutable
-        ? strings.peekHintImmutable
-        : strings.peekHintMutable;
-    return SizedBox(
-      width: graphPeekWidth,
-      child: ZsMenuMaterial(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: <Widget>[
-            if (d.immutable && !d.isRoot)
-              ImmutableReasonBuilder(
-                operationId: operationId,
-                commitId: commitId,
-                builder: (context, reason) => Row(
-                  spacing: 6,
-                  children: <Widget>[
-                    const HatchSwatch(),
-                    Flexible(
-                      child: Text(
-                        reason == null
-                            ? ZsType.caps(strings.peekImmutable)
-                            : strings.peekImmutableReason(ZsType.caps(strings.peekImmutable), reason),
-                        style: ZsType.capsLabel.copyWith(color: colors.textMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            subject,
-            if (body.isNotEmpty)
-              Text(
-                body,
-                key: const ValueKey<String>('peek-description'),
-                maxLines: descLines,
-                overflow: descLines == null ? null : TextOverflow.ellipsis,
-                style: ZsType.meta.copyWith(fontSize: ZsType.fsMd, height: 1.45, color: colors.textDim),
-              ),
-            // The change's tags (Story 10.45): the tag glyph, then the names.
-            if (d.tags.isNotEmpty)
-              Wrap(
-                key: const ValueKey<String>('peek-tags'),
-                spacing: 6,
-                runSpacing: 4,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  ZanshinIcon(ZI.tag, size: ZsIconSize.sm, color: colors.textDim),
-                  for (final GraphRef tag in d.tags)
-                    Text(
-                      tag.remote == null ? tag.name : '${tag.name}@${tag.remote}',
-                      style: ZsType.id.copyWith(color: colors.textDim),
-                    ),
-                ],
-              ),
-            Wrap(
-              spacing: 10,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                Text.rich(
-                  TextSpan(
-                    style: ZsType.id.copyWith(color: colors.textDim),
-                    children: <InlineSpan>[
-                      TextSpan(
-                        text: changeId.substring(0, prefix),
-                        style: ZsType.id.copyWith(
-                          fontWeight: FontWeight.w700,
-                          fontVariations: const <FontVariation>[FontVariation.weight(700)],
-                          color: colors.text,
-                        ),
-                      ),
-                      TextSpan(text: changeId.substring(prefix, shown)),
-                      if (d.changeOffset != null) TextSpan(text: '/${d.changeOffset}'),
-                    ],
-                  ),
-                ),
-                // A recording carries no commit ids (prefix 0): its key stands in, so nothing shows.
-                if (commitId != null && !d.isRoot && d.commitPrefixLength > 0)
-                  Text(
-                    commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),
-                    key: const ValueKey<String>('peek-commit'),
-                    style: faintId,
-                  ),
-                if (author != null) Text(author, style: meta),
-                if (ts != null)
-                  Text(
-                    graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
-                    style: faintId,
-                  ),
-              ],
+    return Wrap(
+      spacing: 10,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: <Widget>[
+        _PeekChangeId(data: d),
+        // A recording carries no commit ids (prefix 0): its key stands in, so nothing shows.
+        if (commitId != null && !d.isRoot && d.commitPrefixLength > 0)
+          Text(
+            commitId.substring(0, math.max(d.commitPrefixLength, 8).clamp(0, commitId.length)),
+            key: const ValueKey<String>('peek-commit'),
+            style: faintId,
+          ),
+        if (author != null)
+          Text(
+            author,
+            style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textDim),
+          ),
+        if (ts != null)
+          Text(
+            graphRelativeDate(strings, ts, nowMs: nowMs, utcOffsetMinutes: d.utcOffsetMinutes),
+            style: faintId,
+          ),
+      ],
+    );
+  }
+}
+
+/// The change id: jj's prefix bold, then the rest up to max(prefix, 8), and the offset of a divergent change.
+class _PeekChangeId extends StatelessWidget {
+  const _PeekChangeId({required this.data});
+
+  final GraphCardData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    final String changeId = data.changeId;
+    final int idLength = changeId.length;
+    final int prefix = data.prefixLength.clamp(0, idLength);
+    final int shown = math.max(prefix, 8).clamp(0, idLength);
+    return Text.rich(
+      TextSpan(
+        style: ZsType.id.copyWith(color: colors.textDim),
+        children: <InlineSpan>[
+          TextSpan(
+            text: changeId.substring(0, prefix),
+            style: ZsType.id.copyWith(
+              fontWeight: FontWeight.w700,
+              fontVariations: const <FontVariation>[FontVariation.weight(700)],
+              color: colors.text,
             ),
-            if (distance case final String line)
-              Row(
-                key: const ValueKey<String>('peek-distance'),
-                spacing: 6,
-                children: <Widget>[
-                  ZanshinIcon(ZI.history, size: ZsIconSize.sm, color: colors.textFaint),
-                  Expanded(
-                    child: Text(line, style: meta.copyWith(color: colors.textMuted)),
-                  ),
-                ],
-              ),
-            if (actions case final List<Widget> buttons when buttons.isNotEmpty)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.border)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  // Too wide for one row (a long translation), the buttons stack, left-aligned.
-                  child: OverflowBar(
-                    spacing: 6,
-                    overflowSpacing: 6,
-                    alignment: MainAxisAlignment.spaceBetween,
-                    children: buttons,
-                  ),
-                ),
-              )
-            else if (hint != null && actions == null)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border(top: BorderSide(color: colors.border)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(hint, style: ZsType.meta.copyWith(color: colors.textDim)),
-                ),
-              ),
-          ],
-        ),
+          ),
+          TextSpan(text: changeId.substring(prefix, shown)),
+          if (data.changeOffset != null) TextSpan(text: '/${data.changeOffset}'),
+        ],
       ),
     );
   }
+}
+
+/// The distance [line] after the meta row: the `history` glyph, then the text.
+class _PeekDistance extends StatelessWidget {
+  const _PeekDistance({required this.line});
+
+  final String line;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZsColors colors = ZsColors.of(context);
+    return Row(
+      key: const ValueKey<String>('peek-distance'),
+      spacing: 6,
+      children: <Widget>[
+        ZanshinIcon(ZI.history, size: ZsIconSize.sm, color: colors.textFaint),
+        Expanded(
+          child: Text(
+            line,
+            style: ZsType.meta.copyWith(fontSize: ZsType.fsId, color: colors.textMuted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The peek's footer: [child] (the action buttons or the hint) below a `border-top`, 8 px under it.
+class _PeekFooter extends StatelessWidget {
+  const _PeekFooter({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      border: Border(top: BorderSide(color: ZsColors.of(context).border)),
+    ),
+    child: Padding(padding: const EdgeInsets.only(top: 8), child: child),
+  );
 }
