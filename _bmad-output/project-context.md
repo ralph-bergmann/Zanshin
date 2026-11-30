@@ -127,8 +127,12 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
   `prefer_match_file_name`, `prefer_moving_to_variable` and `avoid_returning_widgets`,
   `app/widgetbook/folders/` from `prefer_match_file_name`, `app/widgetbook/` from
   `prefer_moving_to_variable`, which also skips `ZsType` and `widget` (`ignored-targets`). Outside those folders
-  each file is named after its first public class, enum, extension or mixin. Every `extra_lints`
-  rule reports a warning.
+  each file is named after its first public class, enum, extension or mixin; `app/lib/main.dart` is excluded (it
+  holds `MainComponent`, and `main.inject.dart` is generated next to it), and a file that mainly holds functions
+  keeps its descriptive name with a file-level `// ignore_for_file: extra_lints/prefer_match_file_name` and a WHY
+  comment (Ralph, 2026-11-29). `prefer_widget_private_members` and `avoid_returning_widgets` skip `of` and
+  `maybeOf`, Flutter's lookup convention (`ignored-names`), and the first also skips a member annotated
+  `@visibleForTesting`. Every `extra_lints` rule reports a warning.
 - **The lint rules hold for all code (Ralph, 2026-11-29).** The gate's `*-analyze` steps run
   `cargo xtask dart-analyze` (`dart analyze --plugins`) and fail on every finding. Ignoring a
   finding is the exception: an `// ignore:` with a comment that says why, or an `exclude` entry in
@@ -513,7 +517,8 @@ diffs are jj-lib's, through `zanshin-jj`, and diffs get no syntax highlighting)*
 - Dart function types (Ralph, 2026-11-29): a function type gets its own public typedef, written on the generic
   one and documented with `///` (`typedef OpenUrl = AsyncValueSetter<Uri>;`; in `zanshin_core` on its shared set in
   `lib/src/void_callback.dart`), when it is (a) an inject.dart binding key, (b) the same callback meaning used in
-  more than one file, or (c) part of a package's public contract beyond a single widget parameter. A one-site
+  more than one file — the function type stands in a signature (parameter, field or return type) in at least two
+  files (Ralph, 2026-11-30) — or (c) part of a package's public contract beyond a single widget parameter. A one-site
   callback keeps Flutter's generic typedef (`final VoidCallback onTap;`), and a private typedef never just renames
   a Flutter typedef. `inject_lints/require_typedef_for_function_binding` enforces (a) and
   `extra_lints/avoid_private_callback_typedefs` the private rule; (b) and (c) are checked in review, because a lint

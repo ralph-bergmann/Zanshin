@@ -94,8 +94,7 @@ class SettingsWindowContentState extends State<SettingsWindow> {
   final _scroll = ScrollController();
 
   /// What the content does beside showing it; created in [initState], disposed in [dispose].
-  // WHY: the test seam the tests read through `tester.state`.
-  // ignore: extra_lints/prefer_widget_private_members
+  @visibleForTesting
   late final SettingsWindowController controller;
 
   @override

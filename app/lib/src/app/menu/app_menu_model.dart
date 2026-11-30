@@ -82,6 +82,8 @@ class AppMenuModel extends ChangeNotifier {
   }
 
   /// "‹verb› ‹target›" of [action], for Undo and Redo.
+  // WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   static String actionName(AppLocalizations s, GraphViewModel model, GraphAction action) {
     String name(String id) => targetName(model, id);
     String names(List<String> ids) => ids.map(name).join(', ');
@@ -122,7 +124,21 @@ class AppMenuModel extends ChangeNotifier {
       GraphCommit(:final String id) => s.menuCommitTarget(name(id)),
       GraphSplit(:final String id) => s.menuSplitTarget(name(id)),
       GraphRestore(:final String id) => s.menuDiscardTarget(name(id)),
-      _ => _refOrOperationName(s, model, action),
+      GraphBookmarkCreate() ||
+      GraphBookmarkDelete() ||
+      GraphBookmarkMove() ||
+      GraphBookmarkRename() ||
+      GraphBookmarkTrack() ||
+      GraphBookmarkUntrack() ||
+      GraphBookmarkForget() ||
+      GraphTagSet() ||
+      GraphTagDelete() ||
+      GraphTagTrack() ||
+      GraphTagUntrack() ||
+      GraphUndo() ||
+      GraphRedo() ||
+      GraphLoggedOperation() ||
+      GraphOpRestore() => _refOrOperationName(s, model, action),
     };
   }
 
@@ -183,7 +199,7 @@ class AppMenuModel extends ChangeNotifier {
     GraphUndo(:final GraphAction of) || GraphRedo(:final GraphAction of) => actionName(s, model, of),
     GraphLoggedOperation(:final String command) => command,
     GraphOpRestore(:final String operation) => s.menuRestoreOperation(operation),
-    // The change verbs never reach here: actionName takes them first.
+    // actionName sends only the ref and operation verbs here.
     _ => throw StateError('actionName handles ${action.runtimeType}'),
   };
 

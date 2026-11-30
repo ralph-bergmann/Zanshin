@@ -804,7 +804,7 @@ void main() {
   testWidgets('the ActiveGraph outlives a disposed menu: dispose only stops listening', (tester) async {
     final rig = _Rig();
     await rig.setUp(tester);
-    final _ = AppMenuModel(
+    AppMenuModel(
       rig.tracker,
       rig.session,
       rig.store,
@@ -813,7 +813,7 @@ void main() {
       rig.windows,
       rig.actions,
       rig.openUrl,
-    )..dispose();
+    ).dispose();
 
     await rig.bindGraph(tester);
     expect(rig.enabled('New Change'), isTrue, reason: "the graph still publishes to the rig's menu");

@@ -291,13 +291,32 @@ Future<void> _guarded(
 }
 
 /// What [outcome]'s verb did, from its action's fields and jj's result.
+// WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
+// ignore: extra_lints/avoid_high_cyclomatic_complexity
 InlineSpan _text(AppLocalizations strings, ZsColors colors, GraphOutcome outcome, GraphLayout? layout) {
   final text = _OutcomeText(strings, colors, outcome, layout);
-  // Each verb family answers null for an action that is not its own; the actions are distinct types.
-  final _ToastText? said =
-      text.changeVerb() ?? text.squashSplitNewVerb() ?? text.bookmarkVerb() ?? text.tagVerb() ?? text.opVerb();
-  // No family answers GraphNew with one parent, GraphEdit, GraphDescribe or GraphLoggedOperation: they are never an
-  // outcome's own action, only what a GraphUndo undid.
+  final _ToastText? said = switch (outcome.action) {
+    GraphAbandon() ||
+    GraphRevert() ||
+    GraphAbsorb() ||
+    GraphRebase() ||
+    GraphDuplicate() ||
+    GraphCommit() ||
+    GraphRestore() => text.changeVerb(),
+    // GraphNew answers null with one parent.
+    GraphSquash() || GraphSplit() || GraphNew() => text.squashSplitNewVerb(),
+    GraphBookmarkCreate() ||
+    GraphBookmarkDelete() ||
+    GraphBookmarkMove() ||
+    GraphBookmarkRename() ||
+    GraphBookmarkTrack() ||
+    GraphBookmarkUntrack() ||
+    GraphBookmarkForget() => text.bookmarkVerb(),
+    GraphTagSet() || GraphTagDelete() || GraphTagTrack() || GraphTagUntrack() => text.tagVerb(),
+    GraphUndo() || GraphRedo() || GraphOpRestore() => text.opVerb(),
+    // Never an outcome's own action, only what a GraphUndo undid.
+    GraphEdit() || GraphDescribe() || GraphLoggedOperation() => null,
+  };
   return said == null ? const TextSpan() : toastSpan(said.message, said.parts);
 }
 

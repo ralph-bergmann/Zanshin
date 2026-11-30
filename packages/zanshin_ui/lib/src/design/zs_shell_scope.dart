@@ -12,8 +12,6 @@ class ZsShellScope extends InheritedWidget {
   const ZsShellScope({required this.shellTheme, required super.child, super.key});
 
   /// The nearest report, or null.
-  // WHY: a lookup read by other libraries (the window root, the catalogue).
-  // ignore: extra_lints/prefer_widget_private_members
   static ShellTheme? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ZsShellScope>()?.shellTheme;
 

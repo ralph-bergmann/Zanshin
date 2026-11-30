@@ -10,8 +10,6 @@ class InspectorChecksShown extends InheritedWidget {
   const InspectorChecksShown({required super.child, super.key});
 
   /// Whether one sits above [context].
-  // WHY: a lookup read by other libraries (inspector_check_reveal.dart).
-  // ignore: extra_lints/prefer_widget_private_members
   static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<InspectorChecksShown>() != null;
 
   @override

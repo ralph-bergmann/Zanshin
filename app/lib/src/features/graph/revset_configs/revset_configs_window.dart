@@ -108,8 +108,7 @@ class RevsetConfigsWindowState extends State<RevsetConfigsWindow> {
   );
 
   /// The configurations being edited.
-  // WHY: the test seam the tests read through the window's GlobalKey.
-  // ignore: extra_lints/prefer_widget_private_members
+  @visibleForTesting
   RevsetConfigsDraft get draft => _controller.draft;
 
   @override

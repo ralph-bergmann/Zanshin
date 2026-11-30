@@ -134,8 +134,6 @@ class ImmutableReasonScope extends InheritedWidget {
   const ImmutableReasonScope({required this.reasons, required super.child, super.key});
 
   /// The nearest reasons, or null.
-  // WHY: a lookup read by other libraries (immutable_reason_builder.dart).
-  // ignore: extra_lints/prefer_widget_private_members
   static ImmutableReasons? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ImmutableReasonScope>()?.reasons;
 

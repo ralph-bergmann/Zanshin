@@ -21,8 +21,6 @@ class ZsAppearanceOverride extends InheritedWidget {
   });
 
   /// The nearest override, or null.
-  // WHY: a lookup read by other libraries (the window root, the catalogue); it returns the override itself.
-  // ignore: extra_lints/prefer_widget_private_members, extra_lints/avoid_returning_widgets
   static ZsAppearanceOverride? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ZsAppearanceOverride>();
 

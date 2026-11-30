@@ -1057,6 +1057,8 @@ class RepoGraphActions implements GraphActions {
   final ProjectRepo _repo;
 
   @override
+  // WHY: exhaustive switch over a sealed type: one case per subtype keeps the compile-time check.
+  // ignore: extra_lints/avoid_long_functions, extra_lints/avoid_high_cyclomatic_complexity
   Future<MutationResult> run(GraphAction action) {
     final RepoHandle handle = _repo.handle;
     return switch (action) {
@@ -1095,7 +1097,23 @@ class RepoGraphActions implements GraphActions {
       GraphAbandon(:final List<String> ids) => handle.abandon(ids),
       GraphRevert(:final String id) => _revertBeforeAt(handle, id),
       GraphSquash() => _squash(handle, action),
-      _ => _runTreeVerb(handle, action),
+      GraphCommit() || GraphSplit() || GraphRestore() => _runTreeVerb(handle, action),
+      GraphBookmarkCreate() ||
+      GraphBookmarkDelete() ||
+      GraphBookmarkMove() ||
+      GraphBookmarkRename() ||
+      GraphBookmarkTrack() ||
+      GraphBookmarkUntrack() ||
+      GraphBookmarkForget() ||
+      GraphTagSet() ||
+      GraphTagDelete() ||
+      GraphTagTrack() ||
+      GraphTagUntrack() ||
+      GraphUndo() ||
+      GraphRedo() ||
+      GraphOpRestore() => _runRefOrOperation(handle, action),
+      GraphLoggedOperation() => throw ArgumentError.value(action, 'action', 'an op-log entry is not a verb'),
+      GraphAbsorb() => throw ArgumentError.value(action, 'action', 'absorb runs through absorb()'),
     };
   }
 
@@ -1106,8 +1124,7 @@ class RepoGraphActions implements GraphActions {
   Future<String> headOpId() async => (await _repo.handle.opLog(limit: 1)).first.id;
 }
 
-/// The commit, split and restore verbs of [RepoGraphActions.run], each with or without a hunk selection; the rest go
-/// on to the ref and operation verbs.
+/// The commit, split and restore verbs of [RepoGraphActions.run], each with or without a hunk selection.
 Future<MutationResult> _runTreeVerb(RepoHandle handle, GraphAction action) => switch (action) {
   GraphCommit(:final List<String> message, :final List<String> paths, hunks: null) => handle.commit(
     message: message,
@@ -1125,7 +1142,8 @@ Future<MutationResult> _runTreeVerb(RepoHandle handle, GraphAction action) => sw
   ),
   GraphRestore(:final String? changesIn, :final HunkChoice keep, :final List<String> right) =>
     RepoGraphActions._restoreTree(handle, changesIn, keep, right),
-  _ => _runRefOrOperation(handle, action),
+  // run() sends only the tree verbs here.
+  _ => throw StateError('run() handles ${action.runtimeType}'),
 };
 
 /// The bookmark, tag and operation verbs of [RepoGraphActions.run].
@@ -1167,9 +1185,7 @@ Future<MutationResult> _runRefOrOperation(RepoHandle handle, GraphAction action)
   GraphUndo() => handle.undo(),
   GraphRedo() => handle.redo(),
   GraphOpRestore(:final String operation) => handle.opRestore(operation),
-  GraphLoggedOperation() => throw ArgumentError.value(action, 'action', 'an op-log entry is not a verb'),
-  GraphAbsorb() => throw ArgumentError.value(action, 'action', 'absorb runs through absorb()'),
-  // The change verbs never reach here: run() and _runTreeVerb() take them first.
+  // run() sends only the ref and operation verbs here.
   _ => throw StateError('run() handles ${action.runtimeType}'),
 };
 

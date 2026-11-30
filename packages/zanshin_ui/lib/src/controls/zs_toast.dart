@@ -240,8 +240,7 @@ class _ToastNodes {
   /// The node of button [i], made on first use, with Tab skipping it when [skip].
   FocusNode node(int i, {required bool skip}) {
     while (_nodes.length <= i) {
-      final node = FocusNode(debugLabel: 'ZsToast button');
-      _nodes.add(node);
+      _nodes.add(FocusNode(debugLabel: 'ZsToast button'));
     }
     return _nodes[i]..skipTraversal = skip;
   }

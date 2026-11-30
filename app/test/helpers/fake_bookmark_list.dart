@@ -136,12 +136,10 @@ class BookmarkRig {
         return true;
       },
     );
-    switch (kind) {
-      case RefKind.bookmark:
-        model = ListModel.bookmark(source, search: search, deletes: deletes);
-      case RefKind.tag:
-        model = ListModel.tag(source, search: search, deletes: deletes);
-    }
+    model = switch (kind) {
+      RefKind.bookmark => ListModel.bookmark(source, search: search, deletes: deletes),
+      RefKind.tag => ListModel.tag(source, search: search, deletes: deletes),
+    };
   }
 
   final FakeBookmarkListSource source;

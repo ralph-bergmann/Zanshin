@@ -24,8 +24,6 @@ class ShellScope extends InheritedWidget {
 
   /// The controller of the nearest shell. It does not register a dependency: call it from callbacks, or listen to
   /// the controller.
-  // WHY: a lookup read by other libraries.
-  // ignore: extra_lints/prefer_widget_private_members
   static ShellController of(BuildContext context) {
     final ShellScope? scope = context.getInheritedWidgetOfExactType<ShellScope>();
     assert(scope != null, 'No ShellScope above this widget: it must sit in a FloatingShell slot.');
@@ -34,8 +32,6 @@ class ShellScope extends InheritedWidget {
 
   /// The controller of the nearest shell, or null outside one (a slot's widget shown on its own, as in the
   /// catalogue). Like [of], it does not register a dependency.
-  // WHY: a lookup read by other libraries.
-  // ignore: extra_lints/prefer_widget_private_members
   static ShellController? maybeOf(BuildContext context) =>
       context.getInheritedWidgetOfExactType<ShellScope>()?.controller;
 

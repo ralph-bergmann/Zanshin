@@ -226,8 +226,7 @@ class _SegmentedController {
   /// Keeps one focus node per segment of [count].
   void syncNodes(int count) {
     while (_nodes.length < count) {
-      final node = FocusNode(debugLabel: 'ZsSegment ${_nodes.length}');
-      _nodes.add(node);
+      _nodes.add(FocusNode(debugLabel: 'ZsSegment ${_nodes.length}'));
     }
     while (_nodes.length > count) {
       _nodes.removeLast().dispose();
